@@ -75,7 +75,7 @@ export async function guildHub(userId: string) {
   const friendIds = friends.map((friend) =>
     friend.requesterId === userId ? friend.addresseeId : friend.requesterId,
   );
-  const [members, guildFriends] = await Promise.all([
+  const [members, guildFriends, pendingInvites] = await Promise.all([
     prisma.guildMember.findMany({
       where: { guildId },
       include: { user: { select: { username: true } } },
@@ -84,7 +84,12 @@ export async function guildHub(userId: string) {
       where: { userId: { in: friendIds } },
       select: { userId: true },
     }),
+    prisma.guildInvitation.findMany({
+      where: { guildId, inviteeId: { in: friendIds } },
+      select: { inviteeId: true },
+    }),
   ]);
+  const invitedFriends = new Set(pendingInvites.map((invite) => invite.inviteeId));
   const friendsInGuild = new Set(guildFriends.map((membership) => membership.userId));
   const eligibleCopies: typeof copies = [];
   const copyCounts = new Map<string, number>();
@@ -119,7 +124,11 @@ export async function guildHub(userId: string) {
         })),
       friends: friends.map((f) => {
         const friend = f.requesterId === userId ? f.addressee : f.requester;
-        return { ...friend, inGuild: friendsInGuild.has(friend.id) };
+        return {
+          ...friend,
+          inGuild: friendsInGuild.has(friend.id),
+          invited: invitedFriends.has(friend.id),
+        };
       }),
       activity,
       wishlist: wishes.map((w) => {

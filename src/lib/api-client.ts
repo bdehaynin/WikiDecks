@@ -1715,6 +1715,8 @@ export interface GuildRosterEntry {
 export interface MyGuild {
   id: string;
   name: string;
+  /** Short guild tag, 3-4 letters or digits. */
+  tag?: string;
   description: string | null;
   iconUrl: string | null;
   leaderId: string;

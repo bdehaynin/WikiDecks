@@ -41,6 +41,18 @@ const CONTROL =
 const TABS = ['home', 'chat', 'members', 'leaderboard'] as const;
 type Tab = (typeof TABS)[number];
 
+/** One line on what a member brings: this week's points, cards and battle wins. */
+function memberStats(m: MyGuild['roster'][number]): string {
+  return [
+    `${formatNumber(m.score)} pts this week`,
+    formatCount(m.cardCount, 'card'),
+    formatCount(m.duelsWon, 'battle win'),
+  ].join(' · ');
+}
+
+/** A leader's action on a member, waiting for a yes in the WikiDecks dialog. */
+type MemberConfirm = { action: 'transfer' | 'kick'; userId: string; username: string };
+
 export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   const [data, setData] = useState<GuildHome | null>(null);
   const [link, setLink] = useState<{ guildId: string; name: string } | null>(null);
@@ -216,6 +228,8 @@ export function GuildHubDashboard({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'leave' | null>(null);
+  const [confirm, setConfirm] = useState<MemberConfirm | null>(null);
+  const [otherInvite, setOtherInvite] = useState<string | null>(null);
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
   const [copied, setCopied] = useState(false);
@@ -231,17 +245,31 @@ export function GuildHubDashboard({
   }, [onChanged]);
   useVisiblePolling(load, 15_000);
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get('tab');
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get('tab');
     if (TABS.includes(value as Tab)) setTab(value as Tab);
-  }, []);
-  async function act(input: Record<string, unknown>) {
+    // An invite link to another guild opened while already in this one.
+    const invite = params.get('invite');
+    if (!invite || invite === guild.id) return;
+    let active = true;
+    void getGuild(invite)
+      .then(({ guild: other }) => {
+        if (active) setOtherInvite(other.name);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [guild.id]);
+  async function act(input: Record<string, unknown>, { keepOpen = false } = {}) {
     setBusy(true);
     setError('');
     try {
       await manageGuild(input);
       await load();
       onChanged();
-      setModal(null);
+      if (!keepOpen) setModal(null);
+      setConfirm(null);
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t update the guild.'));
     } finally {
@@ -289,7 +317,14 @@ export function GuildHubDashboard({
     <div className="space-y-4">
       <header className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="flex-1 text-xl font-bold text-ink">{guild.name}</h2>
+          <h2 className="flex-1 text-xl font-bold text-ink">
+            {guild.name}
+            {guild.tag ? (
+              <span className="ml-2 align-middle text-sm font-semibold text-ink-muted">
+                [{guild.tag}]
+              </span>
+            ) : null}
+          </h2>
           <button className="btn-primary" onClick={() => setModal('invite')}>
             Invite friends
           </button>
@@ -313,6 +348,14 @@ export function GuildHubDashboard({
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
+        {otherInvite ? (
+          <p
+            role="status"
+            className="rounded-lg border border-blue-400/30 bg-blue-500/5 px-3 py-2 text-xs text-ink-body"
+          >
+            {`You opened an invite to ${otherInvite}. You can be in one guild at a time: leave ${guild.name} from the guild menu first, then open the link again.`}
+          </p>
+        ) : null}
         {guild.isHouse ? (
           <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100">
             <HouseBadge />
@@ -369,7 +412,7 @@ export function GuildHubDashboard({
               </thead>
               <tbody>
                 <tr>
-                  <td>Duel wins</td>
+                  <td>Battle wins</td>
                   <td>{score?.battlePoints ?? (score?.battles ?? 0) * 500}</td>
                   <td>{mine('BATTLE')}</td>
                 </tr>
@@ -432,13 +475,22 @@ export function GuildHubDashboard({
                       Remove request
                     </button>
                   ) : (
-                    <button
-                      className="btn-primary"
-                      disabled={busy || !w.copyId}
-                      onClick={() => w.copyId && void donate(w.copyId, w.id)}
-                    >
-                      Gift this card
-                    </button>
+                    <>
+                      <button
+                        className="btn-primary"
+                        disabled={busy || !w.copyId}
+                        onClick={() => w.copyId && void donate(w.copyId, w.id)}
+                      >
+                        Gift this card
+                      </button>
+                      {!w.copyId ? (
+                        <p className="text-xs text-ink-muted">
+                          {w.receivedToday
+                            ? 'They already got a gift today. Try again tomorrow.'
+                            : 'You need a spare copy of this card to gift it (not a favorite, and not in an auction or trade).'}
+                        </p>
+                      ) : null}
+                    </>
                   )}
                 </article>
               ))}
@@ -486,6 +538,7 @@ export function GuildHubDashboard({
                   {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
                   {new Date(m.joinedAt).toLocaleDateString()}
                 </p>
+                <p className="text-xs text-ink-muted">{memberStats(m)}</p>
               </div>
               {m.userId !== selfId ? (
                 <>
@@ -511,10 +564,13 @@ export function GuildHubDashboard({
                         <button
                           className="btn-ghost"
                           disabled={busy}
-                          onClick={() => {
-                            if (window.confirm(`Make ${m.username} the guild leader?`))
-                              void act({ action: 'transfer', userId: m.userId });
-                          }}
+                          onClick={() =>
+                            setConfirm({
+                              action: 'transfer',
+                              userId: m.userId,
+                              username: m.username,
+                            })
+                          }
                         >
                           Transfer leadership
                         </button>
@@ -522,10 +578,9 @@ export function GuildHubDashboard({
                       <button
                         className="btn-ghost text-red-700 dark:text-red-300"
                         disabled={busy}
-                        onClick={() => {
-                          if (window.confirm(`Remove ${m.username} from the guild?`))
-                            void act({ action: 'kick', userId: m.userId });
-                        }}
+                        onClick={() =>
+                          setConfirm({ action: 'kick', userId: m.userId, username: m.username })
+                        }
                       >
                         Remove member
                       </button>
@@ -681,6 +736,37 @@ export function GuildHubDashboard({
           </div>
         </ModalShell>
       ) : null}
+      {confirm ? (
+        <ModalShell
+          title={confirm.action === 'transfer' ? 'Transfer leadership?' : 'Remove member?'}
+          onClose={() => setConfirm(null)}
+        >
+          <div className="space-y-4 text-sm text-ink-body">
+            <p>
+              {confirm.action === 'transfer'
+                ? `${confirm.username} becomes the leader of ${guild.name}, and you become a member. Only the new leader can give it back.`
+                : `${confirm.username} leaves ${guild.name} and can join another guild right away. Points they scored this week stay with the guild.`}
+            </p>
+            {error ? (
+              <p role="alert" className="text-red-700 dark:text-red-300">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <button className="btn-ghost" disabled={busy} onClick={() => setConfirm(null)}>
+                Cancel
+              </button>
+              <button
+                className={confirm.action === 'kick' ? 'btn-danger' : 'btn-primary'}
+                disabled={busy}
+                onClick={() => void act({ action: confirm.action, userId: confirm.userId })}
+              >
+                {confirm.action === 'transfer' ? 'Make leader' : 'Remove'}
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      ) : null}
       {modal === 'invite' ? (
         <ModalShell title="Invite friends" onClose={() => setModal(null)}>
           {error ? (
@@ -707,13 +793,20 @@ export function GuildHubDashboard({
             {inviteableFriends.map((f) => (
               <div key={f.id} className="flex items-center justify-between text-sm text-ink">
                 <span>{f.username}</span>
-                <button
-                  className="btn-ghost"
-                  disabled={busy}
-                  onClick={() => void act({ action: 'invite', userId: f.id })}
-                >
-                  Invite
-                </button>
+                {f.invited ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5" aria-hidden />
+                    Invited
+                  </span>
+                ) : (
+                  <button
+                    className="btn-ghost"
+                    disabled={busy}
+                    onClick={() => void act({ action: 'invite', userId: f.id }, { keepOpen: true })}
+                  >
+                    Invite
+                  </button>
+                )}
               </div>
             ))}
             {!inviteableFriends.length ? (

@@ -159,11 +159,17 @@ describe('guild dashboard flows', () => {
     expect(screen.getByRole('link', { name: 'Message' }).getAttribute('href')).toBe(
       '/messages?with=friend',
     );
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirm = vi.spyOn(window, 'confirm');
+    expect(screen.getByText('0 pts this week · 2 cards · 0 battle wins')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Transfer leadership' }));
+    const transfer = screen.getByRole('dialog', { name: 'Transfer leadership?' });
+    expect(within(transfer).getByText(/Friend becomes the leader of Keepers/)).toBeTruthy();
+    expect(manageGuild).not.toHaveBeenCalled();
+    fireEvent.click(within(transfer).getByRole('button', { name: 'Make leader' }));
     await waitFor(() =>
       expect(manageGuild).toHaveBeenCalledWith({ action: 'transfer', userId: 'friend' }),
     );
+    expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
     fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
     expect(screen.getByText('Chat composer')).toBeTruthy();
@@ -239,6 +245,29 @@ describe('guild dashboard flows', () => {
     expect(await screen.findByText('Outside member')).toBeTruthy();
     expect(within(screen.getByRole('dialog')).queryByText('Friend')).toBeNull();
     expect(within(screen.getByRole('dialog')).queryByText('Other guild member')).toBeNull();
+  });
+
+  it('keeps the invite picker open and marks friends already invited', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue({
+      ...home,
+      home: {
+        ...home.home,
+        friends: [
+          { id: 'invited', username: 'Already asked', inGuild: false, invited: true },
+          { id: 'outside-member', username: 'Outside member', inGuild: false, invited: false },
+        ],
+      },
+    } as never);
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invite friends' });
+    expect(within(dialog).getByText('Invited')).toBeTruthy();
+    expect(within(dialog).getAllByRole('button', { name: 'Invite' })).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Invite' }));
+    await waitFor(() =>
+      expect(manageGuild).toHaveBeenCalledWith({ action: 'invite', userId: 'outside-member' }),
+    );
+    expect(screen.getByRole('dialog', { name: 'Invite friends' })).toBeTruthy();
   });
 
   it('explains when a guild has no inviteable friends', async () => {
