@@ -14,6 +14,7 @@ import { unstable_cache } from 'next/cache';
 import type { Prisma } from '@/generated/prisma/client';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
+import { countUnplayableWishes, linkWishlistCards } from '@/lib/server/wishlist-links';
 import { cardSummary } from '@/lib/card-summary';
 
 import { prisma } from '@/lib/prisma';
@@ -131,6 +132,17 @@ export async function GET(request: Request) {
   const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
 
   try {
+    // Wishes added by title before the article was a card join on cardId
+    // only once linked; link first so the filter shows every playable wish.
+    let wishlistUnplayable = 0;
+    if (wishlistOnly && userId) {
+      try {
+        await linkWishlistCards({ userId });
+        wishlistUnplayable = await countUnplayableWishes(userId);
+      } catch (error) {
+        console.warn('[catalog] wishlist linking failed:', error);
+      }
+    }
     const where: Prisma.CardWhereInput = {
       ...(rarities.length ? { rarity: { in: rarities } } : {}),
       ...(wishlistOnly && userId ? { profileWantedBy: { some: { userId } } } : {}),
@@ -220,6 +232,7 @@ export async function GET(request: Request) {
         countByRarity,
         catalogueCount: total,
         suggestions,
+        ...(wishlistOnly ? { wishlistUnplayable } : {}),
       },
       {
         headers: {

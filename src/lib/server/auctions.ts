@@ -16,6 +16,7 @@ import { after } from 'next/server';
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
 import { prisma } from '@/lib/prisma';
+import { linkWishlistCards } from '@/lib/server/wishlist-links';
 import { isTransactionConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
@@ -187,10 +188,19 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
       startingBid: true,
       buyoutPrice: true,
       status: true,
-      userCard: { select: { cardId: true, card: { select: { displayTitle: true } } } },
+      userCard: {
+        select: { cardId: true, card: { select: { displayTitle: true, wikiTitle: true } } },
+      },
     },
   });
   if (!auction || auction.status !== 'ACTIVE') return 0;
+  // A set's bulk add stores wishes by title; link them to this card first so
+  // players who wished for it before it was minted hear about it too.
+  await linkWishlistCards({ wikiTitle: auction.userCard.card.wikiTitle }).catch(
+    (error: unknown) => {
+      console.warn('[auctions] wishlist linking failed', auctionId, error);
+    },
+  );
   const wanters = await prisma.profileWishlist.findMany({
     where: { cardId: auction.userCard.cardId, notify: true, userId: { not: auction.sellerId } },
     select: { userId: true },

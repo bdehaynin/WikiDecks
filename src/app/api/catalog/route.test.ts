@@ -13,6 +13,7 @@ import { GET } from './route';
 import { SEARCH_COUNT_CAP } from '@/lib/catalogue-search';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
+import { countUnplayableWishes, linkWishlistCards } from '@/lib/server/wishlist-links';
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
@@ -22,6 +23,10 @@ vi.mock('@/lib/prisma', () => ({
 }));
 vi.mock('@/lib/wikipedia', () => ({ searchWikipediaTitles: vi.fn() }));
 vi.mock('@/lib/server/catalogue-counts', () => ({ catalogueRarityCounts: vi.fn() }));
+vi.mock('@/lib/server/wishlist-links', () => ({
+  linkWishlistCards: vi.fn(),
+  countUnplayableWishes: vi.fn(),
+}));
 
 const mockedFind = vi.mocked(prisma.card.findMany);
 const mockedCount = vi.mocked(prisma.card.count);
@@ -37,6 +42,35 @@ beforeEach(() => {
   mockedGroup.mockResolvedValue([]);
   mockedSearch.mockResolvedValue([]);
   mockedCounters.mockResolvedValue(noCards);
+  vi.mocked(linkWishlistCards).mockResolvedValue(0);
+  vi.mocked(countUnplayableWishes).mockResolvedValue(0);
+});
+
+describe('GET /api/catalog wishlist filter', () => {
+  it('links title-only wishes to their cards before filtering and reports the rest', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('user-1');
+    vi.mocked(countUnplayableWishes).mockResolvedValue(42);
+    const response = await GET(new Request('http://localhost/api/catalog?wishlistOnly=1'));
+    expect(linkWishlistCards).toHaveBeenCalledWith({ userId: 'user-1' });
+    expect(vi.mocked(linkWishlistCards).mock.invocationCallOrder[0]).toBeLessThan(
+      mockedFind.mock.invocationCallOrder[0]!,
+    );
+    expect(await response.json()).toEqual(expect.objectContaining({ wishlistUnplayable: 42 }));
+  });
+
+  it('still answers when linking fails', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('user-1');
+    vi.mocked(linkWishlistCards).mockRejectedValueOnce(new Error('db down'));
+    const response = await GET(new Request('http://localhost/api/catalog?wishlistOnly=1'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(expect.objectContaining({ wishlistUnplayable: 0 }));
+  });
+
+  it('leaves the public catalog alone', async () => {
+    const response = await GET(new Request('http://localhost/api/catalog?q=moon'));
+    expect(linkWishlistCards).not.toHaveBeenCalled();
+    expect(await response.json()).not.toHaveProperty('wishlistUnplayable');
+  });
 });
 
 describe('GET /api/catalog paging', () => {

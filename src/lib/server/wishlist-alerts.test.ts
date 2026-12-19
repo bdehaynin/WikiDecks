@@ -5,7 +5,10 @@ const mocks = vi.hoisted(() => ({
   profileWishlist: { findMany: vi.fn() },
   sendWebPush: vi.fn(),
   pushPublicKey: vi.fn(() => 'key'),
+  linkWishlistCards: vi.fn(),
 }));
+
+vi.mock('@/lib/server/wishlist-links', () => ({ linkWishlistCards: mocks.linkWishlistCards }));
 
 vi.mock('@/lib/server/email-notices', () => ({
   emailAuctionNotice: vi.fn(),
@@ -27,13 +30,14 @@ const listing = {
   startingBid: 1200,
   buyoutPrice: 5000,
   status: 'ACTIVE',
-  userCard: { cardId: 'moon', card: { displayTitle: 'Moon' } },
+  userCard: { cardId: 'moon', card: { displayTitle: 'Moon', wikiTitle: 'Moon' } },
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.pushPublicKey.mockReturnValue('key');
   mocks.auction.findUnique.mockResolvedValue(listing);
+  mocks.linkWishlistCards.mockResolvedValue(0);
 });
 
 describe('notifyWishlisters', () => {
@@ -60,5 +64,20 @@ describe('notifyWishlisters', () => {
     mocks.auction.findUnique.mockResolvedValueOnce({ ...listing, status: 'SOLD' });
     expect(await notifyWishlisters('auc1')).toBe(0);
     expect(mocks.sendWebPush).not.toHaveBeenCalled();
+  });
+
+  it('links wishes added by title before the card existed, then alerts them', async () => {
+    mocks.profileWishlist.findMany.mockResolvedValue([{ userId: 'a' }]);
+    expect(await notifyWishlisters('auc1')).toBe(1);
+    expect(mocks.linkWishlistCards).toHaveBeenCalledWith({ wikiTitle: 'Moon' });
+    expect(mocks.linkWishlistCards.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.profileWishlist.findMany.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('still alerts linked wishes when linking fails', async () => {
+    mocks.linkWishlistCards.mockRejectedValueOnce(new Error('db down'));
+    mocks.profileWishlist.findMany.mockResolvedValue([{ userId: 'a' }]);
+    expect(await notifyWishlisters('auc1')).toBe(1);
   });
 });

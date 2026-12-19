@@ -154,6 +154,26 @@ it('keeps the wishlist beside rarity filters, preserves filters, and updates mat
   expect(request.mock.calls.at(-1)?.[0]).toContain('rarities=LEGENDARY');
   expect(request.mock.calls.at(-1)?.[0]).toContain('q=Moon');
 });
+it('says how many wishes are not playable cards yet and links the full wishlist', async () => {
+  auth.signedIn = true;
+  vi.mocked(getCatalogue).mockResolvedValue({
+    cards: [],
+    totalCount: 1,
+    countByRarity: {},
+    returnedCount: 0,
+    suggestions: [],
+    wishlistUnplayable: 42,
+  });
+  render(<IndexedCatalogView />);
+  await screen.findByText('2 cards found');
+  fireEvent.click(screen.getByRole('button', { name: 'Wishlist' }));
+  const note = await screen.findByRole('note');
+  expect(note.textContent).toContain("42 more articles on your wishlist aren't playable cards yet");
+  expect(screen.getByRole('link', { name: 'See your whole wishlist' }).getAttribute('href')).toBe(
+    '/collection/wishlist',
+  );
+});
+
 it('opens on the card a site search or link asked for', async () => {
   render(<IndexedCatalogView initialQuery="Violin" />);
   await screen.findByText('Dune (novel) DEF pending');

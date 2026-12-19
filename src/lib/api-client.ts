@@ -2717,6 +2717,8 @@ export interface CatalogueResult {
   catalogueCount?: number;
   countByRarity: Record<string, number>;
   suggestions: WikipediaSuggestionView[];
+  /** Wishlist filter only: wished articles that are not playable cards yet. */
+  wishlistUnplayable?: number;
 }
 
 /** English Wikipedia's source library, independent of minted cards and filters. */

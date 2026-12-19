@@ -15,6 +15,7 @@ import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import Link from 'next/link';
 import { WikiCard } from './wiki-card';
 import {
   CatalogFilterBar,
@@ -96,6 +97,8 @@ export function IndexedCatalogView({
   const [articles, setArticles] = useState<IndexedCatalogueArticle[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Wishlist filter: wished articles that are not playable cards yet.
+  const [unplayable, setUnplayable] = useState(0);
   const [selected, setSelected] = useState<DisplayCard | null>(null);
   const [guest, setGuest] = useState<DisplayCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
@@ -120,6 +123,7 @@ export function IndexedCatalogView({
             limit: 60,
             offset,
           });
+          if (!offset && id === requestId.current) setUnplayable(saved.wishlistUnplayable ?? 0);
           result = {
             snapshotId: 'wishlist',
             totalCount: saved.totalCount,
@@ -295,6 +299,19 @@ export function IndexedCatalogView({
         </div>
       </div>
       <WishlistBulkTools bulk={bulk} />
+      {wishlistOnly && signedIn && unplayable > 0 && !q.trim() && rarities.size === 0 ? (
+        <p role="note" className="panel p-4 text-sm text-ink-secondary">
+          {unplayable === 1
+            ? "1 more article on your wishlist isn't a playable card yet, so the catalog can't show it."
+            : `${formatNumber(unplayable)} more articles on your wishlist aren't playable cards yet, so the catalog can't show them.`}{' '}
+          <Link
+            href="/collection/wishlist"
+            className="font-medium text-blue-600 hover:underline dark:text-blue-300"
+          >
+            See your whole wishlist
+          </Link>
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-700 dark:text-red-200">
           {error}{' '}
