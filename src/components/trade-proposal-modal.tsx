@@ -68,6 +68,23 @@ interface Entry {
   copyTag: string | null;
   rarity: RarityTier;
   face: DisplayCard;
+  lockLabel: string | null;
+}
+
+/** Locks that make a copy impossible to trade. A pending trade is not one of them. */
+const TRADE_LOCK_LABELS: Record<string, string> = {
+  Favorite: 'Favorite',
+  Auction: 'In auction',
+  'Active battle': 'In battle',
+  'Battle room': 'In battle',
+  'Group battle': 'In battle',
+};
+
+function tradeLockLabel(card: CollectionCard | PublicInventoryCard): string | null {
+  if ('lockReason' in card) {
+    return card.lockReason ? (TRADE_LOCK_LABELS[card.lockReason] ?? null) : null;
+  }
+  return 'tradable' in card && card.tradable === false ? 'Not for trade' : null;
 }
 
 function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | null): Entry {
@@ -78,6 +95,7 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
     copyTag,
     rarity: face.rarity,
     face,
+    lockLabel: tradeLockLabel(card),
   };
 }
 
@@ -135,7 +153,6 @@ export function TradeProposalModal({
       getCollection({
         q: debouncedSearch,
         rarity: rarity ?? undefined,
-        favoritesOnly: filter === 'favorites',
         tag: filter.startsWith('tag:') ? filter.slice(4) : null,
         sort: 'date-added',
         limit: 200,
@@ -189,7 +206,6 @@ export function TradeProposalModal({
         const result = await getCollection({
           q: debouncedSearch,
           rarity: rarity ?? undefined,
-          favoritesOnly: filter === 'favorites',
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort: 'date-added',
           limit: 200,
@@ -523,7 +539,6 @@ export function TradeProposalModal({
                   className="min-w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
                   <option value="">All cards</option>
-                  {tab === 'mine' ? <option value="favorites">Favorites</option> : null}
                   {(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => (
                     <option key={tag} value={`tag:${tag}`}>
                       {tag}

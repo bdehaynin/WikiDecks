@@ -2813,6 +2813,8 @@ export interface PublicInventoryCard extends TradeCardView {
   acquiredAt: string | null;
   /** Player tags on the copy (drives the profile tab filter). */
   tags: string[];
+  /** False for favourites and copies on the auction block (not offerable). */
+  tradable?: boolean;
 }
 
 export interface PublicInventoryQuery {

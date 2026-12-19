@@ -754,6 +754,8 @@ export async function getPublicInventory(
         id: true,
         acquiredAt: true,
         tags: true,
+        isFavorite: true,
+        inAuction: true,
         card: {
           select: {
             id: true,
@@ -812,6 +814,9 @@ export async function getPublicInventory(
         side: 'SENDER' as TradeSide,
         acquiredAt: row.acquiredAt.toISOString(),
         tags: row.tags,
+        // Favourites and copies on the auction block can't be traded, so the
+        // offer picker greys them out instead of failing after Send.
+        tradable: !row.isFavorite && !row.inAuction,
         card: {
           id: card.id,
           wikiTitle: card.wikiTitle,
