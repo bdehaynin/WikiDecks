@@ -7,10 +7,11 @@
  * and permissive text search. Public - no session needed.
  *
  * Cards here are catalogue entries, not owned copies: no favourites, no
- * actions, just the dex.
+ * actions, just the dex. A signed-in player sees an "Owned" tag on the
+ * articles they already have and can hide them.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
 
@@ -35,7 +36,8 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
+import { CatalogFilterBar, CatalogOwnedBadge, CatalogStatistics } from './catalog-filters';
+import { useOwnedTitles } from './use-owned-titles';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import {
   CardGridSizeControl,
@@ -70,7 +72,12 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
   const [sort, setSort] = useState<CatalogueSort>('rarity');
   const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [hideOwned, setHideOwned] = useState(false);
   const [gridSize, setGridSize] = useCardGridSize();
+  const signedIn = Boolean(session?.user);
+  const titles = useMemo(() => cards.map((card) => card.wikiTitle), [cards]);
+  const owned = useOwnedTitles(titles, signedIn);
+  const visibleCards = hideOwned ? cards.filter((card) => !owned.has(card.wikiTitle)) : cards;
 
   useEffect(() => {
     let cancelled = false;
@@ -187,6 +194,8 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
             wishlistOnly={wishlistOnly}
             canWishlist={Boolean(session?.user)}
             onWishlist={() => setWishlistOnly((value) => !value)}
+            hideOwned={hideOwned}
+            onHideOwned={signedIn ? () => setHideOwned((value) => !value) : undefined}
             selected={rarities}
             onClear={() => setRarities(new Set())}
             onToggle={(tier) =>
@@ -224,11 +233,12 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
               isLoading && 'opacity-60',
             )}
           >
-            {cards.map((card) => (
+            {visibleCards.map((card) => (
               <li key={card.id}>
                 <WikiCard
                   card={toDisplayCard(card)}
                   onSelect={setDetails}
+                  action={owned.has(card.wikiTitle) ? <CatalogOwnedBadge /> : undefined}
                   size={cardContentSize(gridSize)}
                   gridDensity={gridSize}
                 />
@@ -236,8 +246,12 @@ export function CatalogView({ initialQuery = '' }: { initialQuery?: string } = {
             ))}
           </ul>
           <p className="text-center text-xs text-slate-500">
-            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)}
-            {totalCapped ? '+' : ''} matching cards.
+            Showing {formatNumber(visibleCards.length)} of {formatNumber(totalCount)}
+            {totalCapped ? '+' : ''} matching cards
+            {hideOwned && visibleCards.length < cards.length
+              ? ` (${formatNumber(cards.length - visibleCards.length)} owned hidden)`
+              : ''}
+            .
           </p>
           {totalCapped || cards.length < totalCount ? (
             <div className="text-center">

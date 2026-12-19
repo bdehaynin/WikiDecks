@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
@@ -15,7 +15,8 @@ import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WikiCard } from './wiki-card';
-import { CatalogFilterBar, CatalogStatistics } from './catalog-filters';
+import { CatalogFilterBar, CatalogOwnedBadge, CatalogStatistics } from './catalog-filters';
+import { useOwnedTitles } from './use-owned-titles';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
@@ -60,6 +61,7 @@ export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: strin
     setSearch(initialQuery);
   }, [initialQuery]);
   const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [hideOwned, setHideOwned] = useState(false);
   const q = useDebouncedValue(search);
   const [sort, setSort] = useState<IndexedCatalogueSort>('rarity');
   const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
@@ -146,6 +148,14 @@ export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: strin
     },
     [],
   );
+  const signedIn = Boolean(session?.user);
+  const titles = useMemo(() => articles.map((article) => article.wikiTitle), [articles]);
+  const owned = useOwnedTitles(titles, signedIn);
+  // Owned copies are a sliver of millions of articles, so filtering the loaded
+  // pages in the browser keeps the indexed browse untouched.
+  const visibleArticles = hideOwned
+    ? articles.filter((article) => !owned.has(article.wikiTitle))
+    : articles;
   async function open(article: IndexedCatalogueArticle) {
     if (opening !== null) return;
     if (article.card) {
@@ -216,6 +226,8 @@ export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: strin
             wishlistOnly={wishlistOnly}
             canWishlist={Boolean(session?.user)}
             onWishlist={() => setWishlistOnly((value) => !value)}
+            hideOwned={hideOwned}
+            onHideOwned={signedIn ? () => setHideOwned((value) => !value) : undefined}
             selected={rarities}
             onClear={() => setRarities(new Set())}
             onToggle={(tier) =>
@@ -255,11 +267,12 @@ export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: strin
         </p>
       ) : null}
       <ul className={cardGridClassName(gridSize)}>
-        {articles.map((article) => (
+        {visibleArticles.map((article) => (
           <li key={article.card?.id ?? article.pageId}>
             <WikiCard
               card={indexedCard(article)}
               onSelect={() => void open(article)}
+              action={owned.has(article.wikiTitle) ? <CatalogOwnedBadge /> : undefined}
               size={cardContentSize(gridSize)}
               gridDensity={gridSize}
             />
@@ -268,7 +281,11 @@ export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: strin
       </ul>
       {page ? (
         <p className="text-center text-sm text-ink-muted">
-          Showing {formatNumber(articles.length)} of {formatNumber(page.totalCount)} articles.
+          Showing {formatNumber(visibleArticles.length)} of {formatNumber(page.totalCount)} articles
+          {hideOwned && visibleArticles.length < articles.length
+            ? ` (${formatNumber(articles.length - visibleArticles.length)} owned hidden)`
+            : ''}
+          .
         </p>
       ) : null}
       {page?.nextCursor ? (
