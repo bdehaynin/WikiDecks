@@ -163,6 +163,15 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByText(/\+50 WikiCoins/)).toBeTruthy();
   });
 
+  it('shows coins you give without a plus sign', async () => {
+    const trade = { ...incoming(), senderCoins: 0, receiverCoins: 20 };
+    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByText('20 WikiCoins')).toBeTruthy();
+    expect(screen.queryByText(/\+20 WikiCoins/)).toBeNull();
+  });
+
   it('asks before accepting, then accepts through the respond endpoint', async () => {
     render(<TradesView />);
     await act(async () => {});

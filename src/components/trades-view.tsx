@@ -464,6 +464,7 @@ function TradeCard({
           power={givePower}
           slots={give}
           coins={giveCoins}
+          incoming={false}
           onCardClick={setPreviewCard}
         />
         <SideColumn
@@ -471,6 +472,7 @@ function TradeCard({
           power={receivePower}
           slots={receive}
           coins={receiveCoins}
+          incoming
           onCardClick={setPreviewCard}
         />
       </div>
@@ -598,12 +600,15 @@ function SideColumn({
   power,
   slots,
   coins,
+  incoming,
   onCardClick,
 }: {
   title: string;
   power: number;
   slots: TradeView['offeredCards'];
   coins: number;
+  /** Coins on this side come to the viewer, so they read as a gain ("+"). */
+  incoming: boolean;
   onCardClick: (slot: TradeView['offeredCards'][number]) => void;
 }) {
   return (
@@ -632,7 +637,8 @@ function SideColumn({
         >
           <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
           <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
-            +{formatWikicoins(coins)}
+            {incoming ? '+' : ''}
+            {formatWikicoins(coins)}
           </span>
         </p>
       ) : null}
