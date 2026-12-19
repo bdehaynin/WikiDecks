@@ -47,6 +47,12 @@ import { useCatalogUrlSync } from './use-catalog-url-sync';
 import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import {
+  WishlistBulkTools,
+  WishlistSelectCheck,
+  WishlistSelectionBar,
+  useWishlistBulkRemove,
+} from './wishlist-bulk-remove';
+import {
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
@@ -157,6 +163,21 @@ export function CatalogView({
     };
   }, [load]);
 
+  const visibleTitles = useMemo(() => visibleCards.map((card) => card.wikiTitle), [visibleCards]);
+  const bulkFilters = useMemo(
+    () => ({ q: debouncedSearch, rarities: [...rarities] }),
+    [debouncedSearch, rarities],
+  );
+  const reload = useCallback(() => void load(0, false), [load]);
+  const bulk = useWishlistBulkRemove({
+    active: wishlistOnly && signedIn,
+    visibleTitles,
+    // With owned cards hidden, "Select all" stays with what is on screen.
+    totalCount: hideOwned ? visibleTitles.length : totalCount,
+    filters: bulkFilters,
+    onChanged: reload,
+  });
+
   /** Mint a live suggestion into a playable card and open it. */
   async function discover(title: string) {
     if (discovering) return;
@@ -178,7 +199,7 @@ export function CatalogView({
   if (sourceIndex?.browseReady) return <IndexedCatalogView initialState={start} />;
 
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
       <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
 
       <div className="panel space-y-4 p-4">
@@ -245,6 +266,8 @@ export function CatalogView({
         </div>
       </div>
 
+      <WishlistBulkTools bulk={bulk} />
+
       {error ? (
         <p
           role="alert"
@@ -271,8 +294,24 @@ export function CatalogView({
               <li key={card.id}>
                 <WikiCard
                   card={toDisplayCard(card)}
-                  onSelect={setDetails}
-                  action={owned.has(card.wikiTitle) ? <CatalogOwnedBadge /> : undefined}
+                  onSelect={(display) =>
+                    bulk.selecting ? bulk.toggle(card.wikiTitle) : setDetails(display)
+                  }
+                  selectLabel={
+                    bulk.selecting ? `Toggle ${card.wikiTitle} in the selection` : undefined
+                  }
+                  className={cn(
+                    bulk.selecting &&
+                      bulk.selected.has(card.wikiTitle) &&
+                      'rounded-xl ring-2 ring-emerald-400',
+                  )}
+                  action={
+                    bulk.selecting ? (
+                      <WishlistSelectCheck title={card.wikiTitle} bulk={bulk} />
+                    ) : owned.has(card.wikiTitle) ? (
+                      <CatalogOwnedBadge />
+                    ) : undefined
+                  }
                   size={cardContentSize(gridSize)}
                   gridDensity={gridSize}
                 />
@@ -328,6 +367,8 @@ export function CatalogView({
           description="Try a different search term or widen the rarity filter."
         />
       )}
+
+      <WishlistSelectionBar bulk={bulk} />
 
       {details ? (
         <CardDetailsModal

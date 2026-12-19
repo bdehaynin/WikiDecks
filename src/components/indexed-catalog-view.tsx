@@ -29,6 +29,12 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
 import {
+  WishlistBulkTools,
+  WishlistSelectCheck,
+  WishlistSelectionBar,
+  useWishlistBulkRemove,
+} from './wishlist-bulk-remove';
+import {
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
@@ -177,6 +183,20 @@ export function IndexedCatalogView({
   const visibleArticles = hideOwned
     ? articles.filter((article) => !owned.has(article.wikiTitle))
     : articles;
+  const visibleTitles = useMemo(
+    () => visibleArticles.map((article) => article.wikiTitle),
+    [visibleArticles],
+  );
+  const bulkFilters = useMemo(() => ({ q, rarities: [...rarities] }), [q, rarities]);
+  const reload = useCallback(() => void load(), [load]);
+  const bulk = useWishlistBulkRemove({
+    active: wishlistOnly && signedIn,
+    visibleTitles,
+    // With owned cards hidden, "Select all" stays with what is on screen.
+    totalCount: hideOwned ? visibleTitles.length : (page?.totalCount ?? 0),
+    filters: bulkFilters,
+    onChanged: reload,
+  });
   async function open(article: IndexedCatalogueArticle) {
     if (opening !== null) return;
     if (article.card) {
@@ -204,7 +224,7 @@ export function IndexedCatalogView({
     }
   }
   return (
-    <div className="space-y-6">
+    <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
       <CatalogStatistics
         counts={page?.countByRarity ?? {}}
         total={page?.totalCount ?? 0}
@@ -274,6 +294,7 @@ export function IndexedCatalogView({
           <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>
       </div>
+      <WishlistBulkTools bulk={bulk} />
       {error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-700 dark:text-red-200">
           {error}{' '}
@@ -303,8 +324,24 @@ export function IndexedCatalogView({
           <li key={article.card?.id ?? article.pageId}>
             <WikiCard
               card={indexedCard(article)}
-              onSelect={() => void open(article)}
-              action={owned.has(article.wikiTitle) ? <CatalogOwnedBadge /> : undefined}
+              onSelect={() =>
+                bulk.selecting ? bulk.toggle(article.wikiTitle) : void open(article)
+              }
+              selectLabel={
+                bulk.selecting ? `Toggle ${article.wikiTitle} in the selection` : undefined
+              }
+              className={cn(
+                bulk.selecting &&
+                  bulk.selected.has(article.wikiTitle) &&
+                  'rounded-xl ring-2 ring-emerald-400',
+              )}
+              action={
+                bulk.selecting ? (
+                  <WishlistSelectCheck title={article.wikiTitle} bulk={bulk} />
+                ) : owned.has(article.wikiTitle) ? (
+                  <CatalogOwnedBadge />
+                ) : undefined
+              }
               size={cardContentSize(gridSize)}
               gridDensity={gridSize}
             />
@@ -327,6 +364,7 @@ export function IndexedCatalogView({
           </button>
         </div>
       ) : null}
+      <WishlistSelectionBar bulk={bulk} />
       {selected ? (
         <CardDetailsModal
           card={selected}
