@@ -1868,20 +1868,6 @@ export function giftWishlistCard(
   });
 }
 
-/** Deposit coins into your guild's common vault. */
-export function donateToVault(amount: number): Promise<{
-  guildId: string;
-  donated: number;
-  coins: number;
-  vault: number;
-}> {
-  return request('/api/guilds/vault/donate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ amount }),
-  });
-}
-
 /** Latest guild chat messages (members only). */
 export function getGuildMessages(
   guildId: string,

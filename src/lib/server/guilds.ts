@@ -19,8 +19,6 @@ import { recordGuildActivity } from './guild-activity';
 import { ACHIEVEMENTS } from '@/lib/achievements';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
-  BATTLE_PARTICIPATION_POINTS,
-  BATTLE_VICTORY_POINTS,
   GIFT_DAILY_CAP,
   giftDayKey,
   giftPointsForRarity,
@@ -28,8 +26,6 @@ import {
   GUILD_MAX_MEMBERS,
   guildWeek,
   DUEL_WIN_SCORE_POINTS,
-  monthlyPayouts,
-  previousSeasonKey,
   type GuildInput,
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
@@ -513,54 +509,8 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
 }
 
 // ---------------------------------------------------------------------------
-// Vault, wishlist, gifting, monthly board
+// Wishlist and gifting
 // ---------------------------------------------------------------------------
-
-export type DonateResult =
-  | { kind: 'ok'; guildId: string; donated: number; coins: number; vault: number }
-  | { kind: 'not_found' }
-  | { kind: 'not_member' }
-  | { kind: 'starter_guild' }
-  | { kind: 'bad_amount' }
-  | { kind: 'insufficient' };
-
-/**
- * Deposit coins into the common vault. Atomic deduct + credit with the
- * same `coins >= amount` guard as pack purchases, so concurrent donations
- * cannot both spend the same coins.
- */
-export async function donateToVault(userId: string, amount: number): Promise<DonateResult> {
-  if (!Number.isInteger(amount) || amount < 1) return { kind: 'bad_amount' } as const;
-  return prisma.$transaction(async (tx) => {
-    const membership = await tx.guildMember.findUnique({
-      where: { userId },
-      select: { guildId: true, guild: { select: { isHouse: true } } },
-    });
-    if (!membership) return { kind: 'not_member' } as const;
-    // The game's starter guild takes no player coins: its vault has no owner.
-    if (membership.guild.isHouse) return { kind: 'starter_guild' } as const;
-
-    const debited = await tx.user.updateMany({
-      where: { id: userId, coins: { gte: amount } },
-      data: { coins: { decrement: amount } },
-    });
-    if (debited.count === 0) return { kind: 'insufficient' } as const;
-
-    const guild = await tx.guild.update({
-      where: { id: membership.guildId },
-      data: { coinsVault: { increment: amount } },
-      select: { id: true, coinsVault: true },
-    });
-    const after = await tx.user.findUnique({ where: { id: userId }, select: { coins: true } });
-    return {
-      kind: 'ok',
-      guildId: guild.id,
-      donated: amount,
-      coins: after?.coins ?? 0,
-      vault: guild.coinsVault,
-    } as const;
-  });
-}
 
 export type WishlistResult =
   | { kind: 'ok'; cardId: string; displayTitle: string }
@@ -739,35 +689,6 @@ export async function giftWishlistCard(
   });
 }
 
-/**
- * Credit monthly points for battle participation. Called from battle
- * resolution (never the hot path's critical section): winners take the
- * victory purse, everyone else the participation purse. Guildless players
- * are a silent no-op - battles are not guild-gated.
- */
-export async function awardBattlePoints(
-  userId: string,
-  won: boolean,
-): Promise<{ guildId: string | null; points: number }> {
-  const points = won ? BATTLE_VICTORY_POINTS : BATTLE_PARTICIPATION_POINTS;
-  const membership = await prisma.guildMember.findUnique({
-    where: { userId },
-    select: { guildId: true },
-  });
-  if (!membership) return { guildId: null, points: 0 };
-  await prisma.$transaction([
-    prisma.guildMember.update({
-      where: { userId },
-      data: { monthlyPointsContributed: { increment: points } },
-    }),
-    prisma.guild.update({
-      where: { id: membership.guildId },
-      data: { monthlyPoints: { increment: points } },
-    }),
-  ]);
-  return { guildId: membership.guildId, points };
-}
-
 export interface GuildDetailView {
   id: string;
   name: string;
@@ -893,71 +814,6 @@ export async function getGuildDetail(
       })),
     },
   };
-}
-
-export interface MonthlyResetResult {
-  month: string;
-  payouts: Array<{ guildId: string; name: string; place: number; coins: number }>;
-  guildsZeroed: number;
-}
-
-/**
- * Settle one month: pay the top guilds' vaults from the payout schedule,
- * zero every board, and record the season. Idempotent per month - a retried
- * cron finds its season row and reports it instead of paying twice. Only
- * months fully in the past settle (`month` defaults to last month); the live
- * month never zeroes early.
- */
-export async function runMonthlyReset(
-  now: number = Date.now(),
-): Promise<MonthlyResetResult & { alreadySettled: boolean }> {
-  const month = previousSeasonKey(now);
-  return guildTransaction(async (tx) => {
-    // Read the idempotency marker and the board in the same serializable
-    // transaction as payouts/reset. Guild activity racing this snapshot must
-    // serialize before or after the season boundary, never disappear between
-    // the board read and the zeroing writes.
-    const existing = await tx.guildSeason.findUnique({
-      where: { month },
-      select: { id: true, payouts: true },
-    });
-    if (existing) {
-      return {
-        month,
-        payouts: (existing.payouts as MonthlyResetResult['payouts']) ?? [],
-        guildsZeroed: 0,
-        alreadySettled: true,
-      };
-    }
-
-    // The game's starter guild never takes a season payout.
-    const board = await tx.guild.findMany({
-      where: { isHouse: false },
-      select: { id: true, name: true, monthlyPoints: true },
-    });
-    const payouts = monthlyPayouts(
-      board.map((row) => ({ guildId: row.id, monthlyPoints: row.monthlyPoints })),
-    ).map((entry) => ({
-      ...entry,
-      name: board.find((row) => row.id === entry.guildId)?.name ?? '?',
-    }));
-
-    for (const payout of payouts) {
-      await tx.guild.update({
-        where: { id: payout.guildId },
-        data: { coinsVault: { increment: payout.coins } },
-      });
-    }
-    await tx.guild.updateMany({ data: { monthlyPoints: 0 } });
-    await tx.guildMember.updateMany({ data: { monthlyPointsContributed: 0 } });
-    await tx.guildSeason.create({
-      data: {
-        month,
-        payouts: JSON.parse(JSON.stringify(payouts)) as unknown as object,
-      },
-    });
-    return { month, payouts, guildsZeroed: board.length, alreadySettled: false };
-  });
 }
 
 // ---------------------------------------------------------------------------
