@@ -120,6 +120,24 @@ describe('validateTriviaGeneration', () => {
     expect(() => validateTriviaGeneration({ questions: [bad] }, 1)).toThrow(TriviaValidationError);
   });
 
+  it('swaps the em dash for a plain hyphen in text the model wrote', () => {
+    const [result] = validateTriviaGeneration(
+      {
+        questions: [
+          question({
+            question: 'Which range \u2014 the tallest on Earth \u2014 holds Everest?',
+            options: ['Himalayas', 'Alps\u2014Jura', 'Andes', 'Rockies'],
+            explanation: 'Everest sits in the Himalayas \u2014 on the Nepal-China border.',
+          }),
+        ],
+      },
+      1,
+    );
+    expect(result?.question).toBe('Which range - the tallest on Earth - holds Everest?');
+    expect(result?.options[1]).toBe('Alps - Jura');
+    expect(result?.explanation).toBe('Everest sits in the Himalayas - on the Nepal-China border.');
+  });
+
   it('rejects a non-object response', () => {
     expect(() => validateTriviaGeneration('not json', 1)).toThrow(TriviaValidationError);
     expect(() => validateTriviaGeneration(null, 1)).toThrow(TriviaValidationError);
