@@ -1,3 +1,4 @@
+import { CollectionTabs } from '@/components/collection-tabs';
 import { CollectionView } from '@/components/collection-view';
 
 export const metadata = {
@@ -16,8 +17,9 @@ export const metadata = {
 export default function CollectionPage() {
   return (
     <div className="space-y-6">
-      <header>
+      <header className="space-y-4">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Collection</h1>
+        <CollectionTabs />
       </header>
 
       <CollectionView />

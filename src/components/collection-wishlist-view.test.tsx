@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CollectionWishlistView } from './collection-wishlist-view';
+
+const mocks = vi.hoisted(() => ({
+  listWishlist: vi.fn(),
+  unwantWishlistBulk: vi.fn(),
+  notify: vi.fn(),
+}));
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({ data: { user: { id: 'u-me' } }, status: 'authenticated' }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+vi.mock('@/lib/use-debounced-value', () => ({ useDebouncedValue: (value: unknown) => value }));
+vi.mock('@/lib/api-client', () => ({
+  errorMessage: (_cause: unknown, fallback: string) => fallback,
+  listWishlist: mocks.listWishlist,
+  unwantWishlistBulk: mocks.unwantWishlistBulk,
+  toDisplayCardFromWishlist: (row: { displayTitle: string }) => row,
+}));
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
+vi.mock('./wiki-card', () => ({
+  WikiCard: ({ card, onSelect }: { card: { displayTitle: string }; onSelect?: () => void }) => (
+    <button type="button" onClick={onSelect}>
+      {card.displayTitle}
+    </button>
+  ),
+}));
+
+function row(title: string) {
+  return { cardId: title, playable: true, wikiTitle: title, displayTitle: title, pageUrl: '' };
+}
+
+beforeEach(() => {
+  mocks.listWishlist.mockResolvedValue({
+    user: { id: 'u-me', username: 'Me' },
+    cards: [row('Ada Lovelace'), row('Grace Hopper'), row('Alan Turing')],
+    total: 3,
+  });
+  mocks.unwantWishlistBulk.mockResolvedValue({ removed: 2 });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('CollectionWishlistView', () => {
+  it('removes several selected cards in one request', async () => {
+    render(<CollectionWishlistView />);
+    await screen.findByText('Ada Lovelace');
+    expect(mocks.listWishlist).toHaveBeenCalledWith('u-me', { limit: 60, offset: 0, q: '' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select multiple' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select Ada Lovelace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select Alan Turing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }));
+
+    await waitFor(() =>
+      expect(mocks.unwantWishlistBulk).toHaveBeenCalledWith({
+        wikiTitles: ['Ada Lovelace', 'Alan Turing'],
+      }),
+    );
+    expect(mocks.notify).toHaveBeenCalledWith('2 cards removed from your wishlist.', 'success');
+    expect(mocks.listWishlist).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the whole wishlist only after confirming', async () => {
+    mocks.unwantWishlistBulk.mockResolvedValue({ removed: 3 });
+    render(<CollectionWishlistView />);
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear wishlist' }));
+    expect(mocks.unwantWishlistBulk).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove 3 cards' }));
+    await waitFor(() => expect(mocks.unwantWishlistBulk).toHaveBeenCalledWith({ all: true }));
+    await act(async () => {});
+    expect(mocks.notify).toHaveBeenCalledWith('Wishlist cleared: 3 cards removed.', 'success');
+  });
+
+  it('points an empty wishlist to the catalog and the sets', async () => {
+    mocks.listWishlist.mockResolvedValue({ user: { id: 'u-me' }, cards: [], total: 0 });
+    render(<CollectionWishlistView />);
+    expect(await screen.findByText('Your wishlist is empty')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear wishlist' })).toBeNull();
+  });
+});
