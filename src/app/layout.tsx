@@ -13,6 +13,7 @@ import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
 import { siteOrigin } from '@/lib/site';
 
 import { PriceProvider } from '@/components/price-provider';
+import { PullToRefresh } from '@/components/pull-to-refresh';
 import { ProGiftReveal } from '@/components/pro-gift-reveal';
 import { SeasonalCampaignPopup } from '@/components/seasonal-campaign-popup';
 import { TagColorProvider } from '@/components/tag-color-provider';
@@ -123,6 +124,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     <AppShell>{children}</AppShell>
                     <ProGiftReveal />
                     <SeasonalCampaignPopup />
+                    <PullToRefresh />
                   </PriceProvider>
                 </TagColorProvider>
               </ThemeProvider>
