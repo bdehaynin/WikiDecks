@@ -87,6 +87,37 @@ describe('PackCarousel', () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
+  it('lets a cover tap be handled instead of opening the pack', () => {
+    const onOpen = vi.fn();
+    const onIndex = vi.fn();
+    const onCoverTap = vi.fn(() => true);
+    render(
+      <PackCarousel
+        items={ITEMS}
+        index={0}
+        onIndex={onIndex}
+        onOpen={onOpen}
+        onCoverTap={onCoverTap}
+      />,
+    );
+    fireEvent.click(screen.getByRole('radio', { name: /free booster/i }));
+    expect(onCoverTap).toHaveBeenCalledWith(ITEMS[0]);
+    expect(onOpen).not.toHaveBeenCalled();
+    // A side cover is still brought to the center.
+    fireEvent.click(screen.getByRole('radio', { name: /starter folio/i }));
+    expect(onIndex).toHaveBeenCalledWith(1);
+  });
+
+  it('points the first-visit guide at the centered Standard Booster itself', () => {
+    renderCarousel(0);
+    expect(
+      screen.getByRole('radio', { name: /free booster/i }).getAttribute('data-guide-target'),
+    ).toBe('open-pack');
+    expect(
+      screen.getByRole('radio', { name: /starter folio/i }).getAttribute('data-guide-target'),
+    ).toBeNull();
+  });
+
   it('moves between pack types with the keyboard arrow keys', () => {
     const onIndex = renderCarousel(0);
     fireEvent.keyDown(screen.getByRole('radio', { name: /free booster/i }), {

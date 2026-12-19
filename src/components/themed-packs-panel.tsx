@@ -13,9 +13,19 @@
  * and animates what comes back.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSession } from 'next-auth/react';
-import { ChevronDown, Loader2, LogIn } from 'lucide-react';
+import {
+  ChevronDown,
+  Clock,
+  Crown,
+  Layers,
+  LifeBuoy,
+  Loader2,
+  LogIn,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
 
 import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
@@ -29,6 +39,7 @@ import {
   type RotatingThemeInfo,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
+import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
@@ -39,7 +50,7 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
-import { PackOpenButton } from './pack-open-button';
+import { PackOpeningStatus } from './pack-opening-status';
 import { WikicoinIcon } from './wikicoin-icon';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 
@@ -50,7 +61,6 @@ export function ThemedPacksPanel({
   featuredSlug = null,
   onOpeningChange,
   openRequest,
-  onRequestOpen,
 }: {
   /** Themes this panel sells. Empty hides the panel entirely. */
   themes: readonly ThemedPack[];
@@ -58,7 +68,6 @@ export function ThemedPacksPanel({
   featuredSlug?: string | null;
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
-  onRequestOpen?: () => void;
 }) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
@@ -246,20 +255,17 @@ export function ThemedPacksPanel({
           odds stay one tap away, because players pay coins for them. */}
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
         {!isSignedIn ? (
-          <span className="inline-flex min-h-[2.5rem] items-center gap-1.5 text-xs text-ink-muted">
+          <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
             <LogIn className="h-3.5 w-3.5" aria-hidden />
             Sign in to open packs
           </span>
         ) : (
           <>
-            <PackOpenButton
-              onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
-              disabled={isBuying || !canAfford}
+            <PackOpeningStatus
               busy={isBuying}
-              busyLabel={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
-              aria-label={isBuying ? undefined : `Open ${theme.name}`}
+              label={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
             />
-            {!canAfford && !isBuying ? (
+            {coins !== null && !canAfford && !isBuying ? (
               <span className="text-xs text-amber-700 dark:text-amber-300">
                 Not enough WikiCoins
               </span>
@@ -270,6 +276,8 @@ export function ThemedPacksPanel({
         {theme.kind === 'rotating' && details ? (
           <RotatingThemeDetails
             details={details}
+            themeName={theme.name}
+            cardCount={theme.cardCount}
             guarantee={RARITY_LABELS[theme.guarantee ?? 'RARE']}
             endsAt={theme.endsAt ?? null}
             // Featured packs already guarantee a Super Rare, so the safety net never applies.
@@ -299,63 +307,94 @@ function formatRate(percent: number): string {
 
 function formatLeaves(endsAt: string): string {
   const days = Math.max(0, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 86_400_000));
-  if (days <= 1) return 'Leaves the shop tomorrow';
-  return `Leaves the shop in ${days} days`;
+  if (days <= 1) return 'Leaves the shop tomorrow.';
+  return `Leaves the shop in ${days} days.`;
 }
 
 /**
- * A weekly theme's headline card, real per-card rates and safety net, folded
- * by default so the stage stays one bar under the pack, but one tap away
- * because players pay coins for these odds.
+ * What a weekly theme deals, folded by default so the stage stays the pack
+ * itself, but one tap away because players pay coins for these odds: one
+ * plain line per fact, then the real chance for each card as a small table.
  */
 function RotatingThemeDetails({
   details,
+  themeName,
+  cardCount,
   guarantee,
   endsAt,
   pityPacks,
 }: {
   details: RotatingThemeInfo;
+  themeName: string;
+  cardCount: number;
   guarantee: string;
   endsAt: string | null;
   pityPacks: number | null;
 }) {
+  const facts: Array<{ Icon: LucideIcon; text: ReactNode }> = [
+    {
+      Icon: Layers,
+      text: `${cardCount} cards per pack, drawn from ${formatNumber(details.totalCards)} ${themeName} cards.`,
+    },
+    { Icon: ShieldCheck, text: `Every pack has at least one ${guarantee} or better.` },
+  ];
+  if (details.headline) {
+    facts.push({
+      Icon: Crown,
+      text: (
+        <>
+          Rarest card:{' '}
+          <span className="font-semibold text-ink">{details.headline.displayTitle}</span> (
+          {RARITY_LABELS[details.headline.rarity]}).
+        </>
+      ),
+    });
+  }
+  if (pityPacks !== null) {
+    facts.push({
+      Icon: LifeBuoy,
+      text: `No Super Rare in ${pityPacks - 1} packs of this theme? Your next one has one for sure.`,
+    });
+  }
+  if (endsAt) facts.push({ Icon: Clock, text: formatLeaves(endsAt) });
+
   return (
-    <details className="group text-left text-xs">
-      <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-ink-muted hover:text-ink-secondary">
-        <ChevronDown
-          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
-          aria-hidden
-        />
-        Drop rates · {formatNumber(details.totalCards)} cards in this theme
+    <details className="group w-full text-left text-sm">
+      <summary className="mx-auto flex w-fit cursor-pointer select-none items-center gap-1 text-ink-muted hover:text-ink-secondary">
+        <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+        What&rsquo;s in this pack
       </summary>
-      <div className="mt-2 space-y-2">
-        <p className="text-ink-secondary">
-          At least one {guarantee} or better in every pack.
-          {endsAt ? ` ${formatLeaves(endsAt)}.` : null}
-        </p>
-        {details.headline ? (
-          <p className="text-ink-secondary">
-            Headline card:{' '}
-            <span className="font-semibold text-ink">{details.headline.displayTitle}</span> (
-            {RARITY_LABELS[details.headline.rarity]})
-          </p>
-        ) : null}
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-ink-secondary">
-          {[...RARITY_TIERS].reverse().map((tier) => (
-            <li key={tier}>
-              {RARITY_LABELS[tier]}{' '}
-              <span className="font-mono tabular-nums text-ink">
-                {formatRate(details.rates[tier])}
-              </span>
+      <div className="mt-3 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--well)] p-3">
+        <ul className="space-y-1.5 text-ink-secondary">
+          {facts.map(({ Icon, text }, index) => (
+            <li key={index} className="flex items-start gap-2">
+              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+              <span>{text}</span>
             </li>
           ))}
         </ul>
-        {pityPacks !== null ? (
-          <p className="text-ink-muted">
-            Safety net: after {pityPacks - 1} packs of this theme without a Super Rare or better,
-            your next one holds one.
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            Chance for each card
           </p>
-        ) : null}
+          <ul className="mt-1.5 grid grid-flow-col grid-rows-3 gap-x-6 gap-y-1">
+            {RARITY_TIERS.map((tier) => (
+              <li key={tier} className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-ink-secondary">
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: RARITY_COLORS[tier].base }}
+                  />
+                  {RARITY_LABELS[tier]}
+                </span>
+                <span className="font-mono tabular-nums text-ink">
+                  {formatRate(details.rates[tier])}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </details>
   );

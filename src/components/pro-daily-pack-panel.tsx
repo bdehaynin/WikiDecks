@@ -14,7 +14,7 @@ import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
 import { BoosterReveal } from './booster-reveal';
-import { PACK_OPEN_ACTION_CLASS, PackOpenButton } from './pack-open-button';
+import { PackOpeningStatus } from './pack-opening-status';
 import { warmPackRipSounds } from '@/lib/audio';
 import { usePlayer } from './player-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
@@ -129,35 +129,22 @@ export function ProDailyPackPanel({
     );
 
   if (variant === 'stage') {
+    // Tapping the PRO cover opens the pack for members and shows the PRO
+    // window to everyone else (see `PackShowcase`), so the stage only says
+    // what is happening and when the next pack is due.
     return (
       <section
         aria-label="WikiDecks PRO"
         className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center"
       >
-        {isLoading ? (
-          <p className="flex min-h-[2.5rem] items-center text-sm text-ink-muted">
-            Checking membership…
-          </p>
-        ) : isPro ? (
-          <PackOpenButton
-            onClick={() => void claim()}
-            disabled={
-              pending ||
-              checkingClaim ||
-              Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
-            }
-            busy={pending}
-            busyLabel={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
-            aria-label={pending ? undefined : 'Open daily PRO pack'}
-          />
-        ) : (
-          <Link href="/pro" className={PACK_OPEN_ACTION_CLASS}>
-            Get PRO — {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
-          </Link>
-        )}
-        {nextClaimAt ? (
+        <PackOpeningStatus
+          busy={pending}
+          label={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
+        />
+        {isPro && nextClaimAt ? (
           <p className="text-xs text-ink-muted">
-            Next pack: <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
+            Next PRO pack:{' '}
+            <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
           </p>
         ) : null}
         {error ? (
@@ -217,7 +204,7 @@ export function ProDailyPackPanel({
         </button>
       ) : (
         <Link href="/pro" className="btn-primary mt-4 inline-flex">
-          Get PRO — {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
+          Get PRO for {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
         </Link>
       )}
     </section>
