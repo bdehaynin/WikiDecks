@@ -15,7 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { createTrade } from '@/lib/server/trades';
 import { botRespondToTrade } from '@/lib/server/bots';
-import { parseTradeProposal } from '@/lib/trades';
+import { parseTradeProposal, TRADE_PENDING_PER_PLAYER, TRADE_PENDING_TOTAL } from '@/lib/trades';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -89,6 +89,14 @@ export async function POST(request: Request) {
             : 'One of the requested cards is not available for trade.',
           409,
           { code: 'CARD_FAVORITED', userCardId: result.userCardId },
+        );
+      case 'too_many_pending':
+        return fail(
+          result.scope === 'player'
+            ? `You already have ${TRADE_PENDING_PER_PLAYER} offers waiting for ${result.username}. Wait for an answer or cancel one first.`
+            : `You already have ${TRADE_PENDING_TOTAL} offers waiting for an answer. Cancel one or wait for replies first.`,
+          429,
+          { code: 'TOO_MANY_PENDING' },
         );
       case 'insufficient_funds':
         return fail('You cannot cover the WikiCoin stake on your side.', 409, {

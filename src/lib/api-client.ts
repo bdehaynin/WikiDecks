@@ -2789,6 +2789,11 @@ export interface TradeCardView {
     pageviews: number;
     isSensitive: boolean;
   };
+  /**
+   * Only on cards the viewer would receive in a pending offer: how many
+   * copies they already own and whether the card is on their wishlist.
+   */
+  forYou?: { owned: number; onWishlist: boolean };
 }
 
 export interface TradeView {

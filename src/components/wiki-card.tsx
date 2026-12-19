@@ -14,6 +14,7 @@ import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
 import { cardSummary } from '@/lib/card-summary';
+import { artworkMonogram } from '@/lib/card-monogram';
 import { tagColorStyle } from '@/lib/tag-colors';
 import { stripTagHashes } from '@/lib/tags';
 import { getCatalogueArticleExtract } from '@/lib/api-client';
@@ -722,16 +723,8 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
   );
 }
 
-/**
- * The letter an imageless card shows as its artwork: the first letter or
- * digit of the title, skipping a leading "The", "A" or "An".
- */
-export function artworkMonogram(label: string): string {
-  const words = label.trim().split(/\s+/);
-  const lead = words.length > 1 && /^(the|a|an)$/i.test(words[0] ?? '') ? words.slice(1) : words;
-  const letter = lead.join(' ').match(/[\p{L}\p{N}]/u)?.[0];
-  return letter ? letter.toLocaleUpperCase('en') : '';
-}
+// Shared with the trade screen's thumbnails (`@/lib/card-monogram`).
+export { artworkMonogram };
 
 /**
  * Typographic artwork for cards whose article has no image: a large serif
