@@ -414,6 +414,8 @@ export interface GuildRosterEntry {
 export interface MyGuild {
   id: string;
   name: string;
+  /** Short guild tag, 3-4 letters or digits. */
+  tag: string;
   description: string | null;
   iconUrl: string | null;
   leaderId: string;
@@ -498,6 +500,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
     guild: {
       id: guild.id,
       name: guild.name,
+      tag: guild.tag,
       description: guild.description,
       iconUrl: guild.iconUrl,
       leaderId: guild.leaderId,
