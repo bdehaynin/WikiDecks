@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import type * as ApiClient from '@/lib/api-client';
@@ -60,17 +60,15 @@ it('offers the approved membership price to a free player', () => {
   );
   expect(screen.queryByRole('button', { name: 'Open daily PRO pack' })).toBeNull();
 });
-it('on the pack stage, shows only the action, without the framed blurb', async () => {
+it('on the pack stage, shows no button or blurb: tapping the PRO pack opens it', async () => {
   render(<ProDailyPackPanel variant="stage" />);
-  const open = await screen.findByRole('button', { name: 'Open daily PRO pack' });
-  expect(open.textContent).toBe('Open');
+  await act(async () => {});
+  expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByText('Daily PRO Pack')).toBeNull();
   expect(screen.queryByText(/boosted rarity odds/)).toBeNull();
 });
-it('on the pack stage, offers PRO to a free player in the same place', () => {
+it('on the pack stage, shows a free player no link (the PRO window opens on tap)', () => {
   mock.player.mockReturnValue({ isPro: false, isLoading: false });
   render(<ProDailyPackPanel variant="stage" />);
-  expect(screen.getByRole('link', { name: 'Get PRO — $7.99 USD/month' }).getAttribute('href')).toBe(
-    '/pro',
-  );
+  expect(screen.queryByRole('link')).toBeNull();
 });

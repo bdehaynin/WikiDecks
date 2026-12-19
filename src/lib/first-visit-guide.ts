@@ -65,7 +65,7 @@ export function firstVisitCopy(stage: FirstVisitStage, page: FirstVisitPage): Fi
       title: 'Welcome! Open your first pack',
       body:
         page === 'pack'
-          ? 'Every card is a real Wikipedia article, and the most-read ones are the rarest. Tap Open to start.'
+          ? 'Every card is a real Wikipedia article, and the most-read ones are the rarest. Tap the pack to open it.'
           : 'Every card is a real Wikipedia article. Your free packs are waiting.',
       action: page === 'pack' ? null : { kind: 'link', href: '/pack', label: 'Open a pack' },
       target: page === 'pack' ? 'open-pack' : null,

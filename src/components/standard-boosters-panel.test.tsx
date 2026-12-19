@@ -102,26 +102,18 @@ describe('StandardBoostersPanel countdown', () => {
 });
 
 describe('StandardBoostersPanel minimalist layout', () => {
-  it('stacks a clean Open action above the compact counter box', async () => {
+  it('shows only the compact counter box, with no Open button (the pack itself opens)', async () => {
     mockedBoosters.mockResolvedValue(stock(9, 596_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
 
     const stage = screen.getByRole('region', { name: /standard booster/i });
-    const action = within(stage).getByRole('button', { name: /^open$/i });
-    expect(action).toBeTruthy();
+    expect(within(stage).queryByRole('button', { name: /^open$/i })).toBeNull();
 
     // Compact status box: stock counter plus the live countdown, nothing else.
     expect(screen.getByText(/packs available/i)).toBeTruthy();
     expect(screen.getByText(/next in/i)).toBeTruthy();
     expect(screen.getByText('9:56')).toBeTruthy();
-
-    // Vertical stack order: the action sits above the counter box.
-    const counter = screen.getByText(/packs available/i).closest('div');
-    expect(counter).toBeTruthy();
-    expect(action.compareDocumentPosition(counter!).toString()).toContain(
-      String(Node.DOCUMENT_POSITION_FOLLOWING),
-    );
 
     // No heavy surrounding copy: the verbose stockpile summary is gone.
     expect(stage.textContent).not.toMatch(/stockpiled/i);
@@ -133,15 +125,13 @@ describe('StandardBoostersPanel minimalist layout', () => {
 });
 
 describe('StandardBoostersPanel exhausted state', () => {
-  it('badges 0/10 with the refill countdown and disables Open without removing it', async () => {
+  it('badges 0/10 with the refill countdown', async () => {
     mockedBoosters.mockResolvedValue(stock(0, 510_000));
     render(<StandardBoostersPanel />);
     await act(async () => {});
     expect(screen.getByText(/packs available/i)).toBeTruthy();
     expect(screen.getByText(/next in/i)).toBeTruthy();
     expect(screen.getByText('8:30')).toBeTruthy();
-    const open = screen.getByRole('button', { name: /^open$/i }) as HTMLButtonElement;
-    expect(open.disabled).toBe(true);
   });
 
   it('offers the restock only at 0 packs, with the exact price and no approximation', async () => {

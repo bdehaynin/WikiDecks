@@ -30,6 +30,7 @@ import {
   Leaf,
   Palette,
   Sparkles,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -45,6 +46,7 @@ import { PackOpener3D } from './pack-opener-3d';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
+import { ProCard } from './standard-boosters-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
@@ -311,11 +313,18 @@ export function PackCarousel({
   index,
   onIndex,
   onOpen,
+  onCoverTap,
 }: {
   items: readonly CarouselItem[];
   index: number;
   onIndex: (next: number) => void;
+  /** Tapping the centered cover opens that pack. */
   onOpen?: () => void;
+  /**
+   * Sees every tap on a cover first. Returning true means the tap was
+   * handled (e.g. the PRO window): the cover is still centered, never opened.
+   */
+  onCoverTap?: (item: CarouselItem) => boolean;
 }) {
   const gesture = useRef<{ x: number; y: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -384,14 +393,21 @@ export function PackCarousel({
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={`${item.name}, ${item.meta}`}
+                  aria-label={
+                    active
+                      ? `${item.name}, ${item.meta}. Tap to open.`
+                      : `${item.name}, ${item.meta}`
+                  }
                   data-pack-index={i}
+                  // The first-visit guide points at the pack to tap.
+                  data-guide-target={active && item.id === 'free' ? 'open-pack' : undefined}
                   aria-hidden={!visible || undefined}
                   tabIndex={active ? 0 : -1}
                   onClick={() => {
                     if (Date.now() < suppressClickUntil.current) return;
-                    if (active) onOpen?.();
-                    else onIndex(i);
+                    const handled = onCoverTap?.(item) ?? false;
+                    if (!active) onIndex(i);
+                    else if (!handled) onOpen?.();
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -546,7 +562,7 @@ export function PackShowcase({
   themes: readonly ThemedPack[];
   monthlyEditions?: readonly MonthlyEdition[];
 }) {
-  const { coins } = usePlayer();
+  const { coins, isPro, isLoading: playerLoading } = usePlayer();
   const { status: sessionStatus, data: session } = useSession();
   const userId = session?.user?.id;
   const [resumed, setResumed] = useState<{ userId: string; opening: PackOpening } | null>(null);
@@ -555,7 +571,7 @@ export function PackShowcase({
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
   // Decode the rip sounds while the player picks a pack, and resume audio on
-  // their tap on Open, so the rip plays the instant the pack tears.
+  // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
   const selections = buildPackShowcaseSelections(themes, monthlyEditions);
   const defaultIndex = Math.max(
@@ -566,6 +582,14 @@ export function PackShowcase({
   const [isOpening, setIsOpening] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
+  const [showingPro, setShowingPro] = useState(false);
+  // Players without PRO who tap the PRO pack see what PRO gives instead of
+  // an Open button that could never work for them.
+  const onCoverTap = (item: CarouselItem) => {
+    if (item.id !== 'pro' || playerLoading || isPro) return false;
+    setShowingPro(true);
+    return true;
+  };
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
     setIsOpening(false);
@@ -602,6 +626,7 @@ export function PackShowcase({
           index={index}
           onIndex={selectPack}
           onOpen={() => requestOpen(current)}
+          onCoverTap={onCoverTap}
         />
       )}
 
@@ -623,7 +648,6 @@ export function PackShowcase({
               themes={[current.theme]}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
-              onRequestOpen={() => requestOpen(current)}
             />
           ) : current.kind === 'monthly' ? (
             <MonthlyPackPanel
@@ -631,7 +655,6 @@ export function PackShowcase({
               edition={current.edition}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
-              onRequestOpen={() => requestOpen(current)}
             />
           ) : (
             <ProDailyPackPanel
@@ -642,6 +665,12 @@ export function PackShowcase({
           )}
         </TurnstileChallengeProvider>
       </section>
+      {showingPro ? (
+        <ProMembershipDialog
+          signedOut={sessionStatus === 'unauthenticated'}
+          onClose={() => setShowingPro(false)}
+        />
+      ) : null}
       {confirmingPack ? (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
@@ -700,6 +729,58 @@ export function PackShowcase({
           </section>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The PRO window, shown when a player without PRO taps the PRO pack: what
+ * PRO gives and its monthly price, with the same subscribe button as the
+ * rest of the site (it reads "Coming soon" while sales are paused).
+ */
+function ProMembershipDialog({ signedOut, onClose }: { signedOut: boolean; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="WikiDecks PRO"
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl shadow-2xl"
+      >
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-3 top-3 z-10 rounded-full p-1.5 text-ink-muted transition-colors hover:bg-black/10 hover:text-ink dark:hover:bg-white/10"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+        <ProCard />
+        {signedOut ? (
+          <p className="mt-3 text-center text-sm text-white">
+            <Link href="/login?callbackUrl=/pack" className="font-semibold underline">
+              Sign in
+            </Link>{' '}
+            to get PRO.
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

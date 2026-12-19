@@ -33,18 +33,16 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
-import { PackOpenButton } from './pack-open-button';
+import { PackOpeningStatus } from './pack-opening-status';
 
 export function MonthlyPackPanel({
   edition,
   onOpeningChange,
   openRequest,
-  onRequestOpen,
 }: {
   edition: MonthlyEdition;
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
-  onRequestOpen?: () => void;
 }) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
@@ -141,19 +139,14 @@ export function MonthlyPackPanel({
     // count, the caption gives the price, and the purchase dialog confirms it.
     <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
       {!session?.user ? (
-        <span className="inline-flex min-h-[2.5rem] items-center gap-1.5 text-xs text-ink-muted">
+        <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
           <LogIn className="h-3.5 w-3.5" aria-hidden />
           Sign in to open packs
         </span>
       ) : (
         <>
-          <PackOpenButton
-            onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
-            disabled={busy || !canAfford}
-            busy={busy}
-            aria-label={busy ? undefined : `Open ${edition.name} Booster`}
-          />
-          {!canAfford && !busy ? (
+          <PackOpeningStatus busy={busy} />
+          {coins !== null && !canAfford && !busy ? (
             <span className="text-xs text-amber-700 dark:text-amber-300">Not enough WikiCoins</span>
           ) : null}
         </>

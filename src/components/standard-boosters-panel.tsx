@@ -44,7 +44,7 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
-import { PackOpenButton } from './pack-open-button';
+import { PackOpeningStatus } from './pack-opening-status';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 
 /** Past this wait, a card is almost certainly being freshly minted from a
@@ -220,12 +220,9 @@ export function StandardBoostersPanel({
         </p>
       ) : (
         <>
-          <PackOpenButton
-            onClick={() => void open()}
-            disabled={!canOpen}
-            data-guide-target="open-pack"
+          <PackOpeningStatus
             busy={isOpening}
-            busyLabel={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
+            label={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
           />
           <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
           {stock.boosters <= 0 ? (
