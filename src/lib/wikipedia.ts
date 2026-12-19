@@ -35,6 +35,7 @@ import {
   type RarityTier,
 } from './scoring';
 import { getArtworkOverride } from './artwork-overrides';
+import { cardMapUrl, isValidGeoPoint, type GeoPoint } from './card-map';
 import type { RarityThreshold } from './cards/rarity';
 import {
   articleImageFileName,
@@ -752,6 +753,16 @@ const actionQuerySchema = z.object({
             description: z.string().optional(),
             /** Bare filename of the page image, when one exists. */
             pageimage: z.string().optional(),
+            /** `prop=coordinates`: the article's primary point, for locator-map artwork. */
+            coordinates: z
+              .array(
+                z.object({
+                  lat: z.coerce.number(),
+                  lon: z.coerce.number(),
+                  globe: z.string().optional(),
+                }),
+              )
+              .optional(),
             categories: z
               .array(
                 z.object({
@@ -1587,6 +1598,11 @@ export interface ArticleMetrics {
   pageImageFileName: string | null;
   /** PageImages thumbnail for `pageImageFileName`, from the same batched request. */
   pageImageThumbnailUrl?: string | null;
+  /**
+   * The article's primary coordinates on Earth, from the same batched request. Cards with no
+   * picture show a locator map of this point instead (`cardMapUrl`).
+   */
+  coordinates?: GeoPoint | null;
   /** Summary fields from the same batched request, present only when asked for. */
   batchedSummary?: BatchedSummary;
   /** Sample of outgoing internal links, for "related articles" UI. */
@@ -1670,8 +1686,8 @@ async function requestActionApi(
   options: ActionRequestOptions,
 ): Promise<z.infer<typeof actionQuerySchema>> {
   const props = options.includeSummary
-    ? 'info|categories|links|pageprops|pageimages|revisions|extracts|description'
-    : 'info|categories|links|pageprops|pageimages|revisions';
+    ? 'info|categories|links|pageprops|pageimages|revisions|extracts|description|coordinates'
+    : 'info|categories|links|pageprops|pageimages|revisions|coordinates';
 
   const params = new URLSearchParams({
     action: 'query',
@@ -1698,6 +1714,9 @@ async function requestActionApi(
     // Namespace 0 only: these are the article-to-article wikilinks, which is
     // retained article-link metadata. Excludes categories/files.
     plnamespace: '0',
+    // One primary point per article, so a 20-title batch never needs a continuation for it.
+    coprimary: 'primary',
+    colimit: 'max',
   });
 
   if (options.includeSummary) {
@@ -1782,6 +1801,16 @@ function mergeActionResponses(base: ActionResponse, next: ActionResponse): Actio
   return { ...base, query: { ...base.query, pages } };
 }
 
+/** The primary point, when it is on Earth (articles about the Moon or Mars have their own). */
+function earthCoordinates(
+  coordinates: ReadonlyArray<{ lat: number; lon: number; globe?: string }> | undefined,
+): GeoPoint | null {
+  const point = coordinates?.[0];
+  if (!point || (point.globe && point.globe.toLowerCase() !== 'earth')) return null;
+  const located = { lat: point.lat, lon: point.lon };
+  return isValidGeoPoint(located) ? located : null;
+}
+
 function toArticleMetrics(
   page: NonNullable<z.infer<typeof actionQuerySchema>['query']>['pages'][number],
   requestedTitle: string,
@@ -1814,6 +1843,7 @@ function toArticleMetrics(
     categories,
     pageImageFileName: page.pageimage ?? null,
     pageImageThumbnailUrl: page.thumbnail?.source ?? null,
+    coordinates: earthCoordinates(page.coordinates),
     batchedSummary: includeSummary
       ? {
           intro: page.extract ?? '',
@@ -2422,8 +2452,9 @@ async function composeCardProfile(
     displayTitle: summary?.displayTitle ?? canonical,
     description: summary?.description ?? '',
     extract: summary?.extract ?? '',
-    imageUrl: summary?.imageUrl ?? null,
-    thumbnailUrl: summary?.thumbnailUrl ?? null,
+    // No picture: a place still gets artwork, a map of where it is.
+    imageUrl: summary?.imageUrl ?? (summary ? cardMapUrl(metrics.coordinates) : null),
+    thumbnailUrl: summary?.thumbnailUrl ?? (summary ? cardMapUrl(metrics.coordinates) : null),
     // Legal override, resolved at the single composition point so every
     // consumer (seed, API routes, preview script) inherits the precedence
     // without reimplementing it. The raw Wikipedia URLs above are kept

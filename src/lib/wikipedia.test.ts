@@ -696,6 +696,78 @@ describe('versioned card stats', () => {
   });
 });
 
+describe('locator-map artwork', () => {
+  function stubArticle(
+    title: string,
+    page: Record<string, unknown>,
+    summary = summaryBody({ title }),
+  ) {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL) => {
+        const target = String(url);
+        requests.push(target);
+        if (target.includes('/page/summary/')) return jsonResponse(summary);
+        if (target.includes('articlequality:predict')) return jsonResponse({}, 400);
+        if (target.includes('/pageviews/'))
+          return jsonResponse({ items: [{ article: title, views: 10, timestamp: '2026101100' }] });
+        const prop = new URL(target).searchParams.get('prop') ?? '';
+        if (prop === 'pageimages') return jsonResponse(pageImagesBody(null));
+        if (prop === 'images|revisions') return jsonResponse(articleFilesBody([]));
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                pageid: 77,
+                title,
+                ns: 0,
+                length: 5000,
+                revisions: [{ revid: 78, size: 5000, slots: { main: { content: 'Village.' } } }],
+                ...page,
+              },
+            ],
+          },
+        });
+      }),
+    );
+    return requests;
+  }
+
+  it('gives a place with no picture a map of its coordinates, from the same batch request', async () => {
+    const requests = stubArticle('Pullaiahgaripalli', {
+      coordinates: [{ lat: 13.616611, lon: 79.275689, primary: true, globe: 'earth' }],
+    });
+    const profile = await getCardProfile('Pullaiahgaripalli');
+    expect(profile.thumbnailUrl).toBe('/card-map/13.617,79.276.svg');
+    expect(profile.imageUrl).toBe('/card-map/13.617,79.276.svg');
+    // The map is not a Wikimedia file: nothing to screen by file categories.
+    expect(profile.pageImageFileName).toBeNull();
+    const batch = requests.find((url) => url.includes('/w/api.php') && url.includes('revisions'));
+    expect(new URL(batch!).searchParams.get('prop')).toContain('coordinates');
+    expect(new URL(batch!).searchParams.get('coprimary')).toBe('primary');
+  });
+
+  it('keeps the photo when the article has one', async () => {
+    stubArticle(
+      'Photographed village',
+      { coordinates: [{ lat: 10, lon: 10, globe: 'earth' }] },
+      summaryBody({
+        title: 'Photographed village',
+        thumbnail: { source: 'https://upload.wikimedia.org/village.jpg' },
+      }),
+    );
+    const profile = await getCardProfile('Photographed village');
+    expect(profile.thumbnailUrl).toBe('https://upload.wikimedia.org/village.jpg');
+  });
+
+  it('ignores coordinates on another world', async () => {
+    stubArticle('Mare Imbrium', { coordinates: [{ lat: 32.8, lon: -15.6, globe: 'moon' }] });
+    const profile = await getCardProfile('Mare Imbrium');
+    expect(profile.thumbnailUrl).toBeNull();
+  });
+});
+
 describe('getFileArtworkBatch', () => {
   it('finds artwork for several articles with one file list and one image-info request', async () => {
     const fetch = vi.fn(async (url: string | URL) => {
