@@ -420,19 +420,22 @@ export function PackCarousel({
                   )}
                 >
                   <PackCover item={item} />
+                  {/* Only the centered pack shows its caption. The side packs sit
+                      under it and are narrower, so their captions ran into the
+                      centered one on phones; their covers already print their
+                      names. `invisible` keeps every cover at the same height. */}
                   <span
                     className={cn(
-                      'mt-2 block truncate text-xs font-bold sm:text-sm',
-                      active ? 'w-full' : 'w-3/5',
-                      active ? 'text-ink' : 'text-ink-secondary',
+                      'mt-2 block w-full truncate text-xs font-bold text-ink sm:text-sm',
+                      !active && 'invisible',
                     )}
                   >
                     {item.name}
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 block truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted sm:text-[10px]',
-                      active ? 'w-full' : 'w-3/5',
+                      'mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted sm:text-[10px]',
+                      !active && 'invisible',
                     )}
                   >
                     {item.meta}
@@ -631,7 +634,11 @@ export function PackShowcase({
               onRequestOpen={() => requestOpen(current)}
             />
           ) : (
-            <ProDailyPackPanel onOpeningChange={setIsOpening} openRequest={openRequest} />
+            <ProDailyPackPanel
+              variant="stage"
+              onOpeningChange={setIsOpening}
+              openRequest={openRequest}
+            />
           )}
         </TurnstileChallengeProvider>
       </section>

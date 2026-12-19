@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Loader2, LogIn, PackageOpen } from 'lucide-react';
+import { Loader2, LogIn } from 'lucide-react';
 
 import {
   ApiError,
@@ -19,7 +19,7 @@ import {
   toDisplayCard,
   withTurnstileStepUp,
 } from '@/lib/api-client';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatWikicoins } from '@/lib/format';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import {
   MONTHLY_PACK_CARD_COUNT,
@@ -33,6 +33,7 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
+import { PackOpenButton } from './pack-open-button';
 
 export function MonthlyPackPanel({
   edition,
@@ -128,7 +129,7 @@ export function MonthlyPackPanel({
 
   if (status === 'loading') {
     return (
-      <div className="panel flex h-24 items-center justify-center gap-2" aria-busy="true">
+      <div className="flex min-h-[2.5rem] items-center justify-center gap-2" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
         <span className="text-sm text-slate-500">Checking your session…</span>
       </div>
@@ -136,41 +137,27 @@ export function MonthlyPackPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-          {formatNumber(MONTHLY_PACK_CARD_COUNT)} cards from articles first created in{' '}
-          <span className="text-ink-secondary">{edition.name}</span>. The latest three monthly
-          editions stay on sale.
-        </p>
-        {!session?.user ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-            <LogIn className="h-3.5 w-3.5" aria-hidden />
-            Sign in to open packs
-          </span>
-        ) : (
-          <div className="flex flex-col items-end gap-1">
-            <button
-              type="button"
-              onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
-              disabled={busy || !canAfford}
-              className="btn-primary"
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <PackageOpen className="h-4 w-4" aria-hidden />
-              )}
-              {busy ? 'Opening…' : `Open ${edition.name} (${formatNumber(MONTHLY_PACK_COST)})`}
-            </button>
-            {!canAfford && !busy ? (
-              <span className="text-xs text-amber-700 dark:text-amber-300">
-                Not enough WikiCoins
-              </span>
-            ) : null}
-          </div>
-        )}
-      </div>
+    // No framed panel or blurb: the cover names the edition and its card
+    // count, the caption gives the price, and the purchase dialog confirms it.
+    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
+      {!session?.user ? (
+        <span className="inline-flex min-h-[2.5rem] items-center gap-1.5 text-xs text-ink-muted">
+          <LogIn className="h-3.5 w-3.5" aria-hidden />
+          Sign in to open packs
+        </span>
+      ) : (
+        <>
+          <PackOpenButton
+            onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
+            disabled={busy || !canAfford}
+            busy={busy}
+            aria-label={busy ? undefined : `Open ${edition.name} Booster`}
+          />
+          {!canAfford && !busy ? (
+            <span className="text-xs text-amber-700 dark:text-amber-300">Not enough WikiCoins</span>
+          ) : null}
+        </>
+      )}
       {error ? (
         <p
           role="alert"

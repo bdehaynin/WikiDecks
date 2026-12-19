@@ -14,6 +14,7 @@ import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
 import { BoosterReveal } from './booster-reveal';
+import { PACK_OPEN_ACTION_CLASS, PackOpenButton } from './pack-open-button';
 import { warmPackRipSounds } from '@/lib/audio';
 import { usePlayer } from './player-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
@@ -24,9 +25,16 @@ const SLOW_OPEN_MS = 1800;
 export function ProDailyPackPanel({
   onOpeningChange,
   openRequest,
+  variant = 'card',
 }: {
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
+  /**
+   * `stage` is the pack page, under the PRO cover that already names the
+   * pack: no frame or blurb, only the action. `card` is the framed panel
+   * used in Settings.
+   */
+  variant?: 'card' | 'stage';
 }) {
   // Same rip-sound warmup as the pack page: the panel also lives in Settings.
   useEffect(() => warmPackRipSounds(), []);
@@ -119,6 +127,47 @@ export function ProDailyPackPanel({
         }}
       />
     );
+
+  if (variant === 'stage') {
+    return (
+      <section
+        aria-label="WikiDecks PRO"
+        className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center"
+      >
+        {isLoading ? (
+          <p className="flex min-h-[2.5rem] items-center text-sm text-ink-muted">
+            Checking membership…
+          </p>
+        ) : isPro ? (
+          <PackOpenButton
+            onClick={() => void claim()}
+            disabled={
+              pending ||
+              checkingClaim ||
+              Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+            }
+            busy={pending}
+            busyLabel={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
+            aria-label={pending ? undefined : 'Open daily PRO pack'}
+          />
+        ) : (
+          <Link href="/pro" className={PACK_OPEN_ACTION_CLASS}>
+            Get PRO — {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
+          </Link>
+        )}
+        {nextClaimAt ? (
+          <p className="text-xs text-ink-muted">
+            Next pack: <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {error}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
 
   return (
     <section

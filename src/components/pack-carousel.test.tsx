@@ -47,23 +47,19 @@ describe('PackCarousel', () => {
     expect(screen.getByLabelText('Booster 1 of 3')).toBeTruthy();
   });
 
-  it('keeps neighboring pack labels narrower so they do not overlap at compact widths', () => {
+  it('shows only the centered pack caption, so side captions cannot overlap it', () => {
     renderCarousel(0);
     const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(name) });
     const label = (name: string, text: string) => within(radio(name)).getAllByText(text).at(-1)!;
 
-    expect(label('Free Booster', 'Free Booster').className).toMatch(/w-full/);
-    expect(label('Starter Folio', 'Starter Folio').className).toMatch(/w-3\/5/);
-    expect(label('Frontier Pack', 'Frontier Pack').className).toMatch(/w-3\/5/);
+    expect(label('Free Booster', 'Free Booster').className).not.toMatch(/invisible/);
+    expect(label('Starter Folio', 'Starter Folio').className).toMatch(/invisible/);
+    expect(label('Frontier Pack', 'Frontier Pack').className).toMatch(/invisible/);
     expect(
-      ['Free Booster', 'Starter Folio', 'Frontier Pack'].map(
-        (name) => label(name, '5 cards').className,
+      ['Free Booster', 'Starter Folio', 'Frontier Pack'].map((name) =>
+        /invisible/.test(label(name, '5 cards').className),
       ),
-    ).toEqual([
-      expect.stringMatching(/w-full/),
-      expect.stringMatching(/w-3\/5/),
-      expect.stringMatching(/w-3\/5/),
-    ]);
+    ).toEqual([false, true, true]);
   });
 
   it('steps forward and wraps past the last booster', () => {
