@@ -316,8 +316,8 @@ export function GuildHubDashboard({
           <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100">
             <HouseBadge />
             <span>
-              Starter guild run by the game. It is not ranked on the guild boards and earns no
-              weekly rewards. Leave anytime to join or found a player guild.
+              Starter guild run by the game. It is not ranked on the guild boards, but its weekly
+              chest still pays out. Leave anytime to join or found a player guild.
             </span>
           </p>
         ) : null}

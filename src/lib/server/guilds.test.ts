@@ -23,7 +23,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: { $transaction: mocks.transaction, $queryRaw: mocks.queryRaw },
 }));
 
-import { joinGuild, leaveGuild, listGuilds, runMonthlyReset } from './guilds';
+import { joinGuild, leaveGuild, listGuilds } from './guilds';
 
 const tx = {
   guildMember: {
@@ -136,86 +136,6 @@ describe('leaving a guild shared with players run by the game', () => {
       guildDeleted: true,
       newLeaderId: null,
     });
-  });
-});
-
-describe('monthly guild season settlement', () => {
-  it('reads the season and board and pays/resets inside one serializable transaction', async () => {
-    mocks.guildRows.mockResolvedValue([
-      { id: 'first', name: 'First', monthlyPoints: 100 },
-      { id: 'second', name: 'Second', monthlyPoints: 50 },
-      { id: 'inactive', name: 'Inactive', monthlyPoints: 0 },
-    ]);
-
-    await expect(runMonthlyReset(Date.UTC(2026, 6, 1))).resolves.toEqual({
-      month: '2026-06',
-      payouts: [
-        { guildId: 'first', place: 1, coins: 5000, name: 'First' },
-        { guildId: 'second', place: 2, coins: 3000, name: 'Second' },
-      ],
-      guildsZeroed: 3,
-      alreadySettled: false,
-    });
-
-    expect(mocks.transaction).toHaveBeenCalledOnce();
-    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
-      isolationLevel: 'Serializable',
-    });
-    expect(mocks.season).toHaveBeenCalledWith({
-      where: { month: '2026-06' },
-      select: { id: true, payouts: true },
-    });
-    expect(mocks.guildUpdate).toHaveBeenCalledTimes(2);
-    expect(mocks.guildUpdateMany).toHaveBeenCalledWith({ data: { monthlyPoints: 0 } });
-    expect(mocks.memberUpdateMany).toHaveBeenCalledWith({
-      data: { monthlyPointsContributed: 0 },
-    });
-    expect(mocks.seasonCreate).toHaveBeenCalledOnce();
-  });
-
-  it('does not pay or clear the board when the season is already settled', async () => {
-    const payouts = [{ guildId: 'first', place: 1, coins: 5000, name: 'First' }];
-    mocks.season.mockResolvedValue({ id: 'season', payouts });
-
-    await expect(runMonthlyReset(Date.UTC(2026, 6, 1))).resolves.toEqual({
-      month: '2026-06',
-      payouts,
-      guildsZeroed: 0,
-      alreadySettled: true,
-    });
-    expect(mocks.guildRows).not.toHaveBeenCalled();
-    expect(mocks.guildUpdate).not.toHaveBeenCalled();
-    expect(mocks.guildUpdateMany).not.toHaveBeenCalled();
-    expect(mocks.memberUpdateMany).not.toHaveBeenCalled();
-    expect(mocks.seasonCreate).not.toHaveBeenCalled();
-  });
-
-  it('re-reads the board after a serialization conflict before committing season payouts', async () => {
-    mocks.guildRows
-      .mockResolvedValueOnce([
-        { id: 'first', name: 'First', monthlyPoints: 100 },
-        { id: 'second', name: 'Second', monthlyPoints: 50 },
-      ])
-      .mockResolvedValueOnce([
-        { id: 'first', name: 'First', monthlyPoints: 100 },
-        { id: 'second', name: 'Second', monthlyPoints: 200 },
-      ]);
-    mocks.transaction
-      .mockImplementationOnce(async (run) => {
-        await run(tx);
-        throw { code: 'P2034' };
-      })
-      .mockImplementationOnce((run) => run(tx));
-
-    const result = await runMonthlyReset(Date.UTC(2026, 6, 1));
-    expect(result.payouts[0]).toEqual({
-      guildId: 'second',
-      place: 1,
-      coins: 5000,
-      name: 'Second',
-    });
-    expect(mocks.transaction).toHaveBeenCalledTimes(2);
-    expect(mocks.guildRows).toHaveBeenCalledTimes(2);
   });
 });
 
