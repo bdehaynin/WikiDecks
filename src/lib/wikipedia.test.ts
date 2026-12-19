@@ -21,6 +21,7 @@ import {
   getPageImageFallback,
   searchWikipediaTitles,
   getWikipediaArticleCount,
+  getWikidataArtwork,
 } from './wikipedia';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -709,6 +710,18 @@ describe('locator-map artwork', () => {
         const target = String(url);
         requests.push(target);
         if (target.includes('/page/summary/')) return jsonResponse(summary);
+        if (target.includes('www.wikidata.org'))
+          return jsonResponse({
+            query: {
+              pages: [
+                {
+                  title: 'Q7',
+                  thumbnail: { source: 'https://upload.wikimedia.org/wikidata-village.jpg' },
+                  pageimage: 'Wikidata village.jpg',
+                },
+              ],
+            },
+          });
         if (target.includes('articlequality:predict')) return jsonResponse({}, 400);
         if (target.includes('/pageviews/'))
           return jsonResponse({ items: [{ article: title, views: 10, timestamp: '2026101100' }] });
@@ -761,10 +774,82 @@ describe('locator-map artwork', () => {
     expect(profile.thumbnailUrl).toBe('https://upload.wikimedia.org/village.jpg');
   });
 
+  it('prefers a Wikidata picture to the map', async () => {
+    const requests = stubArticle(
+      'Pictured village',
+      { coordinates: [{ lat: 10, lon: 10, globe: 'earth' }], pageprops: { wikibase_item: 'Q7' } },
+      summaryBody({ title: 'Pictured village', wikibase_item: 'Q7' }),
+    );
+    const profile = await getCardProfile('Pictured village');
+    expect(requests.some((url) => url.includes('www.wikidata.org'))).toBe(true);
+    expect(profile.thumbnailUrl).toBe('https://upload.wikimedia.org/wikidata-village.jpg');
+  });
+
   it('ignores coordinates on another world', async () => {
     stubArticle('Mare Imbrium', { coordinates: [{ lat: 32.8, lon: -15.6, globe: 'moon' }] });
     const profile = await getCardProfile('Mare Imbrium');
     expect(profile.thumbnailUrl).toBeNull();
+  });
+});
+
+describe('Wikidata artwork', () => {
+  const douglas = {
+    title: 'Q42',
+    thumbnail: {
+      source:
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Douglas_adams_portrait.jpg/330px-Douglas_adams_portrait.jpg',
+    },
+    pageimage: 'Douglas_adams_portrait.jpg',
+  };
+
+  it('reads item images for many items in one request', async () => {
+    const fetch = vi.fn(async (_url: string | URL) =>
+      jsonResponse({
+        query: {
+          pages: [douglas, { title: 'Q1', pageimage: 'Ambox warning.svg' }, { title: 'Q2' }],
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const found = await getWikidataArtwork(['Q42', 'Q1', 'Q2', 'not-an-id']);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetch.mock.calls[0]![0]));
+    expect(url.hostname).toBe('www.wikidata.org');
+    expect(url.searchParams.get('titles')).toBe('Q42|Q1|Q2');
+    expect(found.get('Q42')).toEqual({
+      url: douglas.thumbnail.source,
+      fileName: 'Douglas adams portrait.jpg',
+    });
+    expect(found.get('Q1')).toBeNull();
+    expect(found.get('Q2')).toBeNull();
+  });
+
+  it('leaves items out when the request fails, so a later import can retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'down' }, 400)),
+    );
+    expect((await getWikidataArtwork(['Q42'])).size).toBe(0);
+  });
+
+  it('gives an article with no picture its Wikidata picture, screened like any file', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const target = new URL(String(input));
+        if (target.hostname === 'www.wikidata.org')
+          return jsonResponse({ query: { pages: [douglas] } });
+        if (target.pathname.includes('/page/summary/'))
+          return jsonResponse(summaryBody({ title: 'Douglas Adams', wikibase_item: 'Q42' }));
+        const prop = target.searchParams.get('prop');
+        if (prop === 'pageimages') return jsonResponse(pageImagesBody(null));
+        if (prop === 'images|revisions') return jsonResponse(articleFilesBody([]));
+        throw new Error(`Unexpected request ${target}`);
+      }),
+    );
+    const summary = await getArticleSummary('Douglas Adams');
+    expect(summary.thumbnailUrl).toBe(douglas.thumbnail.source);
+    expect(summary.imageFileName).toBe('Douglas adams portrait.jpg');
   });
 });
 

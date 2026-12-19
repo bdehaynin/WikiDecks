@@ -96,6 +96,23 @@ function stubWikimedia(pages: MetricsPage[], options: { restImage?: boolean } = 
           items: [{ article: 'X', views: 777, timestamp: '2026090100' }],
         });
       }
+      if (url.hostname === 'www.wikidata.org') {
+        requests.push('wikidata');
+        const wanted = (url.searchParams.get('titles') ?? '').split('|');
+        return jsonResponse({
+          query: {
+            pages: wanted.map((title) =>
+              title === 'Q101'
+                ? {
+                    title,
+                    thumbnail: { source: 'https://upload.wikimedia.org/wikidata-portrait.jpg' },
+                    pageimage: 'Wikidata_portrait.jpg',
+                  }
+                : { title },
+            ),
+          },
+        });
+      }
       if (url.pathname.includes('/w/api.php')) {
         const prop = url.searchParams.get('prop') ?? '';
         if (prop === 'images|revisions') {
@@ -534,6 +551,37 @@ describe('batched summaries', () => {
     ]);
     expect(requests.filter((request) => request === 'file-list')).toHaveLength(1);
     expect(requests).not.toContain('file-artwork');
+  });
+
+  it('asks Wikidata once for every article still without a picture', async () => {
+    const requests = stubWikimedia([
+      {
+        title: 'Pictured Person',
+        revid: 2201,
+        extract: intro,
+        pageprops: { wikibase_item: 'Q101' },
+      },
+      {
+        title: 'Unpictured Person',
+        revid: 2202,
+        extract: intro,
+        pageprops: { wikibase_item: 'Q102' },
+      },
+    ]);
+    const [pictured, unpictured] = await getCardProfiles(['Pictured Person', 'Unpictured Person'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([
+        ['Pictured Person', 10],
+        ['Unpictured Person', 10],
+      ]),
+    });
+    expect(requests.filter((request) => request === 'wikidata')).toHaveLength(1);
+    expect(pictured).toMatchObject({
+      thumbnailUrl: 'https://upload.wikimedia.org/wikidata-portrait.jpg',
+      pageImageFileName: 'Wikidata portrait.jpg',
+    });
+    expect(unpictured?.thumbnailUrl).toBeNull();
   });
 
   it('does not ask for summary fields unless enabled', async () => {
