@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LinkedCardsSection } from './linked-cards';
 import { getLinkedCards } from '@/lib/api-client';
@@ -19,8 +19,15 @@ describe('LinkedCardsSection', () => {
       ],
     });
     render(<LinkedCardsSection cardId="everest" />);
-    expect(await screen.findByText('Nepal')).toBeTruthy();
-    expect(screen.getByText(/you own 1 of 14/)).toBeTruthy();
+    const toggle = await screen.findByRole('button', { name: /Linked cards/ });
+    await vi.waitFor(() => expect(screen.getByText(/you own 1 of 14/)).toBeTruthy());
+    // Folded by default: one line with the count, the chips after a tap.
+    expect(screen.queryByText('Nepal')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Nepal')).toBeTruthy();
+    expect(screen.getByText(/\+10% attack/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Nepal/ }).getAttribute('href')).toBe('/card/n');
     expect(screen.getByText(/12 more linked cards/)).toBeTruthy();
   });

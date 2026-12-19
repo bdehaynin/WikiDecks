@@ -368,7 +368,12 @@ export function AuctionListingModal({
             <p className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Auction duration
             </p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Auction duration">
+            {/* One row of six on a phone: the pills share the width instead of wrapping. */}
+            <div
+              className="grid grid-cols-6 gap-1 sm:gap-2"
+              role="group"
+              aria-label="Auction duration"
+            >
               {DURATION_OPTIONS.map((hours) => (
                 <button
                   key={hours}
@@ -376,7 +381,7 @@ export function AuctionListingModal({
                   aria-pressed={durationHours === hours}
                   onClick={() => setDurationHours(hours)}
                   className={cn(
-                    'rounded-full border px-3 py-1.5 text-sm transition-colors',
+                    'whitespace-nowrap rounded-full border px-0.5 py-1.5 text-center text-xs transition-colors min-[380px]:text-[13px] sm:px-3 sm:text-sm',
                     durationHours === hours
                       ? 'border-emerald-400 bg-emerald-400 text-slate-950'
                       : 'border-surface-border text-ink-muted hover:border-slate-500 hover:text-ink',
@@ -404,7 +409,7 @@ export function AuctionListingModal({
             <button
               type="submit"
               disabled={isSubmitting || !selectedCard}
-              className="btn-primary w-full justify-center bg-emerald-400 text-slate-950 hover:bg-emerald-300"
+              className="btn-primary w-full justify-center"
             >
               {isSubmitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

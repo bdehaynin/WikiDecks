@@ -22,7 +22,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -46,6 +46,7 @@ import {
 
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
+import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
@@ -255,52 +256,98 @@ export function AppShell({ children }: { children: ReactNode }) {
 function BottomNav({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname);
+  const { navRef, probeRef } = usePinnedToVisualViewport();
   return (
-    <nav
-      aria-label="Primary"
-      data-bottom-nav=""
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-    >
-      <div className="grid grid-cols-5">
-        {BOTTOM_NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = matchesNavHref(pathname, item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
-                isActive
-                  ? 'text-[var(--accent-text)]'
-                  : 'text-[var(--muted)] hover:text-[var(--text2)]',
-              )}
-            >
-              <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
-              {item.label}
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={onMore}
-          aria-label="More navigation"
-          data-active={moreActive ? 'true' : undefined}
-          className={cn(
-            'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
-            moreActive
-              ? 'text-[var(--accent-text)]'
-              : 'text-[var(--muted)] hover:text-[var(--text2)]',
-          )}
-        >
-          <MoreHorizontal className="h-5 w-5" aria-hidden strokeWidth={moreActive ? 2.1 : 1.75} />
-          More
-        </button>
-      </div>
-    </nav>
+    <>
+      {/* Measures the layout viewport that `fixed` uses; see usePinnedToVisualViewport. */}
+      <div ref={probeRef} aria-hidden className="pointer-events-none invisible fixed inset-0" />
+      <nav
+        ref={navRef}
+        aria-label="Primary"
+        data-bottom-nav=""
+        className="fixed inset-x-0 bottom-0 z-40 origin-bottom-left border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="grid grid-cols-5">
+          {BOTTOM_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = matchesNavHref(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                  isActive
+                    ? 'text-[var(--accent-text)]'
+                    : 'text-[var(--muted)] hover:text-[var(--text2)]',
+                )}
+              >
+                <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
+                {item.label}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={onMore}
+            aria-label="More navigation"
+            data-active={moreActive ? 'true' : undefined}
+            className={cn(
+              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+              moreActive
+                ? 'text-[var(--accent-text)]'
+                : 'text-[var(--muted)] hover:text-[var(--text2)]',
+            )}
+          >
+            <MoreHorizontal className="h-5 w-5" aria-hidden strokeWidth={moreActive ? 2.1 : 1.75} />
+            More
+          </button>
+        </div>
+      </nav>
+    </>
   );
+}
+
+/**
+ * Keeps the bottom bar on screen after a pinch zoom, or when a page is wider
+ * than the phone and the browser has widened (and lengthened) the layout
+ * viewport: a plain `bottom: 0` bar then only shows once the player scrolls to
+ * the very end. Writes the style directly to skip a React render per frame.
+ */
+function usePinnedToVisualViewport() {
+  const navRef = useRef<HTMLElement>(null);
+  const probeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const nav = navRef.current;
+    const probe = probeRef.current;
+    if (!viewport || !nav || !probe) return;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const layout = probe.getBoundingClientRect();
+      const pin = bottomBarPin({
+        visual: viewport,
+        layout: { width: layout.width, height: layout.height },
+      });
+      nav.style.transform = pin?.transform ?? '';
+      nav.style.width = pin?.width ?? '';
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(place);
+    };
+    place();
+    viewport.addEventListener('resize', schedule);
+    viewport.addEventListener('scroll', schedule);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      viewport.removeEventListener('resize', schedule);
+      viewport.removeEventListener('scroll', schedule);
+    };
+  }, []);
+  return { navRef, probeRef };
 }
 
 /** Magnifier button opening the global search palette. */

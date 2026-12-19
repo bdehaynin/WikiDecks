@@ -29,12 +29,14 @@ import {
   errorMessage,
   getMyProfile,
   getPublicProfile,
+  privateProfileFrom,
   removeUserAvatar,
   setUserAvatar,
   renameGallery,
   setProfileVisibility,
   updateShowcase,
   type PlayerProfileView,
+  type PrivateProfilePlayer,
   type ProfileContact,
   type ProfileRelationship,
 } from '@/lib/api-client';
@@ -49,6 +51,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileActions } from './profile-actions';
+import { ProfilePrivateCard } from './profile-private-card';
 import { ProfileShowcaseComponent } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
@@ -94,6 +97,20 @@ export function ProfileView({ userId }: { userId: string | null }) {
   const isSelf = !userId || userId === session?.user?.id;
   const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
   const [contact, setContact] = useState<ProfileContact | null>(null);
+  // A profile limited to friends: who it belongs to, for the Add friend card.
+  const [locked, setLocked] = useState<{
+    player: PrivateProfilePlayer;
+    relationship: ProfileRelationship | null;
+  } | null>(null);
+
+  // Opening another profile starts fresh: its loading state, first tab and buttons.
+  useEffect(() => {
+    setIsLoading(true);
+    setProfileTab('showcase');
+    setRelationship(null);
+    setContact(null);
+    setLocked(null);
+  }, [userId]);
 
   useEffect(() => {
     if (!visibilityFeedback) return;
@@ -112,8 +129,11 @@ export function ProfileView({ userId }: { userId: string | null }) {
       } else {
         setProfile((await getMyProfile()).profile);
       }
+      setLocked(null);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not load the profile.'));
+      const privateProfile = privateProfileFrom(cause);
+      if (privateProfile) setLocked(privateProfile);
+      else setError(errorMessage(cause, 'Could not load the profile.'));
     } finally {
       setIsLoading(false);
     }
@@ -232,6 +252,18 @@ export function ProfileView({ userId }: { userId: string | null }) {
     );
   }
 
+  if (locked) {
+    return (
+      <ProfilePrivateCard
+        key={locked.player.id}
+        player={locked.player}
+        relationship={locked.relationship}
+        signedIn={Boolean(session?.user)}
+        onFriends={() => void load()}
+      />
+    );
+  }
+
   if (error || !profile) {
     return (
       <p
@@ -271,7 +303,7 @@ export function ProfileView({ userId }: { userId: string | null }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
-            {profile.user.isHouse ? (
+            {profile.user.isHouse || profile.user.isBot ? (
               <div className="mt-1 space-y-1">
                 <HouseBadge />
                 {profile.houseNote ? (
@@ -407,8 +439,10 @@ export function ProfileView({ userId }: { userId: string | null }) {
           contact={contact}
           onRelationshipChange={(next) => {
             setRelationship(next);
-            // Friends can always message and challenge each other.
-            if (next === 'friends') setContact({ message: true, challenge: true });
+            // Friends can always message and challenge each other, except a
+            // player run by the game, which takes no messages.
+            if (next === 'friends')
+              setContact({ message: profile.user.isBot !== true, challenge: true });
           }}
         />
       ) : null}
@@ -457,12 +491,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
             />
             <StatTile
               icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
-              label="Duels played"
+              label="Battles played"
               value={profile.stats.duelsPlayed}
             />
             <StatTile
               icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
-              label="Duels won"
+              label="Battles won"
               value={profile.stats.duelsWon}
             />
             <StatTile

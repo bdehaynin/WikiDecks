@@ -1,3 +1,45 @@
+/**
+ * Words that end with a period without ending the sentence. Wikipedia short
+ * descriptions are full of them: "compiled c. 1340", "(b. 1973)", "St. Hildegard".
+ * "etc." is left out on purpose: it usually does end the sentence.
+ */
+const ABBREVIATIONS = new Set(
+  (
+    'c ca cf b d r fl approx est mr mrs ms dr st ste mt ft jr sr vs no nos inc ltd co bros ' +
+    'gen col lt sgt capt cmdr adm gov sen rep rev prof hon ave blvd rd vol ed eds pp op pt ' +
+    'jan feb mar apr jun jul aug sep sept oct nov dec'
+  ).split(' '),
+);
+
+/** True when the period that ends `before` belongs to an abbreviation or an initial. */
+function endsWithAbbreviation(before: string): boolean {
+  const word = /([\p{L}.]+)\.$/u.exec(before)?.[1] ?? '';
+  if (!word) return false;
+  // Initials and dotted abbreviations: "J.", "U.S.", "e.g.", "A.T.O.M.".
+  if (/^\p{L}$/u.test(word) || /^(?:\p{L}\.)+\p{L}$/u.test(word)) return true;
+  return ABBREVIATIONS.has(word.toLowerCase());
+}
+
+/**
+ * The first sentence of `text`, between 20 and 200 characters, or null. A period
+ * after an abbreviation or an initial, or one followed by a lowercase word, does
+ * not end the sentence.
+ */
+function firstSentenceOf(text: string): string | null {
+  const ends = /[.!?](?=\s|$)/g;
+  let match: RegExpExecArray | null;
+  while ((match = ends.exec(text))) {
+    const end = match.index + 1;
+    if (end > 200) return null;
+    if (end < 21) continue;
+    const sentence = text.slice(0, end);
+    const next = text.slice(end).trimStart();
+    if (match[0] === '.' && (endsWithAbbreviation(sentence) || /^\p{Ll}/u.test(next))) continue;
+    return sentence;
+  }
+  return null;
+}
+
 /** Plain, compact card-face copy. Article leads belong in the inspector. */
 export function cardSummary(snippet: string | null | undefined, extract?: string | null): string {
   const decodeEntities = (value: string) =>
@@ -25,7 +67,7 @@ export function cardSummary(snippet: string | null | undefined, extract?: string
       .replace(/\s+/g, ' ')
       .trim();
   const text = clean(snippet ?? '') || clean(extract ?? '');
-  const firstSentence = text.match(/^.{20,199}?[.!?](?=\s|$)/)?.[0];
+  const firstSentence = firstSentenceOf(text);
   if (firstSentence) return firstSentence;
   if (text.length <= 200) return text;
   const cut = text
