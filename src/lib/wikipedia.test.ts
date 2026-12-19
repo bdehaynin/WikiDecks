@@ -15,6 +15,7 @@ import {
   fetchRandomTitles,
   getCardProfile,
   getArticleSummary,
+  getFileArtworkBatch,
   getFilePageCategories,
   getImageFileCategories,
   getPageImageFallback,
@@ -692,5 +693,71 @@ describe('versioned card stats', () => {
     });
     expect(profile.metrics.sizeBytes).toBe(10000);
     expect(profile.pageImageFileName).toBe('example.jpg');
+  });
+});
+
+describe('getFileArtworkBatch', () => {
+  it('finds artwork for several articles with one file list and one image-info request', async () => {
+    const fetch = vi.fn(async (url: string | URL) => {
+      const params = new URL(String(url)).searchParams;
+      if (params.get('prop') === 'images' && !params.has('imcontinue'))
+        return jsonResponse({
+          continue: { imcontinue: '2|B_photo.jpg', continue: '||' },
+          query: {
+            pages: [
+              { title: 'Batch article A', images: [{ title: 'File:A_photo.jpg' }] },
+              { title: 'Batch article B', images: [{ title: 'File:A_unused.jpg' }] },
+              { title: 'Batch article C' },
+            ],
+          },
+        });
+      if (params.get('prop') === 'images')
+        return jsonResponse({
+          query: { pages: [{ title: 'Batch article B', images: [{ title: 'File:B_photo.jpg' }] }] },
+        });
+      expect(params.get('prop')).toBe('imageinfo');
+      expect(params.get('titles')).toBe('File:A_photo.jpg|File:B_photo.jpg');
+      return jsonResponse({
+        query: {
+          pages: ['File:A_photo.jpg', 'File:B_photo.jpg'].map((title) => ({
+            title,
+            imageinfo: [
+              {
+                mime: 'image/jpeg',
+                thumburl: `https://upload.wikimedia.org/${title.slice(5)}`,
+                width: 1000,
+                height: 700,
+              },
+            ],
+          })),
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    const found = await getFileArtworkBatch([
+      { title: 'Batch article A', wikitext: '[[File:A_photo.jpg|thumb]]' },
+      { title: 'Batch article B', wikitext: '[[File:B_photo.jpg|thumb]]' },
+      { title: 'Batch article C', wikitext: 'No pictures here.' },
+    ]);
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(found.get('Batch article A')).toEqual({
+      url: 'https://upload.wikimedia.org/A_photo.jpg',
+      fileName: 'A_photo.jpg',
+    });
+    expect(found.get('Batch article B')?.fileName).toBe('B_photo.jpg');
+    expect(found.get('Batch article C')).toBeNull();
+  });
+
+  it('leaves every article to the single search when a request fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'Upstream unavailable' }, 400)),
+    );
+    const found = await getFileArtworkBatch([
+      { title: 'Batch failure article', wikitext: '[[File:X.jpg]]' },
+    ]);
+    expect(found.size).toBe(0);
   });
 });

@@ -969,6 +969,234 @@ async function resolvePrefetchedArtwork(
   return getArticleFileArtwork(title);
 }
 
+const articleImagesSchema = z.object({
+  continue: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  query: z
+    .object({
+      pages: z.array(
+        z.object({
+          title: z.string().optional(),
+          missing: z.unknown().optional(),
+          images: z.array(z.object({ title: z.string() })).optional(),
+          revisions: z
+            .array(
+              z.object({
+                slots: z.object({ main: z.object({ content: z.string().optional() }) }).optional(),
+              }),
+            )
+            .optional(),
+        }),
+      ),
+    })
+    .optional(),
+});
+
+const imageInfoSchema = z.object({
+  query: z
+    .object({
+      normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+      redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+      pages: z.array(
+        z.object({
+          title: z.string(),
+          imageinfo: z
+            .array(
+              z.object({
+                thumburl: z.string().optional(),
+                url: z.string().optional(),
+                mime: z.string(),
+                width: z.number().optional(),
+                height: z.number().optional(),
+                thumberror: z.string().optional(),
+              }),
+            )
+            .optional(),
+        }),
+      ),
+    })
+    .optional(),
+});
+
+/** Files an article lists that its wikitext really shows, best first, at most 12. */
+function fileArtworkCandidates(images: ReadonlyArray<{ title: string; wikitext: string }>) {
+  return [
+    ...new Set(
+      images
+        .filter((image) => isArticleImageReferenced(image.title, image.wikitext))
+        .map((image) => image.title),
+    ),
+  ]
+    .filter(isArticleImage)
+    .sort((a, b) => articleImagePriority(a) - articleImagePriority(b))
+    .slice(0, 12);
+}
+
+/** The first candidate whose image info makes usable card artwork. */
+function pickFileArtwork(
+  candidates: readonly string[],
+  query: z.infer<typeof imageInfoSchema>['query'],
+): ArticleArtwork | null {
+  const aliases = new Map(
+    [...(query?.normalized ?? []), ...(query?.redirects ?? [])].map((alias) => [
+      alias.from,
+      alias.to,
+    ]),
+  );
+  for (const candidate of candidates) {
+    let canonical = candidate;
+    const seen = new Set<string>();
+    while (aliases.has(canonical) && !seen.has(canonical)) {
+      seen.add(canonical);
+      canonical = aliases.get(canonical) ?? canonical;
+    }
+    const page = query?.pages.find((entry) => entry.title === canonical);
+    const info = page?.imageinfo?.[0];
+    const url = info?.thumburl ?? info?.url;
+    if (
+      !page ||
+      !info ||
+      !url ||
+      !info.mime.startsWith('image/') ||
+      info.thumberror ||
+      (info.width !== undefined && info.width < 96) ||
+      (info.height !== undefined && info.height < 64) ||
+      !isArticleImage(page.title) ||
+      !isArticleImage(url)
+    )
+      continue;
+    return { url, fileName: page.title.replace(/^File:/i, '') };
+  }
+  return null;
+}
+
+/**
+ * Wikitext of recently fetched revisions, by revision id (see `toArticleMetrics`). Metrics
+ * objects are copied on their way to callers, so the text cannot ride on the object. Bounded:
+ * the batched artwork search reads it within moments of the metrics request.
+ */
+const recentWikitext = new Map<number, string>();
+const RECENT_WIKITEXT_LIMIT = 200;
+
+function rememberWikitext(revisionId: number | null | undefined, wikitext: string | undefined) {
+  if (typeof revisionId !== 'number' || !wikitext) return;
+  recentWikitext.delete(revisionId);
+  recentWikitext.set(revisionId, wikitext);
+  if (recentWikitext.size > RECENT_WIKITEXT_LIMIT)
+    recentWikitext.delete(recentWikitext.keys().next().value!);
+}
+/** Artwork found for a metrics object by `getFileArtworkBatch`; null means none exists. */
+const prefetchedFileArtwork = new WeakMap<ArticleMetrics, ArticleArtwork | null>();
+
+/** The file list the single-article search reads (`imlimit` 50), kept the same in batches. */
+const FILE_ARTWORK_IMAGE_LIMIT = 50;
+/** Continuation pages followed before a batch gives its articles back to the single search. */
+const MAX_FILE_ARTWORK_ROUNDS = 5;
+/** Titles per `imageinfo` request (the Action API's limit for anonymous clients). */
+const IMAGE_INFO_BATCH_SIZE = 50;
+
+/**
+ * `getArticleFileArtwork` for a batch of articles whose wikitext the metrics batch already
+ * returned: one (continued) file-list request for all of them and one image-info request per
+ * 50 candidate files, instead of two requests per article. Articles it cannot settle (an
+ * incomplete list, a failed request) are left out, so the single search still decides them.
+ */
+export async function getFileArtworkBatch(
+  articles: ReadonlyArray<{ title: string; wikitext: string }>,
+): Promise<Map<string, ArticleArtwork | null>> {
+  const found = new Map<string, ArticleArtwork | null>();
+  if (articles.length === 0) return found;
+  const wikitextByTitle = new Map(articles.map((article) => [article.title, article.wikitext]));
+  const images = new Map<string, string[]>();
+  try {
+    let continuation: Record<string, string | number> | undefined;
+    for (let round = 0; ; round += 1) {
+      const data = await fetchMediaWikiJson(
+        {
+          titles: articles.map((article) => article.title).join('|'),
+          prop: 'images',
+          imlimit: 'max',
+          ...(continuation
+            ? Object.fromEntries(
+                Object.entries(continuation).map(([key, value]) => [key, String(value)]),
+              )
+            : {}),
+        },
+        articleImagesSchema,
+      );
+      for (const page of data.query?.pages ?? []) {
+        if (!page.title || !wikitextByTitle.has(page.title)) continue;
+        const list = images.get(page.title) ?? [];
+        list.push(...(page.images ?? []).map((image) => image.title));
+        images.set(page.title, list);
+      }
+      continuation = data.continue;
+      if (!continuation) break;
+      if (round + 1 >= MAX_FILE_ARTWORK_ROUNDS) return found;
+    }
+    const candidatesByTitle = new Map(
+      [...images].map(([title, list]) => [
+        title,
+        fileArtworkCandidates(
+          list
+            .slice(0, FILE_ARTWORK_IMAGE_LIMIT)
+            .map((image) => ({ title: image, wikitext: wikitextByTitle.get(title) ?? '' })),
+        ),
+      ]),
+    );
+    const allCandidates = [...new Set([...candidatesByTitle.values()].flat())];
+    const info: NonNullable<z.infer<typeof imageInfoSchema>['query']> = {
+      normalized: [],
+      redirects: [],
+      pages: [],
+    };
+    for (const files of chunk(allCandidates, IMAGE_INFO_BATCH_SIZE)) {
+      const data = await fetchMediaWikiJson(
+        {
+          titles: files.join('|'),
+          prop: 'imageinfo',
+          iiprop: 'url|mime|size',
+          iiurlwidth: '1000',
+          redirects: '1',
+        },
+        imageInfoSchema,
+      );
+      info.normalized!.push(...(data.query?.normalized ?? []));
+      info.redirects!.push(...(data.query?.redirects ?? []));
+      info.pages.push(...(data.query?.pages ?? []));
+    }
+    for (const [title, candidates] of candidatesByTitle)
+      found.set(title, candidates.length ? pickFileArtwork(candidates, info) : null);
+    return found;
+  } catch (error) {
+    if (error instanceof WikipediaBudgetExceededError) throw error;
+    return new Map();
+  }
+}
+
+/** Runs `getFileArtworkBatch` for the batched-summary cards that will need the file search. */
+async function prefetchBatchFileArtwork(metricsList: readonly ArticleMetrics[]): Promise<void> {
+  const needing = metricsList.filter((metrics) => {
+    const batch = metrics.batchedSummary;
+    if (!batch || batch.isDisambiguation || !checkEligibility(metrics).eligible) return false;
+    if (restLikeExtract(batch.intro) === null) return false;
+    if (batch.thumbnailUrl && isArticleImage(batch.thumbnailUrl)) return false;
+    return (
+      typeof metrics.revisionId === 'number' &&
+      recentWikitext.has(metrics.revisionId) &&
+      !prefetchedFileArtwork.has(metrics)
+    );
+  });
+  const found = await getFileArtworkBatch(
+    needing.map((metrics) => ({
+      title: metrics.wikiTitle,
+      wikitext: recentWikitext.get(metrics.revisionId!) ?? '',
+    })),
+  );
+  for (const metrics of needing)
+    if (found.has(metrics.wikiTitle))
+      prefetchedFileArtwork.set(metrics, found.get(metrics.wikiTitle) ?? null);
+}
+
 /** At most 50 filenames and 12 image-info candidates; no unbounded pagination. */
 async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | null> {
   try {
@@ -981,44 +1209,16 @@ async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | nu
         rvslots: 'main',
         redirects: '1',
       },
-      z.object({
-        query: z
-          .object({
-            pages: z.array(
-              z.object({
-                images: z.array(z.object({ title: z.string() })).optional(),
-                revisions: z
-                  .array(
-                    z.object({
-                      slots: z
-                        .object({ main: z.object({ content: z.string().optional() }) })
-                        .optional(),
-                    }),
-                  )
-                  .optional(),
-              }),
-            ),
-          })
-          .optional(),
-      }),
+      articleImagesSchema,
     );
-    const candidates = [
-      ...new Set(
-        (data.query?.pages ?? []).flatMap((page) =>
-          (page.images ?? [])
-            .filter((image) =>
-              isArticleImageReferenced(
-                image.title,
-                page.revisions?.[0]?.slots?.main?.content ?? '',
-              ),
-            )
-            .map((image) => image.title),
-        ),
+    const candidates = fileArtworkCandidates(
+      (data.query?.pages ?? []).flatMap((page) =>
+        (page.images ?? []).map((image) => ({
+          title: image.title,
+          wikitext: page.revisions?.[0]?.slots?.main?.content ?? '',
+        })),
       ),
-    ]
-      .filter(isArticleImage)
-      .sort((a, b) => articleImagePriority(a) - articleImagePriority(b))
-      .slice(0, 12);
+    );
     if (candidates.length === 0) return null;
     const files = await fetchMediaWikiJson(
       {
@@ -1028,64 +1228,9 @@ async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | nu
         iiurlwidth: '1000',
         redirects: '1',
       },
-      z.object({
-        query: z
-          .object({
-            normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
-            redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
-            pages: z.array(
-              z.object({
-                title: z.string(),
-                imageinfo: z
-                  .array(
-                    z.object({
-                      thumburl: z.string().optional(),
-                      url: z.string().optional(),
-                      mime: z.string(),
-                      width: z.number().optional(),
-                      height: z.number().optional(),
-                      thumberror: z.string().optional(),
-                    }),
-                  )
-                  .optional(),
-              }),
-            ),
-          })
-          .optional(),
-      }),
+      imageInfoSchema,
     );
-    const query = files.query;
-    const aliases = new Map(
-      [...(query?.normalized ?? []), ...(query?.redirects ?? [])].map((alias) => [
-        alias.from,
-        alias.to,
-      ]),
-    );
-    for (const candidate of candidates) {
-      let canonical = candidate;
-      const seen = new Set<string>();
-      while (aliases.has(canonical) && !seen.has(canonical)) {
-        seen.add(canonical);
-        canonical = aliases.get(canonical) ?? canonical;
-      }
-      const page = query?.pages.find((entry) => entry.title === canonical);
-      const info = page?.imageinfo?.[0];
-      const url = info?.thumburl ?? info?.url;
-      if (
-        !page ||
-        !info ||
-        !url ||
-        !info.mime.startsWith('image/') ||
-        info.thumberror ||
-        (info.width !== undefined && info.width < 96) ||
-        (info.height !== undefined && info.height < 64) ||
-        !isArticleImage(page.title) ||
-        !isArticleImage(url)
-      )
-        continue;
-      return { url, fileName: page.title.replace(/^File:/i, '') };
-    }
-    return null;
+    return pickFileArtwork(candidates, files.query);
   } catch (error) {
     // A spent import budget is not "no image": let the scheduled import pause instead.
     if (error instanceof WikipediaBudgetExceededError) throw error;
@@ -1656,7 +1801,7 @@ function toArticleMetrics(
   const wikibaseItem =
     typeof pageprops['wikibase_item'] === 'string' ? pageprops['wikibase_item'] : null;
 
-  return {
+  const metrics: ArticleMetrics = {
     wikiTitle: page.title,
     requestedTitle,
     pageId: page.pageid ?? null,
@@ -1686,6 +1831,10 @@ function toArticleMetrics(
     lastRevisionTimestamp: revision?.timestamp ?? null,
     metricsTruncated: truncated,
   };
+  // Kept off the object itself (it is large and callers serialize metrics); only the batched
+  // artwork search reads it, to skip refetching the wikitext it already has.
+  rememberWikitext(metrics.revisionId, wikitext);
+  return metrics;
 }
 
 /**
@@ -2159,7 +2308,9 @@ async function summaryFromBatch(metrics: ArticleMetrics): Promise<ArticleSummary
       : thumbnailUrl;
     imageFileName = articleImageFileName(thumbnailUrl);
   } else if (!batch.isDisambiguation) {
-    const fallback = await getArticleFileArtwork(title);
+    const fallback = prefetchedFileArtwork.has(metrics)
+      ? (prefetchedFileArtwork.get(metrics) ?? null)
+      : await getArticleFileArtwork(title);
     thumbnailUrl = fallback?.url ?? null;
     imageUrl = fallback?.url ?? null;
     imageFileName = fallback?.fileName ?? null;
@@ -2406,6 +2557,16 @@ export async function getCardProfiles(
     } catch (error) {
       fail(error);
       return;
+    }
+    // Articles with no page image fall back to searching the files they show. Searching for
+    // the whole batch at once costs a few requests instead of two per article.
+    if (includeSummary) {
+      try {
+        await prefetchBatchFileArtwork([...new Set(metricsMap.values())]);
+      } catch (error) {
+        fail(error);
+        return;
+      }
     }
     // Images whose file is already known from the batched summary are screened now, in
     // parallel with the cards being built, rather than after them.
