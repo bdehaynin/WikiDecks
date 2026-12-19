@@ -13,10 +13,18 @@ import { discoverCard, errorMessage, getCatalogue, toDisplayCard } from '@/lib/a
 import { RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WikiCard } from './wiki-card';
-import { CatalogFilterBar, CatalogOwnedBadge, CatalogStatistics } from './catalog-filters';
+import {
+  CatalogFilterBar,
+  CatalogFiltersToggle,
+  CatalogOwnedBadge,
+  CatalogStatistics,
+} from './catalog-filters';
 import { useOwnedTitles } from './use-owned-titles';
+import { useCatalogUrlSync } from './use-catalog-url-sync';
+import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
@@ -52,19 +60,32 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   };
 }
 
-export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: string } = {}) {
+export function IndexedCatalogView({
+  initialQuery = '',
+  initialState,
+}: {
+  initialQuery?: string;
+  /** Filters read from the address (`/catalog?rarity=…`). */
+  initialState?: CatalogUrlState;
+} = {}) {
+  const start = initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
   const { data: session } = useSession();
   const { isPro } = usePlayer();
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
-  const [search, setSearch] = useState(initialQuery);
+  const [search, setSearch] = useState(start.q);
   useEffect(() => {
-    setSearch(initialQuery);
-  }, [initialQuery]);
-  const [wishlistOnly, setWishlistOnly] = useState(false);
-  const [hideOwned, setHideOwned] = useState(false);
+    setSearch(start.q);
+  }, [start.q]);
+  const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
+  const [hideOwned, setHideOwned] = useState(start.hideOwned);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const q = useDebouncedValue(search);
-  const [sort, setSort] = useState<IndexedCatalogueSort>('rarity');
-  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
+  // The indexed browse has no DEF order; a shared DEF link falls back to rarity.
+  const [sort, setSort] = useState<IndexedCatalogueSort>(
+    start.sort.startsWith('def') ? 'rarity' : (start.sort as IndexedCatalogueSort),
+  );
+  const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
+  useCatalogUrlSync({ q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned });
   const [page, setPage] = useState<IndexedCataloguePage | null>(null);
   const [articles, setArticles] = useState<IndexedCatalogueArticle[]>([]);
   const [busy, setBusy] = useState(false);
@@ -220,8 +241,19 @@ export function IndexedCatalogView({ initialQuery = '' }: { initialQuery?: strin
               </>
             ) : null}
           </select>
+          <CatalogFiltersToggle
+            open={filtersOpen}
+            active={rarities.size + (wishlistOnly ? 1 : 0) + (hideOwned ? 1 : 0)}
+            onToggle={() => setFiltersOpen((value) => !value)}
+          />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          id="catalog-filter-row"
+          className={cn(
+            'flex-wrap items-center justify-between gap-3',
+            filtersOpen ? 'flex' : 'hidden sm:flex',
+          )}
+        >
           <CatalogFilterBar
             wishlistOnly={wishlistOnly}
             canWishlist={Boolean(session?.user)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { EyeOff, Heart } from 'lucide-react';
+import { EyeOff, Heart, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -9,6 +9,11 @@ import { RarityFilterChip } from './rarity-filters';
 
 const TIERS = [...RARITY_TIERS].reverse();
 
+/**
+ * One slim line: the matching total first, then the per-rarity split. It
+ * used to be a full panel, which pushed the first cards below the fold on
+ * phones.
+ */
 export function CatalogStatistics({
   counts,
   total,
@@ -19,23 +24,59 @@ export function CatalogStatistics({
   busy: boolean;
 }) {
   return (
-    <section className="panel space-y-3 p-4" aria-label="Catalog statistics" aria-busy={busy}>
-      <dl className="flex flex-wrap gap-x-5 gap-y-2">
+    <section
+      className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-1"
+      aria-label="Catalog statistics"
+      aria-busy={busy}
+    >
+      <p className="text-sm font-semibold text-ink" role="status">
+        {busy
+          ? 'Updating cards…'
+          : `${formatNumber(total)} ${total === 1 ? 'card' : 'cards'} found`}
+      </p>
+      <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {TIERS.map((tier) => (
-          <div key={tier} className="flex items-baseline gap-2">
-            <dt className={cn('text-sm', RARITY_TEXT[tier])}>{RARITY_LABELS[tier]}</dt>
-            <dd className="font-mono font-bold tabular-nums text-ink">
+          <div key={tier} className="flex items-baseline gap-1">
+            <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
+            <dd className="font-mono tabular-nums text-ink-muted">
               {busy ? '…' : formatNumber(counts[tier] ?? 0)}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="text-sm text-ink-muted" role="status">
-        {busy
-          ? 'Updating cards…'
-          : `${formatNumber(total)} ${total === 1 ? 'card' : 'cards'} found`}
-      </p>
     </section>
+  );
+}
+
+/**
+ * Phone-only "Filters" button: the filter chips fold away under it so the
+ * cards start on the first screen. Desktop always shows the chips.
+ */
+export function CatalogFiltersToggle({
+  open,
+  active,
+  onToggle,
+}: {
+  open: boolean;
+  active: number;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls="catalog-filter-row"
+      className="inline-flex items-center gap-2 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body sm:hidden"
+    >
+      <SlidersHorizontal className="h-4 w-4" aria-hidden />
+      Filters
+      {active > 0 ? (
+        <span className="rounded-full bg-sky-500/20 px-1.5 font-mono text-xs text-sky-700 dark:text-sky-300">
+          {active}
+        </span>
+      ) : null}
+    </button>
   );
 }
 
