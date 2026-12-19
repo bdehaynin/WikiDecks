@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { ChevronDown, Loader2, LogIn, PackageOpen } from 'lucide-react';
+import { ChevronDown, Loader2, LogIn } from 'lucide-react';
 
 import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
@@ -39,6 +39,7 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
+import { PackOpenButton } from './pack-open-button';
 import { WikicoinIcon } from './wikicoin-icon';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 
@@ -174,7 +175,7 @@ export function ThemedPacksPanel({
 
   if (status === 'loading') {
     return (
-      <div className="panel flex h-40 items-center justify-center gap-2" aria-busy="true">
+      <div className="flex min-h-[2.5rem] items-center justify-center gap-2" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
         <span className="text-sm text-slate-500">Checking your session…</span>
       </div>
@@ -240,57 +241,37 @@ export function ThemedPacksPanel({
         </div>
       ) : null}
 
-      <div className="panel p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          {theme.kind === 'rotating' ? (
-            <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-              Every card comes from <span className="text-ink-secondary">{theme.name}</span>. At
-              least one {RARITY_LABELS[theme.guarantee ?? 'RARE']} or better in every pack.
-              {theme.endsAt ? ` ${formatLeaves(theme.endsAt)}.` : null}
-            </p>
-          ) : (
-            <p className="min-w-[12rem] flex-1 text-xs text-slate-500">
-              Every card is guaranteed to belong to{' '}
-              <span className="text-ink-secondary">{theme.name}</span>. Targeting costs extra -
-              random boosters give more rarity per WikiCoin.
-            </p>
-          )}
-          {!isSignedIn ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-              <LogIn className="h-3.5 w-3.5" aria-hidden />
-              Sign in to open packs
-            </span>
-          ) : (
-            <div className="flex flex-col items-end gap-1">
-              <button
-                type="button"
-                onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
-                disabled={isBuying || !canAfford}
-                className="btn-primary"
-              >
-                {isBuying ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <PackageOpen className="h-4 w-4" aria-hidden />
-                )}
-                {isBuying
-                  ? discoveringCard
-                    ? 'Discovering a new card on Wikipedia…'
-                    : 'Opening…'
-                  : `Open ${theme.name} (${formatNumber(theme.cost)})`}
-              </button>
-              {!canAfford && !isBuying ? (
-                <span className="text-xs text-amber-700 dark:text-amber-300">
-                  Not enough WikiCoins
-                </span>
-              ) : null}
-            </div>
-          )}
-        </div>
+      {/* No framed panel or blurb: the cover names the theme, the caption gives the price
+          and the purchase dialog confirms it. The guarantee, the shop date and the real
+          odds stay one tap away, because players pay coins for them. */}
+      <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
+        {!isSignedIn ? (
+          <span className="inline-flex min-h-[2.5rem] items-center gap-1.5 text-xs text-ink-muted">
+            <LogIn className="h-3.5 w-3.5" aria-hidden />
+            Sign in to open packs
+          </span>
+        ) : (
+          <>
+            <PackOpenButton
+              onClick={() => (onRequestOpen ? onRequestOpen() : void buy())}
+              disabled={isBuying || !canAfford}
+              busy={isBuying}
+              busyLabel={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
+              aria-label={isBuying ? undefined : `Open ${theme.name}`}
+            />
+            {!canAfford && !isBuying ? (
+              <span className="text-xs text-amber-700 dark:text-amber-300">
+                Not enough WikiCoins
+              </span>
+            ) : null}
+          </>
+        )}
 
         {theme.kind === 'rotating' && details ? (
           <RotatingThemeDetails
             details={details}
+            guarantee={RARITY_LABELS[theme.guarantee ?? 'RARE']}
+            endsAt={theme.endsAt ?? null}
             // Featured packs already guarantee a Super Rare, so the safety net never applies.
             pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
           />
@@ -329,13 +310,17 @@ function formatLeaves(endsAt: string): string {
  */
 function RotatingThemeDetails({
   details,
+  guarantee,
+  endsAt,
   pityPacks,
 }: {
   details: RotatingThemeInfo;
+  guarantee: string;
+  endsAt: string | null;
   pityPacks: number | null;
 }) {
   return (
-    <details className="group mt-2 text-xs">
+    <details className="group text-left text-xs">
       <summary className="inline-flex cursor-pointer select-none items-center gap-1 text-ink-muted hover:text-ink-secondary">
         <ChevronDown
           className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
@@ -344,6 +329,10 @@ function RotatingThemeDetails({
         Drop rates · {formatNumber(details.totalCards)} cards in this theme
       </summary>
       <div className="mt-2 space-y-2">
+        <p className="text-ink-secondary">
+          At least one {guarantee} or better in every pack.
+          {endsAt ? ` ${formatLeaves(endsAt)}.` : null}
+        </p>
         {details.headline ? (
           <p className="text-ink-secondary">
             Headline card:{' '}

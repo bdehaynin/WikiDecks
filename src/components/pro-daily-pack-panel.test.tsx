@@ -60,3 +60,17 @@ it('offers the approved membership price to a free player', () => {
   );
   expect(screen.queryByRole('button', { name: 'Open daily PRO pack' })).toBeNull();
 });
+it('on the pack stage, shows only the action, without the framed blurb', async () => {
+  render(<ProDailyPackPanel variant="stage" />);
+  const open = await screen.findByRole('button', { name: 'Open daily PRO pack' });
+  expect(open.textContent).toBe('Open');
+  expect(screen.queryByText('Daily PRO Pack')).toBeNull();
+  expect(screen.queryByText(/boosted rarity odds/)).toBeNull();
+});
+it('on the pack stage, offers PRO to a free player in the same place', () => {
+  mock.player.mockReturnValue({ isPro: false, isLoading: false });
+  render(<ProDailyPackPanel variant="stage" />);
+  expect(screen.getByRole('link', { name: 'Get PRO — $7.99 USD/month' }).getAttribute('href')).toBe(
+    '/pro',
+  );
+});
