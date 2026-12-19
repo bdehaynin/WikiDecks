@@ -457,12 +457,12 @@ export function ProfileView({ userId }: { userId: string | null }) {
             />
             <StatTile
               icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
-              label="Duels played"
+              label="Battles played"
               value={profile.stats.duelsPlayed}
             />
             <StatTile
               icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
-              label="Duels won"
+              label="Battles won"
               value={profile.stats.duelsWon}
             />
             <StatTile

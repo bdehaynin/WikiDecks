@@ -17,6 +17,7 @@ vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }));
 
 import {
   collectBattleRecord,
+  collectBattleTotals,
   mergeRecentOutcomes,
   SCORED_GROUP_ROOMS_SQL,
   SCORED_WIKI_BATTLE_SQL,
@@ -112,5 +113,33 @@ describe('SCORED_GROUP_ROOMS_SQL', () => {
     const sql = SCORED_GROUP_ROOMS_SQL.sql;
     expect(sql).toMatch(/r\.status = 'COMPLETED'/);
     expect(sql).toMatch(/HAVING MAX\(m\.score\) > 0/);
+  });
+});
+
+describe('collectBattleTotals', () => {
+  it('adds every system and counts only finished legacy duels, on either side', async () => {
+    prismaMock.duel.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    prismaMock.tacticalDuel.count.mockResolvedValueOnce(3).mockResolvedValueOnce(1);
+    prismaMock.$queryRaw
+      .mockResolvedValueOnce([{ played: 4, won: 2 }])
+      .mockResolvedValueOnce([{ played: 2, won: 1 }]);
+
+    const totals = await collectBattleTotals('me');
+
+    expect(totals).toEqual({ played: 11, won: 5 });
+    expect(prismaMock.duel.count.mock.calls[0][0]).toEqual({
+      where: { status: 'COMPLETED', OR: [{ challengerId: 'me' }, { opponentId: 'me' }] },
+    });
+  });
+
+  it('counts a wiki battle win on the same terms as the Hall of Fame', async () => {
+    prismaMock.duel.count.mockResolvedValue(0);
+    prismaMock.tacticalDuel.count.mockResolvedValue(0);
+    prismaMock.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    await collectBattleTotals('me');
+
+    const wikiQuery = prismaMock.$queryRaw.mock.calls[0][0] as { sql: string };
+    expect(wikiQuery.sql).toContain(SCORED_WIKI_BATTLE_SQL.sql);
   });
 });
