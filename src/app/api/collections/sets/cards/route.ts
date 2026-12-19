@@ -8,10 +8,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
+  // Visitors may browse a collection's cards too; they simply own none.
   const userId = await getCurrentUserId();
-  if (!userId) {
-    return NextResponse.json({ error: 'You must be signed in to see set cards.' }, { status: 401 });
-  }
 
   const params = new URL(request.url).searchParams;
   const category = params.get('category')?.trim() ?? '';

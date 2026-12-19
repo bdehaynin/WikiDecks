@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 /**
  * Every category in the game, not just the ones the signed-in player has
  * started (that's `/collection/sets`) - a browsable index of what exists
- * to collect. Still needs a session to show per-card ownership, so it
- * carries the same sign-in gate as the Collection page's version.
+ * to collect. Public like the Catalog: visitors browse the sets and their
+ * cards, and signing in adds progress, claims and the wishlist buttons.
  */
 export default function CatalogSetsPage() {
   return (

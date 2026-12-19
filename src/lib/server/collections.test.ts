@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
-import { claimCategoryReward, getCollectionSetCards, getCollectionSets } from './collections';
+import {
+  claimCategoryReward,
+  getCollectionSetCards,
+  getCollectionSets,
+  resetGuestSetsCacheForTests,
+} from './collections';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
@@ -26,6 +31,7 @@ const mockedOwnedCards = vi.mocked(prisma.userCard.findMany);
 const mockedClaims = vi.mocked(prisma.categoryRewardClaim.findMany);
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGuestSetsCacheForTests();
   vi.mocked(prisma.$transaction).mockImplementation(
     async (fn: unknown) => (fn as (client: unknown) => unknown)(tx) as never,
   );
@@ -133,6 +139,40 @@ describe('collection set browsing', () => {
     expect(query).toContain('member_count');
     expect(query).toContain('COUNT(DISTINCT c.id)');
     expect(query).not.toContain('COUNT(*) FILTER');
+  });
+
+  it('gives visitors the same list with no progress, from one cached read', async () => {
+    mockedQueryRaw.mockResolvedValueOnce([
+      {
+        category: 'Pantheons of the World',
+        theme: 'Culture',
+        description: 'Gods and goddesses.',
+        targetCount: 40,
+        difficultyTier: 'Medium',
+        rarity: 'COMMON',
+        total: 25,
+        owned: 0,
+      },
+    ] as never);
+
+    const first = await getCollectionSets(null);
+    expect(first.sets).toEqual([
+      expect.objectContaining({
+        category: 'Pantheons of the World',
+        theme: 'Culture',
+        owned: 0,
+        claimed: false,
+        wishlisted: 0,
+      }),
+    ]);
+    // Only the set list: no claims, no wishlist for a visitor.
+    expect(mockedQueryRaw).toHaveBeenCalledTimes(1);
+    expect(mockedClaims).not.toHaveBeenCalled();
+    expect(String(mockedQueryRaw.mock.calls[0]?.[0])).toContain('d.family AS theme');
+
+    const second = await getCollectionSets(null);
+    expect(second).toBe(first);
+    expect(mockedQueryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('pages card details with a server cap, deterministic keyset and bounded ownership lookup', async () => {

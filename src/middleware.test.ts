@@ -72,6 +72,8 @@ describe('middleware, signed out', () => {
     '/register',
     '/catalog',
     '/catalog/',
+    '/catalog/sets',
+    '/catalog/sets/',
     '/card/clx0abc123def456ghi789jk',
     '/card/clx0abc123def456ghi789jk/opengraph-image',
     '/recap/clx0abc123def456ghi789jk-2026-0123456789abcdef',

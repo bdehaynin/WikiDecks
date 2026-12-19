@@ -4,7 +4,8 @@
  * Global access control: the marketing landing page (`/`) is the only page
  * for signed-out visitors; every other page requires a session.
  *
- * - Signed out + public page (`/`, `/login`, `/register`) -> through.
+ * - Signed out + public page (`/`, `/login`, `/register`, `/catalog`,
+ *   `/catalog/sets`) -> through.
  * - Signed out + anything else -> redirect to `/` (the landing + signup).
  * - Signed in + public page -> redirect to `/pack` (authenticated users
  *   never see the marketing/auth pages).
@@ -73,8 +74,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // The catalog is a public marketing surface; it is also available while signed in.
-  if (PUBLIC_PAGES.has(pathname) || pathname === '/catalog') return NextResponse.next();
+  // The catalog and its All collections index are a public marketing
+  // surface; they are also available while signed in.
+  if (PUBLIC_PAGES.has(pathname) || pathname === '/catalog' || pathname === '/catalog/sets') {
+    return NextResponse.next();
+  }
   // Shared card pages and their preview images must open for anyone with the link.
   if (isSharedCardPath(pathname)) return NextResponse.next();
   // A shared recap link is meant for friends who may not play yet.
