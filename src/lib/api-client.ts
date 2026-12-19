@@ -2449,6 +2449,27 @@ export interface ProfileContact {
   challenge: boolean;
 }
 
+/** Who a private profile belongs to: all a visitor who isn't a friend gets. */
+export interface PrivateProfilePlayer {
+  id: string;
+  username: string;
+}
+
+/**
+ * The private-profile answer from `getPublicProfile`, or null for any other
+ * error: the player, and the viewer's tie to them for the Add friend button.
+ */
+export function privateProfileFrom(
+  error: unknown,
+): { player: PrivateProfilePlayer; relationship: ProfileRelationship | null } | null {
+  if (!(error instanceof ApiError) || error.status !== 403) return null;
+  const body = error.body as
+    | (ApiErrorBody & { player?: PrivateProfilePlayer; relationship?: ProfileRelationship | null })
+    | null;
+  if (body?.code !== 'PROFILE_PRIVATE' || !body.player) return null;
+  return { player: body.player, relationship: body.relationship ?? null };
+}
+
 /** Another player's public showcase. */
 export function getPublicProfile(userId: string): Promise<{
   profile: PlayerProfileView;
