@@ -102,6 +102,11 @@ function stubWikimedia(pages: MetricsPage[], options: { restImage?: boolean } = 
           requests.push('file-artwork');
           return jsonResponse({ query: { pages: [{ pageid: 1, title: 'x', images: [] }] } });
         }
+        if (prop === 'images') {
+          requests.push('file-list');
+          const wanted = (url.searchParams.get('titles') ?? '').split('|');
+          return jsonResponse({ query: { pages: wanted.map((title) => ({ title, images: [] })) } });
+        }
         if (prop.includes('revisions')) {
           requests.push('metrics');
           const wanted = (url.searchParams.get('titles') ?? '').split('|');
@@ -510,6 +515,27 @@ describe('batched summaries', () => {
     );
   });
 
+  it('searches the files of every imageless article in the batch with one request', async () => {
+    const requests = stubWikimedia([
+      { title: 'Imageless One', revid: 2101, extract: intro },
+      { title: 'Imageless Two', revid: 2102, extract: intro },
+    ]);
+    const profiles = await getCardProfiles(['Imageless One', 'Imageless Two'], {
+      ...window,
+      batchSummary: true,
+      knownPageviews: new Map([
+        ['Imageless One', 10],
+        ['Imageless Two', 10],
+      ]),
+    });
+    expect(profiles.map((profile) => profile?.wikiTitle)).toEqual([
+      'Imageless One',
+      'Imageless Two',
+    ]);
+    expect(requests.filter((request) => request === 'file-list')).toHaveLength(1);
+    expect(requests).not.toContain('file-artwork');
+  });
+
   it('does not ask for summary fields unless enabled', async () => {
     const { urls } = recordUrls([{ title: 'Batch Flag Off', revid: 2002 }]);
     await getCardProfiles(['Batch Flag Off'], { ...window, withSummary: false });
@@ -671,7 +697,9 @@ describe('batched summaries without the REST summary', () => {
     });
     expect(requests).not.toContain('summary');
     expect(requests).not.toContain('pageimages-fallback');
-    expect(requests).toContain('file-artwork');
+    // The batch's file search replaces the per-article one and reuses the batch's wikitext.
+    expect(requests).toContain('file-list');
+    expect(requests).not.toContain('file-artwork');
     expect(profile?.description).toBe('No art');
     expect(profile?.imageUrl).toBeNull();
     expect(profile?.extract.startsWith('Batch Person is a person')).toBe(true);
@@ -1036,7 +1064,7 @@ describe('early quality lookups and screening for a waiting player', () => {
       knownPageviews: new Map([['Late Screening', 10]]),
     });
     // No lead image: nothing to screen early, and the imageless card ends with an empty list.
-    expect(requests).toContain('file-artwork');
+    expect(requests).toContain('file-list');
     expect(profile?.imageFileCategories).toEqual([]);
   });
 });
