@@ -257,6 +257,18 @@ const config: Config = {
           '0%': { transform: 'rotateY(-72deg)', filter: 'brightness(0.35)' },
           '100%': { transform: 'rotateY(0deg)', filter: 'brightness(1)' },
         },
+        // Favourite star: a short pop when a copy is starred, with a thin gold
+        // ring widening behind it. `motion-safe` gates both at the call site.
+        'favorite-pop': {
+          '0%': { transform: 'scale(1)' },
+          '35%': { transform: 'scale(1.32)' },
+          '65%': { transform: 'scale(0.92)' },
+          '100%': { transform: 'scale(1)' },
+        },
+        'favorite-burst': {
+          '0%': { transform: 'scale(0.4)', opacity: '0.9' },
+          '100%': { transform: 'scale(1.5)', opacity: '0' },
+        },
         'badge-pop': {
           '0%': { transform: 'translate(-50%, 6px) scale(0.6)', opacity: '0' },
           '70%': { transform: 'translate(-50%, -2px) scale(1.08)', opacity: '1' },
@@ -275,6 +287,8 @@ const config: Config = {
         'legendary-pulse': 'legendary-pulse 2.2s ease-in-out infinite',
         'stack-in-right': 'stack-in-right 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'stack-in-left': 'stack-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'favorite-pop': 'favorite-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'favorite-burst': 'favorite-burst 520ms ease-out both',
         'badge-pop': 'badge-pop 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
