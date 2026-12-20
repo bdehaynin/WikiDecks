@@ -15,6 +15,7 @@ import {
   PackCarousel,
   PackStageArt,
   packOffset,
+  type PackShowcaseSelection,
 } from './pack-carousel';
 import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
@@ -208,15 +209,17 @@ describe('pack showcase selections', () => {
   it('gives the Standard Booster, the weekly themes and PRO their 3D pack art', () => {
     const rotating = activeRotation(new Date('2026-12-20T12:00:00Z')).map(toThemedPack);
     const selections = buildPackShowcaseSelections([...rotating, CORE_THEMED_PACKS[0]!]);
-    const bySlug = (slug: string) => selections.find((item) => item.id === `theme:${slug}`);
+    const artOf = (item: PackShowcaseSelection | undefined) =>
+      item && 'art' in item ? item.art : undefined;
+    const bySlug = (slug: string) => artOf(selections.find((item) => item.id === `theme:${slug}`));
 
-    expect(selections[0]?.art).toEqual(STANDARD_PACK_ART);
-    expect(selections.at(-1)?.art).toEqual(PRO_PACK_ART);
+    expect(artOf(selections[0])).toEqual(STANDARD_PACK_ART);
+    expect(artOf(selections.at(-1))).toEqual(PRO_PACK_ART);
     for (const pack of rotating) {
-      expect(bySlug(pack.slug)?.art).toEqual(themedPackArt(pack.slug, pack.featured === true));
+      expect(bySlug(pack.slug)).toEqual(themedPackArt(pack.slug, pack.featured === true));
     }
     // A retired theme has no art and keeps the flat cover.
-    expect(bySlug(CORE_THEMED_PACKS[0]!.slug)?.art).toBeUndefined();
+    expect(bySlug(CORE_THEMED_PACKS[0]!.slug)).toBeUndefined();
   });
 
   it('groups the monthly editions under one cover before PRO, newest picked first', () => {
