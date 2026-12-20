@@ -157,7 +157,7 @@ export function DeckSlots({
   onAdd: () => void;
 }) {
   return (
-    <ul className="grid grid-cols-3 gap-2 sm:gap-4">
+    <ul className="grid max-w-xl grid-cols-3 gap-2 sm:gap-4">
       {Array.from({ length: BATTLE_DECK_CARDS }, (_, index) => {
         const card = deck[index];
         if (!card) {
