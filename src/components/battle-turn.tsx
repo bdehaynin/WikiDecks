@@ -109,7 +109,15 @@ export function hpTone(hp: number, maxHp: number): string {
  * One player's HP, with the cards they can still attack with. When the HP
  * drops, the panel shakes once and the damage floats up from the bar.
  */
-export function HpPanel({ player, isYou }: { player: Player; isYou: boolean }) {
+export function HpPanel({
+  player,
+  isYou,
+  finished = false,
+}: {
+  player: Player;
+  isYou: boolean;
+  finished?: boolean;
+}) {
   const previous = useRef(player.hp);
   const [hit, setHit] = useState<{ key: number; damage: number } | null>(null);
   useEffect(() => {
@@ -145,11 +153,13 @@ export function HpPanel({ player, isYou }: { player: Player; isYou: boolean }) {
           style={{ width: `${width}%` }}
         />
       </div>
-      <p className="mt-2 text-xs text-ink-muted">
-        {left === 0
-          ? 'All cards have attacked'
-          : `${left} of ${BATTLE_DECK_CARDS} ${left === 1 ? 'card' : 'cards'} left to attack`}
-      </p>
+      {finished ? null : (
+        <p className="mt-2 text-xs text-ink-muted">
+          {left === 0
+            ? 'All cards have attacked'
+            : `${left} of ${BATTLE_DECK_CARDS} cards left to attack`}
+        </p>
+      )}
       {hit ? (
         <span
           aria-hidden

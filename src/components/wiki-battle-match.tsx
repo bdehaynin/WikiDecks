@@ -325,7 +325,12 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   {[...view.players]
                     .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
                     .map((p) => (
-                      <HpPanel key={p.id} player={p} isYou={p.id === userId} />
+                      <HpPanel
+                        key={p.id}
+                        player={p}
+                        isYou={p.id === userId}
+                        finished={view.status === 'completed'}
+                      />
                     ))}
                 </div>
                 {view.status === 'completed' ? (
@@ -666,7 +671,10 @@ function DefenseQuiz({
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
             Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}{' '}
-            · {pending.total} {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
+            ·{' '}
+            {pending.total === 1
+              ? `1 question, ${limit} seconds`
+              : `${pending.total} questions, ${limit} seconds each`}
           </p>
         </div>
         {question ? (
