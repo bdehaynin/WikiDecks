@@ -321,10 +321,12 @@ export function WikiBattleMatch({ id }: { id: string }) {
             {['active', 'completed'].includes(view.status) ? (
               <>
                 {view.status === 'active' ? <TurnBanner view={view} userId={userId} /> : null}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {view.players.map((p) => (
-                    <HpPanel key={p.id} player={p} isYou={p.id === userId} />
-                  ))}
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  {[...view.players]
+                    .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
+                    .map((p) => (
+                      <HpPanel key={p.id} player={p} isYou={p.id === userId} />
+                    ))}
                 </div>
                 {view.status === 'completed' ? (
                   <section
@@ -412,7 +414,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         ? 'Choose an unused card to attack'
                         : `Waiting for ${other.username} to attack…`}
                     </h2>
-                    <ul className="grid gap-3 sm:grid-cols-3">
+                    <ul className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-3">
                       {me.deck.map((card) => (
                         <li key={card.copyId}>
                           <button
@@ -425,7 +427,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               void mutate({ action: 'submit_attack', cardId: card.copyId })
                             }
                           >
-                            <BattleCardFace card={card} />
+                            <BattleCardFace card={card} compact />
                           </button>
                           <p className="mt-2 text-center text-xs text-slate-500">
                             {me.used.includes(card.copyId) ? 'Already used' : 'Available'}
@@ -655,7 +657,11 @@ function DefenseQuiz({
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex-1">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
-            {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
+            {defending
+              ? 'Your defense'
+              : open || answeredCount > 0
+                ? `Live: ${defender.username} is answering`
+                : `${defender.username}'s defense`}
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
