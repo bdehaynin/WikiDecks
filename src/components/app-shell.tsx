@@ -59,6 +59,7 @@ import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
+import { useReadyRewards } from './use-ready-rewards';
 
 /**
  * Sidebar destinations, grouped so the list reads as a few short sections
@@ -128,6 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     desktopLayoutSnapshot,
     () => false,
   );
+  const readyRewards = useReadyRewards(pathname, status === 'authenticated');
 
   // Signed-out marketing page: full-bleed landing with its own sticky
   // signup panel, no sidebar or top bars. Signed-in visitors never land
@@ -150,7 +152,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
-        {desktopLayout ? <SidebarBody onNavigate={() => undefined} /> : null}
+        {desktopLayout ? (
+          <SidebarBody onNavigate={() => undefined} readyRewards={readyRewards} />
+        ) : null}
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
@@ -180,6 +184,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               showBrand={false}
               sheet
               mobileMore
+              readyRewards={readyRewards}
             />
           </div>
         </div>
@@ -242,7 +247,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Terms of Sale consent before a first real-money checkout. */}
       <SalesTermsConsentHost />
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
-      {status === 'authenticated' ? <BottomNav onMore={() => setDrawerOpen(true)} /> : null}
+      {status === 'authenticated' ? (
+        <BottomNav onMore={() => setDrawerOpen(true)} readyRewards={readyRewards} />
+      ) : null}
     </div>
   );
 }
@@ -253,7 +260,7 @@ export function AppShell({ children }: { children: ReactNode }) {
  * (guilds, duels, settings, …). The `main` bottom padding clears it; the
  * safe-area inset keeps it off the home indicator.
  */
-function BottomNav({ onMore }: { onMore: () => void }) {
+function BottomNav({ onMore, readyRewards }: { onMore: () => void; readyRewards: number }) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname);
   const { navRef, probeRef } = usePinnedToVisualViewport();
@@ -301,7 +308,20 @@ function BottomNav({ onMore }: { onMore: () => void }) {
                 : 'text-[var(--muted)] hover:text-[var(--text2)]',
             )}
           >
-            <MoreHorizontal className="h-5 w-5" aria-hidden strokeWidth={moreActive ? 2.1 : 1.75} />
+            <span className="relative">
+              <MoreHorizontal
+                className="h-5 w-5"
+                aria-hidden
+                strokeWidth={moreActive ? 2.1 : 1.75}
+              />
+              {readyRewards > 0 ? (
+                <span
+                  data-testid="more-rewards-dot"
+                  aria-hidden
+                  className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[var(--panel-solid)]"
+                />
+              ) : null}
+            </span>
             More
           </button>
         </div>
@@ -370,6 +390,7 @@ function SidebarBody({
   showBrand = true,
   sheet = false,
   mobileMore = false,
+  readyRewards = 0,
 }: {
   onNavigate: () => void;
   showBrand?: boolean;
@@ -377,6 +398,8 @@ function SidebarBody({
   sheet?: boolean;
   /** Show only destinations not already present in the mobile tab bar. */
   mobileMore?: boolean;
+  /** Rewards waiting on the Achievements page, shown as a badge on its link. */
+  readyRewards?: number;
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
@@ -486,6 +509,19 @@ function SidebarBody({
                   strokeWidth={isActive ? 2 : 1.75}
                 />
                 {item.label}
+                {item.href === '/achievements' && readyRewards > 0 ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className="ml-auto rounded-full bg-amber-400 px-1.5 text-[10px] font-bold leading-4 text-amber-950"
+                    >
+                      {readyRewards}
+                    </span>
+                    <span className="sr-only">
+                      {`, ${readyRewards} ${readyRewards === 1 ? 'reward' : 'rewards'} ready`}
+                    </span>
+                  </>
+                ) : null}
               </Link>
             </Fragment>
           );

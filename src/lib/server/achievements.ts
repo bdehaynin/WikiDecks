@@ -1,27 +1,35 @@
 /**
  * lib/server/achievements.ts
  * ---------------------------------------------------------------------------
- * Achievement progress and WikiBidous claims.
+ * Achievement progress and WikiCoin claims.
  *
  * Two layers, split for testability:
  *
  * - `checkAchievements(snapshot)` is pure: a database snapshot in, one
  *   progress entry per catalogue code out. Every threshold lives here, so
- *   the full 51-achievement contract is unit-tested without a database.
+ *   the whole catalogue is unit-tested without a database.
  * - `collectSnapshot` / `claimAchievement` own the I/O. Progress is
  *   evaluated on demand (claim time and page load), not event-sourced - no
  *   hook can miss an unlock by firing out of order, and backfilled history
  *   counts the same as fresh play.
  *
- * Claims are atomic: the catalogue upsert, the unlock row and the coin
- * credit land in one transaction, and the unique `(userId, achievementId)`
- * pair turns a double claim (or a retried request) into a 409 instead of a
- * double payout.
+ * ## Reached, then claimed
+ *
+ * A `UserAchievement` row means the goal was reached; `claimedAt` means the
+ * coins were paid. Whenever progress is evaluated, newly reached goals get
+ * their row at once (`lockInReached`), so a reward stays earned even if the
+ * number behind it later drops (coins spent, a streak broken).
+ *
+ * Claims are atomic: the catalogue upsert, the claim stamp and the coin
+ * credit land in one transaction, and a claim only pays when it is the one
+ * that set `claimedAt`, so a double claim (or a retried request) answers
+ * 409 instead of paying twice.
  */
 
+import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
-import { COUNTER_NOTE } from '../trades';
 import { collectBattleRecord } from './battle-record';
 
 /** Everything the threshold checks need, gathered in a few queries. */
@@ -34,14 +42,11 @@ export interface AchievementSnapshot {
   maxDef: number;
   /** Distinct rarities owned (spec ladder names). */
   tiersOwned: string[];
-  /** Largest single-collection holding. */
+  /** Largest single-category holding. */
   maxSharedCategory: number;
-  /** True once a paid booster rolls an owned card. */
+  /** True once the player holds two copies of one card. */
   hasDuplicate: boolean;
   tradesAccepted: number;
-  tradesRejected: number;
-  /** Counter-offers sent (countered proposals answered with a new offer). */
-  countersSent: number;
   duelWins: number;
   /** Most-recent-first 1v1 outcomes (legacy duels as challenger, tactical and wiki battles). */
   recentDuels: boolean[];
@@ -50,8 +55,10 @@ export interface AchievementSnapshot {
   legendarySold: number;
   legendaryWon: number;
   snipeWon: boolean;
-  /** Already-claimed (or event-awarded) codes. */
+  /** Codes with an unlock row: reached (or event-awarded), claimed or not. */
   unlockedCodes: string[];
+  /** Codes whose coins were already collected. */
+  claimedCodes: string[];
 }
 
 export interface ProgressEntry {
@@ -61,36 +68,54 @@ export interface ProgressEntry {
   category: AchievementDefinition['category'];
   rewardWB: number;
   target: number | null;
+  /** Tiered line the entry belongs to, if any. */
+  series: string | null;
+  /** Where to go to make progress. */
+  href: string;
   /** Raw progress toward the target. */
   progress: number;
   /** Whole-percent bar fill, capped at 100. */
   percent: number;
-  /** Threshold met (regardless of claimed state). */
+  /** Goal reached (now, or earlier and locked in). */
   unlocked: boolean;
-  /** Unlock row exists (claimed or event-awarded). */
+  /** Coins already collected. */
   claimed: boolean;
+  /** One short hint on what is left, when the number alone does not say it. */
+  detail: string | null;
 }
 
 /**
- * Leading run of wins in a most-recent-first outcome list. An empty list
- * (never dueled) streaks zero; a loss anywhere breaks the run.
+ * Best run of wins in a most-recent-first outcome list (the last 30
+ * battles). An empty list (never battled) streaks zero. A run that ended
+ * still counts, so a loss right after a streak no longer hides it.
  */
 export function computeWinStreak(recentDuels: readonly boolean[]): number {
-  let streak = 0;
+  let best = 0;
+  let run = 0;
   for (const won of recentDuels) {
-    if (!won) break;
-    streak += 1;
+    run = won ? run + 1 : 0;
+    if (run > best) best = run;
   }
-  return streak;
+  return best;
+}
+
+const LADDER: readonly string[] = RARITY_TIERS;
+
+function ladderDetail(tiersOwned: readonly string[]): string | null {
+  const missing = RARITY_TIERS.filter((tier) => !tiersOwned.includes(tier));
+  if (missing.length === 0) return null;
+  return `Missing: ${missing.map((tier) => RARITY_LABELS[tier]).join(', ')}`;
 }
 
 function entry(
   def: AchievementDefinition,
   progress: number,
-  unlockedCodes: ReadonlySet<string>,
+  reached: ReadonlySet<string>,
+  claimedCodes: ReadonlySet<string>,
+  detail: string | null,
 ): ProgressEntry {
   const target = def.target;
-  const unlocked = target === null ? unlockedCodes.has(def.code) : progress >= target;
+  const unlocked = reached.has(def.code) || (target !== null && progress >= target);
   return {
     code: def.code,
     name: def.name,
@@ -98,25 +123,31 @@ function entry(
     category: def.category,
     rewardWB: def.rewardWB,
     target,
+    series: def.series,
+    href: def.href,
     progress,
     percent:
       target === null || target <= 0
         ? unlocked
           ? 100
           : 0
-        : Math.min(100, Math.floor((progress / target) * 100)),
+        : unlocked
+          ? 100
+          : Math.min(100, Math.floor((progress / target) * 100)),
     unlocked,
-    claimed: unlockedCodes.has(def.code),
+    claimed: claimedCodes.has(def.code),
+    detail: unlocked ? null : detail,
   };
 }
 
 /**
  * Check every catalogue code against a snapshot. Pure - the unit tests pin
- * all 51 thresholds here, and the claim route trusts the same function the
+ * every threshold here, and the claim route trusts the same function the
  * page renders, so the two cannot disagree about what "earned" means.
  */
 export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[] {
-  const unlockedCodes = new Set(snapshot.unlockedCodes);
+  const reached = new Set(snapshot.unlockedCodes);
+  const claimedCodes = new Set(snapshot.claimedCodes);
   const byRarity = (tier: string): number => snapshot.countByRarity[tier] ?? 0;
   const streak = computeWinStreak(snapshot.recentDuels);
 
@@ -127,9 +158,7 @@ export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[
     FIRST_DUPLICATE: snapshot.hasDuplicate ? 1 : 0,
     TEN_FAVORITES: snapshot.favorites,
     CATEGORY_HOARDER: snapshot.maxSharedCategory,
-    FULL_LADDER: snapshot.tiersOwned.filter((tier) =>
-      ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].includes(tier),
-    ).length,
+    FULL_LADDER: snapshot.tiersOwned.filter((tier) => LADDER.includes(tier)).length,
     COLLECT_50: snapshot.totalCards,
     COLLECT_100: snapshot.totalCards,
     COLLECT_250: snapshot.totalCards,
@@ -148,13 +177,10 @@ export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[
     FORTY_LEGENDARY: byRarity('LEGENDARY'),
     GOD_ATK: snapshot.maxAtk >= 900 ? 1 : 0,
     GOD_DEF: snapshot.maxDef >= 225 ? 1 : 0,
+    TRADES_1: snapshot.tradesAccepted,
     TRADES_5: snapshot.tradesAccepted,
-    TRADES_10: snapshot.tradesAccepted,
-    TRADES_50: snapshot.tradesAccepted,
+    TRADES_25: snapshot.tradesAccepted,
     TRADES_100: snapshot.tradesAccepted,
-    TRADES_300: snapshot.tradesAccepted,
-    HAGGLER_50: snapshot.countersSent,
-    WALK_AWAY_75: snapshot.tradesRejected,
     WINS_5: snapshot.duelWins,
     WINS_10: snapshot.duelWins,
     WINS_25: snapshot.duelWins,
@@ -175,13 +201,34 @@ export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[
     WIN_OVER_5X: snapshot.snipeWon ? 1 : 0,
     WEALTH_3000: snapshot.coins,
   };
+  const detailByCode: Partial<Record<string, string | null>> = {
+    FULL_LADDER: ladderDetail(snapshot.tiersOwned),
+  };
 
   return ACHIEVEMENTS.map((def) =>
-    entry(def, progressByCode[def.code] ?? (unlockedCodes.has(def.code) ? 1 : 0), unlockedCodes),
+    entry(
+      def,
+      progressByCode[def.code] ?? (reached.has(def.code) ? 1 : 0),
+      reached,
+      claimedCodes,
+      detailByCode[def.code] ?? null,
+    ),
   );
 }
 
-/** Gather one user's snapshot in a handful of read queries. */
+interface CardTotalsRow {
+  total: number;
+  favorites: number;
+  maxAtk: number;
+  maxDef: number;
+  hasDuplicate: boolean;
+}
+
+/**
+ * Gather one user's snapshot in a handful of read queries. Card counts are
+ * aggregated in SQL, so a 100,000-card collection costs the same few rows
+ * as a 10-card one.
+ */
 export async function collectSnapshot(userId: string): Promise<AchievementSnapshot | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -190,10 +237,10 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
   if (!user) return null;
 
   const [
-    copies,
+    cardTotals,
+    rarityCounts,
+    topCategory,
     tradesAccepted,
-    tradesRejected,
-    countersSent,
     battleRecord,
     auctionsSold,
     auctionsWon,
@@ -202,22 +249,34 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     snipeCandidates,
     unlocked,
   ] = await Promise.all([
-    prisma.userCard.findMany({
-      where: { userId },
-      select: {
-        isFavorite: true,
-        cardId: true,
-        card: { select: { rarity: true, atk: true, def: true, categories: true } },
-      },
-    }),
+    prisma.$queryRaw<CardTotalsRow[]>(Prisma.sql`
+      SELECT
+        count(*)::int AS "total",
+        count(*) FILTER (WHERE uc."isFavorite")::int AS "favorites",
+        coalesce(max(c."atk"), 0)::int AS "maxAtk",
+        coalesce(max(c."def"), 0)::int AS "maxDef",
+        (count(*) > count(DISTINCT uc."cardId")) AS "hasDuplicate"
+      FROM "user_cards" uc
+      JOIN "cards" c ON c."id" = uc."cardId"
+      WHERE uc."userId" = ${userId}`),
+    prisma.$queryRaw<{ rarity: string; count: number }[]>(Prisma.sql`
+      SELECT c."rarity"::text AS "rarity", count(*)::int AS "count"
+      FROM "user_cards" uc
+      JOIN "cards" c ON c."id" = uc."cardId"
+      WHERE uc."userId" = ${userId}
+      GROUP BY c."rarity"`),
+    // categoryKeys are already trimmed and case-folded.
+    prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
+      SELECT count(*)::int AS "count"
+      FROM "user_cards" uc
+      JOIN "cards" c ON c."id" = uc."cardId"
+      CROSS JOIN LATERAL unnest(c."categoryKeys") AS k("key")
+      WHERE uc."userId" = ${userId} AND k."key" <> ''
+      GROUP BY k."key"
+      ORDER BY 1 DESC
+      LIMIT 1`),
     prisma.trade.count({
       where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
-    }),
-    prisma.trade.count({
-      where: { status: 'REJECTED', OR: [{ senderId: userId }, { receiverId: userId }] },
-    }),
-    prisma.trade.count({
-      where: { status: 'REJECTED', receiverId: userId, receiverNote: COUNTER_NOTE },
     }),
     // Legacy, tactical and wiki battle wins, on the same terms as their points.
     collectBattleRecord(userId),
@@ -247,44 +306,27 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     }),
     prisma.userAchievement.findMany({
       where: { userId },
-      select: { achievement: { select: { code: true } } },
+      select: { claimedAt: true, achievement: { select: { code: true } } },
     }),
   ]);
 
+  const totals = cardTotals[0];
   const countByRarity: Partial<Record<string, number>> = {};
-  const tierSet = new Set<string>();
-  const categoryCounts = new Map<string, number>();
-  const cardCounts = new Map<string, number>();
-  let favorites = 0;
-  let maxAtk = 0;
-  let maxDef = 0;
-  for (const copy of copies) {
-    countByRarity[copy.card.rarity] = (countByRarity[copy.card.rarity] ?? 0) + 1;
-    tierSet.add(copy.card.rarity);
-    cardCounts.set(copy.cardId, (cardCounts.get(copy.cardId) ?? 0) + 1);
-    if (copy.isFavorite) favorites += 1;
-    if (copy.card.atk > maxAtk) maxAtk = copy.card.atk;
-    if (copy.card.def > maxDef) maxDef = copy.card.def;
-    for (const category of copy.card.categories) {
-      const key = category.trim().toLowerCase();
-      if (key) categoryCounts.set(key, (categoryCounts.get(key) ?? 0) + 1);
-    }
+  for (const row of rarityCounts) {
+    if (row.count > 0) countByRarity[row.rarity] = row.count;
   }
 
   return {
     coins: user.coins,
-    totalCards: copies.length,
+    totalCards: totals?.total ?? 0,
     countByRarity,
-    favorites,
-    maxAtk,
-    maxDef,
-    tiersOwned: [...tierSet],
-    maxSharedCategory: Math.max(0, ...categoryCounts.values()),
-    // Real duplicates now exist as rows: any card held twice counts.
-    hasDuplicate: [...cardCounts.values()].some((count) => count >= 2),
+    favorites: totals?.favorites ?? 0,
+    maxAtk: totals?.maxAtk ?? 0,
+    maxDef: totals?.maxDef ?? 0,
+    tiersOwned: Object.keys(countByRarity),
+    maxSharedCategory: topCategory[0]?.count ?? 0,
+    hasDuplicate: totals?.hasDuplicate === true,
     tradesAccepted,
-    tradesRejected,
-    countersSent,
     duelWins: battleRecord.wins,
     recentDuels: battleRecord.recent,
     auctionsSold,
@@ -294,17 +336,97 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     snipeWon: snipeCandidates.some(
       (auction) => auction.startingBid > 0 && auction.currentBid > auction.startingBid * 5,
     ),
-    unlockedCodes: unlocked.map((entry) => entry.achievement.code),
+    unlockedCodes: unlocked.map((row) => row.achievement.code),
+    claimedCodes: unlocked
+      .filter((row) => row.claimedAt !== null)
+      .map((row) => row.achievement.code),
   };
 }
 
-/** Progress entries for the achievements page. */
+type Tx = Prisma.TransactionClient;
+
+async function catalogueRowId(tx: Tx, def: AchievementDefinition): Promise<string> {
+  const row = await tx.achievement.upsert({
+    where: { code: def.code },
+    create: { code: def.code, name: def.name, description: def.description },
+    update: { name: def.name, description: def.description },
+    select: { id: true },
+  });
+  return row.id;
+}
+
+/**
+ * Write the unlock row of every goal the player has just been seen reaching,
+ * unclaimed, so the reward stays theirs even if the number drops later.
+ * Writes nothing (and opens no transaction) when nothing is new.
+ */
+export async function lockInReached(userId: string, entries: readonly ProgressEntry[]) {
+  const fresh = entries
+    .filter((item) => item.target !== null && item.progress >= item.target)
+    .map((item) => achievementByCode(item.code))
+    .filter((def): def is AchievementDefinition => def !== null);
+  if (fresh.length === 0) return 0;
+  return prisma.$transaction(async (tx) => {
+    const ids: string[] = [];
+    for (const def of fresh) ids.push(await catalogueRowId(tx, def));
+    const created = await tx.userAchievement.createMany({
+      data: ids.map((achievementId) => ({ userId, achievementId })),
+      skipDuplicates: true,
+    });
+    return created.count;
+  });
+}
+
+/** Entries that are reached but have no row yet (the only ones lock-in writes). */
+function unrecorded(snapshot: AchievementSnapshot, entries: readonly ProgressEntry[]) {
+  const rows = new Set(snapshot.unlockedCodes);
+  return entries.filter((item) => item.unlocked && !rows.has(item.code));
+}
+
+/** Progress entries for the achievements page, with fresh unlocks recorded. */
 export async function getAchievementProgress(
   userId: string,
 ): Promise<{ entries: ProgressEntry[] } | null> {
   const snapshot = await collectSnapshot(userId);
   if (!snapshot) return null;
-  return { entries: checkAchievements(snapshot) };
+  const entries = checkAchievements(snapshot);
+  // Best effort: a failed write (say, two tabs racing on a brand-new
+  // catalogue row) only delays the lock-in to the next look.
+  await lockInReached(userId, unrecorded(snapshot, entries)).catch((error: unknown) => {
+    console.error('[achievements] lock-in failed:', error);
+  });
+  return { entries };
+}
+
+/**
+ * How many achievements are ready to claim, for the menu badge. Records
+ * fresh unlocks on the way, so the bell can list them too.
+ */
+export async function countReadyAchievements(userId: string): Promise<number | null> {
+  const progress = await getAchievementProgress(userId);
+  if (!progress) return null;
+  return progress.entries.filter((item) => item.unlocked && !item.claimed).length;
+}
+
+/**
+ * Stamp one achievement as claimed inside a claim transaction. True only
+ * when this call is the one that collected it: a new row written already
+ * claimed, or an unclaimed row stamped now.
+ */
+async function claimInTx(tx: Tx, userId: string, def: AchievementDefinition, now: Date) {
+  const achievementId = await catalogueRowId(tx, def);
+  // Skipping duplicates in SQL keeps the transaction alive: a caught
+  // unique-constraint error would leave Postgres in an aborted transaction.
+  const created = await tx.userAchievement.createMany({
+    data: [{ userId, achievementId, unlockedAt: now, claimedAt: now }],
+    skipDuplicates: true,
+  });
+  if (created.count > 0) return true;
+  const stamped = await tx.userAchievement.updateMany({
+    where: { userId, achievementId, claimedAt: null },
+    data: { claimedAt: now },
+  });
+  return stamped.count > 0;
 }
 
 export type ClaimAllResult =
@@ -314,44 +436,27 @@ export type ClaimAllResult =
  * Claim every earned, unclaimed achievement in one atomic transaction.
  *
  * Thresholds are re-evaluated server-side (never trusted from the client).
- * Per-row unique violations are skipped inside the transaction so a racing
- * single-claim simply shrinks the batch instead of failing it; only
- * successfully inserted unlocks contribute to the coin credit.
+ * An achievement a racing single claim already collected simply drops out
+ * of the batch; only the ones this call stamped count toward the coins.
  */
 export async function claimAllAchievements(userId: string): Promise<ClaimAllResult> {
   const snapshot = await collectSnapshot(userId);
   if (!snapshot) return { kind: 'not_found' } as const;
 
-  const pending = checkAchievements(snapshot).filter(
-    (entry) => entry.unlocked && !entry.claimed && entry.rewardWB > 0,
-  );
-  if (pending.length === 0) {
+  const defs = checkAchievements(snapshot)
+    .filter((item) => item.unlocked && !item.claimed && item.rewardWB > 0)
+    .map((item) => achievementByCode(item.code))
+    .filter((def): def is AchievementDefinition => def !== null);
+  if (defs.length === 0) {
     return { kind: 'ok', claimed: [], totalWB: 0, coins: snapshot.coins } as const;
   }
 
-  const defs = pending
-    .map((entry) => achievementByCode(entry.code))
-    .filter((def): def is AchievementDefinition => def !== null && def.rewardWB > 0);
-
+  const now = new Date();
   const result = await prisma.$transaction(async (tx) => {
     const claimed: string[] = [];
     let totalWB = 0;
     for (const def of defs) {
-      const row = await tx.achievement.upsert({
-        where: { code: def.code },
-        create: { code: def.code, name: def.name, description: def.description },
-        update: { name: def.name, description: def.description },
-        select: { id: true },
-      });
-      // A concurrent claim may already hold this row. Skipping duplicates in
-      // SQL keeps the transaction alive: catching a unique-constraint error
-      // instead leaves Postgres in an aborted transaction, so the next
-      // statement failed and "Claim all" returned a 500.
-      const created = await tx.userAchievement.createMany({
-        data: [{ userId, achievementId: row.id }],
-        skipDuplicates: true,
-      });
-      if (created.count === 0) continue;
+      if (!(await claimInTx(tx, userId, def, now))) continue;
       claimed.push(def.code);
       totalWB += def.rewardWB;
     }
@@ -374,12 +479,11 @@ export type ClaimResult =
   | { kind: 'not_found' };
 
 /**
- * Claim an achievement's WikiBidous.
+ * Claim one achievement's WikiCoins.
  *
  * The threshold is re-evaluated inside the claim (never trusted from the
- * client), then the catalogue upsert, unlock row and coin credit land in one
- * transaction. The unique pair makes a racing double-claim collide into a
- * 409 instead of a double payout.
+ * client), then the catalogue upsert, claim stamp and coin credit land in
+ * one transaction. A claim that finds the stamp already set pays nothing.
  */
 export async function claimAchievement(userId: string, code: string): Promise<ClaimResult> {
   const def = achievementByCode(code);
@@ -389,32 +493,20 @@ export async function claimAchievement(userId: string, code: string): Promise<Cl
   const snapshot = await collectSnapshot(userId);
   if (!snapshot) return { kind: 'not_found' } as const;
 
-  const progress = checkAchievements(snapshot).find((entry) => entry.code === code);
+  const progress = checkAchievements(snapshot).find((item) => item.code === code);
   if (!progress) return { kind: 'unknown_code' } as const;
   if (progress.claimed) return { kind: 'already_claimed' } as const;
   if (!progress.unlocked) return { kind: 'not_earned' } as const;
 
-  try {
-    const coins = await prisma.$transaction(async (tx) => {
-      const row = await tx.achievement.upsert({
-        where: { code: def.code },
-        create: { code: def.code, name: def.name, description: def.description },
-        update: { name: def.name, description: def.description },
-        select: { id: true },
-      });
-      await tx.userAchievement.create({ data: { userId, achievementId: row.id } });
-      const updated = await tx.user.update({
-        where: { id: userId },
-        data: { coins: { increment: def.rewardWB } },
-        select: { coins: true },
-      });
-      return updated.coins;
+  const coins = await prisma.$transaction(async (tx) => {
+    if (!(await claimInTx(tx, userId, def, new Date()))) return null;
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { coins: { increment: def.rewardWB } },
+      select: { coins: true },
     });
-    return { kind: 'ok', code, rewardWB: def.rewardWB, coins } as const;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('Unique constraint')) {
-      return { kind: 'already_claimed' } as const;
-    }
-    throw error;
-  }
+    return updated.coins;
+  });
+  if (coins === null) return { kind: 'already_claimed' } as const;
+  return { kind: 'ok', code, rewardWB: def.rewardWB, coins } as const;
 }

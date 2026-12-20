@@ -25,6 +25,7 @@ vi.mock('@/lib/prisma', () => ({
     proGift: { findMany: vi.fn() },
     contestResult: { findMany: vi.fn() },
     guildGiftReceipt: { findMany: vi.fn() },
+    userAchievement: { findMany: vi.fn() },
   },
 }));
 
@@ -70,6 +71,7 @@ beforeEach(() => {
   vi.mocked(prisma.proGift.findMany).mockResolvedValue([]);
   vi.mocked(prisma.contestResult.findMany).mockResolvedValue([]);
   vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.userAchievement.findMany).mockResolvedValue([]);
 });
 
 describe('GET /api/notifications', () => {
@@ -303,4 +305,30 @@ it('tells a player when a guildmate gifted them a requested card', async () => {
       title: 'A guildmate gifted you a card',
     }),
   );
+});
+
+it('lists achievements reached but not claimed, and skips retired codes', async () => {
+  mockedUserId.mockResolvedValue('u-me');
+  vi.mocked(prisma.userAchievement.findMany).mockResolvedValue([
+    { id: 'ua1', unlockedAt: new Date('2026-12-20T01:00:00Z'), achievement: { code: 'WINS_5' } },
+    {
+      id: 'ua2',
+      unlockedAt: new Date('2026-12-20T00:00:00Z'),
+      achievement: { code: 'HAGGLER_50' },
+    },
+  ] as never);
+  const result = await (await GET()).json();
+  const ready = result.notifications.filter(
+    (item: { kind: string }) => item.kind === 'achievement_ready',
+  );
+  expect(ready).toEqual([
+    expect.objectContaining({
+      id: 'achievement_ready:ua1',
+      title: 'Achievement unlocked: Duelist',
+      href: '/achievements',
+    }),
+  ]);
+  expect(vi.mocked(prisma.userAchievement.findMany).mock.calls[0]![0]).toMatchObject({
+    where: { userId: 'u-me', claimedAt: null },
+  });
 });

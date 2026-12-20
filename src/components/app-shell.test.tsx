@@ -8,7 +8,7 @@
  * bottom bar or mobile hamburger.
  */
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppShell } from './app-shell';
@@ -55,8 +55,10 @@ vi.mock('./search-palette', () => ({
 }));
 vi.mock('./user-avatar', () => ({ UserAvatar: () => null }));
 vi.mock('./wikicoin-icon', () => ({ WikicoinIcon: () => null }));
+const summary = vi.hoisted(() => ({ ready: 0 }));
 vi.mock('@/lib/api-client', () => ({
   getUserAvatar: vi.fn(async () => ({ avatar: null })),
+  getAchievementSummary: vi.fn(async () => ({ ready: summary.ready })),
   formatNumber: (n: number) => `${n}`,
 }));
 
@@ -70,6 +72,7 @@ function shell() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  summary.ready = 0;
   currentPath = '/pack';
   sessionState = { status: 'authenticated', data: { user: { id: 'u-1', username: 'Me' } } };
 });
@@ -239,4 +242,23 @@ describe('AppShell bottom navigation', () => {
       expect(screen.getByText('page body')).toBeTruthy();
     },
   );
+});
+
+describe('AppShell rewards badge', () => {
+  it('marks More and the Achievements link when rewards wait to be claimed', async () => {
+    summary.ready = 3;
+    shell();
+    const nav = within(screen.getByRole('navigation', { name: /primary/i }));
+    await waitFor(() => expect(nav.getByTestId('more-rewards-dot')).toBeTruthy());
+
+    fireEvent.click(nav.getByRole('button', { name: /more navigation/i }));
+    const menu = screen.getByRole('dialog', { name: /more navigation/i });
+    expect(within(menu).getByRole('link', { name: /achievements, 3 rewards ready/i })).toBeTruthy();
+  });
+
+  it('shows no badge when nothing waits', async () => {
+    shell();
+    await waitFor(() => expect(screen.getByText('page body')).toBeTruthy());
+    expect(screen.queryByTestId('more-rewards-dot')).toBeNull();
+  });
 });

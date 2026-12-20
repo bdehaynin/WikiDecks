@@ -29,10 +29,13 @@ export async function GET() {
         category: def.category,
         rewardWB: def.rewardWB,
         target: def.target,
+        series: def.series,
+        href: def.href,
         progress: 0,
         percent: 0,
         unlocked: false,
         claimed: false,
+        detail: null,
       })),
     });
   }

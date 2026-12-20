@@ -53,6 +53,15 @@ async function countQuest(db: Db, userId: string, id: QuestId, start: Date, end:
       return db.trade.count({
         where: { senderId: userId, receiverId: { not: userId }, createdAt: inWeek },
       });
+    case 'add_friend':
+      // A friendship that became accepted this week, whoever asked first.
+      return db.friendship.count({
+        where: {
+          status: 'ACCEPTED',
+          updatedAt: inWeek,
+          OR: [{ requesterId: userId }, { addresseeId: userId }],
+        },
+      });
   }
 }
 

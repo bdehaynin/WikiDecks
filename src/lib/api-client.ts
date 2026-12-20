@@ -1119,10 +1119,16 @@ export interface AchievementEntry {
   category: string;
   rewardWB: number;
   target: number | null;
+  /** Tiered line the entry belongs to, if any. */
+  series: string | null;
+  /** Where to go to make progress. */
+  href: string;
   progress: number;
   percent: number;
   unlocked: boolean;
   claimed: boolean;
+  /** Short hint on what is left, when the number alone does not say it. */
+  detail: string | null;
 }
 
 /** Catalogue with the caller's live progress. */
@@ -1130,7 +1136,12 @@ export function getAchievementProgress(): Promise<{ entries: AchievementEntry[] 
   return request<{ entries: AchievementEntry[] }>('/api/achievements');
 }
 
-/** Claim an earned achievement's WikiBidous. */
+/** Rewards waiting on the Achievements page (achievements plus weekly quests). */
+export function getAchievementSummary(): Promise<{ ready: number }> {
+  return request<{ ready: number }>('/api/achievements/summary');
+}
+
+/** Claim an earned achievement's WikiCoins. */
 export function claimAchievement(code: string): Promise<{
   code: string;
   rewardWB: number;
@@ -2211,7 +2222,8 @@ export interface FeedNotification {
     | 'duel_challenge'
     | 'room_invite'
     | 'wishlist'
-    | 'sale';
+    | 'sale'
+    | 'achievement_ready';
   title: string;
   detail: string;
   href: string;

@@ -1,7 +1,7 @@
 /**
  * app/api/achievements/claim/route.ts
  * ---------------------------------------------------------------------------
- * `POST /api/achievements/claim` - grant an achievement's WikiBidous.
+ * `POST /api/achievements/claim` - grant an achievement's WikiCoins.
  *
  * Body: `{ "code": "WINS_10" }`. The threshold is re-evaluated server-side
  * (never trusted from the client); the catalogue upsert, unlock row and coin
