@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import {
+  Check,
   ChevronDown,
   Clock,
   Crown,
@@ -25,6 +26,7 @@ import {
   LogIn,
   ShieldCheck,
   Sparkles,
+  Trophy,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -32,6 +34,7 @@ import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import {
   ApiError,
+  claimThemeAlbumStep,
   errorMessage,
   fetchRotation,
   openThemedPackProgressive,
@@ -42,6 +45,7 @@ import {
   type RotationProgress,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
+import { THEME_ALBUM_MILESTONES, themeAlbumTitle } from '@/lib/packs/rotation';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -311,6 +315,7 @@ export function ThemedPacksPanel({
             // Featured packs already guarantee a Super Rare, so the safety net never applies.
             pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
             endsAt={theme.endsAt ?? null}
+            onAlbumClaimed={onOpened}
           />
         ) : null}
 
@@ -380,11 +385,13 @@ function ThemeShowcase({
   progress,
   pityPacks,
   endsAt,
+  onAlbumClaimed,
 }: {
   details: RotatingThemeInfo;
   progress: RotationProgress | null;
   pityPacks: number | null;
   endsAt: string | null;
+  onAlbumClaimed?: () => void;
 }) {
   const ownedShare =
     progress && details.totalCards > 0 ? Math.min(1, progress.owned / details.totalCards) : 0;
@@ -413,6 +420,10 @@ function ThemeShowcase({
         />
       ) : null}
 
+      {progress ? (
+        <ThemeAlbum slug={details.slug} progress={progress} onClaimed={onAlbumClaimed} />
+      ) : null}
+
       {progress && pityPacks ? (
         <ProgressLine
           label={pityText(progress.dryPacks, pityPacks)}
@@ -427,6 +438,108 @@ function ThemeShowcase({
           {formatShopWindow(endsAt, details.returnsAt)}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Theme album: three steps (10, 25 and 50 distinct cards of the theme), each
+ * paying coins once; the last one also unlocks the theme's profile title.
+ * The goal that makes one more pack worth opening.
+ */
+export function ThemeAlbum({
+  slug,
+  progress,
+  onClaimed,
+}: {
+  slug: string;
+  progress: RotationProgress;
+  onClaimed?: () => void;
+}) {
+  const { setCoins } = usePlayer();
+  const { notify } = useToast();
+  const [claiming, setClaiming] = useState<number | null>(null);
+  const [justClaimed, setJustClaimed] = useState<number[]>([]);
+  const title = themeAlbumTitle(slug);
+  const claimed = new Set([...(progress.albumClaimed ?? []), ...justClaimed]);
+
+  const claim = async (cards: number) => {
+    if (claiming !== null) return;
+    setClaiming(cards);
+    try {
+      const result = await claimThemeAlbumStep(slug, cards);
+      setCoins(result.coins);
+      setJustClaimed((list) => [...list, cards]);
+      notify(
+        result.title
+          ? `+${formatWikicoins(result.reward)} and the title ${result.title} is yours.`
+          : `+${formatWikicoins(result.reward)} for your album.`,
+        'success',
+      );
+      onClaimed?.();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not claim the reward.'), 'error');
+      if (cause instanceof ApiError && cause.status === 409) onClaimed?.();
+    } finally {
+      setClaiming(null);
+    }
+  };
+
+  return (
+    <div>
+      <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+        <Trophy className="h-3.5 w-3.5" aria-hidden />
+        Theme album
+      </p>
+      <ul className="mt-1.5 grid grid-cols-3 gap-2">
+        {THEME_ALBUM_MILESTONES.map((step) => {
+          const done = claimed.has(step.cards);
+          const ready = !done && progress.owned >= step.cards;
+          return (
+            <li
+              key={step.cards}
+              className={cn(
+                'flex flex-col items-center gap-0.5 rounded-xl px-1.5 py-2 text-center ring-1 ring-inset',
+                done
+                  ? 'bg-emerald-500/10 ring-emerald-500/30'
+                  : ready
+                    ? 'bg-amber-400/15 ring-amber-400/50'
+                    : 'bg-[var(--well)] ring-[var(--border)]',
+              )}
+            >
+              <span className="text-xs font-bold text-ink">{step.cards} cards</span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-ink-secondary">
+                <WikicoinIcon className="h-3 w-3" />
+                {formatNumber(step.coins)}
+              </span>
+              {step.title && title ? (
+                <span className="text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                  Title: {title}
+                </span>
+              ) : null}
+              {done ? (
+                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <Check className="h-3 w-3" aria-hidden />
+                  Claimed
+                </span>
+              ) : ready ? (
+                <button
+                  type="button"
+                  onClick={() => void claim(step.cards)}
+                  disabled={claiming !== null}
+                  className="mt-0.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-amber-950 hover:bg-amber-300 disabled:opacity-60"
+                >
+                  {claiming === step.cards ? 'Claiming...' : 'Claim'}
+                </button>
+              ) : (
+                <span className="mt-0.5 text-[11px] text-ink-muted">
+                  {formatNumber(step.cards - progress.owned)} to go
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

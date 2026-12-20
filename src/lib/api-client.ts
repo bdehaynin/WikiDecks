@@ -722,6 +722,20 @@ export interface RotationProgress {
   dryPacks: number;
   /** What the player pays for their next pack: half price for their first of the theme. */
   price: number;
+  /** Theme album steps (card counts) already claimed. */
+  albumClaimed: number[];
+}
+
+/** Claim one theme album step: coins, and on the last step a profile title. */
+export function claimThemeAlbumStep(
+  slug: string,
+  cards: number,
+): Promise<{ reward: number; coins: number; title: string | null }> {
+  return request('/api/packs/rotation/album', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug, cards }),
+  });
 }
 
 /** The signed-in player's progress on each themed booster on sale. */

@@ -45,6 +45,52 @@ export const SUPER_RARE_PITY_PACKS = 20;
 export function firstPackCost(cost: number): number {
   return Math.ceil(cost / 2);
 }
+/** One step of a theme album: own this many distinct cards of the theme to claim the coins. */
+export interface ThemeAlbumMilestone {
+  cards: number;
+  coins: number;
+  /** The last step also unlocks the theme's profile title. */
+  title: boolean;
+}
+
+/**
+ * Theme album: owning 10, 25 and 50 distinct cards of a theme pays coins once
+ * each, and the last step unlocks a profile title. It counts every copy the
+ * player owns, from any source, and stays claimable when the theme is off
+ * sale, so it still means something when the theme comes back.
+ */
+export const THEME_ALBUM_MILESTONES: readonly ThemeAlbumMilestone[] = [
+  { cards: 10, coins: 50, title: false },
+  { cards: 25, coins: 150, title: false },
+  { cards: 50, coins: 400, title: true },
+];
+
+const THEME_ALBUM_TITLES: Record<string, string> = {
+  'ancient-rome': 'Centurion',
+  dinosaurs: 'Paleontologist',
+  superheroes: 'Caped Crusader',
+  volcanoes: 'Volcanologist',
+  'video-games': 'Pro Gamer',
+  'ancient-egypt': 'Egyptologist',
+  'big-cats': 'Big Cat Ranger',
+  'robots-ai': 'Roboticist',
+  'greek-mythology': 'Oracle',
+  'olympic-games': 'Olympian',
+  space: 'Astronaut',
+  'cold-war-spies': 'Master Spy',
+  'horror-films': 'Horror Buff',
+};
+
+/** Profile title unlocked by a theme's last album step. */
+export function themeAlbumTitle(slug: string): string | null {
+  return THEME_ALBUM_TITLES[slug] ?? null;
+}
+
+/** Key a claimed album step is recorded under (category_reward_claims). */
+export function themeAlbumClaimKey(slug: string, cards: number): string {
+  return `theme-album:${slug}:${cards}`;
+}
+
 /** Themes on sale at once. */
 export const THEMES_ON_SALE = 3;
 
