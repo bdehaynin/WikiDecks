@@ -2,10 +2,19 @@ import type { PackOpening } from './packs';
 
 const STORAGE_PREFIX = 'wikidecks:pending-pack-opening:';
 
+/**
+ * How long an unfinished reveal stays resumable. The cards are granted when
+ * the pack opens, so an older reveal is only a leftover screen: drop it
+ * rather than replay a day-old pack.
+ */
+export const PENDING_PACK_OPENING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 export interface PendingPackOpening {
   opening: PackOpening;
   activeIndex: number;
   revealStarted: boolean;
+  /** When the opening was first saved (epoch ms). */
+  savedAt: number;
 }
 
 function storageKey(userId: string): string {
@@ -35,6 +44,14 @@ export function readPendingPackOpening(
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return null;
     const pending = value as Partial<PendingPackOpening>;
+    const savedAt = pending.savedAt;
+    const age =
+      typeof savedAt === 'number' && Number.isFinite(savedAt) ? Date.now() - savedAt : NaN;
+    // Entries saved before savedAt existed have no age: treat them as stale.
+    if (!(age >= 0 && age <= PENDING_PACK_OPENING_MAX_AGE_MS)) {
+      storage.removeItem(storageKey(userId));
+      return null;
+    }
     const opening = pending.opening;
     if (
       !opening ||
@@ -56,6 +73,7 @@ export function readPendingPackOpening(
       opening: opening as PackOpening,
       activeIndex,
       revealStarted: pending.revealStarted === true,
+      savedAt: savedAt as number,
     };
   } catch {
     return null;
@@ -67,7 +85,7 @@ export function beginPendingPackOpening(
   userId: string | null | undefined,
   opening: PackOpening,
 ): void {
-  writePending(userId, { opening, activeIndex: 0, revealStarted: false });
+  writePending(userId, { opening, activeIndex: 0, revealStarted: false, savedAt: Date.now() });
 }
 
 /** Persist the reveal position synchronously when a player steps a card. */
