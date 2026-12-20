@@ -55,6 +55,15 @@ export default function LegalNoticePage() {
           The WikiDecks name, logo, game rules, card layouts and software belong to the publisher,
           except where a licence says otherwise.
         </p>
+        <p>
+          The emblems on the themed, monthly and PRO packs are based on icons by Lorc, Delapouite
+          and Skoll from{' '}
+          <a href="https://game-icons.net" className="text-blue-400 underline underline-offset-2">
+            game-icons.net
+          </a>
+          , used under the Creative Commons Attribution 3.0 licence. The pack lettering uses the
+          Cinzel typeface, under the SIL Open Font License.
+        </p>
       </Section>
 
       <Section title="Reporting content">

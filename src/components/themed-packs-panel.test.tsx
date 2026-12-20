@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatShopWindow, pityText } from './themed-packs-panel';
+import { albumRewardReady, formatShopWindow, pityText } from './themed-packs-panel';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 
@@ -20,5 +20,13 @@ describe('themed pack shop lines', () => {
     expect(pityText(17, 20)).toBe('Super Rare guaranteed within 3 packs.');
     expect(pityText(19, 20)).toBe('Your next pack has a Super Rare for sure.');
     expect(pityText(25, 20)).toBe('Your next pack has a Super Rare for sure.');
+  });
+
+  it('flags an album reward that is reached and not claimed yet', () => {
+    const progress = { slug: 'dinosaurs', owned: 12, dryPacks: 0, price: 120, albumClaimed: [] };
+    expect(albumRewardReady(null)).toBe(false);
+    expect(albumRewardReady({ ...progress, owned: 9 })).toBe(false);
+    expect(albumRewardReady(progress)).toBe(true);
+    expect(albumRewardReady({ ...progress, albumClaimed: [10] })).toBe(false);
   });
 });

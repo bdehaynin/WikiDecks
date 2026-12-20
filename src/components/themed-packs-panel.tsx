@@ -25,7 +25,6 @@ import {
   Loader2,
   LogIn,
   ShieldCheck,
-  Sparkles,
   Trophy,
   type LucideIcon,
 } from 'lucide-react';
@@ -296,29 +295,13 @@ export function ThemedPacksPanel({
           </>
         )}
 
+        {/* The page stays light: one quiet line for the first-pack price (the caption
+            already shows the price paid, and the featured guarantee is printed on the
+            pack), and everything else folds under "Odds and details". */}
         {theme.fullCost ? (
-          <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/40 dark:text-emerald-200">
-            First pack half price: <s className="opacity-70">{formatWikicoins(theme.fullCost)}</s>{' '}
-            {formatWikicoins(theme.cost)}
+          <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            First pack half price
           </span>
-        ) : null}
-
-        {theme.kind === 'rotating' && theme.featured ? (
-          <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-400/40 dark:text-amber-200">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden />
-            Super Rare+ guaranteed this week only
-          </span>
-        ) : null}
-
-        {theme.kind === 'rotating' && details ? (
-          <ThemeShowcase
-            details={details}
-            progress={myProgress}
-            // Featured packs already guarantee a Super Rare, so the safety net never applies.
-            pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
-            endsAt={theme.endsAt ?? null}
-            onAlbumClaimed={onOpened}
-          />
         ) : null}
 
         {theme.kind === 'rotating' && details ? (
@@ -327,6 +310,17 @@ export function ThemedPacksPanel({
             themeName={theme.name}
             cardCount={theme.cardCount}
             guarantee={RARITY_LABELS[theme.guarantee ?? 'RARE']}
+            rewardReady={albumRewardReady(myProgress)}
+            showcase={
+              <ThemeShowcase
+                details={details}
+                progress={myProgress}
+                // Featured packs already guarantee a Super Rare, so the safety net never applies.
+                pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
+                endsAt={theme.endsAt ?? null}
+                onAlbumClaimed={onOpened}
+              />
+            }
           />
         ) : null}
       </div>
@@ -377,10 +371,19 @@ export function pityText(dryPacks: number, pityPacks: number): string {
   return `Super Rare guaranteed within ${left} packs.`;
 }
 
+/** True when an album step is reached and not claimed yet. */
+export function albumRewardReady(progress: RotationProgress | null): boolean {
+  if (!progress) return false;
+  const claimed = new Set(progress.albumClaimed ?? []);
+  return THEME_ALBUM_MILESTONES.some(
+    (step) => progress.owned >= step.cards && !claimed.has(step.cards),
+  );
+}
+
 /**
- * Always in view under a themed pack: its three best cards, how much of the
- * theme the player owns, the Super Rare safety net and when the theme leaves.
- * These are the reasons to open one more, so they are not folded away.
+ * Inside "Odds and details" under a themed pack: its three best cards, how
+ * much of the theme the player owns, the album, the Super Rare safety net and
+ * when the theme leaves. Folded so the page under the pack stays light.
  */
 function ThemeShowcase({
   details,
@@ -400,7 +403,7 @@ function ThemeShowcase({
   const pityShare =
     progress && pityPacks ? Math.min(1, progress.dryPacks / Math.max(1, pityPacks - 1)) : 0;
   return (
-    <div className="mt-2 w-full space-y-2.5 text-left">
+    <div className="w-full space-y-2.5 text-left">
       {details.topCards.length > 0 ? (
         <div>
           <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -608,19 +611,25 @@ function ProgressLine({
 
 /**
  * What a weekly theme deals, folded by default so the stage stays the pack
- * itself, but one tap away because players pay coins for these odds: one
- * plain line per fact, then the real chance for each card as a small table.
+ * itself, but one tap away because players pay coins for these odds: the
+ * showcase (top pulls, album, shop dates), one plain line per fact, then the
+ * real chance for each card as a small table. A dot on the toggle says an
+ * album reward is waiting inside.
  */
 function RotatingThemeDetails({
   details,
   themeName,
   cardCount,
   guarantee,
+  rewardReady,
+  showcase,
 }: {
   details: RotatingThemeInfo;
   themeName: string;
   cardCount: number;
   guarantee: string;
+  rewardReady: boolean;
+  showcase: ReactNode;
 }) {
   const facts: Array<{ Icon: LucideIcon; text: ReactNode }> = [
     {
@@ -647,8 +656,15 @@ function RotatingThemeDetails({
       <summary className="mx-auto flex w-fit cursor-pointer select-none items-center gap-1 text-ink-muted hover:text-ink-secondary">
         <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
         Odds and details
+        {rewardReady ? (
+          <span className="ml-1 inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+            Reward ready
+          </span>
+        ) : null}
       </summary>
       <div className="mt-3 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--well)] p-3">
+        {showcase}
         <ul className="space-y-1.5 text-ink-secondary">
           {facts.map(({ Icon, text }, index) => (
             <li key={index} className="flex items-start gap-2">

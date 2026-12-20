@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { STANDARD_BOOSTER_DEFINITION } from './index';
 import {
   isFrostSeason,
+  monthlyPackArt,
   packArtFor,
   PRO_PACK_ART,
   STANDARD_PACK_ART,
@@ -37,6 +38,18 @@ describe('3D pack art', () => {
     // Retired themes and other packs open flat.
     expect(packArtFor({ id: 'themed:pirates' })).toBeNull();
     expect(packArtFor({ id: 'starter-folio' })).toBeNull();
+  });
+
+  it('has a front for every month and one shared back for the monthly editions', () => {
+    for (let month = 1; month <= 12; month += 1) {
+      const art = monthlyPackArt(`2026-${String(month).padStart(2, '0')}`)!;
+      expect(onDisk(art.front), art.front).toBe(true);
+      expect(onDisk(art.back), art.back).toBe(true);
+    }
+    expect(monthlyPackArt('2026-11')!.front).toBe('/img/packs/themed/monthly-11-front.webp');
+    expect(packArtFor({ id: 'monthly:2026-11' })).toEqual(monthlyPackArt('2026-11'));
+    expect(monthlyPackArt('2026-13')).toBeNull();
+    expect(packArtFor({ id: 'monthly:soon' })).toBeNull();
   });
 
   it('frosts the packs in December only', () => {

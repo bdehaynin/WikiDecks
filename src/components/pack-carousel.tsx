@@ -46,6 +46,7 @@ import { usePlayer } from './player-provider';
 import { PackOpener3D } from './pack-opener-3d';
 import {
   isFrostSeason,
+  monthlyPackArt,
   PRO_PACK_ART,
   STANDARD_PACK_ART,
   themedPackArt,
@@ -215,6 +216,8 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
         />
       ) : (
         <PackOpener3D
+          // A new edition picked under the same cover swaps its art: remount to load it.
+          key={art.front}
           frontSrc={art.front}
           backSrc={art.back}
           cardCount={cardCount}
@@ -229,7 +232,7 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
   );
 }
 
-/** December: a thin rim of frost and a few snowflakes over the pack, art unchanged. */
+/** December: a few snowflakes over the pack, art unchanged (no frost film on the foil). */
 export function PackFrost() {
   const flakes = [
     [14, 9, 9],
@@ -242,10 +245,6 @@ export function PackFrost() {
   ] as const;
   return (
     <div className="pointer-events-none absolute inset-0" data-testid="pack-frost">
-      <div className="absolute inset-x-[6%] top-[1%] h-[9%] rounded-b-[40%] bg-gradient-to-b from-white/80 via-sky-50/40 to-transparent blur-[1px]" />
-      <div className="absolute inset-x-[6%] bottom-[1%] h-[6%] rounded-t-[40%] bg-gradient-to-t from-white/60 to-transparent blur-[1px]" />
-      <div className="absolute inset-y-[8%] left-[4%] w-[5%] bg-gradient-to-r from-white/35 to-transparent" />
-      <div className="absolute inset-y-[8%] right-[4%] w-[5%] bg-gradient-to-l from-white/35 to-transparent" />
       {flakes.map(([left, top, size], index) => (
         <svg
           key={index}
@@ -573,7 +572,7 @@ export type PackShowcaseSelection =
       coverLabel?: string;
       theme: ThemedPack;
     } & CoverArt)
-  | {
+  | ({
       kind: 'monthly';
       id: string;
       name: string;
@@ -581,9 +580,9 @@ export type PackShowcaseSelection =
       month: string;
       /** The edition the player picked under the cover (the newest by default). */
       edition: MonthlyEdition;
-      /** Every edition on sale, newest first; they share one cover. */
+      /** Every edition on sale, newest first; they share one carousel slot. */
       editions: readonly MonthlyEdition[];
-    }
+    } & CoverArt)
   | ({ kind: 'pro'; id: string; name: string; meta: string } & CoverArt);
 
 type ConfirmablePack = Extract<PackShowcaseSelection, { kind: 'themed' | 'monthly' }>;
@@ -645,6 +644,8 @@ export function buildPackShowcaseSelections(
             name: `${edition.name} Booster`,
             meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
             month: edition.month,
+            art: monthlyPackArt(edition.month) ?? undefined,
+            cardCount: MONTHLY_PACK_CARD_COUNT,
             edition,
             editions: monthlyEditions,
           },
