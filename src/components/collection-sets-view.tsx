@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
+  ArrowUpDown,
   Award,
   Check,
   Heart,
@@ -91,6 +92,7 @@ import {
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { ModalShell } from './modal-shell';
+import { SelectMenu } from './select-menu';
 import { ConfirmDialog } from './confirm-dialog';
 import { RarityFilters } from './rarity-filters';
 import { CardDetailsModal } from './cards/card-details-modal';
@@ -898,9 +900,6 @@ export function CollectionSetCard({
   );
 }
 
-const SELECT_CLASS =
-  'w-full min-w-0 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
-
 /** Search, then Theme / Size / Progress / Sort, then what is showing. */
 function SetFilterBar({
   filters,
@@ -976,61 +975,47 @@ function SetFilterBar({
           !menusOpen && 'max-sm:hidden',
         )}
       >
-        <select
+        <SelectMenu
+          label="Theme"
           value={filters.theme ?? ''}
-          onChange={(event) => onChange({ theme: event.target.value || null })}
-          aria-label="Theme"
-          className={SELECT_CLASS}
-        >
-          <option value="">All themes</option>
-          {themes.map((theme) => (
-            <option key={theme} value={theme}>
-              {theme}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={(next) => onChange({ theme: next || null })}
+          options={[
+            { value: '', label: 'All themes' },
+            ...themes.map((theme) => ({ value: theme, label: theme })),
+          ]}
+        />
+        <SelectMenu<SetSize | ''>
+          label="Size"
           value={filters.size ?? ''}
-          onChange={(event) => onChange({ size: (event.target.value || null) as SetSize | null })}
-          aria-label="Size"
-          className={SELECT_CLASS}
-        >
-          <option value="">All sizes</option>
-          {SET_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => onChange({ size: next || null })}
+          options={[
+            { value: '', label: 'All sizes' },
+            ...SET_SIZES.map((size) => ({ value: size, label: size })),
+          ]}
+        />
         {signedIn ? (
-          <select
+          <SelectMenu<SetProgress | ''>
+            label="Progress"
             value={filters.progress ?? ''}
-            onChange={(event) =>
-              onChange({ progress: (event.target.value || null) as SetProgress | null })
-            }
-            aria-label="Progress"
-            className={cn(SELECT_CLASS, 'col-span-2 sm:col-span-1')}
-          >
-            <option value="">Any progress</option>
-            {progressOptions.map((value) => (
-              <option key={value} value={value}>
-                {SET_PROGRESS_LABELS[value]}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => onChange({ progress: next || null })}
+            className="col-span-2 sm:col-span-1"
+            options={[
+              { value: '', label: 'Any progress' },
+              ...progressOptions.map((value) => ({
+                value,
+                label: SET_PROGRESS_LABELS[value],
+              })),
+            ]}
+          />
         ) : null}
-        <select
+        <SelectMenu<SetSort>
+          label="Sort collections"
           value={sortValue}
-          onChange={(event) => onChange({ sort: event.target.value as SetSort })}
-          aria-label="Sort collections"
-          className={cn(SELECT_CLASS, 'col-span-2 sm:col-span-1')}
-        >
-          {sortOptions.map((value) => (
-            <option key={value} value={value}>
-              Sort: {SET_SORT_LABELS[value]}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => onChange({ sort: next })}
+          icon={ArrowUpDown}
+          className="col-span-2 sm:col-span-1"
+          options={sortOptions.map((value) => ({ value, label: SET_SORT_LABELS[value] }))}
+        />
       </div>
       <p
         className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted"

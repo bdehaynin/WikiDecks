@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeft,
+  ArrowUpDown,
   ChevronDown,
   Gavel,
   Loader2,
@@ -57,6 +58,7 @@ import { minNextBid } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
+import { SelectMenu } from './select-menu';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -589,19 +591,18 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </div>
 
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  <select
+                  <SelectMenu
+                    label="Sort auctions"
                     value={sort}
-                    onChange={(event) =>
-                      setSort(event.target.value as 'ending' | 'recent' | 'lowest' | 'highest')
-                    }
-                    className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    aria-label="Sort auctions"
-                  >
-                    <option value="ending">Ending soon</option>
-                    <option value="recent">Recently listed</option>
-                    <option value="lowest">Lowest bid</option>
-                    <option value="highest">Highest bid</option>
-                  </select>
+                    onChange={setSort}
+                    icon={ArrowUpDown}
+                    options={[
+                      { value: 'ending', label: 'Ending soon' },
+                      { value: 'recent', label: 'Recently listed' },
+                      { value: 'lowest', label: 'Lowest bid' },
+                      { value: 'highest', label: 'Highest bid' },
+                    ]}
+                  />
                 </div>
                 <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
                   <div className="w-full min-w-0 sm:w-auto sm:flex-1">
