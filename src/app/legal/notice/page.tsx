@@ -56,13 +56,13 @@ export default function LegalNoticePage() {
           except where a licence says otherwise.
         </p>
         <p>
-          The emblems on the themed and PRO packs are{' '}
-          <a href="https://openmoji.org" className="text-blue-400 underline underline-offset-2">
-            OpenMoji
+          The silhouettes on the themed and monthly packs come from{' '}
+          <a href="https://game-icons.net" className="text-blue-400 underline underline-offset-2">
+            game-icons.net
           </a>{' '}
-          icons by the OpenMoji project, used under the Creative Commons Attribution-ShareAlike 4.0
-          licence; the pack artwork made with them is shared under the same licence. The pack
-          lettering uses the Fredoka typeface, under the SIL Open Font License.
+          (by Lorc, Delapouite and other contributors), used under the Creative Commons Attribution
+          3.0 licence. The pack lettering uses the Libre Baskerville and Inter typefaces, under the
+          SIL Open Font License.
         </p>
       </Section>
 
