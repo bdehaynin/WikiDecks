@@ -24,6 +24,7 @@ function snapshot(overrides: Partial<AchievementSnapshot> = {}): AchievementSnap
     maxDef: 0,
     tiersOwned: [],
     maxSharedCategory: 0,
+    topCategoryName: null,
     hasDuplicate: false,
     tradesAccepted: 0,
     duelWins: 0,
@@ -259,6 +260,18 @@ describe('reached and claimed state', () => {
     );
     expect(entries.find((entry) => entry.code === 'FULL_LADDER')?.detail).toBe(
       'Missing: Ultra Rare, Legendary',
+    );
+  });
+
+  it('names the closest category for Stockpiler', () => {
+    const entries = checkAchievements(
+      snapshot({ maxSharedCategory: 2, topCategoryName: 'Living people' }),
+    );
+    expect(entries.find((entry) => entry.code === 'CATEGORY_HOARDER')?.detail).toBe(
+      'Closest: Living people',
+    );
+    expect(checkAchievements(snapshot()).find((e) => e.code === 'CATEGORY_HOARDER')?.detail).toBe(
+      null,
     );
   });
 });

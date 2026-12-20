@@ -1,7 +1,7 @@
 /**
  * app/api/achievements/claim/route.test.ts
  * ---------------------------------------------------------------------------
- * Route tests for WikiBidous claims: auth, validation and every engine
+ * Route tests for WikiCoin claims: auth, validation and every engine
  * outcome mapped to its status. The engine itself is mocked - threshold
  * truth lives in `lib/server/achievements.test.ts`.
  */

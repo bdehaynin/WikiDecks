@@ -44,6 +44,8 @@ export interface AchievementSnapshot {
   tiersOwned: string[];
   /** Largest single-category holding. */
   maxSharedCategory: number;
+  /** That category's name as Wikipedia writes it, or null with no categories. */
+  topCategoryName: string | null;
   /** True once the player holds two copies of one card. */
   hasDuplicate: boolean;
   tradesAccepted: number;
@@ -105,6 +107,11 @@ function ladderDetail(tiersOwned: readonly string[]): string | null {
   const missing = RARITY_TIERS.filter((tier) => !tiersOwned.includes(tier));
   if (missing.length === 0) return null;
   return `Missing: ${missing.map((tier) => RARITY_LABELS[tier]).join(', ')}`;
+}
+
+function categoryDetail(snapshot: AchievementSnapshot): string | null {
+  if (!snapshot.topCategoryName || snapshot.maxSharedCategory <= 0) return null;
+  return `Closest: ${snapshot.topCategoryName}`;
 }
 
 function entry(
@@ -203,6 +210,7 @@ export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[
   };
   const detailByCode: Partial<Record<string, string | null>> = {
     FULL_LADDER: ladderDetail(snapshot.tiersOwned),
+    CATEGORY_HOARDER: categoryDetail(snapshot),
   };
 
   return ACHIEVEMENTS.map((def) =>
@@ -265,15 +273,15 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       JOIN "cards" c ON c."id" = uc."cardId"
       WHERE uc."userId" = ${userId}
       GROUP BY c."rarity"`),
-    // categoryKeys are already trimmed and case-folded.
-    prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
-      SELECT count(*)::int AS "count"
+    // Grouped the way categoryKeys fold them, keeping one written name to show.
+    prisma.$queryRaw<{ name: string; count: number }[]>(Prisma.sql`
+      SELECT min(btrim(k."name")) AS "name", count(*)::int AS "count"
       FROM "user_cards" uc
       JOIN "cards" c ON c."id" = uc."cardId"
-      CROSS JOIN LATERAL unnest(c."categoryKeys") AS k("key")
-      WHERE uc."userId" = ${userId} AND k."key" <> ''
-      GROUP BY k."key"
-      ORDER BY 1 DESC
+      CROSS JOIN LATERAL unnest(c."categories") AS k("name")
+      WHERE uc."userId" = ${userId} AND btrim(k."name") <> ''
+      GROUP BY lower(btrim(k."name"))
+      ORDER BY 2 DESC, 1
       LIMIT 1`),
     prisma.trade.count({
       where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
@@ -325,6 +333,7 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     maxDef: totals?.maxDef ?? 0,
     tiersOwned: Object.keys(countByRarity),
     maxSharedCategory: topCategory[0]?.count ?? 0,
+    topCategoryName: topCategory[0]?.name ?? null,
     hasDuplicate: totals?.hasDuplicate === true,
     tradesAccepted,
     duelWins: battleRecord.wins,
