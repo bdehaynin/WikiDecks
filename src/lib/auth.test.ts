@@ -14,12 +14,13 @@ import {
   ensureOAuthUser,
   ipFromSignInRequest,
   loginAttemptAllowed,
+  oauthUsernameCandidates,
   sanitizeOAuthUsername,
 } from './auth';
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    user: { findUnique: vi.fn(), create: vi.fn() },
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
     $queryRaw: vi.fn().mockResolvedValue([{ hits: 0, oldest: null }]),
     $executeRaw: vi.fn(),
   },
@@ -29,6 +30,7 @@ import { prisma } from '@/lib/prisma';
 
 const mockedFind = vi.mocked(prisma.user.findUnique);
 const mockedCreate = vi.mocked(prisma.user.create);
+const mockedFindFirst = vi.mocked(prisma.user.findFirst);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -113,6 +115,88 @@ describe('ensureOAuthUser signup grant', () => {
       data: { emailVerifiedAt: expect.any(Date) },
     });
     delete (prisma.user as unknown as { update?: unknown }).update;
+  });
+});
+
+describe('ensureOAuthUser when the Google name is taken', () => {
+  const uniqueError = () =>
+    Object.assign(new Error('Unique constraint failed on the constraint: `users_username_key`'), {
+      code: 'P2002',
+    });
+
+  it('skips a name owned by someone else, in any letter case, and takes the next one', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedFindFirst.mockImplementation((async (args: {
+      where: { username: { equals: string } };
+    }) => (args.where.username.equals === 'Ada' ? { id: 'other' } : null)) as never);
+    mockedCreate.mockImplementation((async (args: { data: { username: string } }) => ({
+      id: 'u-2',
+      username: args.data.username,
+      email: 'a@x',
+      avatar: null,
+    })) as never);
+
+    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+
+    expect(result.username).toBe('Ada-2');
+    expect(mockedFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { username: { equals: 'Ada', mode: 'insensitive' } },
+      }),
+    );
+    expect(mockedCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves on when the name is grabbed between the check and the insert', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedFindFirst.mockResolvedValue(null);
+    mockedCreate.mockRejectedValueOnce(uniqueError()).mockImplementationOnce((async (args: {
+      data: { username: string };
+    }) => ({
+      id: 'u-3',
+      username: args.data.username,
+      email: 'a@x',
+      avatar: null,
+    })) as never);
+
+    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+
+    expect(result).toEqual({ id: 'u-3', username: 'Ada-2', email: 'a@x', avatar: null });
+  });
+
+  it('signs into the row that won when the same email was created concurrently', async () => {
+    const winner = { id: 'u-4', username: 'Ada', email: 'a@x', avatar: null };
+    mockedFind.mockResolvedValueOnce(null).mockResolvedValueOnce(winner as never);
+    mockedFindFirst.mockResolvedValue(null);
+    mockedCreate.mockRejectedValueOnce(uniqueError());
+
+    await expect(ensureOAuthUser({ email: 'a@x', name: 'Ada' })).resolves.toEqual(winner);
+    expect(mockedCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('still throws errors that are not about a taken name', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedFindFirst.mockResolvedValue(null);
+    mockedCreate.mockRejectedValueOnce(new Error('connection lost'));
+
+    await expect(ensureOAuthUser({ email: 'a@x', name: 'Ada' })).rejects.toThrow('connection lost');
+  });
+});
+
+describe('oauthUsernameCandidates', () => {
+  it('starts with the base name, then numbered names, then random ones', () => {
+    const list = oauthUsernameCandidates('Ada', () => 0);
+    expect(list.slice(0, 3)).toEqual(['Ada', 'Ada-2', 'Ada-3']);
+    expect(list).toContain('Ada-25');
+    expect(list.at(-1)).toBe('Ada-1000');
+    expect(new Set(list.slice(0, 25)).size).toBe(25);
+  });
+
+  it('keeps every candidate within 24 characters', () => {
+    const base = 'x'.repeat(24);
+    for (const name of oauthUsernameCandidates(base, () => 0.999)) {
+      expect(name.length).toBeLessThanOrEqual(24);
+    }
   });
 });
 
