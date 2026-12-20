@@ -79,6 +79,18 @@ describe('catalogue invariants', () => {
     expect(achievementByCode('COLLECT_100000')?.rewardWB).toBe(3000);
   });
 
+  it('pays every collection tier more than the one before it', () => {
+    const codes = [
+      'COLLECT_1000',
+      'COLLECT_2500',
+      'COLLECT_5000',
+      'COLLECT_10000',
+      'COLLECT_30000',
+    ];
+    const rewards = codes.map((code) => achievementByCode(code)?.rewardWB ?? 0);
+    expect(rewards).toEqual([250, 400, 600, 800, 1000]);
+  });
+
   it('orders each series from its lowest tier, within one category', () => {
     for (const [series, codes] of Object.entries(ACHIEVEMENT_SERIES)) {
       const defs = codes.map((code) => achievementByCode(code)!);
