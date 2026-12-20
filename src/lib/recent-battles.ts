@@ -6,8 +6,10 @@
  * so the server and its tests read the same thing.
  *
  * A battle is left out when nothing happened in it (forfeited before the
- * first attack) or it has no winner. Players run by the game appear like
- * anyone else; their battles are never rated (see `battle-ladder.ts`).
+ * first attack) or it has no winner. A player's battle against a player run
+ * by the game is shown; two players run by the game against each other are
+ * filtered out by the server query. Their battles are never rated (see
+ * `battle-ladder.ts`).
  */
 
 import { battleHighlights } from '@/lib/battle-highlights';

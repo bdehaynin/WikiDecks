@@ -8,7 +8,10 @@ import { formatReset, LeaderboardView } from './leaderboard-view';
 const mocks = vi.hoisted(() => ({ getLeaderboard: vi.fn(), userId: 'me' as string | null }));
 
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: mocks.userId ? { user: { id: mocks.userId } } : null }),
+  useSession: () => ({
+    data: mocks.userId ? { user: { id: mocks.userId } } : null,
+    status: mocks.userId ? 'authenticated' : 'unauthenticated',
+  }),
 }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
@@ -38,6 +41,7 @@ function board(overrides: Partial<LeaderboardResponse['weekly']> = {}): Leaderbo
         duelsWon: 12,
         score: 99_000,
         achievements: [],
+        active: true,
       },
     ],
     guilds: [{ guildId: 'g1', name: 'Keepers', memberCount: 4, cardCount: 80, score: 1500 }],
@@ -72,9 +76,28 @@ function ladderEntry(rank: number, username: string, rating: number) {
   };
 }
 
+function contestBoard(): NonNullable<LeaderboardResponse['contest']> {
+  return {
+    weekKey: '2026-12-14',
+    theme: { slug: 'science-technology', name: 'Science & Technology', blurb: '', kind: 'pack' },
+    next: { slug: 'wikipedia-trends', name: 'Trends', blurb: '', kind: 'trending' },
+    weekEnd: '2026-12-21T00:00:00.000Z',
+    endsInMs: 86_400_000,
+    totalPlayers: 2,
+    trendingCards: null,
+    players: [
+      { ...weeklyRow(1, 'Ada', 34), cards: 20 },
+      { ...weeklyRow(2, 'Bo', 16), cards: 8 },
+    ],
+    me: null,
+    lastWeek: null,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.userId = 'me';
+  window.history.replaceState(null, '', '/leaderboard');
 });
 afterEach(cleanup);
 
@@ -94,7 +117,10 @@ describe('LeaderboardView', () => {
     expect(weekly.textContent).toContain('Resets in 3d 4h');
     expect(within(weekly).getByText('Ada')).toBeTruthy();
     expect(weekly.textContent).toContain('500 / 300 / 200');
-    expect(weekly.textContent).toContain('500 per duel won');
+    expect(weekly.textContent).toContain(
+      '500 per Wiki Battle won against another player, 100 per quick match won',
+    );
+    expect(weekly.textContent).not.toContain('duel');
     expect(weekly.textContent).toContain('What you own does not count');
     expect(screen.queryByRole('region', { name: 'Hall of Fame' })).toBeNull();
   });
@@ -136,6 +162,10 @@ describe('LeaderboardView', () => {
     const weekly = await screen.findByRole('region', { name: 'Weekly players' });
     expect(weekly.textContent).not.toContain('You are');
     expect(weekly.textContent).not.toContain('No points yet');
+    const banner = screen.getByRole('region', { name: 'Join the rankings' });
+    expect(
+      within(banner).getByRole('link', { name: 'Sign up to compete' }).getAttribute('href'),
+    ).toBe('/register');
   });
 
   it('switches to the Hall of Fame and explains the all-time score', async () => {
@@ -160,11 +190,11 @@ describe('LeaderboardView', () => {
   it('uses singular labels for a one-member guild with one card', async () => {
     mocks.getLeaderboard.mockResolvedValue({
       ...board(),
-      guilds: [{ guildId: 'g1', name: 'Solo', memberCount: 1, cardCount: 1, score: 0 }],
+      guilds: [{ guildId: 'g1', name: 'Solo', memberCount: 1, cardCount: 1, score: 10 }],
     });
     render(<LeaderboardView />);
     const guilds = await screen.findByRole('region', { name: 'Top guilds' });
-    expect(within(guilds).getByText('1 member · 1 card')).toBeTruthy();
+    expect(within(guilds).getByText('1 member')).toBeTruthy();
   });
 
   it('reports a failed load', async () => {
@@ -282,5 +312,94 @@ describe('LeaderboardView', () => {
     render(<LeaderboardView />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Weekly contest' }));
     expect(screen.getByText(/weekly contest is unavailable/)).toBeTruthy();
+  });
+
+  it('opens on the weekly contest when it has players, and keeps the tab in the address', async () => {
+    mocks.getLeaderboard.mockResolvedValue({ ...board(), contest: contestBoard() });
+    render(<LeaderboardView />);
+    expect(await screen.findByRole('region', { name: 'Weekly contest' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Weekly contest' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Hall of Fame' }));
+    expect(window.location.hash).toBe('#fame');
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(
+      'leaderboard-tab-fame',
+    );
+  });
+
+  it('opens the tab named in the address', async () => {
+    window.history.replaceState(null, '', '/leaderboard#fame');
+    mocks.getLeaderboard.mockResolvedValue({ ...board(), contest: contestBoard() });
+    render(<LeaderboardView />);
+    expect(await screen.findByRole('region', { name: 'Hall of Fame' })).toBeTruthy();
+  });
+
+  it('moves between tabs with the arrow keys', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    await screen.findByRole('region', { name: 'Weekly players' });
+    const week = screen.getByRole('tab', { name: 'This week' });
+    expect(week.getAttribute('tabIndex')).toBe('0');
+    expect(screen.getByRole('tab', { name: 'Hall of Fame' }).getAttribute('tabIndex')).toBe('-1');
+    fireEvent.keyDown(week, { key: 'ArrowRight' });
+    expect(screen.getByRole('region', { name: 'Hall of Fame' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Hall of Fame' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(screen.getByRole('tab', { name: 'Weekly contest' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
+  it('links every player name to their profile', async () => {
+    mocks.getLeaderboard.mockResolvedValue(board());
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(within(weekly).getByRole('link', { name: 'Ada' }).getAttribute('href')).toBe(
+      '/profile?userId=Ada',
+    );
+  });
+
+  it('gives a medal only to a podium place that pays, and says when the podium is open', async () => {
+    mocks.getLeaderboard.mockResolvedValue(
+      board({ players: [weeklyRow(1, 'Ada', 2000), weeklyRow(2, 'Bo', 100)] }),
+    );
+    render(<LeaderboardView />);
+    const weekly = await screen.findByRole('region', { name: 'Weekly players' });
+    expect(within(weekly).getByLabelText('Rank 1, gold medal')).toBeTruthy();
+    expect(within(weekly).getByLabelText('Rank 2')).toBeTruthy();
+    expect(weekly.textContent).toContain(
+      'Only 1 player has reached 250 points this week, so a podium spot is still open: 250 points wins at least 300 WikiCoins.',
+    );
+  });
+
+  it('does not rank a guild with no points this week', async () => {
+    mocks.getLeaderboard.mockResolvedValue({
+      ...board(),
+      guilds: [{ guildId: 'g1', name: 'Quiet', memberCount: 4, cardCount: 10, score: 0 }],
+    });
+    render(<LeaderboardView />);
+    const guilds = await screen.findByRole('region', { name: 'Top guilds' });
+    expect(guilds.textContent).toContain('No guild has scored yet this week.');
+    expect(within(guilds).queryByText('Quiet')).toBeNull();
+  });
+
+  it('keeps long-gone players apart as Legends and hides an empty battle count', async () => {
+    mocks.getLeaderboard.mockResolvedValue({
+      ...board(),
+      players: [
+        { ...board().players[0]!, userId: 'gone', username: 'Gone', active: false },
+        { ...board().players[0]!, userId: 'here', username: 'Here', duelsWon: 0, score: 500 },
+      ],
+    });
+    render(<LeaderboardView />);
+    await screen.findByRole('region', { name: 'Weekly players' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Hall of Fame' }));
+    const fame = screen.getByRole('region', { name: 'Hall of Fame' });
+    expect(within(fame).getByLabelText('Rank 1, gold medal')).toBeTruthy();
+    expect(fame.textContent).toContain('Legends (1)');
+    expect(fame.textContent).toContain('12 battles won');
+    expect(fame.textContent).not.toContain('0 battles');
+    expect(fame.textContent).not.toContain('player level');
   });
 });

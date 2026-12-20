@@ -1751,6 +1751,8 @@ export interface LeaderboardPlayer {
   duelsWon: number;
   score: number;
   achievements: string[];
+  /** False for a Legend: a player who has not visited for 60 days. */
+  active: boolean;
 }
 
 export interface LeaderboardGuild {

@@ -34,6 +34,7 @@ import { isTransactionConflict } from './transaction-errors';
 import { isRunByGame } from '@/lib/house';
 import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
+import { isActivePlayer } from '@/lib/leaderboard-hints';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { SCORED_GROUP_ROOMS_SQL, SCORED_WIKI_BATTLE_SQL } from './battle-record';
@@ -932,6 +933,8 @@ export interface LeaderboardPlayer {
   duelsWon: number;
   score: number;
   achievements: string[];
+  /** False once the player has not visited for `HALL_OF_FAME_ACTIVE_DAYS` (a Legend). */
+  active: boolean;
 }
 
 export interface LeaderboardGuild {
@@ -948,13 +951,15 @@ interface RankedPlayerRow {
   cardCount: bigint;
   duelsWon: bigint;
   score: bigint;
+  lastSeen: Date | null;
 }
 
 /**
  * Ranks every player in one aggregate: collection power (ATK + DEF + rarity
  * bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS` per duel
  * won (legacy, tactical, scored wiki battles and group battle wins, see
- * `battle-record.ts`). Only the top rows leave the database.
+ * `battle-record.ts`). Accounts with no card and no win are left out, and
+ * only the top rows leave the database.
  */
 async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
   const rarities = Object.keys(RARITY_POWER_BONUS);
@@ -984,6 +989,7 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
       GROUP BY "userId"
     )
     SELECT u.id, u.username,
+      COALESCE(u."lastSeenAt", u."createdAt") AS "lastSeen",
       COALESCE(p.card_count, 0)::bigint AS "cardCount",
       COALESCE(w.duels_won, 0)::bigint AS "duelsWon",
       (COALESCE(p.collection, 0) + COALESCE(w.duels_won, 0) * ${DUEL_WIN_SCORE_POINTS})::bigint
@@ -992,6 +998,8 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
     LEFT JOIN power p ON p."userId" = u.id
     LEFT JOIN wins w ON w."userId" = u.id
     WHERE NOT u."isHouse" AND NOT u."isBot"
+      -- An account with no card and no win has nothing to rank.
+      AND (COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0)
     ORDER BY score DESC, "cardCount" DESC, u.username ASC
     LIMIT ${take}
   `;
@@ -1012,7 +1020,7 @@ export function clearLeaderboardCache(): void {
  */
 export function getLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
   if (cachedBoard && now - cachedBoard.at < LEADERBOARD_CACHE_MS) return cachedBoard.board;
-  const board = computeLeaderboard();
+  const board = computeLeaderboard(now);
   const entry = { at: now, board };
   cachedBoard = entry;
   board.catch(() => {
@@ -1021,7 +1029,7 @@ export function getLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
   return board;
 }
 
-async function computeLeaderboard(): Promise<Leaderboard> {
+async function computeLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
   const [ranked, guildRows] = await Promise.all([
     queryRankedPlayers(LEADERBOARD_SIZE),
     queryRankedGuilds('', LEADERBOARD_SIZE, false),
@@ -1051,6 +1059,7 @@ async function computeLeaderboard(): Promise<Leaderboard> {
       avatar: detail?.avatar ?? null,
       avatarCard: detail ? toAvatarCardView(detail) : null,
       achievements: detail?.achievements.map((entry) => entry.achievement.code) ?? [],
+      active: isActivePlayer(row.lastSeen, now),
     };
   });
 

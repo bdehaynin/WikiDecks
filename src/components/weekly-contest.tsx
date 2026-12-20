@@ -9,7 +9,7 @@
  */
 
 import Link from 'next/link';
-import { CalendarClock, Clock, Flame, Gift, Package, Sparkles, Trophy } from 'lucide-react';
+import { CalendarClock, Clock, Flame, Gift, Package, Sparkles } from 'lucide-react';
 
 import type { WeeklyContestBoard } from '@/lib/api-client';
 import {
@@ -27,7 +27,9 @@ import { formatNumber } from '@/lib/format';
 import { RARITY_CHIP } from '@/lib/rarity-styles';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
-import { UserAvatar } from './user-avatar';
+import { earnsMedal, paidPodiumCount, PODIUM_SIZE } from '@/lib/leaderboard-hints';
+
+import { profileHref, RankRow } from './rank-row';
 
 function formatEnds(ms: number): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
@@ -42,6 +44,22 @@ function packSummary(prize: ContestPrize): string {
   if (prize.pack.length === 0) return `${formatNumber(prize.coins)} coins`;
   const best = RARITY_LABELS[prize.pack[0]!];
   return `${formatNumber(prize.coins)} coins + ${prize.pack.length}-card pack (${best} inside)`;
+}
+
+/** "Only 2 players have 10+ points...": shown while a paying podium place is open. */
+export function contestOpportunity(contest: WeeklyContestBoard): string | null {
+  const paid = paidPodiumCount(contest.players, CONTEST_MIN_POINTS);
+  if (paid >= PODIUM_SIZE) return null;
+  const me = contest.me;
+  if (me && earnsMedal(me.rank, me.score, CONTEST_MIN_POINTS)) return null;
+  const prize = CONTEST_PODIUM_PRIZES[paid];
+  if (!prize) return null;
+  const min = formatNumber(CONTEST_MIN_POINTS);
+  if (paid === 0) {
+    return `Nobody has ${min} points yet this week, so the whole podium is open: ${min} points wins ${packSummary(prize)}.`;
+  }
+  const who = paid === 1 ? 'Only 1 player has' : `Only ${paid} players have`;
+  return `${who} ${min}+ points this week, so a podium spot is still open: ${min} points wins at least ${packSummary(prize)}.`;
 }
 
 function rankTone(rank: number): string {
@@ -61,6 +79,7 @@ export function WeeklyContest({
   const { theme, me, lastWeek } = contest;
   const trending = theme.kind === 'trending';
   const myPrize = me ? contestPrize(me.rank, me.score) : null;
+  const opportunity = contestOpportunity(contest);
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -156,62 +175,28 @@ export function WeeklyContest({
           </p>
         )}
 
+        {opportunity ? (
+          <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200">
+            {opportunity}
+          </p>
+        ) : null}
+
         {contest.players.length > 0 ? (
           <ol className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-            {contest.players.map((player, index) => {
-              const isSelf = selfId !== null && selfId === player.userId;
-              const gap = index > 0 && player.rank - (contest.players[index - 1]?.rank ?? 0) > 1;
-              return (
-                <li key={player.userId}>
-                  {gap ? (
-                    <p aria-hidden className="py-0.5 text-center text-xs text-slate-600">
-                      ...
-                    </p>
-                  ) : null}
-                  <div
-                    className={cn(
-                      'flex items-center gap-3 px-3 py-2',
-                      isSelf && 'rounded-lg bg-blue-500/10 ring-1 ring-inset ring-blue-500/40',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'w-7 shrink-0 text-center font-mono text-sm font-bold tabular-nums',
-                        rankTone(player.rank),
-                      )}
-                      aria-label={`Rank ${player.rank}`}
-                    >
-                      {player.rank <= 3 ? (
-                        <Trophy className="mx-auto h-4 w-4" aria-hidden />
-                      ) : (
-                        player.rank
-                      )}
-                    </span>
-                    <UserAvatar
-                      username={player.username}
-                      src={player.avatar}
-                      avatarCard={player.avatarCard}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 truncate text-sm text-ink-body">
-                        {player.username}
-                        {isSelf ? (
-                          <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                            You
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className="text-[11px] tabular-nums text-slate-500">
-                        {formatNumber(player.cards)} new card{player.cards === 1 ? '' : 's'}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                      {formatNumber(player.score)}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
+            {contest.players.map((player, index) => (
+              <RankRow
+                key={player.userId}
+                rank={player.rank}
+                medal={earnsMedal(player.rank, player.score, CONTEST_MIN_POINTS)}
+                name={player.username}
+                href={profileHref(player.userId)}
+                avatar={{ src: player.avatar, avatarCard: player.avatarCard }}
+                detail={`${formatNumber(player.cards)} new card${player.cards === 1 ? '' : 's'}`}
+                score={formatNumber(player.score)}
+                isSelf={selfId !== null && selfId === player.userId}
+                gapBefore={index > 0 && player.rank - (contest.players[index - 1]?.rank ?? 0) > 1}
+              />
+            ))}
           </ol>
         ) : (
           <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">

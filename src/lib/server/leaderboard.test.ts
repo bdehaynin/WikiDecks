@@ -15,6 +15,7 @@ const playerRow = {
   cardCount: 12n,
   duelsWon: 3n,
   score: 9000n,
+  lastSeen: new Date(0),
 };
 const guildRow = { id: 'g1', name: 'Readers', memberCount: 4n, cardCount: 80n, score: 120n };
 
@@ -55,6 +56,7 @@ describe('getLeaderboard', () => {
         avatar: null,
         avatarCard: null,
         achievements: ['FIRST_PACK'],
+        active: true,
       },
     ]);
     expect(board.guilds).toEqual([
@@ -98,5 +100,14 @@ describe('getLeaderboard', () => {
     expect(playerQuery).toContain('FROM tactical_duels');
     expect(playerQuery).toContain('FROM wiki_battles');
     expect(playerQuery).toContain("state->>'winnerId'");
+  });
+
+  it('leaves out empty accounts and marks players gone for 60 days as inactive', async () => {
+    const board = await getLeaderboard(61 * 86_400_000);
+    expect(board.players[0]?.active).toBe(false);
+    const playerQuery = mocks.queryRaw.mock.calls
+      .map(([strings]) => (strings as TemplateStringsArray).join(''))
+      .find((sql) => sql.includes('FROM users u'));
+    expect(playerQuery).toContain('COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0');
   });
 });
