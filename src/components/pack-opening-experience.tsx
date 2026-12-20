@@ -38,7 +38,7 @@ import {
 import { ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
-import { STANDARD_BOOSTER_CARD_COUNT, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
+import { packArtFor, type PackArt } from '@/lib/packs/pack-art';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { rarityRank } from '@/lib/scoring';
@@ -156,10 +156,12 @@ export function PackOpeningExperience({
   const cardSlotRef = useRef<HTMLDivElement>(null);
   const revealNavRef = useRef<HTMLElement>(null);
 
-  // The Standard Booster gets the interactive 3D opener; every other pack
-  // keeps the flat CSS pack for now. Falls back automatically if WebGL is
-  // unavailable, or for players who asked for less motion.
-  const is3DEligible = opening.pack.id === STANDARD_BOOSTER_DEFINITION.id;
+  // Packs with their own art (the Standard Booster, the weekly themes, PRO)
+  // get the interactive 3D opener; any other pack keeps the flat CSS pack.
+  // Falls back automatically if WebGL is unavailable, or for players who
+  // asked for less motion.
+  const art = packArtFor(opening.pack);
+  const is3DEligible = art !== null;
   const [webglFailed, setWebglFailed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => setReducedMotion(prefersReducedMotion()), []);
@@ -357,6 +359,8 @@ export function PackOpeningExperience({
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage
+            art={art!}
+            cardCount={opening.pack.cardCount}
             autoOpen={opening.pack.cost === 0}
             onTearStart={handle3DTearStart}
             onOpened={handle3DOpened}
@@ -756,9 +760,9 @@ const PACK_3D_READY_TIMEOUT_MS = 6000;
 const PACK_SOUND_WAIT_MS = 800;
 
 /**
- * The interactive 3D Standard Booster: tap/click anywhere to tear it open
- * (see `PackOpener3D` — no drag-to-rotate here, just the tear). Only the
- * Standard Booster uses this; every other pack still gets `AutoCutPack`.
+ * The interactive 3D pack: tap/click anywhere to tear it open
+ * (see `PackOpener3D` — no drag-to-rotate here, just the tear). Packs with
+ * art of their own use this; any other pack still gets `AutoCutPack`.
  *
  * `autoOpen` (true for free packs) skips the tap gesture entirely: the
  * player already chose to open this pack from the selection carousel, so
@@ -768,11 +772,15 @@ const PACK_SOUND_WAIT_MS = 800;
  * stays a deliberate, separate action.
  */
 function Pack3DStage({
+  art,
+  cardCount,
   autoOpen,
   onTearStart,
   onOpened,
   onFail,
 }: {
+  art: PackArt;
+  cardCount: number;
   autoOpen: boolean;
   onTearStart: () => void;
   onOpened: () => void;
@@ -806,12 +814,12 @@ function Pack3DStage({
       >
         <PackOpener3D
           ref={openerRef}
-          frontSrc="/img/packs/standard-iridescent-front.png"
-          backSrc="/img/packs/standard-iridescent-back.png"
+          frontSrc={art.front}
+          backSrc={art.back}
           gesture="tap"
           interactive={!autoOpen}
           holo={0.6}
-          cardCount={STANDARD_BOOSTER_CARD_COUNT}
+          cardCount={cardCount}
           onReady={() => {
             readyRef.current = true;
             if (!autoOpen) return;

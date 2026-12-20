@@ -18,6 +18,8 @@ import {
 } from './pack-carousel';
 import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
+import { activeRotation, toThemedPack } from '@/lib/packs/rotation';
+import { PRO_PACK_ART, STANDARD_PACK_ART, themedPackArt } from '@/lib/packs/pack-art';
 
 const ITEMS = [
   { id: 'free', name: 'Free Booster', meta: '5 cards' },
@@ -201,6 +203,20 @@ describe('pack showcase selections', () => {
     // The strip is circular: PRO sits just left of the default Standard Booster.
     expect(selections.at(-1)?.id).toBe('pro');
     expect(selections.some((item) => item.id.startsWith('pack:'))).toBe(false);
+  });
+
+  it('gives the Standard Booster, the weekly themes and PRO their 3D pack art', () => {
+    const rotating = activeRotation(new Date('2026-12-20T12:00:00Z')).map(toThemedPack);
+    const selections = buildPackShowcaseSelections([...rotating, CORE_THEMED_PACKS[0]!]);
+    const bySlug = (slug: string) => selections.find((item) => item.id === `theme:${slug}`);
+
+    expect(selections[0]?.art).toEqual(STANDARD_PACK_ART);
+    expect(selections.at(-1)?.art).toEqual(PRO_PACK_ART);
+    for (const pack of rotating) {
+      expect(bySlug(pack.slug)?.art).toEqual(themedPackArt(pack.slug, pack.featured === true));
+    }
+    // A retired theme has no art and keeps the flat cover.
+    expect(bySlug(CORE_THEMED_PACKS[0]!.slug)?.art).toBeUndefined();
   });
 
   it('groups the monthly editions under one cover before PRO, newest picked first', () => {

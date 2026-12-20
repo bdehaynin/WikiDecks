@@ -46,6 +46,7 @@ import {
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { THEME_ALBUM_MILESTONES, themeAlbumTitle } from '@/lib/packs/rotation';
+import { themedPackArt } from '@/lib/packs/pack-art';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -141,6 +142,7 @@ export function ThemedPacksPanel({
       cost: theme.cost,
       weights: OFFICIAL_DROP_WEIGHTS,
       accent: 'from-violet-500/20 to-violet-800/5 border-violet-500/40',
+      art: themedPackArt(theme.slug, theme.featured === true) ?? undefined,
     });
     setOpening({ opening: provisional, feed: controller.feed });
     onOpeningChange?.(true);
