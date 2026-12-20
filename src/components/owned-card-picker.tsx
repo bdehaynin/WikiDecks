@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ArrowUpDown, Loader2 } from 'lucide-react';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -12,6 +12,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { ModalShell } from './modal-shell';
+import { SelectMenu, type SelectMenuOption } from './select-menu';
 import { WikiCard } from './wiki-card';
 
 const PAGE_SIZE = 60;
@@ -19,6 +20,12 @@ const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const RARE_OR_HIGHER: RarityTier[] = ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
+type SortKey = 'rarity' | 'name' | 'date-added';
+const SORT_OPTIONS: SelectMenuOption<SortKey>[] = [
+  { value: 'rarity', label: 'Rarity' },
+  { value: 'name', label: 'Name' },
+  { value: 'date-added', label: 'Recently added', shortLabel: 'Recent' },
+];
 
 /**
  * The API ORs `rarity` and `rarities` together, so a chosen tier is sent
@@ -67,7 +74,7 @@ export function OwnedCardPicker({
   const query = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | ''>('');
   const [filter, setFilter] = useState('');
-  const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
+  const [sort, setSort] = useState<SortKey>('rarity');
   const [cards, setCards] = useState<CollectionCard[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
@@ -169,47 +176,42 @@ export function OwnedCardPicker({
           onChange={(event) => setSearch(event.target.value)}
           className={`${CONTROL} min-w-0 flex-[1_1_16rem]`}
         />
-        <select
-          className={`${CONTROL} min-w-0 max-w-full`}
-          aria-label="Rarity"
-          value={rarity}
-          onChange={(event) => setRarity(event.target.value as RarityTier | '')}
-        >
-          <option value="">All rarities</option>
-          {RARITY_TIERS.filter((tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier)).map(
-            (tier) => (
-              <option key={tier} value={tier}>
-                {RARITY_LABELS[tier]}
-              </option>
-            ),
-          )}
-        </select>
-        {!forSale ? (
-          <select
-            className={`${CONTROL} min-w-0 max-w-full`}
-            aria-label="Filter cards"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          >
-            <option value="">All cards</option>
-            <option value="favorites">Favorites</option>
-            {tags.map((tag) => (
-              <option key={tag} value={'tag:' + tag}>
-                {tag}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        <select
-          className={`${CONTROL} min-w-0 max-w-full`}
-          aria-label="Sort cards"
-          value={sort}
-          onChange={(event) => setSort(event.target.value as typeof sort)}
-        >
-          <option value="rarity">Rarity</option>
-          <option value="name">Name</option>
-          <option value="date-added">Recently added</option>
-        </select>
+        {/* Filters and sort share one row on a phone, beside each other. */}
+        <div className="flex min-w-0 flex-[1_1_20rem] flex-wrap gap-2">
+          <SelectMenu
+            label="Rarity"
+            value={rarity}
+            onChange={setRarity}
+            className="shrink-0"
+            options={[
+              { value: '', label: 'All rarities' },
+              ...RARITY_TIERS.filter(
+                (tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier),
+              ).map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
+            ]}
+          />
+          {!forSale ? (
+            <SelectMenu
+              label="Filter cards"
+              value={filter}
+              onChange={setFilter}
+              className="max-w-[11rem] shrink-0"
+              options={[
+                { value: '', label: 'All cards' },
+                { value: 'favorites', label: 'Favorites' },
+                ...tags.map((tag) => ({ value: 'tag:' + tag, label: tag })),
+              ]}
+            />
+          ) : null}
+          <SelectMenu
+            label="Sort cards"
+            value={sort}
+            onChange={setSort}
+            icon={ArrowUpDown}
+            className="min-w-[6rem] flex-1 sm:flex-none"
+            options={SORT_OPTIONS}
+          />
+        </div>
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {forSale ? (

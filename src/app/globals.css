@@ -410,6 +410,18 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
   animation: wd-ptr-land 0.95s ease-in both;
 }
 
+/* Styled dropdown list (components/select-menu.tsx) easing in under its field. */
+@keyframes select-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /*
  * Respect the OS "reduce motion" setting: reveals become instant rather than
  * animating, which is also what a screenshot tool will capture.
