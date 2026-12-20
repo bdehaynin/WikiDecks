@@ -65,6 +65,7 @@ import { formatNumber, formatWikicoins } from '@/lib/format';
 import { announceRewardsChanged } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
+import { claimOrigin, flyCoins } from './coin-flight';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WeeklyQuestsPanel } from './weekly-quests-panel';
@@ -204,11 +205,13 @@ export function AchievementsView() {
   async function claim(code: string) {
     if (busy) return;
     setClaiming(code);
+    const origin = claimOrigin(`achievement:${code}`);
     try {
       const result = await claimAchievement(code);
       setCoins(result.coins);
       setEntries((current) => afterClaim(current, new Set([code]), result.coins));
       celebrate(code, result.rewardWB);
+      flyCoins(origin);
       notify(`+${formatWikicoins(result.rewardWB)} claimed.`, 'success');
       announceRewardsChanged();
     } catch (cause) {
@@ -225,9 +228,11 @@ export function AchievementsView() {
   async function claimQuest(id: string) {
     if (busy) return;
     setQuestClaiming(id);
+    const origin = claimOrigin(`quest:${id}`);
     try {
       const result = await claimWeeklyQuest(id);
       setCoins(result.balance);
+      flyCoins(origin);
       notify(`+${formatWikicoins(result.coins)} claimed.`, 'success');
       announceRewardsChanged();
       await loadQuests();
@@ -241,6 +246,7 @@ export function AchievementsView() {
   async function claimAll() {
     if (busy || readyCount === 0) return;
     setIsClaimingAll(true);
+    const origin = claimOrigin('all');
     let total = 0;
     let count = 0;
     try {
@@ -264,6 +270,7 @@ export function AchievementsView() {
       if (questClaims.length > 0) await loadQuests();
       if (count > 0) {
         celebrate('all', total);
+        flyCoins(origin);
         notify(
           `+${formatWikicoins(total)} claimed from ${count} reward${count === 1 ? '' : 's'}.`,
           'success',
@@ -327,6 +334,7 @@ export function AchievementsView() {
           </p>
           <button
             type="button"
+            data-claim-origin="all"
             onClick={() => void claimAll()}
             disabled={busy}
             className="btn-primary"
@@ -355,8 +363,9 @@ export function AchievementsView() {
       ) : null}
 
       <section aria-label="Achievements" className="space-y-4">
+        {/* On phones the chips stay under the sticky top bar while the list scrolls. */}
         <div
-          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+          className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top,0px))+2.8125rem)] z-30 -mx-4 flex gap-2 overflow-x-auto bg-[var(--panel)] px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 xl:static xl:mx-0 xl:bg-transparent xl:px-0 xl:pt-0 xl:pb-1 xl:backdrop-blur-none"
           role="group"
           aria-label="Category"
         >
@@ -647,6 +656,7 @@ function AchievementCard({
             </span>
             <button
               type="button"
+              data-claim-origin={`achievement:${entry.code}`}
               onClick={onClaim}
               disabled={busy}
               className="btn-primary !px-3 !py-1.5 text-xs"

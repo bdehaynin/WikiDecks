@@ -590,6 +590,7 @@ function TopCoins() {
         type="button"
         onClick={() => setStoreOpen(true)}
         aria-haspopup="dialog"
+        data-coin-balance
         className="inline-flex items-center gap-1.5 rounded-lg bg-surface-raised px-3 py-1.5 text-sm text-ink-secondary ring-1 ring-surface-border transition-colors hover:ring-slate-500"
         title="WikiCoin balance - open the store"
       >
