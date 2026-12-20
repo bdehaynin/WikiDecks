@@ -941,10 +941,10 @@ export function CardDetailsModal({
                       type="button"
                       onClick={() => setConfirmingDust(true)}
                       className="btn-ghost flex-1"
-                      title={`Discard this copy for ${formatWikicoins(dustValue())}`}
+                      title={`Discard this copy for ${formatWikicoins(dustValue(card.rarity))}`}
                     >
                       <Recycle className="h-4 w-4" aria-hidden />
-                      Discard (+{dustValue()})
+                      Discard (+{dustValue(card.rarity)})
                     </button>
                   </>
                 )}
@@ -979,7 +979,7 @@ export function CardDetailsModal({
             <p className="text-sm leading-6 text-ink-secondary">
               You own {ownedCount ?? '…'}. This permanently removes one copy of{' '}
               <span className="font-medium text-ink">{card.displayTitle}</span> and credits{' '}
-              {formatWikicoins(dustValue())}.
+              {formatWikicoins(dustValue(card.rarity))}.
             </p>
             <div className="flex justify-end gap-2">
               <button

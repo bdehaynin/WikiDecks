@@ -33,6 +33,11 @@ export interface ThemedPack {
   featured?: boolean;
   /** Rotating themes only: when the theme leaves the shop (ISO date). */
   endsAt?: string;
+  /**
+   * Set when `cost` is a discounted price for this player (their first pack
+   * of the theme at half price): the usual price, shown struck through.
+   */
+  fullCost?: number;
 }
 
 /** Cards dealt per themed pack. */

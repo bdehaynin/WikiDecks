@@ -44,9 +44,14 @@ describe('qScoreFromDef', () => {
 });
 
 describe('dustValue', () => {
-  it('pays a flat one coin per copy', () => {
+  it('pays by rarity, with Commons at 1 coin', () => {
     expect(DUST_COINS).toBe(1);
-    expect(dustValue()).toBe(1);
+    expect(dustValue('COMMON')).toBe(1);
+    expect(dustValue('PC')).toBe(1);
+    expect(dustValue('RARE')).toBe(3);
+    expect(dustValue('SUPER_RARE')).toBe(8);
+    expect(dustValue('ULTRA_RARE')).toBe(25);
+    expect(dustValue('LEGENDARY')).toBe(100);
   });
 });
 

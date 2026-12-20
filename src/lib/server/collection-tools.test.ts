@@ -24,10 +24,10 @@ beforeEach(() => {
 });
 it('skips protected, transferred and missing copies and credits only actual deletions', async () => {
   m.rows.mockResolvedValue([
-    { id: 'free', isFavorite: false, inAuction: false },
-    { id: 'starred', isFavorite: true, inAuction: false },
-    { id: 'escrow', isFavorite: false, inAuction: true },
-    { id: 'battle', isFavorite: false, inAuction: false },
+    { id: 'free', isFavorite: false, inAuction: false, card: { rarity: 'COMMON' } },
+    { id: 'starred', isFavorite: true, inAuction: false, card: { rarity: 'LEGENDARY' } },
+    { id: 'escrow', isFavorite: false, inAuction: true, card: { rarity: 'RARE' } },
+    { id: 'battle', isFavorite: false, inAuction: false, card: { rarity: 'RARE' } },
   ]);
   m.raw
     .mockResolvedValueOnce([])
@@ -46,6 +46,19 @@ it('skips protected, transferred and missing copies and credits only actual dele
   expect(m.update).toHaveBeenCalledWith({
     where: { id: 'owner' },
     data: { coins: { increment: 1 } },
+  });
+});
+it('pays each discarded copy by its rarity', async () => {
+  m.rows.mockResolvedValue([
+    { id: 'a', isFavorite: false, inAuction: false, card: { rarity: 'SUPER_RARE' } },
+    { id: 'b', isFavorite: false, inAuction: false, card: { rarity: 'ULTRA_RARE' } },
+  ]);
+  m.raw.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  m.remove.mockResolvedValue({ count: 2 });
+  expect((await bulkCollectionAction('owner', ['a', 'b'], 'discard')).coinsCredited).toBe(33);
+  expect(m.update).toHaveBeenCalledWith({
+    where: { id: 'owner' },
+    data: { coins: { increment: 33 } },
   });
 });
 it('does not credit a replay after copies were already deleted', async () => {

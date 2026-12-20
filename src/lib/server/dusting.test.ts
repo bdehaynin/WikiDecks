@@ -65,3 +65,26 @@ describe('dustUserCard battle lock', () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
+
+describe('dustUserCard payout', () => {
+  it('credits a Legendary copy 100 coins', async () => {
+    mocks.copy.mockResolvedValue({
+      id: 'copy-1',
+      userId: 'player',
+      inAuction: false,
+      isFavorite: false,
+      card: { rarity: 'LEGENDARY' },
+    });
+    mocks.tactical.mockResolvedValue(null);
+    mocks.update.mockResolvedValue({ coins: 600 });
+    expect(await dustUserCard('player', 'copy-1')).toEqual({
+      kind: 'ok',
+      userCardId: 'copy-1',
+      coinsCredited: 100,
+      coins: 600,
+    });
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { coins: { increment: 100 } } }),
+    );
+  });
+});

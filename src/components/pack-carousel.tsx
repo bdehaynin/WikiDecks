@@ -39,10 +39,18 @@ import { readPendingPackOpening } from '@/lib/pack-opening-resume';
 import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
+import { fetchRotationProgress, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
 import { PackOpener3D } from './pack-opener-3d';
+import {
+  isFrostSeason,
+  PRO_PACK_ART,
+  STANDARD_PACK_ART,
+  themedPackArt,
+  type PackArt,
+} from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
@@ -64,6 +72,10 @@ export interface CarouselItem {
   coverLabel?: string;
   /** `YYYY-MM` of a monthly edition: its cover shows the month instead of an icon. */
   month?: string;
+  /** Art of the real 3D pack; packs without it get a procedural flat cover. */
+  art?: PackArt;
+  /** Cards sealed inside, which sets how full the 3D pack looks. */
+  cardCount?: number;
 }
 
 interface PackCoverStyle {
@@ -175,42 +187,89 @@ function baseCoverStyle(item: CarouselItem): PackCoverStyle {
   };
 }
 
-/** The Standard Booster uses its real validated art instead of a procedural cover. */
-function StandardBoosterCover() {
-  // Without WebGL (old devices, blocked GPU, lost context) the 3D engine
-  // fails and the cover used to stay blank. Fall back to the same front art
-  // as a flat image so the Standard Booster is always visible.
+/**
+ * A pack with its own art (Standard Booster, weekly themes, PRO) shows as the
+ * real 3D pack. Phones cap how many WebGL scenes run at once, so only the
+ * centered pack and its two neighbors (`live`) render in 3D; the rest show
+ * the same front art as a flat image. Without WebGL (old devices, blocked
+ * GPU, lost context) the cover falls back to that flat image too.
+ */
+function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number; live: boolean }) {
   const [flat, setFlat] = useState(false);
+  const [frost, setFrost] = useState(false);
+  // Decided after mount so the server render and the first client render match.
+  useEffect(() => setFrost(isFrostSeason()), []);
   return (
     <div
       aria-hidden
       className="relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden"
     >
-      {flat ? (
+      {flat || !live ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src="/img/packs/standard-iridescent-front.png"
+          src={art.front}
           alt=""
           className="h-full w-full object-contain"
           draggable={false}
+          loading="lazy"
         />
       ) : (
         <PackOpener3D
-          frontSrc="/img/packs/standard-iridescent-front.png"
-          backSrc="/img/packs/standard-iridescent-back.png"
-          cardCount={5}
+          frontSrc={art.front}
+          backSrc={art.back}
+          cardCount={cardCount}
           interactive={false}
           holo={0.6}
           className="h-full w-full"
           onFail={() => setFlat(true)}
         />
       )}
+      {frost ? <PackFrost /> : null}
     </div>
   );
 }
 
-function PackCover({ item }: { item: CarouselItem }) {
-  if (item.id === 'free') return <StandardBoosterCover />;
+/** December: a thin rim of frost and a few snowflakes over the pack, art unchanged. */
+export function PackFrost() {
+  const flakes = [
+    [14, 9, 9],
+    [78, 6, 7],
+    [88, 30, 6],
+    [8, 52, 6],
+    [90, 74, 8],
+    [20, 88, 7],
+    [60, 93, 6],
+  ] as const;
+  return (
+    <div className="pointer-events-none absolute inset-0" data-testid="pack-frost">
+      <div className="absolute inset-x-[6%] top-[1%] h-[9%] rounded-b-[40%] bg-gradient-to-b from-white/80 via-sky-50/40 to-transparent blur-[1px]" />
+      <div className="absolute inset-x-[6%] bottom-[1%] h-[6%] rounded-t-[40%] bg-gradient-to-t from-white/60 to-transparent blur-[1px]" />
+      <div className="absolute inset-y-[8%] left-[4%] w-[5%] bg-gradient-to-r from-white/35 to-transparent" />
+      <div className="absolute inset-y-[8%] right-[4%] w-[5%] bg-gradient-to-l from-white/35 to-transparent" />
+      {flakes.map(([left, top, size], index) => (
+        <svg
+          key={index}
+          viewBox="0 0 24 24"
+          className="absolute text-white drop-shadow-[0_0_3px_rgba(186,230,253,.9)]"
+          style={{ left: `${left}%`, top: `${top}%`, width: size * 1.6, height: size * 1.6 }}
+        >
+          <path
+            d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            fill="none"
+            strokeLinecap="round"
+          />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function PackCover({ item, live = true }: { item: CarouselItem; live?: boolean }) {
+  if (item.art) {
+    return <Pack3DCover art={item.art} cardCount={item.cardCount ?? 5} live={live} />;
+  }
 
   const style = coverStyle(item);
   const Icon = style.Icon;
@@ -435,7 +494,7 @@ export function PackCarousel({
                         : 'pointer-events-none opacity-0',
                   )}
                 >
-                  <PackCover item={item} />
+                  <PackCover item={item} live={visible} />
                   {/* Only the centered pack shows its caption. The side packs sit
                       under it and are narrower, so their captions ran into the
                       centered one on phones; their covers already print their
@@ -498,25 +557,34 @@ export function PackCarousel({
   );
 }
 
+/** What every carousel entry may carry for its cover (see `CarouselItem`). */
+interface CoverArt {
+  art?: PackArt;
+  cardCount?: number;
+}
+
 export type PackShowcaseSelection =
-  | { kind: 'free'; id: string; name: string; meta: string }
-  | {
+  | ({ kind: 'free'; id: string; name: string; meta: string } & CoverArt)
+  | ({
       kind: 'themed';
       id: string;
       name: string;
       meta: string;
       coverLabel?: string;
       theme: ThemedPack;
-    }
+    } & CoverArt)
   | {
       kind: 'monthly';
       id: string;
       name: string;
       meta: string;
       month: string;
+      /** The edition the player picked under the cover (the newest by default). */
       edition: MonthlyEdition;
+      /** Every edition on sale, newest first; they share one cover. */
+      editions: readonly MonthlyEdition[];
     }
-  | { kind: 'pro'; id: string; name: string; meta: string };
+  | ({ kind: 'pro'; id: string; name: string; meta: string } & CoverArt);
 
 type ConfirmablePack = Extract<PackShowcaseSelection, { kind: 'themed' | 'monthly' }>;
 
@@ -524,29 +592,72 @@ function packPrice(selection: ConfirmablePack): number {
   return selection.kind === 'themed' ? selection.theme.cost : MONTHLY_PACK_COST;
 }
 
+/** The theme at the price this player pays: half for their first pack of it. */
+function withPlayerPrice(
+  theme: ThemedPack,
+  progress: readonly RotationProgress[] | null,
+): ThemedPack {
+  const price = progress?.find((entry) => entry.slug === theme.slug)?.price;
+  if (price === undefined || price >= theme.cost) return theme;
+  return { ...theme, cost: price, fullCost: theme.cost };
+}
+
+/**
+ * Carousel order, starting on the Standard Booster: the themed packs (this
+ * week's featured one first), then one cover for the monthly editions, then
+ * PRO. The strip is circular, so PRO also sits just left of Standard.
+ */
 export function buildPackShowcaseSelections(
   themes: readonly ThemedPack[],
   monthlyEditions: readonly MonthlyEdition[] = [],
+  monthlyPick: string | null = null,
+  progress: readonly RotationProgress[] | null = null,
 ): PackShowcaseSelection[] {
+  const ordered = [...themes]
+    .sort((left, right) => Number(right.featured === true) - Number(left.featured === true))
+    .map((theme) => withPlayerPrice(theme, progress));
+  const edition =
+    monthlyEditions.find((entry) => entry.month === monthlyPick) ?? monthlyEditions[0];
   return [
-    { kind: 'pro', id: 'pro', name: 'WikiDecks PRO', meta: 'Daily 15-card pack' },
-    { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards' },
-    ...themes.map((theme) => ({
+    {
+      kind: 'free',
+      id: 'free',
+      name: 'Standard Booster',
+      meta: '5 cards',
+      art: STANDARD_PACK_ART,
+      cardCount: 5,
+    },
+    ...ordered.map((theme) => ({
       kind: 'themed' as const,
       id: `theme:${theme.slug}`,
       name: theme.name,
       meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
       ...(theme.featured ? { coverLabel: 'FEATURED THIS WEEK' } : {}),
+      art: themedPackArt(theme.slug, theme.featured === true) ?? undefined,
+      cardCount: theme.cardCount,
       theme,
     })),
-    ...monthlyEditions.map((edition) => ({
-      kind: 'monthly' as const,
-      id: `monthly:${edition.month}`,
-      name: `${edition.name} Booster`,
-      meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
-      month: edition.month,
-      edition,
-    })),
+    ...(edition
+      ? [
+          {
+            kind: 'monthly' as const,
+            id: 'monthly',
+            name: `${edition.name} Booster`,
+            meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
+            month: edition.month,
+            edition,
+            editions: monthlyEditions,
+          },
+        ]
+      : []),
+    {
+      kind: 'pro',
+      id: 'pro',
+      name: 'WikiDecks PRO',
+      meta: 'Daily 15-card pack',
+      art: PRO_PACK_ART,
+      cardCount: 15,
+    },
   ];
 }
 
@@ -573,7 +684,29 @@ export function PackShowcase({
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
-  const selections = buildPackShowcaseSelections(themes, monthlyEditions);
+  const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
+  // The player's progress on each theme (cards owned, Super Rare countdown,
+  // their price), refetched after each themed opening since all of it moves.
+  const [progress, setProgress] = useState<RotationProgress[] | null>(null);
+  const [progressVersion, setProgressVersion] = useState(0);
+  useEffect(() => {
+    if (!userId || themes.length === 0) {
+      setProgress(null);
+      return;
+    }
+    let cancelled = false;
+    fetchRotationProgress()
+      .then((info) => {
+        if (!cancelled) setProgress(info.themes);
+      })
+      .catch(() => {
+        // The shop still works at the usual prices without it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, themes.length, progressVersion]);
+  const selections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick, progress);
   const defaultIndex = Math.max(
     0,
     selections.findIndex((entry) => entry.id === 'free'),
@@ -646,16 +779,48 @@ export function PackShowcase({
             <ThemedPacksPanel
               key={current.id}
               themes={[current.theme]}
+              progress={progress}
+              onOpened={() => setProgressVersion((version) => version + 1)}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
             />
           ) : current.kind === 'monthly' ? (
-            <MonthlyPackPanel
-              key={current.id}
-              edition={current.edition}
-              onOpeningChange={setIsOpening}
-              openRequest={openRequest}
-            />
+            <div className="space-y-2">
+              {current.editions.length > 1 && !isOpening ? (
+                <div
+                  role="radiogroup"
+                  aria-label="Monthly edition"
+                  className="mx-auto flex w-fit gap-1 rounded-full border border-[var(--border)] bg-[var(--well)] p-1"
+                >
+                  {current.editions.map((edition) => {
+                    const picked = edition.month === current.edition.month;
+                    return (
+                      <button
+                        key={edition.month}
+                        type="button"
+                        role="radio"
+                        aria-checked={picked}
+                        onClick={() => setMonthlyPick(edition.month)}
+                        className={cn(
+                          'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                          picked
+                            ? 'bg-[var(--surface)] text-ink shadow-sm'
+                            : 'text-ink-muted hover:text-ink-secondary',
+                        )}
+                      >
+                        {edition.name.split(' ')[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <MonthlyPackPanel
+                key={current.edition.month}
+                edition={current.edition}
+                onOpeningChange={setIsOpening}
+                openRequest={openRequest}
+              />
+            </div>
           ) : (
             <ProDailyPackPanel
               variant="stage"
@@ -692,11 +857,23 @@ export function PackShowcase({
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
+              {confirmingPack.kind === 'themed' && confirmingPack.theme.fullCost ? (
+                <>
+                  <s className="text-ink-muted">
+                    {formatWikicoins(confirmingPack.theme.fullCost)}
+                  </s>{' '}
+                </>
+              ) : null}
               <span className="font-semibold text-amber-700 dark:text-amber-300">
                 {formatWikicoins(price)}
               </span>
               ?
             </p>
+            {confirmingPack.kind === 'themed' && confirmingPack.theme.fullCost ? (
+              <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                Your first {confirmingPack.name} pack is half price.
+              </p>
+            ) : null}
             <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'
                 ? 'Sign in to view your WikiCoins balance.'

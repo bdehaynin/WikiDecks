@@ -1,0 +1,50 @@
+/**
+ * lib/packs/pack-art.ts
+ * ---------------------------------------------------------------------------
+ * Front and back art the 3D pack (`PackOpener3D`) wraps on its mesh, per
+ * pack. The Standard Booster has its own iridescent art; every weekly theme
+ * and the PRO pack share one premium template (gold seals and frame, theme
+ * illustration in a medallion), rendered by `scripts/pack-art/render-covers.mjs`.
+ * Featured themes get a front with the gold "SUPER RARE+ GUARANTEED" badge.
+ */
+
+import { STANDARD_BOOSTER_DEFINITION, type PackDefinition } from './index';
+import { getRotatingThemeDefinition } from './rotation';
+
+export interface PackArt {
+  front: string;
+  back: string;
+}
+
+export const STANDARD_PACK_ART: PackArt = {
+  front: '/img/packs/standard-iridescent-front.png',
+  back: '/img/packs/standard-iridescent-back.png',
+};
+
+export const PRO_PACK_ART: PackArt = {
+  front: '/img/packs/themed/pro-front.webp',
+  back: '/img/packs/themed/pro-back.webp',
+};
+
+/** Art of a weekly theme's pack, or null for a theme with no art yet. */
+export function themedPackArt(slug: string, featured = false): PackArt | null {
+  if (!getRotatingThemeDefinition(slug)) return null;
+  return {
+    front: `/img/packs/themed/${slug}-front${featured ? '-featured' : ''}.webp`,
+    back: `/img/packs/themed/${slug}-back.webp`,
+  };
+}
+
+/** True in December, when the packs wear a thin layer of frost. */
+export function isFrostSeason(now: Date = new Date()): boolean {
+  return now.getMonth() === 11;
+}
+
+/** Art of the sealed pack in an opening, or null when it has none (it then opens flat). */
+export function packArtFor(pack: Pick<PackDefinition, 'id' | 'art'>): PackArt | null {
+  if (pack.art) return pack.art;
+  if (pack.id === STANDARD_BOOSTER_DEFINITION.id) return STANDARD_PACK_ART;
+  if (pack.id === 'pro-daily') return PRO_PACK_ART;
+  if (pack.id.startsWith('themed:')) return themedPackArt(pack.id.slice('themed:'.length));
+  return null;
+}

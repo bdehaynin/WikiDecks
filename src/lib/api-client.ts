@@ -687,13 +687,19 @@ export interface RotatingThemeInfo {
   counts: Partial<Record<RarityTier, number>>;
   /** Per-card rates the theme really deals, in percent. */
   rates: Record<RarityTier, number>;
-  headline: {
-    id: string;
-    wikiTitle: string;
-    displayTitle: string;
-    rarity: RarityTier;
-    imageUrl: string | null;
-  } | null;
+  headline: RotatingThemeCard | null;
+  /** The three rarest, most-read cards, best first. */
+  topCards: RotatingThemeCard[];
+  /** Monday the theme next arrives after it leaves, if it comes back. */
+  returnsAt: string | null;
+}
+
+export interface RotatingThemeCard {
+  id: string;
+  wikiTitle: string;
+  displayTitle: string;
+  rarity: RarityTier;
+  imageUrl: string | null;
 }
 
 export interface RotationInfo {
@@ -705,6 +711,36 @@ export interface RotationInfo {
 /** The weekly themed boosters on sale now, with their real rates and headline cards. */
 export function fetchRotation(): Promise<RotationInfo> {
   return request<RotationInfo>('/api/packs/rotation');
+}
+
+/** The signed-in player's progress on one themed booster on sale. */
+export interface RotationProgress {
+  slug: string;
+  /** Distinct cards of the theme the player owns. */
+  owned: number;
+  /** Packs of the theme opened since the last Super Rare or better from it. */
+  dryPacks: number;
+  /** What the player pays for their next pack: half price for their first of the theme. */
+  price: number;
+  /** Theme album steps (card counts) already claimed. */
+  albumClaimed: number[];
+}
+
+/** Claim one theme album step: coins, and on the last step a profile title. */
+export function claimThemeAlbumStep(
+  slug: string,
+  cards: number,
+): Promise<{ reward: number; coins: number; title: string | null }> {
+  return request('/api/packs/rotation/album', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug, cards }),
+  });
+}
+
+/** The signed-in player's progress on each themed booster on sale. */
+export function fetchRotationProgress(): Promise<{ themes: RotationProgress[] }> {
+  return request<{ themes: RotationProgress[] }>('/api/packs/rotation/me');
 }
 
 /** Called as a pack that is still being built reports its progress, in this order. */

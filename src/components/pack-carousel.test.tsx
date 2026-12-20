@@ -15,9 +15,12 @@ import {
   PackCarousel,
   PackStageArt,
   packOffset,
+  type PackShowcaseSelection,
 } from './pack-carousel';
 import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
+import { activeRotation, toThemedPack } from '@/lib/packs/rotation';
+import { PRO_PACK_ART, STANDARD_PACK_ART, themedPackArt } from '@/lib/packs/pack-art';
 
 const ITEMS = [
   { id: 'free', name: 'Free Booster', meta: '5 cards' },
@@ -185,33 +188,58 @@ describe('PackCarousel', () => {
 });
 
 describe('pack showcase selections', () => {
-  it('keeps PRO immediately left of the default Standard Booster and fills the rest with themes', () => {
-    const selections = buildPackShowcaseSelections(CORE_THEMED_PACKS);
-    const standardIndex = selections.findIndex((item) => item.id === 'free');
+  it('starts on Standard, then the featured theme, the other themes, and ends on PRO', () => {
+    const themes = [
+      { ...CORE_THEMED_PACKS[0]!, featured: false },
+      { ...CORE_THEMED_PACKS[1]!, featured: true },
+    ];
+    const selections = buildPackShowcaseSelections(themes);
 
-    expect(selections).toHaveLength(CORE_THEMED_PACKS.length + 2);
-    expect(selections[0]?.id).toBe('pro');
-    expect(selections[standardIndex]?.name).toBe('Standard Booster');
-    expect(selections[standardIndex - 1]?.id).toBe('pro');
-    expect(selections.slice(standardIndex + 1).map((item) => item.kind)).toEqual(
-      CORE_THEMED_PACKS.map(() => 'themed'),
-    );
+    expect(selections.map((item) => item.id)).toEqual([
+      'free',
+      `theme:${CORE_THEMED_PACKS[1]!.slug}`,
+      `theme:${CORE_THEMED_PACKS[0]!.slug}`,
+      'pro',
+    ]);
+    // The strip is circular: PRO sits just left of the default Standard Booster.
+    expect(selections.at(-1)?.id).toBe('pro');
     expect(selections.some((item) => item.id.startsWith('pack:'))).toBe(false);
   });
 
-  it('adds each monthly edition as its own carousel pack after the themed packs', () => {
+  it('gives the Standard Booster, the weekly themes and PRO their 3D pack art', () => {
+    const rotating = activeRotation(new Date('2026-12-20T12:00:00Z')).map(toThemedPack);
+    const selections = buildPackShowcaseSelections([...rotating, CORE_THEMED_PACKS[0]!]);
+    const artOf = (item: PackShowcaseSelection | undefined) =>
+      item && 'art' in item ? item.art : undefined;
+    const bySlug = (slug: string) => artOf(selections.find((item) => item.id === `theme:${slug}`));
+
+    expect(artOf(selections[0])).toEqual(STANDARD_PACK_ART);
+    expect(artOf(selections.at(-1))).toEqual(PRO_PACK_ART);
+    for (const pack of rotating) {
+      expect(bySlug(pack.slug)).toEqual(themedPackArt(pack.slug, pack.featured === true));
+    }
+    // A retired theme has no art and keeps the flat cover.
+    expect(bySlug(CORE_THEMED_PACKS[0]!.slug)).toBeUndefined();
+  });
+
+  it('groups the monthly editions under one cover before PRO, newest picked first', () => {
     const editions = getMonthlyEditions(new Date('2026-12-17T00:00:00Z'));
     const selections = buildPackShowcaseSelections(CORE_THEMED_PACKS, editions);
-    const monthly = selections.slice(-3);
+    const monthly = selections.at(-2);
 
-    expect(selections).toHaveLength(CORE_THEMED_PACKS.length + 5);
-    expect(monthly.map((item) => item.id)).toEqual([
-      'monthly:2026-11',
-      'monthly:2026-10',
-      'monthly:2026-09',
+    expect(selections).toHaveLength(CORE_THEMED_PACKS.length + 3);
+    expect(monthly?.id).toBe('monthly');
+    expect(monthly?.name).toBe('November 2026 Booster');
+    expect(monthly?.meta).toBe('5 cards · 100 WikiCoins');
+    expect(monthly?.kind === 'monthly' && monthly.editions.map((item) => item.month)).toEqual([
+      '2026-11',
+      '2026-10',
+      '2026-09',
     ]);
-    expect(monthly[0]?.name).toBe('November 2026 Booster');
-    expect(monthly[0]?.meta).toBe('5 cards · 100 WikiCoins');
+
+    const picked = buildPackShowcaseSelections(CORE_THEMED_PACKS, editions, '2026-09').at(-2);
+    expect(picked?.name).toBe('September 2026 Booster');
+    expect(picked?.kind === 'monthly' && picked.month).toBe('2026-09');
   });
 
   it('shows the month on a monthly edition cover', () => {
