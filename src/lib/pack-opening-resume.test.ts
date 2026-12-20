@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PackOpening } from './packs';
 import {
   beginPendingPackOpening,
   finishPendingPackOpening,
+  PENDING_PACK_OPENING_MAX_AGE_MS,
   pendingPackStageId,
   readPendingPackOpening,
   updatePendingPackOpening,
@@ -16,7 +17,10 @@ const opening = {
   cards: [{ id: 'alpha' }, { id: 'beta' }],
 } as unknown as PackOpening;
 
-afterEach(() => window.localStorage.clear());
+afterEach(() => {
+  window.localStorage.clear();
+  vi.useRealTimers();
+});
 
 describe('pending pack opening persistence', () => {
   it('saves progress per player and only clears the matching opening', () => {
@@ -39,7 +43,7 @@ describe('pending pack opening persistence', () => {
   it('clamps an invalid saved index and maps each pack to its carousel entry', () => {
     window.localStorage.setItem(
       'wikidecks:pending-pack-opening:player-1',
-      JSON.stringify({ opening, activeIndex: 999, revealStarted: true }),
+      JSON.stringify({ opening, activeIndex: 999, revealStarted: true, savedAt: Date.now() }),
     );
     expect(readPendingPackOpening('player-1')?.activeIndex).toBe(1);
     expect(pendingPackStageId(opening)).toBe('pack:frontier-pack');
@@ -49,5 +53,30 @@ describe('pending pack opening persistence', () => {
         pack: { id: 'themed:ancient-egypt' } as PackOpening['pack'],
       }),
     ).toBe('theme:ancient-egypt');
+  });
+
+  it('drops an opening older than the resume window, even after progress updates', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T10:00:00Z'));
+    beginPendingPackOpening('player-1', opening);
+
+    vi.setSystemTime(new Date('2026-12-20T20:00:00Z'));
+    updatePendingPackOpening('player-1', 'seed-1', { activeIndex: 1, revealStarted: true });
+    expect(readPendingPackOpening('player-1')?.activeIndex).toBe(1);
+
+    vi.setSystemTime(
+      new Date(Date.parse('2026-12-20T10:00:00Z') + PENDING_PACK_OPENING_MAX_AGE_MS + 1),
+    );
+    expect(readPendingPackOpening('player-1')).toBeNull();
+    expect(window.localStorage.getItem('wikidecks:pending-pack-opening:player-1')).toBeNull();
+  });
+
+  it('treats an opening saved without a timestamp as stale', () => {
+    window.localStorage.setItem(
+      'wikidecks:pending-pack-opening:player-1',
+      JSON.stringify({ opening, activeIndex: 0, revealStarted: false }),
+    );
+    expect(readPendingPackOpening('player-1')).toBeNull();
+    expect(window.localStorage.getItem('wikidecks:pending-pack-opening:player-1')).toBeNull();
   });
 });

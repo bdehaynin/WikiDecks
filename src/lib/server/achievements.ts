@@ -27,6 +27,7 @@
  */
 
 import { Prisma } from '@/generated/prisma/client';
+import { isTopicalCategory, MAINTENANCE_PATTERNS } from '@/lib/categories/popular';
 import { prisma } from '@/lib/prisma';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
@@ -103,6 +104,15 @@ export function computeWinStreak(recentDuels: readonly boolean[]): number {
 
 const LADDER: readonly string[] = RARITY_TIERS;
 
+/**
+ * LIKE patterns for Wikipedia housekeeping categories ("Articles with short
+ * description", "Living people"...), the same list collection sets skip, so
+ * Stockpiler only counts and names real subjects.
+ */
+const MAINTENANCE_LIKE_PATTERNS: readonly string[] = MAINTENANCE_PATTERNS.map(
+  (pattern) => `%${pattern.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`,
+);
+
 function ladderDetail(tiersOwned: readonly string[]): string | null {
   const missing = RARITY_TIERS.filter((tier) => !tiersOwned.includes(tier));
   if (missing.length === 0) return null;
@@ -111,6 +121,7 @@ function ladderDetail(tiersOwned: readonly string[]): string | null {
 
 function categoryDetail(snapshot: AchievementSnapshot): string | null {
   if (!snapshot.topCategoryName || snapshot.maxSharedCategory <= 0) return null;
+  if (!isTopicalCategory(snapshot.topCategoryName)) return null;
   return `Closest: ${snapshot.topCategoryName}`;
 }
 
@@ -274,12 +285,16 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       WHERE uc."userId" = ${userId}
       GROUP BY c."rarity"`),
     // Grouped the way categoryKeys fold them, keeping one written name to show.
+    // Housekeeping and stub categories are not subjects, so they don't count.
     prisma.$queryRaw<{ name: string; count: number }[]>(Prisma.sql`
       SELECT min(btrim(k."name")) AS "name", count(*)::int AS "count"
       FROM "user_cards" uc
       JOIN "cards" c ON c."id" = uc."cardId"
       CROSS JOIN LATERAL unnest(c."categories") AS k("name")
-      WHERE uc."userId" = ${userId} AND btrim(k."name") <> ''
+      WHERE uc."userId" = ${userId}
+        AND btrim(k."name") <> ''
+        AND NOT (lower(k."name") LIKE ANY (${[...MAINTENANCE_LIKE_PATTERNS]}::text[]))
+        AND k."name" !~* '\\mstubs?\\M'
       GROUP BY lower(btrim(k."name"))
       ORDER BY 2 DESC, 1
       LIMIT 1`),

@@ -265,13 +265,20 @@ describe('reached and claimed state', () => {
 
   it('names the closest category for Stockpiler', () => {
     const entries = checkAchievements(
-      snapshot({ maxSharedCategory: 2, topCategoryName: 'Living people' }),
+      snapshot({ maxSharedCategory: 2, topCategoryName: 'Rivers of France' }),
     );
     expect(entries.find((entry) => entry.code === 'CATEGORY_HOARDER')?.detail).toBe(
-      'Closest: Living people',
+      'Closest: Rivers of France',
     );
     expect(checkAchievements(snapshot()).find((e) => e.code === 'CATEGORY_HOARDER')?.detail).toBe(
       null,
     );
+  });
+
+  it('never names a Wikipedia housekeeping category for Stockpiler', () => {
+    for (const name of ['Articles with short description', 'Living people', 'Asian beetle stubs']) {
+      const entries = checkAchievements(snapshot({ maxSharedCategory: 3, topCategoryName: name }));
+      expect(entries.find((entry) => entry.code === 'CATEGORY_HOARDER')?.detail).toBeNull();
+    }
   });
 });
