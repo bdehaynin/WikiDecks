@@ -3,441 +3,336 @@
 /**
  * components/leaderboard-view.tsx
  * ---------------------------------------------------------------------------
- * Public rankings. Four tabs:
+ * Rankings. Three tabs, each with its own address (`#weekly`, `#fame`,
+ * `#ladder`; the old `#week` and `#contest` open Weekly) so Back, reload and
+ * shared links keep the tab:
  *
- * - "This week": the weekly players board (points for what you did this
- *   week, reset every Monday, with rewards) beside the weekly guild board.
- * - "Weekly contest": this week's themed contest (`lib/contests.ts`),
- *   opened directly with `/leaderboard#contest`.
- * - "Hall of Fame": the all-time board (collection power plus duel-win
- *   bounty, never resets).
- * - "Battle ladder": this month's ranked Wiki Battle ratings (opened
- *   directly with `/leaderboard#ladder`).
+ * - "Weekly": "Your week", then the two weekly races side by side (the
+ *   Battle race and the Theme contest), then the guild board.
+ * - "Hall of Fame": this season's collection race by default, or all time.
+ * - "Battle ladder": this month's ranked Wiki Battle ratings.
  *
- * No session gate - rankings are readable signed out. When signed in, the
- * caller's own row is highlighted and their standing, projected reward and
- * last week's result are shown.
+ * Each tab loads on demand with its own request and is kept once loaded, so
+ * switching back is instant. An Everyone / Friends switch narrows every board
+ * to the viewer and their friends, keeping global ranks.
  */
 
-import { useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Award, Clock, Gift, Loader2, Medal, Swords, Trophy, Users } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 import {
   errorMessage,
-  getLeaderboard,
-  type LeaderboardResponse,
-  type WeeklyPlayerBoard,
+  getHallOfFame,
+  getLadderBoard,
+  getWeeklyLeaderboard,
+  type HallOfFameResponse,
+  type LadderResponse,
+  type WeeklyLeaderboard,
 } from '@/lib/api-client';
-import { DUEL_WIN_SCORE_POINTS, GIFT_POINTS_BY_RARITY, GUILD_WIN_POINTS } from '@/lib/guilds';
 import {
-  WEEKLY_PLAYER_MIN_POINTS,
-  WEEKLY_PLAYER_PARTICIPATION_REWARD,
-  WEEKLY_PLAYER_TOP_PERCENT_REWARD,
-  WEEKLY_PLAYER_TOP_REWARDS,
-} from '@/lib/weekly-board';
-import { formatCount, formatNumber } from '@/lib/format';
-import { cn } from '@/lib/cn';
+  LEADERBOARD_TABS,
+  tabFromHash,
+  type LeaderboardScope,
+  type LeaderboardTab,
+} from '@/lib/leaderboard-hints';
 
 import { BattleLadderBoard } from './battle-ladder';
+import { FameTab, type FamePeriod } from './leaderboard-fame';
+import { WeeklyTab } from './leaderboard-weekly';
 import { RecentBattlesPanel } from './recent-battles';
-import { UserAvatar } from './user-avatar';
-import { WeeklyContest } from './weekly-contest';
 
-type Tab = 'week' | 'contest' | 'fame' | 'ladder';
+const PANEL_ID = 'leaderboard-panel';
+const tabId = (value: LeaderboardTab) => `leaderboard-tab-${value}`;
 
-function rankMedal(rank: number): string | null {
-  if (rank === 1) return 'text-amber-700 dark:text-amber-300';
-  if (rank === 2) return 'text-ink-secondary';
-  if (rank === 3) return 'text-amber-600';
-  return null;
-}
+type Loadable<T> =
+  { status: 'loading' } | { status: 'ok'; data: T } | { status: 'error'; error: string };
 
-/** "3d 4h", "5h 20m" or "12m" until the weekly reset. */
-export function formatReset(ms: number): string {
-  const minutes = Math.max(0, Math.floor(ms / 60_000));
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
-  return `${minutes}m`;
-}
-
-function RankCell({ rank }: { rank: number }) {
-  const medal = rankMedal(rank);
-  return (
-    <span
-      className={cn(
-        'flex w-7 shrink-0 items-center justify-center font-mono text-sm font-bold tabular-nums',
-        medal ?? 'text-slate-500',
-      )}
-      aria-label={`Rank ${rank}`}
-    >
-      {medal ? <Medal className="h-4 w-4" aria-hidden /> : rank}
-    </span>
-  );
+/** Load once per key and keep the result; a failure can be retried by reloading. */
+function useOnDemand<T>(load: () => Promise<T>, fallbackError: string, active: boolean) {
+  const [state, setState] = useState<Loadable<T> | null>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!active || started.current) return;
+    started.current = true;
+    setState({ status: 'loading' });
+    void load()
+      .then((data) => setState({ status: 'ok', data }))
+      .catch((cause: unknown) =>
+        setState({ status: 'error', error: errorMessage(cause, fallbackError) }),
+      );
+  }, [active, load, fallbackError]);
+  return state;
 }
 
 export function LeaderboardView() {
-  const { data: session } = useSession();
-  const [board, setBoard] = useState<LeaderboardResponse | null>(null);
-  const [tab, setTab] = useState<Tab>('week');
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: session, status } = useSession();
+  const [tab, setTab] = useState<LeaderboardTab | null>(null);
+  const [scope, setScope] = useState<LeaderboardScope>('everyone');
+  const [period, setPeriod] = useState<FamePeriod>('season');
+  const [jumpToContest, setJumpToContest] = useState(false);
+  const tabRefs = useRef(new Map<LeaderboardTab, HTMLButtonElement>());
 
   const selfId = session?.user?.id ?? null;
+  const signedOut = status === 'unauthenticated';
+  const shown: LeaderboardTab = tab ?? 'weekly';
 
+  // The address names the tab; Back and Forward move between tabs.
   useEffect(() => {
-    if (window.location.hash === '#ladder') setTab('ladder');
-    if (window.location.hash === '#contest') setTab('contest');
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void getLeaderboard()
-      .then((result) => {
-        if (!cancelled) setBoard(result);
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(errorMessage(cause, 'Could not load the leaderboard.'));
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+    const fromAddress = () => {
+      setTab(tabFromHash(window.location.hash));
+      if (window.location.hash === '#contest') setJumpToContest(true);
+    };
+    fromAddress();
+    window.addEventListener('popstate', fromAddress);
+    window.addEventListener('hashchange', fromAddress);
     return () => {
-      cancelled = true;
+      window.removeEventListener('popstate', fromAddress);
+      window.removeEventListener('hashchange', fromAddress);
     };
   }, []);
 
-  if (isLoading) {
-    return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="sr-only">Loading leaderboard</span>
-      </div>
-    );
-  }
+  const loadWeekly = useCallback(() => getWeeklyLeaderboard(), []);
+  const loadSeason = useCallback(() => getHallOfFame('season'), []);
+  const loadAllTime = useCallback(() => getHallOfFame('all'), []);
+  const loadLadder = useCallback(() => getLadderBoard(), []);
+  const weekly = useOnDemand<WeeklyLeaderboard>(
+    loadWeekly,
+    'Could not load the weekly boards.',
+    shown === 'weekly',
+  );
+  const season = useOnDemand<HallOfFameResponse>(
+    loadSeason,
+    'Could not load the Hall of Fame.',
+    shown === 'fame' && period === 'season',
+  );
+  const allTime = useOnDemand<HallOfFameResponse>(
+    loadAllTime,
+    'Could not load the Hall of Fame.',
+    shown === 'fame' && period === 'all',
+  );
+  const ladder = useOnDemand<LadderResponse>(
+    loadLadder,
+    'Could not load the battle ladder.',
+    shown === 'ladder',
+  );
 
-  if (error || !board) {
+  // Every response carries the same friend list; use whichever arrived.
+  const loadedFriends: Array<Loadable<{ friendIds: string[] }> | null> = [
+    weekly,
+    season,
+    allTime,
+    ladder,
+  ];
+  const firstLoaded = loadedFriends.find((entry) => entry?.status === 'ok');
+  const friendKey = firstLoaded?.status === 'ok' ? firstLoaded.data.friendIds.join(',') : '';
+  const friendIds = useMemo<ReadonlySet<string>>(
+    () => new Set(friendKey ? friendKey.split(',') : []),
+    [friendKey],
+  );
+
+  // An old `#contest` link lands on the contest, once it has loaded.
+  useEffect(() => {
+    if (!jumpToContest || weekly?.status !== 'ok') return;
+    setJumpToContest(false);
+    document.getElementById('contest')?.scrollIntoView?.({ block: 'start' });
+  }, [jumpToContest, weekly]);
+
+  const select = (value: LeaderboardTab, focus = false) => {
+    if (value !== shown) window.history.pushState(null, '', `#${value}`);
+    setTab(value);
+    if (focus) tabRefs.current.get(value)?.focus();
+  };
+
+  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = LEADERBOARD_TABS.findIndex(([value]) => value === shown);
+    const last = LEADERBOARD_TABS.length - 1;
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = index === last ? 0 : index + 1;
+    if (event.key === 'ArrowLeft') next = index === 0 ? last : index - 1;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = last;
+    if (next === null) return;
+    event.preventDefault();
+    const target = LEADERBOARD_TABS.at(next);
+    if (target) select(target[0], true);
+  };
+
+  const fame = period === 'season' ? season : allTime;
+  const seasonLabel =
+    season?.status === 'ok'
+      ? season.data.fame.seasonLabel
+      : allTime?.status === 'ok'
+        ? allTime.data.fame.seasonLabel
+        : null;
+
+  return (
+    <div className="space-y-4">
+      {signedOut ? <VisitorBanner /> : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="Leaderboard"
+          className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+        >
+          {LEADERBOARD_TABS.map(([value, label]) => {
+            const selected = shown === value;
+            return (
+              <button
+                key={value}
+                ref={(node) => {
+                  if (node) tabRefs.current.set(value, node);
+                  else tabRefs.current.delete(value);
+                }}
+                id={tabId(value)}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={PANEL_ID}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => select(value)}
+                onKeyDown={onTabKey}
+                className={selected ? 'btn-primary shrink-0' : 'btn-ghost shrink-0'}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {selfId ? <ScopeSwitch scope={scope} onScope={setScope} /> : null}
+      </div>
+
+      <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(shown)}>
+        {shown === 'weekly' ? (
+          <Loaded state={weekly} label="Loading the weekly boards">
+            {(data) => (
+              <WeeklyTab data={data} selfId={selfId} scope={scope} friendIds={friendIds} />
+            )}
+          </Loaded>
+        ) : shown === 'fame' ? (
+          <FameTab
+            fame={fame?.status === 'ok' ? fame.data.fame : null}
+            period={period}
+            seasonLabel={seasonLabel}
+            onPeriod={setPeriod}
+            loading={fame === null || fame.status === 'loading'}
+            error={fame?.status === 'error' ? fame.error : null}
+            selfId={selfId}
+            scope={scope}
+            friendIds={friendIds}
+          />
+        ) : (
+          <div className="space-y-6">
+            <Loaded state={ladder} label="Loading the battle ladder">
+              {(data) => (
+                <BattleLadderBoard
+                  ladder={data.ladder}
+                  selfId={selfId}
+                  scope={scope}
+                  friendIds={friendIds}
+                />
+              )}
+            </Loaded>
+            <RecentBattlesPanel selfId={selfId} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Loaded<T>({
+  state,
+  label,
+  children,
+}: {
+  state: Loadable<T> | null;
+  label: string;
+  children: (data: T) => ReactNode;
+}) {
+  if (state?.status === 'ok') return <>{children(state.data)}</>;
+  if (state?.status === 'error') {
     return (
       <p
         role="alert"
         className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
       >
-        {error ?? 'Could not load the leaderboard.'}
+        {state.error}
       </p>
     );
   }
-
   return (
-    <div className="space-y-4">
-      <div role="tablist" aria-label="Leaderboard" className="flex flex-wrap gap-2">
-        {(
-          [
-            ['week', 'This week'],
-            ['contest', 'Weekly contest'],
-            ['fame', 'Hall of Fame'],
-            ['ladder', 'Battle ladder'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={tab === value ? 'btn-primary' : 'btn-ghost'}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'week' ? (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          {board.weekly ? (
-            <WeeklyPlayers weekly={board.weekly} selfId={selfId} />
-          ) : (
-            <section className="panel space-y-3 p-4" aria-label="Weekly players">
-              <EmptyBoard label="The weekly board is unavailable right now. Please try again soon." />
-            </section>
-          )}
-          <GuildsBoard guilds={board.guilds} />
-        </div>
-      ) : tab === 'contest' ? (
-        board.contest ? (
-          <WeeklyContest contest={board.contest} selfId={selfId} />
-        ) : (
-          <section className="panel space-y-3 p-4" aria-label="Weekly contest">
-            <EmptyBoard label="The weekly contest is unavailable right now. Please try again soon." />
-          </section>
-        )
-      ) : tab === 'fame' ? (
-        <HallOfFame players={board.players} selfId={selfId} />
-      ) : (
-        <div className="space-y-6">
-          {board.ladder ? (
-            <BattleLadderBoard ladder={board.ladder} selfId={selfId} />
-          ) : (
-            <section className="panel space-y-3 p-4" aria-label="Wiki Battle ladder">
-              <EmptyBoard label="The battle ladder is unavailable right now. Please try again soon." />
-            </section>
-          )}
-          <RecentBattlesPanel selfId={selfId} />
-        </div>
-      )}
+    <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+      <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+      <span className="sr-only">{label}</span>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// This week: players
-// ---------------------------------------------------------------------------
-
-function WeeklyPlayers({ weekly, selfId }: { weekly: WeeklyPlayerBoard; selfId: string | null }) {
-  const { me, lastWeek } = weekly;
-  return (
-    <section className="panel space-y-3 p-4" aria-label="Weekly players">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
-          Top players this week
-        </h2>
-        <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-          <Clock className="h-3.5 w-3.5" aria-hidden />
-          Resets in {formatReset(weekly.resetInMs)}
-        </span>
-      </div>
-
-      {lastWeek ? (
-        <p
-          role="status"
-          className="rounded-lg bg-emerald-400/10 px-3 py-2 text-xs text-emerald-700 ring-1 ring-inset ring-emerald-400/30 dark:text-emerald-300"
-        >
-          Last week you finished #{formatNumber(lastWeek.rank)} with {formatNumber(lastWeek.score)}{' '}
-          points
-          {lastWeek.coins > 0 ? ` and earned ${formatNumber(lastWeek.coins)} WikiCoins.` : '.'}
-        </p>
-      ) : null}
-
-      {selfId && me ? (
-        <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-xs text-ink-secondary ring-1 ring-inset ring-blue-500/30">
-          You are <strong className="text-ink">#{formatNumber(me.rank)}</strong> of{' '}
-          {formatNumber(me.total)} with{' '}
-          <strong className="text-ink">{formatNumber(me.score)}</strong> points
-          {me.pointsToNextRank !== null
-            ? `, ${formatNumber(me.pointsToNextRank)} to pass the next player`
-            : ', in the lead'}
-          .{' '}
-          {me.projectedCoins > 0
-            ? `If the week ended now you would earn ${formatNumber(me.projectedCoins)} WikiCoins.`
-            : `Reach ${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points to earn a reward.`}
-        </p>
-      ) : selfId ? (
-        <p className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-muted ring-1 ring-inset ring-surface-border">
-          No points yet this week. Win a duel, sell at auction or gift a card to get on the board;{' '}
-          {formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points earns a reward.
-        </p>
-      ) : null}
-
-      {weekly.players.length > 0 ? (
-        <ol className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-          {weekly.players.map((player, index) => {
-            const isSelf = selfId !== null && selfId === player.userId;
-            const gap = index > 0 && player.rank - (weekly.players[index - 1]?.rank ?? 0) > 1;
-            return (
-              <li key={player.userId}>
-                {gap ? (
-                  <p aria-hidden className="py-0.5 text-center text-xs text-slate-600">
-                    ...
-                  </p>
-                ) : null}
-                <div
-                  className={cn(
-                    'flex items-center gap-3 px-3 py-2',
-                    isSelf && 'rounded-lg bg-blue-500/10 ring-1 ring-inset ring-blue-500/40',
-                  )}
-                >
-                  <RankCell rank={player.rank} />
-                  <UserAvatar
-                    username={player.username}
-                    src={player.avatar}
-                    avatarCard={player.avatarCard}
-                  />
-                  <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm text-ink-body">
-                    {player.username}
-                    {isSelf ? (
-                      <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                        You
-                      </span>
-                    ) : null}
-                  </p>
-                  <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                    {formatNumber(player.score)}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <EmptyBoard label="Nobody has scored yet this week. Be the first." />
-      )}
-
-      <div className="space-y-1.5 text-xs text-slate-500">
-        <p className="inline-flex items-start gap-1.5">
-          <Swords className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          Points for what you do this week: {formatNumber(GUILD_WIN_POINTS)} per duel won, 1 per
-          WikiCoin earned from auction sales, and {formatNumber(GIFT_POINTS_BY_RARITY.COMMON)} to{' '}
-          {formatNumber(GIFT_POINTS_BY_RARITY.LEGENDARY)} per gifted card by rarity. What you own
-          does not count, so anyone can climb.
-        </p>
-        <p className="inline-flex items-start gap-1.5">
-          <Gift className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          Paid in WikiCoins every Monday: {WEEKLY_PLAYER_TOP_REWARDS.map(formatNumber).join(
-            ' / ',
-          )}{' '}
-          for the podium, {formatNumber(WEEKLY_PLAYER_TOP_PERCENT_REWARD)} for the rest of the top
-          10%, and {formatNumber(WEEKLY_PLAYER_PARTICIPATION_REWARD)} for everyone with{' '}
-          {formatNumber(WEEKLY_PLAYER_MIN_POINTS)}+ points.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// This week: guilds
-// ---------------------------------------------------------------------------
-
-function GuildsBoard({ guilds }: { guilds: LeaderboardResponse['guilds'] }) {
-  return (
-    <section className="panel space-y-3 p-4" aria-label="Top guilds">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-        <Users className="h-4 w-4 text-blue-400" aria-hidden />
-        Top guilds this week
-      </h2>
-      {guilds.length > 0 ? (
-        <ol className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-          {guilds.map((guild, index) => (
-            <li key={guild.guildId} className="flex items-center gap-3 px-3 py-2">
-              <RankCell rank={index + 1} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-ink-body">{guild.name}</p>
-                <p className="text-[11px] tabular-nums text-slate-500">
-                  {formatNumber(guild.memberCount)} {guild.memberCount === 1 ? 'member' : 'members'}{' '}
-                  · {formatNumber(guild.cardCount)} {guild.cardCount === 1 ? 'card' : 'cards'}
-                </p>
-              </div>
-              <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                {formatNumber(guild.score)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <div className="space-y-2">
-          <EmptyBoard label="No guilds ranked yet." />
-          <Link href="/guilds" className="btn-primary w-full">
-            <Users className="h-4 w-4" aria-hidden />
-            Browse guilds
-          </Link>
-        </div>
-      )}
-      <p className="inline-flex items-start gap-1.5 text-xs text-slate-500">
-        <Swords className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        Guilds score what their members do this week: {formatNumber(GUILD_WIN_POINTS)} per duel win,
-        auction income and gifted cards. Resets every Monday at 00:00 UTC; the top three guilds with
-        at least 3 players pay every player who scored for them that week.
-      </p>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Hall of Fame
-// ---------------------------------------------------------------------------
-
-function HallOfFame({
-  players,
-  selfId,
+function ScopeSwitch({
+  scope,
+  onScope,
 }: {
-  players: LeaderboardResponse['players'];
-  selfId: string | null;
+  scope: LeaderboardScope;
+  onScope: (scope: LeaderboardScope) => void;
 }) {
+  const options: Array<[LeaderboardScope, string]> = [
+    ['everyone', 'Everyone'],
+    ['friends', 'Friends'],
+  ];
   return (
-    <section className="panel space-y-3 p-4" aria-label="Hall of Fame">
-      <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-        <Trophy className="h-4 w-4 text-amber-400" aria-hidden />
-        Hall of Fame
-      </h2>
-      {players.length > 0 ? (
-        <ol className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-          {players.map((player, index) => {
-            const isSelf = selfId !== null && selfId === player.userId;
-            return (
-              <li
-                key={player.userId}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2',
-                  isSelf && 'rounded-lg bg-blue-500/10 ring-1 ring-inset ring-blue-500/40',
-                )}
-              >
-                <RankCell rank={index + 1} />
-                <UserAvatar
-                  username={player.username}
-                  src={player.avatar}
-                  avatarCard={player.avatarCard}
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 truncate text-sm text-ink-body">
-                    {player.username}
-                    {isSelf ? (
-                      <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                        You
-                      </span>
-                    ) : null}
-                    {player.achievements.length > 0 ? (
-                      <span
-                        className="inline-flex items-center gap-0.5 text-[11px] text-amber-700 dark:text-amber-300"
-                        title={`${player.achievements.length} achievement${player.achievements.length === 1 ? '' : 's'}`}
-                      >
-                        <Award className="h-3 w-3" aria-hidden />
-                        {player.achievements.length}
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="text-[11px] tabular-nums text-slate-500">
-                    {formatCount(player.cardCount, 'card')} · {formatCount(player.duelsWon, 'duel')}{' '}
-                    won
-                  </p>
-                </div>
-                <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                  {formatNumber(player.score)}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      ) : (
-        <EmptyBoard label="No players ranked yet." />
-      )}
-      <p className="inline-flex items-start gap-1.5 text-xs text-slate-500">
-        <Swords className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        All-time score = the power of every card you own plus {formatNumber(
-          DUEL_WIN_SCORE_POINTS,
-        )}{' '}
-        per duel won. It never resets, and it is also your player level.
-      </p>
-    </section>
+    <div
+      role="group"
+      aria-label="Show players"
+      className="inline-flex rounded-lg bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
+    >
+      {options.map(([value, text]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={scope === value}
+          onClick={() => onScope(value)}
+          className={
+            scope === value
+              ? 'rounded-md bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-sm'
+              : 'rounded-md px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-ink'
+          }
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }
 
-function EmptyBoard({ label }: { label: string }) {
+function VisitorBanner() {
   return (
-    <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">
-      <p className="text-sm text-ink-muted">{label}</p>
-    </div>
+    <section
+      aria-label="Join the rankings"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-br from-amber-400/15 via-transparent to-blue-500/10 p-4 ring-1 ring-inset ring-amber-400/30"
+    >
+      <p className="text-sm text-ink-secondary">
+        <strong className="text-ink">Every player is ranked automatically.</strong> Sign up free to
+        compete for weekly WikiCoins and card packs.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/register" className="btn-primary">
+          Sign up to compete
+        </Link>
+        <Link href="/login?callbackUrl=/leaderboard" className="btn-ghost">
+          Sign in
+        </Link>
+      </div>
+    </section>
   );
 }

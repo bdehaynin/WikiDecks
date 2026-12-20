@@ -23,6 +23,7 @@ import type { WeeklyQuestBoard } from './server/weekly-quests';
 import type { FeedItem } from './server/friends-feed';
 import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
+import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
@@ -1762,12 +1763,16 @@ export interface LeaderboardPlayer {
   duelsWon: number;
   score: number;
   achievements: string[];
+  /** False for a Legend: a player who has not visited for 60 days. */
+  active: boolean;
 }
 
 export interface LeaderboardGuild {
   guildId: string;
   name: string;
   memberCount: number;
+  /** Real players; only guilds with `WEEKLY_REWARD_MIN_PLAYERS` are listed. */
+  playerCount: number;
   cardCount: number;
   score: number;
 }
@@ -1956,19 +1961,38 @@ export interface WeeklyContestBoard {
   } | null;
 }
 
-export interface LeaderboardResponse {
-  players: LeaderboardPlayer[];
-  guilds: LeaderboardGuild[];
-  /** Null when the weekly board could not be loaded. */
+/** The leaderboard's Weekly tab. Each board is null when it could not be loaded. */
+export interface WeeklyLeaderboard {
+  /** The Battle race: points for what players did this week. */
   weekly: WeeklyPlayerBoard | null;
-  /** Ranked Wiki Battle ladder for the current season; null when unavailable. */
-  ladder: BattleLadder | null;
-  /** This week's themed contest; null when unavailable. */
+  /** The Theme contest: this week's themed contest. */
   contest: WeeklyContestBoard | null;
+  /** Guilds with enough real players to win the weekly reward. */
+  guilds: LeaderboardGuild[] | null;
+  /** The viewer's accepted friends, for the Friends filter. */
+  friendIds: string[];
 }
 
-export function getLeaderboard(): Promise<LeaderboardResponse> {
-  return request<LeaderboardResponse>('/api/leaderboard');
+export function getWeeklyLeaderboard(): Promise<WeeklyLeaderboard> {
+  return request<WeeklyLeaderboard>('/api/leaderboard/weekly');
+}
+
+export interface HallOfFameResponse {
+  fame: HallOfFame;
+  friendIds: string[];
+}
+
+export function getHallOfFame(period: FamePeriod): Promise<HallOfFameResponse> {
+  return request<HallOfFameResponse>(`/api/leaderboard/fame?period=${period}`);
+}
+
+export interface LadderResponse {
+  ladder: BattleLadder;
+  friendIds: string[];
+}
+
+export function getLadderBoard(): Promise<LadderResponse> {
+  return request<LadderResponse>('/api/leaderboard/ladder');
 }
 
 // ---------------------------------------------------------------------------
