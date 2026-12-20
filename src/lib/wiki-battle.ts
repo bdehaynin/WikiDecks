@@ -28,6 +28,18 @@ export const DEFENSE_QUESTION_MS = 20_000;
 export const DEFENSE_GRACE_MS = 2_000;
 /** Stored as the answer when the clock runs out; never a real option. */
 export const TIMED_OUT = -1;
+/** A deck is three cards about three different articles. */
+export const BATTLE_DECK_CARDS = 3;
+/** Shown when a player tries to start a battle without a playable deck. */
+export const NEED_CARDS_MESSAGE =
+  'You need three free cards about three different articles to battle. Open a booster to get more.';
+/** Locks that keep a copy out of a new battle deck (a pending trade does not). */
+export const BATTLE_UNAVAILABLE_LOCKS: readonly string[] = [
+  'Auction',
+  'Active battle',
+  'Battle room',
+  'Group battle',
+];
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 
 export interface BattleCard {

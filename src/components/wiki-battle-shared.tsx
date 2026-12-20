@@ -18,6 +18,7 @@ export function useBattleResource<T>(
   read: () => Promise<T>,
   live: boolean,
   authenticated: boolean,
+  intervalMs = 2000,
 ) {
   const [view, setView] = useState<T | null>(null);
   const [error, setError] = useState('');
@@ -39,7 +40,7 @@ export function useBattleResource<T>(
         setError(cause instanceof Error ? cause.message : 'Could not load battle.');
     }
   }, [read]);
-  useVisiblePolling(load, 2000, live && authenticated);
+  useVisiblePolling(load, intervalMs, live && authenticated);
   const act = async (update: () => Promise<T>) => {
     if (working.current) return;
     working.current = true;

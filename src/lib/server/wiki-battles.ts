@@ -10,6 +10,9 @@ import {
   articleQuiz,
   BATTLE_EXPIRY_MS,
   battleCoins,
+  BATTLE_DECK_CARDS,
+  BATTLE_UNAVAILABLE_LOCKS,
+  NEED_CARDS_MESSAGE,
   PARTY_MAX,
   PARTY_MIN,
   PARTY_QUESTIONS,
@@ -32,6 +35,7 @@ import {
   type PartyView,
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
+import { collectionLocks } from '@/lib/server/collection-tools';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import {
@@ -284,9 +288,43 @@ async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now
  * pending battle. Shared by friend challenges and quick matches; a battle
  * against a player run by the game uses no daily challenge.
  */
+/**
+ * Up to this many distinct articles are checked for a free copy before a
+ * battle starts. Locks come from live battles and auctions, a handful at most,
+ * so a sample this size answers the question without reading a huge binder.
+ */
+const DECK_CHECK_SAMPLE = 40;
+
+/**
+ * True when the player can still build a deck: three different articles with
+ * a copy that is not in an auction or another battle. Without it a battle
+ * would wait in deck selection until its clock ran out.
+ */
+export async function canBuildBattleDeck(tx: Tx, userId: string): Promise<boolean> {
+  const copies = await tx.userCard.findMany({
+    where: { userId, inAuction: false },
+    distinct: ['cardId'],
+    take: DECK_CHECK_SAMPLE,
+    select: { id: true, cardId: true },
+  });
+  if (copies.length < BATTLE_DECK_CARDS) return false;
+  const locked = new Set(
+    (
+      await collectionLocks(
+        tx,
+        copies.map((copy) => copy.id),
+      )
+    )
+      .filter((lock) => BATTLE_UNAVAILABLE_LOCKS.includes(lock.reason))
+      .map((lock) => lock.userCardId),
+  );
+  return copies.filter((copy) => !locked.has(copy.id)).length >= BATTLE_DECK_CARDS;
+}
+
 export async function createPendingBattle(tx: Tx, challengerId: string, opponentId: string) {
   // One lock protects both independent daily creation quotas across requests.
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
+  requireRule(await canBuildBattleDeck(tx, challengerId), NEED_CARDS_MESSAGE);
   const against = await tx.user.findUnique({ where: { id: opponentId }, select: { isBot: true } });
   if (!against?.isBot) {
     const allowance = await quota(tx, challengerId, 'battle');
@@ -535,7 +573,13 @@ export async function battleAction(
             'Choose exactly three distinct card copies.',
             400,
           );
-          const deck = (await ownedCards(tx, viewerId, input.cardIds, id)).map((card) => {
+          const owned = await ownedCards(tx, viewerId, input.cardIds, id);
+          requireRule(
+            new Set(owned.map((card) => card.id)).size === owned.length,
+            'A deck needs three different articles: two copies of one card cannot both play.',
+            400,
+          );
+          const deck = owned.map((card) => {
             const title = card.wikiTitle ?? card.title;
             return {
               ...card,

@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * The latest finished 1v1 battles across the game, for the public "Recent
  * battles" feed (see `lib/recent-battles.ts`). Battles of a player whose
- * profile is private are left out.
+ * profile is private, and battles between two bots, are left out.
  */
 
 import { prisma } from '@/lib/prisma';
@@ -19,6 +19,8 @@ export async function getRecentBattles(limit = RECENT_BATTLES_LIMIT): Promise<Re
       status: 'completed',
       challenger: { profilePublic: true },
       opponent: { profilePublic: true },
+      // Bots also play each other; the feed is about players.
+      OR: [{ challenger: { isBot: false } }, { opponent: { isBot: false } }],
     },
     // A few spare rows for battles that have nothing to show.
     orderBy: { updatedAt: 'desc' },

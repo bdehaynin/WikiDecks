@@ -97,7 +97,7 @@ export function SavedDecks({
   };
 
   return (
-    <div className="space-y-3 rounded-xl bg-surface-sunken p-4">
+    <div className="space-y-3 rounded-xl bg-surface-sunken p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="flex-1 text-sm font-semibold text-ink">Saved decks</h3>
         {deck.length === 3 && !naming ? (
@@ -150,37 +150,41 @@ export function SavedDecks({
         <p className="text-sm text-ink-muted">Loading…</p>
       ) : decks.length === 0 ? (
         <p className="text-sm text-ink-muted">
-          No saved decks yet. Choose three cards, then save them to reuse in later battles.
+          No saved decks yet. Choose three cards, then save them to reuse in later battles. Tap a
+          saved deck to load it.
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="-mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1">
           {decks.map((saved) => {
             const ready = saved.cards.filter((card) => !card.unavailable).length;
+            const titles =
+              saved.cards.map((card) => card.displayTitle).join(' · ') || 'No cards left';
             return (
-              <li key={saved.id} className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-ink">{saved.name}</p>
-                  <p className="truncate text-xs text-ink-muted">
-                    {saved.cards.map((card) => card.displayTitle).join(' · ') || 'No cards left'}
-                    {ready < 3 ? ` · ${ready}/3 available` : ''}
-                  </p>
-                </div>
+              <li
+                key={saved.id}
+                className="flex shrink-0 items-center rounded-full bg-surface-raised ring-1 ring-inset ring-surface-border"
+              >
                 <button
                   type="button"
-                  className="btn-ghost text-sm"
+                  className="max-w-[14rem] truncate rounded-l-full py-1.5 pl-3 pr-2 text-sm font-medium text-ink hover:text-emerald-700 disabled:opacity-50 dark:hover:text-emerald-300"
+                  title={`Load ${saved.name}: ${titles}`}
+                  aria-label={`Load ${saved.name}: ${titles}`}
                   disabled={busy || ready === 0}
                   onClick={() => load(saved)}
                 >
-                  Load
+                  {saved.name}
+                  {ready < 3 ? (
+                    <span className="ml-1 text-xs font-normal text-ink-muted">{ready}/3</span>
+                  ) : null}
                 </button>
                 <button
                   type="button"
-                  className="btn-ghost p-1"
+                  className="rounded-r-full py-1.5 pl-1 pr-2.5 text-ink-muted hover:text-red-600 dark:hover:text-red-300"
                   aria-label={`Delete ${saved.name}`}
                   disabled={busy}
                   onClick={() => void remove(saved)}
                 >
-                  <X className="h-4 w-4" aria-hidden />
+                  <X className="h-3.5 w-3.5" aria-hidden />
                 </button>
               </li>
             );
