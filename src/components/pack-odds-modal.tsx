@@ -23,6 +23,7 @@ import { RARITY_CODES, RARITY_PAGEVIEW_THRESHOLDS, RARITY_LABELS } from '@/lib/s
 import { formatNumber } from '@/lib/format';
 
 import { ModalShell } from './modal-shell';
+import { SelectMenu } from './select-menu';
 import { cardSkin } from './wiki-card';
 
 export interface OddsRow {
@@ -129,20 +130,13 @@ export function PackOddsModal({ tables }: { tables: OddsTable[] }) {
             <section aria-label="Drop odds" className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-ink">Drop odds</h3>
-                <label className="text-xs text-ink-muted">
-                  <span className="sr-only">Pack</span>
-                  <select
-                    value={selected.id}
-                    onChange={(event) => setSelectedId(event.target.value)}
-                    className="rounded-lg border border-surface-border bg-surface-raised px-2 py-1 text-sm text-ink-body"
-                  >
-                    {ordered.map((table) => (
-                      <option key={table.id} value={table.id}>
-                        {table.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SelectMenu
+                  label="Pack"
+                  size="sm"
+                  value={selected.id}
+                  onChange={setSelectedId}
+                  options={ordered.map((table) => ({ value: table.id, label: table.name }))}
+                />
               </div>
               <p className="text-xs text-slate-500">
                 {validated

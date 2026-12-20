@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
+import { ArrowUpDown, BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
 
 import {
   discoverCard,
@@ -32,6 +32,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { WikiCard } from './wiki-card';
+import { SelectMenu } from './select-menu';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
@@ -218,20 +219,22 @@ export function CatalogView({
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
-          <select
+          <SelectMenu<CatalogueSort>
+            label="Sort catalog"
             value={sort}
-            onChange={(event) => setSort(event.target.value as CatalogueSort)}
-            aria-label="Sort catalog"
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body"
-          >
-            <option value="rarity">Rarity</option>
-            <option value="name-asc">Name: A–Z</option>
-            <option value="name-desc">Name: Z–A</option>
-            <option value="atk-desc">Attack: highest first</option>
-            <option value="atk-asc">Attack: lowest first</option>
-            <option value="def-desc">Defense: highest first</option>
-            <option value="def-asc">Defense: lowest first</option>
-          </select>
+            onChange={setSort}
+            icon={ArrowUpDown}
+            className="shrink-0"
+            options={[
+              { value: 'rarity', label: 'Rarity' },
+              { value: 'name-asc', label: 'Name: A–Z' },
+              { value: 'name-desc', label: 'Name: Z–A' },
+              { value: 'atk-desc', label: 'Attack: highest first' },
+              { value: 'atk-asc', label: 'Attack: lowest first' },
+              { value: 'def-desc', label: 'Defense: highest first' },
+              { value: 'def-asc', label: 'Defense: lowest first' },
+            ]}
+          />
           <CatalogFiltersToggle
             open={filtersOpen}
             active={rarities.size + (wishlistOnly ? 1 : 0) + (hideOwned ? 1 : 0)}

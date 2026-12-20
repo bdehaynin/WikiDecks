@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CurrencySelector, LocalPrice, PriceProvider, usePurchaseLock } from './price-provider';
+import { pickMenuOption } from './select-menu-testing';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -31,7 +32,7 @@ it('detects location, allows a saved override and keeps other prices consistent'
   );
   const view = render(<Prices />);
   await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('CA$11.99 CAD'));
-  fireEvent.change(screen.getByLabelText('Display currency'), { target: { value: 'GBP' } });
+  pickMenuOption('Display currency', 'GBP');
   expect(screen.getByTestId('price').textContent).toBe('£6.39');
   expect(localStorage.getItem('wikidecks.currency.v1')).toBe('GBP');
   view.unmount();
@@ -76,8 +77,10 @@ it('shows "not available in your country" for visitors in Japan and never offers
     ),
   );
   expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
-  const options = Array.from(screen.getByLabelText('Display currency').querySelectorAll('option'));
-  expect(options.map((option) => option.value)).not.toContain('JPY');
+  fireEvent.click(screen.getByRole('combobox', { name: 'Display currency' }));
+  const options = screen.getAllByRole('option').map((option) => option.textContent);
+  expect(options).not.toContain('JPY');
+  expect(options.length).toBeGreaterThan(0);
 });
 
 it('keeps "Coming soon" while sales are paused, wherever the visitor is', async () => {
