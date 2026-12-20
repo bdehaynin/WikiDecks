@@ -66,7 +66,7 @@ export async function openRotatingPack(
     pity,
     random,
   });
-  const cards = plan ? await drawRotatingThemeCards(theme.slug, plan.tiers, seed) : null;
+  const cards = plan ? await drawRotatingThemeCards(theme.slug, plan.tiers, seed, userId) : null;
   if (!plan || !cards) {
     return fail(`The ${pack.name} collection could not supply a full pack yet.`, 409, {
       code: 'THEME_POOL_TOO_SMALL',

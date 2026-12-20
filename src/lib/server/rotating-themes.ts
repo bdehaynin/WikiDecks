@@ -69,17 +69,30 @@ const CARD_COLUMNS = Prisma.sql`
  * Distinct random cards of one opening, one per planned tier. Returns them in
  * the plan's slot order, or null if the theme ran short (its list changed
  * between counting and drawing).
+ *
+ * Narrow themes hold few Commons (28 for Superheroes in December 2026), so a
+ * player would soon pull the same ones again. Common slots therefore deal
+ * Commons the player does not own yet first, then any Common. Rarer tiers
+ * stay fully random.
  */
 export async function drawRotatingThemeCards(
   slug: string,
   tiers: readonly RarityTier[],
   seed: string,
+  userId?: string,
 ): Promise<ThemedPackCard[] | null> {
   const wanted = new Map<RarityTier, number>();
   for (const tier of tiers) wanted.set(tier, (wanted.get(tier) ?? 0) + 1);
 
   const byTier = new Map<RarityTier, ThemedPackCard[]>();
   for (const [tier, count] of wanted) {
+    const newFirst =
+      tier === 'COMMON' && userId
+        ? Prisma.sql`EXISTS (
+            SELECT 1 FROM "user_cards" AS owned
+            WHERE owned."userId" = ${userId} AND owned."cardId" = card."id"
+          ),`
+        : Prisma.empty;
     const rows = await prisma.$queryRaw<ThemedPackCard[]>`
       SELECT ${CARD_COLUMNS}
       FROM "rotating_theme_cards" AS member
@@ -87,7 +100,7 @@ export async function drawRotatingThemeCards(
       WHERE member."theme_slug" = ${slug}
         AND card."rarity" = ${tier}::"Rarity"
         AND NOT card."isSensitive"
-      ORDER BY md5(card."id" || ${seed}), card."id"
+      ORDER BY ${newFirst} md5(card."id" || ${seed}), card."id"
       LIMIT ${count}
     `;
     if (rows.length < count) return null;
