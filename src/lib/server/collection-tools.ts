@@ -1,6 +1,7 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { DUST_COINS, dustValue } from '@/lib/card-details';
 import { normalizeTag, MAX_TAGS_PER_CARD } from '@/lib/tags';
 import { validTagColor } from '@/lib/tag-colors';
 import { isTransactionConflict } from './transaction-errors';
@@ -85,9 +86,16 @@ export async function bulkCollectionAction(
     await lockUserCardRows(tx, ids);
     const copies = await tx.userCard.findMany({
       where: { userId, id: { in: ids } },
-      select: { id: true, tags: true, inAuction: true, isFavorite: true },
+      select: {
+        id: true,
+        tags: true,
+        inAuction: true,
+        isFavorite: true,
+        card: { select: { rarity: true } },
+      },
     });
     let updated = 0;
+    let coinsCredited = 0;
     if (action === 'discard') {
       const locked = new Set(
         (
@@ -107,8 +115,16 @@ export async function bulkCollectionAction(
         },
       });
       updated = removed.count;
-      if (updated)
-        await tx.user.update({ where: { id: userId }, data: { coins: { increment: updated } } });
+      // The rows are locked, so every eligible copy was deleted; each pays by its rarity.
+      coinsCredited =
+        updated === eligible.length
+          ? eligible.reduce((sum, c) => sum + dustValue(c.card.rarity), 0)
+          : updated * DUST_COINS;
+      if (coinsCredited)
+        await tx.user.update({
+          where: { id: userId },
+          data: { coins: { increment: coinsCredited } },
+        });
     } else if (action === 'favorite' || action === 'unfavorite') {
       const locked = new Set(
         action === 'favorite'
@@ -154,7 +170,7 @@ export async function bulkCollectionAction(
     return {
       updated,
       skipped: ids.length - updated,
-      coinsCredited: action === 'discard' ? updated : 0,
+      coinsCredited,
       coins: owner.coins,
     };
   });

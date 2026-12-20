@@ -39,6 +39,7 @@ import { readPendingPackOpening } from '@/lib/pack-opening-resume';
 import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
+import { fetchRotationProgress, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
@@ -527,6 +528,16 @@ function packPrice(selection: ConfirmablePack): number {
   return selection.kind === 'themed' ? selection.theme.cost : MONTHLY_PACK_COST;
 }
 
+/** The theme at the price this player pays: half for their first pack of it. */
+function withPlayerPrice(
+  theme: ThemedPack,
+  progress: readonly RotationProgress[] | null,
+): ThemedPack {
+  const price = progress?.find((entry) => entry.slug === theme.slug)?.price;
+  if (price === undefined || price >= theme.cost) return theme;
+  return { ...theme, cost: price, fullCost: theme.cost };
+}
+
 /**
  * Carousel order, starting on the Standard Booster: the themed packs (this
  * week's featured one first), then one cover for the monthly editions, then
@@ -536,10 +547,11 @@ export function buildPackShowcaseSelections(
   themes: readonly ThemedPack[],
   monthlyEditions: readonly MonthlyEdition[] = [],
   monthlyPick: string | null = null,
+  progress: readonly RotationProgress[] | null = null,
 ): PackShowcaseSelection[] {
-  const ordered = [...themes].sort(
-    (left, right) => Number(right.featured === true) - Number(left.featured === true),
-  );
+  const ordered = [...themes]
+    .sort((left, right) => Number(right.featured === true) - Number(left.featured === true))
+    .map((theme) => withPlayerPrice(theme, progress));
   const edition =
     monthlyEditions.find((entry) => entry.month === monthlyPick) ?? monthlyEditions[0];
   return [
@@ -593,7 +605,28 @@ export function PackShowcase({
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
   const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
-  const selections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick);
+  // The player's progress on each theme (cards owned, Super Rare countdown,
+  // their price), refetched after each themed opening since all of it moves.
+  const [progress, setProgress] = useState<RotationProgress[] | null>(null);
+  const [progressVersion, setProgressVersion] = useState(0);
+  useEffect(() => {
+    if (!userId || themes.length === 0) {
+      setProgress(null);
+      return;
+    }
+    let cancelled = false;
+    fetchRotationProgress()
+      .then((info) => {
+        if (!cancelled) setProgress(info.themes);
+      })
+      .catch(() => {
+        // The shop still works at the usual prices without it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, themes.length, progressVersion]);
+  const selections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick, progress);
   const defaultIndex = Math.max(
     0,
     selections.findIndex((entry) => entry.id === 'free'),
@@ -666,6 +699,8 @@ export function PackShowcase({
             <ThemedPacksPanel
               key={current.id}
               themes={[current.theme]}
+              progress={progress}
+              onOpened={() => setProgressVersion((version) => version + 1)}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
             />
@@ -742,11 +777,23 @@ export function PackShowcase({
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
+              {confirmingPack.kind === 'themed' && confirmingPack.theme.fullCost ? (
+                <>
+                  <s className="text-ink-muted">
+                    {formatWikicoins(confirmingPack.theme.fullCost)}
+                  </s>{' '}
+                </>
+              ) : null}
               <span className="font-semibold text-amber-700 dark:text-amber-300">
                 {formatWikicoins(price)}
               </span>
               ?
             </p>
+            {confirmingPack.kind === 'themed' && confirmingPack.theme.fullCost ? (
+              <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                Your first {confirmingPack.name} pack is half price.
+              </p>
+            ) : null}
             <p className="mt-2 text-xs text-ink-muted">
               {sessionStatus === 'unauthenticated'
                 ? 'Sign in to view your WikiCoins balance.'

@@ -720,6 +720,8 @@ export interface RotationProgress {
   owned: number;
   /** Packs of the theme opened since the last Super Rare or better from it. */
   dryPacks: number;
+  /** What the player pays for their next pack: half price for their first of the theme. */
+  price: number;
 }
 
 /** The signed-in player's progress on each themed booster on sale. */

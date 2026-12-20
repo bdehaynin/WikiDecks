@@ -68,6 +68,7 @@ import {
 import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber } from '@/lib/format';
+import { dustValue } from '@/lib/card-details';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
@@ -481,10 +482,13 @@ export function CollectionView() {
   const toFavorite = selectedCopies.filter((copy) => !copy.isFavorite).length;
   const toUnfavorite = selectedCopies.filter((copy) => copy.isFavorite).length;
   const withTags = selectedCopies.filter((copy) => (copy.tags ?? []).length > 0).length;
-  // Favorites and copies held by an auction, trade or battle are skipped (1 WikiCoin each).
-  const discardable = selectedCopies.filter(
+  // Favorites and copies held by an auction, trade or battle are skipped; each
+  // discarded copy pays by its rarity (1 for a Common up to 100 for a Legendary).
+  const discardableCopies = selectedCopies.filter(
     (copy) => !copy.isFavorite && !copy.inAuction && !copy.lockReason,
-  ).length;
+  );
+  const discardable = discardableCopies.length;
+  const discardCoins = discardableCopies.reduce((sum, copy) => sum + dustValue(copy.rarity), 0);
   const ownedCount = data?.totalCount ?? 0;
   // A player who owns nothing yet sees only the empty state and its
   // "Open your free packs" button, not tools for cards they do not have.
@@ -1183,7 +1187,7 @@ export function CollectionView() {
               This permanently removes {formatNumber(discardable)} card{' '}
               {discardable === 1 ? 'copy' : 'copies'} and gives you{' '}
               <strong className="text-ink">
-                {formatNumber(discardable)} WikiCoin{discardable === 1 ? '' : 's'}
+                {formatNumber(discardCoins)} WikiCoin{discardCoins === 1 ? '' : 's'}
               </strong>
               .
               {selectedIds.size > discardable

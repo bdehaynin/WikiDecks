@@ -34,7 +34,6 @@ import {
   ApiError,
   errorMessage,
   fetchRotation,
-  fetchRotationProgress,
   openThemedPackProgressive,
   toDisplayCard,
   withTurnstileStepUp,
@@ -63,6 +62,8 @@ const SLOW_OPEN_MS = 1800;
 export function ThemedPacksPanel({
   themes,
   featuredSlug = null,
+  progress = null,
+  onOpened,
   onOpeningChange,
   openRequest,
 }: {
@@ -70,6 +71,10 @@ export function ThemedPacksPanel({
   themes: readonly ThemedPack[];
   /** Slug getting the rotating-spotlight badge, if any. */
   featuredSlug?: string | null;
+  /** The signed-in player's progress on each theme on sale, when known. */
+  progress?: readonly RotationProgress[] | null;
+  /** Called when an opening's reveal closes, so the progress can be refetched. */
+  onOpened?: () => void;
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
 }) {
@@ -78,7 +83,11 @@ export function ThemedPacksPanel({
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
 
-  const [theme, setTheme] = useState<ThemedPack | null>(themes[0] ?? null);
+  // Keep the slug, not the pack: the pack's price can change after mount (the
+  // player's first-pack half price arrives with their progress).
+  const [pickedSlug, setPickedSlug] = useState<string | null>(themes[0]?.slug ?? null);
+  const theme: ThemedPack | null =
+    themes.find((pack) => pack.slug === pickedSlug) ?? themes[0] ?? null;
   const [opening, setOpening] = useState<{ opening: PackOpening; feed: PackCardFeed } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isBuying, setIsBuying] = useState(false);
@@ -103,25 +112,6 @@ export function ThemedPacksPanel({
       cancelled = true;
     };
   }, [sellsRotating]);
-  // The player's own progress: cards owned and packs since their last Super Rare.
-  // Refetched after each opening, since both numbers move with it.
-  const [progress, setProgress] = useState<RotationProgress[] | null>(null);
-  const [progressVersion, setProgressVersion] = useState(0);
-  const signedInUserId = session?.user?.id ?? null;
-  useEffect(() => {
-    if (!sellsRotating || !signedInUserId) return;
-    let cancelled = false;
-    fetchRotationProgress()
-      .then((info) => {
-        if (!cancelled) setProgress(info.themes);
-      })
-      .catch(() => {
-        // The pack still opens without the player's progress.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sellsRotating, signedInUserId, progressVersion]);
   const myProgress = theme ? (progress?.find((entry) => entry.slug === theme.slug) ?? null) : null;
   const details =
     theme?.kind === 'rotating'
@@ -192,10 +182,12 @@ export function ThemedPacksPanel({
             : errorMessage(cause, 'Could not open the themed pack.');
       setError(message);
       notify(message);
+      // A price change (first-pack half price used up elsewhere) needs the fresh price.
+      if (cause instanceof ApiError && cause.status === 409) onOpened?.();
     } finally {
       setIsBuying(false);
     }
-  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify, userId]);
+  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify, userId, onOpened]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
@@ -223,7 +215,7 @@ export function ThemedPacksPanel({
         onDone={() => {
           setOpening(null);
           onOpeningChange?.(false);
-          setProgressVersion((version) => version + 1);
+          onOpened?.();
         }}
       />
     );
@@ -242,7 +234,7 @@ export function ThemedPacksPanel({
               <button
                 key={pack.slug}
                 type="button"
-                onClick={() => setTheme(pack)}
+                onClick={() => setPickedSlug(pack.slug)}
                 aria-pressed={isActive}
                 className={cn(
                   'rounded-xl border p-4 text-left transition-colors',
@@ -297,6 +289,13 @@ export function ThemedPacksPanel({
             ) : null}
           </>
         )}
+
+        {theme.fullCost ? (
+          <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/40 dark:text-emerald-200">
+            First pack half price: <s className="opacity-70">{formatWikicoins(theme.fullCost)}</s>{' '}
+            {formatWikicoins(theme.cost)}
+          </span>
+        ) : null}
 
         {theme.kind === 'rotating' && theme.featured ? (
           <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-400/40 dark:text-amber-200">

@@ -38,6 +38,13 @@ export const ROTATING_PACK_GUARANTEE: RarityTier = 'RARE';
 export const FEATURED_PACK_GUARANTEE: RarityTier = 'SUPER_RARE';
 /** A Super Rare or better is forced once a player has opened this many packs of one theme without one. */
 export const SUPER_RARE_PITY_PACKS = 20;
+/**
+ * A player's first pack of each theme, ever, costs this share of the price
+ * (rounded up): a cheap first taste of every theme as it comes round.
+ */
+export function firstPackCost(cost: number): number {
+  return Math.ceil(cost / 2);
+}
 /** Themes on sale at once. */
 export const THEMES_ON_SALE = 3;
 

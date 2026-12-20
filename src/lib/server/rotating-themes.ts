@@ -141,6 +141,15 @@ export async function superRarePityDue(userId: string, slug: string): Promise<bo
   return (await superRareDryPacks(userId, slug)) >= SUPER_RARE_PITY_PACKS - 1;
 }
 
+/** True once the player has bought any pack of this theme. */
+export async function hasOpenedTheme(userId: string, slug: string): Promise<boolean> {
+  const purchase = await prisma.packPurchase.findFirst({
+    where: { userId, packId: themedPackId(slug) },
+    select: { id: true },
+  });
+  return purchase !== null;
+}
+
 /** Distinct cards of the theme's list the player owns at least one copy of. */
 export async function rotatingThemeOwnedCount(userId: string, slug: string): Promise<number> {
   const rows = await prisma.$queryRaw<Array<{ owned: number }>>`

@@ -1,7 +1,8 @@
 /**
  * `GET /api/packs/rotation/me` - the signed-in player's progress on each
  * weekly themed booster on sale: how many of the theme's cards they own and
- * how many packs they opened since their last Super Rare or better from it.
+ * how many packs they opened since their last Super Rare or better from it,
+ * and the price they pay (half for their first pack of a theme).
  *
  * Private (no shared cache). The public half lives in `GET /api/packs/rotation`.
  */
@@ -9,8 +10,12 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { activeRotation } from '@/lib/packs/rotation';
-import { rotatingThemeOwnedCount, superRareDryPacks } from '@/lib/server/rotating-themes';
+import { activeRotation, firstPackCost, toThemedPack } from '@/lib/packs/rotation';
+import {
+  hasOpenedTheme,
+  rotatingThemeOwnedCount,
+  superRareDryPacks,
+} from '@/lib/server/rotating-themes';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,11 +26,19 @@ export async function GET() {
   try {
     const themes = await Promise.all(
       activeRotation(new Date()).map(async (entry) => {
-        const [owned, dryPacks] = await Promise.all([
+        const [owned, dryPacks, opened] = await Promise.all([
           rotatingThemeOwnedCount(userId, entry.theme.slug),
           superRareDryPacks(userId, entry.theme.slug),
+          hasOpenedTheme(userId, entry.theme.slug),
         ]);
-        return { slug: entry.theme.slug, owned, dryPacks };
+        const cost = toThemedPack(entry).cost;
+        return {
+          slug: entry.theme.slug,
+          owned,
+          dryPacks,
+          // The player's first pack of each theme costs half.
+          price: opened ? cost : firstPackCost(cost),
+        };
       }),
     );
     return NextResponse.json({ themes }, { headers: { 'Cache-Control': 'private, no-store' } });
