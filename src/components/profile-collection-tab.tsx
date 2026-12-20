@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookMarked, Loader2, Search } from 'lucide-react';
+import { ArrowUpDown, BookMarked, Loader2, Search } from 'lucide-react';
 
 import {
   errorMessage,
@@ -27,6 +27,7 @@ import { stripTagHashes } from '@/lib/tags';
 import { tagColorStyle } from '@/lib/tag-colors';
 
 import { WikiCard } from './wiki-card';
+import { SelectMenu } from './select-menu';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
 import { useTagColors } from './tag-color-provider';
@@ -112,16 +113,18 @@ export function ProfileCollectionTab({
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
-        <select
+        <SelectMenu<typeof sort>
+          label="Sort profile collection"
           value={sort}
-          onChange={(event) => setSort(event.target.value as typeof sort)}
-          aria-label="Sort profile collection"
-          className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-          <option value="rarity">Rarity</option>
-          <option value="name">Name</option>
-          <option value="date-added">Date added</option>
-        </select>
+          onChange={setSort}
+          icon={ArrowUpDown}
+          className="shrink-0"
+          options={[
+            { value: 'rarity', label: 'Rarity' },
+            { value: 'name', label: 'Name' },
+            { value: 'date-added', label: 'Date added' },
+          ]}
+        />
         {userTags.length > 0 ? (
           <div
             className="flex flex-wrap items-center gap-1.5"
@@ -164,19 +167,16 @@ export function ProfileCollectionTab({
           </div>
         ) : null}
         {userCollections.length > 0 ? (
-          <select
+          <SelectMenu
+            label="Filter by collection"
             value={collection ?? ''}
-            onChange={(event) => setCollection(event.target.value || null)}
-            aria-label="Filter by collection"
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="">All collections</option>
-            {userCollections.map((entry) => (
-              <option key={entry} value={entry}>
-                {entry}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setCollection(next || null)}
+            className="max-w-[16rem]"
+            options={[
+              { value: '', label: 'All collections' },
+              ...userCollections.map((entry) => ({ value: entry, label: entry })),
+            ]}
+          />
         ) : null}
       </div>
 

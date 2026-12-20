@@ -1,8 +1,9 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { chargeAmount, isChargeableCurrency, localPrice, localeCurrency } from '@/lib/local-prices';
 import { purchaseLock, type PurchaseLock } from '@/lib/purchases';
+import { SelectMenu } from './select-menu';
 
 const STORAGE_KEY = 'wikidecks.currency.v1';
 const DEFAULT_RATES = { USD: 1 };
@@ -108,22 +109,21 @@ export function LocalPrice({ cents }: { cents: number }) {
 
 export function CurrencySelector() {
   const { currency, currencies, setCurrency } = usePrices();
+  const id = useId();
   return (
     <div className="space-y-2 text-xs text-ink-muted">
-      <label className="inline-flex items-center gap-2">
-        Display currency
-        <select
-          className="rounded border border-surface-border bg-surface-raised px-2 py-1 text-ink-body"
+      <div className="inline-flex items-center gap-2">
+        <label htmlFor={id}>Display currency</label>
+        <SelectMenu
+          id={id}
+          label="Display currency"
+          size="sm"
           value={currency}
-          onChange={(event) => setCurrency(event.target.value)}
-        >
-          {currencies.map((code) => (
-            <option key={code} value={code}>
-              {code}
-            </option>
-          ))}
-        </select>
-      </label>
+          onChange={setCurrency}
+          className="min-w-[5.5rem]"
+          options={currencies.map((code) => ({ value: code, label: code }))}
+        />
+      </div>
       <p>
         Packs, coins and cosmetics are charged in {currency} at exactly the price shown. PRO is
         billed in USD.

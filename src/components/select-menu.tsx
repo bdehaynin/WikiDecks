@@ -1,14 +1,17 @@
 'use client';
 
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
+  type CSSProperties,
   type KeyboardEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -19,11 +22,26 @@ export type SelectMenuOption<T extends string> = {
   shortLabel?: string;
 };
 
+const GAP = 6;
+const EDGE = 8;
+const MAX_LIST_HEIGHT = 288;
+
+const FIELD_SIZE = {
+  md: 'min-h-11 rounded-xl px-3 py-2 text-sm',
+  sm: 'min-h-8 rounded-lg px-2.5 py-1 text-xs',
+} as const;
+
 /**
- * A styled single-choice dropdown that replaces a native `<select>` where the
- * phone's own picker would cover the screen. It follows the ARIA "select-only
- * combobox" pattern: focus stays on the button, the arrow keys move a
- * highlight through the list and Enter or Space picks it.
+ * A styled single-choice dropdown used in place of a native `<select>`, so a
+ * phone shows our own list under the field instead of its full-screen picker.
+ * It follows the ARIA "select-only combobox" pattern: focus stays on the
+ * button, the arrow keys move a highlight through the list and Enter or Space
+ * picks it.
+ *
+ * The list is portalled to `document.body` with fixed positioning, so a
+ * scrolling or `overflow-hidden` parent (dialogs, panels) never clips it. It
+ * opens below the field, or above it when there is more room there, and moves
+ * left to stay on screen.
  */
 export function SelectMenu<T extends string>({
   label,
@@ -31,6 +49,10 @@ export function SelectMenu<T extends string>({
   options,
   onChange,
   icon: Icon,
+  size = 'md',
+  id,
+  disabled = false,
+  autoFocus,
   className,
 }: {
   /** Accessible name of the control (the visible text is the current choice). */
@@ -40,17 +62,25 @@ export function SelectMenu<T extends string>({
   onChange: (value: T) => void;
   /** Small leading icon that says what kind of control this is (sort, filter). */
   icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  /** `sm` for compact toolbars and inline settings. */
+  size?: keyof typeof FIELD_SIZE;
+  /** Id of the button, for a visible `<label htmlFor>`. */
+  id?: string;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  /** Applied to the wrapper: use it for width and flex sizing. */
   className?: string;
 }) {
-  const id = useId();
-  const buttonId = `${id}-button`;
-  const listId = `${id}-list`;
-  const optionId = (index: number) => `${id}-option-${index}`;
+  const autoId = useId();
+  const buttonId = id ?? `${autoId}-button`;
+  const listId = `${autoId}-list`;
+  const optionId = useCallback((index: number) => `${autoId}-option-${index}`, [autoId]);
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [alignEnd, setAlignEnd] = useState(false);
+  const [place, setPlace] = useState<CSSProperties | null>(null);
   const typed = useRef({ text: '', at: 0 });
 
   const selectedIndex = Math.max(
@@ -60,6 +90,7 @@ export function SelectMenu<T extends string>({
   const selected = options[selectedIndex];
 
   function openList(index = selectedIndex) {
+    if (disabled || options.length === 0) return;
     setActive(index);
     setOpen(true);
   }
@@ -70,10 +101,39 @@ export function SelectMenu<T extends string>({
     if (option && option.value !== value) onChange(option.value);
   }
 
-  // The dialog around this control closes on Escape in the capture phase, so
-  // an open list has to catch Escape first, at the window, to close only itself.
+  const position = useCallback(() => {
+    const field = button.current?.getBoundingClientRect();
+    if (!field || !list.current) return;
+    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const below = viewportHeight - field.bottom - GAP - EDGE;
+    const above = field.top - GAP - EDGE;
+    const openUp = below < Math.min(MAX_LIST_HEIGHT, list.current.scrollHeight) && above > below;
+    const width = Math.max(list.current.offsetWidth, field.width);
+    const left = Math.max(
+      EDGE,
+      field.left + width > viewportWidth - EDGE ? field.right - width : field.left,
+    );
+    setPlace({
+      left,
+      minWidth: field.width,
+      maxHeight: Math.max(120, Math.min(MAX_LIST_HEIGHT, openUp ? above : below)),
+      ...(openUp ? { bottom: viewportHeight - field.top + GAP } : { top: field.bottom + GAP }),
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPlace(null);
+      return;
+    }
+    position();
+  }, [open, position]);
+
   useEffect(() => {
     if (!open) return;
+    // A dialog around this control closes on Escape in the capture phase, so
+    // an open list catches Escape first, at the window, to close only itself.
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -81,36 +141,35 @@ export function SelectMenu<T extends string>({
       setOpen(false);
     };
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && root.current?.contains(event.target)) return;
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        (root.current?.contains(target) || list.current?.contains(target))
+      ) {
+        return;
+      }
       setOpen(false);
+    };
+    const follow = (event: Event) => {
+      if (event.target instanceof Node && list.current?.contains(event.target)) return;
+      position();
     };
     window.addEventListener('keydown', escape, true);
     document.addEventListener('pointerdown', outside);
+    window.addEventListener('resize', follow);
+    window.addEventListener('scroll', follow, true);
     return () => {
       window.removeEventListener('keydown', escape, true);
       document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('resize', follow);
+      window.removeEventListener('scroll', follow, true);
     };
-  }, [open]);
-
-  // Opens under the left edge of the field, and flips to its right edge when
-  // that would run past the dialog (or the screen) on a phone.
-  useLayoutEffect(() => {
-    if (!open || !list.current || !root.current) {
-      setAlignEnd(false);
-      return;
-    }
-    const boundary =
-      root.current.closest('[role="dialog"]')?.getBoundingClientRect().right ?? window.innerWidth;
-    const field = root.current.getBoundingClientRect();
-    setAlignEnd(field.left + list.current.offsetWidth > boundary - 8);
-  }, [open]);
+  }, [open, position]);
 
   useEffect(() => {
     if (!open) return;
     document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' });
-    // optionId only depends on the stable id.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, active]);
+  }, [open, active, optionId, place]);
 
   function typeahead(key: string) {
     const now = Date.now();
@@ -165,24 +224,69 @@ export function SelectMenu<T extends string>({
     }
   }
 
+  const listbox = open ? (
+    <ul
+      ref={list}
+      id={listId}
+      role="listbox"
+      aria-labelledby={buttonId}
+      style={place ?? { left: 0, top: 0, visibility: 'hidden' }}
+      // Keeps focus on the button, so its blur does not close the list.
+      onPointerDown={(event) => event.preventDefault()}
+      // Taps inside the list never reach a clickable parent or a dialog's backdrop.
+      onClick={(event) => event.stopPropagation()}
+      className="fixed z-[70] w-max max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-surface-border bg-surface-raised p-1 shadow-2xl shadow-black/40 motion-safe:animate-[select-menu-in_120ms_ease-out]"
+    >
+      {options.map((option, index) => {
+        const isSelected = index === selectedIndex;
+        return (
+          <li
+            key={option.value}
+            id={optionId(index)}
+            role="option"
+            aria-selected={isSelected}
+            onPointerEnter={() => setActive(index)}
+            onClick={() => choose(index)}
+            className={cn(
+              'flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm',
+              isSelected
+                ? 'bg-emerald-400/15 font-semibold text-ink'
+                : index === active
+                  ? 'bg-black/5 text-ink dark:bg-white/10'
+                  : 'text-ink-body',
+              isSelected && index === active && 'bg-emerald-400/25',
+            )}
+          >
+            <span className="min-w-0 truncate">{option.label}</span>
+            {isSelected ? (
+              <Check aria-hidden className="h-4 w-4 shrink-0 text-emerald-500" />
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  ) : null;
+
   return (
     <div ref={root} className={cn('relative min-w-0', className)}>
       <button
+        ref={button}
         id={buttonId}
         type="button"
         role="combobox"
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={listId}
+        aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? optionId(active) : undefined}
+        disabled={disabled}
+        autoFocus={autoFocus}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
-        onBlur={(event) => {
-          if (!root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
-        }}
+        onBlur={() => setOpen(false)}
         className={cn(
-          'flex min-h-11 w-full items-center justify-between gap-1.5 rounded-xl border bg-surface-sunken px-3 py-2 text-left text-sm text-ink-body transition-colors hover:text-ink focus:outline-none focus-visible:border-emerald-400 focus-visible:ring-1 focus-visible:ring-emerald-400',
+          'flex w-full items-center justify-between gap-1.5 border bg-surface-sunken text-left text-ink-body transition-colors hover:text-ink focus:outline-none focus-visible:border-emerald-400 focus-visible:ring-1 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-60',
+          FIELD_SIZE[size],
           open ? 'border-emerald-400 text-ink ring-1 ring-emerald-400' : 'border-surface-border',
         )}
       >
@@ -198,47 +302,7 @@ export function SelectMenu<T extends string>({
           )}
         />
       </button>
-      <ul
-        ref={list}
-        id={listId}
-        role="listbox"
-        aria-labelledby={buttonId}
-        hidden={!open}
-        className={cn(
-          'absolute top-full z-40 mt-1.5 max-h-72 w-max min-w-full max-w-[min(18rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-xl border border-surface-border bg-surface-raised p-1 shadow-2xl shadow-black/40 motion-safe:animate-[select-menu-in_120ms_ease-out]',
-          alignEnd ? 'right-0' : 'left-0',
-        )}
-      >
-        {options.map((option, index) => {
-          const isSelected = index === selectedIndex;
-          return (
-            <li
-              key={option.value}
-              id={optionId(index)}
-              role="option"
-              aria-selected={isSelected}
-              // Keeps focus on the button so the list is not closed by its blur.
-              onPointerDown={(event) => event.preventDefault()}
-              onPointerEnter={() => setActive(index)}
-              onClick={() => choose(index)}
-              className={cn(
-                'flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm',
-                isSelected
-                  ? 'bg-emerald-400/15 font-semibold text-ink'
-                  : index === active
-                    ? 'bg-black/5 text-ink dark:bg-white/10'
-                    : 'text-ink-body',
-                isSelected && index === active && 'bg-emerald-400/25',
-              )}
-            >
-              <span className="min-w-0 truncate">{option.label}</span>
-              {isSelected ? (
-                <Check aria-hidden className="h-4 w-4 shrink-0 text-emerald-500" />
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+      {listbox ? createPortal(listbox, document.body) : null}
     </div>
   );
 }

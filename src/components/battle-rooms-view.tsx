@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Flag, Loader2, Play, Trophy, UserPlus } from 'lucide-react';
+import { SelectMenu } from './select-menu';
 
 import {
   answerBattleRound,
@@ -132,19 +133,18 @@ function CopyPicker({
       <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
         {label}
       </span>
-      <select
+      <SelectMenu
+        label={label}
         value={value}
-        onChange={(event) => onPick(event.target.value)}
-        aria-label={label}
-        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-      >
-        <option value="">Pick a card…</option>
-        {cards.map((card) => (
-          <option key={card.userCardId} value={card.userCardId}>
-            {card.displayTitle} · {card.rarityLabel} · {card.atk}/{card.def}
-          </option>
-        ))}
-      </select>
+        onChange={onPick}
+        options={[
+          { value: '', label: 'Pick a card…' },
+          ...cards.map((card) => ({
+            value: card.userCardId,
+            label: `${card.displayTitle} · ${card.rarityLabel} · ${card.atk}/${card.def}`,
+          })),
+        ]}
+      />
     </div>
   );
 }

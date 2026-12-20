@@ -34,6 +34,7 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { TRADE_NOTE_MAX_LENGTH, TRADE_NOTE_PRESETS } from '@/lib/trades';
 import { cn } from '@/lib/cn';
+import { SelectMenu } from './select-menu';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { useToast } from './toast-provider';
@@ -523,35 +524,30 @@ export function TradeProposalModal({
                 ) : null}
               </div>
 
-              <select
-                aria-label="Filter by rarity"
+              <SelectMenu
+                label="Filter by rarity"
                 value={rarity ?? ''}
-                onChange={(event) =>
-                  setRarity(event.target.value ? (event.target.value as RarityTier) : null)
-                }
-                className="min-w-28 shrink-0 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">All rarities</option>
-                {RARITY_TIERS.map((tier) => (
-                  <option key={tier} value={tier}>
-                    {RARITY_LABELS[tier]}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setRarity(next ? (next as RarityTier) : null)}
+                className="min-w-28 shrink-0"
+                options={[
+                  { value: '', label: 'All rarities' },
+                  ...RARITY_TIERS.map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
+                ]}
+              />
               <div className="flex shrink-0 items-center gap-2">
-                <select
-                  aria-label="Filter cards"
+                <SelectMenu
+                  label="Filter cards"
                   value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
-                  className="min-w-28 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                >
-                  <option value="">All cards</option>
-                  {(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => (
-                    <option key={tag} value={`tag:${tag}`}>
-                      {tag}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilter}
+                  className="min-w-28 max-w-[11rem]"
+                  options={[
+                    { value: '', label: 'All cards' },
+                    ...(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => ({
+                      value: `tag:${tag}`,
+                      label: tag,
+                    })),
+                  ]}
+                />
                 <CardGridSizeControl size={cardSize} onChange={setCardSize} />
               </div>
             </div>

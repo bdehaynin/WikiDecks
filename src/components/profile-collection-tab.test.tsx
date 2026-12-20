@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileCollectionTab } from './profile-collection-tab';
+import { pickMenuOption } from './select-menu-testing';
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
@@ -98,9 +99,7 @@ describe('ProfileCollectionTab', () => {
       returnedCount: 1,
     });
     render(<ProfileCollectionTab userId="u-pal" />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Sort profile collection' }), {
-      target: { value: 'name' },
-    });
+    pickMenuOption('Sort profile collection', 'Name');
     await screen.findByText('Grace Hopper');
     await act(async () => {
       finishOlder({
@@ -145,6 +144,7 @@ describe('ProfileCollectionTab', () => {
     });
     render(<ProfileCollectionTab userId="u-pal" />);
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter by collection' }));
     expect(screen.getByRole('option', { name: 'Physics' })).toBeTruthy();
   });
 
