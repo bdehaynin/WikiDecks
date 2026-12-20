@@ -37,7 +37,7 @@ import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { usernameBlocked } from '@/lib/username';
+import { hasBotLabel } from '@/lib/username';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -110,12 +110,10 @@ export function sanitizeOAuthUsername(name: string | null | undefined, email: st
   const localPart = email.split('@')[0] ?? '';
   const raw = (name ?? '').trim() || localPart;
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  // Same rules as a chosen name: no bot label, no staff or game names.
-  const allowed = (candidate: string) =>
-    candidate.length >= 3 && !usernameBlocked(candidate, process.env.USERNAME_BLOCKED_WORDS);
-  if (allowed(cleaned)) return cleaned;
+  // A name ending in "PNJ" is the label of players run by the game.
+  if (cleaned.length >= 3 && !hasBotLabel(cleaned)) return cleaned;
   const fromEmail = localPart.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  if (allowed(fromEmail)) return fromEmail;
+  if (fromEmail.length >= 3 && !hasBotLabel(fromEmail)) return fromEmail;
   return 'trainer';
 }
 
@@ -250,6 +248,43 @@ export const authOptions: NextAuthOptions = {
           GoogleProvider({
             clientId: process.env.GOOGLE_CLIENT_ID as string,
             clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+          }),
+        ]
+      : []),
+    // TEST BRANCH ONLY (test/e2e-battle-2026-12-20, never merged): passwordless
+    // sign-in for e2e_ fixture accounts on this one Preview.
+    ...(process.env.VERCEL_ENV === 'preview' &&
+    process.env.VERCEL_GIT_COMMIT_REF === 'test/e2e-battle-2026-12-20'
+      ? [
+          CredentialsProvider({
+            id: 'e2e',
+            name: 'E2E fixture',
+            credentials: { username: { label: 'Username', type: 'text' } },
+            async authorize(credentials) {
+              const username = credentials?.username?.trim() ?? '';
+              if (!/^e2e_[a-z0-9]{1,16}$/.test(username)) return null;
+              const user =
+                (await prisma.user.findUnique({
+                  where: { username },
+                  select: { id: true, username: true, email: true, avatar: true },
+                })) ??
+                (await prisma.user.create({
+                  data: {
+                    email: `${username.replace('_', '-')}@example.com`,
+                    username,
+                    coins: 0,
+                    freeBoosters: 10,
+                  },
+                  select: { id: true, username: true, email: true, avatar: true },
+                }));
+              return {
+                id: user.id,
+                email: user.email,
+                name: user.username,
+                username: user.username,
+                avatar: user.avatar,
+              };
+            },
           }),
         ]
       : []),
