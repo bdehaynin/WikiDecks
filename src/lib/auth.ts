@@ -126,7 +126,8 @@ export function sanitizeOAuthUsername(name: string | null | undefined, email: st
  * duplicate emails never throw, they just sign into the same account.
  * Fresh accounts get a unique username (`base`, `base-2`, …), the Google
  * avatar when present, no local password, and a zero coin starting
- * balance. A lost uniqueness race re-reads instead of failing.
+ * balance. A taken username moves on to the next candidate, and a lost
+ * race on the email signs into the row that won.
  */
 export async function ensureOAuthUser(input: {
   email: string;
@@ -151,8 +152,15 @@ export async function ensureOAuthUser(input: {
   }
 
   const base = sanitizeOAuthUsername(input.name, email);
-  for (let attempt = 0; attempt < 25; attempt += 1) {
-    const username = attempt === 0 ? base : `${base.slice(0, 22)}-${attempt + 1}`;
+  for (const username of oauthUsernameCandidates(base)) {
+    // Usernames are unique regardless of letter case everywhere else
+    // (register, settings, lookups), so skip a name that only differs by
+    // case instead of creating a look-alike account.
+    const taken = await prisma.user.findFirst({
+      where: { username: { equals: username, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (taken) continue;
     try {
       return await prisma.user.create({
         data: {
@@ -169,27 +177,54 @@ export async function ensureOAuthUser(input: {
         select: { id: true, username: true, email: true, avatar: true },
       });
     } catch (error) {
-      // Lost a username race (or the email appeared concurrently): re-read
-      // and return whoever owns it now instead of throwing.
-      if (error instanceof Error && error.message.includes('Unique constraint')) {
-        const winner = await prisma.user.findUnique({
-          where: { email },
-          select: { id: true, username: true, email: true, avatar: true },
-        });
-        if (winner) return winner;
-      }
-      throw error;
+      if (!isUniqueViolation(error)) throw error;
+      // The email appeared concurrently (double click on the Google
+      // button): sign into that row instead of failing.
+      const winner = await prisma.user.findUnique({
+        where: { email },
+        select: { id: true, username: true, email: true, avatar: true },
+      });
+      if (winner) return winner;
+      // Someone else took this username between the check and the insert:
+      // try the next candidate.
     }
   }
 
-  // Practically unreachable (25 distinct usernames collided): fall back to
-  // whatever owns the email now, or fail loudly rather than looping forever.
+  // Every candidate was taken: fall back to whatever owns the email now, or
+  // fail loudly rather than looping forever.
   const fallback = await prisma.user.findUnique({
     where: { email },
     select: { id: true, username: true, email: true, avatar: true },
   });
   if (!fallback) throw new Error('[auth] could not provision OAuth user');
   return fallback;
+}
+
+/** Longest username the register form accepts. */
+const OAUTH_USERNAME_MAX = 24;
+
+/**
+ * Usernames to try for a new OAuth account, in order: the clean base, then
+ * `base-2` … `base-25`, then a few random 4-digit suffixes so a crowded name
+ * (many "trainer"s) still finds a free slot. Suffixed names are trimmed so
+ * they stay within the 24-character limit.
+ */
+export function oauthUsernameCandidates(base: string, random = Math.random): string[] {
+  const withSuffix = (suffix: string) =>
+    `${base.slice(0, OAUTH_USERNAME_MAX - suffix.length - 1)}-${suffix}`;
+  const candidates = [base];
+  for (let n = 2; n <= 25; n += 1) candidates.push(withSuffix(String(n)));
+  for (let i = 0; i < 5; i += 1) {
+    candidates.push(withSuffix(String(1000 + Math.floor(random() * 9000))));
+  }
+  return candidates;
+}
+
+/** True for a Prisma unique-constraint error (P2002). */
+function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  if ((error as { code?: unknown }).code === 'P2002') return true;
+  return error instanceof Error && error.message.includes('Unique constraint');
 }
 
 /** Shape stored in the JWT / exposed through `useSession`. */
