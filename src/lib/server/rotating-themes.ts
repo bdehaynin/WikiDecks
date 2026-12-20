@@ -110,10 +110,10 @@ export async function drawRotatingThemeCards(
 }
 
 /**
- * True when this opening is the player's `SUPER_RARE_PITY_PACKS`-th pack of
- * the theme in a row without a Super Rare or better.
+ * Packs of this theme the player opened since their last Super Rare or better
+ * from it (all of them when they never had one).
  */
-export async function superRarePityDue(userId: string, slug: string): Promise<boolean> {
+export async function superRareDryPacks(userId: string, slug: string): Promise<number> {
   const packId = themedPackId(slug);
   const rows = await prisma.$queryRaw<Array<{ dry: number }>>`
     SELECT COUNT(*)::int AS dry
@@ -130,7 +130,27 @@ export async function superRarePityDue(userId: string, slug: string): Promise<bo
           AND card."rarity" IN ('SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY')
       ), 'epoch'::timestamp)
   `;
-  return Number(rows[0]?.dry ?? 0) >= SUPER_RARE_PITY_PACKS - 1;
+  return Number(rows[0]?.dry ?? 0);
+}
+
+/**
+ * True when this opening is the player's `SUPER_RARE_PITY_PACKS`-th pack of
+ * the theme in a row without a Super Rare or better.
+ */
+export async function superRarePityDue(userId: string, slug: string): Promise<boolean> {
+  return (await superRareDryPacks(userId, slug)) >= SUPER_RARE_PITY_PACKS - 1;
+}
+
+/** Distinct cards of the theme's list the player owns at least one copy of. */
+export async function rotatingThemeOwnedCount(userId: string, slug: string): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ owned: number }>>`
+    SELECT COUNT(DISTINCT member."card_id")::int AS owned
+    FROM "rotating_theme_cards" AS member
+    JOIN "cards" AS card ON card."id" = member."card_id"
+    JOIN "user_cards" AS copy ON copy."cardId" = member."card_id" AND copy."userId" = ${userId}
+    WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
+  `;
+  return Number(rows[0]?.owned ?? 0);
 }
 
 export interface HeadlineCard {
@@ -141,8 +161,8 @@ export interface HeadlineCard {
   imageUrl: string | null;
 }
 
-/** The theme's rarest, most-read card: shown on its pack. */
-export async function rotatingThemeHeadline(slug: string): Promise<HeadlineCard | null> {
+/** The theme's rarest, most-read cards, best first: shown in the shop. */
+export async function rotatingThemeTopCards(slug: string, limit = 3): Promise<HeadlineCard[]> {
   const rows = await prisma.$queryRaw<
     Array<{
       id: string;
@@ -161,11 +181,9 @@ export async function rotatingThemeHeadline(slug: string): Promise<HeadlineCard 
     ORDER BY array_position(
       ARRAY['COMMON','PC','RARE','SUPER_RARE','ULTRA_RARE','LEGENDARY']::"Rarity"[], card."rarity"
     ) DESC, card."pageviews" DESC, card."id"
-    LIMIT 1
+    LIMIT ${limit}
   `;
-  const row = rows[0];
-  if (!row) return null;
-  return {
+  return rows.map((row) => ({
     id: row.id,
     wikiTitle: row.wikiTitle,
     displayTitle: row.displayTitle,
@@ -175,7 +193,7 @@ export async function rotatingThemeHeadline(slug: string): Promise<HeadlineCard 
       customImageUrl: row.customImageUrl,
       imageUrl: row.imageUrl,
     }).url,
-  };
+  }));
 }
 
 export interface RotatingThemeShowcase {
@@ -185,6 +203,8 @@ export interface RotatingThemeShowcase {
   /** Per-card rates this theme really deals (percent). */
   rates: Record<RarityTier, number>;
   headline: HeadlineCard | null;
+  /** The three rarest, most-read cards, best first. */
+  topCards: HeadlineCard[];
 }
 
 const SHOWCASE_TTL_MS = 10 * 60 * 1000;
@@ -202,9 +222,9 @@ export async function rotatingThemeShowcase(
   const cached = showcaseCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
 
-  const [counts, headline] = await Promise.all([
+  const [counts, topCards] = await Promise.all([
     rotatingThemeCounts(theme.slug),
-    rotatingThemeHeadline(theme.slug),
+    rotatingThemeTopCards(theme.slug, 3),
   ]);
   const rates = simulateRotatingRates(
     counts,
@@ -216,7 +236,8 @@ export async function rotatingThemeShowcase(
     counts,
     totalCards: RARITY_TIERS.reduce((sum, tier) => sum + (counts[tier] ?? 0), 0),
     rates,
-    headline,
+    headline: topCards[0] ?? null,
+    topCards,
   };
   showcaseCache.set(key, { expires: Date.now() + SHOWCASE_TTL_MS, value });
   return value;

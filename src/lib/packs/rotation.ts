@@ -275,6 +275,23 @@ export function nextRotatingTheme(
   };
 }
 
+/**
+ * Monday a theme next arrives in the shop after `now`, or null when it never
+ * comes back within two years. Seasonal swaps (Horror Films in October) are
+ * counted, so a theme they push back returns a cycle later.
+ */
+export function nextReleaseOf(
+  slug: string,
+  now: Date = new Date(),
+  themes: readonly RotatingThemeDefinition[] = ROTATING_THEMES,
+): Date | null {
+  const week = rotationWeek(now);
+  for (let ahead = 1; ahead <= 104; ahead += 1) {
+    if (themeForWeek(week + ahead, themes).slug === slug) return weekStart(week + ahead);
+  }
+  return null;
+}
+
 /** The shop's view of a rotation entry, in the shape the themed panels already use. */
 export function toThemedPack(entry: RotationEntry): ThemedPack {
   return {

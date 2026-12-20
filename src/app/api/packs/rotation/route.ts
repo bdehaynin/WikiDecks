@@ -2,8 +2,8 @@
  * `GET /api/packs/rotation` - the weekly themed boosters on sale now.
  *
  * Public. For each theme: price, guarantee, when it leaves, how many cards it
- * holds per rarity, the per-card rates it really deals and its headline card.
- * Also names next Monday's theme.
+ * holds per rarity, the per-card rates it really deals, its three best cards
+ * and when it next comes back. Also names next Monday's theme.
  */
 
 import { NextResponse } from 'next/server';
@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import {
   activeRotation,
   getRotatingThemeDefinition,
+  nextReleaseOf,
   nextRotatingTheme,
   ROTATING_PACK_GUARANTEE,
   SUPER_RARE_PITY_PACKS,
@@ -40,6 +41,8 @@ export async function GET() {
           counts: showcase.counts,
           rates: showcase.rates,
           headline: showcase.headline,
+          topCards: showcase.topCards,
+          returnsAt: nextReleaseOf(pack.slug, now)?.toISOString() ?? null,
         };
       }),
     );

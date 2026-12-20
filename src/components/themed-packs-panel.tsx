@@ -14,16 +14,17 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import {
   ChevronDown,
   Clock,
   Crown,
   Layers,
-  LifeBuoy,
   Loader2,
   LogIn,
   ShieldCheck,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -33,10 +34,13 @@ import {
   ApiError,
   errorMessage,
   fetchRotation,
+  fetchRotationProgress,
   openThemedPackProgressive,
   toDisplayCard,
   withTurnstileStepUp,
+  type RotatingThemeCard,
   type RotatingThemeInfo,
+  type RotationProgress,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
@@ -99,6 +103,26 @@ export function ThemedPacksPanel({
       cancelled = true;
     };
   }, [sellsRotating]);
+  // The player's own progress: cards owned and packs since their last Super Rare.
+  // Refetched after each opening, since both numbers move with it.
+  const [progress, setProgress] = useState<RotationProgress[] | null>(null);
+  const [progressVersion, setProgressVersion] = useState(0);
+  const signedInUserId = session?.user?.id ?? null;
+  useEffect(() => {
+    if (!sellsRotating || !signedInUserId) return;
+    let cancelled = false;
+    fetchRotationProgress()
+      .then((info) => {
+        if (!cancelled) setProgress(info.themes);
+      })
+      .catch(() => {
+        // The pack still opens without the player's progress.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sellsRotating, signedInUserId, progressVersion]);
+  const myProgress = theme ? (progress?.find((entry) => entry.slug === theme.slug) ?? null) : null;
   const details =
     theme?.kind === 'rotating'
       ? (rotation?.themes.find((entry) => entry.slug === theme.slug) ?? null)
@@ -199,6 +223,7 @@ export function ThemedPacksPanel({
         onDone={() => {
           setOpening(null);
           onOpeningChange?.(false);
+          setProgressVersion((version) => version + 1);
         }}
       />
     );
@@ -273,15 +298,29 @@ export function ThemedPacksPanel({
           </>
         )}
 
+        {theme.kind === 'rotating' && theme.featured ? (
+          <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-400/40 dark:text-amber-200">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            Super Rare+ guaranteed this week only
+          </span>
+        ) : null}
+
+        {theme.kind === 'rotating' && details ? (
+          <ThemeShowcase
+            details={details}
+            progress={myProgress}
+            // Featured packs already guarantee a Super Rare, so the safety net never applies.
+            pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
+            endsAt={theme.endsAt ?? null}
+          />
+        ) : null}
+
         {theme.kind === 'rotating' && details ? (
           <RotatingThemeDetails
             details={details}
             themeName={theme.name}
             cardCount={theme.cardCount}
             guarantee={RARITY_LABELS[theme.guarantee ?? 'RARE']}
-            endsAt={theme.endsAt ?? null}
-            // Featured packs already guarantee a Super Rare, so the safety net never applies.
-            pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
           />
         ) : null}
       </div>
@@ -305,10 +344,152 @@ function formatRate(percent: number): string {
   return `${Math.round(percent)}%`;
 }
 
-function formatLeaves(endsAt: string): string {
-  const days = Math.max(0, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 86_400_000));
-  if (days <= 1) return 'Leaves the shop tomorrow.';
-  return `Leaves the shop in ${days} days.`;
+const DAY_MS = 86_400_000;
+
+/** "Leaves in 5 days, back in about 2 months." from the shop dates. */
+export function formatShopWindow(
+  endsAt: string,
+  returnsAt: string | null,
+  now: number = Date.now(),
+): string {
+  const days = Math.max(0, Math.ceil((new Date(endsAt).getTime() - now) / DAY_MS));
+  const leaves = days <= 1 ? 'Leaves tomorrow' : `Leaves in ${days} days`;
+  if (!returnsAt) return `${leaves}.`;
+  const awayDays = (new Date(returnsAt).getTime() - now) / DAY_MS;
+  if (awayDays < 45) {
+    const weeks = Math.max(1, Math.round(awayDays / 7));
+    return `${leaves}, back in about ${weeks} ${weeks === 1 ? 'week' : 'weeks'}.`;
+  }
+  const months = Math.round(awayDays / 30.44);
+  return `${leaves}, back in about ${months} months.`;
+}
+
+/** Text for the Super Rare safety net, from the packs opened since the last one. */
+export function pityText(dryPacks: number, pityPacks: number): string {
+  const left = Math.max(1, pityPacks - dryPacks);
+  if (left === 1) return 'Your next pack has a Super Rare for sure.';
+  return `Super Rare guaranteed within ${left} packs.`;
+}
+
+/**
+ * Always in view under a themed pack: its three best cards, how much of the
+ * theme the player owns, the Super Rare safety net and when the theme leaves.
+ * These are the reasons to open one more, so they are not folded away.
+ */
+function ThemeShowcase({
+  details,
+  progress,
+  pityPacks,
+  endsAt,
+}: {
+  details: RotatingThemeInfo;
+  progress: RotationProgress | null;
+  pityPacks: number | null;
+  endsAt: string | null;
+}) {
+  const ownedShare =
+    progress && details.totalCards > 0 ? Math.min(1, progress.owned / details.totalCards) : 0;
+  const pityShare =
+    progress && pityPacks ? Math.min(1, progress.dryPacks / Math.max(1, pityPacks - 1)) : 0;
+  return (
+    <div className="mt-2 w-full space-y-2.5 text-left">
+      {details.topCards.length > 0 ? (
+        <div>
+          <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            Top pulls
+          </p>
+          <ul className="mt-1.5 grid grid-cols-3 gap-2">
+            {details.topCards.map((card) => (
+              <TopPull key={card.id} card={card} />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {progress ? (
+        <ProgressLine
+          label={`You own ${formatNumber(progress.owned)} of ${formatNumber(details.totalCards)}`}
+          share={ownedShare}
+          barClassName="bg-violet-500"
+        />
+      ) : null}
+
+      {progress && pityPacks ? (
+        <ProgressLine
+          label={pityText(progress.dryPacks, pityPacks)}
+          share={pityShare}
+          barClassName="bg-amber-400"
+        />
+      ) : null}
+
+      {endsAt ? (
+        <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
+          <Clock className="h-3.5 w-3.5" aria-hidden />
+          {formatShopWindow(endsAt, details.returnsAt)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function TopPull({ card }: { card: RotatingThemeCard }) {
+  const [broken, setBroken] = useState(false);
+  const color = RARITY_COLORS[card.rarity].base;
+  return (
+    <li className="flex min-w-0 flex-col items-center gap-1">
+      <div
+        className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[var(--well)] ring-2"
+        style={{ ['--tw-ring-color' as string]: color }}
+      >
+        {card.imageUrl && !broken ? (
+          <Image
+            src={card.imageUrl}
+            alt=""
+            fill
+            sizes="96px"
+            unoptimized
+            onError={() => setBroken(true)}
+            className="object-cover"
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-lg font-black text-ink-muted">
+            {card.displayTitle.slice(0, 1)}
+          </span>
+        )}
+        <span
+          className="absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[9px] font-bold uppercase tracking-wider text-white"
+          style={{ backgroundColor: color }}
+        >
+          {RARITY_LABELS[card.rarity]}
+        </span>
+      </div>
+      <span className="w-full truncate text-center text-[11px] font-medium text-ink-secondary">
+        {card.displayTitle}
+      </span>
+    </li>
+  );
+}
+
+function ProgressLine({
+  label,
+  share,
+  barClassName,
+}: {
+  label: string;
+  share: number;
+  barClassName: string;
+}) {
+  return (
+    <div>
+      <p className="text-center text-xs text-ink-secondary">{label}</p>
+      <div className="mx-auto mt-1 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[var(--well)]">
+        <div
+          className={cn('h-full rounded-full transition-[width] duration-500', barClassName)}
+          style={{ width: `${Math.round(share * 100)}%` }}
+        />
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -321,15 +502,11 @@ function RotatingThemeDetails({
   themeName,
   cardCount,
   guarantee,
-  endsAt,
-  pityPacks,
 }: {
   details: RotatingThemeInfo;
   themeName: string;
   cardCount: number;
   guarantee: string;
-  endsAt: string | null;
-  pityPacks: number | null;
 }) {
   const facts: Array<{ Icon: LucideIcon; text: ReactNode }> = [
     {
@@ -350,19 +527,12 @@ function RotatingThemeDetails({
       ),
     });
   }
-  if (pityPacks !== null) {
-    facts.push({
-      Icon: LifeBuoy,
-      text: `No Super Rare in ${pityPacks - 1} packs of this theme? Your next one has one for sure.`,
-    });
-  }
-  if (endsAt) facts.push({ Icon: Clock, text: formatLeaves(endsAt) });
 
   return (
     <details className="group w-full text-left text-sm">
       <summary className="mx-auto flex w-fit cursor-pointer select-none items-center gap-1 text-ink-muted hover:text-ink-secondary">
         <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
-        What&rsquo;s in this pack
+        Odds and details
       </summary>
       <div className="mt-3 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--well)] p-3">
         <ul className="space-y-1.5 text-ink-secondary">

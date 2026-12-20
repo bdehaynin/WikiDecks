@@ -14,6 +14,7 @@ import {
   FEATURED_PACK_COST,
   FEATURED_PACK_GUARANTEE,
   getRotatingPackOnSale,
+  nextReleaseOf,
   nextRotatingTheme,
   planRotatingLineup,
   resolveTier,
@@ -208,5 +209,24 @@ describe('launch list and seasonal horror', () => {
     );
     expect(getRotatingThemeDefinition('horror-films')).toBe(SEASONAL_HORROR_THEME);
     expect(ROTATING_THEMES.map((theme) => theme.slug)).not.toContain('horror-films');
+  });
+});
+
+describe('next release of a theme', () => {
+  it('finds the Monday a theme comes back, a full cycle after it arrived', () => {
+    // Ancient Rome arrived Monday Nov 30 2026 (week 0) and returns 12 weeks later.
+    expect(nextReleaseOf('ancient-rome', new Date('2026-12-16T12:00:00Z'))?.toISOString()).toBe(
+      '2027-02-22T00:00:00.000Z',
+    );
+  });
+
+  it('knows Horror Films comes back next October', () => {
+    expect(nextReleaseOf('horror-films', new Date('2026-12-16T12:00:00Z'))?.toISOString()).toBe(
+      '2027-10-04T00:00:00.000Z',
+    );
+  });
+
+  it('returns null for a theme that is not in the rotation', () => {
+    expect(nextReleaseOf('no-such-theme', new Date('2026-12-16T12:00:00Z'))).toBeNull();
   });
 });

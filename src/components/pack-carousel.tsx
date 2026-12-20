@@ -514,7 +514,10 @@ export type PackShowcaseSelection =
       name: string;
       meta: string;
       month: string;
+      /** The edition the player picked under the cover (the newest by default). */
       edition: MonthlyEdition;
+      /** Every edition on sale, newest first; they share one cover. */
+      editions: readonly MonthlyEdition[];
     }
   | { kind: 'pro'; id: string; name: string; meta: string };
 
@@ -524,14 +527,24 @@ function packPrice(selection: ConfirmablePack): number {
   return selection.kind === 'themed' ? selection.theme.cost : MONTHLY_PACK_COST;
 }
 
+/**
+ * Carousel order, starting on the Standard Booster: the themed packs (this
+ * week's featured one first), then one cover for the monthly editions, then
+ * PRO. The strip is circular, so PRO also sits just left of Standard.
+ */
 export function buildPackShowcaseSelections(
   themes: readonly ThemedPack[],
   monthlyEditions: readonly MonthlyEdition[] = [],
+  monthlyPick: string | null = null,
 ): PackShowcaseSelection[] {
+  const ordered = [...themes].sort(
+    (left, right) => Number(right.featured === true) - Number(left.featured === true),
+  );
+  const edition =
+    monthlyEditions.find((entry) => entry.month === monthlyPick) ?? monthlyEditions[0];
   return [
-    { kind: 'pro', id: 'pro', name: 'WikiDecks PRO', meta: 'Daily 15-card pack' },
     { kind: 'free', id: 'free', name: 'Standard Booster', meta: '5 cards' },
-    ...themes.map((theme) => ({
+    ...ordered.map((theme) => ({
       kind: 'themed' as const,
       id: `theme:${theme.slug}`,
       name: theme.name,
@@ -539,14 +552,20 @@ export function buildPackShowcaseSelections(
       ...(theme.featured ? { coverLabel: 'FEATURED THIS WEEK' } : {}),
       theme,
     })),
-    ...monthlyEditions.map((edition) => ({
-      kind: 'monthly' as const,
-      id: `monthly:${edition.month}`,
-      name: `${edition.name} Booster`,
-      meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
-      month: edition.month,
-      edition,
-    })),
+    ...(edition
+      ? [
+          {
+            kind: 'monthly' as const,
+            id: 'monthly',
+            name: `${edition.name} Booster`,
+            meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
+            month: edition.month,
+            edition,
+            editions: monthlyEditions,
+          },
+        ]
+      : []),
+    { kind: 'pro', id: 'pro', name: 'WikiDecks PRO', meta: 'Daily 15-card pack' },
   ];
 }
 
@@ -573,7 +592,8 @@ export function PackShowcase({
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
-  const selections = buildPackShowcaseSelections(themes, monthlyEditions);
+  const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
+  const selections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick);
   const defaultIndex = Math.max(
     0,
     selections.findIndex((entry) => entry.id === 'free'),
@@ -650,12 +670,42 @@ export function PackShowcase({
               openRequest={openRequest}
             />
           ) : current.kind === 'monthly' ? (
-            <MonthlyPackPanel
-              key={current.id}
-              edition={current.edition}
-              onOpeningChange={setIsOpening}
-              openRequest={openRequest}
-            />
+            <div className="space-y-2">
+              {current.editions.length > 1 && !isOpening ? (
+                <div
+                  role="radiogroup"
+                  aria-label="Monthly edition"
+                  className="mx-auto flex w-fit gap-1 rounded-full border border-[var(--border)] bg-[var(--well)] p-1"
+                >
+                  {current.editions.map((edition) => {
+                    const picked = edition.month === current.edition.month;
+                    return (
+                      <button
+                        key={edition.month}
+                        type="button"
+                        role="radio"
+                        aria-checked={picked}
+                        onClick={() => setMonthlyPick(edition.month)}
+                        className={cn(
+                          'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                          picked
+                            ? 'bg-[var(--surface)] text-ink shadow-sm'
+                            : 'text-ink-muted hover:text-ink-secondary',
+                        )}
+                      >
+                        {edition.name.split(' ')[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <MonthlyPackPanel
+                key={current.edition.month}
+                edition={current.edition}
+                onOpeningChange={setIsOpening}
+                openRequest={openRequest}
+              />
+            </div>
           ) : (
             <ProDailyPackPanel
               variant="stage"
