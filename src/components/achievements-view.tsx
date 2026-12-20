@@ -365,7 +365,7 @@ export function AchievementsView() {
       <section aria-label="Achievements" className="space-y-4">
         {/* On phones the chips stay under the sticky top bar while the list scrolls. */}
         <div
-          className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top,0px))+2.8125rem)] z-30 -mx-4 flex gap-2 overflow-x-auto bg-[var(--panel)] px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 xl:static xl:mx-0 xl:bg-transparent xl:px-0 xl:pt-0 xl:pb-1 xl:backdrop-blur-none"
+          className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top,0px))+2.8125rem)] z-30 -mx-4 flex gap-2 overflow-x-auto bg-[var(--panel)] px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 xl:static xl:mx-0 xl:bg-transparent xl:px-0 xl:pb-1 xl:pt-0 xl:backdrop-blur-none"
           role="group"
           aria-label="Category"
         >
