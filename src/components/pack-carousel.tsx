@@ -229,7 +229,7 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
   );
 }
 
-/** December: a thin rim of frost and a few snowflakes over the pack, art unchanged. */
+/** December: a few snowflakes over the pack, art unchanged (no frost film on the foil). */
 export function PackFrost() {
   const flakes = [
     [14, 9, 9],
@@ -242,10 +242,6 @@ export function PackFrost() {
   ] as const;
   return (
     <div className="pointer-events-none absolute inset-0" data-testid="pack-frost">
-      <div className="absolute inset-x-[6%] top-[1%] h-[9%] rounded-b-[40%] bg-gradient-to-b from-white/80 via-sky-50/40 to-transparent blur-[1px]" />
-      <div className="absolute inset-x-[6%] bottom-[1%] h-[6%] rounded-t-[40%] bg-gradient-to-t from-white/60 to-transparent blur-[1px]" />
-      <div className="absolute inset-y-[8%] left-[4%] w-[5%] bg-gradient-to-r from-white/35 to-transparent" />
-      <div className="absolute inset-y-[8%] right-[4%] w-[5%] bg-gradient-to-l from-white/35 to-transparent" />
       {flakes.map(([left, top, size], index) => (
         <svg
           key={index}
