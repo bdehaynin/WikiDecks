@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpDown, Check, Loader2 } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -12,6 +13,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { ModalShell } from './modal-shell';
+import { SelectMenu, type SelectMenuOption } from './select-menu';
 import { WikiCard } from './wiki-card';
 
 const PAGE_SIZE = 60;
@@ -19,6 +21,12 @@ const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const RARE_OR_HIGHER: RarityTier[] = ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
+type SortKey = 'rarity' | 'name' | 'date-added';
+const SORT_OPTIONS: SelectMenuOption<SortKey>[] = [
+  { value: 'rarity', label: 'Rarity' },
+  { value: 'name', label: 'Name' },
+  { value: 'date-added', label: 'Recently added', shortLabel: 'Recent' },
+];
 
 /**
  * The API ORs `rarity` and `rarities` together, so a chosen tier is sent
@@ -29,19 +37,33 @@ function rarityQuery(rarity: RarityTier | '', rareOrHigher: boolean) {
   return { rarity: null, rarities: rareOrHigher ? RARE_OR_HIGHER : undefined };
 }
 
-/** Collapse copies of the same card into one entry that keeps the first copy. */
-function stackCopies(cards: CollectionCard[]): { card: CollectionCard; count: number }[] {
+/**
+ * Collapse copies of the same card into one entry. The entry shows the copy
+ * that `rank` scores highest (the first one on a tie), so a chosen or free
+ * copy stands for its article rather than a locked one.
+ */
+function stackCopies(
+  cards: CollectionCard[],
+  rank: (card: CollectionCard) => number = () => 0,
+): { card: CollectionCard; count: number }[] {
   const stacks = new Map<string, { card: CollectionCard; count: number }>();
   for (const card of cards) {
     const key = card.id || card.userCardId;
     const stack = stacks.get(key);
-    if (stack) stack.count += 1;
-    else stacks.set(key, { card, count: 1 });
+    if (!stack) stacks.set(key, { card, count: 1 });
+    else {
+      stack.count += 1;
+      if (rank(card) > rank(stack.card)) stack.card = card;
+    }
   }
   return [...stacks.values()];
 }
 
-/** Shared, paginated inventory picker for showcase slots and auction listings. */
+/**
+ * Shared, paginated inventory picker for showcase slots, auction listings and
+ * battle decks. With `selectedIds` it picks several cards: each tap ticks or
+ * unticks a card, and `footer` holds the confirm button.
+ */
 export function OwnedCardPicker({
   onClose,
   onSelect,
@@ -52,6 +74,12 @@ export function OwnedCardPicker({
   excludedIds = EMPTY_IDS,
   battle = false,
   rareOrHigher = false,
+  title = 'Choose a card',
+  selectedIds,
+  selectionFull = false,
+  unavailableReason,
+  footer,
+  emptyMessage,
 }: {
   onClose: () => void;
   onSelect: (card: CollectionCard) => void;
@@ -62,12 +90,22 @@ export function OwnedCardPicker({
   excludedIds?: ReadonlySet<string>;
   battle?: boolean;
   rareOrHigher?: boolean;
+  title?: string;
+  /** Copies ticked in a several-card pick. */
+  selectedIds?: ReadonlySet<string>;
+  /** Every pick is made: unticked cards fade, though a tap still reaches `onSelect`. */
+  selectionFull?: boolean;
+  /** Why a copy cannot be chosen right now (shown on its tile), or null. */
+  unavailableReason?: (card: CollectionCard) => string | null;
+  footer?: ReactNode;
+  /** Shown instead of the usual empty line when no search or filter is set. */
+  emptyMessage?: ReactNode;
 }) {
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | ''>('');
   const [filter, setFilter] = useState('');
-  const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
+  const [sort, setSort] = useState<SortKey>('rarity');
   const [cards, setCards] = useState<CollectionCard[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
@@ -149,12 +187,17 @@ export function OwnedCardPicker({
       (!rarity || card.rarity === rarity) &&
       (!forSale || (!card.inAuction && !card.isFavorite)),
   );
-  // Selling: identical copies collapse into one tile with a count; choosing it
-  // lists the first free copy.
-  const stacks = forSale ? stackCopies(visible) : visible.map((card) => ({ card, count: 1 }));
+  // Selling and battles: identical copies collapse into one tile with a
+  // count. Selling lists the first free copy; a battle deck plays one copy of
+  // an article, the chosen one if any, else a free one.
+  const rank = (card: CollectionCard) =>
+    selectedIds?.has(card.userCardId) ? 2 : unavailableReason?.(card) ? 0 : 1;
+  const stacks =
+    forSale || battle ? stackCopies(visible, rank) : visible.map((card) => ({ card, count: 1 }));
+  const filtered = Boolean(query || rarity || filter);
   return (
     <ModalShell
-      title="Choose a card"
+      title={title}
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -169,47 +212,42 @@ export function OwnedCardPicker({
           onChange={(event) => setSearch(event.target.value)}
           className={`${CONTROL} min-w-0 flex-[1_1_16rem]`}
         />
-        <select
-          className={`${CONTROL} min-w-0 max-w-full`}
-          aria-label="Rarity"
-          value={rarity}
-          onChange={(event) => setRarity(event.target.value as RarityTier | '')}
-        >
-          <option value="">All rarities</option>
-          {RARITY_TIERS.filter((tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier)).map(
-            (tier) => (
-              <option key={tier} value={tier}>
-                {RARITY_LABELS[tier]}
-              </option>
-            ),
-          )}
-        </select>
-        {!forSale ? (
-          <select
-            className={`${CONTROL} min-w-0 max-w-full`}
-            aria-label="Filter cards"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          >
-            <option value="">All cards</option>
-            <option value="favorites">Favorites</option>
-            {tags.map((tag) => (
-              <option key={tag} value={'tag:' + tag}>
-                {tag}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        <select
-          className={`${CONTROL} min-w-0 max-w-full`}
-          aria-label="Sort cards"
-          value={sort}
-          onChange={(event) => setSort(event.target.value as typeof sort)}
-        >
-          <option value="rarity">Rarity</option>
-          <option value="name">Name</option>
-          <option value="date-added">Recently added</option>
-        </select>
+        {/* Filters and sort share one row on a phone, beside each other. */}
+        <div className="flex min-w-0 flex-[1_1_20rem] flex-wrap gap-2">
+          <SelectMenu
+            label="Rarity"
+            value={rarity}
+            onChange={setRarity}
+            className="shrink-0"
+            options={[
+              { value: '', label: 'All rarities' },
+              ...RARITY_TIERS.filter(
+                (tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier),
+              ).map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
+            ]}
+          />
+          {!forSale ? (
+            <SelectMenu
+              label="Filter cards"
+              value={filter}
+              onChange={setFilter}
+              className="max-w-[11rem] shrink-0"
+              options={[
+                { value: '', label: 'All cards' },
+                { value: 'favorites', label: 'Favorites' },
+                ...tags.map((tag) => ({ value: 'tag:' + tag, label: tag })),
+              ]}
+            />
+          ) : null}
+          <SelectMenu
+            label="Sort cards"
+            value={sort}
+            onChange={setSort}
+            icon={ArrowUpDown}
+            className="min-w-[6rem] flex-1 sm:flex-none"
+            options={SORT_OPTIONS}
+          />
+        </div>
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />
       </div>
       {forSale ? (
@@ -237,35 +275,72 @@ export function OwnedCardPicker({
         aria-busy={loading || busy}
       >
         <ul className={cardGridClassName(gridSize)}>
-          {stacks.map(({ card, count }) => (
-            <li key={card.userCardId} className="relative min-w-0">
-              <WikiCard
-                card={card}
-                action={null}
-                size={cardContentSize(gridSize)}
-                gridDensity={gridSize}
-                onSelect={busy ? undefined : () => onSelect(card)}
-                selectLabel={`Choose ${card.displayTitle}`}
-              />
-              {count > 1 ? (
-                <span
-                  data-testid="copy-count"
-                  title={`You own ${count} copies`}
-                  className="pointer-events-none absolute right-1.5 top-1.5 z-30 grid min-w-6 place-items-center rounded-full bg-emerald-400 px-1.5 text-[11px] font-extrabold tabular-nums leading-6 text-slate-950 shadow ring-2 ring-black/40"
-                >
-                  {count}
-                </span>
-              ) : null}
-              {card.tags.length ? (
-                <p className="mt-1 truncate text-xs text-ink-muted">{card.tags.join(' · ')}</p>
-              ) : null}
-            </li>
-          ))}
+          {stacks.map(({ card, count }) => {
+            const selected = selectedIds?.has(card.userCardId) ?? false;
+            const reason = unavailableReason?.(card) ?? null;
+            const faded = Boolean(reason) || (selectionFull && !selected);
+            return (
+              <li
+                key={card.userCardId}
+                className={cn(
+                  'relative min-w-0 rounded-2xl transition-opacity',
+                  selected && 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-surface-raised',
+                  faded && 'opacity-40',
+                )}
+              >
+                <WikiCard
+                  card={card}
+                  action={null}
+                  size={cardContentSize(gridSize)}
+                  gridDensity={gridSize}
+                  onSelect={busy || reason ? undefined : () => onSelect(card)}
+                  selectLabel={
+                    selectedIds
+                      ? `${selected ? 'Untick' : 'Tick'} ${card.displayTitle}`
+                      : `Choose ${card.displayTitle}`
+                  }
+                />
+                {selected ? (
+                  <span
+                    data-testid="selected-check"
+                    aria-hidden
+                    className="pointer-events-none absolute right-1.5 top-1.5 z-30 grid h-7 w-7 place-items-center rounded-full bg-emerald-500 text-white shadow ring-2 ring-white/80 dark:ring-black/50"
+                  >
+                    <Check className="h-4 w-4" strokeWidth={3} />
+                  </span>
+                ) : null}
+                {reason ? (
+                  <span className="pointer-events-none absolute inset-x-0 top-1/2 z-30 mx-auto w-max -translate-y-1/2 rounded-full bg-slate-950/85 px-3 py-1 text-xs font-semibold text-white shadow">
+                    {reason}
+                  </span>
+                ) : null}
+                {count > 1 ? (
+                  <span
+                    data-testid="copy-count"
+                    title={`You own ${count} copies`}
+                    className={cn(
+                      'pointer-events-none absolute top-1.5 z-30 grid min-w-6 place-items-center rounded-full bg-emerald-400 px-1.5 text-[11px] font-extrabold tabular-nums leading-6 text-slate-950 shadow ring-2 ring-black/40',
+                      selectedIds ? 'left-1.5' : 'right-1.5',
+                    )}
+                  >
+                    {count}
+                  </span>
+                ) : null}
+                {card.tags.length ? (
+                  <p className="mt-1 truncate text-xs text-ink-muted">{card.tags.join(' · ')}</p>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
         {!loading && !error && visible.length === 0 ? (
-          <p className="py-10 text-center text-sm text-ink-muted">
-            No matching cards. Try another search or filter.
-          </p>
+          emptyMessage && !filtered ? (
+            <div className="py-10 text-center text-sm text-ink-muted">{emptyMessage}</div>
+          ) : (
+            <p className="py-10 text-center text-sm text-ink-muted">
+              No matching cards. Try another search or filter.
+            </p>
+          )
         ) : null}
         {loading ? (
           <div className="flex justify-center p-6">
@@ -294,6 +369,7 @@ export function OwnedCardPicker({
           Saving showcase…
         </p>
       ) : null}
+      {footer}
     </ModalShell>
   );
 }

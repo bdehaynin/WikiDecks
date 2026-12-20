@@ -24,6 +24,11 @@ const card = (id: string, extra: Partial<CollectionCard> = {}) =>
   }) as CollectionCard;
 const result = (cards: CollectionCard[], total = cards.length) =>
   ({ cards, userTags: ['Space'], totalCount: total, filteredCount: total }) as CollectionResponse;
+/** Opens a styled dropdown and taps one of its options. */
+function pick(control: string, option: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: control }));
+  fireEvent.click(screen.getByRole('option', { name: option }));
+}
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,13 +45,13 @@ describe('shared owned-card picker', () => {
   it('filters through the server and resets pagination', async () => {
     render(<OwnedCardPicker onClose={() => {}} onSelect={() => {}} />);
     await screen.findByText('Alpha');
-    fireEvent.change(screen.getByLabelText('Rarity'), { target: { value: 'RARE' } });
+    pick('Rarity', 'Rare');
     await waitFor(() =>
       expect(collection).toHaveBeenLastCalledWith(
         expect.objectContaining({ rarity: 'RARE', offset: 0 }),
       ),
     );
-    fireEvent.change(screen.getByLabelText('Filter cards'), { target: { value: 'tag:Space' } });
+    pick('Filter cards', 'Space');
     await waitFor(() =>
       expect(collection).toHaveBeenLastCalledWith(expect.objectContaining({ tag: 'Space' })),
     );
@@ -72,7 +77,7 @@ describe('shared owned-card picker', () => {
       }),
     );
     expect(screen.queryByRole('button', { name: 'Plain' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Rarity'), { target: { value: 'RARE' } });
+    pick('Rarity', 'Rare');
     await waitFor(() =>
       expect(collection).toHaveBeenLastCalledWith(
         expect.objectContaining({ rarity: 'RARE', rarities: undefined }),

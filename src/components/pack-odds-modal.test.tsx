@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import { PackOddsModal, type OddsTable } from './pack-odds-modal';
+import { menuText, pickMenuOption } from './select-menu-testing';
 
 const rows = (common: number) => [
   { tier: 'COMMON', label: 'Common', perCard: common },
@@ -49,16 +50,14 @@ describe('PackOddsModal', () => {
     render(<PackOddsModal tables={TABLES} />);
     fireEvent.click(screen.getByRole('button', { name: /how does it work/i }));
     const odds = screen.getByRole('region', { name: 'Drop odds' });
-    expect(within(odds).getByRole('combobox')).toHaveProperty(
-      'value',
-      STANDARD_BOOSTER_DEFINITION.id,
-    );
+    expect(within(odds).getByRole('combobox', { name: 'Pack' })).toBeTruthy();
+    expect(menuText('Pack')).toBe('Standard Booster');
     expect(within(odds).getByText('71.8%')).toBeTruthy();
     expect(within(odds).getByText('0.44%')).toBeTruthy();
     expect(within(odds).getByText('0.061%')).toBeTruthy();
     expect(odds.textContent).toMatch(/at least one Uncommon or better/i);
     expect(within(odds).queryByRole('note')).toBeNull();
-    fireEvent.change(within(odds).getByRole('combobox'), { target: { value: 'pack-x' } });
+    pickMenuOption('Pack', 'Starter Folio');
     expect(within(odds).getByText('70.0%')).toBeTruthy();
     expect(within(odds).getByRole('note').textContent).toMatch(/provisional/i);
   });

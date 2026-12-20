@@ -14,6 +14,9 @@ import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RecentBattlesPanel } from '@/components/recent-battles';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { NEED_CARDS_MESSAGE } from '@/lib/wiki-battle';
+import { tacticalQuestionsForRarity } from '@/lib/battles';
+import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { FirstVisitGuide, updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
@@ -30,6 +33,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const [search, setSearch] = useState(friend);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [needCards, setNeedCards] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     try {
@@ -71,7 +75,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       if (session?.user?.id) updateFirstVisitMemory(session.user.id, { battled: true });
       router.push(`/battle/${result.id}`);
     } catch (cause) {
-      notify(cause instanceof Error ? cause.message : 'Could not start a quick match.');
+      if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) setNeedCards(true);
+      else notify(cause instanceof Error ? cause.message : 'Could not start a quick match.');
     } finally {
       setBusy(false);
     }
@@ -89,7 +94,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         router.push(`/battle/group/${result.code}`);
       }
     } catch (cause) {
-      notify(cause instanceof Error ? cause.message : 'Could not create battle.');
+      if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) {
+        setModal(null);
+        setNeedCards(true);
+      } else notify(cause instanceof Error ? cause.message : 'Could not create battle.');
     } finally {
       setBusy(false);
     }
@@ -192,6 +200,20 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               Group battle
             </button>
           </div>
+          {needCards ? (
+            <div
+              role="status"
+              className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-amber-800 ring-1 ring-inset ring-amber-500/30 dark:text-amber-200"
+            >
+              <p className="min-w-0 flex-1">
+                A battle deck needs three free cards about three different articles. Open a booster
+                to get more, then come back for your first fight.
+              </p>
+              <Link href="/pack" className="btn-primary">
+                Open a booster
+              </Link>
+            </div>
+          ) : null}
           {hub?.quickMatch ? (
             <p className="mt-3 text-xs text-ink-muted">
               Quick match starts a battle right away and uses no challenge. Your first{' '}
@@ -253,12 +275,16 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             <ol className="list-decimal space-y-3 pl-5 text-sm text-ink-secondary">
               <li>
                 Challenge a friend, or any player from their profile if they accept challenges.
-                After acceptance, each player locks a deck of three cards. Starting HP is the sum of
-                their DEF.
+                After acceptance, each player locks a deck of three cards about three different
+                articles. Starting HP is the sum of their DEF.
               </li>
               <li>
-                Players alternate attacks. Pick an unused card; your opponent answers two or three
-                questions about its Wikipedia article. Each card attacks once.
+                Players alternate attacks. Pick an unused card; your opponent answers questions
+                about its Wikipedia article, 20 seconds each. Rarer cards ask more:{' '}
+                {RARITY_TIERS.map(
+                  (tier) => `${RARITY_LABELS[tier]} ${tacticalQuestionsForRarity(tier)}`,
+                ).join(', ')}
+                . Each card attacks once.
               </li>
               <li>
                 Damage = ATK × wrong answers ÷ questions, rounded. A perfect defense blocks all

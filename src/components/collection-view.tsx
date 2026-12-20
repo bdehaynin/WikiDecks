@@ -58,6 +58,7 @@ import {
 } from '@/lib/api-client';
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
+import { SelectMenu } from './select-menu';
 import {
   AnimatedFavoriteStar,
   FAVORITE_CORNER_BUTTON_CLASS,
@@ -768,20 +769,18 @@ export function CollectionView() {
         {userCollections.length > 0 || hasFilters ? (
           <div className="flex items-center gap-2">
             {userCollections.length > 0 ? (
-              <select
+              <SelectMenu
                 id="collection-collection"
-                aria-label="Category"
+                label="Category"
+                size="sm"
                 value={collection ?? ''}
-                onChange={(event) => setCollection(event.target.value || null)}
-                className="min-w-0 max-w-full flex-1 rounded-lg border border-surface-border bg-surface-sunken px-2.5 py-1.5 text-xs text-ink-body focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:max-w-[16rem] sm:flex-none"
-              >
-                <option value="">All categories</option>
-                {userCollections.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setCollection(next || null)}
+                className="max-w-full flex-1 sm:max-w-[16rem] sm:flex-none"
+                options={[
+                  { value: '', label: 'All categories' },
+                  ...userCollections.map((entry) => ({ value: entry, label: entry })),
+                ]}
+              />
             ) : null}
             {hasFilters ? (
               <button
@@ -1344,19 +1343,14 @@ function BulkTagModal({
               className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           ) : (
-            <select
+            <SelectMenu
               autoFocus
+              label="Tag to remove"
               value={value}
-              onChange={(event) => setValue(event.target.value)}
-              aria-label="Tag to remove"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            >
-              {tags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {stripTagHashes(tag)}
-                </option>
-              ))}
-            </select>
+              onChange={setValue}
+              disabled={tags.length === 0}
+              options={tags.map((tag) => ({ value: tag, label: stripTagHashes(tag) }))}
+            />
           )}
           {mode === 'remove' && tags.length === 0 ? (
             <p className="text-xs text-slate-500">The selected cards have no tags to remove.</p>

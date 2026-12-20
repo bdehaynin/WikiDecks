@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
+import { ArrowUpDown, Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
 import {
   getGuild,
   getGuildHome,
@@ -28,6 +28,7 @@ import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ModalShell } from './modal-shell';
+import { SelectMenu } from './select-menu';
 import { WikiCard } from './wiki-card';
 import {
   CardGridSizeControl,
@@ -946,28 +947,27 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select
-            className={CONTROL + ' w-auto min-w-36'}
-            aria-label="Filter request catalog by rarity"
+          <SelectMenu<RarityTier | ''>
+            label="Filter request catalog by rarity"
             value={rarity}
-            onChange={(event) => setRarity(event.target.value as RarityTier | '')}
-          >
-            <option value="">All rarities</option>
-            {RARITY_TIERS.map((tier) => (
-              <option key={tier} value={tier}>
-                {RARITY_LABELS[tier]}
-              </option>
-            ))}
-          </select>
-          <select
-            className={CONTROL + ' w-auto min-w-36'}
-            aria-label="Sort request catalog"
+            onChange={setRarity}
+            className="min-w-36 shrink-0"
+            options={[
+              { value: '', label: 'All rarities' },
+              ...RARITY_TIERS.map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
+            ]}
+          />
+          <SelectMenu<typeof sort>
+            label="Sort request catalog"
             value={sort}
-            onChange={(event) => setSort(event.target.value as typeof sort)}
-          >
-            <option value="rarity">Rarity</option>
-            <option value="name-asc">Name: A–Z</option>
-          </select>
+            onChange={setSort}
+            icon={ArrowUpDown}
+            className="min-w-36 shrink-0"
+            options={[
+              { value: 'rarity', label: 'Rarity' },
+              { value: 'name-asc', label: 'Name: A–Z' },
+            ]}
+          />
           <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>
       </div>

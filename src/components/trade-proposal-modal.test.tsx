@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CollectionCard, PublicInventoryCard } from '@/lib/api-client';
 import { TradeProposalModal } from './trade-proposal-modal';
+import { menuText, pickMenuOption } from './select-menu-testing';
 
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 500 }) }));
@@ -301,9 +302,7 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByLabelText('WikiCoins to add')).toBeNull();
     expect(screen.queryByText(/balance:/i)).toBeNull();
     expect(screen.queryByText(/select up to 6 cards/i)).toBeNull();
-    expect(
-      (screen.getByRole('combobox', { name: 'Filter by rarity' }) as HTMLSelectElement).value,
-    ).toBe('');
+    expect(menuText('Filter by rarity')).toBe('All rarities');
     expect(screen.queryByLabelText(/note \(optional\)/i)).toBeNull();
     expect(screen.queryByPlaceholderText(/add a note to the offer/i)).toBeNull();
   });
@@ -374,7 +373,7 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
 
-    fireEvent.change(screen.getByLabelText('Filter by rarity'), { target: { value: 'RARE' } });
+    pickMenuOption('Filter by rarity', 'Rare');
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
@@ -383,11 +382,9 @@ describe('TradeProposalModal', () => {
       'u-pal',
       expect.objectContaining({ rarity: 'RARE' }),
     );
-    expect(
-      (screen.getByRole('combobox', { name: 'Filter by rarity' }) as HTMLSelectElement).value,
-    ).toBe('RARE');
+    expect(menuText('Filter by rarity')).toBe('Rare');
 
-    fireEvent.change(screen.getByLabelText('Filter by rarity'), { target: { value: '' } });
+    pickMenuOption('Filter by rarity', 'All rarities');
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ rarity: 'RARE' }),
@@ -406,10 +403,9 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
 
     // Favourites can't be traded, so the trade picker doesn't offer them as a filter.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
     expect(screen.queryByRole('option', { name: 'Favorites' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Filter cards'), {
-      target: { value: 'tag:Trade bait' },
-    });
+    fireEvent.click(screen.getByRole('option', { name: 'Trade bait' }));
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.objectContaining({ tag: 'Trade bait' }),
@@ -417,7 +413,7 @@ describe('TradeProposalModal', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
     await act(async () => {});
-    fireEvent.change(screen.getByLabelText('Filter cards'), { target: { value: 'tag:Wanted' } });
+    pickMenuOption('Filter cards', 'Wanted');
     await act(async () => {});
     expect(mockedInventory).toHaveBeenLastCalledWith(
       'u-pal',

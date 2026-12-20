@@ -151,8 +151,8 @@ function fakeTx() {
     roomMember: { findFirst: vi.fn(async () => null) },
     auction: { findFirst: vi.fn(async () => null) },
     userCard: {
-      findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
-        where.id.in.map((id) => ({
+      findMany: vi.fn(async ({ where }: { where: { id?: { in: string[] } } }) =>
+        (where.id?.in ?? ['a1', 'a2', 'a3']).map((id) => ({
           id,
           userId: id.startsWith('b') ? 'b' : 'a',
           inAuction: false,

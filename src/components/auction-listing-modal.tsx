@@ -21,6 +21,7 @@ import { AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ModalShell } from './modal-shell';
+import { SelectMenu } from './select-menu';
 import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
 
@@ -287,22 +288,19 @@ export function AuctionListingModal({
                   >
                     Choose a card ({listable.length} available)
                   </label>
-                  <select
+                  <SelectMenu
                     id="listing-card"
+                    label="Choose a card"
                     value={selectedId}
-                    onChange={(event) => setSelectedId(event.target.value)}
-                    className="w-full rounded-lg border border-surface-border bg-surface-raised px-3 py-2.5 text-sm text-ink-body focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                  >
-                    {listable.map((card) => (
-                      <option key={card.userCardId} value={card.userCardId}>
-                        {card.displayTitle}
-                        {copyTagFor.get(card.userCardId)
-                          ? ` · ${copyTagFor.get(card.userCardId)}`
-                          : ''}{' '}
-                        · {card.rarityLabel}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSelectedId}
+                    options={listable.map((card) => {
+                      const tag = copyTagFor.get(card.userCardId);
+                      return {
+                        value: card.userCardId,
+                        label: `${card.displayTitle}${tag ? ` · ${tag}` : ''} · ${card.rarityLabel}`,
+                      };
+                    })}
+                  />
                   <p className="mt-1 text-xs text-slate-500">
                     Pick the exact copy you want to reserve for this auction.
                   </p>

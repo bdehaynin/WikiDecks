@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { menuText, pickMenuOption } from './select-menu-testing';
 
 import {
   AlbumFilterChips,
@@ -189,18 +190,14 @@ describe('CollectionSetsView filters', () => {
     await screen.findByText('Pantheons of the World');
     expect(screen.getByText('2 collections')).toBeTruthy();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Theme' }), {
-      target: { value: 'Nature' },
-    });
+    pickMenuOption('Theme', 'Nature');
     expect(screen.queryByText('Pantheons of the World')).toBeNull();
     expect(screen.getByText('Living Fossils')).toBeTruthy();
     expect(screen.getByText('1 of 2 collections')).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe('?theme=Nature'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Progress' }), {
-      target: { value: 'in-progress' },
-    });
+    pickMenuOption('Progress', 'In progress');
     expect(screen.getByText('Pantheons of the World')).toBeTruthy();
     expect(screen.queryByText('Living Fossils')).toBeNull();
     await waitFor(() => expect(window.location.search).toBe('?progress=in-progress'));
@@ -211,9 +208,7 @@ describe('CollectionSetsView filters', () => {
     render(<CollectionSetsView />);
     await screen.findByText('Living Fossils');
     expect(screen.queryByText('Pantheons of the World')).toBeNull();
-    expect(
-      (screen.getByRole('combobox', { name: 'Sort collections' }) as HTMLSelectElement).value,
-    ).toBe('name');
+    expect(menuText('Sort collections')).toBe('Name A to Z');
   });
 
   it('says how many cards are left instead of showing a dead Claim button', async () => {
@@ -536,7 +531,7 @@ describe('CollectionSetsView popup checklist', () => {
     const menus = document.getElementById('set-filter-menus');
     expect(menus?.className).toContain('max-sm:hidden');
     expect(
-      (screen.getByRole('combobox', { name: 'Sort collections' }) as HTMLSelectElement).className,
+      screen.getByRole('combobox', { name: 'Sort collections' }).parentElement?.className,
     ).toContain('col-span-2');
 
     fireEvent.click(toggle);

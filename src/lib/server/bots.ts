@@ -585,31 +585,104 @@ async function listBotCards(now: Date, botIds: readonly string[], perBot: number
 // Quick match and bot battle turns
 // ---------------------------------------------------------------------------
 
-/** Three of a bot's free copies, best quiz material first, shuffled. */
-async function botDeckCandidates(botId: string): Promise<string[][]> {
+/**
+ * How strong a quick-match bot's deck is next to the player's best deck
+ * (sum of ATK and DEF of their three strongest articles). A little below
+ * even, so a good deck usually wins but a weak one still has a fair game.
+ */
+export const BOT_DECK_STRENGTH = 0.9;
+/** Random trios tried when a bot looks for a deck near a target strength. */
+const BOT_DECK_TRIES = 60;
+
+interface BotCopy {
+  id: string;
+  cardId: string;
+  power: number;
+  quizReady: boolean;
+}
+
+/** Three copies of three different articles, in the order given. */
+function firstTrio(pool: BotCopy[], start = 0): BotCopy[] | null {
+  const trio: BotCopy[] = [];
+  for (let i = start; i < pool.length && trio.length < 3; i += 1) {
+    if (!trio.some((copy) => copy.cardId === pool[i]!.cardId)) trio.push(pool[i]!);
+  }
+  return trio.length === 3 ? trio : null;
+}
+
+/**
+ * Up to three decks a bot can lock, best quiz material first. With a target
+ * strength, the decks closest to it come first (see `BOT_DECK_STRENGTH`).
+ * Every deck holds three different articles, as for players.
+ */
+async function botDeckCandidates(botId: string, target?: number): Promise<string[][]> {
   const fielded = await botCopiesInBattle(botId);
   const copies = await prisma.userCard.findMany({
     where: { userId: botId, inAuction: false },
     select: {
       id: true,
-      card: { select: { rarity: true, _count: { select: { triviaQuestions: true } } } },
+      card: {
+        select: {
+          id: true,
+          atk: true,
+          def: true,
+          rarity: true,
+          _count: { select: { triviaQuestions: true } },
+        },
+      },
     },
   });
-  const ready = copies
+  const free: BotCopy[] = copies
     .filter((copy) => !fielded.has(copy.id))
     .map((copy) => ({
       id: copy.id,
+      cardId: copy.card.id,
+      power: copy.card.atk + copy.card.def,
       quizReady:
         copy.card._count.triviaQuestions >=
         tacticalQuestionsForRarity(copy.card.rarity as RarityTier),
     }))
-    .sort(() => Math.random() - 0.5)
-    .sort((a, b) => Number(b.quizReady) - Number(a.quizReady));
+    .sort(() => Math.random() - 0.5);
+  const ready = free.filter((copy) => copy.quizReady);
+  const pool = ready.length >= 3 ? ready : free;
+  if (target && target > 0) {
+    const trios = new Map<string, { ids: string[]; gap: number }>();
+    for (let attempt = 0; attempt < BOT_DECK_TRIES; attempt += 1) {
+      const shuffled = [...pool].sort(() => Math.random() - 0.5);
+      const trio = firstTrio(shuffled);
+      if (!trio) break;
+      const ids = trio.map((copy) => copy.id).sort();
+      const power = trio.reduce((sum, copy) => sum + copy.power, 0);
+      trios.set(ids.join(','), { ids, gap: Math.abs(power - target) });
+    }
+    return [...trios.values()]
+      .sort((a, b) => a.gap - b.gap)
+      .slice(0, 3)
+      .map((trio) => trio.ids);
+  }
+  const ordered = [...ready, ...free.filter((copy) => !copy.quizReady)];
   const decks: string[][] = [];
-  for (let i = 0; i + 3 <= ready.length && decks.length < 3; i += 3) {
-    decks.push(ready.slice(i, i + 3).map((copy) => copy.id));
+  const used = new Set<string>();
+  while (decks.length < 3) {
+    const trio = firstTrio(ordered.filter((copy) => !used.has(copy.id)));
+    if (!trio) break;
+    trio.forEach((copy) => used.add(copy.id));
+    decks.push(trio.map((copy) => copy.id));
   }
   return decks;
+}
+
+/** ATK + DEF of the player's three strongest different articles. */
+async function playerDeckStrength(playerId: string): Promise<number> {
+  const [row] = await prisma.$queryRaw<Array<{ total: number | null }>>`
+    SELECT SUM(top.power)::int AS total FROM (
+      SELECT MAX(c.atk + c.def) AS power
+      FROM user_cards uc JOIN cards c ON c.id = uc."cardId"
+      WHERE uc."userId" = ${playerId} AND NOT uc."inAuction"
+      GROUP BY c.id ORDER BY power DESC LIMIT 3
+    ) top
+  `;
+  return row?.total ?? 0;
 }
 
 /**
@@ -629,8 +702,11 @@ export async function startQuickMatch(playerId: string): Promise<{ id: string }>
   const order = bots
     .sort(() => Math.random() - 0.5)
     .sort((a, b) => a._count.wikiBattlesAgainst - b._count.wikiBattlesAgainst);
+  // The bot's deck is picked near the player's best deck, so a strong
+  // collection meets a real fight and a new player is not crushed.
+  const target = Math.round((await playerDeckStrength(playerId)) * BOT_DECK_STRENGTH);
   for (const bot of order) {
-    const decks = await botDeckCandidates(bot.id);
+    const decks = await botDeckCandidates(bot.id, target);
     if (decks.length === 0) continue;
     const { id } = await prisma.$transaction((tx) => createPendingBattle(tx, playerId, bot.id));
     try {
