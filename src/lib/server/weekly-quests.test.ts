@@ -8,6 +8,7 @@ const tx = vi.hoisted(() => ({
   bid: { findMany: vi.fn() },
   auction: { count: vi.fn() },
   trade: { count: vi.fn() },
+  friendship: { count: vi.fn() },
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
@@ -28,6 +29,7 @@ function progressEverywhere(amount: number) {
   );
   tx.auction.count.mockResolvedValue(amount);
   tx.trade.count.mockResolvedValue(amount);
+  tx.friendship.count.mockResolvedValue(amount);
 }
 
 beforeEach(() => {
@@ -78,5 +80,19 @@ describe('weekly quests on the server', () => {
   it('gives the game’s own players nothing', async () => {
     tx.user.findUnique.mockResolvedValue({ isBot: true });
     await expect(claimWeeklyQuest('bot', 'bonus', NOW)).rejects.toThrow('No quests');
+  });
+});
+
+describe('the add-a-friend quest', () => {
+  it('counts friendships accepted this week, in either direction', async () => {
+    progressEverywhere(0);
+    tx.friendship.count.mockResolvedValue(1);
+    const friendWeek = NOW + 7 * 86_400_000;
+    const board = await weeklyQuestBoard('me', friendWeek);
+    const quest = board.quests.find((q) => q.id === 'add_friend');
+    expect(quest).toMatchObject({ progress: 1, done: true });
+    const where = tx.friendship.count.mock.calls[0]![0].where;
+    expect(where.status).toBe('ACCEPTED');
+    expect(where.OR).toEqual([{ requesterId: 'me' }, { addresseeId: 'me' }]);
   });
 });

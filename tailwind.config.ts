@@ -274,6 +274,11 @@ const config: Config = {
           '70%': { transform: 'translate(-50%, -2px) scale(1.08)', opacity: '1' },
           '100%': { transform: 'translate(-50%, 0) scale(1)', opacity: '1' },
         },
+        'reward-float': {
+          '0%': { transform: 'translate(-50%, 0) scale(0.8)', opacity: '0' },
+          '20%': { transform: 'translate(-50%, -6px) scale(1.05)', opacity: '1' },
+          '100%': { transform: 'translate(-50%, -34px) scale(1)', opacity: '0' },
+        },
       },
       animation: {
         'stamp-in': 'stamp-in 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
@@ -290,6 +295,7 @@ const config: Config = {
         'favorite-pop': 'favorite-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'favorite-burst': 'favorite-burst 520ms ease-out both',
         'badge-pop': 'badge-pop 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'reward-float': 'reward-float 1.1s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
     },
   },

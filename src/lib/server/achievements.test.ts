@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Unit tests for achievement thresholds and streak math.
  *
- * `checkAchievements` is pure over a snapshot, so all 51 criteria pin here
+ * `checkAchievements` is pure over a snapshot, so every criterion pins here
  * without a database. The claim route (I/O, mocked in
  * `app/api/achievements/claim/route.test.ts`) trusts this same function, so
  * page and payout cannot disagree.
@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { ACHIEVEMENTS } from '../achievements';
+import { ACHIEVEMENTS, ACHIEVEMENT_SERIES, achievementByCode } from '../achievements';
 import { checkAchievements, computeWinStreak, type AchievementSnapshot } from './achievements';
 
 function snapshot(overrides: Partial<AchievementSnapshot> = {}): AchievementSnapshot {
@@ -26,8 +26,6 @@ function snapshot(overrides: Partial<AchievementSnapshot> = {}): AchievementSnap
     maxSharedCategory: 0,
     hasDuplicate: false,
     tradesAccepted: 0,
-    tradesRejected: 0,
-    countersSent: 0,
     duelWins: 0,
     recentDuels: [],
     auctionsSold: 0,
@@ -36,6 +34,7 @@ function snapshot(overrides: Partial<AchievementSnapshot> = {}): AchievementSnap
     legendaryWon: 0,
     snipeWon: false,
     unlockedCodes: [],
+    claimedCodes: [],
     ...overrides,
   };
 }
@@ -47,30 +46,57 @@ function unlockedCodesFor(snap: AchievementSnapshot): string[] {
 }
 
 describe('catalogue invariants', () => {
-  it('ships 51 reward-bearing achievements plus the event guild set', () => {
-    const claimable = ACHIEVEMENTS.filter((def) => def.rewardWB > 0);
-    expect(claimable).toHaveLength(51);
-    expect(ACHIEVEMENTS.filter((def) => def.category === 'guild')).toHaveLength(4);
+  it('pays WikiCoins for every achievement, the four guild ones included', () => {
+    expect(ACHIEVEMENTS).toHaveLength(52);
+    expect(ACHIEVEMENTS.every((def) => def.rewardWB > 0)).toBe(true);
+    const guild = ACHIEVEMENTS.filter((def) => def.category === 'guild');
+    expect(guild.map((def) => [def.rewardWB, def.target])).toEqual([
+      [25, null],
+      [25, null],
+      [25, null],
+      [25, null],
+    ]);
   });
 
-  it('keeps codes unique with positive rewards and targets', () => {
+  it('keeps codes unique, with a target for every non-guild code and a link for all', () => {
     const codes = ACHIEVEMENTS.map((def) => def.code);
     expect(new Set(codes).size).toBe(codes.length);
     for (const def of ACHIEVEMENTS) {
-      if (def.rewardWB > 0) {
-        expect(def.rewardWB).toBeGreaterThan(0);
-        expect(def.target).not.toBeNull();
-      }
+      if (def.category !== 'guild') expect(def.target).not.toBeNull();
+      expect(def.href).toMatch(/^\//);
+    }
+  });
+
+  it('never brings back the retired trade codes', () => {
+    for (const code of ['TRADES_10', 'TRADES_50', 'TRADES_300', 'HAGGLER_50', 'WALK_AWAY_75']) {
+      expect(achievementByCode(code)).toBeNull();
+    }
+  });
+
+  it('keeps the long-term collection goals as they were', () => {
+    expect(achievementByCode('COLLECT_30000')?.rewardWB).toBe(1000);
+    expect(achievementByCode('COLLECT_50000')?.rewardWB).toBe(2000);
+    expect(achievementByCode('COLLECT_100000')?.rewardWB).toBe(3000);
+  });
+
+  it('orders each series from its lowest tier, within one category', () => {
+    for (const [series, codes] of Object.entries(ACHIEVEMENT_SERIES)) {
+      const defs = codes.map((code) => achievementByCode(code)!);
+      expect(defs.every((def) => def.series === series)).toBe(true);
+      expect(new Set(defs.map((def) => def.category)).size).toBe(1);
+      const targets = defs.map((def) => def.target ?? 0);
+      expect([...targets].sort((a, b) => a - b)).toEqual(targets);
     }
   });
 });
 
 describe('computeWinStreak', () => {
-  it('counts the leading run, most-recent-first', () => {
+  it('finds the best run in the recent battles, most-recent-first', () => {
     expect(computeWinStreak([])).toBe(0);
     expect(computeWinStreak([true, true, true])).toBe(3);
-    expect(computeWinStreak([true, true, false, true, true])).toBe(2);
-    expect(computeWinStreak([false, true, true])).toBe(0);
+    expect(computeWinStreak([true, true, false, true, true, true])).toBe(3);
+    expect(computeWinStreak([false, true, true])).toBe(2);
+    expect(computeWinStreak([false, false])).toBe(0);
   });
 });
 
@@ -141,19 +167,14 @@ describe('collection thresholds', () => {
 
 describe('trading, battles, auctions, wealth', () => {
   it('unlocks trade counts from accepted swaps', () => {
-    const codes = unlockedCodesFor(snapshot({ tradesAccepted: 10, tradesRejected: 75 }));
-    expect(codes).toEqual(expect.arrayContaining(['TRADES_5', 'TRADES_10', 'WALK_AWAY_75']));
-    expect(codes).not.toContain('TRADES_50');
+    const codes = unlockedCodesFor(snapshot({ tradesAccepted: 5 }));
+    expect(codes).toEqual(expect.arrayContaining(['TRADES_1', 'TRADES_5']));
+    expect(codes).not.toContain('TRADES_25');
   });
 
-  it('unlocks the haggler line from sent counter-offers', () => {
-    expect(unlockedCodesFor(snapshot({ countersSent: 50 }))).toContain('HAGGLER_50');
-    expect(unlockedCodesFor(snapshot({ countersSent: 49 }))).not.toContain('HAGGLER_50');
-  });
-
-  it('unlocks wins and streaks', () => {
+  it('unlocks wins and streaks, even when the streak just ended', () => {
     const codes = unlockedCodesFor(
-      snapshot({ duelWins: 25, recentDuels: [true, true, true, true, true, false] }),
+      snapshot({ duelWins: 25, recentDuels: [false, true, true, true, true, true, false] }),
     );
     expect(codes).toEqual(
       expect.arrayContaining(['WINS_5', 'WINS_10', 'WINS_25', 'STREAK_3', 'STREAK_5']),
@@ -189,12 +210,43 @@ describe('trading, battles, auctions, wealth', () => {
   });
 });
 
-describe('claimed state', () => {
-  it('marks event rows claimed without unlocking their thresholds', () => {
+describe('reached and claimed state', () => {
+  it('makes an event-awarded guild row ready to claim', () => {
     const entries = checkAchievements(snapshot({ unlockedCodes: ['GUILD_MEMBER'] }));
     const guild = entries.find((entry) => entry.code === 'GUILD_MEMBER');
-    expect(guild).toMatchObject({ unlocked: true, claimed: true, percent: 100 });
+    expect(guild).toMatchObject({ unlocked: true, claimed: false, percent: 100 });
     const other = entries.find((entry) => entry.code === 'WINS_5');
     expect(other).toMatchObject({ unlocked: false, claimed: false, percent: 0 });
+  });
+
+  it('keeps a reached goal earned after the number drops', () => {
+    const entries = checkAchievements(snapshot({ coins: 40, unlockedCodes: ['WEALTH_3000'] }));
+    expect(entries.find((entry) => entry.code === 'WEALTH_3000')).toMatchObject({
+      progress: 40,
+      percent: 100,
+      unlocked: true,
+      claimed: false,
+    });
+  });
+
+  it('marks claimed only the codes whose coins were collected', () => {
+    const entries = checkAchievements(
+      snapshot({
+        totalCards: 60,
+        unlockedCodes: ['COLLECT_50', 'GUILD_MEMBER'],
+        claimedCodes: ['COLLECT_50'],
+      }),
+    );
+    expect(entries.find((entry) => entry.code === 'COLLECT_50')?.claimed).toBe(true);
+    expect(entries.find((entry) => entry.code === 'GUILD_MEMBER')?.claimed).toBe(false);
+  });
+
+  it('names the rarities still missing for Showcase', () => {
+    const entries = checkAchievements(
+      snapshot({ tiersOwned: ['COMMON', 'PC', 'RARE', 'SUPER_RARE'] }),
+    );
+    expect(entries.find((entry) => entry.code === 'FULL_LADDER')?.detail).toBe(
+      'Missing: Ultra Rare, Legendary',
+    );
   });
 });

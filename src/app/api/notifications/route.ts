@@ -7,8 +7,9 @@
  * outbid auctions, incoming friend requests, incoming pending trades,
  * answers to my own trade offers (last 7 days),
  * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
- * PRO gifts received in the last 30 days appear too, and weekly contest
- * prizes from the last 7 days.
+ * PRO gifts received in the last 30 days appear too, weekly contest
+ * prizes from the last 7 days, and achievements reached but not yet
+ * claimed.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -18,6 +19,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { achievementByCode } from '@/lib/achievements';
 import { prisma } from '@/lib/prisma';
 import { soldNoticeParts } from '@/lib/sale-notice';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
@@ -42,7 +44,8 @@ export interface NotificationItem {
     | 'guild_invite'
     | 'guild_gift'
     | 'pro_gift'
-    | 'contest_prize';
+    | 'contest_prize'
+    | 'achievement_ready';
   title: string;
   detail: string;
   href: string;
@@ -70,6 +73,7 @@ export async function GET() {
       proGifts,
       contestPrizes,
       guildGifts,
+      readyAchievements,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: { bidderId: userId, auction: { status: 'ACTIVE' } },
@@ -224,6 +228,13 @@ export async function GET() {
         where: { userId, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
         orderBy: { createdAt: 'desc' },
         take: 7,
+      }),
+      // Goals reached whose coins wait on the Achievements page.
+      prisma.userAchievement.findMany({
+        where: { userId, claimedAt: null },
+        select: { id: true, unlockedAt: true, achievement: { select: { code: true } } },
+        orderBy: { unlockedAt: 'desc' },
+        take: 10,
       }),
     ]);
 
@@ -397,6 +408,19 @@ export async function GET() {
         detail: `You won ${prize.coins.toLocaleString()} WikiCoins${cards > 0 ? ` and a ${cards}-card prize pack, already in your collection` : ''}.`,
         href: '/leaderboard#contest',
         createdAt: prize.createdAt.toISOString(),
+      });
+    }
+
+    for (const ready of readyAchievements) {
+      const def = achievementByCode(ready.achievement.code);
+      if (!def || def.rewardWB <= 0) continue;
+      notifications.push({
+        id: `achievement_ready:${ready.id}`,
+        kind: 'achievement_ready',
+        title: `Achievement unlocked: ${def.name}`,
+        detail: `Claim your ${def.rewardWB.toLocaleString()} WikiCoins on the Achievements page.`,
+        href: '/achievements',
+        createdAt: ready.unlockedAt.toISOString(),
       });
     }
 

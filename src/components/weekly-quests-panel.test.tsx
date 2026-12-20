@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WeeklyQuestsPanel } from './weekly-quests-panel';
-import { claimWeeklyQuest, getWeeklyQuests } from '@/lib/api-client';
+import { WeeklyQuestsPanel, formatQuestReset } from './weekly-quests-panel';
 
-vi.mock('@/lib/api-client', () => ({
-  getWeeklyQuests: vi.fn(),
-  claimWeeklyQuest: vi.fn(),
-  errorMessage: (_e: unknown, fallback: string) => fallback,
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
+    <a {...props}>{children}</a>
+  ),
 }));
+vi.mock('./wikicoin-icon', () => ({ WikicoinIcon: () => null }));
 
 const quest = (id: string, title: string, progress: number, goal: number, claimed = false) => ({
   id,
@@ -36,20 +36,25 @@ const board = {
 afterEach(cleanup);
 
 describe('WeeklyQuestsPanel', () => {
-  it('shows progress, a link for unfinished quests and claims a finished one', async () => {
-    vi.mocked(getWeeklyQuests).mockResolvedValue(board as never);
-    vi.mocked(claimWeeklyQuest).mockResolvedValue({
-      claimId: 'win_battles',
-      coins: 40,
-      balance: 90,
-    });
-    render(<WeeklyQuestsPanel />);
-    expect(await screen.findByText('Win 2 battles')).toBeTruthy();
+  it('shows progress, a link for unfinished quests and claims a finished one', () => {
+    const onClaim = vi.fn();
+    render(<WeeklyQuestsPanel board={board as never} claiming={null} onClaim={onClaim} />);
+    expect(screen.getByText('Win 2 battles')).toBeTruthy();
     expect(screen.getByText('2/3')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go' })).toBeTruthy();
     expect(screen.getByText('Claimed')).toBeTruthy();
-    expect(screen.getByText(/60-coin bonus/)).toBeTruthy();
+    expect(screen.getByText(/bonus of 60 WikiCoins/)).toBeTruthy();
+    expect(screen.getByText('New quests in 4d 0h')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Claim Win 2 battles' }));
-    await waitFor(() => expect(claimWeeklyQuest).toHaveBeenCalledWith('win_battles'));
+    expect(onClaim).toHaveBeenCalledWith('win_battles');
+  });
+});
+
+describe('formatQuestReset', () => {
+  it('drops the days, then the hours, as the reset gets close', () => {
+    expect(formatQuestReset(3 * 86_400_000 + 4 * 3_600_000)).toBe('3d 4h');
+    expect(formatQuestReset(15 * 3_600_000 + 20 * 60_000)).toBe('15h');
+    expect(formatQuestReset(40 * 60_000)).toBe('40m');
+    expect(formatQuestReset(0)).toBe('1m');
   });
 });

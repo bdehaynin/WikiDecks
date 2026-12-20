@@ -13,7 +13,13 @@
 import { guildWeek } from '@/lib/guilds';
 
 export type QuestId =
-  'win_battles' | 'open_boosters' | 'bid_auctions' | 'list_auction' | 'send_trade' | 'sell_auction';
+  | 'win_battles'
+  | 'open_boosters'
+  | 'bid_auctions'
+  | 'list_auction'
+  | 'send_trade'
+  | 'add_friend'
+  | 'sell_auction';
 
 export interface QuestDefinition {
   id: QuestId;
@@ -66,6 +72,14 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
     goal: 1,
     coins: 40,
   },
+  add_friend: {
+    id: 'add_friend',
+    title: 'Add a friend',
+    hint: 'Friends can trade cards with you.',
+    href: '/friends',
+    goal: 1,
+    coins: 40,
+  },
   sell_auction: {
     id: 'sell_auction',
     title: 'Sell a card at auction',
@@ -76,11 +90,15 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
   },
 };
 
-/** One slot of each kind per week; each slot alternates between its options. */
+/**
+ * One slot of each kind per week; each slot alternates between its options.
+ * The social slot puts `add_friend` first so the week of 2026-12-14 (an odd
+ * week index) keeps the trade quest players already had when this shipped.
+ */
 const SLOTS: readonly (readonly QuestId[])[] = [
   ['win_battles', 'open_boosters'],
   ['bid_auctions', 'list_auction', 'sell_auction'],
-  ['send_trade'],
+  ['add_friend', 'send_trade'],
 ];
 
 export const QUEST_BONUS_COINS = 60;

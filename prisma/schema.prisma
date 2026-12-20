@@ -1034,7 +1034,11 @@ model UserAchievement {
   id            String   @id @default(cuid())
   userId        String
   achievementId String
+  /// When the player reached the goal. The row is written as soon as the
+  /// goal is seen met, so a reward stays earned even if the number drops.
   unlockedAt    DateTime @default(now())
+  /// When the player collected the WikiCoins. Null = ready to claim.
+  claimedAt     DateTime?
 
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)

@@ -19,6 +19,11 @@ describe('weekly quests', () => {
     expect(quests.map((q) => q.id)).toContain('send_trade');
   });
 
+  it('alternates the social quest between a trade offer and a new friend', () => {
+    const social = [0, 1, 2, 3].map((i) => weeklyQuests(WEDNESDAY + i * WEEK)[2]!.id);
+    expect(social).toEqual(['send_trade', 'add_friend', 'send_trade', 'add_friend']);
+  });
+
   it('changes the play and auction quests from one week to the next', () => {
     const ids = new Set(
       [0, 1, 2, 3, 4, 5].flatMap((i) => weeklyQuests(WEDNESDAY + i * WEEK).map((q) => q.id)),

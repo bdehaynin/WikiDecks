@@ -22,6 +22,7 @@ import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeftRight,
+  Award,
   Bell,
   Coins,
   Gavel,
@@ -59,6 +60,7 @@ const KIND_ICON = {
   wishlist: Heart,
   sale: Coins,
   contest_prize: Trophy,
+  achievement_ready: Award,
 } as const;
 
 function readWatermark(): number {
