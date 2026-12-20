@@ -398,3 +398,10 @@ export const WEEKLY_GUILD_REWARDS = [100, 50, 25] as const;
  */
 export const WEEKLY_REWARD_MIN_PLAYERS = 3;
 export const GUILD_WIN_POINTS = 500;
+/**
+ * Guild and weekly points for beating a player run by the game (a quick
+ * match). Lower than a win against a person: quick matches are always
+ * available, so full points would let daily quick matches outscore play.
+ * Lives here, beside `GUILD_WIN_POINTS`, so the leaderboard can show it.
+ */
+export const BOT_WIN_GUILD_POINTS = 100;

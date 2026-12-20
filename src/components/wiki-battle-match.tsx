@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Flag, Link2, Shield, Trophy } from 'lucide-react';
+import { Link2, Loader2, Shield, Sparkles, Trophy } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
-import { getDeckLinks } from '@/lib/api-client';
+import { getCollection, errorMessage } from '@/lib/api-client';
 import { battleAttack } from '@/lib/linked-cards';
 import {
+  BATTLE_DECK_CARDS,
   battleCoins,
   DEFENSE_QUESTION_MS,
   TIMED_OUT,
@@ -31,35 +32,27 @@ import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
+import {
+  DeckPickerFooter,
+  DeckSlots,
+  DeckSummary,
+  deckUnavailableReason,
+  strongestDeck,
+  useDeckLinks,
+} from '@/components/battle-deck';
+import {
+  BattleMenu,
+  HpPanel,
+  TurnBanner,
+  TurnClock,
+  TurnImpact,
+  useBattlePollInterval,
+} from '@/components/battle-turn';
 
 function listTitles(titles: string[]): string {
   return titles.length > 1
     ? `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`
     : (titles[0] ?? '');
-}
-
-/** Catalogue ids of the chosen cards linked to another chosen card. */
-function useDeckLinks(cardIds: string[]): Set<string> {
-  const key = [...cardIds].sort().join(',');
-  const [linked, setLinked] = useState<{ key: string; ids: Set<string> }>({
-    key: '',
-    ids: new Set(),
-  });
-  useEffect(() => {
-    if (key.split(',').filter(Boolean).length < 2) return;
-    let cancelled = false;
-    getDeckLinks(key.split(','))
-      .then(({ linkedIds }) => {
-        if (!cancelled) setLinked({ key, ids: new Set(linkedIds) });
-      })
-      .catch(() => {
-        if (!cancelled) setLinked({ key, ids: new Set() });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  return linked.key === key ? linked.ids : new Set();
 }
 
 export function WikiBattleMatch({ id }: { id: string }) {
@@ -70,18 +63,76 @@ export function WikiBattleMatch({ id }: { id: string }) {
     if (['completed', 'cancelled'].includes(view.status)) setLive(false);
     return view;
   }, [id]);
+  const [signature, setSignature] = useState('');
+  const pollMs = useBattlePollInterval(signature, false);
   const { view, busy, error, act, load } = useBattleResource(
     read,
     live,
     status === 'authenticated',
+    pollMs,
   );
   const [deck, setDeck] = useState<DeckCard[]>([]);
   const trending = useTrendingToday();
   const linkedIds = useDeckLinks(deck.map((c) => c.id));
   const [deckNote, setDeckNote] = useState<string | null>(null);
-  const [picker, setPicker] = useState(false);
+  // The cards ticked in the open picker; null while it is closed.
+  const [draft, setDraft] = useState<DeckCard[] | null>(null);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
   const [forfeit, setForfeit] = useState(false);
   const userId = session?.user?.id ?? '';
+  // Anything that moves the battle along: read quickly for two minutes after.
+  const nextSignature = view
+    ? [
+        view.status,
+        view.history.length,
+        view.pending?.cardId ?? '',
+        view.pending?.answers.length ?? 0,
+        view.pending?.openedAt ?? '',
+        view.players.map((p) => Number(p.deckReady)).join(''),
+      ].join('|')
+    : '';
+  useEffect(() => {
+    setSignature(nextSignature);
+  }, [nextSignature]);
+  const defenseHeld = useDefenseHold(view, userId);
+  const openPicker = () => {
+    setDraft(deck);
+    setDraftNote(null);
+  };
+  const toggleDraft = (card: DeckCard) => {
+    setDraft((current) => {
+      if (!current) return current;
+      if (current.some((c) => c.userCardId === card.userCardId)) {
+        setDraftNote(null);
+        return current.filter((c) => c.userCardId !== card.userCardId);
+      }
+      if (current.length >= BATTLE_DECK_CARDS) {
+        setDraftNote('Your deck is full. Untick a card first.');
+        return current;
+      }
+      setDraftNote(null);
+      return [...current, card];
+    });
+  };
+  async function suggestDeck() {
+    setSuggesting(true);
+    setDeckNote(null);
+    try {
+      const { cards } = await getCollection({ sort: 'rarity', limit: 60 });
+      const picked = strongestDeck(cards);
+      setDeck(picked);
+      setDeckNote(
+        picked.length < BATTLE_DECK_CARDS
+          ? 'Not enough free cards for a full deck. Open a booster to get more.'
+          : 'Your three strongest free cards are in. Swap any you like.',
+      );
+    } catch (cause) {
+      setDeckNote(errorMessage(cause, 'Could not suggest a deck.'));
+    } finally {
+      setSuggesting(false);
+    }
+  }
   useEffect(() => {
     if (view?.status === 'completed') window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
   }, [view?.status]);
@@ -114,14 +165,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 <h1 className="mt-1 text-2xl font-bold text-ink">vs {other.username}</h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
-                <button
-                  type="button"
-                  className="btn-ghost text-sm text-red-600 dark:text-red-300"
-                  onClick={() => setForfeit(true)}
-                >
-                  <Flag className="h-4 w-4" aria-hidden />
-                  Forfeit
-                </button>
+                <BattleMenu onForfeit={() => setForfeit(true)} />
               ) : null}
             </header>
             {view.status === 'pending' ? (
@@ -170,12 +214,17 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </section>
             ) : null}
             {view.status === 'deck_selection' ? (
-              <section className="panel space-y-4 p-6">
-                <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
-                <p className="text-sm text-ink-muted">
-                  Choose three cards. Your starting HP is their combined DEF. Your deck cannot
-                  change once locked.
-                </p>
+              <section className="panel space-y-4 p-4 sm:p-6">
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
+                    <p className="mt-1 text-sm text-ink-muted">
+                      Three cards about three different articles. Starting HP is their combined DEF,
+                      and the deck cannot change once locked.
+                    </p>
+                  </div>
+                  <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />
+                </div>
                 {me.deck.length ? (
                   <p
                     role="status"
@@ -185,44 +234,39 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   </p>
                 ) : (
                   <>
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {deck.map((card) => (
-                        <div key={card.userCardId}>
-                          <BattleCardFace
-                            card={{
-                              copyId: card.userCardId,
-                              id: card.id,
-                              title: card.displayTitle,
-                              image: card.imageUrl,
-                              rarity: card.rarity,
-                              atk: card.atk,
-                              def: card.def,
-                              trending: trending?.keys.has(trendingKey(card.displayTitle)) ?? false,
-                              linked: linkedIds.has(card.id),
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="btn-ghost mt-1 w-full text-xs"
-                            onClick={() =>
-                              setDeck((current) =>
-                                current.filter((c) => c.userCardId !== card.userCardId),
-                              )
-                            }
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                      {deck.length < 3 ? (
-                        <button
-                          type="button"
-                          className="min-h-48 rounded-xl border border-dashed border-blue-400/40 bg-blue-500/5 text-blue-700 hover:bg-blue-500/10 dark:text-blue-300"
-                          onClick={() => setPicker(true)}
-                        >
-                          + Choose a card ({deck.length}/3)
-                        </button>
-                      ) : null}
+                    <DeckSlots
+                      deck={deck}
+                      linkedIds={linkedIds}
+                      trendingKeys={(title) => trending?.keys.has(trendingKey(title)) ?? false}
+                      onAdd={openPicker}
+                      onRemove={(card) => {
+                        setDeck((current) =>
+                          current.filter((c) => c.userCardId !== card.userCardId),
+                        );
+                        setDeckNote(null);
+                      }}
+                    />
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      {deck.length ? (
+                        <DeckSummary deck={deck} linkedIds={linkedIds} className="flex-1" />
+                      ) : (
+                        <p className="flex-1 text-sm text-ink-muted">
+                          Tap a slot to choose your cards, or let WikiDecks suggest a deck.
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-ghost text-sm"
+                        disabled={suggesting}
+                        onClick={() => void suggestDeck()}
+                      >
+                        {suggesting ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                        ) : (
+                          <Sparkles className="h-4 w-4" aria-hidden />
+                        )}
+                        Suggest a deck
+                      </button>
                     </div>
                     <p className="flex items-start gap-1.5 text-sm text-ink-secondary">
                       <Link2
@@ -247,17 +291,12 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         setDeckNote(note);
                       }}
                     />
-                    <div className="flex flex-wrap items-center gap-4">
-                      <p className="flex-1 text-sm text-ink-secondary">
-                        Starting HP:{' '}
-                        <strong className="text-ink">
-                          {deck.reduce((sum, c) => sum + c.def, 0).toLocaleString()}
-                        </strong>
-                      </p>
+                    {/* On a phone the lock button stays in reach above the tab bar. */}
+                    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                       <button
                         type="button"
-                        className="btn-primary"
-                        disabled={deck.length !== 3 || busy}
+                        className="btn-primary w-full sm:w-auto"
+                        disabled={deck.length !== BATTLE_DECK_CARDS || busy}
                         onClick={() =>
                           void mutate({
                             action: 'submit_deck',
@@ -265,7 +304,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           })
                         }
                       >
-                        Lock deck
+                        {deck.length === BATTLE_DECK_CARDS
+                          ? 'Lock deck and fight'
+                          : `Choose ${BATTLE_DECK_CARDS - deck.length} more ${BATTLE_DECK_CARDS - deck.length === 1 ? 'card' : 'cards'}`}
                       </button>
                     </div>
                   </>
@@ -279,32 +320,18 @@ export function WikiBattleMatch({ id }: { id: string }) {
             ) : null}
             {['active', 'completed'].includes(view.status) ? (
               <>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {view.players.map((p) => (
-                    <section className="panel p-4" key={p.id}>
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <span className="text-sm text-ink-secondary">
-                          {p.id === userId ? 'You' : p.username}
-                        </span>
-                        <span className="font-mono text-sm text-ink">
-                          {p.hp.toLocaleString()} / {p.maxHp.toLocaleString()} HP
-                        </span>
-                      </div>
-                      <div
-                        role="progressbar"
-                        aria-label={`${p.username} HP`}
-                        aria-valuenow={p.hp}
-                        aria-valuemin={0}
-                        aria-valuemax={p.maxHp}
-                        className="h-2 overflow-hidden rounded-full bg-black/40"
-                      >
-                        <div
-                          className="h-full bg-emerald-400 transition-[width]"
-                          style={{ width: `${p.maxHp ? (p.hp / p.maxHp) * 100 : 0}%` }}
-                        />
-                      </div>
-                    </section>
-                  ))}
+                {view.status === 'active' ? <TurnBanner view={view} userId={userId} /> : null}
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  {[...view.players]
+                    .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
+                    .map((p) => (
+                      <HpPanel
+                        key={p.id}
+                        player={p}
+                        isYou={p.id === userId}
+                        finished={view.status === 'completed'}
+                      />
+                    ))}
                 </div>
                 {view.status === 'completed' ? (
                   <section
@@ -377,15 +404,22 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {view.status === 'completed' ? (
                   <BattleRecap history={view.history} players={view.players} />
                 ) : null}
+                {view.status === 'active' && (defenseHeld || view.history.length > 0) ? (
+                  <TurnImpact view={view} userId={userId} />
+                ) : null}
+                {view.status === 'active' && view.pending && defenseHeld ? (
+                  <p role="status" className="panel p-5 text-sm text-ink-secondary">
+                    {other.username} attacks next. Get ready to defend…
+                  </p>
+                ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
-                    <LastTurnSummary view={view} userId={userId} />
                     <h2 className="font-semibold text-ink">
                       {view.turnUserId === userId
                         ? 'Choose an unused card to attack'
                         : `Waiting for ${other.username} to attack…`}
                     </h2>
-                    <ul className="grid gap-3 sm:grid-cols-3">
+                    <ul className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-3">
                       {me.deck.map((card) => (
                         <li key={card.copyId}>
                           <button
@@ -398,7 +432,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               void mutate({ action: 'submit_attack', cardId: card.copyId })
                             }
                           >
-                            <BattleCardFace card={card} />
+                            <BattleCardFace card={card} compact />
                           </button>
                           <p className="mt-2 text-center text-xs text-slate-500">
                             {me.used.includes(card.copyId) ? 'Already used' : 'Available'}
@@ -408,7 +442,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     </ul>
                   </section>
                 ) : null}
-                {view.status === 'active' && view.pending ? (
+                {view.status === 'active' && view.pending && !defenseHeld ? (
                   <DefenseQuiz
                     key={view.pending.cardId}
                     view={view}
@@ -466,25 +500,48 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </p>
             ) : null}
             {!['completed', 'cancelled'].includes(view.status) ? (
-              <p className="text-xs text-slate-500">
-                {view.status === 'pending'
-                  ? 'An invitation that is not accepted within 24 hours is cancelled.'
-                  : 'Each move has 24 hours. A player who lets the clock run out loses; if nobody has attacked yet, the battle is a draw.'}{' '}
-                Time for this move ends {new Date(view.expiresAt).toLocaleString()}.
+              <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="flex-1">
+                  {view.status === 'pending'
+                    ? 'An invitation that is not accepted within 24 hours is cancelled.'
+                    : 'Each move has 24 hours. A player who lets the clock run out loses; if nobody has attacked yet, the battle is a draw.'}
+                </span>
+                {view.status === 'pending' ? (
+                  <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />
+                ) : null}
               </p>
             ) : null}
           </>
         ) : null}
-        {picker ? (
+        {draft ? (
           <OwnedCardPicker
             battle
-            excludedIds={new Set(deck.map((c) => c.userCardId))}
-            onClose={() => setPicker(false)}
-            onSelect={(card) => {
-              setDeck((current) => (current.length < 3 ? [...current, card] : current));
-              setDeckNote(null);
-              setPicker(false);
-            }}
+            title={`Choose ${BATTLE_DECK_CARDS} cards`}
+            selectedIds={new Set(draft.map((c) => c.userCardId))}
+            selectionFull={draft.length >= BATTLE_DECK_CARDS}
+            unavailableReason={(card) => deckUnavailableReason(card, draft)}
+            onClose={() => setDraft(null)}
+            onSelect={toggleDraft}
+            emptyMessage={
+              <>
+                <p>All your cards are in this deck, in an auction or in another battle.</p>
+                <Link href="/pack" className="btn-primary mt-3 inline-flex">
+                  Open a booster
+                </Link>
+              </>
+            }
+            footer={
+              <DeckPickerFooter
+                draft={draft}
+                note={draftNote}
+                onUntick={toggleDraft}
+                onConfirm={() => {
+                  setDeck(draft);
+                  setDeckNote(null);
+                  setDraft(null);
+                }}
+              />
+            }
           />
         ) : null}
         {forfeit ? (
@@ -510,6 +567,33 @@ export function WikiBattleMatch({ id }: { id: string }) {
       </div>
     </BattleGate>
   );
+}
+
+/**
+ * When an attack lands right after a turn resolves (a bot answers and strikes
+ * back at once), hold the new defense for a moment so the player sees the
+ * hit first. Skipped when the system asks for reduced motion.
+ */
+function useDefenseHold(view: BattleView | null, userId: string): boolean {
+  const turns = view?.history.length ?? 0;
+  const incoming = Boolean(
+    view?.pending &&
+    view.pending.attackerId !== userId &&
+    view.pending.answers.length === 0 &&
+    !view.pending.openedAt,
+  );
+  const seen = useRef<number | null>(null);
+  const [heldFor, setHeldFor] = useState<number | null>(null);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = turns;
+    if (before === null || turns <= before || !incoming) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    setHeldFor(turns);
+    const timer = setTimeout(() => setHeldFor(null), 1800);
+    return () => clearTimeout(timer);
+  }, [turns, incoming]);
+  return incoming && heldFor === turns;
 }
 
 /**
@@ -578,12 +662,19 @@ function DefenseQuiz({
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex-1">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
-            {defending ? 'Your defense' : `Live: ${defender.username} is answering`}
+            {defending
+              ? 'Your defense'
+              : open || answeredCount > 0
+                ? `Live: ${defender.username} is answering`
+                : `${defender.username}'s defense`}
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
             Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}{' '}
-            · {pending.total} {pending.total === 1 ? 'question' : 'questions'}, {limit} seconds each
+            ·{' '}
+            {pending.total === 1
+              ? `1 question, ${limit} seconds`
+              : `${pending.total} questions, ${limit} seconds each`}
           </p>
         </div>
         {question ? (
@@ -601,6 +692,11 @@ function DefenseQuiz({
           </div>
         ) : null}
       </div>
+      {defending && !open && answeredCount === 0 ? (
+        <div className="max-w-[15rem]">
+          <BattleCardFace card={card} />
+        </div>
+      ) : null}
       {question ? (
         <>
           <p className="text-lg text-ink">{question.prompt}</p>

@@ -410,6 +410,77 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
   animation: wd-ptr-land 0.95s ease-in both;
 }
 
+/* Styled dropdown list (components/select-menu.tsx) easing in under its field. */
+@keyframes select-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Wiki Battle: a hit shakes the HP panel and the damage number floats up. */
+@keyframes battle-hit {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.battle-hit {
+  animation: battle-hit 0.45s ease-out;
+}
+
+@keyframes battle-damage-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1);
+  }
+}
+
+.battle-damage-pop {
+  animation: battle-damage-pop 1.6s ease-out forwards;
+}
+
+/* The latest turn's result card easing in. */
+@keyframes battle-impact-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.battle-impact-in {
+  animation: battle-impact-in 0.35s ease-out both;
+}
+
 /*
  * Respect the OS "reduce motion" setting: reveals become instant rather than
  * animating, which is also what a screenshot tool will capture.

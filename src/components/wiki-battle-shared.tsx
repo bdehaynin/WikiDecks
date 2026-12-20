@@ -18,6 +18,7 @@ export function useBattleResource<T>(
   read: () => Promise<T>,
   live: boolean,
   authenticated: boolean,
+  intervalMs = 2000,
 ) {
   const [view, setView] = useState<T | null>(null);
   const [error, setError] = useState('');
@@ -39,7 +40,7 @@ export function useBattleResource<T>(
         setError(cause instanceof Error ? cause.message : 'Could not load battle.');
     }
   }, [read]);
-  useVisiblePolling(load, 2000, live && authenticated);
+  useVisiblePolling(load, intervalMs, live && authenticated);
   const act = async (update: () => Promise<T>) => {
     if (working.current) return;
     working.current = true;
@@ -89,9 +90,12 @@ export function LoadingBattle() {
 export function BattleCardFace({
   card,
   selected = false,
+  compact = false,
 }: {
   card: Omit<BattleCard, 'snippet'>;
   selected?: boolean;
+  /** Three across on a phone: shorter art, stats on two lines. */
+  compact?: boolean;
 }) {
   const [blur] = useArtworkBlur();
   const [words] = useBlockedWords();
@@ -107,21 +111,40 @@ export function BattleCardFace({
     >
       {card.image ? (
         <div
-          className={cn('h-28 bg-cover bg-center', blurred && 'scale-110 blur-[8px]')}
+          className={cn(
+            'bg-cover bg-center',
+            compact ? 'aspect-[4/3] sm:aspect-auto sm:h-28' : 'h-28',
+            blurred && 'scale-110 blur-[8px]',
+          )}
           style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
         />
       ) : (
-        <div className="flex h-28 items-center justify-center bg-blue-500/10 text-3xl text-blue-700 dark:text-blue-300">
+        <div
+          className={cn(
+            'flex items-center justify-center bg-blue-500/10 text-3xl text-blue-700 dark:text-blue-300',
+            compact ? 'aspect-[4/3] sm:aspect-auto sm:h-28' : 'h-28',
+          )}
+        >
           W
         </div>
       )}
-      <div className="space-y-1 p-3">
-        <p className="flex items-center gap-1 font-semibold text-ink">
+      <div className={cn('space-y-1', compact ? 'p-2 sm:p-3' : 'p-3')}>
+        <p
+          className={cn(
+            'flex items-center gap-1 font-semibold text-ink',
+            compact && 'text-xs sm:text-base',
+          )}
+        >
           <span className="truncate">{card.title}</span>
           {card.trending ? <TrendingFlame /> : null}
         </p>
-        <p className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-ink-muted">
-          <span>{RARITY_LABELS[card.rarity] ?? card.rarity}</span>
+        <p
+          className={cn(
+            'flex items-center justify-between gap-2 text-[10px] uppercase tracking-widest text-ink-muted',
+            compact && 'flex-wrap gap-x-2 gap-y-0.5 tracking-wide sm:tracking-widest',
+          )}
+        >
+          <span className="truncate">{RARITY_LABELS[card.rarity] ?? card.rarity}</span>
           {card.linked ? (
             <span
               className="inline-flex items-center gap-0.5 normal-case tracking-normal text-violet-700 dark:text-violet-300"
@@ -132,7 +155,12 @@ export function BattleCardFace({
             </span>
           ) : null}
         </p>
-        <div className="flex justify-between font-mono text-xs">
+        <div
+          className={cn(
+            'flex justify-between font-mono text-xs',
+            compact && 'flex-col text-[11px] sm:flex-row sm:text-xs',
+          )}
+        >
           <span className="text-red-700 dark:text-red-300">
             {battleAttack(card).toLocaleString()} ATK
           </span>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Loader2, Search } from 'lucide-react';
+import { ArrowUpDown, Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
 import type {
   IndexedCatalogueArticle,
@@ -17,6 +17,7 @@ import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import Link from 'next/link';
 import { WikiCard } from './wiki-card';
+import { SelectMenu } from './select-menu';
 import {
   CatalogFilterBar,
   CatalogFiltersToggle,
@@ -250,22 +251,24 @@ export function IndexedCatalogView({
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <select
-            aria-label="Sort full catalog"
+          <SelectMenu<IndexedCatalogueSort>
+            label="Sort full catalog"
             value={effectiveSort}
-            onChange={(event) => setSort(event.target.value as IndexedCatalogueSort)}
-            className="rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-ink"
-          >
-            <option value="rarity">Rarity</option>
-            <option value="name-asc">Name: A–Z</option>
-            <option value="name-desc">Name: Z–A</option>
-            {wishlistOnly || !q.trim() ? (
-              <>
-                <option value="atk-desc">Attack: highest first</option>
-                <option value="atk-asc">Attack: lowest first</option>
-              </>
-            ) : null}
-          </select>
+            onChange={setSort}
+            icon={ArrowUpDown}
+            className="shrink-0"
+            options={[
+              { value: 'rarity', label: 'Rarity' },
+              { value: 'name-asc', label: 'Name: A–Z' },
+              { value: 'name-desc', label: 'Name: Z–A' },
+              ...(wishlistOnly || !q.trim()
+                ? ([
+                    { value: 'atk-desc', label: 'Attack: highest first' },
+                    { value: 'atk-asc', label: 'Attack: lowest first' },
+                  ] as const)
+                : []),
+            ]}
+          />
           <CatalogFiltersToggle
             open={filtersOpen}
             active={rarities.size + (wishlistOnly ? 1 : 0) + (hideOwned ? 1 : 0)}

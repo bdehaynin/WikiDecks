@@ -134,6 +134,8 @@ export interface BattleLadder {
   entries: LadderEntry[];
   /** The viewer's standing when signed in and not already in `entries`. */
   me: LadderEntry | null;
+  /** Rows for `includeUserIds` (the viewer's friends) not already in `entries`. */
+  friends: LadderEntry[];
   /** The viewer's starting rating this season when they have not played yet. */
   myStartRating: number | null;
   previous: { label: string; champions: Array<{ username: string; rating: number }> };
@@ -177,6 +179,9 @@ function toEntry(row: EntryRow, rank: number): LadderEntry {
   };
 }
 
+/** The most friends' rows the ladder adds below its top `LADDER_SIZE`. */
+const LADDER_FRIENDS_MAX = 30;
+
 /** Ranks share a number on equal ratings ("1, 2, 2, 4"). */
 async function rankOf(season: string, rating: number): Promise<number> {
   return 1 + (await prisma.battleRating.count({ where: { season, rating: { gt: rating } } }));
@@ -185,10 +190,11 @@ async function rankOf(season: string, rating: number): Promise<number> {
 export async function getBattleLadder(
   viewerId: string | null,
   now = new Date(),
+  includeUserIds: readonly string[] = [],
 ): Promise<BattleLadder> {
   const season = seasonKey(now);
   const last = previousSeason(season);
-  const [rows, champions, mine] = await Promise.all([
+  const [rows, champions, mine, friendRows] = await Promise.all([
     prisma.battleRating.findMany({
       where: { season, games: { gt: 0 }, user: { isHouse: false, isBot: false } },
       orderBy: [{ rating: 'desc' }, { games: 'desc' }, { updatedAt: 'asc' }],
@@ -207,6 +213,20 @@ export async function getBattleLadder(
           select: entrySelect,
         })
       : null,
+    includeUserIds.length > 0
+      ? prisma.battleRating.findMany({
+          where: {
+            season,
+            games: { gt: 0 },
+            userId: { in: [...includeUserIds] },
+            user: { isHouse: false, isBot: false },
+          },
+          orderBy: { rating: 'desc' },
+          // Each friend below the top costs a rank count, so keep it bounded.
+          take: LADDER_FRIENDS_MAX,
+          select: entrySelect,
+        })
+      : [],
   ]);
   const entries: LadderEntry[] = [];
   for (const [index, row] of rows.entries()) {
@@ -222,12 +242,20 @@ export async function getBattleLadder(
     viewerId && (!mine || mine.games === 0)
       ? (mine?.rating ?? seasonStartRating(await lastRating(prisma, viewerId, season)))
       : null;
+  const listedIds = new Set(entries.map((entry) => entry.userId));
+  const friends = await Promise.all(
+    friendRows
+      .filter((row) => !listedIds.has(row.userId) && row.userId !== viewerId)
+      .map(async (row) => toEntry(row, await rankOf(season, row.rating))),
+  );
+  friends.sort((a, b) => a.rank - b.rank);
   return {
     season,
     label: seasonLabel(season),
     endsAt: seasonBounds(season).end.toISOString(),
     entries,
     me,
+    friends,
     myStartRating,
     previous: {
       label: seasonLabel(last),

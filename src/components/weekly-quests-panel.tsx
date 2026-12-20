@@ -104,6 +104,7 @@ export function WeeklyQuestsPanel({
                     type="button"
                     className="btn-primary !px-3 !py-1.5 text-xs"
                     disabled={claiming !== null}
+                    data-claim-origin={`quest:${quest.id}`}
                     onClick={() => onClaim(quest.id)}
                     aria-label={`Claim ${quest.title}`}
                   >
@@ -140,6 +141,7 @@ export function WeeklyQuestsPanel({
             type="button"
             className="btn-primary"
             disabled={claiming !== null}
+            data-claim-origin="quest:bonus"
             onClick={() => onClaim('bonus')}
           >
             {claiming === 'bonus' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}

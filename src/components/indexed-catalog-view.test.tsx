@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IndexedCatalogView } from './indexed-catalog-view';
+import { pickMenuOption } from './select-menu-testing';
 const auth = vi.hoisted(() => ({ signedIn: false }));
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: auth.signedIn ? { user: { id: 'viewer' } } : null }),
@@ -95,9 +96,7 @@ it('resets paging and chooses indexed name search after changing a title query',
   render(<IndexedCatalogView />);
   await screen.findByText('Dune (novel) DEF pending');
   request.mockImplementation(() => Promise.resolve(Response.json(result([row(3, 'Alpha')]))));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Sort full catalog' }), {
-    target: { value: 'atk-desc' },
-  });
+  pickMenuOption('Sort full catalog', 'Attack: highest first');
   await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=atk-desc'));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Alpha' } });
   await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=name-asc'));

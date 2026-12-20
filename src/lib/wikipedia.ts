@@ -987,11 +987,58 @@ const wikidataImagesSchema = z.object({
 /** Item ids per Wikidata request: the Action API's cap for anonymous clients. */
 const WIKIDATA_BATCH_SIZE = 50;
 
+const wikidataClaimsSchema = z.object({
+  claims: z
+    .record(
+      z.string(),
+      z.array(
+        z.object({
+          rank: z.string().optional(),
+          mainsnak: z.object({ datavalue: z.object({ value: z.unknown() }).optional() }),
+        }),
+      ),
+    )
+    .optional(),
+});
+
+/** Commons file names compare with spaces for underscores and a capital first letter. */
+function commonsFileKey(name: string): string {
+  const spaced = name.replace(/_/g, ' ').trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 /**
- * The image of each Wikidata item (its P18 photo, which Wikidata's PageImages picks), for
- * articles whose own pages show none: one request per 50 items. Wikidata only holds free
- * Commons files. The result is keyed by item id; an item with no usable image maps to null,
- * and a failed request leaves its items out, so a later import can try again.
+ * The item's own image (P18) files. PageImages on Wikidata also falls back to logos,
+ * signatures, coats of arms and locator maps when an item has no P18, which are not a
+ * picture of the subject, so a page image only counts when it is one of these files.
+ */
+async function wikidataImageFiles(itemId: string): Promise<Set<string>> {
+  const query = new URLSearchParams({
+    action: 'wbgetclaims',
+    format: 'json',
+    entity: itemId,
+    property: 'P18',
+  });
+  const data = await fetchJson(
+    `${config.wikidataOrigin}/w/api.php?${query.toString()}`,
+    wikidataClaimsSchema,
+  );
+  const files = new Set<string>();
+  for (const claim of data.claims?.P18 ?? []) {
+    const value = claim.mainsnak.datavalue?.value;
+    if (claim.rank !== 'deprecated' && typeof value === 'string') {
+      files.add(commonsFileKey(value));
+    }
+  }
+  return files;
+}
+
+/**
+ * The photo of each Wikidata item (its P18 image), for articles whose own pages show none:
+ * one PageImages request per 50 items, then one P18 check for each item that has a page
+ * image. Wikidata only holds free Commons files. The result is keyed by item id; an item
+ * with no usable image maps to null, and a failed request leaves its items out, so a later
+ * import can try again.
  */
 export async function getWikidataArtwork(
   itemIds: readonly string[],
@@ -1014,16 +1061,24 @@ export async function getWikidataArtwork(
         `${config.wikidataOrigin}/w/api.php?${query.toString()}`,
         wikidataImagesSchema,
       );
+      const candidates: Array<[string, ArticleArtwork]> = [];
       for (const page of data.query?.pages ?? []) {
         if (!group.includes(page.title)) continue;
         const url = page.thumbnail?.source;
         const fileName = page.pageimage ? page.pageimage.replace(/_/g, ' ') : null;
-        found.set(
-          page.title,
-          url && fileName && isArticleImage(fileName) && isArticleImage(url)
-            ? { url, fileName }
-            : null,
-        );
+        if (url && fileName && isArticleImage(fileName) && isArticleImage(url)) {
+          candidates.push([page.title, { url, fileName }]);
+        } else {
+          found.set(page.title, null);
+        }
+      }
+      for (const [itemId, artwork] of candidates) {
+        try {
+          const files = await wikidataImageFiles(itemId);
+          found.set(itemId, files.has(commonsFileKey(artwork.fileName)) ? artwork : null);
+        } catch (error) {
+          if (error instanceof WikipediaBudgetExceededError) throw error;
+        }
       }
     } catch (error) {
       if (error instanceof WikipediaBudgetExceededError) throw error;

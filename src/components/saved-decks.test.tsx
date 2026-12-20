@@ -45,8 +45,8 @@ describe('SavedDecks', () => {
     const onLoad = vi.fn();
     render(<SavedDecks deck={[]} onLoad={onLoad} />);
     expect(await screen.findByText('Space')).toBeTruthy();
-    expect(screen.getByText(/1\/3 available/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    expect(screen.getByText('1/3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Load Space/ }));
     expect(onLoad).toHaveBeenCalledWith(
       [card('a')],
       expect.stringMatching(/^2 cards from this deck are not available/),

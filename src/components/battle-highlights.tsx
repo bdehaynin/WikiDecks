@@ -67,12 +67,16 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
                   className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300"
                   aria-hidden
                 />
-                <span>
-                  Best streak:{' '}
-                  <strong className="text-ink">
-                    {p.bestStreak} right {p.bestStreak === 1 ? 'answer' : 'answers'} in a row
-                  </strong>
-                </span>
+                {p.bestStreak > 0 ? (
+                  <span>
+                    Best streak:{' '}
+                    <strong className="text-ink">
+                      {p.bestStreak} right {p.bestStreak === 1 ? 'answer' : 'answers'} in a row
+                    </strong>
+                  </span>
+                ) : (
+                  <span>No right answers this time</span>
+                )}
               </p>
             </li>
           ))}
