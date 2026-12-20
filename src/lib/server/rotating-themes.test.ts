@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   findUser: vi.fn(),
+  findPurchase: vi.fn(),
 }));
 
 // Only what the shop, the opening and the cron touch. A read of anything
@@ -11,6 +12,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: mocks.query,
     user: { findUnique: mocks.findUser },
+    packPurchase: { findFirst: mocks.findPurchase },
   },
 }));
 
@@ -33,6 +35,7 @@ beforeEach(() => {
     strings.join('?').includes('rebuild_rotating_theme_cards') ? [{ written: 12 }] : [],
   );
   mocks.findUser.mockResolvedValue({ coins: 10_000 });
+  mocks.findPurchase.mockResolvedValue(null);
 });
 
 describe('rotating theme lists are built only by the daily job', () => {
@@ -51,6 +54,20 @@ describe('rotating theme lists are built only by the daily job', () => {
     expect(rebuilds()).toEqual([]);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'THEME_POOL_TOO_SMALL' });
+  });
+
+  it('quotes half price for a player first pack of the theme', async () => {
+    const pack = toThemedPack(entry);
+    const response = await openRotatingPack('player-1', pack, pack.cost);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'PRICE_CHANGED', cost: pack.cost / 2 });
+  });
+
+  it('quotes the full price once the player has opened the theme', async () => {
+    mocks.findPurchase.mockResolvedValue({ id: 'earlier' });
+    const pack = toThemedPack(entry);
+    const response = await openRotatingPack('player-1', pack, pack.cost / 2);
+    expect(await response.json()).toMatchObject({ code: 'PRICE_CHANGED', cost: pack.cost });
   });
 
   it('rebuilds every theme on sale and next week theme, one at a time', async () => {

@@ -39,21 +39,39 @@ const NO_VARIANT: CardVariant = { isFullArt: false, isShiny: false };
  * Debit the pack and grant every card, atomically, with the same
  * `coins >= cost` guard as the purchase route. Each drawn card is its own
  * owned copy with its rolled treatment; duplicates are real copies, no refunds.
+ *
+ * With `firstPackCost`, a player's very first pack of this theme costs that
+ * instead. Whether it is the first is decided inside the transaction, under a
+ * lock on the player's row, so two openings at once cannot both get it. When
+ * `expectedCost` is given and the price decided there differs (the player
+ * opened another pack of the theme meanwhile), nothing is charged and the
+ * result is `price_changed`.
  */
 export async function commitThemedPurchase(
   userId: string,
-  theme: { slug: string; cost: number },
+  theme: { slug: string; cost: number; firstPackCost?: number },
   seed: string,
   cards: readonly ThemedPackCard[],
   variants: readonly CardVariant[],
+  expectedCost: number | null = null,
 ) {
   const copyPlan = planPackCopies(userId, cards, variants);
+  const packId = `themed:${theme.slug}`;
   const result = await prisma.$transaction(async (tx) => {
+    let cost = theme.cost;
+    if (theme.firstPackCost !== undefined) {
+      await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR UPDATE`;
+      const earlier = await tx.packPurchase.count({ where: { userId, packId } });
+      if (earlier === 0) cost = theme.firstPackCost;
+    }
+    if (expectedCost !== null && expectedCost !== cost) {
+      return { kind: 'price_changed' as const, cost };
+    }
     const debited = await tx.user.updateMany({
-      where: { id: userId, coins: { gte: theme.cost } },
-      data: { coins: { decrement: theme.cost } },
+      where: { id: userId, coins: { gte: cost } },
+      data: { coins: { decrement: cost } },
     });
-    if (debited.count === 0) return { kind: 'insufficient' as const };
+    if (debited.count === 0) return { kind: 'insufficient' as const, cost };
 
     await markFirstPulls(tx, userId, cards);
     await tx.userCard.createMany({ data: copyPlan.data });
@@ -61,9 +79,9 @@ export async function commitThemedPurchase(
     const purchase = await tx.packPurchase.create({
       data: {
         userId,
-        packId: `themed:${theme.slug}`,
+        packId,
         seed,
-        cost: theme.cost,
+        cost,
         refunded: 0,
         cards: {
           create: cards.map((card, index) => ({ cardId: card.id, slot: index })),
@@ -79,13 +97,14 @@ export async function commitThemedPurchase(
 
     return {
       kind: 'ok' as const,
+      cost,
       purchaseId: purchase.id,
       purchasedAt: purchase.createdAt,
       refundedCoins: 0,
       coinsRemaining: after?.coins ?? 0,
     };
   });
-  if (result.kind === 'insufficient') return result;
+  if (result.kind !== 'ok') return result;
   return { ...result, userCardIds: copyPlan.cards.map((card) => card.userCardId) };
 }
 

@@ -4,9 +4,9 @@
  * Recycling ("dusting") an owned copy for coins.
  *
  * One Prisma transaction: ownership and lock checks, copy deletion, and the
- * coin credit. The credit is a flat `DUST_COINS` per copy (see
- * `lib/card-details.ts`) - dusting is a junk valve for duplicates, not an
- * economy lever, so rarity never enters the payout.
+ * coin credit. The credit depends on the card's rarity (`dustValue` in
+ * `lib/card-details.ts`): 1 coin for a Common up to 100 for a Legendary,
+ * always far below what a pack of that rarity costs.
  *
  * ## Favorites and committed copies cannot be dusted
  *
@@ -16,7 +16,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
-import { DUST_COINS } from '../card-details';
+import { dustValue } from '../card-details';
 import { TRADE_PENDING } from '../trades';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
@@ -30,7 +30,13 @@ export async function dustUserCard(userId: string, userCardId: string): Promise<
     await lockUserCardRows(tx, [userCardId]);
     const copy = await tx.userCard.findUnique({
       where: { id: userCardId },
-      select: { id: true, userId: true, inAuction: true, isFavorite: true },
+      select: {
+        id: true,
+        userId: true,
+        inAuction: true,
+        isFavorite: true,
+        card: { select: { rarity: true } },
+      },
     });
     if (!copy || copy.userId !== userId) return { kind: 'not_found' } as const;
     if (copy.isFavorite) return { kind: 'locked', reason: 'FAVORITE' } as const;
@@ -51,17 +57,18 @@ export async function dustUserCard(userId: string, userCardId: string): Promise<
     });
     if (pendingTrade) return { kind: 'locked', reason: 'IN_TRADE' } as const;
 
+    const coinsCredited = dustValue(copy.card.rarity);
     await tx.userCard.delete({ where: { id: userCardId } });
     const updated = await tx.user.update({
       where: { id: userId },
-      data: { coins: { increment: DUST_COINS } },
+      data: { coins: { increment: coinsCredited } },
       select: { coins: true },
     });
 
     return {
       kind: 'ok',
       userCardId,
-      coinsCredited: DUST_COINS,
+      coinsCredited,
       coins: updated.coins,
     } as const;
   });

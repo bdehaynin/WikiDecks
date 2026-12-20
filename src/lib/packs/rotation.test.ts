@@ -14,6 +14,7 @@ import {
   FEATURED_PACK_COST,
   FEATURED_PACK_GUARANTEE,
   getRotatingPackOnSale,
+  nextReleaseOf,
   nextRotatingTheme,
   planRotatingLineup,
   resolveTier,
@@ -21,6 +22,9 @@ import {
   ROTATING_PACK_COST,
   ROTATING_PACK_GUARANTEE,
   ROTATING_THEMES,
+  SEASONAL_HORROR_THEME,
+  getRotatingThemeDefinition,
+  isHorrorReleaseWeek,
   ROTATION_EPOCH_MS,
   rotatingPacksOnSale,
   rotationWeek,
@@ -182,5 +186,47 @@ describe('simulateRotatingRates', () => {
     expect(total(full)).toBeCloseTo(100, 5);
     expect(total(thin)).toBeCloseTo(100, 5);
     expect(thin.COMMON).toBeLessThan(full.COMMON);
+  });
+});
+
+describe('launch list and seasonal horror', () => {
+  it('keeps twelve themes and the launch weeks of the first four', () => {
+    expect(ROTATING_THEMES).toHaveLength(12);
+    const slugs = (date: string) => activeRotation(new Date(date)).map((entry) => entry.theme.slug);
+    expect(slugs('2026-12-16T12:00:00Z')).toEqual(['superheroes', 'dinosaurs', 'ancient-rome']);
+    expect(slugs('2026-12-22T12:00:00Z')).toEqual(['volcanoes', 'superheroes', 'dinosaurs']);
+  });
+
+  it('releases Horror Films on the first Monday of October, for three weeks', () => {
+    const week = rotationWeek(new Date('2027-10-04T12:00:00Z'));
+    expect(isHorrorReleaseWeek(week)).toBe(true);
+    expect(isHorrorReleaseWeek(week - 1)).toBe(false);
+    expect(isHorrorReleaseWeek(week + 1)).toBe(false);
+    expect(activeRotation(new Date('2027-10-05T00:00:00Z'))[0]!.theme.slug).toBe('horror-films');
+    expect(activeRotation(new Date('2027-10-20T00:00:00Z'))[2]!.theme.slug).toBe('horror-films');
+    expect(activeRotation(new Date('2027-10-26T00:00:00Z')).map((e) => e.theme.slug)).not.toContain(
+      'horror-films',
+    );
+    expect(getRotatingThemeDefinition('horror-films')).toBe(SEASONAL_HORROR_THEME);
+    expect(ROTATING_THEMES.map((theme) => theme.slug)).not.toContain('horror-films');
+  });
+});
+
+describe('next release of a theme', () => {
+  it('finds the Monday a theme comes back, a full cycle after it arrived', () => {
+    // Ancient Rome arrived Monday Nov 30 2026 (week 0) and returns 12 weeks later.
+    expect(nextReleaseOf('ancient-rome', new Date('2026-12-16T12:00:00Z'))?.toISOString()).toBe(
+      '2027-02-22T00:00:00.000Z',
+    );
+  });
+
+  it('knows Horror Films comes back next October', () => {
+    expect(nextReleaseOf('horror-films', new Date('2026-12-16T12:00:00Z'))?.toISOString()).toBe(
+      '2027-10-04T00:00:00.000Z',
+    );
+  });
+
+  it('returns null for a theme that is not in the rotation', () => {
+    expect(nextReleaseOf('no-such-theme', new Date('2026-12-16T12:00:00Z'))).toBeNull();
   });
 });

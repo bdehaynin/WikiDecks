@@ -1,9 +1,23 @@
 /** Pure helpers for card details. Q-score recovery inverts the concave DEF curve. */
 
-import { DEF_MAX } from './scoring';
+import { DEF_MAX, type RarityTier } from './scoring';
 
-/** Coins granted for recycling (dusting) one owned copy. */
-export const DUST_COINS = 1;
+/**
+ * Coins granted for recycling (discarding) one owned copy, by rarity. Commons
+ * stay at 1 so mass Common clean-ups cannot farm coins; rarer duplicates pay
+ * enough to be worth a thought, far below what a pack of that rarity costs.
+ */
+export const DUST_COINS_BY_RARITY: Record<RarityTier, number> = {
+  COMMON: 1,
+  PC: 1,
+  RARE: 3,
+  SUPER_RARE: 8,
+  ULTRA_RARE: 25,
+  LEGENDARY: 100,
+};
+
+/** Coins for one Common copy: the bulk Common clean-up pays this per copy. */
+export const DUST_COINS = DUST_COINS_BY_RARITY.COMMON;
 
 /** `localStorage` key for the client-side wishlist. */
 export const WISHLIST_STORAGE_KEY = 'wikidecks:wishlist';
@@ -26,9 +40,9 @@ export function qScoreFromDef(def: number): number {
   return Math.round(10000 * fraction ** (1 / 0.6)) / 100;
 }
 
-/** Coins dusting yields. Flat by design: every copy recycles for 1 coin. */
-export function dustValue(): number {
-  return DUST_COINS;
+/** Coins discarding one copy of a card of this rarity yields. */
+export function dustValue(rarity: RarityTier): number {
+  return DUST_COINS_BY_RARITY[rarity] ?? DUST_COINS;
 }
 
 /** Canonical English Wikipedia article URL for a card title. */

@@ -23,6 +23,7 @@
 import type { CardSource, DisplayCard } from '../card-types';
 import { RARITY_TIERS, rarityRank, type RarityTier } from '../scoring';
 import type { CardVariant } from '../cards/variants';
+import type { PackArt } from './pack-art';
 
 /**
  * A fully-opened booster pack.
@@ -63,6 +64,8 @@ export interface PackDefinition {
   weights: Record<RarityTier, number>;
   /** Tailwind classes for the pack's accent colour. */
   accent: string;
+  /** Art of the sealed 3D pack, when the pack has its own (`lib/packs/pack-art.ts`). */
+  art?: PackArt;
 }
 
 export const PACKS: readonly PackDefinition[] = [

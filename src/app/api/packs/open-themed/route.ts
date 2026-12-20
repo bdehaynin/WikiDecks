@@ -254,7 +254,7 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
     timer.mark('draw');
     const dealtCards = await flagDiscoveries(userId, ordered.cards);
     const result = await commitThemedPurchase(userId, theme, seed, dealtCards, ordered.variants);
-    if (result.kind === 'insufficient') {
+    if (result.kind !== 'ok') {
       return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
     }
 
@@ -428,7 +428,7 @@ async function streamThemedOpening(
 
       const dealt = cards as ThemedPackCard[];
       const result = await commitThemedPurchase(userId, theme, seed, dealt, variants);
-      if (result.kind === 'insufficient') {
+      if (result.kind !== 'ok') {
         emit({
           type: 'error',
           status: 402,

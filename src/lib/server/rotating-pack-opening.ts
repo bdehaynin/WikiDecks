@@ -16,12 +16,18 @@ import { prisma } from '@/lib/prisma';
 import { createRandom, hashSeed } from '@/lib/packs';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import {
+  firstPackCost,
   getRotatingThemeDefinition,
   planRotatingLineup,
   ROTATING_PACK_GUARANTEE,
 } from '@/lib/packs/rotation';
 import type { ThemedPack } from '@/lib/packs/themed';
-import { drawRotatingThemeCards, rotatingThemeCounts, superRarePityDue } from './rotating-themes';
+import {
+  drawRotatingThemeCards,
+  hasOpenedTheme,
+  rotatingThemeCounts,
+  superRarePityDue,
+} from './rotating-themes';
 import { commitThemedPurchase, themedSlot } from './themed-pack-purchase';
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
@@ -36,18 +42,25 @@ export async function openRotatingPack(
   const theme = getRotatingThemeDefinition(pack.slug);
   if (!theme) return fail('Unknown theme.', 400);
 
-  // The shop may have shown last week's price (the featured week ended meanwhile).
-  if (expectedCost !== null && expectedCost !== pack.cost) {
-    return fail(
-      `The ${pack.name} pack now costs ${pack.cost} WikiCoins. Refresh the page to see the new price.`,
+  // A player's first pack of each theme costs half. The transaction below
+  // decides for sure; this read only sets the price to check and quote.
+  const halfPrice = firstPackCost(pack.cost);
+  const firstPack = !(await hasOpenedTheme(userId, pack.slug));
+  const price = firstPack ? halfPrice : pack.cost;
+  const priceChanged = (cost: number) =>
+    fail(
+      `The ${pack.name} pack now costs ${cost} WikiCoins. Refresh the page to see the new price.`,
       409,
-      { code: 'PRICE_CHANGED', theme: pack.slug, cost: pack.cost },
+      { code: 'PRICE_CHANGED', theme: pack.slug, cost },
     );
-  }
+
+  // The shop may have shown last week's price (the featured week ended meanwhile),
+  // or the half price of a first pack the player has since opened elsewhere.
+  if (expectedCost !== null && expectedCost !== price) return priceChanged(price);
 
   const owner = await prisma.user.findUnique({ where: { id: userId }, select: { coins: true } });
-  if ((owner?.coins ?? 0) < pack.cost) {
-    return fail('You do not have enough WikiCoins for that pack.', 402, { required: pack.cost });
+  if ((owner?.coins ?? 0) < price) {
+    return fail('You do not have enough WikiCoins for that pack.', 402, { required: price });
   }
 
   // The daily cron builds the list; a visitor never waits on a rebuild. A
@@ -66,7 +79,7 @@ export async function openRotatingPack(
     pity,
     random,
   });
-  const cards = plan ? await drawRotatingThemeCards(theme.slug, plan.tiers, seed) : null;
+  const cards = plan ? await drawRotatingThemeCards(theme.slug, plan.tiers, seed, userId) : null;
   if (!plan || !cards) {
     return fail(`The ${pack.name} collection could not supply a full pack yet.`, 409, {
       code: 'THEME_POOL_TOO_SMALL',
@@ -75,9 +88,17 @@ export async function openRotatingPack(
   }
 
   const ordered = finalizePackLineup(cards, plan.tiers, random);
-  const result = await commitThemedPurchase(userId, pack, seed, ordered.cards, ordered.variants);
+  const result = await commitThemedPurchase(
+    userId,
+    { slug: pack.slug, cost: pack.cost, firstPackCost: halfPrice },
+    seed,
+    ordered.cards,
+    ordered.variants,
+    price,
+  );
+  if (result.kind === 'price_changed') return priceChanged(result.cost);
   if (result.kind === 'insufficient') {
-    return fail('You do not have enough WikiCoins for that pack.', 402, { required: pack.cost });
+    return fail('You do not have enough WikiCoins for that pack.', 402, { required: result.cost });
   }
 
   return NextResponse.json(
@@ -85,7 +106,8 @@ export async function openRotatingPack(
       purchaseId: result.purchaseId,
       theme: pack.slug,
       themeName: pack.name,
-      cost: pack.cost,
+      cost: result.cost,
+      firstPackDiscount: result.cost < pack.cost,
       featured: pack.featured === true,
       pityApplied: plan.pityApplied,
       refundedCoins: result.refundedCoins,

@@ -38,6 +38,59 @@ export const ROTATING_PACK_GUARANTEE: RarityTier = 'RARE';
 export const FEATURED_PACK_GUARANTEE: RarityTier = 'SUPER_RARE';
 /** A Super Rare or better is forced once a player has opened this many packs of one theme without one. */
 export const SUPER_RARE_PITY_PACKS = 20;
+/**
+ * A player's first pack of each theme, ever, costs this share of the price
+ * (rounded up): a cheap first taste of every theme as it comes round.
+ */
+export function firstPackCost(cost: number): number {
+  return Math.ceil(cost / 2);
+}
+/** One step of a theme album: own this many distinct cards of the theme to claim the coins. */
+export interface ThemeAlbumMilestone {
+  cards: number;
+  coins: number;
+  /** The last step also unlocks the theme's profile title. */
+  title: boolean;
+}
+
+/**
+ * Theme album: owning 10, 25 and 50 distinct cards of a theme pays coins once
+ * each, and the last step unlocks a profile title. It counts every copy the
+ * player owns, from any source, and stays claimable when the theme is off
+ * sale, so it still means something when the theme comes back.
+ */
+export const THEME_ALBUM_MILESTONES: readonly ThemeAlbumMilestone[] = [
+  { cards: 10, coins: 50, title: false },
+  { cards: 25, coins: 150, title: false },
+  { cards: 50, coins: 400, title: true },
+];
+
+const THEME_ALBUM_TITLES: Record<string, string> = {
+  'ancient-rome': 'Centurion',
+  dinosaurs: 'Paleontologist',
+  superheroes: 'Caped Crusader',
+  volcanoes: 'Volcanologist',
+  'video-games': 'Pro Gamer',
+  'ancient-egypt': 'Egyptologist',
+  'big-cats': 'Big Cat Ranger',
+  'robots-ai': 'Roboticist',
+  'greek-mythology': 'Oracle',
+  'olympic-games': 'Olympian',
+  space: 'Astronaut',
+  'cold-war-spies': 'Master Spy',
+  'horror-films': 'Horror Buff',
+};
+
+/** Profile title unlocked by a theme's last album step. */
+export function themeAlbumTitle(slug: string): string | null {
+  return THEME_ALBUM_TITLES[slug] ?? null;
+}
+
+/** Key a claimed album step is recorded under (category_reward_claims). */
+export function themeAlbumClaimKey(slug: string, cards: number): string {
+  return `theme-album:${slug}:${cards}`;
+}
+
 /** Themes on sale at once. */
 export const THEMES_ON_SALE = 3;
 
@@ -80,10 +133,12 @@ function rule(slug: string, name: string, blurb: string, include: string, exclud
 }
 
 /**
- * The rotation, in release order. Every theme here had at least one Legendary
- * when measured on 2026-12-15, so each one can headline its featured week.
- * Themes with none yet (Vikings, Norse mythology, trains, wonders of the world,
- * Impressionist painters) wait until the catalogue grows.
+ * The rotation, in release order: twelve themes, so each one comes back about
+ * every three months. Chosen on 2026-12-20 for their size and their top cards
+ * (themes with no Legendary, or with too many off-topic cards, wait until the
+ * catalogue grows). The first four keep their weeks from the launch schedule
+ * (Ancient Rome week 0 ... Volcanoes week 3), so the shop did not change on
+ * the day the list shrank from 24 to 12.
  */
 export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
   rule(
@@ -115,20 +170,6 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     String.raw`mars|venus|(^|\W)io(\W|$)|` + MEDIA,
   ),
   rule(
-    'unsolved-mysteries',
-    'Unsolved Mysteries',
-    'Unexplained phenomena, lost treasures and puzzles nobody has cracked.',
-    String.raw`unsolved problems|unexplained|undeciphered|mysterious|cryptid|paranormal|bermuda triangle|lost (cities|treasures)|out-of-place artifacts|(^|\W)ufos?(\W|$)`,
-    `neuroscience|medicine|diseases|murder|killing|death|homicide|missing|disappear|kidnap|victims|crime|${MEDIA}`,
-  ),
-  rule(
-    'big-cats',
-    'Big Cats',
-    'Lions, tigers, leopards and every other great feline.',
-    String.raw`^(lions|tigers|leopards|cheetahs|jaguars|cougars|snow leopards|lynx)$|felidae|pantherinae|^panthera|big cats|individual (lions|tigers|leopards|big cats)|(lion|tiger|leopard|cheetah) conservation|fictional (lions|tigers)`,
-    SPORTS,
-  ),
-  rule(
     'video-games',
     'Video Games',
     'Classics, blockbusters and the worlds players live in.',
@@ -143,32 +184,11 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     `pyramid schemes|${MEDIA}`,
   ),
   rule(
-    'black-holes-galaxies',
-    'Black Holes & Galaxies',
-    'Quasars, nebulae and the deep structure of the universe.',
-    String.raw`black holes|galax|quasars|nebulae|supernova|neutron stars|dark matter|physical cosmology`,
-    `smartphones|tablets|samsung|la galaxy|${SPORTS}|video games|films|television|${MEDIA}`,
-  ),
-  rule(
-    'horror-films',
-    'Horror Films',
-    'Slashers, haunted houses and the films that keep the lights on.',
-    String.raw`horror films|horror (television|fiction)|slasher|zombie films|supernatural horror`,
-    `${MEDIA}|${PEOPLE}`,
-  ),
-  rule(
-    'greek-mythology',
-    'Greek Mythology',
-    'Olympian gods, heroes and the Trojan War.',
-    String.raw`greek mythology|greek (gods|goddesses|deities|heroes|legendary creatures)|olympian (gods|deities)|trojan war|argonauts|greek mythological`,
-    `${MEDIA}|video games`,
-  ),
-  rule(
-    'strange-insects',
-    'Strange Insects',
-    'Mantises, beetles, moths and other six-legged oddities.',
-    String.raw`(^|\W)(insects?|beetles?|butterfl\w*|moths?|ants|wasps|bees|mantis\w*|mantodea|cicadas?|termites?|dragonfl\w*|phasmatodea|lepidoptera|coleoptera|hymenoptera|entomolog\w*)(\W|$)`,
-    `beatles|${MEDIA}|television|films|video games|fictional|comics|people|${PEOPLE}`,
+    'big-cats',
+    'Big Cats',
+    'Lions, tigers, leopards and every other great feline.',
+    String.raw`^(lions|tigers|leopards|cheetahs|jaguars|cougars|snow leopards|lynx)$|^felidae$|pantherinae|^panthera|big cats|individual (lions|tigers|leopards|big cats)|(lion|tiger|leopard|cheetah) conservation|fictional (lions|tigers)`,
+    SPORTS,
   ),
   rule(
     'robots-ai',
@@ -178,53 +198,11 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     `bad robot|${MEDIA}|companies|people|researchers|${PEOPLE}`,
   ),
   rule(
-    'pirates',
-    'Pirates',
-    'Buccaneers, privateers and the golden age of piracy.',
-    String.raw`(^|\W)(pirat\w*|buccaneers?|privateers?|corsairs?)(\W|$)`,
-    `tampa bay|currentteam|pittsburgh|pirate party|copyright|software|file sharing|pirate bay|radio|${SPORTS}|${PEOPLE}|${MEDIA}`,
-  ),
-  rule(
-    'fungi-carnivorous-plants',
-    'Fungi & Carnivorous Plants',
-    'Mushrooms, lichens and plants that eat insects.',
-    String.raw`carnivorous plants|fungi|fungus|mushroom|mycolog|lichens`,
-    `popular culture|companies|television|films|video games|people|${MEDIA}`,
-  ),
-  rule(
-    'cold-war-spies',
-    'Cold War & Spies',
-    'Spymasters, defectors and the standoff that split the world.',
-    String.raw`cold war|espionage|(^|\W)spies|spymasters|kgb|central intelligence agency|mi6|secret intelligence service|defectors|cuban missile`,
-    `fiction|comics|films|television|aftermath|${MEDIA}|video games|${PEOPLE}`,
-  ),
-  rule(
-    'legendary-creatures',
-    'Legendary Creatures',
-    'Dragons, unicorns, mermaids and the monsters of folklore.',
-    String.raw`legendary creatures|mythological (creatures|monsters)|cryptid|(^|\W)dragons(\W|$)|unicorns|merfolk|mermaids|werewolves|vampires|fairies|hybrid creatures`,
-    `${MEDIA}|${SPORTS}|films|television|novels|video games|${PEOPLE}`,
-  ),
-  rule(
-    'desserts',
-    'Desserts of the World',
-    'Cakes, pastries, ice cream and sweets from every kitchen.',
-    String.raw`desserts|cakes|pastries|confectionery|ice cream|puddings|chocolate|candies|cookies|(^|\W)pies(\W|$)`,
-    `companies|brands|people|${MEDIA}`,
-  ),
-  rule(
-    'samurai',
-    'Samurai',
-    'Warriors, shoguns and the swords of feudal Japan.',
-    String.raw`samurai|daimyo|shogun|ninja|sengoku|bushid|japanese swords|tokugawa clan`,
-    `teenage mutant|ninja turtles|kawasaki|motorcycles|video games|films|comics|anime|manga|television|${MEDIA}`,
-  ),
-  rule(
-    'sharks-deep-sea',
-    'Sharks & the Deep Sea',
-    'Sharks, giant squid, whales and the creatures of the abyss.',
-    String.raw`(^|\W)sharks?(\W|$)|selachimorpha|deep.sea|anglerfish|cephalopods|octopus|squid|(^|\W)whales(\W|$)|cetaceans|orcas`,
-    `popular culture|fiction|books about|dishes|shark tank|san jose|${SPORTS}|${MEDIA}|television|films|${PEOPLE}`,
+    'greek-mythology',
+    'Greek Mythology',
+    'Olympian gods, heroes and the Trojan War.',
+    String.raw`greek mythology|greek (gods|goddesses|deities|heroes|legendary creatures)|olympian (gods|deities)|trojan war|argonauts|greek mythological`,
+    `${MEDIA}|video games`,
   ),
   rule(
     'olympic-games',
@@ -234,29 +212,43 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     `cultural ambassadors|torchbearers|${MEDIA}`,
   ),
   rule(
-    'french-revolution',
-    'French Revolution',
-    'Revolutionaries, the Terror and the fall of the monarchy.',
-    String.raw`french revolution|french revolutionar|reign of terror|executed by guillotine|jacobins|girondins|french first republic`,
-    MEDIA,
+    'space',
+    'Space',
+    'Rockets, astronauts, black holes and the far reaches of the universe.',
+    String.raw`apollo program|apollo astronauts|project gemini|project mercury|space race|moon landing|crewed missions to the moon|people who have walked on the moon|(^|\W)vostok(\W|$)|soviet space program|space stations|nasa astronauts|soviet cosmonauts|mars rovers|space telescopes|black holes|galax|quasars|nebulae|supernova|neutron stars|dark matter|physical cosmology`,
+    `smartphones|tablets|samsung|la galaxy|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
   ),
   rule(
-    'space-race',
-    'Space Race',
-    'Apollo, Vostok and the race to the Moon.',
-    String.raw`apollo program|apollo astronauts|project gemini|project mercury|space race|moon landing|crewed missions to the moon|people who have walked on the moon|(^|\W)vostok(\W|$)|soviet space program|space stations|american astronauts|soviet cosmonauts|mars rovers|space telescopes`,
-    `video games|films|television|companies|businesspeople|${MEDIA}`,
-  ),
-  rule(
-    'castles-palaces',
-    'Castles & Palaces',
-    'Fortresses, citadels and royal residences.',
-    String.raw`(^|\W)castles(\W|$)|palaces|fortresses|châteaux|citadels`,
-    String.raw`television|video games|films|novels|musicals|castle \(|` + MEDIA,
+    'cold-war-spies',
+    'Cold War & Spies',
+    'Spymasters, defectors and the standoff that split the world.',
+    String.raw`cold war|espionage|(^|\W)spies|spymasters|kgb|central intelligence agency|mi6|secret intelligence service|defectors|cuban missile`,
+    `fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
   ),
 ];
 
-const THEMES_BY_SLUG = new Map(ROTATING_THEMES.map((theme) => [theme.slug, theme]));
+/**
+ * Seasonal theme: Horror Films replaces the theme due on the first Monday of
+ * October and stays its usual three weeks, through Halloween. The theme it
+ * replaces simply skips that turn.
+ */
+export const SEASONAL_HORROR_THEME: RotatingThemeDefinition = rule(
+  'horror-films',
+  'Horror Films',
+  'Slashers, haunted houses and the films that keep the lights on.',
+  String.raw`horror films|horror (television|fiction)|slasher|zombie films|supernatural horror`,
+  `${MEDIA}|${PEOPLE}`,
+);
+
+/** True when a theme released in this week is the October horror slot. */
+export function isHorrorReleaseWeek(week: number): boolean {
+  const start = weekStart(week);
+  return start.getUTCMonth() === 9 && start.getUTCDate() <= 7;
+}
+
+const THEMES_BY_SLUG = new Map(
+  [...ROTATING_THEMES, SEASONAL_HORROR_THEME].map((theme) => [theme.slug, theme]),
+);
 
 export function getRotatingThemeDefinition(slug: string): RotatingThemeDefinition | null {
   return THEMES_BY_SLUG.get(slug) ?? null;
@@ -284,6 +276,7 @@ export function weekStart(week: number): Date {
 }
 
 function themeForWeek(week: number, themes: readonly RotatingThemeDefinition[]) {
+  if (themes === ROTATING_THEMES && isHorrorReleaseWeek(week)) return SEASONAL_HORROR_THEME;
   const index = ((week % themes.length) + themes.length) % themes.length;
   return themes[index]!;
 }
@@ -333,6 +326,23 @@ export function nextRotatingTheme(
     startsAt: weekStart(week),
     endsAt: weekStart(week + THEMES_ON_SALE),
   };
+}
+
+/**
+ * Monday a theme next arrives in the shop after `now`, or null when it never
+ * comes back within two years. Seasonal swaps (Horror Films in October) are
+ * counted, so a theme they push back returns a cycle later.
+ */
+export function nextReleaseOf(
+  slug: string,
+  now: Date = new Date(),
+  themes: readonly RotatingThemeDefinition[] = ROTATING_THEMES,
+): Date | null {
+  const week = rotationWeek(now);
+  for (let ahead = 1; ahead <= 104; ahead += 1) {
+    if (themeForWeek(week + ahead, themes).slug === slug) return weekStart(week + ahead);
+  }
+  return null;
 }
 
 /** The shop's view of a rotation entry, in the shape the themed panels already use. */
