@@ -26,6 +26,7 @@ import {
   GUILD_MAX_MEMBERS,
   guildWeek,
   DUEL_WIN_SCORE_POINTS,
+  WEEKLY_REWARD_MIN_PLAYERS,
   type GuildInput,
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
@@ -35,6 +36,7 @@ import { isRunByGame } from '@/lib/house';
 import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
 import { isActivePlayer } from '@/lib/leaderboard-hints';
+import { seasonBounds, seasonKey, seasonLabel } from '@/lib/battle-rating';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { SCORED_GROUP_ROOMS_SQL, SCORED_WIKI_BATTLE_SQL } from './battle-record';
@@ -920,7 +922,10 @@ export async function postGuildMessage(
 // Leaderboard
 // ---------------------------------------------------------------------------
 
-const LEADERBOARD_SIZE = 20;
+/** Rows on each leaderboard board before the viewer's and friends' rows. */
+export const LEADERBOARD_SIZE = 20;
+/** Inactive players shown apart as Legends. */
+const LEGENDS_SIZE = 10;
 /** How long a computed board is reused: rankings move slowly, the query is a full scan. */
 export const LEADERBOARD_CACHE_MS = 60_000;
 
@@ -941,8 +946,38 @@ export interface LeaderboardGuild {
   guildId: string;
   name: string;
   memberCount: number;
+  /** Members who are real players (the weekly reward needs `WEEKLY_REWARD_MIN_PLAYERS`). */
+  playerCount: number;
   cardCount: number;
   score: number;
+}
+
+/**
+ * The Hall of Fame has two periods:
+ * - `season`: power of the cards added this UTC month, so everyone starts
+ *   level on the 1st (the default view);
+ * - `all`: the all-time score, every card owned plus a bounty per win.
+ */
+export type FamePeriod = 'season' | 'all';
+
+export interface HallOfFamePlayer extends LeaderboardPlayer {
+  /** Rank among active players; null for Legends. */
+  rank: number | null;
+}
+
+export interface HallOfFame {
+  period: FamePeriod;
+  /** The current season, as a `YYYY-MM` key and a label ("December 2026"). */
+  season: string;
+  seasonLabel: string;
+  /** When the season board resets; null for the all-time board. */
+  endsAt: string | null;
+  /** Top active players, then the viewer's and friends' rows further down. */
+  players: HallOfFamePlayer[];
+  legends: HallOfFamePlayer[];
+  me: { rank: number; score: number; total: number } | null;
+  /** Active players ranked. */
+  total: number;
 }
 
 interface RankedPlayerRow {
@@ -955,15 +990,18 @@ interface RankedPlayerRow {
 }
 
 /**
- * Ranks every player in one aggregate: collection power (ATK + DEF + rarity
- * bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS` per duel
- * won (legacy, tactical, scored wiki battles and group battle wins, see
- * `battle-record.ts`). Accounts with no card and no win are left out, and
- * only the top rows leave the database.
+ * Ranks every player in one aggregate. All time: collection power (ATK + DEF
+ * + rarity bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS`
+ * per duel won (legacy, tactical, scored wiki battles and group battle wins,
+ * see `battle-record.ts`). A season: the power of the cards acquired inside
+ * `range` only, no win bounty. Accounts with nothing to rank are left out.
  */
-async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
+async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
   const rarities = Object.keys(RARITY_POWER_BONUS);
   const bonuses = Object.values(RARITY_POWER_BONUS);
+  const seasonal = range !== null;
+  const from = range?.start ?? new Date(0);
+  const to = range?.end ?? new Date(0);
   return prisma.$queryRaw<RankedPlayerRow[]>`
     WITH power AS (
       SELECT uc."userId", COUNT(*)::bigint AS card_count,
@@ -972,6 +1010,7 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
       JOIN cards c ON c.id = uc."cardId"
       JOIN unnest(${rarities}::text[], ${bonuses}::int[]) AS b(rarity, bonus)
         ON b.rarity = c.rarity::text
+      WHERE NOT ${seasonal} OR (uc."acquiredAt" >= ${from} AND uc."acquiredAt" < ${to})
       GROUP BY uc."userId"
     ), wins AS (
       SELECT "userId", COUNT(*)::bigint AS duels_won
@@ -986,6 +1025,7 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
         JOIN (${SCORED_GROUP_ROOMS_SQL}) rooms ON rooms."roomId" = m."roomId"
         WHERE m.score = rooms.top
       ) won
+      WHERE NOT ${seasonal}
       GROUP BY "userId"
     )
     SELECT u.id, u.username,
@@ -1001,41 +1041,80 @@ async function queryRankedPlayers(take: number): Promise<RankedPlayerRow[]> {
       -- An account with no card and no win has nothing to rank.
       AND (COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0)
     ORDER BY score DESC, "cardCount" DESC, u.username ASC
-    LIMIT ${take}
   `;
 }
 
-type Leaderboard = { players: LeaderboardPlayer[]; guilds: LeaderboardGuild[] };
-let cachedBoard: { at: number; board: Promise<Leaderboard> } | null = null;
+interface FameRanking {
+  /** Active players in rank order. */
+  active: RankedPlayerRow[];
+  /** Players gone for `HALL_OF_FAME_ACTIVE_DAYS`, in score order. */
+  legends: RankedPlayerRow[];
+}
 
-/** Drops the cached board (tests, or after a known large change). */
+/** Shared, viewer-independent boards, reused for `LEADERBOARD_CACHE_MS`. */
+const boardCache = new Map<string, { at: number; value: Promise<unknown> }>();
+
+/** Drops the cached boards (tests, or after a known large change). */
 export function clearLeaderboardCache(): void {
-  cachedBoard = null;
+  boardCache.clear();
 }
 
 /**
- * The all-time player board and weekly guild board, reused for
- * `LEADERBOARD_CACHE_MS`. Concurrent callers share one in-flight query, and a
- * failed query is not cached.
+ * Reuse `compute()` for `LEADERBOARD_CACHE_MS` under `key`. Concurrent callers
+ * share one in-flight query, and a failed query is not cached.
  */
-export function getLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
-  if (cachedBoard && now - cachedBoard.at < LEADERBOARD_CACHE_MS) return cachedBoard.board;
-  const board = computeLeaderboard(now);
-  const entry = { at: now, board };
-  cachedBoard = entry;
-  board.catch(() => {
-    if (cachedBoard === entry) cachedBoard = null;
+function cachedBoard<T>(key: string, now: number, compute: () => Promise<T>): Promise<T> {
+  const hit = boardCache.get(key);
+  if (hit && now - hit.at < LEADERBOARD_CACHE_MS) return hit.value as Promise<T>;
+  // Season keys roll over each month: drop stale entries rather than grow.
+  for (const [stale, entry] of boardCache) {
+    if (now - entry.at >= LEADERBOARD_CACHE_MS) boardCache.delete(stale);
+  }
+  const value = compute();
+  const entry = { at: now, value };
+  boardCache.set(key, entry);
+  value.catch(() => {
+    if (boardCache.get(key) === entry) boardCache.delete(key);
   });
-  return board;
+  return value;
 }
 
-async function computeLeaderboard(now: number = Date.now()): Promise<Leaderboard> {
-  const [ranked, guildRows] = await Promise.all([
-    queryRankedPlayers(LEADERBOARD_SIZE),
-    queryRankedGuilds('', LEADERBOARD_SIZE, false),
-  ]);
+function fameRanking(period: FamePeriod, season: string, now: number): Promise<FameRanking> {
+  const key = period === 'all' ? 'fame:all' : `fame:${season}`;
+  return cachedBoard(key, now, async () => {
+    const rows = await queryRankedPlayers(period === 'all' ? null : seasonBounds(season));
+    return {
+      active: rows.filter((row) => isActivePlayer(row.lastSeen, now)),
+      legends: rows.filter((row) => !isActivePlayer(row.lastSeen, now)),
+    };
+  });
+}
+
+/**
+ * The Hall of Fame for `period`: the top active players, the viewer's own row
+ * and the rows of `includeUserIds` (friends) wherever they stand, and the
+ * best Legends. The full ranking is cached; only the shown rows load details.
+ */
+export async function getHallOfFame(
+  viewerId: string | null,
+  period: FamePeriod,
+  includeUserIds: readonly string[] = [],
+  now: number = Date.now(),
+): Promise<HallOfFame> {
+  const season = seasonKey(new Date(now));
+  const ranking = await fameRanking(period, season, now);
+  const wanted = new Set(includeUserIds);
+  if (viewerId) wanted.add(viewerId);
+
+  const shown = ranking.active.flatMap((row, index) =>
+    index < LEADERBOARD_SIZE || wanted.has(row.id) ? [{ row, rank: index + 1 }] : [],
+  );
+  const legends = ranking.legends.slice(0, LEGENDS_SIZE);
+  const mineIndex = viewerId ? ranking.active.findIndex((row) => row.id === viewerId) : -1;
+  const mine = mineIndex >= 0 ? ranking.active[mineIndex] : undefined;
+
   const details = await prisma.user.findMany({
-    where: { id: { in: ranked.map((row) => row.id) } },
+    where: { id: { in: [...shown.map(({ row }) => row.id), ...legends.map((row) => row.id)] } },
     select: {
       id: true,
       avatar: true,
@@ -1047,10 +1126,10 @@ async function computeLeaderboard(now: number = Date.now()): Promise<Leaderboard
     },
   });
   const byId = new Map(details.map((row) => [row.id, row]));
-
-  const players = ranked.map((row) => {
+  const toPlayer = (row: RankedPlayerRow, rank: number | null): HallOfFamePlayer => {
     const detail = byId.get(row.id);
     return {
+      rank,
       userId: row.id,
       username: row.username,
       cardCount: Number(row.cardCount),
@@ -1059,17 +1138,43 @@ async function computeLeaderboard(now: number = Date.now()): Promise<Leaderboard
       avatar: detail?.avatar ?? null,
       avatarCard: detail ? toAvatarCardView(detail) : null,
       achievements: detail?.achievements.map((entry) => entry.achievement.code) ?? [],
-      active: isActivePlayer(row.lastSeen, now),
+      active: rank !== null,
     };
+  };
+
+  return {
+    period,
+    season,
+    seasonLabel: seasonLabel(season),
+    endsAt: period === 'season' ? seasonBounds(season).end.toISOString() : null,
+    players: shown.map(({ row, rank }) => toPlayer(row, rank)),
+    legends: legends.map((row) => toPlayer(row, null)),
+    me: mine
+      ? { rank: mineIndex + 1, score: Number(mine.score), total: ranking.active.length }
+      : null,
+    total: ranking.active.length,
+  };
+}
+
+/**
+ * This week's guild board: only guilds with at least
+ * `WEEKLY_REWARD_MIN_PLAYERS` real players, since only they can win the
+ * weekly reward. Starter guilds run by the game stay out. Cached like the
+ * other shared boards.
+ */
+export function getGuildBoard(now: number = Date.now()): Promise<LeaderboardGuild[]> {
+  return cachedBoard('guilds', now, async () => {
+    const rows = await queryRankedGuilds('', BROWSE_LIMIT, false);
+    return rows
+      .filter((row) => Number(row.playerCount) >= WEEKLY_REWARD_MIN_PLAYERS)
+      .slice(0, LEADERBOARD_SIZE)
+      .map((row) => ({
+        guildId: row.id,
+        name: row.name,
+        memberCount: Number(row.memberCount),
+        playerCount: Number(row.playerCount),
+        cardCount: Number(row.cardCount),
+        score: Number(row.score),
+      }));
   });
-
-  const guilds = guildRows.map((row) => ({
-    guildId: row.id,
-    name: row.name,
-    memberCount: Number(row.memberCount),
-    cardCount: Number(row.cardCount),
-    score: Number(row.score),
-  }));
-
-  return { players, guilds };
 }

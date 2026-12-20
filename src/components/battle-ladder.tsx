@@ -17,9 +17,10 @@ import {
 } from '@/lib/battle-rating';
 import type { BattleLadder, LadderEntry } from '@/lib/server/battle-ladder';
 import { formatNumber } from '@/lib/format';
-import { earnsMedal } from '@/lib/leaderboard-hints';
+import { earnsMedal, formatTimeLeft, type LeaderboardScope } from '@/lib/leaderboard-hints';
 
-import { BoardRules, profileHref, RankRow } from './rank-row';
+import { RankedBoard, type BoardEntry } from './ranked-board';
+import { BoardRules } from './rank-row';
 
 function signed(delta: number): string {
   if (delta > 0) return `+${delta}`;
@@ -104,38 +105,38 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
   );
 }
 
-function LadderRow({ entry, isSelf }: { entry: LadderEntry; isSelf: boolean }) {
-  return (
-    <RankRow
-      rank={entry.rank}
-      medal={earnsMedal(entry.rank, entry.games, 1)}
-      name={entry.username}
-      href={profileHref(entry.userId)}
-      avatar={{ src: entry.avatar, avatarCard: entry.avatarCard }}
-      detail={`${entry.wins}W · ${entry.losses}L${entry.draws > 0 ? ` · ${entry.draws}D` : ''} · peak ${formatNumber(entry.peak)}`}
-      score={formatNumber(entry.rating)}
-      isSelf={isSelf}
-    />
-  );
+function ladderEntry(entry: LadderEntry): BoardEntry {
+  return {
+    userId: entry.userId,
+    rank: entry.rank,
+    medal: earnsMedal(entry.rank, entry.games, 1),
+    name: entry.username,
+    avatar: { src: entry.avatar, avatarCard: entry.avatarCard },
+    detail: `${entry.wins}W · ${entry.losses}L${entry.draws > 0 ? ` · ${entry.draws}D` : ''} · peak ${formatNumber(entry.peak)}`,
+    score: formatNumber(entry.rating),
+  };
 }
 
-/** "12d 4h" until the season ends. */
-function untilEnd(endsAt: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((Date.parse(endsAt) - now) / 60_000));
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
-  return `${minutes}m`;
+/** The top of the ladder, then the viewer's and friends' rows further down. */
+export function ladderEntries(ladder: BattleLadder): BoardEntry[] {
+  const rows = [...ladder.entries];
+  for (const extra of [...(ladder.me ? [ladder.me] : []), ...(ladder.friends ?? [])]) {
+    if (!rows.some((row) => row.userId === extra.userId)) rows.push(extra);
+  }
+  return rows.sort((a, b) => a.rank - b.rank).map(ladderEntry);
 }
 
 export function BattleLadderBoard({
   ladder,
   selfId,
+  scope = 'everyone',
+  friendIds = new Set<string>(),
   now = Date.now(),
 }: {
   ladder: BattleLadder;
   selfId: string | null;
+  scope?: LeaderboardScope;
+  friendIds?: ReadonlySet<string>;
   now?: number;
 }) {
   return (
@@ -147,35 +148,29 @@ export function BattleLadderBoard({
             Wiki Battle ladder · {ladder.label}
           </h2>
           <span className="text-xs text-slate-500">
-            Season ends in {untilEnd(ladder.endsAt, now)}
+            Season ends in {formatTimeLeft(Date.parse(ladder.endsAt) - now)}
           </span>
         </div>
-        {ladder.entries.length > 0 ? (
-          <ol className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border">
-            {ladder.entries.map((entry) => (
-              <LadderRow key={entry.userId} entry={entry} isSelf={entry.userId === selfId} />
-            ))}
-          </ol>
-        ) : (
-          <div className="space-y-3 rounded-lg bg-surface-sunken px-4 py-8 text-center ring-1 ring-surface-border">
-            <p className="text-sm text-ink-muted">
-              No ranked battles yet this season. Battles against other players count, quick matches
-              don&apos;t.
-            </p>
-            <Link href="/battle" className="btn-primary">
-              <Swords className="h-4 w-4" aria-hidden />
-              Challenge a friend
-            </Link>
-          </div>
-        )}
-        {ladder.me ? (
-          <ol
-            className="rounded-lg bg-surface-sunken ring-1 ring-surface-border"
-            aria-label="Your standing"
-          >
-            <LadderRow entry={ladder.me} isSelf />
-          </ol>
-        ) : null}
+        <RankedBoard
+          label="Wiki Battle ladder"
+          entries={ladderEntries(ladder)}
+          selfId={selfId}
+          scope={scope}
+          friendIds={friendIds}
+          free={{ hint: 'Win a ranked battle', href: '/battle', label: 'Challenge' }}
+          empty={
+            <div className="space-y-3 rounded-lg bg-surface-sunken px-4 py-8 text-center ring-1 ring-surface-border">
+              <p className="text-sm text-ink-muted">
+                No ranked battles yet this season. Battles against other players count, quick
+                matches don&apos;t.
+              </p>
+              <Link href="/battle" className="btn-primary">
+                <Swords className="h-4 w-4" aria-hidden />
+                Challenge a friend
+              </Link>
+            </div>
+          }
+        />
         {ladder.myStartRating !== null ? (
           <p className="text-xs text-ink-secondary">
             You start this season at {formatNumber(ladder.myStartRating)}.

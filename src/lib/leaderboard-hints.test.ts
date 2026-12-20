@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  defaultTab,
   earnsMedal,
+  formatTimeLeft,
   isActivePlayer,
   paidPodiumCount,
+  pointsToPass,
   tabFromHash,
 } from './leaderboard-hints';
 
@@ -46,10 +47,31 @@ describe('tabs', () => {
     expect(tabFromHash('')).toBeNull();
   });
 
-  it('opens on the contest unless it is empty while the week has players', () => {
-    expect(defaultTab(5, 3)).toBe('contest');
-    expect(defaultTab(0, 0)).toBe('contest');
-    expect(defaultTab(0, 4)).toBe('week');
-    expect(defaultTab(null, 4)).toBe('week');
+  it('sends the old weekly addresses to the Weekly tab', () => {
+    expect(tabFromHash('#weekly')).toBe('weekly');
+    expect(tabFromHash('#week')).toBe('weekly');
+    expect(tabFromHash('#contest')).toBe('weekly');
+  });
+});
+
+describe('formatTimeLeft', () => {
+  it('reads in days, hours or minutes', () => {
+    expect(formatTimeLeft(((3 * 24 + 4) * 60 + 5) * 60_000)).toBe('3d 4h');
+    expect(formatTimeLeft((5 * 60 + 20) * 60_000)).toBe('5h 20m');
+    expect(formatTimeLeft(12 * 60_000)).toBe('12m');
+    expect(formatTimeLeft(-5)).toBe('0m');
+  });
+});
+
+describe('pointsToPass', () => {
+  const rows = [
+    { rank: 1, score: 500 },
+    { rank: 2, score: 300 },
+  ];
+  it('counts the points to pass the player just above', () => {
+    expect(pointsToPass(rows, { rank: 2, score: 300 })).toBe(201);
+    expect(pointsToPass(rows, { rank: 1, score: 500 })).toBeNull();
+    expect(pointsToPass(rows, { rank: 9, score: 10 })).toBeNull();
+    expect(pointsToPass(rows, null)).toBeNull();
   });
 });

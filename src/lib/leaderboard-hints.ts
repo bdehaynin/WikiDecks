@@ -40,30 +40,51 @@ export function isActivePlayer(lastSeenAt: Date | string | null, now: number): b
   return now - seen < HALL_OF_FAME_ACTIVE_DAYS * 86_400_000;
 }
 
-export type LeaderboardTab = 'contest' | 'week' | 'fame' | 'ladder';
+/**
+ * Three tabs: "Weekly" holds both weekly races (the Battle race and the
+ * Theme contest) and the guild board; then the Hall of Fame and the battle
+ * ladder.
+ */
+export type LeaderboardTab = 'weekly' | 'fame' | 'ladder';
 
 export const LEADERBOARD_TABS: ReadonlyArray<readonly [LeaderboardTab, string]> = [
-  ['contest', 'Weekly contest'],
-  ['week', 'This week'],
+  ['weekly', 'Weekly'],
   ['fame', 'Hall of Fame'],
   ['ladder', 'Battle ladder'],
 ];
 
+/** Old addresses from before the Weekly tab, still in shared links. */
+const OLD_TAB_HASHES: Record<string, LeaderboardTab> = { week: 'weekly', contest: 'weekly' };
+
 /** The tab a `#hash` names, or null when it names none. */
 export function tabFromHash(hash: string): LeaderboardTab | null {
   const name = hash.replace(/^#/, '');
-  return LEADERBOARD_TABS.some(([value]) => value === name) ? (name as LeaderboardTab) : null;
+  if (LEADERBOARD_TABS.some(([value]) => value === name)) return name as LeaderboardTab;
+  return OLD_TAB_HASHES[name] ?? null;
+}
+
+/** Everyone, or only the viewer and their friends (ranks stay global). */
+export type LeaderboardScope = 'everyone' | 'friends';
+
+/** "3d 4h", "5h 20m" or "12m" left. */
+export function formatTimeLeft(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes % 60}m`;
+  return `${minutes}m`;
 }
 
 /**
- * The tab to open when the address names none: the weekly contest, unless
- * nobody has entered it yet while the weekly board has players.
+ * Points the viewer needs to pass the player ranked just above them, or null
+ * when they lead or that row is not loaded.
  */
-export function defaultTab(
-  contestPlayers: number | null,
-  weeklyPlayers: number | null,
-): LeaderboardTab {
-  if (contestPlayers === null) return 'week';
-  if (contestPlayers === 0 && (weeklyPlayers ?? 0) > 0) return 'week';
-  return 'contest';
+export function pointsToPass(
+  rows: ReadonlyArray<{ rank: number; score: number }>,
+  me: { rank: number; score: number } | null,
+): number | null {
+  if (!me || me.rank <= 1) return null;
+  const above = rows.find((row) => row.rank === me.rank - 1);
+  return above ? above.score - me.score + 1 : null;
 }

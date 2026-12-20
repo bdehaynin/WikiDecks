@@ -61,6 +61,7 @@ export function RankRow({
   score,
   isSelf = false,
   gapBefore = false,
+  sticky = false,
 }: {
   rank: number | null;
   medal?: boolean;
@@ -77,9 +78,19 @@ export function RankRow({
   isSelf?: boolean;
   /** Shows "..." above the row when ranks were skipped. */
   gapBefore?: boolean;
+  /**
+   * Keeps the row in view at the bottom of the screen while its list is on
+   * screen (the viewer's own row), above the phone's bottom bar.
+   */
+  sticky?: boolean;
 }) {
   return (
-    <li>
+    <li
+      className={cn(
+        sticky &&
+          'sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 rounded-lg bg-surface shadow-[var(--shadow-raised-lg)] xl:bottom-4',
+      )}
+    >
       {gapBefore ? (
         <p aria-hidden className="py-0.5 text-center text-xs text-slate-600">
           ...

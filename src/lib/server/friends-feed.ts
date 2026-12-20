@@ -15,7 +15,8 @@ import {
 const MAX_FRIENDS = 500;
 const PER_SOURCE = 40;
 
-async function friendIds(userId: string): Promise<string[]> {
+/** Accepted friends' ids, newest friendships first (capped). Also used by the leaderboard. */
+export async function friendIds(userId: string): Promise<string[]> {
   const rows = await prisma.friendship.findMany({
     where: { status: 'ACCEPTED', OR: [{ requesterId: userId }, { addresseeId: userId }] },
     select: { requesterId: true, addresseeId: true },

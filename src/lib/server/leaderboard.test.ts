@@ -7,107 +7,171 @@ vi.mock('@/lib/prisma', () => ({
   prisma: { $queryRaw: mocks.queryRaw, user: { findMany: mocks.findMany } },
 }));
 
-import { clearLeaderboardCache, getLeaderboard, LEADERBOARD_CACHE_MS } from './guilds';
+import {
+  clearLeaderboardCache,
+  getGuildBoard,
+  getHallOfFame,
+  LEADERBOARD_CACHE_MS,
+  LEADERBOARD_SIZE,
+} from './guilds';
 
-const playerRow = {
-  id: 'u1',
-  username: 'ada',
-  cardCount: 12n,
-  duelsWon: 3n,
-  score: 9000n,
-  lastSeen: new Date(0),
-};
-const guildRow = { id: 'g1', name: 'Readers', memberCount: 4n, cardCount: 80n, score: 120n };
+const NOW = Date.parse('2026-12-20T12:00:00Z');
+const RECENT = new Date('2026-12-19T00:00:00Z');
+const LONG_AGO = new Date('2026-09-01T00:00:00Z');
 
-/** Each board computes two raw queries: players, then guilds. */
-function queueBoard() {
-  mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) =>
-    Promise.resolve(strings.join('').includes('FROM users u') ? [playerRow] : [guildRow]),
-  );
+function playerRow(id: string, score: number, lastSeen: Date = RECENT) {
+  return { id, username: id, cardCount: 12n, duelsWon: 3n, score: BigInt(score), lastSeen };
+}
+
+function guildRow(id: string, playerCount: number, score: number) {
+  return {
+    id,
+    name: id,
+    memberCount: 4n,
+    playerCount: BigInt(playerCount),
+    cardCount: 80n,
+    score: BigInt(score),
+  };
+}
+
+let players = [playerRow('ada', 9000), playerRow('ben', 8000)];
+let guilds = [guildRow('g1', 3, 120)];
+
+function sqlOf(call: unknown[]): string {
+  return (call[0] as TemplateStringsArray).join('');
+}
+
+function playerCalls() {
+  return mocks.queryRaw.mock.calls.filter((call) => sqlOf(call).includes('FROM users u'));
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   clearLeaderboardCache();
-  queueBoard();
-  mocks.findMany.mockResolvedValue([
-    {
-      id: 'u1',
-      avatar: null,
-      avatarCardId: null,
-      avatarFocalX: 50,
-      avatarFocalY: 50,
-      avatarCard: null,
-      achievements: [{ achievement: { code: 'FIRST_PACK' } }],
-    },
-  ]);
+  players = [playerRow('ada', 9000), playerRow('ben', 8000)];
+  guilds = [guildRow('g1', 3, 120)];
+  mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) =>
+    Promise.resolve(strings.join('').includes('FROM users u') ? players : guilds),
+  );
+  mocks.findMany.mockImplementation(({ where }: { where: { id: { in: string[] } } }) =>
+    Promise.resolve(
+      where.id.in.map((id) => ({
+        id,
+        avatar: null,
+        avatarCardId: null,
+        avatarFocalX: 50,
+        avatarFocalY: 50,
+        avatarCard: null,
+        achievements: id === 'ada' ? [{ achievement: { code: 'FIRST_PACK' } }] : [],
+      })),
+    ),
+  );
 });
 
-describe('getLeaderboard', () => {
-  it('ranks in SQL and only loads profile details for the ranked players', async () => {
-    const board = await getLeaderboard(1_000);
-    expect(board.players).toEqual([
-      {
-        userId: 'u1',
-        username: 'ada',
-        cardCount: 12,
-        duelsWon: 3,
-        score: 9000,
-        avatar: null,
-        avatarCard: null,
-        achievements: ['FIRST_PACK'],
-        active: true,
-      },
-    ]);
-    expect(board.guilds).toEqual([
-      { guildId: 'g1', name: 'Readers', memberCount: 4, cardCount: 80, score: 120 },
-    ]);
-    expect(mocks.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['u1'] } } }),
-    );
-    // The player query carries the rarity bonuses and the duel bounty.
-    const playerCall = mocks.queryRaw.mock.calls.find(([strings]) =>
-      (strings as TemplateStringsArray).join('').includes('FROM users u'),
-    )!;
-    expect(playerCall.slice(1)).toEqual(
-      expect.arrayContaining([expect.arrayContaining(['LEGENDARY']), 250, 20]),
+describe('getHallOfFame', () => {
+  it('ranks in SQL and only loads profile details for the shown players', async () => {
+    const fame = await getHallOfFame('ben', 'all', [], NOW);
+    expect(fame.players[0]).toEqual({
+      rank: 1,
+      userId: 'ada',
+      username: 'ada',
+      cardCount: 12,
+      duelsWon: 3,
+      score: 9000,
+      avatar: null,
+      avatarCard: null,
+      achievements: ['FIRST_PACK'],
+      active: true,
+    });
+    expect(fame.me).toEqual({ rank: 2, score: 8000, total: 2 });
+    expect(fame.endsAt).toBeNull();
+    // The all-time query carries the rarity bonuses and the duel bounty.
+    expect(playerCalls()[0]!.slice(1)).toEqual(
+      expect.arrayContaining([expect.arrayContaining(['LEGENDARY']), 250, false]),
     );
   });
 
-  it('reuses a board for the cache window, then recomputes', async () => {
-    await getLeaderboard(1_000);
-    await getLeaderboard(1_000 + LEADERBOARD_CACHE_MS - 1);
-    expect(mocks.findMany).toHaveBeenCalledOnce();
-    await getLeaderboard(1_000 + LEADERBOARD_CACHE_MS);
-    expect(mocks.findMany).toHaveBeenCalledTimes(2);
+  it('ranks the season on cards added this UTC month, with no win bounty', async () => {
+    const fame = await getHallOfFame(null, 'season', [], NOW);
+    expect(fame.season).toBe('2026-12');
+    expect(fame.seasonLabel).toBe('December 2026');
+    expect(fame.endsAt).toBe('2027-01-01T00:00:00.000Z');
+    const [call] = playerCalls();
+    expect(sqlOf(call!)).toContain('uc."acquiredAt" >=');
+    expect(call!.slice(1)).toEqual(
+      expect.arrayContaining([
+        true,
+        new Date('2026-12-01T00:00:00Z'),
+        new Date('2027-01-01T00:00:00Z'),
+      ]),
+    );
+  });
+
+  it('keeps the top rows, then adds the viewer and friends wherever they rank', async () => {
+    players = Array.from({ length: 30 }, (_, index) => playerRow(`p${index + 1}`, 1000 - index));
+    const fame = await getHallOfFame('p27', 'all', ['p25'], NOW);
+    expect(fame.players).toHaveLength(LEADERBOARD_SIZE + 2);
+    expect(fame.players.slice(-2).map((player) => [player.userId, player.rank])).toEqual([
+      ['p25', 25],
+      ['p27', 27],
+    ]);
+    expect(fame.total).toBe(30);
+  });
+
+  it('sets players gone for 60 days apart as Legends, out of the ranks', async () => {
+    players = [playerRow('gone', 9999, LONG_AGO), playerRow('ada', 9000)];
+    const fame = await getHallOfFame(null, 'all', [], NOW);
+    expect(fame.players.map((player) => [player.userId, player.rank])).toEqual([['ada', 1]]);
+    expect(fame.legends.map((player) => [player.userId, player.rank, player.active])).toEqual([
+      ['gone', null, false],
+    ]);
+  });
+
+  it('reuses a ranking per period for the cache window, then recomputes', async () => {
+    await getHallOfFame(null, 'all', [], NOW);
+    await getHallOfFame('ada', 'all', ['ben'], NOW + LEADERBOARD_CACHE_MS - 1);
+    expect(playerCalls()).toHaveLength(1);
+    await getHallOfFame(null, 'season', [], NOW);
+    expect(playerCalls()).toHaveLength(2);
+    await getHallOfFame(null, 'all', [], NOW + LEADERBOARD_CACHE_MS);
+    expect(playerCalls()).toHaveLength(3);
   });
 
   it('shares one in-flight computation and does not cache a failure', async () => {
     mocks.queryRaw.mockRejectedValueOnce(new Error('db down'));
-    const [first, second] = [getLeaderboard(5_000), getLeaderboard(5_001)];
+    const first = getHallOfFame(null, 'all', [], NOW);
+    const second = getHallOfFame(null, 'all', [], NOW + 1);
     await expect(first).rejects.toThrow('db down');
     await expect(second).rejects.toThrow('db down');
-    queueBoard();
-    await expect(getLeaderboard(5_002)).resolves.toMatchObject({ players: [{ userId: 'u1' }] });
+    await expect(getHallOfFame(null, 'all', [], NOW + 2)).resolves.toMatchObject({
+      players: [{ userId: 'ada' }, { userId: 'ben' }],
+    });
   });
 
-  it('counts wins from every 1v1 mode, wiki battles included', async () => {
-    await getLeaderboard(1_000);
-    const playerQuery = mocks.queryRaw.mock.calls
-      .map(([strings]) => (strings as TemplateStringsArray).join(''))
-      .find((sql) => sql.includes('FROM users u'));
-    expect(playerQuery).toContain('FROM duels');
-    expect(playerQuery).toContain('FROM tactical_duels');
-    expect(playerQuery).toContain('FROM wiki_battles');
-    expect(playerQuery).toContain("state->>'winnerId'");
+  it('counts wins from every 1v1 mode and leaves out empty accounts', async () => {
+    await getHallOfFame(null, 'all', [], NOW);
+    const sql = sqlOf(playerCalls()[0]!);
+    expect(sql).toContain('FROM duels');
+    expect(sql).toContain('FROM tactical_duels');
+    expect(sql).toContain('FROM wiki_battles');
+    expect(sql).toContain("state->>'winnerId'");
+    expect(sql).toContain('COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0');
+  });
+});
+
+describe('getGuildBoard', () => {
+  it('lists only guilds with enough real players to win the weekly reward', async () => {
+    guilds = [guildRow('big', 5, 300), guildRow('small', 2, 900), guildRow('quiet', 3, 0)];
+    const board = await getGuildBoard(NOW);
+    expect(board).toEqual([
+      { guildId: 'big', name: 'big', memberCount: 4, playerCount: 5, cardCount: 80, score: 300 },
+      { guildId: 'quiet', name: 'quiet', memberCount: 4, playerCount: 3, cardCount: 80, score: 0 },
+    ]);
   });
 
-  it('leaves out empty accounts and marks players gone for 60 days as inactive', async () => {
-    const board = await getLeaderboard(61 * 86_400_000);
-    expect(board.players[0]?.active).toBe(false);
-    const playerQuery = mocks.queryRaw.mock.calls
-      .map(([strings]) => (strings as TemplateStringsArray).join(''))
-      .find((sql) => sql.includes('FROM users u'));
-    expect(playerQuery).toContain('COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0');
+  it('is cached like the other shared boards', async () => {
+    await getGuildBoard(NOW);
+    await getGuildBoard(NOW + 1);
+    expect(mocks.queryRaw).toHaveBeenCalledOnce();
   });
 });

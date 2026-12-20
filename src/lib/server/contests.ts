@@ -139,17 +139,21 @@ interface RankedRow {
 export async function getWeeklyContestBoard(
   viewerId: string | null,
   now = Date.now(),
+  includeUserIds: readonly string[] = [],
 ): Promise<WeeklyContestBoard> {
   const week = guildWeek(now);
   const contest = await ensureContest(week, new Date(now));
   const theme = contestThemeForWeek(week.start.getTime());
   const viewer = viewerId ?? '';
+  // Friends' rows ride along so the Friends filter can show them anywhere.
+  const extra = [...includeUserIds];
   const rows = await prisma.$queryRaw<RankedRow[]>(Prisma.sql`
     WITH ranked AS (${scoresSql(week, theme, contest.trendingTitles)}),
     me AS (SELECT rank FROM ranked WHERE "userId" = ${viewer})
     SELECT * FROM ranked r
     WHERE r.rank <= ${CONTEST_BOARD_SIZE}
       OR r.rank BETWEEN (SELECT rank FROM me) - 2 AND (SELECT rank FROM me) + 2
+      OR r."userId" = ANY(${extra}::text[])
     ORDER BY r.rank
   `);
   const total = rows[0]?.total ?? 0;
