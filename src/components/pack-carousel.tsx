@@ -58,11 +58,7 @@ import { ProCard } from './standard-boosters-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
-import {
-  MonthlyPackInfoButton,
-  ProPackInfoButton,
-  StandardPackInfoButton,
-} from './pack-info-windows';
+import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -684,9 +680,6 @@ export function PackShowcase({
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
   const [showingPro, setShowingPro] = useState(false);
-  // The "What's in this pack?" link sits above the carousel; a themed pack's
-  // panel portals its own there, since it owns the theme's cards and album.
-  const [infoSlot, setInfoSlot] = useState<HTMLDivElement | null>(null);
   // Players without PRO who tap the PRO pack see what PRO gives instead of
   // an Open button that could never work for them.
   const onCoverTap = (item: CarouselItem) => {
@@ -724,17 +717,15 @@ export function PackShowcase({
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
-      {isOpening ? null : (
-        <div ref={setInfoSlot} className="flex min-h-5 justify-center">
-          {current.kind === 'free' ? (
-            <StandardPackInfoButton />
-          ) : current.kind === 'monthly' ? (
-            <MonthlyPackInfoButton edition={current.edition} />
-          ) : current.kind === 'pro' ? (
-            <ProPackInfoButton />
-          ) : null}
-        </div>
-      )}
+      {/* The page's "How does it work?" window tells about the centered pack; a
+          themed pack's panel fills it itself, since it owns the theme's cards. */}
+      {isOpening ? null : current.kind === 'free' ? (
+        <StandardPackHelp />
+      ) : current.kind === 'monthly' ? (
+        <MonthlyPackHelp edition={current.edition} />
+      ) : current.kind === 'pro' ? (
+        <ProPackHelp />
+      ) : null}
       {isOpening ? null : (
         <PackCarousel
           items={selections}
@@ -765,7 +756,6 @@ export function PackShowcase({
               onOpened={() => setProgressVersion((version) => version + 1)}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
-              infoSlot={infoSlot}
             />
           ) : current.kind === 'monthly' ? (
             <div className="space-y-2">

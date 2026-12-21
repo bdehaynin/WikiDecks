@@ -3,16 +3,16 @@
 /**
  * components/pack-info-windows.tsx
  * ---------------------------------------------------------------------------
- * What the "?" bubble shows under the Standard Booster, a monthly edition
- * and the PRO pack: a few plain facts and the chance for each card. (A
- * themed pack builds its own, richer window: see `themed-packs-panel.tsx`.)
+ * What the "How does it work?" window says about the Standard Booster, a
+ * monthly edition and the PRO pack when one sits in the middle of the
+ * carousel: a few plain facts and the chance for each card. (A themed pack
+ * builds its own, richer part: see `themed-packs-panel.tsx`.)
  */
 
 import { CalendarDays, Clock, Gift, Layers, ShieldCheck, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { BOOSTER_CAP } from '@/lib/boosters';
 import {
   getPack,
   OFFICIAL_DROP_WEIGHTS,
@@ -23,9 +23,8 @@ import { MONTHLY_PACK_CARD_COUNT, type MonthlyEdition } from '@/lib/packs/monthl
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS } from '@/lib/scoring';
 
-import { PackInfoButton, PackInfoSection, RarityRates, ratesFromWeights } from './pack-info-button';
-
-const minutes = (ms: number) => ms / 60_000;
+import { PackInfoSection, RarityRates, ratesFromWeights } from './pack-info-button';
+import { PackHelpContent } from './pack-help-context';
 
 function Facts({ facts }: { facts: Array<{ Icon: LucideIcon; text: ReactNode }> }) {
   return (
@@ -40,10 +39,10 @@ function Facts({ facts }: { facts: Array<{ Icon: LucideIcon; text: ReactNode }> 
   );
 }
 
-export function StandardPackInfoButton() {
+export function StandardPackHelp() {
   const minimum = RARITY_LABELS[STANDARD_BOOSTER_GUARANTEED_MINIMUM];
   return (
-    <PackInfoButton packName="Standard Booster">
+    <PackHelpContent name="Standard Booster">
       {() => (
         <>
           <PackInfoSection title="What's inside">
@@ -51,10 +50,6 @@ export function StandardPackInfoButton() {
               facts={[
                 { Icon: Layers, text: `${STANDARD_BOOSTER_CARD_COUNT} cards per pack, free.` },
                 { Icon: ShieldCheck, text: `Every pack has at least one ${minimum} or better.` },
-                {
-                  Icon: Clock,
-                  text: `You hold up to ${BOOSTER_CAP} packs. A new one comes every ${minutes(TIER_LIMITS.FREE.freePackCooldownMs)} minutes (${minutes(TIER_LIMITS.PRO.freePackCooldownMs)} with PRO).`,
-                },
               ]}
             />
           </PackInfoSection>
@@ -66,13 +61,13 @@ export function StandardPackInfoButton() {
           </PackInfoSection>
         </>
       )}
-    </PackInfoButton>
+    </PackHelpContent>
   );
 }
 
-export function MonthlyPackInfoButton({ edition }: { edition: MonthlyEdition }) {
+export function MonthlyPackHelp({ edition }: { edition: MonthlyEdition }) {
   return (
-    <PackInfoButton packName={`${edition.name} Booster`}>
+    <PackHelpContent name={`${edition.name} Booster`}>
       {() => (
         <PackInfoSection title="What's inside">
           <Facts
@@ -90,14 +85,14 @@ export function MonthlyPackInfoButton({ edition }: { edition: MonthlyEdition }) 
           />
         </PackInfoSection>
       )}
-    </PackInfoButton>
+    </PackHelpContent>
   );
 }
 
-export function ProPackInfoButton() {
+export function ProPackHelp() {
   const premium = getPack('encyclopedic-vault');
   return (
-    <PackInfoButton packName="PRO pack">
+    <PackHelpContent name="PRO pack">
       {() => (
         <>
           <PackInfoSection title="What's inside">
@@ -116,6 +111,6 @@ export function ProPackInfoButton() {
           </PackInfoSection>
         </>
       )}
-    </PackInfoButton>
+    </PackHelpContent>
   );
 }

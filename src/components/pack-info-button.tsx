@@ -3,65 +3,17 @@
 /**
  * components/pack-info-button.tsx
  * ---------------------------------------------------------------------------
- * The quiet "What's in this pack?" link above the carousel, styled like the
- * page's "How does it work?". The stage under the packs stays light: what a
- * pack holds (its top pulls, the album, the guarantee, the real odds) opens
- * in a window from this link instead of sitting under the pack. A dot after
- * the link says something inside needs the player, like an album reward.
+ * Building blocks for the "this pack" part of the "How does it work?" window
+ * (see `pack-help-context.tsx`): a titled section, and the chance of each
+ * rarity for one card. The stage under the packs stays light; what a pack
+ * holds opens from that window instead of sitting under the pack.
  */
 
-import { CircleHelp } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
-
-import { ModalShell } from './modal-shell';
-
-export function PackInfoButton({
-  packName,
-  attention = false,
-  children,
-}: {
-  /** Names the window and the button for screen readers. */
-  packName: string;
-  /** Shows a dot on the bubble (a reward is waiting inside). */
-  attention?: boolean;
-  /** The window's content, built only while it is open. */
-  children: () => ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`What's in ${packName}${attention ? ', a reward is ready' : ''}`}
-        aria-haspopup="dialog"
-        className="inline-flex items-center gap-1.5 text-sm text-ink-accent transition-opacity hover:opacity-80"
-      >
-        <CircleHelp className="h-4 w-4" aria-hidden />
-        What&apos;s in this pack?
-        {attention ? <span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" /> : null}
-      </button>
-      {open ? (
-        <ModalShell
-          title={packName}
-          onClose={() => setOpen(false)}
-          wide
-          inContent
-          className="text-left"
-        >
-          {children()}
-          <button type="button" onClick={() => setOpen(false)} className="btn-ghost w-full">
-            Got it!
-          </button>
-        </ModalShell>
-      ) : null}
-    </>
-  );
-}
 
 /** A titled block inside the pack window. */
 export function PackInfoSection({
