@@ -44,13 +44,7 @@ import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
 import { PackOpener3D } from './pack-opener-3d';
-import {
-  isFrostSeason,
-  PRO_PACK_ART,
-  STANDARD_PACK_ART,
-  themedPackArt,
-  type PackArt,
-} from '@/lib/packs/pack-art';
+import { PRO_PACK_ART, STANDARD_PACK_ART, themedPackArt, type PackArt } from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
@@ -196,9 +190,6 @@ function baseCoverStyle(item: CarouselItem): PackCoverStyle {
  */
 function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number; live: boolean }) {
   const [flat, setFlat] = useState(false);
-  const [frost, setFrost] = useState(false);
-  // Decided after mount so the server render and the first client render match.
-  useEffect(() => setFrost(isFrostSeason()), []);
   return (
     <div
       aria-hidden
@@ -224,40 +215,6 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
           onFail={() => setFlat(true)}
         />
       )}
-      {frost ? <PackFrost /> : null}
-    </div>
-  );
-}
-
-/** December: a few snowflakes over the pack, art unchanged (no frost film on the foil). */
-export function PackFrost() {
-  const flakes = [
-    [14, 9, 9],
-    [78, 6, 7],
-    [88, 30, 6],
-    [8, 52, 6],
-    [90, 74, 8],
-    [20, 88, 7],
-    [60, 93, 6],
-  ] as const;
-  return (
-    <div className="pointer-events-none absolute inset-0" data-testid="pack-frost">
-      {flakes.map(([left, top, size], index) => (
-        <svg
-          key={index}
-          viewBox="0 0 24 24"
-          className="absolute text-white drop-shadow-[0_0_3px_rgba(186,230,253,.9)]"
-          style={{ left: `${left}%`, top: `${top}%`, width: size * 1.6, height: size * 1.6 }}
-        >
-          <path
-            d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            fill="none"
-            strokeLinecap="round"
-          />
-        </svg>
-      ))}
     </div>
   );
 }

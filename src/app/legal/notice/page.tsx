@@ -56,7 +56,7 @@ export default function LegalNoticePage() {
           except where a licence says otherwise.
         </p>
         <p>
-          The silhouettes on the Dinosaurs pack come from{' '}
+          The silhouettes on the themed packs come from{' '}
           <a href="https://game-icons.net" className="text-blue-400 underline underline-offset-2">
             game-icons.net
           </a>{' '}
