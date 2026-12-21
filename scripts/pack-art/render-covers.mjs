@@ -22,7 +22,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-import { ICONS } from './icons.mjs';
+import { CUSTOM_ICONS } from './custom-icons.mjs';
+import { ICONS as GAME_ICONS } from './icons.mjs';
+
+const ICONS = { ...GAME_ICONS, ...CUSTOM_ICONS };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = process.env.OUT ?? path.join(ROOT, 'public/img/packs/themed');
@@ -56,7 +59,7 @@ const THEMES = {
     '#060b24',
     '#ef4444',
     ['#4a7ae6', '#2747a8', '#172c70'],
-    'winged-shield',
+    'steelwing-emblem',
   ],
   volcanoes: [
     'Volcanoes',
@@ -64,7 +67,7 @@ const THEMES = {
     '#170703',
     '#f97316',
     ['#e2683f', '#a8341b', '#681b0c'],
-    'smoking-volcano',
+    'volcano',
   ],
   'video-games': [
     'Video Games',
@@ -72,7 +75,7 @@ const THEMES = {
     '#10052a',
     '#22d3ee',
     ['#8b70ea', '#5a3fc0', '#352286'],
-    'console-controller',
+    'retro-controller',
   ],
   'ancient-egypt': [
     'Ancient Egypt',
@@ -80,7 +83,7 @@ const THEMES = {
     '#051726',
     '#fbbf24',
     ['#d8a43c', '#a6741c', '#6b480e'],
-    'nefertiti',
+    'pharoah',
   ],
   'big-cats': [
     'Big Cats',
@@ -88,7 +91,7 @@ const THEMES = {
     '#231003',
     '#fbbf24',
     ['#e8953a', '#b5631a', '#76400d'],
-    'lion',
+    'tiger-head',
   ],
   'robots-ai': [
     'Robots & AI',
@@ -96,7 +99,7 @@ const THEMES = {
     '#031a19',
     '#2dd4bf',
     ['#33b5a8', '#1a7d74', '#0e4f49'],
-    'vintage-robot',
+    'mecha-head',
   ],
   'greek-mythology': [
     'Greek Mythology',
@@ -104,7 +107,7 @@ const THEMES = {
     '#070f33',
     '#e0f2fe',
     ['#4d8fd6', '#2b60a6', '#193d70'],
-    'pegasus',
+    'spartan-helmet',
   ],
   'olympic-games': [
     'Olympic Games',
@@ -112,7 +115,7 @@ const THEMES = {
     '#031a2e',
     '#fbbf24',
     ['#e2607c', '#b0334f', '#711d31'],
-    'torch',
+    'laurels-trophy',
   ],
   space: [
     'Space',
@@ -120,7 +123,7 @@ const THEMES = {
     '#04030d',
     '#a78bfa',
     ['#6370e2', '#3a44b0', '#212872'],
-    'ringed-planet',
+    'astronaut-helmet',
   ],
   'cold-war-spies': [
     'Cold War & Spies',
@@ -136,7 +139,7 @@ const THEMES = {
     '#07010f',
     '#a3e635',
     ['#7d5fb8', '#523a85', '#311e55'],
-    'ghost',
+    'vampire-dracula',
   ],
 };
 
