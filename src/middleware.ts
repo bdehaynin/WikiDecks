@@ -43,7 +43,8 @@ export function isOpenPage(pathname: string): boolean {
     pathname === '/forgot-password' ||
     pathname === '/reset-password' ||
     pathname === '/verify-email' ||
-    pathname === '/unsubscribe'
+    pathname === '/unsubscribe' ||
+    pathname === '/preview-fixes'
   );
 }
 
