@@ -323,7 +323,7 @@ function VisitorBanner() {
     >
       <p className="text-sm text-ink-secondary">
         <strong className="text-ink">Every player is ranked automatically.</strong> Sign up free to
-        compete for weekly WikiCoins and card packs.
+        compete for weekly WikiCoins and prize cards.
       </p>
       <div className="flex flex-wrap gap-2">
         <Link href="/register" className="btn-primary">

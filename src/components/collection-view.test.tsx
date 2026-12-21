@@ -239,7 +239,7 @@ describe('favorites', () => {
     );
   });
 
-  it('stars every copy of a stack at once and hides the Locked · Favorite label', async () => {
+  it('stars every copy of a stack at once and shows no lock labels in the grid', async () => {
     mocks.manage.mockResolvedValue({ updated: 2, skipped: 0 });
     mocks.load.mockResolvedValue({
       cards: [
@@ -258,8 +258,7 @@ describe('favorites', () => {
     await waitFor(() =>
       expect(mocks.manage).toHaveBeenCalledWith({ action: 'favorite', ids: ['a1', 'a2'] }),
     );
-    expect(screen.queryByText('Locked · Favorite')).toBeNull();
-    expect(screen.getByText('Locked · Auction')).toBeTruthy();
+    expect(screen.queryByText(/Locked/)).toBeNull();
   });
 });
 

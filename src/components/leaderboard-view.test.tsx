@@ -190,6 +190,84 @@ describe('LeaderboardView', () => {
     expect(screen.getByRole('tab', { name: 'Weekly' }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it("draws last week's contest prize as real cards, wherever the board is narrowed", async () => {
+    const prizeCard = (id: string, displayTitle: string) =>
+      ({
+        id,
+        wikiTitle: displayTitle,
+        displayTitle,
+        snippet: 'A prize card.',
+        imageUrl: null,
+        rarity: 'LEGENDARY',
+        rarityLabel: 'Legendary',
+        raritySlug: 'legendary',
+        qScore: null,
+        atk: 50,
+        def: 40,
+        power: 90,
+        pageviews: 10,
+        categories: [],
+        pageUrl: 'https://en.wikipedia.org/wiki/X',
+        isFavorite: false,
+        acquiredAt: null,
+        degraded: [],
+        isSensitive: false,
+      }) as never;
+    mocks.getWeeklyLeaderboard.mockResolvedValue(
+      weekly({
+        friendIds: ['Bo'],
+        contest: contestBoard({
+          lastWeek: {
+            weekKey: '2026-12-07',
+            themeName: 'Royals',
+            rank: 1,
+            score: 40,
+            coins: 500,
+            proPack: null,
+            prizeCards: [prizeCard('c1', 'Charles III'), prizeCard('c2', 'Sukhoi Su-57')],
+          },
+        }),
+      }),
+    );
+    render(<LeaderboardView />);
+    const prize = await screen.findByRole('status', { name: /Your prize/ });
+    expect(prize.textContent).toContain('Your prize: 500 WikiCoins and 2 cards');
+    expect(prize.textContent).toContain('already in your collection, nothing to open');
+    expect(prize.textContent).not.toMatch(/pack/i);
+    expect(
+      within(prize).getByRole('link', { name: 'Charles III, Legendary' }).getAttribute('href'),
+    ).toBe('/card/c1');
+    fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
+    expect(screen.getByRole('status', { name: /Your prize/ })).toBeTruthy();
+  });
+
+  it('sends the winner to the Packs page while their PRO pack is sealed', async () => {
+    mocks.getWeeklyLeaderboard.mockResolvedValue(
+      weekly({
+        contest: contestBoard({
+          lastWeek: {
+            weekKey: '2026-12-21',
+            themeName: 'Science & Technology',
+            rank: 1,
+            score: 40,
+            coins: 500,
+            proPack: { resultId: 'r1', opened: false },
+            prizeCards: [],
+          },
+        }),
+      }),
+    );
+    render(<LeaderboardView />);
+    const prize = await screen.findByRole('status', { name: /Your prize/ });
+    expect(prize.textContent).toContain('Your prize: 500 WikiCoins and a free PRO pack');
+    expect(prize.textContent).toContain('waiting on the Packs page');
+    expect(
+      within(prize)
+        .getByRole('link', { name: /Open your PRO pack/ })
+        .getAttribute('href'),
+    ).toBe('/pack#contest-prize');
+  });
+
   it('gives Your week one clear next move', async () => {
     mocks.getWeeklyLeaderboard.mockResolvedValue(
       weekly({ contest: contestBoard({ players: [], totalPlayers: 0 }) }),

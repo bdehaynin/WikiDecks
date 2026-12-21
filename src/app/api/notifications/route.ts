@@ -8,7 +8,8 @@
  * answers to my own trade offers (last 7 days),
  * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
  * PRO gifts received in the last 30 days appear too, weekly contest
- * prizes from the last 7 days, and achievements reached but not yet
+ * prizes from the last 7 days (a winner's sealed PRO pack until it is
+ * opened), and achievements reached but not yet
  * claimed.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
@@ -20,7 +21,9 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
+import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
 import { prisma } from '@/lib/prisma';
+import { rarityRank } from '@/lib/scoring';
 import { soldNoticeParts } from '@/lib/sale-notice';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
@@ -214,12 +217,26 @@ export async function GET() {
         take: 10,
       }),
       prisma.contestResult.findMany({
+        // A sealed PRO pack stays in the list until it is opened.
         where: {
           userId,
-          coins: { gt: 0 },
-          createdAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+          OR: [
+            {
+              coins: { gt: 0 },
+              createdAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+            },
+            { proPack: true, proPackOpenedAt: null },
+          ],
         },
-        select: { id: true, rank: true, coins: true, prizeCardIds: true, createdAt: true },
+        select: {
+          id: true,
+          rank: true,
+          coins: true,
+          prizeCardIds: true,
+          proPack: true,
+          proPackOpenedAt: true,
+          createdAt: true,
+        },
         orderBy: { createdAt: 'desc' },
         take: 2,
       }),
@@ -399,13 +416,46 @@ export async function GET() {
       });
     }
 
+    // The winner's PRO pack waits on the Packs page, so its notice opens
+    // there. The older 5-card prize went straight into the collection, so
+    // its notice names the cards, best first, and says where they are.
+    const prizeCardIds = [
+      ...new Set(
+        contestPrizes.filter((prize) => !prize.proPack).flatMap((prize) => prize.prizeCardIds),
+      ),
+    ];
+    const prizeCards = prizeCardIds.length
+      ? await prisma.card.findMany({
+          where: { id: { in: prizeCardIds } },
+          select: { id: true, displayTitle: true, rarity: true },
+        })
+      : [];
+    const prizeCardById = new Map(prizeCards.map((card) => [card.id, card]));
     for (const prize of contestPrizes) {
-      const cards = prize.prizeCardIds.length;
+      if (prize.proPack) {
+        const sealed = prize.proPackOpenedAt === null;
+        notifications.push({
+          id: `contest_prize:${prize.id}`,
+          kind: 'contest_prize',
+          title: 'You won the weekly contest',
+          detail: sealed
+            ? `You won ${prize.coins.toLocaleString('en-US')} WikiCoins and a free PRO pack. Tap to open it on the Packs page.`
+            : `You won ${prize.coins.toLocaleString('en-US')} WikiCoins and a free PRO pack, already opened.`,
+          href: sealed ? `/pack#${CONTEST_PRIZE_ANCHOR}` : '/leaderboard#contest',
+          createdAt: prize.createdAt.toISOString(),
+        });
+        continue;
+      }
+      const names = prize.prizeCardIds
+        .map((id) => prizeCardById.get(id))
+        .filter((card) => card !== undefined)
+        .sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity))
+        .map((card) => card.displayTitle);
       notifications.push({
         id: `contest_prize:${prize.id}`,
         kind: 'contest_prize',
         title: `You finished #${prize.rank} in the weekly contest`,
-        detail: `You won ${prize.coins.toLocaleString()} WikiCoins${cards > 0 ? ` and a ${cards}-card prize pack, already in your collection` : ''}.`,
+        detail: contestPrizeDetail(prize.coins, prize.prizeCardIds.length, names),
         href: '/leaderboard#contest',
         createdAt: prize.createdAt.toISOString(),
       });
@@ -431,4 +481,25 @@ export async function GET() {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });
   }
+}
+
+/**
+ * The older prize (before the week of 2026-12-21): "You won 500 WikiCoins
+ * and 5 cards, already in your collection: Charles III, Sukhoi Su-57 and 3
+ * more. Tap to see them." Names the best two so the prize reads as cards.
+ * Everyone but the winner now gets coins only: "You won 300 WikiCoins."
+ */
+function contestPrizeDetail(coins: number, cardCount: number, names: string[]): string {
+  const won = `You won ${coins.toLocaleString('en-US')} WikiCoins`;
+  if (cardCount === 0) return `${won}.`;
+  const cards = `${cardCount} card${cardCount === 1 ? '' : 's'}`;
+  const shown = names.slice(0, 2);
+  const rest = cardCount - shown.length;
+  const list =
+    shown.length === 0
+      ? ''
+      : rest > 0
+        ? `: ${shown.join(', ')} and ${rest} more`
+        : `: ${shown.length === 2 ? `${shown[0]} and ${shown[1]}` : shown[0]}`;
+  return `${won} and ${cards}, already in your collection${list}. Tap to see them.`;
 }

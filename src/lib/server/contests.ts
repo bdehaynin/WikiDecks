@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Prisma } from '@/generated/prisma/client';
 import type { AvatarCardView } from '@/lib/avatar';
+import type { DisplayCard } from '@/lib/card-types';
 import {
   CONTEST_BOARD_SIZE,
   CONTEST_POINTS_BY_RARITY,
@@ -11,13 +12,14 @@ import {
 } from '@/lib/contests';
 import { guildWeek } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
-import { RARITY_TIERS, rarityRank, type RarityTier } from '@/lib/scoring';
+import { RARITY_TIERS, rarityRank } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
+import { CARD_FACE_SELECT } from './card-face-select';
+import { faceRowToDisplayCard } from './season-recap';
 import { isTransactionConflict } from './transaction-errors';
 import { getTrendingToday } from './trending';
 
 type Week = ReturnType<typeof guildWeek>;
-type Db = Prisma.TransactionClient | typeof prisma;
 
 export interface ContestRow {
   rank: number;
@@ -29,11 +31,8 @@ export interface ContestRow {
   cards: number;
 }
 
-export interface ContestPrizeCard {
-  id: string;
-  displayTitle: string;
-  rarity: RarityTier;
-}
+/** A prize card, drawn like any card face so the prize reads as real cards. */
+export type ContestPrizeCard = DisplayCard;
 
 export interface WeeklyContestBoard {
   weekKey: string;
@@ -54,6 +53,8 @@ export interface WeeklyContestBoard {
     rank: number;
     score: number;
     coins: number;
+    /** The winner's free PRO pack: id to open it, and whether it was opened. */
+    proPack: { resultId: string; opened: boolean } | null;
     prizeCards: ContestPrizeCard[];
   } | null;
 }
@@ -205,17 +206,23 @@ export async function getWeeklyContestBoard(
       where: { userId_weekKey: { userId: viewerId, weekKey: previous.key } },
     });
     if (result) {
-      const cards = await prisma.card.findMany({
+      const rows = await prisma.card.findMany({
         where: { id: { in: result.prizeCardIds } },
-        select: { id: true, displayTitle: true, rarity: true },
+        select: CARD_FACE_SELECT,
       });
-      cards.sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity));
+      rows.sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity));
+      const cards = rows.map((row) =>
+        faceRowToDisplayCard(row as Parameters<typeof faceRowToDisplayCard>[0], result.createdAt),
+      );
       lastWeek = {
         weekKey: previous.key,
         themeName: contestThemeForWeek(previous.start.getTime()).name,
         rank: result.rank,
         score: result.score,
         coins: result.coins,
+        proPack: result.proPack
+          ? { resultId: result.id, opened: result.proPackOpenedAt !== null }
+          : null,
         prizeCards: cards,
       };
     }
@@ -236,48 +243,8 @@ export async function getWeeklyContestBoard(
 }
 
 /**
- * Draw the prize pack: one card per slot at that slot's rarity, from the
- * week's theme, preferring cards the winner doesn't own yet. A slot whose
- * rarity the theme lacks takes the nearest rarer-to-commoner tier the theme
- * has, then falls back to the whole catalogue.
- */
-async function drawPrizeCards(
-  tx: Db,
-  userId: string,
-  slots: readonly RarityTier[],
-  theme: ContestTheme,
-  trendingTitles: readonly string[],
-): Promise<string[]> {
-  const picked: string[] = [];
-  for (const tier of slots) {
-    const order = [tier, ...RARITY_TIERS.filter((t) => rarityRank(t) < rarityRank(tier)).reverse()];
-    let id: string | null = null;
-    for (const condition of [themeCondition(theme, trendingTitles), Prisma.sql`TRUE`]) {
-      for (const rarity of order) {
-        const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-          SELECT c.id FROM cards c
-          WHERE ${condition} AND c.rarity = ${rarity}::"Rarity" AND NOT c."isSensitive"
-            AND NOT (c.id = ANY(${picked}::text[]))
-          ORDER BY (EXISTS (
-            SELECT 1 FROM user_cards o WHERE o."userId" = ${userId} AND o."cardId" = c.id
-          )), random()
-          LIMIT 1
-        `);
-        if (rows[0]) {
-          id = rows[0].id;
-          break;
-        }
-      }
-      if (id) break;
-    }
-    if (id) picked.push(id);
-  }
-  return picked;
-}
-
-/**
  * Pay out the contest of the week that just ended: rank everyone, pay the
- * coins, grant the prize packs and store each result. `settledAt` on the
+ * coins, give the winner a free PRO pack to open and store each result. `settledAt` on the
  * week's row makes a retried or double-fired tick pay each week once.
  */
 export async function settleContestWeek(now = Date.now()) {
@@ -301,40 +268,25 @@ export async function settleContestWeek(now = Date.now()) {
               week: previous.key,
               participants: 0,
               coins: 0,
-              cards: 0,
+              proPacks: 0,
             };
           }
           const rows = await tx.$queryRaw<RankedRow[]>(Prisma.sql`
             ${scoresSql(previous, theme, contest.trendingTitles)} ORDER BY rank
           `);
           let coins = 0;
-          let cards = 0;
+          let proPacks = 0;
           const results: Prisma.ContestResultCreateManyInput[] = [];
           for (const row of rows) {
             const prize = contestPrize(row.rank, row.score);
-            const prizeCardIds =
-              prize.pack.length > 0
-                ? await drawPrizeCards(tx, row.userId, prize.pack, theme, contest.trendingTitles)
-                : [];
             if (prize.coins > 0) {
               await tx.user.update({
                 where: { id: row.userId },
                 data: { coins: { increment: prize.coins } },
               });
             }
-            if (prizeCardIds.length > 0) {
-              await tx.userCard.createMany({
-                // Dated inside the week they were won in, so a prize never
-                // scores in the contest that has just started.
-                data: prizeCardIds.map((cardId) => ({
-                  userId: row.userId,
-                  cardId,
-                  acquiredAt: new Date(previous.end.getTime() - 1),
-                })),
-              });
-            }
             coins += prize.coins;
-            cards += prizeCardIds.length;
+            if (prize.proPack) proPacks += 1;
             results.push({
               userId: row.userId,
               weekKey: previous.key,
@@ -342,7 +294,8 @@ export async function settleContestWeek(now = Date.now()) {
               rank: row.rank,
               score: row.score,
               coins: prize.coins,
-              prizeCardIds,
+              // The winner opens the PRO pack later, from the Packs page.
+              proPack: prize.proPack,
             });
           }
           if (results.length > 0) {
@@ -358,7 +311,7 @@ export async function settleContestWeek(now = Date.now()) {
             theme: theme.slug,
             participants: results.length,
             coins,
-            cards,
+            proPacks,
           };
         },
         { isolationLevel: 'Serializable', timeout: 120_000 },

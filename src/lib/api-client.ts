@@ -362,6 +362,20 @@ export interface ProDailyResult {
   nextClaimAt: string;
 }
 
+/** A weekly contest winner's free PRO pack, waiting to be opened. */
+export interface ContestPrizePack {
+  resultId: string;
+  weekKey: string;
+  themeName: string;
+  rank: number;
+}
+
+export interface ContestPrizePackResult {
+  opening: PackOpening;
+  granted: number;
+  duplicates: number;
+}
+
 export interface StandardBoosterResult {
   opening: PackOpening;
   granted: number;
@@ -949,6 +963,23 @@ export function claimProDailyPack(turnstileToken?: string | null): Promise<ProDa
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
+}
+
+/** The contest prize packs the player still has to open. */
+export function getContestPrizePacks(): Promise<{ packs: ContestPrizePack[] }> {
+  return request<{ packs: ContestPrizePack[] }>('/api/contests/prize-pack');
+}
+
+/** Open a contest winner's free PRO pack. */
+export function openContestPrizePack(
+  resultId: string,
+  turnstileToken?: string | null,
+): Promise<ContestPrizePackResult> {
+  return request<ContestPrizePackResult>('/api/contests/prize-pack', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resultId, ...(turnstileToken ? { turnstileToken } : {}) }),
   });
 }
 
@@ -1993,7 +2024,13 @@ export interface WeeklyContestBoard {
     rank: number;
     score: number;
     coins: number;
-    prizeCards: Array<{ id: string; displayTitle: string; rarity: RarityTier }>;
+    /** The winner's free PRO pack: id to open it, and whether it was opened. */
+    proPack: { resultId: string; opened: boolean } | null;
+    /**
+     * Full card faces: the cards pulled from the winner's PRO pack once it is
+     * opened (or, before the week of 2026-12-21, the 5 prize cards).
+     */
+    prizeCards: DisplayCard[];
   } | null;
 }
 

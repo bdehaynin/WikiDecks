@@ -97,6 +97,26 @@ import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 import { LinkedCardsSection } from './linked-cards';
 
+/** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
+const SUMMARY_ATTEMPTS = 4;
+const SUMMARY_RETRY_MS = 1_500;
+
+/** What a locked copy is doing, said where the player tries to move it. */
+export function lockedCopyMessage(reason: string | null | undefined): string {
+  switch (reason) {
+    case 'Pending trade':
+      return 'This copy is part of a trade offer. Cancel or finish the trade to sell, trade or discard it.';
+    case 'Active battle':
+      return 'This copy is playing in a battle right now. You can sell, trade or discard it once the battle ends.';
+    case 'Battle room':
+    case 'Group battle':
+      return 'This copy is in a group battle deck. You can sell, trade or discard it once that battle ends.';
+    case 'Auction':
+    default:
+      return 'This copy is up for auction. Cancel the auction or wait for it to end to sell, trade or discard it.';
+  }
+}
+
 export interface CardDetailsOwner {
   lockReason?: string | null;
   /** The owned-copy id dust/sell act on. */
@@ -290,15 +310,43 @@ export function CardDetailsModal({
       setExcerpt(inMemory);
       return undefined;
     }
-    void getCardSummary(card.id)
-      .then((result) => {
-        if (!cancelled && result.extract.trim() !== '') setExcerpt(result.extract);
-      })
-      .catch(() => {
-        // Offline or unknown card: the one-liner stands alone.
-      });
+    // A phone on a flaky connection can drop the one request; retry a few
+    // times with backoff, and try again when the device comes back online,
+    // so the lead does not stay blank until the window is reopened.
+    let attempt = 0;
+    let loaded = false;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      if (cancelled || loaded || inFlight) return;
+      inFlight = true;
+      attempt += 1;
+      void getCardSummary(card.id)
+        .then((result) => {
+          loaded = true;
+          if (!cancelled && result.extract.trim() !== '') setExcerpt(result.extract);
+        })
+        .catch(() => {
+          // Unknown card or network hiccup: the one-liner stands meanwhile.
+          if (!cancelled && attempt < SUMMARY_ATTEMPTS) {
+            timer = setTimeout(load, SUMMARY_RETRY_MS * 2 ** (attempt - 1));
+          }
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+    const onOnline = () => {
+      if (timer) clearTimeout(timer);
+      attempt = Math.min(attempt, SUMMARY_ATTEMPTS - 1);
+      load();
+    };
+    load();
+    window.addEventListener('online', onOnline);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
     };
     // Keyed on the catalogue id on purpose: the in-memory lead belongs to
     // this card, and the clear-then-fill above keeps switches atomic.
@@ -917,8 +965,7 @@ export function CardDetailsModal({
               <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3">
                 {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
-                    Locked by {owner.lockReason || 'Auction'}. Complete or cancel it before moving
-                    this copy.
+                    {lockedCopyMessage(owner.lockReason || 'Auction')}
                   </p>
                 ) : (
                   <>

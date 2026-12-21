@@ -47,7 +47,7 @@ import {
 
 import { RankedBoard, type BoardEntry } from './ranked-board';
 import { BoardRules, RankRow } from './rank-row';
-import { contestOpportunity, packSummary, ThemeContest } from './weekly-contest';
+import { contestOpportunity, prizeSummary, ThemeContest } from './weekly-contest';
 
 /** How battle wins score this week, shared by the Battle race and guild boards. */
 function battlePointsText(): string {
@@ -186,7 +186,7 @@ export function YourWeek({
           me={contestMe}
           reward={
             contestReward && contestReward.coins > 0
-              ? `Worth ${packSummary(contestReward)} now`
+              ? `Worth ${prizeSummary(contestReward)} now`
               : null
           }
         />

@@ -40,18 +40,18 @@ describe('contestThemeForWeek', () => {
 });
 
 describe('contestPrize', () => {
-  it('gives the podium the biggest packs', () => {
-    expect(contestPrize(1, 50)).toMatchObject({ coins: 500 });
-    expect(contestPrize(1, 50).pack[0]).toBe('LEGENDARY');
-    expect(contestPrize(3, 50).pack).toHaveLength(5);
+  it('gives the winner coins and a free PRO pack, and the rest of the podium coins only', () => {
+    expect(contestPrize(1, 50)).toEqual({ coins: 500, proPack: true });
+    expect(contestPrize(2, 50)).toEqual({ coins: 300, proPack: false });
+    expect(contestPrize(3, 50)).toEqual({ coins: 200, proPack: false });
   });
 
-  it('gives ranks 4 to 10 a small pack and everyone else coins', () => {
-    expect(contestPrize(10, 50).pack).toHaveLength(3);
-    expect(contestPrize(11, 50)).toEqual({ coins: 25, pack: [] });
+  it('gives ranks 4 to 10 and everyone else coins only', () => {
+    expect(contestPrize(10, 50)).toEqual({ coins: 100, proPack: false });
+    expect(contestPrize(11, 50)).toEqual({ coins: 25, proPack: false });
   });
 
   it('pays nothing under the minimum, even in first place', () => {
-    expect(contestPrize(1, CONTEST_MIN_POINTS - 1)).toEqual({ coins: 0, pack: [] });
+    expect(contestPrize(1, CONTEST_MIN_POINTS - 1)).toEqual({ coins: 0, proPack: false });
   });
 });
