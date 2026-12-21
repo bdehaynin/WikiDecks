@@ -12,8 +12,8 @@
  * already owned before the week score nothing, so duplicates can't be farmed.
  *
  * When the week ends, everyone with at least `CONTEST_MIN_POINTS` earns
- * WikiCoins, and the top 10 also get a prize pack of the theme's cards,
- * delivered straight to their collection. Game-run players never rank.
+ * WikiCoins, and the winner also gets a free PRO pack, opened from the Packs
+ * page or the contest panel. Game-run players never rank.
  *
  * The theme comes from the date alone (`contestThemeForWeek`), so there is
  * nothing to schedule: the Monday job only pays out the week that ended.
@@ -105,36 +105,36 @@ export const CONTEST_BOARD_SIZE = 20;
 
 export interface ContestPrize {
   coins: number;
-  /** Rarity of each card in the prize pack, best first; empty for coins only. */
-  pack: RarityTier[];
+  /** True for the winner only: a free PRO pack to open on the Packs page. */
+  proPack: boolean;
 }
 
-/** Prizes for 1st, 2nd and 3rd place. */
+/** Prizes for 1st, 2nd and 3rd place. Only the winner gets the PRO pack. */
 export const CONTEST_PODIUM_PRIZES: readonly ContestPrize[] = [
-  { coins: 500, pack: ['LEGENDARY', 'ULTRA_RARE', 'SUPER_RARE', 'SUPER_RARE', 'RARE'] },
-  { coins: 300, pack: ['ULTRA_RARE', 'SUPER_RARE', 'SUPER_RARE', 'RARE', 'RARE'] },
-  { coins: 200, pack: ['ULTRA_RARE', 'SUPER_RARE', 'RARE', 'RARE', 'RARE'] },
+  { coins: 500, proPack: true },
+  { coins: 300, proPack: false },
+  { coins: 200, proPack: false },
 ];
 
 /** Prize for 4th to 10th place. */
-export const CONTEST_TOP_TEN_PRIZE: ContestPrize = {
-  coins: 100,
-  pack: ['SUPER_RARE', 'RARE', 'RARE'],
-};
+export const CONTEST_TOP_TEN_PRIZE: ContestPrize = { coins: 100, proPack: false };
 
-/** Last rank that wins a prize pack. */
-export const CONTEST_PACK_RANKS = 10;
+/** Where the winner's sealed PRO pack waits: `/pack#contest-prize`. */
+export const CONTEST_PRIZE_ANCHOR = 'contest-prize';
+
+/** Last rank of the top-ten prize line. */
+export const CONTEST_TOP_TEN_RANKS = 10;
 
 /** Prize for everyone else at or above `CONTEST_MIN_POINTS`. */
-export const CONTEST_PARTICIPATION_PRIZE: ContestPrize = { coins: 25, pack: [] };
+export const CONTEST_PARTICIPATION_PRIZE: ContestPrize = { coins: 25, proPack: false };
 
-const NO_PRIZE: ContestPrize = { coins: 0, pack: [] };
+const NO_PRIZE: ContestPrize = { coins: 0, proPack: false };
 
 /** What finishing `rank` (1-based) with `score` points wins. */
 export function contestPrize(rank: number, score: number): ContestPrize {
   if (rank < 1 || score < CONTEST_MIN_POINTS) return NO_PRIZE;
   const podium = CONTEST_PODIUM_PRIZES[rank - 1];
   if (podium) return podium;
-  if (rank <= CONTEST_PACK_RANKS) return CONTEST_TOP_TEN_PRIZE;
+  if (rank <= CONTEST_TOP_TEN_RANKS) return CONTEST_TOP_TEN_PRIZE;
   return CONTEST_PARTICIPATION_PRIZE;
 }

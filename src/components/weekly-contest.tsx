@@ -10,16 +10,17 @@
  */
 
 import Link from 'next/link';
-import { CalendarClock, Clock, Flame, Gift, Sparkles } from 'lucide-react';
+import { CalendarClock, Clock, Flame, Gift, PackageOpen, Sparkles } from 'lucide-react';
 
 import type { WeeklyContestBoard } from '@/lib/api-client';
 import {
   CONTEST_MIN_POINTS,
-  CONTEST_PACK_RANKS,
   CONTEST_PARTICIPATION_PRIZE,
   CONTEST_PODIUM_PRIZES,
   CONTEST_POINTS_BY_RARITY,
+  CONTEST_PRIZE_ANCHOR,
   CONTEST_TOP_TEN_PRIZE,
+  CONTEST_TOP_TEN_RANKS,
   type ContestPrize,
 } from '@/lib/contests';
 import { cn } from '@/lib/cn';
@@ -38,10 +39,9 @@ import { RankedBoard, type BoardEntry } from './ranked-board';
 import { WikiCard } from './wiki-card';
 import { BoardRules } from './rank-row';
 
-export function packSummary(prize: ContestPrize): string {
-  if (prize.pack.length === 0) return `${formatNumber(prize.coins)} coins`;
-  const best = RARITY_LABELS[prize.pack[0]!];
-  return `${formatNumber(prize.coins)} coins + ${prize.pack.length} cards (${best} included)`;
+export function prizeSummary(prize: ContestPrize): string {
+  const coins = `${formatNumber(prize.coins)} coins`;
+  return prize.proPack ? `${coins} + a free PRO pack` : coins;
 }
 
 /** "Only 2 players have 10+ points...": shown while a paying podium place is open. */
@@ -54,10 +54,10 @@ export function contestOpportunity(contest: WeeklyContestBoard): string | null {
   if (!prize) return null;
   const min = formatNumber(CONTEST_MIN_POINTS);
   if (paid === 0) {
-    return `Nobody has ${min} points yet in the Theme contest, so the whole podium is open: ${min} points wins ${packSummary(prize)}.`;
+    return `Nobody has ${min} points yet in the Theme contest, so the whole podium is open: ${min} points wins ${prizeSummary(prize)}.`;
   }
   const who = paid === 1 ? 'Only 1 player has' : `Only ${paid} players have`;
-  return `${who} ${min}+ points in the Theme contest, so a podium spot is still open: ${min} points wins at least ${packSummary(prize)}.`;
+  return `${who} ${min}+ points in the Theme contest, so a podium spot is still open: ${min} points wins at least ${prizeSummary(prize)}.`;
 }
 
 function rankTone(rank: number): string {
@@ -170,24 +170,23 @@ export function ThemeContest({
           {CONTEST_PODIUM_PRIZES.map((prize, index) => (
             <li key={index} className="flex items-start justify-between gap-3">
               <span className={cn('font-semibold', rankTone(index + 1))}>#{index + 1}</span>
-              <span className="text-right">{packSummary(prize)}</span>
+              <span className="text-right">{prizeSummary(prize)}</span>
             </li>
           ))}
           <li className="flex items-start justify-between gap-3">
-            <span className="font-semibold text-slate-500">#4 to #{CONTEST_PACK_RANKS}</span>
-            <span className="text-right">{packSummary(CONTEST_TOP_TEN_PRIZE)}</span>
+            <span className="font-semibold text-slate-500">#4 to #{CONTEST_TOP_TEN_RANKS}</span>
+            <span className="text-right">{prizeSummary(CONTEST_TOP_TEN_PRIZE)}</span>
           </li>
           <li className="flex items-start justify-between gap-3">
             <span className="font-semibold text-slate-500">
               Everyone with {formatNumber(CONTEST_MIN_POINTS)}+ points
             </span>
-            <span className="text-right">{packSummary(CONTEST_PARTICIPATION_PRIZE)}</span>
+            <span className="text-right">{prizeSummary(CONTEST_PARTICIPATION_PRIZE)}</span>
           </li>
         </ul>
         <p>
-          Prize cards come from the week&apos;s theme, picked from ones you don&apos;t own yet when
-          possible. They go straight into your collection when the week ends, so there is nothing to
-          open.
+          The winner&apos;s PRO pack holds 15 cards with PRO odds. It waits on the Packs page until
+          you open it, and its cards never count toward the next contest.
         </p>
       </BoardRules>
 
@@ -200,19 +199,32 @@ export function ThemeContest({
 }
 
 /**
- * The viewer's own result from last week, whatever board scope is showing:
- * the prize cards drawn as real cards (they are already in the collection,
- * there is no pack to open), each opening its card page.
+ * The viewer's own result from last week, whatever board scope is showing.
+ * A winner whose PRO pack is still sealed gets a button to the Packs page;
+ * once it is opened (or for the older 5-card prize) the cards are drawn as
+ * real cards, each opening its card page.
  */
 function LastWeekPrize({ lastWeek }: { lastWeek: NonNullable<WeeklyContestBoard['lastWeek']> }) {
   const cards = lastWeek.prizeCards;
-  const won = lastWeek.coins > 0 || cards.length > 0;
+  const sealed = lastWeek.proPack !== null && !lastWeek.proPack.opened;
+  const won = lastWeek.coins > 0 || cards.length > 0 || lastWeek.proPack !== null;
   const prize = [
     lastWeek.coins > 0 ? `${formatNumber(lastWeek.coins)} WikiCoins` : null,
-    cards.length > 0 ? `${cards.length} card${cards.length === 1 ? '' : 's'}` : null,
+    lastWeek.proPack
+      ? 'a free PRO pack'
+      : cards.length > 0
+        ? `${cards.length} card${cards.length === 1 ? '' : 's'}`
+        : null,
   ]
     .filter(Boolean)
     .join(' and ');
+  const note = sealed
+    ? ' Your PRO pack is waiting on the Packs page.'
+    : lastWeek.proPack && cards.length > 0
+      ? ' Here is what came out of your PRO pack. Tap a card to see it.'
+      : cards.length > 0
+        ? ' These cards are already in your collection, nothing to open. Tap one to see it.'
+        : '';
   return (
     <div
       role="status"
@@ -230,11 +242,18 @@ function LastWeekPrize({ lastWeek }: { lastWeek: NonNullable<WeeklyContestBoard[
         <p className="text-xs text-emerald-700 dark:text-emerald-300">
           You finished #{formatNumber(lastWeek.rank)} in {lastWeek.themeName} with{' '}
           {formatNumber(lastWeek.score)} points.
-          {cards.length > 0
-            ? ' These cards are already in your collection, nothing to open. Tap one to see it.'
-            : ''}
+          {note}
         </p>
       </div>
+      {sealed ? (
+        <Link
+          href={`/pack#${CONTEST_PRIZE_ANCHOR}`}
+          className="btn-primary inline-flex px-4 py-1.5 text-sm"
+        >
+          <PackageOpen className="h-4 w-4" aria-hidden />
+          Open your PRO pack
+        </Link>
+      ) : null}
       {cards.length > 0 ? (
         <ul className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1">
           {cards.map((card) => (

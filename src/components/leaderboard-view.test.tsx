@@ -223,6 +223,7 @@ describe('LeaderboardView', () => {
             rank: 1,
             score: 40,
             coins: 500,
+            proPack: null,
             prizeCards: [prizeCard('c1', 'Charles III'), prizeCard('c2', 'Sukhoi Su-57')],
           },
         }),
@@ -238,6 +239,33 @@ describe('LeaderboardView', () => {
     ).toBe('/card/c1');
     fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
     expect(screen.getByRole('status', { name: /Your prize/ })).toBeTruthy();
+  });
+
+  it('sends the winner to the Packs page while their PRO pack is sealed', async () => {
+    mocks.getWeeklyLeaderboard.mockResolvedValue(
+      weekly({
+        contest: contestBoard({
+          lastWeek: {
+            weekKey: '2026-12-21',
+            themeName: 'Science & Technology',
+            rank: 1,
+            score: 40,
+            coins: 500,
+            proPack: { resultId: 'r1', opened: false },
+            prizeCards: [],
+          },
+        }),
+      }),
+    );
+    render(<LeaderboardView />);
+    const prize = await screen.findByRole('status', { name: /Your prize/ });
+    expect(prize.textContent).toContain('Your prize: 500 WikiCoins and a free PRO pack');
+    expect(prize.textContent).toContain('waiting on the Packs page');
+    expect(
+      within(prize)
+        .getByRole('link', { name: /Open your PRO pack/ })
+        .getAttribute('href'),
+    ).toBe('/pack#contest-prize');
   });
 
   it('gives Your week one clear next move', async () => {

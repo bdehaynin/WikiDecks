@@ -277,6 +277,8 @@ describe('weekly contest prizes', () => {
         rank: 2,
         coins: 300,
         prizeCardIds: ['a', 'b', 'c', 'd', 'e'],
+        proPack: false,
+        proPackOpenedAt: null,
         createdAt: new Date('2026-12-21T00:01:00Z'),
       },
     ] as never);
@@ -300,6 +302,47 @@ describe('weekly contest prizes', () => {
       'You won 300 WikiCoins and 5 cards, already in your collection: Charles III, Sukhoi Su-57 and 3 more. Tap to see them.',
     );
     expect(body.notifications[0].detail).not.toContain('pack');
+  });
+
+  it('sends the winner to the Packs page to open their PRO pack', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('me');
+    vi.mocked(prisma.contestResult.findMany).mockResolvedValue([
+      {
+        id: 'r2',
+        rank: 1,
+        coins: 500,
+        prizeCardIds: [],
+        proPack: true,
+        proPackOpenedAt: null,
+        createdAt: new Date('2026-12-28T00:01:00Z'),
+      },
+    ] as never);
+    const body = await (await GET()).json();
+    expect(body.notifications).toEqual([
+      expect.objectContaining({
+        id: 'contest_prize:r2',
+        title: 'You won the weekly contest',
+        detail: 'You won 500 WikiCoins and a free PRO pack. Tap to open it on the Packs page.',
+        href: '/pack#contest-prize',
+      }),
+    ]);
+  });
+
+  it('tells the other ranked players they won coins only', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue('me');
+    vi.mocked(prisma.contestResult.findMany).mockResolvedValue([
+      {
+        id: 'r3',
+        rank: 2,
+        coins: 300,
+        prizeCardIds: [],
+        proPack: false,
+        proPackOpenedAt: null,
+        createdAt: new Date('2026-12-28T00:01:00Z'),
+      },
+    ] as never);
+    const body = await (await GET()).json();
+    expect(body.notifications[0].detail).toBe('You won 300 WikiCoins.');
   });
 });
 

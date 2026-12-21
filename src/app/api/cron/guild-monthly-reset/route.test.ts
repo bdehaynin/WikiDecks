@@ -49,7 +49,7 @@ beforeEach(() => {
     theme: 'science-technology',
     participants: 2,
     coins: 800,
-    cards: 10,
+    proPacks: 1,
   });
 });
 
@@ -85,7 +85,7 @@ describe('GET /api/cron/guild-monthly-reset', () => {
       expect.objectContaining({
         week: '2026-10-05',
         players: expect.objectContaining({ participants: 3, coins: 650 }),
-        contest: expect.objectContaining({ participants: 2, cards: 10 }),
+        contest: expect.objectContaining({ participants: 2, proPacks: 1 }),
       }),
     );
     expect(mockedPlayers).toHaveBeenCalledOnce();
