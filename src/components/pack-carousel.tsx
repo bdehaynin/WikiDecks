@@ -53,6 +53,7 @@ import {
 } from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
+import { ContestPrizePackStrip, useContestPrizePacks } from './contest-prize-pack';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { ProCard } from './standard-boosters-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
@@ -648,6 +649,10 @@ export function PackShowcase({
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
+  // The weekly contest winner's free PRO pack, opened in place of the stage.
+  const [prizeVersion, setPrizeVersion] = useState(0);
+  const prizePacks = useContestPrizePacks(userId, prizeVersion);
+  const [prizeOpening, setPrizeOpening] = useState<PackOpening | null>(null);
   const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
   // The player's progress on each theme (cards owned, Super Rare countdown,
   // their price), refetched after each themed opening since all of it moves.
@@ -715,8 +720,25 @@ export function PackShowcase({
     );
   }
 
+  if (prizeOpening) {
+    return (
+      <BoosterReveal
+        opening={prizeOpening}
+        onDone={() => {
+          setPrizeOpening(null);
+          setPrizeVersion((version) => version + 1);
+        }}
+      />
+    );
+  }
+
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
+      {isOpening || !prizePacks[0] ? null : (
+        <TurnstileChallengeProvider>
+          <ContestPrizePackStrip pack={prizePacks[0]} onOpened={setPrizeOpening} />
+        </TurnstileChallengeProvider>
+      )}
       {/* The page's "How does it work?" window tells about the centered pack; a
           themed pack's panel fills it itself, since it owns the theme's cards. */}
       {isOpening ? null : current.kind === 'free' ? (

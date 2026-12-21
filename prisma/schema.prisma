@@ -1701,8 +1701,13 @@ model ContestResult {
   rank         Int
   score        Int
   coins        Int
-  /// Card ids granted as the prize pack (empty for coins only).
+  /// Card ids granted as the prize: the old 5-card prize, or the cards the
+  /// winner pulled from their PRO pack once opened (empty for coins only).
   prizeCardIds String[] @default([])
+  /// The winner's free PRO pack (from the week of 2026-12-21 on).
+  proPack      Boolean  @default(false)
+  /// When the PRO pack was opened. Null while it still waits to be opened.
+  proPackOpenedAt DateTime?
   createdAt    DateTime @default(now())
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
