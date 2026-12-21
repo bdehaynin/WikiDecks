@@ -4,6 +4,7 @@
 import { useState } from 'react';
 
 import { CardDetailsModal } from '@/components/cards/card-details-modal';
+import { ContestPrizePackStrip } from '@/components/contest-prize-pack';
 import { ThemeContest } from '@/components/weekly-contest';
 import type { DisplayCard } from '@/lib/card-types';
 import type { WeeklyContestBoard } from '@/lib/api-client';
@@ -133,7 +134,21 @@ const CONTEST: WeeklyContestBoard = {
     rank: 1,
     score: 41,
     coins: 500,
+    proPack: null,
     prizeCards: PRIZE,
+  },
+};
+
+const SEALED: WeeklyContestBoard = {
+  ...CONTEST,
+  lastWeek: {
+    weekKey: '2026-12-21',
+    themeName: 'Science & Technology',
+    rank: 1,
+    score: 41,
+    coins: 500,
+    proPack: { resultId: 'demo', opened: false },
+    prizeCards: [],
   },
 };
 
@@ -155,9 +170,32 @@ export function PreviewFixesDemo({ show }: { show: string }) {
       />
     ) : null;
   }
+  if (show === 'strip') {
+    return (
+      <div className="mx-auto max-w-xl space-y-3 p-4">
+        <ContestPrizePackStrip
+          pack={{
+            resultId: 'demo',
+            weekKey: '2026-12-21',
+            themeName: 'Science & Technology',
+            rank: 1,
+          }}
+          onOpened={() => {}}
+        />
+        <div className="flex h-72 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] text-sm text-ink-muted">
+          (the packs carousel, unchanged)
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-xl p-4">
-      <ThemeContest contest={CONTEST} selfId="Patron" scope="everyone" friendIds={new Set()} />
+      <ThemeContest
+        contest={show === 'sealed' ? SEALED : CONTEST}
+        selfId="Patron"
+        scope="everyone"
+        friendIds={new Set()}
+      />
     </div>
   );
 }
