@@ -35,11 +35,6 @@ export function themedPackArt(slug: string, featured = false): PackArt | null {
   };
 }
 
-/** True in December, when the packs wear a thin layer of frost. */
-export function isFrostSeason(now: Date = new Date()): boolean {
-  return now.getMonth() === 11;
-}
-
 /** Art of the sealed pack in an opening, or null when it has none (it then opens flat). */
 export function packArtFor(pack: Pick<PackDefinition, 'id' | 'art'>): PackArt | null {
   if (pack.art) return pack.art;

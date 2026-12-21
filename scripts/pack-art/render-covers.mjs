@@ -8,10 +8,13 @@
  *   node scripts/pack-art/render-covers.mjs
  *
  * One shared template: gold crimped seals, gold frame, embossed WikiDecks
- * wordmark, the theme's name and a guarantee badge. Only the illustration
- * and the colours change per theme. Featured themes get a second front with
- * the gold "SUPER RARE+ GUARANTEED" badge. Re-run after editing a theme's
- * art in illustrations.mjs, and commit the images.
+ * wordmark, the theme's name and a guarantee badge. In the gold medallion
+ * sits the theme's puzzle piece with its silhouette (game-icons.net, CC BY
+ * 3.0, see icons.mjs); the PRO pack has a black piece with a gold W in a
+ * gold laurel, with no medallion ring. Featured themes get a second front with the gold "SUPER RARE+
+ * GUARANTEED" badge. Re-run after editing a theme, and commit the images.
+ *
+ *   node scripts/pack-art/render-covers.mjs [slug|pro]
  */
 
 import { mkdir } from 'node:fs/promises';
@@ -19,29 +22,127 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-import { ILLUSTRATIONS } from './illustrations.mjs';
+import { ICONS } from './icons.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const OUT = path.join(ROOT, 'public/img/packs/themed');
+const OUT = process.env.OUT ?? path.join(ROOT, 'public/img/packs/themed');
 const W = 600;
 const H = 1026;
 
-/** name, top colour, bottom colour, glow colour behind the medallion. */
+/**
+ * name, top colour, bottom colour, glow colour behind the medallion; the
+ * piece's gradient (top, middle, bottom); the silhouette on the piece.
+ */
 const THEMES = {
-  'ancient-rome': ['Ancient Rome', '#8f1d1d', '#1f0606', '#f59e0b'],
-  dinosaurs: ['Dinosaurs', '#166534', '#04190c', '#a3e635'],
-  superheroes: ['Superheroes', '#1e40af', '#060b24', '#ef4444'],
-  volcanoes: ['Volcanoes', '#9a3412', '#170703', '#f97316'],
-  'video-games': ['Video Games', '#5b21b6', '#10052a', '#22d3ee'],
-  'ancient-egypt': ['Ancient Egypt', '#0f4c75', '#051726', '#fbbf24'],
-  'big-cats': ['Big Cats', '#a16207', '#231003', '#fbbf24'],
-  'robots-ai': ['Robots & AI', '#0f5e59', '#031a19', '#2dd4bf'],
-  'greek-mythology': ['Greek Mythology', '#1d4ed8', '#070f33', '#e0f2fe'],
-  'olympic-games': ['Olympic Games', '#0369a1', '#031a2e', '#fbbf24'],
-  space: ['Space', '#312e81', '#04030d', '#a78bfa'],
-  'cold-war-spies': ['Cold War & Spies', '#334155', '#05070a', '#ef4444'],
-  'horror-films': ['Horror Films', '#4c1d95', '#07010f', '#a3e635'],
+  'ancient-rome': [
+    'Ancient Rome',
+    '#8f1d1d',
+    '#1f0606',
+    '#f59e0b',
+    ['#cf6a4c', '#9c3a24', '#6a2314'],
+    'centurion-helmet',
+  ],
+  dinosaurs: [
+    'Dinosaurs',
+    '#166534',
+    '#04190c',
+    '#a3e635',
+    ['#3f8f62', '#1f5e3d', '#123d27'],
+    't-rex-skull',
+  ],
+  superheroes: [
+    'Superheroes',
+    '#1e40af',
+    '#060b24',
+    '#ef4444',
+    ['#4a7ae6', '#2747a8', '#172c70'],
+    'domino-mask',
+  ],
+  volcanoes: [
+    'Volcanoes',
+    '#9a3412',
+    '#170703',
+    '#f97316',
+    ['#e2683f', '#a8341b', '#681b0c'],
+    'smoking-volcano',
+  ],
+  'video-games': [
+    'Video Games',
+    '#5b21b6',
+    '#10052a',
+    '#22d3ee',
+    ['#8b70ea', '#5a3fc0', '#352286'],
+    'console-controller',
+  ],
+  'ancient-egypt': [
+    'Ancient Egypt',
+    '#0f4c75',
+    '#051726',
+    '#fbbf24',
+    ['#d8a43c', '#a6741c', '#6b480e'],
+    'egyptian-sphinx',
+  ],
+  'big-cats': [
+    'Big Cats',
+    '#a16207',
+    '#231003',
+    '#fbbf24',
+    ['#e8953a', '#b5631a', '#76400d'],
+    'tiger-head',
+  ],
+  'robots-ai': [
+    'Robots & AI',
+    '#0f5e59',
+    '#031a19',
+    '#2dd4bf',
+    ['#33b5a8', '#1a7d74', '#0e4f49'],
+    'robot-antennas',
+  ],
+  'greek-mythology': [
+    'Greek Mythology',
+    '#1d4ed8',
+    '#070f33',
+    '#e0f2fe',
+    ['#4d8fd6', '#2b60a6', '#193d70'],
+    'pegasus',
+  ],
+  'olympic-games': [
+    'Olympic Games',
+    '#0369a1',
+    '#031a2e',
+    '#fbbf24',
+    ['#e2607c', '#b0334f', '#711d31'],
+    'torch',
+  ],
+  space: [
+    'Space',
+    '#312e81',
+    '#04030d',
+    '#a78bfa',
+    ['#6370e2', '#3a44b0', '#212872'],
+    'ringed-planet',
+  ],
+  'cold-war-spies': [
+    'Cold War & Spies',
+    '#334155',
+    '#05070a',
+    '#ef4444',
+    ['#647387', '#3c4757', '#222a35'],
+    'spy',
+  ],
+  'horror-films': [
+    'Horror Films',
+    '#4c1d95',
+    '#07010f',
+    '#a3e635',
+    ['#7d5fb8', '#523a85', '#311e55'],
+    'ghost',
+  ],
 };
+
+/** Centre of the medallion. */
+const CX = 300;
+const CY = 430;
 
 const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -87,8 +188,8 @@ const GOLD_DEFS = `
   </pattern>
 `;
 
-/** Shared body: background, sheen, crimped gold seals and the gold frame. */
-function body(top, bottom, glow, { pro = false } = {}) {
+/** Shared body: background, crimped gold seals and the gold frame (no foil sheen). */
+function body(top, bottom, glow, { pro = false, piece = ['#000', '#000', '#000'] } = {}) {
   return `
   <defs>
     ${GOLD_DEFS}
@@ -98,18 +199,16 @@ function body(top, bottom, glow, { pro = false } = {}) {
     <radialGradient id="halo" cx=".5" cy=".42" r=".45">
       <stop offset="0" stop-color="${glow}" stop-opacity=".55"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
-      <stop offset=".2" stop-color="#fff" stop-opacity="0"/><stop offset=".38" stop-color="#fff" stop-opacity=".16"/>
-      <stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-color="#fff" stop-opacity=".08"/>
-      <stop offset=".7" stop-color="#fff" stop-opacity="0"/>
+    <linearGradient id="piece" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${piece[0]}"/><stop offset=".55" stop-color="${piece[1]}"/><stop offset="1" stop-color="${piece[2]}"/>
     </linearGradient>
-    <clipPath id="medallion"><circle cx="300" cy="430" r="178"/></clipPath>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dy="9"/><feComponentTransfer><feFuncA type="linear" slope=".45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dy="4"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#bg)"/>
   <rect width="${W}" height="${H}" fill="url(#diamonds)"/>
   <rect width="${W}" height="${H}" fill="url(#halo)"/>
   ${pro ? '<rect width="600" height="1026" fill="url(#diamonds)" opacity=".6"/>' : ''}
-  <rect width="${W}" height="${H}" fill="url(#sheen)"/>
   <rect x="0" y="0" width="${W}" height="34" fill="url(#crimp)"/>
   <rect x="0" y="${H - 34}" width="${W}" height="34" fill="url(#crimp)"/>
   <rect x="0" y="34" width="${W}" height="3" fill="#7a5410"/><rect x="0" y="${H - 37}" width="${W}" height="3" fill="#7a5410"/>
@@ -150,19 +249,99 @@ function badge(y, featured) {
   <text x="300" y="${y + 7}" text-anchor="middle" font-family="Inter" font-weight="800" font-size="18" letter-spacing="2.2" fill="${ink}">${text}</text>`;
 }
 
-function medallion(art, glow) {
-  return `
-  <circle cx="300" cy="430" r="200" fill="#000" opacity=".28"/>
-  <circle cx="300" cy="430" r="194" fill="url(#gold)"/>
-  <circle cx="300" cy="430" r="184" fill="#1b1206"/>
-  <circle cx="300" cy="430" r="180" fill="${glow}" opacity=".16"/>
-  <g clip-path="url(#medallion)"><g transform="translate(100 230)">${art}</g></g>
-  <circle cx="300" cy="430" r="180" fill="none" stroke="#fff6d0" stroke-opacity=".35" stroke-width="2"/>
-  <path d="M170 330 A178 178 0 0 1 380 270" stroke="#fff" stroke-opacity=".22" stroke-width="10" fill="none" stroke-linecap="round"/>`;
+/** The round gold medallion; `art` is drawn centred on (CX, CY). */
+function medallion(art, glow, { ring = true } = {}) {
+  const frame = ring
+    ? `<circle cx="${CX}" cy="${CY}" r="200" fill="#000" opacity=".28"/>
+  <circle cx="${CX}" cy="${CY}" r="194" fill="url(#gold)"/>
+  <circle cx="${CX}" cy="${CY}" r="184" fill="#1b1206"/>
+  <circle cx="${CX}" cy="${CY}" r="180" fill="${glow}" opacity=".16"/>
+  <circle cx="${CX}" cy="${CY}" r="180" fill="none" stroke="#fff6d0" stroke-opacity=".35" stroke-width="2"/>`
+    : '';
+  return `${frame}${art}`;
+}
+
+/** A game-icons silhouette, centred on (cx, cy), recoloured. */
+function icon(name, { cx, cy, size, fill }) {
+  const entry = ICONS[name];
+  if (!entry) throw new Error(`Missing icon ${name}: regenerate icons.mjs`);
+  const [x, y, w, h] = entry.box;
+  const k = size / Math.max(w, h);
+  const tx = cx - (x + w / 2) * k;
+  const ty = cy - (y + h / 2) * k;
+  const glyph = entry.body.replace(/currentColor|#000/g, fill);
+  return `<g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${k.toFixed(4)})" fill="${fill}">${glyph}</g>`;
+}
+
+/** Puzzle piece outline centred on 0,0: knobs on top and left, sockets right and bottom. */
+function piecePath(s) {
+  const h = s / 2;
+  const n = s * 0.1;
+  const r = s * 0.13;
+  return `M${-h} ${-h}H${-n}A${r} ${r} 0 1 1 ${n} ${-h}H${h}V${-n}A${r} ${r} 0 1 0 ${h} ${n}V${h}H${n}A${r} ${r} 0 1 0 ${-n} ${h}H${-h}V${n}A${r} ${r} 0 1 1 ${-h} ${-n}Z`;
+}
+
+/** The theme's piece: its colours, a white rim, a thin gold rim, the cream silhouette. */
+function themePiece(emblem, size = 214) {
+  const k = size / 270;
+  return `<g filter="url(#shadow)" transform="translate(${CX} ${CY})">
+    <path d="${piecePath(size)}" fill="url(#piece)" stroke="#fff" stroke-width="${(9 * k).toFixed(1)}" stroke-linejoin="round"/>
+    <path d="${piecePath(size)}" fill="none" stroke="url(#gold)" stroke-width="${(3.5 * k).toFixed(1)}" stroke-linejoin="round"/>
+    <path d="${piecePath(size * 0.93)}" fill="none" stroke="#e9d39a" stroke-width="1.6" opacity=".5"/>
+  </g>
+  <g filter="url(#soft)">${icon(emblem, { cx: CX - 6 * k, cy: CY + 4 * k, size: 196 * k, fill: '#f7eed2' })}</g>`;
+}
+
+function leaf(x, y, rot, len, wid, vein = true) {
+  return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})"><path d="M0 0C${len * 0.3} ${-wid} ${len * 0.75} ${-wid} ${len} 0C${len * 0.75} ${wid} ${len * 0.3} ${wid} 0 0Z" fill="url(#gold)" stroke="#fbeec4" stroke-width="1.4"/>${vein ? `<path d="M3 0H${(len * 0.82).toFixed(1)}" stroke="#7a541a" stroke-width="1.1" opacity=".5"/>` : ''}</g>`;
+}
+
+/** Two gold laurel branches rising from a small medal at the bottom. */
+function laurel({ R = 168, leaves = 10, len = 46, wid = 17, cy = CY + 4, span = 142 } = {}) {
+  const out = [];
+  for (const side of [-1, 1]) {
+    let stem = '';
+    for (let a = 6; a <= span; a += 3) {
+      const t = (a * Math.PI) / 180;
+      stem += `${a === 6 ? 'M' : 'L'}${(CX + side * R * Math.sin(t)).toFixed(1)} ${(cy + R * Math.cos(t)).toFixed(1)}`;
+    }
+    out.push(
+      `<path d="${stem}" fill="none" stroke="#c9a24b" stroke-width="3" stroke-linecap="round"/>`,
+    );
+    for (let i = 0; i < leaves; i += 1) {
+      const t = ((14 + (i * (span - 14)) / (leaves - 1)) * Math.PI) / 180;
+      const x = CX + side * R * Math.sin(t);
+      const y = cy + R * Math.cos(t);
+      const tangent = (Math.atan2(-Math.sin(t), side * Math.cos(t)) * 180) / Math.PI;
+      const k = 1.05 - i * 0.04;
+      out.push(
+        leaf(x, y, tangent + 34, len * k, wid * k),
+        leaf(x, y, tangent - 34, len * k, wid * k),
+      );
+    }
+    const t = (span * Math.PI) / 180;
+    const tangent = (Math.atan2(-Math.sin(t), side * Math.cos(t)) * 180) / Math.PI;
+    out.push(
+      leaf(CX + side * R * Math.sin(t), cy + R * Math.cos(t), tangent, len * 0.7, wid * 0.7, false),
+    );
+  }
+  out.push(
+    `<g transform="translate(${CX} ${cy + R})"><circle r="9" fill="url(#gold)" stroke="#fbeec4" stroke-width="1.4"/><path d="M-5 7L-13 25L-5 22L0 28L5 22L13 25L5 7Z" fill="url(#gold)" stroke="#fbeec4" stroke-width="1.2" stroke-linejoin="round"/></g>`,
+  );
+  return `<g filter="url(#soft)">${out.join('')}</g>`;
+}
+
+/** PRO emblem: black piece with a thick gold rim and a gold W, in a gold laurel. */
+function proEmblem() {
+  const size = 196;
+  return `${laurel()}
+  <g filter="url(#shadow)" transform="translate(${CX} ${CY})"><path d="${piecePath(size)}" fill="#17151c" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
+  <text x="0" y="46" text-anchor="middle" font-family="Libre Baskerville" font-weight="700" font-size="138" fill="#000" opacity=".7">W</text>
+  <text x="0" y="43" text-anchor="middle" font-family="Libre Baskerville" font-weight="700" font-size="138" fill="url(#goldV)">W</text></g>`;
 }
 
 function themeFront(slug, featured) {
-  const [name, top, bottom, glow] = THEMES[slug];
+  const [name, top, bottom, glow, colours, emblem] = THEMES[slug];
   const lines = nameLines(name);
   const nameSize = lines.length === 1 ? (name.length > 10 ? 58 : 66) : 52;
   const nameY = lines.length === 1 ? 724 : 708;
@@ -175,11 +354,11 @@ function themeFront(slug, featured) {
     .join('');
   const metaY = nameY + (lines.length - 1) * 58 + 52;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body(top, bottom, glow)}
+  ${body(top, bottom, glow, { piece: colours })}
   ${wordmark(132)}
   <text x="300" y="168" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" letter-spacing="6" fill="#ffe8a3" opacity=".85">THEMED BOOSTER</text>
   <path d="M190 186 H410" stroke="url(#gold)" stroke-width="1.5" opacity=".7"/>
-  ${medallion(ILLUSTRATIONS[slug], glow)}
+  ${medallion(themePiece(emblem), glow)}
   ${nameText}
   <text x="300" y="${metaY}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="5" fill="#ffe8a3">5 CARDS</text>
   ${badge(900, featured)}
@@ -187,10 +366,10 @@ function themeFront(slug, featured) {
 }
 
 function themeBack(slug) {
-  const [name, top, bottom, glow] = THEMES[slug];
+  const [name, top, bottom, glow, colours, emblem] = THEMES[slug];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body(top, bottom, glow)}
-  <g opacity=".22" clip-path="url(#medallion)" transform="translate(0 0)"><g transform="translate(100 230)">${ILLUSTRATIONS[slug]}</g></g>
+  ${body(top, bottom, glow, { piece: colours })}
+  <g opacity=".22">${themePiece(emblem)}</g>
   <circle cx="300" cy="430" r="190" fill="none" stroke="url(#gold)" stroke-width="3" opacity=".6"/>
   ${wordmark(530, 72)}
   <text x="300" y="590" text-anchor="middle" font-family="Inter" font-weight="700" font-size="18" letter-spacing="6" fill="#ffe8a3">${esc(name.toUpperCase())}</text>
@@ -200,27 +379,13 @@ function themeBack(slug) {
 </svg>`;
 }
 
-const CROWN = `
-  <circle cx="200" cy="200" r="160" fill="#fbbf24" opacity=".14"/>
-  ${Array.from({ length: 16 }, (_, i) => {
-    const a = (i * 22.5 * Math.PI) / 180;
-    return `<line x1="${200 + Math.cos(a) * 120}" y1="${210 + Math.sin(a) * 120}" x2="${200 + Math.cos(a) * 170}" y2="${210 + Math.sin(a) * 170}" stroke="#fde68a" stroke-width="3" opacity=".35"/>`;
-  }).join('')}
-  <path d="M90 270 L70 140 L140 200 L200 110 L260 200 L330 140 L310 270Z" fill="url(#gold)" stroke="#7a5410" stroke-width="3" stroke-linejoin="round"/>
-  <rect x="86" y="266" width="228" height="40" rx="8" fill="url(#gold)" stroke="#7a5410" stroke-width="3"/>
-  <circle cx="200" cy="286" r="12" fill="#7c3aed"/><circle cx="148" cy="286" r="9" fill="#f43f5e"/><circle cx="252" cy="286" r="9" fill="#22d3ee"/>
-  <circle cx="70" cy="140" r="12" fill="#fde68a"/><circle cx="200" cy="108" r="14" fill="#fde68a"/><circle cx="330" cy="140" r="12" fill="#fde68a"/>
-  <path d="M200 190 L218 226 L200 254 L182 226Z" fill="#a78bfa" stroke="#fff" stroke-width="2"/>
-  <path d="M120 120 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z M290 90 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#fff"/>
-`;
-
 function proFront() {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   ${body('#6d28d9', '#12052b', '#fbbf24', { pro: true })}
   ${wordmark(132)}
   <text x="300" y="168" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" letter-spacing="6" fill="#ffe8a3" opacity=".9">PREMIUM EDITION</text>
   <path d="M190 186 H410" stroke="url(#gold)" stroke-width="1.5" opacity=".7"/>
-  ${medallion(CROWN, '#fbbf24')}
+  ${medallion(proEmblem(), '#fbbf24', { ring: false })}
   <text x="300" y="733" text-anchor="middle" font-family="Inter" font-weight="900" font-size="104" letter-spacing="8" fill="#000" opacity=".45">PRO</text>
   <text x="300" y="730" text-anchor="middle" font-family="Inter" font-weight="900" font-size="104" letter-spacing="8" fill="url(#goldV)">PRO</text>
   <text x="300" y="782" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="5" fill="#ffe8a3">15 CARDS · DAILY PACK</text>
@@ -231,7 +396,7 @@ function proFront() {
 function proBack() {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   ${body('#6d28d9', '#12052b', '#fbbf24', { pro: true })}
-  <g opacity=".22" clip-path="url(#medallion)"><g transform="translate(100 230)">${CROWN}</g></g>
+  <g opacity=".22">${proEmblem()}</g>
   <circle cx="300" cy="430" r="190" fill="none" stroke="url(#gold)" stroke-width="3" opacity=".6"/>
   ${wordmark(530, 72)}
   <text x="300" y="590" text-anchor="middle" font-family="Inter" font-weight="700" font-size="18" letter-spacing="6" fill="#ffe8a3">PRO DAILY PACK</text>
@@ -247,6 +412,7 @@ async function render(svg, file) {
 
 await mkdir(OUT, { recursive: true });
 const only = process.argv[2];
+
 for (const slug of Object.keys(THEMES)) {
   if (only && only !== slug) continue;
   await render(themeFront(slug, false), `${slug}-front.webp`);

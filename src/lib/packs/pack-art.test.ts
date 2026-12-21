@@ -3,13 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { STANDARD_BOOSTER_DEFINITION } from './index';
-import {
-  isFrostSeason,
-  packArtFor,
-  PRO_PACK_ART,
-  STANDARD_PACK_ART,
-  themedPackArt,
-} from './pack-art';
+import { packArtFor, PRO_PACK_ART, STANDARD_PACK_ART, themedPackArt } from './pack-art';
 import { ROTATING_THEMES, SEASONAL_HORROR_THEME } from './rotation';
 
 const onDisk = (src: string) => existsSync(path.join(process.cwd(), 'public', src));
@@ -37,10 +31,5 @@ describe('3D pack art', () => {
     // Retired themes and other packs open flat.
     expect(packArtFor({ id: 'themed:pirates' })).toBeNull();
     expect(packArtFor({ id: 'starter-folio' })).toBeNull();
-  });
-
-  it('frosts the packs in December only', () => {
-    expect(isFrostSeason(new Date(2026, 11, 20))).toBe(true);
-    expect(isFrostSeason(new Date(2027, 0, 2))).toBe(false);
   });
 });
