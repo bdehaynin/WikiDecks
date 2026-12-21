@@ -58,11 +58,7 @@ import { ProCard } from './standard-boosters-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
-import {
-  MonthlyPackInfoButton,
-  ProPackInfoButton,
-  StandardPackInfoButton,
-} from './pack-info-windows';
+import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -721,6 +717,15 @@ export function PackShowcase({
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
+      {/* The page's "How does it work?" window tells about the centered pack; a
+          themed pack's panel fills it itself, since it owns the theme's cards. */}
+      {isOpening ? null : current.kind === 'free' ? (
+        <StandardPackHelp />
+      ) : current.kind === 'monthly' ? (
+        <MonthlyPackHelp edition={current.edition} />
+      ) : current.kind === 'pro' ? (
+        <ProPackHelp />
+      ) : null}
       {isOpening ? null : (
         <PackCarousel
           items={selections}
@@ -736,19 +741,6 @@ export function PackShowcase({
         aria-label={`${current.name} stage`}
         className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
       >
-        {/* The "?" bubble under the centered pack opens what it holds; a themed
-            pack's panel draws its own, with the theme's cards and album. */}
-        {isOpening || current.kind === 'themed' ? null : (
-          <div className="mb-1 flex justify-center">
-            {current.kind === 'free' ? (
-              <StandardPackInfoButton />
-            ) : current.kind === 'monthly' ? (
-              <MonthlyPackInfoButton edition={current.edition} />
-            ) : (
-              <ProPackInfoButton />
-            )}
-          </div>
-        )}
         <TurnstileChallengeProvider>
           {current.kind === 'free' ? (
             <StandardBoostersPanel

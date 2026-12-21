@@ -3,16 +3,18 @@
 /**
  * components/pack-info-windows.tsx
  * ---------------------------------------------------------------------------
- * What the "?" bubble shows under the Standard Booster, a monthly edition
- * and the PRO pack: a few plain facts and the chance for each card. (A
- * themed pack builds its own, richer window: see `themed-packs-panel.tsx`.)
+ * What the "How does it work?" window says about the Standard Booster, a
+ * monthly edition and the PRO pack when one sits in the middle of the
+ * carousel: a few plain facts and the chance for each card. (A themed pack
+ * builds its own, richer part: see `themed-packs-panel.tsx`.)
  */
 
-import { CalendarDays, Clock, Gift, Layers, ShieldCheck, Sparkles } from 'lucide-react';
+import { CalendarDays, Clock, Crown, Gift, Layers, ShieldCheck, Sparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
-import { BOOSTER_CAP } from '@/lib/boosters';
+import { getCatalogue } from '@/lib/api-client';
+
 import {
   getPack,
   OFFICIAL_DROP_WEIGHTS,
@@ -23,9 +25,14 @@ import { MONTHLY_PACK_CARD_COUNT, type MonthlyEdition } from '@/lib/packs/monthl
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS } from '@/lib/scoring';
 
-import { PackInfoButton, PackInfoSection, RarityRates, ratesFromWeights } from './pack-info-button';
-
-const minutes = (ms: number) => ms / 60_000;
+import {
+  PackInfoSection,
+  RarityRates,
+  ratesFromWeights,
+  TopPulls,
+  type PreviewCard,
+} from './pack-info-button';
+import { PackHelpContent } from './pack-help-context';
 
 function Facts({ facts }: { facts: Array<{ Icon: LucideIcon; text: ReactNode }> }) {
   return (
@@ -40,21 +47,71 @@ function Facts({ facts }: { facts: Array<{ Icon: LucideIcon; text: ReactNode }> 
   );
 }
 
-export function StandardPackInfoButton() {
+/** How many Legendary cards the window shows. */
+const LEGENDARY_PREVIEW = 3;
+/** Cards read around a random spot of the catalogue to pick them from. */
+const LEGENDARY_WINDOW = 24;
+
+/**
+ * A few Legendary cards the Standard and PRO packs can hold (both draw from
+ * the whole catalogue), picked at random so the window changes from one
+ * visit to the next. Cards without a picture, or blurred as sensitive, are
+ * left out. The first read gives the Legendary count; the second reads a
+ * random stretch of it.
+ */
+function LegendaryPreview() {
+  const [cards, setCards] = useState<PreviewCard[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const first = await getCatalogue({ rarity: 'LEGENDARY', limit: LEGENDARY_WINDOW });
+      const count = first.countByRarity.LEGENDARY ?? first.totalCount;
+      const offset = Math.floor(Math.random() * Math.max(0, count - LEGENDARY_WINDOW));
+      const page =
+        offset > 0
+          ? await getCatalogue({ rarity: 'LEGENDARY', limit: LEGENDARY_WINDOW, offset })
+          : first;
+      const pool = page.cards.filter((card) => !card.isSensitive && card.imageUrl);
+      for (let index = pool.length - 1; index > 0; index -= 1) {
+        const target = Math.floor(Math.random() * (index + 1));
+        [pool[index], pool[target]] = [pool[target]!, pool[index]!];
+      }
+      return pool.slice(0, LEGENDARY_PREVIEW);
+    })()
+      .then((picked) => {
+        if (!cancelled) setCards(picked);
+      })
+      .catch(() => {
+        // The window still tells the odds without the preview.
+        if (!cancelled) setCards([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!cards || cards.length === 0) return null;
+  return (
+    <PackInfoSection
+      title="Legendary cards"
+      icon={<Crown className="h-4 w-4 text-amber-500" aria-hidden />}
+    >
+      <TopPulls cards={cards} />
+    </PackInfoSection>
+  );
+}
+
+export function StandardPackHelp() {
   const minimum = RARITY_LABELS[STANDARD_BOOSTER_GUARANTEED_MINIMUM];
   return (
-    <PackInfoButton packName="Standard Booster">
+    <PackHelpContent name="Standard Booster">
       {() => (
         <>
+          <LegendaryPreview />
           <PackInfoSection title="What's inside">
             <Facts
               facts={[
                 { Icon: Layers, text: `${STANDARD_BOOSTER_CARD_COUNT} cards per pack, free.` },
                 { Icon: ShieldCheck, text: `Every pack has at least one ${minimum} or better.` },
-                {
-                  Icon: Clock,
-                  text: `You hold up to ${BOOSTER_CAP} packs. A new one comes every ${minutes(TIER_LIMITS.FREE.freePackCooldownMs)} minutes (${minutes(TIER_LIMITS.PRO.freePackCooldownMs)} with PRO).`,
-                },
               ]}
             />
           </PackInfoSection>
@@ -66,13 +123,13 @@ export function StandardPackInfoButton() {
           </PackInfoSection>
         </>
       )}
-    </PackInfoButton>
+    </PackHelpContent>
   );
 }
 
-export function MonthlyPackInfoButton({ edition }: { edition: MonthlyEdition }) {
+export function MonthlyPackHelp({ edition }: { edition: MonthlyEdition }) {
   return (
-    <PackInfoButton packName={`${edition.name} Booster`}>
+    <PackHelpContent name={`${edition.name} Booster`}>
       {() => (
         <PackInfoSection title="What's inside">
           <Facts
@@ -90,16 +147,17 @@ export function MonthlyPackInfoButton({ edition }: { edition: MonthlyEdition }) 
           />
         </PackInfoSection>
       )}
-    </PackInfoButton>
+    </PackHelpContent>
   );
 }
 
-export function ProPackInfoButton() {
+export function ProPackHelp() {
   const premium = getPack('encyclopedic-vault');
   return (
-    <PackInfoButton packName="PRO pack">
+    <PackHelpContent name="PRO pack">
       {() => (
         <>
+          <LegendaryPreview />
           <PackInfoSection title="What's inside">
             <Facts
               facts={[
@@ -116,6 +174,6 @@ export function ProPackInfoButton() {
           </PackInfoSection>
         </>
       )}
-    </PackInfoButton>
+    </PackHelpContent>
   );
 }

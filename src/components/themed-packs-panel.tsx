@@ -14,7 +14,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import {
   Check,
@@ -39,14 +38,12 @@ import {
   openThemedPackProgressive,
   toDisplayCard,
   withTurnstileStepUp,
-  type RotatingThemeCard,
   type RotatingThemeInfo,
   type RotationProgress,
 } from '@/lib/api-client';
 import { RARITY_LABELS } from '@/lib/scoring';
 import { THEME_ALBUM_MILESTONES, themeAlbumTitle } from '@/lib/packs/rotation';
 import { themedPackArt } from '@/lib/packs/pack-art';
-import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
@@ -59,7 +56,8 @@ import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { PackOpeningStatus } from './pack-opening-status';
 import { WikicoinIcon } from './wikicoin-icon';
-import { PackInfoButton, PackInfoSection, RarityRates } from './pack-info-button';
+import { PackInfoSection, RarityRates, TopPulls } from './pack-info-button';
+import { PackHelpContent } from './pack-help-context';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 
 const SLOW_OPEN_MS = 1800;
@@ -280,9 +278,9 @@ export function ThemedPacksPanel({
           odds stay one tap away, because players pay coins for them. */}
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
         {/* The page under the pack stays light: the price offer, the guarantee, the top
-            pulls, the album and the odds open from the "?" bubble. */}
-        <PackInfoButton
-          packName={theme.name}
+            pulls, the album and the odds open from the page's "How does it work?" window. */}
+        <PackHelpContent
+          name={theme.name}
           attention={theme.kind === 'rotating' && albumRewardReady(myProgress)}
         >
           {() => (
@@ -296,7 +294,7 @@ export function ThemedPacksPanel({
               onAlbumClaimed={onOpened}
             />
           )}
-        </PackInfoButton>
+        </PackHelpContent>
         {!isSignedIn ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
             <LogIn className="h-3.5 w-3.5" aria-hidden />
@@ -452,11 +450,7 @@ function ThemePackInfo({
           title="Top pulls"
           icon={<Crown className="h-4 w-4 text-amber-500" aria-hidden />}
         >
-          <ul className="grid grid-cols-3 gap-2">
-            {details.topCards.map((card) => (
-              <TopPull key={card.id} card={card} />
-            ))}
-          </ul>
+          <TopPulls cards={details.topCards} />
         </PackInfoSection>
       ) : null}
 
@@ -605,44 +599,6 @@ export function ThemeAlbum({
         })}
       </ul>
     </div>
-  );
-}
-
-function TopPull({ card }: { card: RotatingThemeCard }) {
-  const [broken, setBroken] = useState(false);
-  const color = RARITY_COLORS[card.rarity].base;
-  return (
-    <li className="flex min-w-0 flex-col items-center gap-1">
-      <div
-        className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[var(--well)] ring-2"
-        style={{ ['--tw-ring-color' as string]: color }}
-      >
-        {card.imageUrl && !broken ? (
-          <Image
-            src={card.imageUrl}
-            alt=""
-            fill
-            sizes="96px"
-            unoptimized
-            onError={() => setBroken(true)}
-            className="object-cover"
-          />
-        ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-lg font-black text-ink-muted">
-            {card.displayTitle.slice(0, 1)}
-          </span>
-        )}
-        <span
-          className="absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[9px] font-bold uppercase tracking-wider text-white"
-          style={{ backgroundColor: color }}
-        >
-          {RARITY_LABELS[card.rarity]}
-        </span>
-      </div>
-      <span className="w-full truncate text-center text-[11px] font-medium text-ink-secondary">
-        {card.displayTitle}
-      </span>
-    </li>
   );
 }
 

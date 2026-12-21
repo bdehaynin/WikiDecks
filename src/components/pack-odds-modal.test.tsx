@@ -1,40 +1,52 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
-import { PackOddsModal, type OddsTable } from './pack-odds-modal';
-import { menuText, pickMenuOption } from './select-menu-testing';
-
-const rows = (common: number) => [
-  { tier: 'COMMON', label: 'Common', perCard: common },
-  { tier: 'RARE', label: 'Rare', perCard: 100 - common },
-];
-
-const TABLES: OddsTable[] = [
-  { id: 'pack-x', name: 'Starter Folio', cardCount: 5, note: null, rows: rows(70) },
-  {
-    id: STANDARD_BOOSTER_DEFINITION.id,
-    name: 'Standard Booster',
-    cardCount: 5,
-    note: 'Every standard booster holds at least one Uncommon or better.',
-    rows: [
-      { tier: 'COMMON', label: 'Common', perCard: 71.799 },
-      { tier: 'PC', label: 'Uncommon', perCard: 18.78 },
-      { tier: 'RARE', label: 'Rare', perCard: 6.51 },
-      { tier: 'SUPER_RARE', label: 'Super Rare', perCard: 2.41 },
-      { tier: 'ULTRA_RARE', label: 'Ultra Rare', perCard: 0.44 },
-      { tier: 'LEGENDARY', label: 'Legendary', perCard: 0.061 },
+const getCatalogue = vi.hoisted(() =>
+  vi.fn(async () => ({
+    cards: [
+      { id: 'a', displayTitle: 'Taylor Swift', rarity: 'LEGENDARY', imageUrl: '/a.jpg' },
+      {
+        id: 'b',
+        displayTitle: 'Hidden',
+        rarity: 'LEGENDARY',
+        imageUrl: '/b.jpg',
+        isSensitive: true,
+      },
+      { id: 'c', displayTitle: 'No picture', rarity: 'LEGENDARY', imageUrl: null },
     ],
-  },
-];
+    totalCount: 3,
+    countByRarity: { LEGENDARY: 3 },
+  })),
+);
+vi.mock('@/lib/api-client', () => ({ getCatalogue }));
+
+import { OFFICIAL_DROP_WEIGHTS } from '@/lib/packs';
+import { RARITY_TIERS } from '@/lib/scoring';
+
+import { PackHelpContent, PackHelpProvider } from './pack-help-context';
+import { ratesFromWeights } from './pack-info-button';
+import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
+import { PackOddsModal } from './pack-odds-modal';
 
 afterEach(cleanup);
 
+function Page({ children }: { children?: ReactNode }) {
+  return (
+    <PackHelpProvider>
+      <PackOddsModal />
+      {children}
+    </PackHelpProvider>
+  );
+}
+
+const openHelp = () => fireEvent.click(screen.getByRole('button', { name: /how does it work/i }));
+
 describe('PackOddsModal', () => {
   it('explains rarity by monthly views, packs and refills', () => {
-    render(<PackOddsModal tables={TABLES} />);
-    fireEvent.click(screen.getByRole('button', { name: /how does it work/i }));
+    render(<Page />);
+    openHelp();
     const dialog = screen.getByRole('dialog', { name: /how does it work/i });
     const rarity = within(dialog).getByRole('region', { name: 'Rarity' });
     expect(rarity.textContent).toContain('1,000+ views/month');
@@ -46,26 +58,71 @@ describe('PackOddsModal', () => {
     expect(packs.textContent).toContain('3 with PRO');
   });
 
-  it('shows the validated Standard odds first, other packs as provisional', () => {
-    render(<PackOddsModal tables={TABLES} />);
-    fireEvent.click(screen.getByRole('button', { name: /how does it work/i }));
-    const odds = screen.getByRole('region', { name: 'Drop odds' });
-    expect(within(odds).getByRole('combobox', { name: 'Pack' })).toBeTruthy();
-    expect(menuText('Pack')).toBe('Standard Booster');
-    expect(within(odds).getByText('71.8%')).toBeTruthy();
-    expect(within(odds).getByText('0.44%')).toBeTruthy();
-    expect(within(odds).getByText('0.061%')).toBeTruthy();
-    expect(odds.textContent).toMatch(/at least one Uncommon or better/i);
-    expect(within(odds).queryByRole('note')).toBeNull();
-    pickMenuOption('Pack', 'Starter Folio');
-    expect(within(odds).getByText('70.0%')).toBeTruthy();
-    expect(within(odds).getByRole('note').textContent).toMatch(/provisional/i);
+  it('tells about the centered Standard Booster, with Legendary cards and its odds', async () => {
+    render(
+      <Page>
+        <StandardPackHelp />
+      </Page>,
+    );
+    openHelp();
+    const pack = screen.getByRole('region', { name: 'Standard Booster' });
+    expect(within(pack).getByText('Chance for each card')).toBeTruthy();
+    expect(within(pack).getByText('72%')).toBeTruthy();
+    expect(pack.textContent).toMatch(/at least one Uncommon or better/i);
+    await waitFor(() => expect(within(pack).getByText('Taylor Swift')).toBeTruthy());
+    expect(within(pack).getByRole('region', { name: 'Legendary cards' })).toBeTruthy();
+    expect(within(pack).queryByText('Hidden')).toBeNull();
+    expect(within(pack).queryByText('No picture')).toBeNull();
+    expect(getCatalogue).toHaveBeenCalledWith(expect.objectContaining({ rarity: 'LEGENDARY' }));
+  });
+
+  it('tells about a monthly edition and the PRO pack', () => {
+    render(
+      <Page>
+        <MonthlyPackHelp
+          edition={{ month: '2026-11', name: 'November 2026', start: '', end: '' }}
+        />
+      </Page>,
+    );
+    openHelp();
+    const monthly = screen.getByRole('region', { name: 'November 2026 Booster' });
+    expect(monthly.textContent).toMatch(/articles created in November 2026/);
+    cleanup();
+    render(
+      <Page>
+        <ProPackHelp />
+      </Page>,
+    );
+    openHelp();
+    expect(screen.getByRole('region', { name: 'PRO pack' }).textContent).toMatch(
+      /once every 24 hours/,
+    );
+  });
+
+  it('marks the link when a reward waits inside the centered pack', () => {
+    render(
+      <Page>
+        <PackHelpContent name="Dinosaurs" attention>
+          {() => <p>Claim your album reward</p>}
+        </PackHelpContent>
+      </Page>,
+    );
+    expect(screen.getByRole('img', { name: 'A reward is ready' })).toBeTruthy();
+    expect(screen.queryByText('Claim your album reward')).toBeNull();
+    openHelp();
+    expect(screen.getByText('Claim your album reward')).toBeTruthy();
   });
 
   it('closes with Got it', () => {
-    render(<PackOddsModal tables={TABLES} />);
-    fireEvent.click(screen.getByRole('button', { name: /how does it work/i }));
+    render(<Page />);
+    openHelp();
     fireEvent.click(screen.getByRole('button', { name: /got it/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('turns drop weights into rates that add up to 100%', () => {
+    const rates = ratesFromWeights(OFFICIAL_DROP_WEIGHTS);
+    const total = RARITY_TIERS.reduce((sum, tier) => sum + rates[tier], 0);
+    expect(total).toBeCloseTo(100, 6);
   });
 });
