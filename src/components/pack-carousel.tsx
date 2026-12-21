@@ -44,7 +44,13 @@ import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
 import { PackOpener3D } from './pack-opener-3d';
-import { PRO_PACK_ART, STANDARD_PACK_ART, themedPackArt, type PackArt } from '@/lib/packs/pack-art';
+import {
+  monthlyPackArt,
+  PRO_PACK_ART,
+  STANDARD_PACK_ART,
+  themedPackArt,
+  type PackArt,
+} from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
@@ -52,6 +58,11 @@ import { ProCard } from './standard-boosters-panel';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
+import {
+  MonthlyPackInfoButton,
+  ProPackInfoButton,
+  StandardPackInfoButton,
+} from './pack-info-windows';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -206,6 +217,8 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
         />
       ) : (
         <PackOpener3D
+          // Another monthly edition picked under the same cover swaps its art: remount to load it.
+          key={art.front}
           frontSrc={art.front}
           backSrc={art.back}
           cardCount={cardCount}
@@ -526,7 +539,7 @@ export type PackShowcaseSelection =
       coverLabel?: string;
       theme: ThemedPack;
     } & CoverArt)
-  | {
+  | ({
       kind: 'monthly';
       id: string;
       name: string;
@@ -534,9 +547,9 @@ export type PackShowcaseSelection =
       month: string;
       /** The edition the player picked under the cover (the newest by default). */
       edition: MonthlyEdition;
-      /** Every edition on sale, newest first; they share one cover. */
+      /** Every edition on sale, newest first; they share one carousel slot. */
       editions: readonly MonthlyEdition[];
-    }
+    } & CoverArt)
   | ({ kind: 'pro'; id: string; name: string; meta: string } & CoverArt);
 
 type ConfirmablePack = Extract<PackShowcaseSelection, { kind: 'themed' | 'monthly' }>;
@@ -598,6 +611,8 @@ export function buildPackShowcaseSelections(
             name: `${edition.name} Booster`,
             meta: `${MONTHLY_PACK_CARD_COUNT} cards · ${formatWikicoins(MONTHLY_PACK_COST)}`,
             month: edition.month,
+            art: monthlyPackArt(edition.month) ?? undefined,
+            cardCount: MONTHLY_PACK_CARD_COUNT,
             edition,
             editions: monthlyEditions,
           },
@@ -721,6 +736,19 @@ export function PackShowcase({
         aria-label={`${current.name} stage`}
         className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
       >
+        {/* The "?" bubble under the centered pack opens what it holds; a themed
+            pack's panel draws its own, with the theme's cards and album. */}
+        {isOpening || current.kind === 'themed' ? null : (
+          <div className="mb-1 flex justify-center">
+            {current.kind === 'free' ? (
+              <StandardPackInfoButton />
+            ) : current.kind === 'monthly' ? (
+              <MonthlyPackInfoButton edition={current.edition} />
+            ) : (
+              <ProPackInfoButton />
+            )}
+          </div>
+        )}
         <TurnstileChallengeProvider>
           {current.kind === 'free' ? (
             <StandardBoostersPanel

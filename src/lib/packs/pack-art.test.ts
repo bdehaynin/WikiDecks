@@ -3,7 +3,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { STANDARD_BOOSTER_DEFINITION } from './index';
-import { packArtFor, PRO_PACK_ART, STANDARD_PACK_ART, themedPackArt } from './pack-art';
+import {
+  monthlyPackArt,
+  packArtFor,
+  PRO_PACK_ART,
+  STANDARD_PACK_ART,
+  themedPackArt,
+} from './pack-art';
 import { ROTATING_THEMES, SEASONAL_HORROR_THEME } from './rotation';
 
 const onDisk = (src: string) => existsSync(path.join(process.cwd(), 'public', src));
@@ -21,10 +27,22 @@ describe('3D pack art', () => {
     expect(onDisk(PRO_PACK_ART.front) && onDisk(PRO_PACK_ART.back)).toBe(true);
   });
 
+  it('has a front for every month of the year and one shared back', () => {
+    for (let month = 1; month <= 12; month += 1) {
+      const art = monthlyPackArt(`2026-${String(month).padStart(2, '0')}`)!;
+      expect(onDisk(art.front), art.front).toBe(true);
+      expect(onDisk(art.back), art.back).toBe(true);
+    }
+    expect(monthlyPackArt('2026-11')!.front).toBe(monthlyPackArt('2025-11')!.front);
+    expect(monthlyPackArt('2026-13')).toBeNull();
+    expect(monthlyPackArt('november')).toBeNull();
+  });
+
   it('finds the art of an opening from its pack', () => {
     expect(packArtFor(STANDARD_BOOSTER_DEFINITION)).toEqual(STANDARD_PACK_ART);
     expect(packArtFor({ id: 'pro-daily' })).toEqual(PRO_PACK_ART);
     expect(packArtFor({ id: 'themed:volcanoes' })).toEqual(themedPackArt('volcanoes'));
+    expect(packArtFor({ id: 'monthly:2026-11' })).toEqual(monthlyPackArt('2026-11'));
     // A pack that names its own art (a featured theme) keeps it.
     const featured = themedPackArt('volcanoes', true)!;
     expect(packArtFor({ id: 'themed:volcanoes', art: featured })).toBe(featured);
