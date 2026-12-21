@@ -56,7 +56,7 @@ const THEMES = {
     '#060b24',
     '#ef4444',
     ['#4a7ae6', '#2747a8', '#172c70'],
-    'domino-mask',
+    'winged-shield',
   ],
   volcanoes: [
     'Volcanoes',
@@ -80,7 +80,7 @@ const THEMES = {
     '#051726',
     '#fbbf24',
     ['#d8a43c', '#a6741c', '#6b480e'],
-    'egyptian-sphinx',
+    'nefertiti',
   ],
   'big-cats': [
     'Big Cats',
@@ -88,7 +88,7 @@ const THEMES = {
     '#231003',
     '#fbbf24',
     ['#e8953a', '#b5631a', '#76400d'],
-    'tiger-head',
+    'lion',
   ],
   'robots-ai': [
     'Robots & AI',
@@ -96,7 +96,7 @@ const THEMES = {
     '#031a19',
     '#2dd4bf',
     ['#33b5a8', '#1a7d74', '#0e4f49'],
-    'robot-antennas',
+    'vintage-robot',
   ],
   'greek-mythology': [
     'Greek Mythology',
@@ -262,11 +262,15 @@ function medallion(art, glow, { ring = true } = {}) {
 }
 
 /** A game-icons silhouette, centred on (cx, cy), recoloured. */
-function icon(name, { cx, cy, size, fill }) {
+function icon(name, { cx, cy, size, fill, fitCircle }) {
   const entry = ICONS[name];
   if (!entry) throw new Error(`Missing icon ${name}: regenerate icons.mjs`);
   const [x, y, w, h] = entry.box;
-  const k = size / Math.max(w, h);
+  // fitCircle: also keep the drawing's corners inside a circle of that radius.
+  const k = Math.min(
+    size / Math.max(w, h),
+    fitCircle ? (2 * fitCircle) / Math.hypot(w, h) : Infinity,
+  );
   const tx = cx - (x + w / 2) * k;
   const ty = cy - (y + h / 2) * k;
   const glyph = entry.body.replace(/currentColor|#000/g, fill);
@@ -281,15 +285,9 @@ function piecePath(s) {
   return `M${-h} ${-h}H${-n}A${r} ${r} 0 1 1 ${n} ${-h}H${h}V${-n}A${r} ${r} 0 1 0 ${h} ${n}V${h}H${n}A${r} ${r} 0 1 0 ${-n} ${h}H${-h}V${n}A${r} ${r} 0 1 1 ${-h} ${-n}Z`;
 }
 
-/** The theme's piece: its colours, a white rim, a thin gold rim, the cream silhouette. */
-function themePiece(emblem, size = 214) {
-  const k = size / 270;
-  return `<g filter="url(#shadow)" transform="translate(${CX} ${CY})">
-    <path d="${piecePath(size)}" fill="url(#piece)" stroke="#fff" stroke-width="${(9 * k).toFixed(1)}" stroke-linejoin="round"/>
-    <path d="${piecePath(size)}" fill="none" stroke="url(#gold)" stroke-width="${(3.5 * k).toFixed(1)}" stroke-linejoin="round"/>
-    <path d="${piecePath(size * 0.93)}" fill="none" stroke="#e9d39a" stroke-width="1.6" opacity=".5"/>
-  </g>
-  <g filter="url(#soft)">${icon(emblem, { cx: CX - 6 * k, cy: CY + 4 * k, size: 196 * k, fill: '#f7eed2' })}</g>`;
+/** The theme's emblem: its silhouette alone, in cream, centred in the medallion. */
+function themePiece(emblem) {
+  return `<g filter="url(#shadow)">${icon(emblem, { cx: CX, cy: CY, size: 250, fill: '#f7eed2', fitCircle: 128 })}</g>`;
 }
 
 function leaf(x, y, rot, len, wid, vein = true) {
