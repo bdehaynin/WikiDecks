@@ -1,7 +1,26 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const getCatalogue = vi.hoisted(() =>
+  vi.fn(async () => ({
+    cards: [
+      { id: 'a', displayTitle: 'Taylor Swift', rarity: 'LEGENDARY', imageUrl: '/a.jpg' },
+      {
+        id: 'b',
+        displayTitle: 'Hidden',
+        rarity: 'LEGENDARY',
+        imageUrl: '/b.jpg',
+        isSensitive: true,
+      },
+      { id: 'c', displayTitle: 'No picture', rarity: 'LEGENDARY', imageUrl: null },
+    ],
+    totalCount: 3,
+    countByRarity: { LEGENDARY: 3 },
+  })),
+);
+vi.mock('@/lib/api-client', () => ({ getCatalogue }));
 
 import { OFFICIAL_DROP_WEIGHTS } from '@/lib/packs';
 import { RARITY_TIERS } from '@/lib/scoring';
@@ -39,7 +58,7 @@ describe('PackOddsModal', () => {
     expect(packs.textContent).toContain('3 with PRO');
   });
 
-  it('tells about the centered Standard Booster, with its odds', () => {
+  it('tells about the centered Standard Booster, with Legendary cards and its odds', async () => {
     render(
       <Page>
         <StandardPackHelp />
@@ -50,6 +69,11 @@ describe('PackOddsModal', () => {
     expect(within(pack).getByText('Chance for each card')).toBeTruthy();
     expect(within(pack).getByText('72%')).toBeTruthy();
     expect(pack.textContent).toMatch(/at least one Uncommon or better/i);
+    await waitFor(() => expect(within(pack).getByText('Taylor Swift')).toBeTruthy());
+    expect(within(pack).getByRole('region', { name: 'Legendary cards' })).toBeTruthy();
+    expect(within(pack).queryByText('Hidden')).toBeNull();
+    expect(within(pack).queryByText('No picture')).toBeNull();
+    expect(getCatalogue).toHaveBeenCalledWith(expect.objectContaining({ rarity: 'LEGENDARY' }));
   });
 
   it('tells about a monthly edition and the PRO pack', () => {
