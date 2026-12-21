@@ -12,9 +12,11 @@
  * sits the theme's puzzle piece with its silhouette (game-icons.net, CC BY
  * 3.0, see icons.mjs); the PRO pack has a black piece with a gold W in a
  * gold laurel, with no medallion ring. Featured themes get a second front with the gold "SUPER RARE+
- * GUARANTEED" badge. Re-run after editing a theme, and commit the images.
+ * GUARANTEED" badge. The monthly editions get one front per month of the
+ * year (the month's three letters in the medallion, in that month's colours)
+ * and one shared back. Re-run after editing a theme, and commit the images.
  *
- *   node scripts/pack-art/render-covers.mjs [slug|pro]
+ *   node scripts/pack-art/render-covers.mjs [slug|pro|monthly]
  */
 
 import { mkdir } from 'node:fs/promises';
@@ -380,6 +382,66 @@ function themeBack(slug) {
 </svg>`;
 }
 
+/**
+ * Monthly editions: name, top colour, bottom colour, glow colour. Each month
+ * has its own season's colours; the year is in the caption, not on the art.
+ */
+const MONTHS = [
+  ['January', 'JAN', '#1e3a8a', '#050b1f', '#93c5fd'],
+  ['February', 'FEB', '#9d174d', '#21040f', '#f9a8d4'],
+  ['March', 'MAR', '#15803d', '#03170a', '#86efac'],
+  ['April', 'APR', '#0e7490', '#03161c', '#67e8f9'],
+  ['May', 'MAY', '#a16207', '#1d1203', '#fde047'],
+  ['June', 'JUN', '#0369a1', '#031424', '#7dd3fc'],
+  ['July', 'JUL', '#b91c1c', '#200505', '#fca5a5'],
+  ['August', 'AUG', '#0f766e', '#02140f', '#5eead4'],
+  ['September', 'SEP', '#4d7c0f', '#0b1503', '#bef264'],
+  ['October', 'OCT', '#b45309', '#1c0d02', '#fbbf24'],
+  ['November', 'NOV', '#4c1d95', '#0f0624', '#c4b5fd'],
+  ['December', 'DEC', '#14532d', '#03140a', '#fca5a5'],
+];
+
+/** The month's three letters in cream, between two thin gold rules. */
+function monthEmblem(short) {
+  const star = (x, y, r) =>
+    `<path d="M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r}Z" fill="#fff3c4"/>`;
+  return `<g filter="url(#shadow)">
+  <path d="M${CX - 110} ${CY - 70} H${CX + 110}" stroke="url(#gold)" stroke-width="3"/>
+  <text x="${CX}" y="${CY + 36}" text-anchor="middle" font-family="Libre Baskerville" font-weight="700" font-size="100" letter-spacing="2" fill="#f7eed2">${short}</text>
+  <path d="M${CX - 110} ${CY + 82} H${CX + 110}" stroke="url(#gold)" stroke-width="3"/>
+  <text x="${CX}" y="${CY + 118}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="7" fill="#ffe8a3">EDITION</text>
+  ${star(CX, CY - 112, 15)}${star(CX - 48, CY - 104, 8)}${star(CX + 48, CY - 104, 8)}
+  </g>`;
+}
+
+function monthlyFront(index) {
+  const [name, short, top, bottom, glow] = MONTHS[index];
+  const nameSize = name.length > 8 ? 58 : 66;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  ${body(top, bottom, glow)}
+  ${wordmark(132)}
+  <text x="300" y="168" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" letter-spacing="6" fill="#ffe8a3" opacity=".85">MONTHLY EDITION</text>
+  <path d="M190 186 H410" stroke="url(#gold)" stroke-width="1.5" opacity=".7"/>
+  ${medallion(monthEmblem(short), glow)}
+  <text x="300" y="727" text-anchor="middle" font-family="Inter" font-weight="900" font-size="${nameSize}" fill="#000" opacity=".45">${name}</text>
+  <text x="300" y="724" text-anchor="middle" font-family="Inter" font-weight="900" font-size="${nameSize}" fill="#fff">${name}</text>
+  <text x="300" y="776" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="5" fill="#ffe8a3">5 CARDS</text>
+  ${badge(900, false).replace('RARE+ GUARANTEED', 'NEW ARTICLES')}
+</svg>`;
+}
+
+function monthlyBack() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  ${body('#334155', '#0b0f19', '#cbd5e1')}
+  <circle cx="300" cy="430" r="190" fill="none" stroke="url(#gold)" stroke-width="3" opacity=".6"/>
+  ${wordmark(530, 72)}
+  <text x="300" y="590" text-anchor="middle" font-family="Inter" font-weight="700" font-size="18" letter-spacing="6" fill="#ffe8a3">MONTHLY EDITION</text>
+  <text x="300" y="800" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" letter-spacing="2" fill="#fff" opacity=".7">Cards from Wikipedia articles created that month.</text>
+  <text x="300" y="830" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" letter-spacing="2" fill="#fff" opacity=".7">Each edition stays on sale for three months.</text>
+  <text x="300" y="920" text-anchor="middle" font-family="Inter" font-weight="700" font-size="14" letter-spacing="5" fill="#ffe8a3" opacity=".8">WIKI-DECKS.COM</text>
+</svg>`;
+}
+
 function proFront() {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   ${body('#6d28d9', '#12052b', '#fbbf24', { pro: true })}
@@ -419,6 +481,12 @@ for (const slug of Object.keys(THEMES)) {
   await render(themeFront(slug, false), `${slug}-front.webp`);
   await render(themeFront(slug, true), `${slug}-front-featured.webp`);
   await render(themeBack(slug), `${slug}-back.webp`);
+}
+if (!only || only === 'monthly') {
+  for (let index = 0; index < MONTHS.length; index += 1) {
+    await render(monthlyFront(index), `monthly-${String(index + 1).padStart(2, '0')}-front.webp`);
+  }
+  await render(monthlyBack(), 'monthly-back.webp');
 }
 if (!only || only === 'pro') {
   await render(proFront(), 'pro-front.webp');
