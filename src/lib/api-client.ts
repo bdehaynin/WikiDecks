@@ -1993,7 +1993,8 @@ export interface WeeklyContestBoard {
     rank: number;
     score: number;
     coins: number;
-    prizeCards: Array<{ id: string; displayTitle: string; rarity: RarityTier }>;
+    /** Full card faces: added straight to the collection, nothing to open. */
+    prizeCards: DisplayCard[];
   } | null;
 }
 

@@ -21,6 +21,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
 import { prisma } from '@/lib/prisma';
+import { rarityRank } from '@/lib/scoring';
 import { soldNoticeParts } from '@/lib/sale-notice';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
@@ -399,13 +400,27 @@ export async function GET() {
       });
     }
 
+    // Prize cards go straight into the collection (there is no pack to
+    // open), so the notice names them, best first, and says where they are.
+    const prizeCardIds = [...new Set(contestPrizes.flatMap((prize) => prize.prizeCardIds))];
+    const prizeCards = prizeCardIds.length
+      ? await prisma.card.findMany({
+          where: { id: { in: prizeCardIds } },
+          select: { id: true, displayTitle: true, rarity: true },
+        })
+      : [];
+    const prizeCardById = new Map(prizeCards.map((card) => [card.id, card]));
     for (const prize of contestPrizes) {
-      const cards = prize.prizeCardIds.length;
+      const names = prize.prizeCardIds
+        .map((id) => prizeCardById.get(id))
+        .filter((card) => card !== undefined)
+        .sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity))
+        .map((card) => card.displayTitle);
       notifications.push({
         id: `contest_prize:${prize.id}`,
         kind: 'contest_prize',
         title: `You finished #${prize.rank} in the weekly contest`,
-        detail: `You won ${prize.coins.toLocaleString()} WikiCoins${cards > 0 ? ` and a ${cards}-card prize pack, already in your collection` : ''}.`,
+        detail: contestPrizeDetail(prize.coins, prize.prizeCardIds.length, names),
         href: '/leaderboard#contest',
         createdAt: prize.createdAt.toISOString(),
       });
@@ -431,4 +446,24 @@ export async function GET() {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });
   }
+}
+
+/**
+ * "You won 500 WikiCoins and 5 cards, already in your collection: Charles
+ * III, Sukhoi Su-57 and 3 more. Tap to see them." Names the best two so the
+ * prize reads as cards, not as a pack waiting somewhere to be opened.
+ */
+function contestPrizeDetail(coins: number, cardCount: number, names: string[]): string {
+  const won = `You won ${coins.toLocaleString('en-US')} WikiCoins`;
+  if (cardCount === 0) return `${won}.`;
+  const cards = `${cardCount} card${cardCount === 1 ? '' : 's'}`;
+  const shown = names.slice(0, 2);
+  const rest = cardCount - shown.length;
+  const list =
+    shown.length === 0
+      ? ''
+      : rest > 0
+        ? `: ${shown.join(', ')} and ${rest} more`
+        : `: ${shown.length === 2 ? `${shown[0]} and ${shown[1]}` : shown[0]}`;
+  return `${won} and ${cards}, already in your collection${list}. Tap to see them.`;
 }

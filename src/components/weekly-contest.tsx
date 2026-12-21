@@ -10,7 +10,7 @@
  */
 
 import Link from 'next/link';
-import { CalendarClock, Clock, Flame, Sparkles } from 'lucide-react';
+import { CalendarClock, Clock, Flame, Gift, Sparkles } from 'lucide-react';
 
 import type { WeeklyContestBoard } from '@/lib/api-client';
 import {
@@ -35,12 +35,13 @@ import { RARITY_CHIP } from '@/lib/rarity-styles';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 import { RankedBoard, type BoardEntry } from './ranked-board';
+import { WikiCard } from './wiki-card';
 import { BoardRules } from './rank-row';
 
 export function packSummary(prize: ContestPrize): string {
   if (prize.pack.length === 0) return `${formatNumber(prize.coins)} coins`;
   const best = RARITY_LABELS[prize.pack[0]!];
-  return `${formatNumber(prize.coins)} coins + ${prize.pack.length}-card pack (${best} inside)`;
+  return `${formatNumber(prize.coins)} coins + ${prize.pack.length} cards (${best} included)`;
 }
 
 /** "Only 2 players have 10+ points...": shown while a paying podium place is open. */
@@ -118,36 +119,7 @@ export function ThemeContest({
         <p className="text-sm text-ink-secondary">{theme.blurb}</p>
       </div>
 
-      {lastWeek && everyone ? (
-        <div
-          role="status"
-          className="space-y-1.5 rounded-lg bg-emerald-400/10 px-3 py-2 text-xs text-emerald-700 ring-1 ring-inset ring-emerald-400/30 dark:text-emerald-300"
-        >
-          <p>
-            Last week ({lastWeek.themeName}) you finished #{formatNumber(lastWeek.rank)} with{' '}
-            {formatNumber(lastWeek.score)} points
-            {lastWeek.coins > 0 ? ` and won ${formatNumber(lastWeek.coins)} WikiCoins` : ''}
-            {lastWeek.prizeCards.length > 0 ? ' and these cards:' : '.'}
-          </p>
-          {lastWeek.prizeCards.length > 0 ? (
-            <ul className="flex flex-wrap gap-1.5">
-              {lastWeek.prizeCards.map((card) => (
-                <li key={card.id}>
-                  <Link
-                    href={`/card/${card.id}`}
-                    className={cn(
-                      'inline-block rounded-full px-2 py-0.5 text-[11px] font-medium',
-                      RARITY_CHIP[card.rarity],
-                    )}
-                  >
-                    {card.displayTitle}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {lastWeek ? <LastWeekPrize lastWeek={lastWeek} /> : null}
 
       {opportunity ? (
         <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200">
@@ -213,8 +185,9 @@ export function ThemeContest({
           </li>
         </ul>
         <p>
-          Prize packs hold cards from the week&apos;s theme, picked from ones you don&apos;t own yet
-          when possible, and go straight to your collection.
+          Prize cards come from the week&apos;s theme, picked from ones you don&apos;t own yet when
+          possible. They go straight into your collection when the week ends, so there is nothing to
+          open.
         </p>
       </BoardRules>
 
@@ -223,5 +196,68 @@ export function ThemeContest({
         Next week: <strong className="text-ink-secondary">{contest.next.name}</strong>
       </p>
     </section>
+  );
+}
+
+/**
+ * The viewer's own result from last week, whatever board scope is showing:
+ * the prize cards drawn as real cards (they are already in the collection,
+ * there is no pack to open), each opening its card page.
+ */
+function LastWeekPrize({ lastWeek }: { lastWeek: NonNullable<WeeklyContestBoard['lastWeek']> }) {
+  const cards = lastWeek.prizeCards;
+  const won = lastWeek.coins > 0 || cards.length > 0;
+  const prize = [
+    lastWeek.coins > 0 ? `${formatNumber(lastWeek.coins)} WikiCoins` : null,
+    cards.length > 0 ? `${cards.length} card${cards.length === 1 ? '' : 's'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+  return (
+    <div
+      role="status"
+      aria-labelledby="contest-prize-title"
+      className="space-y-2 rounded-xl bg-emerald-400/10 px-3 py-3 ring-1 ring-inset ring-emerald-400/30"
+    >
+      <div className="space-y-0.5">
+        <p
+          id="contest-prize-title"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
+        >
+          <Gift className="h-4 w-4" aria-hidden />
+          {won ? `Your prize: ${prize}` : 'Last week'}
+        </p>
+        <p className="text-xs text-emerald-700 dark:text-emerald-300">
+          You finished #{formatNumber(lastWeek.rank)} in {lastWeek.themeName} with{' '}
+          {formatNumber(lastWeek.score)} points.
+          {cards.length > 0
+            ? ' These cards are already in your collection, nothing to open. Tap one to see it.'
+            : ''}
+        </p>
+      </div>
+      {cards.length > 0 ? (
+        <ul className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1">
+          {cards.map((card) => (
+            <li key={card.id} className="w-24 shrink-0 snap-start sm:w-28">
+              <Link
+                href={`/card/${card.id}`}
+                aria-label={`${card.displayTitle}, ${card.rarityLabel}`}
+                className="block rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+              >
+                <div className="pointer-events-none">
+                  <WikiCard
+                    card={card}
+                    interactive={false}
+                    skipArticleFetch
+                    gridDensity="small"
+                    fitTitle
+                  />
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

@@ -12,7 +12,7 @@
  * and the owner-action guards.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
@@ -327,6 +327,63 @@ describe('CardDetailsModal lead excerpt', () => {
     expect(mockedSummary).toHaveBeenCalledWith('card-1');
     expect(await screen.findByText('Fetched lead paragraph.')).toBeTruthy();
     expect(getCatalogueArticleExtract).not.toHaveBeenCalled();
+  });
+
+  it('retries the lead when the first request fails', async () => {
+    vi.useFakeTimers();
+    try {
+      mockedSummary
+        .mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValueOnce({ id: 'card-1', extract: 'Lead after a retry.' });
+      render(
+        <CardDetailsModal
+          card={testCard()}
+          owner={null}
+          isPro={false}
+          onClose={() => {}}
+          onChanged={() => {}}
+        />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(mockedSummary).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Lead after a retry.')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('loads the lead again when the device comes back online', async () => {
+    mockedSummary
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ id: 'card-1', extract: 'Lead once back online.' });
+    vi.useFakeTimers();
+    try {
+      render(
+        <CardDetailsModal
+          card={testCard()}
+          owner={null}
+          isPro={false}
+          onClose={() => {}}
+          onChanged={() => {}}
+        />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(mockedSummary).toHaveBeenCalledTimes(4);
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText('Lead once back online.')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never leaks the previous card text on switch', async () => {
@@ -766,7 +823,7 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
-    expect(screen.getByText(/locked by auction/i)).toBeDefined();
+    expect(screen.getByText(/this copy is up for auction/i)).toBeDefined();
     expect(mockedDust).not.toHaveBeenCalled();
   });
 

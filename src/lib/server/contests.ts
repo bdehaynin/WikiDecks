@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Prisma } from '@/generated/prisma/client';
 import type { AvatarCardView } from '@/lib/avatar';
+import type { DisplayCard } from '@/lib/card-types';
 import {
   CONTEST_BOARD_SIZE,
   CONTEST_POINTS_BY_RARITY,
@@ -13,6 +14,8 @@ import { guildWeek } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
 import { RARITY_TIERS, rarityRank, type RarityTier } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
+import { CARD_FACE_SELECT } from './card-face-select';
+import { faceRowToDisplayCard } from './season-recap';
 import { isTransactionConflict } from './transaction-errors';
 import { getTrendingToday } from './trending';
 
@@ -29,11 +32,8 @@ export interface ContestRow {
   cards: number;
 }
 
-export interface ContestPrizeCard {
-  id: string;
-  displayTitle: string;
-  rarity: RarityTier;
-}
+/** A prize card, drawn like any card face so the prize reads as real cards. */
+export type ContestPrizeCard = DisplayCard;
 
 export interface WeeklyContestBoard {
   weekKey: string;
@@ -205,11 +205,14 @@ export async function getWeeklyContestBoard(
       where: { userId_weekKey: { userId: viewerId, weekKey: previous.key } },
     });
     if (result) {
-      const cards = await prisma.card.findMany({
+      const rows = await prisma.card.findMany({
         where: { id: { in: result.prizeCardIds } },
-        select: { id: true, displayTitle: true, rarity: true },
+        select: CARD_FACE_SELECT,
       });
-      cards.sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity));
+      rows.sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity));
+      const cards = rows.map((row) =>
+        faceRowToDisplayCard(row as Parameters<typeof faceRowToDisplayCard>[0], result.createdAt),
+      );
       lastWeek = {
         weekKey: previous.key,
         themeName: contestThemeForWeek(previous.start.getTime()).name,

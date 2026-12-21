@@ -841,12 +841,6 @@ export function CollectionView() {
                 multiSelect && stack.copies.every((copy) => selectedIds.has(copy.userCardId));
               return (
                 <li key={stack.key} className="relative">
-                  {/* A favorite already shows a filled star; only real holds get a label. */}
-                  {card.lockReason && card.lockReason !== 'Favorite' ? (
-                    <p className="mb-1 text-xs text-amber-700 dark:text-amber-300">
-                      Locked · {card.lockReason}
-                    </p>
-                  ) : null}
                   {/* A chosen card gets a colored frame on top of its tick. */}
                   <div
                     className={cn(

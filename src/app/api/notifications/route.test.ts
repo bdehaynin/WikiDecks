@@ -24,6 +24,7 @@ vi.mock('@/lib/prisma', () => ({
     auction: { findMany: vi.fn() },
     proGift: { findMany: vi.fn() },
     contestResult: { findMany: vi.fn() },
+    card: { findMany: vi.fn() },
     guildGiftReceipt: { findMany: vi.fn() },
     userAchievement: { findMany: vi.fn() },
   },
@@ -279,6 +280,13 @@ describe('weekly contest prizes', () => {
         createdAt: new Date('2026-12-21T00:01:00Z'),
       },
     ] as never);
+    vi.mocked(prisma.card.findMany).mockResolvedValue([
+      { id: 'a', displayTitle: 'History of virology', rarity: 'RARE' },
+      { id: 'b', displayTitle: 'Charles III', rarity: 'LEGENDARY' },
+      { id: 'c', displayTitle: 'Sukhoi Su-57', rarity: 'ULTRA_RARE' },
+      { id: 'd', displayTitle: 'Adobe Creative Cloud', rarity: 'SUPER_RARE' },
+      { id: 'e', displayTitle: 'Joint Strike Fighter program', rarity: 'SUPER_RARE' },
+    ] as never);
     const body = await (await GET()).json();
     expect(body.notifications).toEqual([
       expect.objectContaining({
@@ -288,7 +296,10 @@ describe('weekly contest prizes', () => {
         href: '/leaderboard#contest',
       }),
     ]);
-    expect(body.notifications[0].detail).toContain('5-card prize pack');
+    expect(body.notifications[0].detail).toBe(
+      'You won 300 WikiCoins and 5 cards, already in your collection: Charles III, Sukhoi Su-57 and 3 more. Tap to see them.',
+    );
+    expect(body.notifications[0].detail).not.toContain('pack');
   });
 });
 
