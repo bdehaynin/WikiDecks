@@ -684,6 +684,9 @@ export function PackShowcase({
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
   const [showingPro, setShowingPro] = useState(false);
+  // The "What's in this pack?" link sits above the carousel; a themed pack's
+  // panel portals its own there, since it owns the theme's cards and album.
+  const [infoSlot, setInfoSlot] = useState<HTMLDivElement | null>(null);
   // Players without PRO who tap the PRO pack see what PRO gives instead of
   // an Open button that could never work for them.
   const onCoverTap = (item: CarouselItem) => {
@@ -722,6 +725,17 @@ export function PackShowcase({
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
       {isOpening ? null : (
+        <div ref={setInfoSlot} className="flex min-h-5 justify-center">
+          {current.kind === 'free' ? (
+            <StandardPackInfoButton />
+          ) : current.kind === 'monthly' ? (
+            <MonthlyPackInfoButton edition={current.edition} />
+          ) : current.kind === 'pro' ? (
+            <ProPackInfoButton />
+          ) : null}
+        </div>
+      )}
+      {isOpening ? null : (
         <PackCarousel
           items={selections}
           index={index}
@@ -736,19 +750,6 @@ export function PackShowcase({
         aria-label={`${current.name} stage`}
         className={cn('relative min-h-0', isOpening ? 'flex-1' : 'shrink-0')}
       >
-        {/* The "?" bubble under the centered pack opens what it holds; a themed
-            pack's panel draws its own, with the theme's cards and album. */}
-        {isOpening || current.kind === 'themed' ? null : (
-          <div className="mb-1 flex justify-center">
-            {current.kind === 'free' ? (
-              <StandardPackInfoButton />
-            ) : current.kind === 'monthly' ? (
-              <MonthlyPackInfoButton edition={current.edition} />
-            ) : (
-              <ProPackInfoButton />
-            )}
-          </div>
-        )}
         <TurnstileChallengeProvider>
           {current.kind === 'free' ? (
             <StandardBoostersPanel
@@ -764,6 +765,7 @@ export function PackShowcase({
               onOpened={() => setProgressVersion((version) => version + 1)}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
+              infoSlot={infoSlot}
             />
           ) : current.kind === 'monthly' ? (
             <div className="space-y-2">

@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import {
@@ -71,6 +72,7 @@ export function ThemedPacksPanel({
   onOpened,
   onOpeningChange,
   openRequest,
+  infoSlot = null,
 }: {
   /** Themes this panel sells. Empty hides the panel entirely. */
   themes: readonly ThemedPack[];
@@ -82,6 +84,8 @@ export function ThemedPacksPanel({
   onOpened?: () => void;
   onOpeningChange?: (opening: boolean) => void;
   openRequest?: number;
+  /** Where the "What's in this pack?" link goes (above the carousel); none hides it. */
+  infoSlot?: HTMLElement | null;
 }) {
   const { data: session, status } = useSession();
   const { coins, setCoins } = usePlayer();
@@ -280,23 +284,28 @@ export function ThemedPacksPanel({
           odds stay one tap away, because players pay coins for them. */}
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
         {/* The page under the pack stays light: the price offer, the guarantee, the top
-            pulls, the album and the odds open from the "?" bubble. */}
-        <PackInfoButton
-          packName={theme.name}
-          attention={theme.kind === 'rotating' && albumRewardReady(myProgress)}
-        >
-          {() => (
-            <ThemePackInfo
-              theme={theme}
-              details={details}
-              progress={myProgress}
-              // Featured packs already guarantee a Super Rare, so the safety net never applies.
-              pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
-              loading={theme.kind === 'rotating' && !details && !rotationFailed}
-              onAlbumClaimed={onOpened}
-            />
-          )}
-        </PackInfoButton>
+            pulls, the album and the odds open from the link above the carousel. */}
+        {infoSlot
+          ? createPortal(
+              <PackInfoButton
+                packName={theme.name}
+                attention={theme.kind === 'rotating' && albumRewardReady(myProgress)}
+              >
+                {() => (
+                  <ThemePackInfo
+                    theme={theme}
+                    details={details}
+                    progress={myProgress}
+                    // Featured packs already guarantee a Super Rare, so the safety net never applies.
+                    pityPacks={theme.featured ? null : (rotation?.pityPacks ?? null)}
+                    loading={theme.kind === 'rotating' && !details && !rotationFailed}
+                    onAlbumClaimed={onOpened}
+                  />
+                )}
+              </PackInfoButton>,
+              infoSlot,
+            )
+          : null}
         {!isSignedIn ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
             <LogIn className="h-3.5 w-3.5" aria-hidden />

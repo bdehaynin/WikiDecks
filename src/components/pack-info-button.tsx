@@ -3,13 +3,14 @@
 /**
  * components/pack-info-button.tsx
  * ---------------------------------------------------------------------------
- * The small "?" bubble under the centered pack. The stage under the packs
- * stays light: what a pack holds (its top pulls, the album, the guarantee,
- * the real odds) opens in a window from this bubble instead of sitting under
- * the pack. A dot on the bubble says something inside needs the player, like
- * an album reward to claim.
+ * The quiet "What's in this pack?" link above the carousel, styled like the
+ * page's "How does it work?". The stage under the packs stays light: what a
+ * pack holds (its top pulls, the album, the guarantee, the real odds) opens
+ * in a window from this link instead of sitting under the pack. A dot after
+ * the link says something inside needs the player, like an album reward.
  */
 
+import { CircleHelp } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { RARITY_COLORS } from '@/lib/rarity-styles';
@@ -38,15 +39,11 @@ export function PackInfoButton({
         onClick={() => setOpen(true)}
         aria-label={`What's in ${packName}${attention ? ', a reward is ready' : ''}`}
         aria-haspopup="dialog"
-        className="relative inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border2)] bg-[var(--surface)] text-sm font-bold leading-none text-ink-secondary shadow-[var(--shadow-btn)] transition-colors hover:text-ink"
+        className="inline-flex items-center gap-1.5 text-sm text-ink-accent transition-opacity hover:opacity-80"
       >
-        ?
-        {attention ? (
-          <span
-            aria-hidden
-            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[var(--stage-bg)]"
-          />
-        ) : null}
+        <CircleHelp className="h-4 w-4" aria-hidden />
+        What&apos;s in this pack?
+        {attention ? <span aria-hidden className="h-2 w-2 rounded-full bg-amber-400" /> : null}
       </button>
       {open ? (
         <ModalShell
