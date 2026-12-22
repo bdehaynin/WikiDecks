@@ -346,6 +346,8 @@ model Card {
   @@index([pageviews])
   @@index([primaryCategory])
   @@index([firstPulledByUserId])
+  /// The daily budget of written questions counts the day's claims.
+  @@index([triviaRequestedAt])
   /// Trigram indexes make the catalogue's case-insensitive "contains" search
   /// an index lookup instead of a scan of every card (needs pg_trgm).
   @@index([displayTitle(ops: raw("gin_trgm_ops"))], type: Gin, map: "cards_displayTitle_trgm_idx")
@@ -492,6 +494,7 @@ model TriviaQuestion {
   seenBy TriviaSeen[]
 
   @@index([cardId])
+  @@index([createdAt])
   @@map("trivia_questions")
 }
 
