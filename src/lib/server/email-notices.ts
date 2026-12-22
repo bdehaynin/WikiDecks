@@ -15,6 +15,8 @@
  *   footer link to `/unsubscribe`) that works without signing in.
  * - Auction emails are capped per player per day, and the outbid email waits
  *   until the player is away (the bell and push cover them while online).
+ * - All of them together stay under a daily ceiling, so account emails always
+ *   have room.
  */
 
 import 'server-only';
@@ -37,6 +39,14 @@ export const AWAY_AFTER_MS = 10 * 60 * 1000;
 
 /** At most this many auction emails per player per rolling day. */
 export const AUCTION_EMAILS_PER_DAY = 6;
+
+/**
+ * At most this many notification emails to all players together per rolling
+ * day. The mail provider's free plan sends 100 a day: without a ceiling, a busy
+ * evening of auctions would stop sign-up and password emails. Raise it with
+ * `EMAIL_NOTICES_PER_DAY` on a bigger plan.
+ */
+export const NOTICE_EMAILS_PER_DAY = 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -238,6 +248,25 @@ export function renderNoticeEmail(
   return { subject: content.subject, text, html, headers };
 }
 
+/** Whether today's notification emails leave room for one more. */
+async function withinDailyLimit(now: Date): Promise<boolean> {
+  const configured = Number(process.env.EMAIL_NOTICES_PER_DAY);
+  const limit = configured > 0 ? configured : NOTICE_EMAILS_PER_DAY;
+  const sent = await prisma.emailNotice.count({
+    where: {
+      createdAt: { gt: new Date(now.getTime() - DAY_MS) },
+      // A reminder may have gone out as a push only.
+      OR: [
+        { kind: { in: ['OUTBID', 'SOLD'] } },
+        { kind: 'STREAK', user: { emailStreak: true } },
+        { kind: 'FREE_PACK', user: { emailFreePack: true } },
+      ],
+    },
+  });
+  // The notice being sent is already recorded, so it counts itself.
+  return sent <= limit;
+}
+
 /** Send one notice email. Does not record it: see `claimNotice`. */
 export async function sendNoticeEmail(
   user: NoticeRecipient,
@@ -245,6 +274,10 @@ export async function sendNoticeEmail(
   content: NoticeContent,
 ): Promise<boolean> {
   if (!wantsEmail(user, kind)) return false;
+  if (!(await withinDailyLimit(new Date()))) {
+    console.warn(`[email-notices] ${kind} email skipped: daily limit reached`);
+    return false;
+  }
   const email = renderNoticeEmail(user, kind, content, getAppUrl());
   const result = await sendEmail({ to: user.email, ...email });
   return result.sent;
