@@ -149,7 +149,7 @@ export function CollectionOrganizer({
                     );
                   })
                 ) : (
-                  <p className="text-xs text-slate-500">No tags yet - create your first below.</p>
+                  <p className="text-xs text-slate-500">No tags yet.</p>
                 )}
               </div>
             </div>
@@ -268,7 +268,7 @@ export function CollectionOrganizer({
           {(
             stats?.tagOptions.find((t) => t.name === confirmDelete)?.cardCount ?? 0
           ).toLocaleString()}{' '}
-          card copies. The cards themselves are kept.
+          card copies.
         </ConfirmDialog>
       ) : null}
     </section>

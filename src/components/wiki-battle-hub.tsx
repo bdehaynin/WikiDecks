@@ -327,7 +327,6 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'friends' ? (
           <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
-            <p className="text-sm text-ink-muted">You choose your deck after acceptance.</p>
             <input
               type="search"
               aria-label="Search friends"
@@ -358,7 +357,6 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             </ul>
             {!friends.length ? (
               <p className="text-sm text-ink-muted">
-                Your accepted friends appear here.{' '}
                 <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">
                   Find friends
                 </Link>
@@ -368,9 +366,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'group' ? (
           <ModalShell title="Group battle" onClose={() => !busy && setModal(null)}>
-            <p className="text-sm text-ink-muted">
-              3–300 players, all answering the same questions.
-            </p>
+            <p className="text-sm text-ink-muted">3–300 players</p>
             <button
               type="button"
               className="btn-primary w-full"

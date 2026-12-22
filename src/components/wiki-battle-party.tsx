@@ -179,7 +179,6 @@ export function WikiBattleParty({ code }: { code: string }) {
                     >
                       {me.card ? 'Change proposal' : 'Propose a card'}
                     </button>
-                    <p className="text-xs text-slate-500">Rare or higher from your collection.</p>
                   </aside>
                 ) : null}
               </div>
@@ -207,9 +206,11 @@ export function WikiBattleParty({ code }: { code: string }) {
                   <Trophy className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden />
                   {view.phase === 'finished' ? 'Final ranking' : 'Leaderboard'}
                 </h2>
-                <p className="text-sm text-ink-muted">
-                  {view.players.length} players · {view.total} questions
-                </p>
+                {view.phase === 'finished' ? (
+                  <p className="text-sm text-ink-muted">
+                    {view.players.length} players · {view.total} questions
+                  </p>
+                ) : null}
                 {me ? (
                   <p className="rounded-xl bg-blue-500/10 p-4 text-blue-700 dark:text-blue-200">
                     Your place: #{view.ranking.find((p) => p.id === userId)?.rank} · {me.score}{' '}
@@ -348,10 +349,8 @@ function PartyQuiz({
       ) : null}
       {reveal ? null : (
         <p role="status" className="text-sm text-ink-muted">
-          {view.myAnswer !== null
-            ? 'Answer saved. Waiting for the reveal.'
-            : 'Choose one answer. Your first choice is final.'}{' '}
-          · {view.answersIn}/{view.players.length} answered
+          {view.myAnswer !== null ? 'Answer saved.' : 'Your first choice is final.'} ·{' '}
+          {view.answersIn}/{view.players.length} answered
         </p>
       )}
     </section>

@@ -725,10 +725,7 @@ export function GuildHubDashboard({
                       ? '.'
                       : ', and if it finishes in the top three you still get this week’s reward.'}
                   </li>
-                  <li>
-                    You keep all your cards and WikiCoins, and you can join another guild right
-                    away.
-                  </li>
+                  <li>You keep all your cards and WikiCoins.</li>
                 </ul>
               </>
             )}
@@ -763,14 +760,16 @@ export function GuildHubDashboard({
       ) : null}
       {confirm ? (
         <ModalShell
-          title={confirm.action === 'transfer' ? 'Transfer leadership?' : 'Remove member?'}
+          title={
+            confirm.action === 'transfer' ? 'Transfer leadership?' : `Remove ${confirm.username}?`
+          }
           onClose={() => setConfirm(null)}
         >
           <div className="space-y-4 text-sm text-ink-body">
             <p>
               {confirm.action === 'transfer'
                 ? `${confirm.username} becomes the leader of ${guild.name}, and you become a member. Only the new leader can give it back.`
-                : `${confirm.username} leaves ${guild.name} and can join another guild right away. Points they scored this week stay with the guild.`}
+                : `Points ${confirm.username} scored this week stay with the guild.`}
             </p>
             {error ? (
               <p role="alert" className="text-red-700 dark:text-red-300">
@@ -839,8 +838,7 @@ export function GuildHubDashboard({
                 You have no friends to invite yet.{' '}
                 <Link href="/friends" className="text-blue-700 dark:text-blue-300">
                   Add friends
-                </Link>{' '}
-                to invite them here.
+                </Link>
               </p>
             ) : null}
           </div>
@@ -946,7 +944,6 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       className="h-[min(92vh,900px)] max-h-[92vh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
-        <p className="mb-3 text-sm text-slate-400">Add one card to your guild’s wishlist.</p>
         <div className="flex flex-wrap items-center gap-2">
           <input
             className={`${CONTROL} min-w-0 flex-1 basis-64`}
@@ -1048,7 +1045,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-surface-border px-4 py-3 sm:px-5">
         <p className="min-w-0 truncate text-sm text-ink-muted" aria-live="polite">
-          {selected ? `Selected: ${selected.displayTitle}` : 'Select a card to continue'}
+          {selected ? `Selected: ${selected.displayTitle}` : null}
         </p>
         <div className="flex shrink-0 gap-2">
           <button type="button" className="btn-ghost" disabled={saving} onClick={onClose}>

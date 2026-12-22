@@ -73,7 +73,6 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-lg font-bold text-[var(--pro-text)]">{bundle.label}</p>
-                <p className="text-xs text-ink-secondary">{bundle.blurb}</p>
               </div>
               <button
                 type="button"

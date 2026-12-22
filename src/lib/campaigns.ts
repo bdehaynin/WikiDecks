@@ -39,7 +39,7 @@ export const SEASONAL_CAMPAIGNS: readonly SeasonalCampaign[] = [
     end: { month: 1, day: 6 },
     badge: 'New for the holidays',
     title: 'Give PRO as a gift',
-    body: 'Gift 1, 3, 6 or 12 months of PRO to a friend from your friends list. Their PRO starts right away, with a surprise waiting at their next visit.',
+    body: 'Gift 1, 3, 6 or 12 months of PRO to a friend from your friends list. Their PRO starts right away.',
     cta: 'Gift PRO to a friend',
     theme: 'holiday',
   },

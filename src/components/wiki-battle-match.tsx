@@ -49,12 +49,6 @@ import {
   useBattlePollInterval,
 } from '@/components/battle-turn';
 
-function listTitles(titles: string[]): string {
-  return titles.length > 1
-    ? `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`
-    : (titles[0] ?? '');
-}
-
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
   const [live, setLive] = useState(true);
@@ -125,7 +119,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
       setDeckNote(
         picked.length < BATTLE_DECK_CARDS
           ? 'Not enough free cards for a full deck. Open a pack to get more.'
-          : 'Your three strongest free cards are in.',
+          : null,
       );
     } catch (cause) {
       setDeckNote(errorMessage(cause, 'Could not suggest a deck.'));
@@ -179,9 +173,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     ? `${other.username} challenges you to battle!`
                     : `Challenge sent to ${other.username}`}
                 </h2>
-                <p className="text-sm text-ink-muted">
-                  Choose your three-card decks after the challenge is accepted.
-                </p>
                 {view.players[1]!.id === userId ? (
                   <div className="flex justify-center gap-3">
                     <button
@@ -218,10 +209,12 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      Three cards about three different articles. Starting HP is their combined DEF,
-                      and the deck cannot change once locked.
-                    </p>
+                    {me.deck.length ? null : (
+                      <p className="mt-1 text-sm text-ink-muted">
+                        Three different articles. Starting HP is their combined DEF, and the deck
+                        cannot change once locked.
+                      </p>
+                    )}
                   </div>
                   <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />
                 </div>
@@ -264,17 +257,15 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         Suggest a deck
                       </button>
                     </div>
-                    <p className="flex items-start gap-1.5 text-sm text-ink-secondary">
-                      <Link2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-violet-700 dark:text-violet-300"
-                        aria-hidden
-                      />
-                      {linkedIds.size
-                        ? `${listTitles(
-                            deck.filter((c) => linkedIds.has(c.id)).map((c) => c.displayTitle),
-                          )} are linked on Wikipedia, so each attacks with +10% in this battle.`
-                        : 'Cards linked on Wikipedia to another card in your deck attack with +10%.'}
-                    </p>
+                    {linkedIds.size ? null : (
+                      <p className="flex items-start gap-1.5 text-sm text-ink-secondary">
+                        <Link2
+                          className="mt-0.5 h-4 w-4 shrink-0 text-violet-700 dark:text-violet-300"
+                          aria-hidden
+                        />
+                        Cards linked on Wikipedia to another card in your deck attack with +10%.
+                      </p>
+                    )}
                     {deckNote ? (
                       <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
                         {deckNote}
@@ -307,11 +298,13 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     </div>
                   </>
                 )}
-                <p className="text-xs text-slate-500">
-                  {other.deckReady || other.deck.length
-                    ? 'Your opponent is ready.'
-                    : 'Your opponent is choosing their deck.'}
-                </p>
+                {me.deck.length ? null : (
+                  <p className="text-xs text-slate-500">
+                    {other.deckReady || other.deck.length
+                      ? 'Your opponent is ready.'
+                      : 'Your opponent is choosing their deck.'}
+                  </p>
+                )}
               </section>
             ) : null}
             {['active', 'completed'].includes(view.status) ? (
@@ -357,7 +350,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             ? `${view.winnerId === userId ? 'Your opponent' : 'You'} let the 24-hour turn clock run out.`
                             : 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.'
                           : view.reason === 'ko'
-                            ? 'Knockout: no HP remaining.'
+                            ? 'Knockout.'
                             : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -383,9 +376,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       ))}
                     </div>
                     <UnratedNote result={view.rating} attacks={view.history.length} />
-                    <p className="text-xs text-slate-500">
-                      {formatCount(view.history.length, 'turn')} played
-                    </p>
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
                       <Link className="btn-primary" href="/battle">
@@ -410,11 +400,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
-                    <h2 className="font-semibold text-ink">
-                      {view.turnUserId === userId
-                        ? 'Choose an unused card to attack'
-                        : `Waiting for ${other.username} to attack…`}
-                    </h2>
+                    <h2 className="font-semibold text-ink">Your cards</h2>
                     <ul className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-3">
                       {me.deck.map((card) => (
                         <li key={card.copyId}>
@@ -430,9 +416,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           >
                             <BattleCardFace card={card} compact />
                           </button>
-                          <p className="mt-2 text-center text-xs text-slate-500">
-                            {me.used.includes(card.copyId) ? 'Already used' : 'Available'}
-                          </p>
+                          {me.used.includes(card.copyId) ? (
+                            <p className="mt-2 text-center text-xs text-slate-500">Already used</p>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -666,11 +652,12 @@ function DefenseQuiz({
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}{' '}
-            ·{' '}
-            {pending.total === 1
-              ? `1 question, ${limit} seconds`
-              : `${pending.total} questions, ${limit} seconds each`}
+            Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}
+            {question
+              ? null
+              : pending.total === 1
+                ? ` · 1 question, ${limit} seconds`
+                : ` · ${pending.total} questions, ${limit} seconds each`}
           </p>
         </div>
         {question ? (
@@ -705,11 +692,7 @@ function DefenseQuiz({
           />
         </>
       ) : (
-        <p className="text-ink-muted">
-          {defending
-            ? `You have ${limit} seconds per question. Wrong or late answers add to the damage.`
-            : `Waiting for ${defender.username} to start defending.`}
-        </p>
+        defending && <p className="text-ink-muted">Wrong or late answers add to the damage.</p>
       )}
       {answered ? (
         <p
@@ -721,10 +704,10 @@ function DefenseQuiz({
           }
         >
           {answered.submitted === answered.correctOption
-            ? 'Correct: attack blocked for this question.'
+            ? 'Correct'
             : answered.submitted === TIMED_OUT
-              ? 'Time’s up: this question counts as a miss.'
-              : 'Incorrect: this answer increases the damage.'}
+              ? 'Time’s up'
+              : 'Incorrect'}
         </p>
       ) : null}
       {answered && question ? (
@@ -738,11 +721,6 @@ function DefenseQuiz({
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
           {answeredCount === 0 ? 'Start defending' : 'Next question'}
         </button>
-      ) : null}
-      {!defending ? (
-        <p className="text-xs text-slate-500">
-          {answeredCount}/{pending.total} answers recorded.
-        </p>
       ) : null}
     </section>
   );

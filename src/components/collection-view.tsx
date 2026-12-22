@@ -1118,8 +1118,7 @@ export function CollectionView() {
               )}
             </p>
             <p className="text-sm leading-6 text-ink-muted">
-              Favorites and cards in auctions, pending trades, or active battles are kept. Cards in
-              ready battle lobbies are also kept.
+              Favorites and cards in auctions, pending trades, or active battles are kept.
             </p>
             <div className="flex justify-end gap-2">
               <button

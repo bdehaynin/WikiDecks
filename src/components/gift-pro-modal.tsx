@@ -95,8 +95,7 @@ export function GiftProModal({
     <ModalShell title="Gift PRO to a friend" onClose={onClose} inContent>
       <p className="flex items-start gap-2 text-sm leading-relaxed text-ink-secondary">
         <Gift className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden />
-        One-time payment, no subscription. Your friend&apos;s PRO starts right away, with a surprise
-        waiting on their next visit.
+        One-time payment, no subscription. Your friend&apos;s PRO starts right away.
       </p>
 
       <div role="radiogroup" aria-label="Gift length" className="grid grid-cols-4 gap-2">

@@ -409,12 +409,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-ink">Create a guild</h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              Start a guild for free and invite your friends.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold text-ink">Create a guild</h2>
           <button
             type="button"
             onClick={onClose}
