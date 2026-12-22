@@ -120,6 +120,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         {battles.map((b) => (
           <li key={b.id}>
             <Link
+              prefetch={false}
               href={`/battle/${b.id}`}
               className="flex items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
@@ -263,6 +264,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   {hub.parties.map((p) => (
                     <Link
                       key={p.code}
+                      prefetch={false}
                       href={`/battle/group/${p.code}`}
                       className="btn-ghost ring-1 ring-surface-border"
                     >

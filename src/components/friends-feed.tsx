@@ -111,6 +111,7 @@ export function FriendsFeed() {
                     <span className="font-semibold text-ink">You</span>
                   ) : (
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${item.userId}`}
                       className="font-semibold text-ink hover:underline"
                     >
@@ -126,7 +127,11 @@ export function FriendsFeed() {
                           a <RarityLabel rarity={item.rarity} />,{' '}
                         </>
                       ) : null}
-                      <Link href={`/card/${item.cardId}`} className="font-medium hover:underline">
+                      <Link
+                        prefetch={false}
+                        href={`/card/${item.cardId}`}
+                        className="font-medium hover:underline"
+                      >
                         {item.subject}
                       </Link>
                     </>

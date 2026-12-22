@@ -109,7 +109,11 @@ export function RankRow({
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-1.5 text-sm text-ink-body">
             {href ? (
-              <Link href={href} className="truncate hover:text-ink hover:underline">
+              <Link
+                prefetch={false}
+                href={href}
+                className="truncate hover:text-ink hover:underline"
+              >
                 {name}
               </Link>
             ) : (

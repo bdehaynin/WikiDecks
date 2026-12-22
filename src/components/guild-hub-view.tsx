@@ -549,6 +549,7 @@ export function GuildHubDashboard({
             >
               <div className="flex-1">
                 <Link
+                  prefetch={false}
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}
                   className="font-medium text-ink"
                 >
@@ -568,6 +569,7 @@ export function GuildHubDashboard({
                   ) : (
                     <>
                       <Link
+                        prefetch={false}
                         href={`/messages?with=${encodeURIComponent(m.userId)}`}
                         className="btn-ghost"
                       >

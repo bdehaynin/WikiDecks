@@ -34,7 +34,11 @@ export function RecentBattlesPanel({ selfId = null }: { selfId?: string | null }
   useVisiblePolling(load, 30_000);
   if (!battles?.length) return null;
   const name = (player: { id: string; username: string }) => (
-    <Link href={`/profile?userId=${player.id}`} className="font-semibold text-ink hover:underline">
+    <Link
+      prefetch={false}
+      href={`/profile?userId=${player.id}`}
+      className="font-semibold text-ink hover:underline"
+    >
       {player.id === selfId ? 'You' : player.username}
     </Link>
   );

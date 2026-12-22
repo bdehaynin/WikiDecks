@@ -387,6 +387,7 @@ function TradeCard({
         <h2 className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
           {outcome.tone === 'done' ? 'Trade with' : isSender ? 'Offer to' : 'Request from'}{' '}
           <Link
+            prefetch={false}
             href={`/profile?userId=${otherId}`}
             className="text-blue-700 hover:underline dark:text-blue-300"
           >
@@ -511,6 +512,7 @@ function TradeCard({
                 Reject
               </button>
               <Link
+                prefetch={false}
                 href={`/messages?with=${otherId}`}
                 className="btn-ghost inline-flex flex-1 items-center justify-center"
               >

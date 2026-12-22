@@ -246,6 +246,7 @@ export function FriendsView() {
                   className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                 >
                   <Link
+                    prefetch={false}
                     href={`/profile?userId=${player.id}`}
                     title={`View ${player.username}'s profile`}
                     className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
@@ -265,6 +266,7 @@ export function FriendsView() {
                     </span>
                   </span>
                   <Link
+                    prefetch={false}
                     href={`/profile?userId=${player.id}`}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
                   >
@@ -315,6 +317,7 @@ export function FriendsView() {
                     className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${request.userId}`}
                       title={`View ${request.username}'s profile`}
                       className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
@@ -376,6 +379,7 @@ export function FriendsView() {
                     className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${friend.userId}`}
                       title={`View ${friend.username}'s profile`}
                       className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
@@ -401,6 +405,7 @@ export function FriendsView() {
                     </Link>
                     <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                       <Link
+                        prefetch={false}
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
                         className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
@@ -408,6 +413,7 @@ export function FriendsView() {
                         Battle
                       </Link>
                       <Link
+                        prefetch={false}
                         href={`/messages?with=${friend.userId}`}
                         className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
@@ -454,6 +460,7 @@ export function FriendsView() {
                     className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${request.userId}`}
                       title={`View ${request.username}'s profile`}
                       className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
