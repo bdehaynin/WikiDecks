@@ -107,10 +107,15 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   // every tick (a flaky connection used to stack identical toasts).
   const failingRef = useRef(false);
   const seenActionIds = useRef<Set<string>>(new Set());
+  // The page has just read its own data: what the first answer lists is already
+  // in it, so only later news makes the page read it again.
+  const firstLoadRef = useRef(true);
 
   const load = useCallback(async () => {
     if (loadingRef.current || document.hidden || navigator.onLine === false) return;
     loadingRef.current = true;
+    const firstLoad = firstLoadRef.current;
+    firstLoadRef.current = false;
     try {
       const result = await getNotifications();
       let balanceChanged = false;
@@ -123,8 +128,9 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
         balanceChanged = true;
         if (item.kind === 'sale') saleCompleted = true;
       }
-      if (balanceChanged) window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
-      if (saleCompleted) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
+      if (balanceChanged && !firstLoad)
+        window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
+      if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       setItems(result.notifications);
       announceUnreadMessages(result.notifications.filter((item) => item.kind === 'message').length);
       failingRef.current = false;

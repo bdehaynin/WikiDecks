@@ -86,6 +86,29 @@ afterEach(() => {
 });
 
 describe('NotificationBell sidebar entry', () => {
+  it('makes the page read its data again only for a sale that came after it loaded', async () => {
+    const refreshed = vi.fn();
+    window.addEventListener('wikidecks:player-auction-sale', refreshed);
+    const sale = (id: string) => ({
+      id,
+      kind: 'sale' as const,
+      title: 'Card sold',
+      detail: 'Mars sold for 40 coins.',
+      href: '/auctions',
+      createdAt: now,
+    });
+    mockedFeed.mockResolvedValue({ notifications: [sale('sale:1')] });
+    render(<NotificationBell layout="nav" />);
+    await screen.findByRole('button', { name: /notifications, 1 unread/i });
+    expect(refreshed).not.toHaveBeenCalled();
+
+    mockedFeed.mockResolvedValue({ notifications: [sale('sale:1'), sale('sale:2')] });
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByRole('button', { name: /notifications, 2 unread/i });
+    expect(refreshed).toHaveBeenCalledTimes(1);
+    window.removeEventListener('wikidecks:player-auction-sale', refreshed);
+  });
+
   it('renders the label with the live unread badge', async () => {
     render(<NotificationBell layout="nav" />);
     const trigger = await screen.findByRole('button', { name: /notifications, 2 unread/i });

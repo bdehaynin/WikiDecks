@@ -2847,9 +2847,17 @@ export interface UserSettings {
   emailFreePack?: boolean;
 }
 
-/** Account-backed preferences (sound and content controls follow login). */
+let settingsRead: Promise<{ settings: UserSettings }> | null = null;
+
+/**
+ * Account-backed preferences (sound and content controls follow login).
+ * Several parts of a page ask at the same moment: they share one answer.
+ */
 export function getUserSettings(): Promise<{ settings: UserSettings }> {
-  return request<{ settings: UserSettings }>('/api/user/settings');
+  settingsRead ??= request<{ settings: UserSettings }>('/api/user/settings').finally(() => {
+    settingsRead = null;
+  });
+  return settingsRead;
 }
 
 /** Persist the blur switch to the account (device mirror stays as fallback). */

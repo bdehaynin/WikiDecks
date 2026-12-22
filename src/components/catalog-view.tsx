@@ -155,6 +155,8 @@ export function CatalogView({
     };
   }, []);
 
+  // On its own, so the session arriving reloads the list only when it filters by it.
+  const wishedOnly = wishlistOnly && signedIn;
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
       const id = ++requestId.current;
@@ -165,7 +167,7 @@ export function CatalogView({
           q: debouncedSearch,
           rarities: [...rarities],
           sort,
-          wishlistOnly: wishlistOnly && Boolean(session?.user?.id),
+          wishlistOnly: wishedOnly,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
@@ -184,7 +186,7 @@ export function CatalogView({
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, rarities, sort, wishlistOnly, session?.user?.id],
+    [debouncedSearch, rarities, sort, wishedOnly],
   );
 
   const rowsAreKept = useRef(Boolean(keptRows));

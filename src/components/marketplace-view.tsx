@@ -302,6 +302,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [marketStatsOpen, setMarketStatsOpen] = useState(false);
 
   const isSignedIn = Boolean(session?.user);
+  // A ref, so the session arriving does not load the board a second time.
+  const isSignedInRef = useRef(isSignedIn);
+  isSignedInRef.current = isSignedIn;
 
   // Filters can change faster than the board loads: only the newest request
   // may write the board. Settling runs at most every 30 seconds, so a filter
@@ -336,7 +339,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         lastSettleRef.current = Date.now();
         try {
           const settled = await settleAuctions();
-          if (settled.count > 0 && isSignedIn) {
+          if (settled.count > 0 && isSignedInRef.current) {
             const balance = await getCollection({ limit: 0 });
             setCoinsRef.current(balance.coins);
           }
@@ -365,7 +368,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     } finally {
       if (request === boardRequestRef.current) setIsLoading(false);
     }
-  }, [rarity, sort, debouncedSearch, isSignedIn]);
+  }, [rarity, sort, debouncedSearch]);
 
   useEffect(() => {
     if (boardIsKept.current) boardIsKept.current = false;

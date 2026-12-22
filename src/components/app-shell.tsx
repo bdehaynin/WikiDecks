@@ -93,6 +93,14 @@ const BOTTOM_NAV_ITEMS = [
   { href: '/auctions', label: 'Auctions', icon: Store },
 ] as const;
 
+/**
+ * `/` only sends a signed-in player on to their packs: linking there directly
+ * saves the server three requests on every page load.
+ */
+function homeHrefFor(status: 'authenticated' | 'loading' | 'unauthenticated') {
+  return status === 'unauthenticated' ? '/' : '/pack';
+}
+
 function matchesNavHref(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -137,6 +145,7 @@ function desktopLayoutSnapshot() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { status } = useSession();
+  const homeHref = homeHrefFor(status);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => {
     if (!drawerOpen) return;
@@ -187,7 +196,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
       <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
-        <Logo size={32} markOnly />
+        <Logo size={32} markOnly href={homeHref} />
         <ThemeIconButton />
         {!desktopLayout ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
@@ -453,6 +462,7 @@ function SidebarBody({
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
+  const homeHref = homeHrefFor(status);
   const { isPro } = usePlayer();
   const proLink = (
     <Link
@@ -494,7 +504,7 @@ function SidebarBody({
     <>
       {showBrand ? (
         <div className="flex items-center gap-2 px-2 pb-3.5 pt-1.5">
-          <Logo size={34} />
+          <Logo size={34} href={homeHref} />
           <ThemeIconButton className="ml-auto" />
           <NotificationBell />
         </div>
