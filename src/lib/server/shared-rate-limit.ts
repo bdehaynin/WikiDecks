@@ -31,6 +31,7 @@ const PRUNE_PROBABILITY = 0.02;
 export interface RateLimitStore {
   /** Counts `bucket`'s attempts in the window and records this one if allowed. */
   hit(bucket: string, limit: number, windowMs: number, now: Date): Promise<RateLimitDecision>;
+  clear(bucket: string): Promise<void>;
 }
 
 export const postgresRateLimitStore: RateLimitStore = {
@@ -61,6 +62,9 @@ export const postgresRateLimitStore: RateLimitStore = {
       retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now.getTime()) / 1000)),
     };
   },
+  async clear(bucket) {
+    await prisma.$executeRaw`DELETE FROM "rate_limit_hits" WHERE "bucket" = ${bucket}`;
+  },
 };
 
 let warnedUnavailable = false;
@@ -80,7 +84,7 @@ export class SharedRateLimiter {
   async attempt(key: string, nowMs: number = Date.now()): Promise<RateLimitDecision> {
     const local = this.local.attempt(key, nowMs);
     if (!local.allowed) return local;
-    const bucket = createHash('sha256').update(`${this.name}\u0000${key}`).digest('hex');
+    const bucket = this.bucket(key);
     try {
       return await this.store.hit(bucket, this.limit, this.windowMs, new Date(nowMs));
     } catch (error) {
@@ -90,6 +94,18 @@ export class SharedRateLimiter {
       }
       return local;
     }
+  }
+
+  /** Forget a key's attempts. Best effort: on failure the window just runs out. */
+  async clear(key: string): Promise<void> {
+    this.local.clear(key);
+    await this.store.clear(this.bucket(key)).catch((error: unknown) => {
+      console.error('[rate-limit] clearing a bucket failed:', error);
+    });
+  }
+
+  private bucket(key: string): string {
+    return createHash('sha256').update(`${this.name}\u0000${key}`).digest('hex');
   }
 }
 

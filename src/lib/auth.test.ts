@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SIGN_IN_THROTTLED } from './auth-entry';
 import { BOOSTER_CAP } from './boosters';
 import {
   authOptions,
@@ -257,6 +258,11 @@ describe('credentials authorize', () => {
       ),
     ).resolves.toBeNull();
     expect(mockedFind).toHaveBeenCalled();
+
+    for (let i = 0; i < 10; i += 1) await loginAttemptAllowed(`10.1.0.${i}`, 'ghost@example.com');
+    await expect(
+      provider.options.authorize({ email: 'ghost@example.com', password: 'x' }, undefined),
+    ).rejects.toThrow(SIGN_IN_THROTTLED);
   });
 });
 

@@ -112,15 +112,19 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           <li key={b.id}>
             <Link
               href={`/battle/${b.id}`}
-              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+              className="flex items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
-              <Swords className="h-4 w-4 text-ink-muted" aria-hidden />
-              <span className="flex-1 font-medium text-ink">vs {b.opponent}</span>
-              <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
-                {new Date(b.createdAt).toLocaleDateString()}
-              </time>
+              <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+              <span className="min-w-0 flex-1 items-center gap-3 sm:flex">
+                <span className="block min-w-0 flex-1 truncate font-medium text-ink">
+                  vs {b.opponent}
+                </span>
+                <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
+                  {new Date(b.createdAt).toLocaleDateString()}
+                </time>
+              </span>
               <span
-                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
               >
                 {b.status === 'pending'
                   ? b.incoming

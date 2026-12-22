@@ -43,7 +43,7 @@ import { fetchRotationProgress, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
-import { PackOpener3D } from './pack-opener-3d';
+import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
 import {
   monthlyPackArt,
   PRO_PACK_ART,
@@ -188,6 +188,9 @@ function baseCoverStyle(item: CarouselItem): PackCoverStyle {
     label: 'THEMED BOOSTER PACK',
   };
 }
+
+// Packs are the first thing on this page: fetch the 3D engine with it, not after.
+if (typeof window !== 'undefined') void loadPackEngine().catch(() => undefined);
 
 /**
  * A pack with its own art (Standard Booster, weekly themes, PRO) shows as the

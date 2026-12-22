@@ -16,6 +16,7 @@ import {
   sparkFragmentShader,
   sparkVertexShader,
 } from './shaders';
+import { CANVAS_PAD_BOTTOM, CANVAS_PAD_TOP, CANVAS_PAD_X } from './canvas-style';
 import { createDefaultCrinkleTexture } from './crinkle-texture';
 import * as spin from './spin';
 
@@ -49,20 +50,6 @@ function holoIntensity(holo: boolean | number | undefined): number {
 }
 
 const SPARK_COUNT = 240;
-const CANVAS_PAD_X = 0.7;
-const CANVAS_PAD_TOP = 0.85;
-const CANVAS_PAD_BOTTOM = 0.35;
-
-/** Inline style that oversizes and crops the canvas around the pack silhouette. */
-export const packCanvasStyle: Record<string, string> = {
-  position: 'absolute',
-  pointerEvents: 'none',
-  display: 'block',
-  left: `${-(100 * CANVAS_PAD_X)}%`,
-  width: `${(1 + 2 * CANVAS_PAD_X) * 100}%`,
-  top: `${-(100 * CANVAS_PAD_TOP)}%`,
-  height: `${(1 + CANVAS_PAD_TOP + CANVAS_PAD_BOTTOM) * 100}%`,
-};
 
 export class PackEngine {
   private readonly canvas: HTMLCanvasElement;

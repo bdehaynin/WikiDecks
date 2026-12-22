@@ -35,6 +35,7 @@ import GoogleProvider from 'next-auth/providers/google';
 
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
+import { SIGN_IN_THROTTLED } from '@/lib/auth-entry';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { usernameBlocked, sameUsername } from '@/lib/username';
@@ -314,10 +315,12 @@ export const authOptions: NextAuthOptions = {
 
         // Throttle before any database work: a denied attempt learns
         // nothing and costs the attacker a bucket slot, not us a query.
-        // The response stays identical to a bad password either way.
+        // The form says so: a player who mistyped too often must not think
+        // the right password is wrong. Unknown emails are throttled alike,
+        // so the answer says nothing about which accounts exist.
         if (!(await loginAttemptAllowed(ipFromSignInRequest(req), email))) {
           console.warn('[auth] throttled sign-in attempt');
-          return null;
+          throw new Error(SIGN_IN_THROTTLED);
         }
 
         // `passwordHash` is selected explicitly so no other column can leak

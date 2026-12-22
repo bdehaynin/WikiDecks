@@ -16,10 +16,20 @@
  * `PackOpeningExperience` keeps `BoosterReveal` presentational.
  */
 
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
-import { PackEngine, packCanvasStyle } from '@/lib/packs3d/engine';
+import type { PackEngine } from '@/lib/packs3d/engine';
+import { packCanvasStyle } from '@/lib/packs3d/canvas-style';
 import { cn } from '@/lib/cn';
+
+/**
+ * three.js is a third of the page's code, and pages such as Settings only need
+ * it once a pack is on screen, so the engine loads on its own. The packs page
+ * calls this early because it always shows packs.
+ */
+export function loadPackEngine() {
+  return import('@/lib/packs3d/engine');
+}
 
 /** Imperative controls, for a "skip the gesture" button or keyboard/test access. */
 export interface PackOpener3DHandle {
@@ -108,6 +118,8 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PackEngine | null>(null);
   const tearAnimationFrame = useRef(0);
+  /** A tear asked for before the engine finished loading. */
+  const tearWhenLoaded = useRef<1 | -1 | null>(null);
   const gesture = useRef<{
     mode: 'rotate' | 'tear' | null;
     startX: number;
@@ -124,93 +136,63 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   // engine can skip loading a separate back texture and build half the mesh.
   const frontOnly = !interactive || gestureMode === 'tap';
 
-  useLayoutEffect(() => {
+  // New art rebuilds the engine rather than trying to hot-swap textures.
+  const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}|${frontOnly}`;
+  useEffect(() => {
     const host = hostRef.current;
     const canvas = canvasRef.current;
     if (!host || !canvas) return;
 
-    let engine: PackEngine;
-    try {
-      engine = new PackEngine(canvas, {
-        frontSrc,
-        backSrc,
-        crinkleSrc,
-        aspect,
-        cardCount,
-        holo,
-        frontOnly,
-        onReady: () => callbacks.current.onReady?.(),
-        onFail: (error) => callbacks.current.onFail?.(error),
-        onTornComplete: () => callbacks.current.onOpened?.(),
+    let disposed = false;
+    let observer: ResizeObserver | null = null;
+    loadPackEngine()
+      .then(({ PackEngine: Engine }) => {
+        if (disposed) return;
+        const engine = new Engine(canvas, {
+          frontSrc,
+          backSrc,
+          crinkleSrc,
+          aspect,
+          cardCount,
+          holo,
+          frontOnly,
+          onReady: () => callbacks.current.onReady?.(),
+          onFail: (error) => callbacks.current.onFail?.(error),
+          onTornComplete: () => callbacks.current.onOpened?.(),
+        });
+        engineRef.current = engine;
+        const rect = host.getBoundingClientRect();
+        engine.resize(rect.width, rect.height);
+        observer = new ResizeObserver(([entry]) => {
+          if (entry) engine.resize(entry.contentRect.width, entry.contentRect.height);
+        });
+        observer.observe(host);
+        engine.start();
+        const early = tearWhenLoaded.current;
+        tearWhenLoaded.current = null;
+        if (early) playTearOpen(early);
+      })
+      .catch((error: unknown) => {
+        // No WebGL, or the engine's code did not load: the caller shows a flat pack.
+        if (!disposed) callbacks.current.onFail?.(error);
       });
-    } catch (error) {
-      callbacks.current.onFail?.(error);
-      return;
-    }
-    engineRef.current = engine;
-
-    const rect = host.getBoundingClientRect();
-    engine.resize(rect.width, rect.height);
-    // Resize whichever engine is live: a re-skin (below) replaces the
-    // engine, and the original one is disposed by then.
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) engineRef.current?.resize(entry.contentRect.width, entry.contentRect.height);
-    });
-    observer.observe(host);
-    engine.start();
 
     return () => {
-      observer.disconnect();
+      disposed = true;
+      observer?.disconnect();
       cancelAnimationFrame(tearAnimationFrame.current);
       engineRef.current?.dispose();
       engineRef.current = null;
     };
-    // frontSrc/backSrc/etc intentionally re-create the engine on change —
-    // see the separate effect below for that case.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Re-skinning (new art) rebuilds the engine rather than trying to hot-swap textures.
-  const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}|${frontOnly}`;
-  const lastSkinKey = useRef(skinKey);
-  useEffect(() => {
-    if (lastSkinKey.current === skinKey) return;
-    lastSkinKey.current = skinKey;
-    const host = hostRef.current;
-    const canvas = canvasRef.current;
-    const old = engineRef.current;
-    if (!host || !canvas || !old) return;
-    cancelAnimationFrame(tearAnimationFrame.current);
-    old.dispose();
-    engineRef.current = null;
-    let engine: PackEngine;
-    try {
-      engine = new PackEngine(canvas, {
-        frontSrc,
-        backSrc,
-        crinkleSrc,
-        aspect,
-        cardCount,
-        holo,
-        frontOnly,
-        onReady: () => callbacks.current.onReady?.(),
-        onFail: (error) => callbacks.current.onFail?.(error),
-        onTornComplete: () => callbacks.current.onOpened?.(),
-      });
-    } catch (error) {
-      // Same contract as the first mount: a lost WebGL context must reach
-      // the caller's fallback instead of crashing the page.
-      callbacks.current.onFail?.(error);
-      return;
-    }
-    engineRef.current = engine;
-    const rect = host.getBoundingClientRect();
-    engine.resize(rect.width, rect.height);
-    engine.start();
+    // `skinKey` stands for every input the engine is built from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skinKey]);
 
   function playTearOpen(dir: 1 | -1 = 1) {
+    if (!engineRef.current) {
+      tearWhenLoaded.current = dir;
+      return;
+    }
     callbacks.current.onTearStart?.();
     const start = performance.now();
     const step = (now: number) => {

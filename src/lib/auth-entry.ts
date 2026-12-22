@@ -4,3 +4,6 @@ export function authLandingUrl(mode: 'login' | 'register', callbackUrl?: string 
   if (typeof callbackUrl === 'string') params.set('callbackUrl', callbackUrl);
   return `/?${params}`;
 }
+
+/** Error code the credentials sign-in returns when it refuses to try again yet. */
+export const SIGN_IN_THROTTLED = 'TOO_MANY_ATTEMPTS';

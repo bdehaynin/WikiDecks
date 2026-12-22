@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
+import { SIGN_IN_THROTTLED } from '@/lib/auth-entry';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
@@ -160,7 +161,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         // unknown account and a wrong password so this form cannot be used to
         // discover which emails are registered.
         setError(
-          isRegister ? 'Could not sign you in. Please try again.' : 'Invalid email or password.',
+          result.error === SIGN_IN_THROTTLED
+            ? 'Too many attempts. Wait 15 minutes and try again.'
+            : isRegister
+              ? 'Could not sign you in. Please try again.'
+              : 'Invalid email or password.',
         );
         return;
       }
