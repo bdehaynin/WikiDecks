@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  ACCENTED_LETTERS,
-  accentSpellings,
-  cardSearch,
-  foldText,
-  PLAIN_LETTERS,
-  typedText,
-} from './search-text';
+import { cardSearch, PLAIN_TRANSLATE, plainText, titleSpellings, typedText } from './search-text';
 
 it('reads phone quotes and spaces as Wikipedia writes them', () => {
   expect(typedText('  Schindler\u2019s   List ')).toBe("Schindler's List");
@@ -22,23 +15,31 @@ it('lets a dash of any length match', () => {
   expect(cardSearch(' - ')).toBe('-');
 });
 
-describe('accents', () => {
-  it('folds titles and searches the same way', () => {
-    expect(foldText('Pokémon')).toBe('pokemon');
-    expect(foldText('  São  Paulo ')).toBe('sao paulo');
-    expect(foldText('Bjo\u0308rk')).toBe('bjork');
-    expect(foldText('ŁÓDŹ')).toBe('lodz');
-    expect(foldText('東京')).toBe('東京');
+describe('plain titles', () => {
+  it.each([
+    ['Pokémon', 'pokemon'],
+    ['  São  Paulo ', 'sao paulo'],
+    ['Bjo\u0308rk', 'bjork'],
+    ['ŁÓDŹ', 'lodz'],
+    ['Spider-Man', 'spider man'],
+    ["McDonald's", 'mcdonalds'],
+    ['Games – Men’s', 'games mens'],
+    ['St. Louis', 'st louis'],
+    ['東京', '東京'],
+  ])('%s is %s', (title, plain) => {
+    expect(plainText(title)).toBe(plain);
   });
 
-  it('keeps the two lists for SQL in step', () => {
-    expect([...ACCENTED_LETTERS]).toHaveLength(PLAIN_LETTERS.length);
-    expect(foldText(ACCENTED_LETTERS)).toBe(PLAIN_LETTERS);
+  it('keeps the SQL form in step: what `to` lacks is only punctuation to drop', () => {
+    const { from, to } = PLAIN_TRANSLATE;
+    expect(new Set(from).size).toBe(from.length);
+    expect([...from].slice(to.length).join('')).toMatch(/^[^\p{L}\p{N}]+$/u);
   });
 
-  it('spells a word with each accent it can take', () => {
-    expect(accentSpellings('pele')).toContain('pelé');
-    expect(accentSpellings('pele')).not.toContain('pele');
-    expect(accentSpellings('mbt')).toEqual([]);
+  it('spells a word the other ways a title can', () => {
+    expect(titleSpellings('pele')).toContain('pelé');
+    expect(titleSpellings('pele')).not.toContain('pele');
+    expect(titleSpellings('levis')).toContain("levi's");
+    expect(titleSpellings('mbt')).toEqual([]);
   });
 });

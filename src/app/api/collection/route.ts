@@ -50,7 +50,7 @@ import {
   type RarityTier,
 } from '@/lib/scoring';
 import { cardSearch } from '@/lib/search-text';
-import { accentMatches } from '@/lib/server/accent-search';
+import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
 /** The result depends on who is signed in, so it must not be cached. */
@@ -145,8 +145,8 @@ export async function GET(request: Request) {
     ...(untagged ? [{ tags: { isEmpty: true } }] : []),
     ...(tags.length > 0 ? [{ tags: { hasSome: allCasings } }] : []),
   ];
-  const accented =
-    limitParam === 0 ? [] : await accentMatches(searchParams.get('q'), { ownedBy: userId });
+  const plain =
+    limitParam === 0 ? [] : await plainMatches(searchParams.get('q'), { ownedBy: userId });
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
@@ -163,7 +163,7 @@ export async function GET(request: Request) {
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
             { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
-            ...(accented.length ? [{ cardId: { in: accented } }] : []),
+            ...(plain.length ? [{ cardId: { in: plain } }] : []),
           ],
         }
       : {}),

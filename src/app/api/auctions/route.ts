@@ -38,7 +38,7 @@ import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
 import { cardSearch } from '@/lib/search-text';
 import type { Prisma } from '@/generated/prisma/client';
-import { accentMatches } from '@/lib/server/accent-search';
+import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -100,11 +100,11 @@ export async function GET(request: Request) {
         { snippet: { contains: search, mode: 'insensitive' } },
         { primaryCategory: { contains: search, mode: 'insensitive' } },
       ];
-      const accented = await accentMatches(
+      const plain = await plainMatches(
         searchParams.get('q'),
         mine && callerId ? { soldBy: callerId } : 'auctions',
       );
-      if (accented.length) cardFilter.OR.push({ id: { in: accented } });
+      if (plain.length) cardFilter.OR.push({ id: { in: plain } });
     }
 
     const rows = await prisma.auction.findMany({

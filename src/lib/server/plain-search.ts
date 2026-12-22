@@ -1,0 +1,102 @@
+/**
+ * lib/server/plain-search.ts
+ * ---------------------------------------------------------------------------
+ * "Pokemon" finds "Pokémon", "spider man" finds "Spider-Man" and "mcdonalds"
+ * finds "McDonald's". Titles keep Wikipedia's accents and punctuation, players
+ * mostly type without them: next to the search as typed, this one compares the
+ * plain forms (`plainText`).
+ */
+
+import 'server-only';
+
+import { Prisma } from '@/generated/prisma/client';
+import { prisma } from '@/lib/prisma';
+import { PLAIN_TRANSLATE, plainText, titleSpellings } from '@/lib/search-text';
+
+/** Most cards one search adds, the most read articles first. */
+const MATCH_LIMIT = 500;
+/** With this many titles as typed in the catalogue, the search already works. */
+const ENOUGH_AS_TYPED = 60;
+/** These matches are a bonus: the search itself never waits longer for them. */
+const TIME_LIMIT_MS = 1_500;
+
+/** Where to look: the whole catalogue, or the few cards a list can show. */
+export type PlainScope =
+  'catalogue' | 'auctions' | { soldBy: string } | { ownedBy: string } | { wishedBy: string };
+
+/** The plain form of a title in SQL, to compare with `plainPattern`. */
+export function plainTitleSql(title: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`regexp_replace(
+    translate(lower(${title}), ${PLAIN_TRANSLATE.from}, ${PLAIN_TRANSLATE.to}), ' +', ' ', 'g')`;
+}
+
+/** The `LIKE` pattern for `plainTitleSql`, or null when it cannot help. */
+export function plainPattern(typed: string | null | undefined): string | null {
+  const search = plainText((typed ?? '').slice(0, 100));
+  if (search.length < 3 || !/[a-z]/.test(search)) return null;
+  return `%${search.replace(/[\\%]/g, '\\$&')}%`;
+}
+
+/** What a title may put between two words that players type with a space. */
+const SEPARATORS = ['-', '\u2013', '. ', ': ', ', ', '/', ' & '];
+
+/**
+ * What to ask the title index for. It holds titles as written, so it gets the
+ * ways one long word can be written, and the whole title is checked on those.
+ * A short word is in too many titles for that: only its other spellings are asked
+ * for, and the whole phrase.
+ */
+export function writtenForms(words: readonly string[]): string[] {
+  const longest = [...words].sort((a, b) => b.length - a.length)[0] ?? '';
+  if (longest.length < 3 && words.length < 2) return [];
+  if (words.length === 1) return titleSpellings(longest);
+  if (longest.length >= 5) return [longest, ...titleSpellings(longest)];
+  return [...SEPARATORS.map((separator) => words.join(separator)), ...titleSpellings(longest)];
+}
+
+function scopeSql(scope: PlainScope, pattern: string): Prisma.Sql | null {
+  if (scope === 'auctions') {
+    return Prisma.sql`c.id IN (SELECT uc."cardId" FROM auctions a
+      JOIN user_cards uc ON uc.id = a."userCardId" WHERE a.status = 'ACTIVE')`;
+  }
+  if (typeof scope === 'object') {
+    if ('soldBy' in scope) {
+      return Prisma.sql`c.id IN (SELECT uc."cardId" FROM auctions a
+        JOIN user_cards uc ON uc.id = a."userCardId" WHERE a."sellerId" = ${scope.soldBy})`;
+    }
+    return 'ownedBy' in scope
+      ? Prisma.sql`c.id IN (SELECT "cardId" FROM user_cards WHERE "userId" = ${scope.ownedBy})`
+      : Prisma.sql`c.id IN (SELECT "cardId" FROM profile_wishlist WHERE "userId" = ${scope.wishedBy})`;
+  }
+  const written = writtenForms(pattern.match(/[a-z0-9]+/g) ?? []);
+  if (written.length === 0) return null;
+  const spellings = written.map((text) => `%${text}%`);
+  return Prisma.sql`c."displayTitle" ILIKE ANY (${spellings})
+    AND (SELECT COUNT(*) FROM (
+      SELECT 1 FROM cards WHERE "displayTitle" ILIKE ${pattern} LIMIT ${ENOUGH_AS_TYPED}
+    ) typed) < ${ENOUGH_AS_TYPED}`;
+}
+
+/** Ids of the cards a search misses only by how the title is written. Never throws. */
+export async function plainMatches(
+  typed: string | null | undefined,
+  scope: PlainScope,
+): Promise<string[]> {
+  const pattern = plainPattern(typed);
+  const within = pattern ? scopeSql(scope, pattern) : null;
+  if (!pattern || !within) return [];
+  try {
+    const [, rows] = await prisma.$transaction([
+      prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(TIME_LIMIT_MS)}, true)`,
+      prisma.$queryRaw<{ id: string }[]>`
+        SELECT c.id FROM cards c
+        WHERE ${within} AND ${plainTitleSql(Prisma.sql`c."displayTitle"`)} LIKE ${pattern}
+          AND c."displayTitle" NOT ILIKE ${pattern}
+        ORDER BY c.pageviews DESC LIMIT ${MATCH_LIMIT}`,
+    ]);
+    return rows.map((row) => row.id);
+  } catch (error) {
+    console.warn('[plain-search] skipped:', error);
+    return [];
+  }
+}

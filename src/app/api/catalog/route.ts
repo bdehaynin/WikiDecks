@@ -30,7 +30,7 @@ import {
   type RarityTier,
 } from '@/lib/scoring';
 import { cardSearch, typedText } from '@/lib/search-text';
-import { accentMatches } from '@/lib/server/accent-search';
+import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -145,7 +145,7 @@ export async function GET(request: Request) {
         console.warn('[catalog] wishlist linking failed:', error);
       }
     }
-    const accented = await accentMatches(
+    const plain = await plainMatches(
       searchParams.get('q'),
       wishlistOnly && userId ? { wishedBy: userId } : 'catalogue',
     );
@@ -164,7 +164,7 @@ export async function GET(request: Request) {
                     { displayTitle: { contains: search, mode: 'insensitive' as const } },
                     { wikiTitle: { contains: search, mode: 'insensitive' as const } },
                     { snippet: { contains: search, mode: 'insensitive' as const } },
-                    ...(accented.length ? [{ id: { in: accented } }] : []),
+                    ...(plain.length ? [{ id: { in: plain } }] : []),
                   ],
           }
         : {}),

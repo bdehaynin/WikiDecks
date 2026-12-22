@@ -20,7 +20,7 @@ import { rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
 import { retryOnConflict } from './transaction-errors';
 import { Prisma } from '@/generated/prisma/client';
-import { accentPattern, plainTitleSql } from './accent-search';
+import { plainPattern, plainTitleSql } from './plain-search';
 import { cardSearch } from '@/lib/search-text';
 
 export interface SetCardView {
@@ -308,7 +308,7 @@ export async function getCollectionSetCards(
     WHERE state.id=1
       AND (${options.rarity ?? null}::text IS NULL OR c.rarity::text=${options.rarity ?? null})
       AND (${search}='' OR COALESCE(c."displayTitle", m.wiki_title) ILIKE ('%' || ${search} || '%') OR m.wiki_title ILIKE ('%' || ${search} || '%')
-        OR ${plainTitleSql(Prisma.sql`m.wiki_title`)} LIKE ${accentPattern(options.search)}::text)
+        OR ${plainTitleSql(Prisma.sql`m.wiki_title`)} LIKE ${plainPattern(options.search)}::text)
       AND (${cursor?.pageviews ?? null}::int IS NULL OR COALESCE(c.pageviews, 0) < ${cursor?.pageviews ?? null}
         OR (COALESCE(c.pageviews, 0)=${cursor?.pageviews ?? null} AND m.page_id < ${cursor?.id ?? 0}))
     ORDER BY COALESCE(c.pageviews, 0) DESC, m.page_id DESC

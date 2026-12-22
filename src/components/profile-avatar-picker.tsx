@@ -17,7 +17,7 @@ import { useMemo, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 
 import { avatarObjectPosition } from '@/lib/avatar';
-import { foldText } from '@/lib/search-text';
+import { plainText } from '@/lib/search-text';
 import type { RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
 import { blockTouchMenu } from '@/lib/touch-menu';
@@ -61,10 +61,10 @@ export function ProfileAvatarPickerModal({
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
-    const q = foldText(query);
+    const q = plainText(query);
     if (!q) return cards;
     return cards.filter(
-      (card) => foldText(card.displayTitle).includes(q) || foldText(card.snippet).includes(q),
+      (card) => plainText(card.displayTitle).includes(q) || plainText(card.snippet).includes(q),
     );
   }, [cards, query]);
 
