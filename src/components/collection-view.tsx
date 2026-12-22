@@ -36,10 +36,13 @@ import {
   ListChecks,
   Loader2,
   LogIn,
+  Minus,
+  Plus,
   Search,
   Sparkles,
   StarOff,
-  Tag,
+  TagPlus,
+  TagX,
   Trash2,
   X,
 } from 'lucide-react';
@@ -81,7 +84,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { TradeUpPanel } from './trade-up-panel';
 import { EmptyState } from './empty-state';
 import { CollectionOrganizer } from './collection-organizer';
-import { groupCopies } from '@/lib/collection-groups';
+import { groupCopies, pickCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import {
   CardGridSizeControl,
@@ -345,15 +348,12 @@ export function CollectionView() {
     }
   }
 
-  function toggleStackSelection(stack: { copies: CollectionCard[] }) {
-    const ids = stack.copies.map((copy) => copy.userCardId);
+  function selectFromStack(copies: CollectionCard[], count: number) {
+    const picked = pickCopies(copies, count);
     setSelectedIds((current) => {
       const next = new Set(current);
-      const remove = ids.every((id) => next.has(id));
-      for (const id of ids) {
-        if (remove) next.delete(id);
-        else next.add(id);
-      }
+      for (const copy of copies) next.delete(copy.userCardId);
+      for (const id of picked) next.add(id);
       return next;
     });
   }
@@ -832,8 +832,13 @@ export function CollectionView() {
             {stacks.map((stack) => {
               const card = stack.representative;
               const stackFavorite = stack.copies.every((copy) => copy.isFavorite);
-              const stackSelected =
-                multiSelect && stack.copies.every((copy) => selectedIds.has(copy.userCardId));
+              const selectedCount = multiSelect
+                ? stack.copies.filter((copy) => selectedIds.has(copy.userCardId)).length
+                : 0;
+              const stackSelected = selectedCount > 0;
+              // A tap takes the whole pile or drops it; the stepper sets a part of it.
+              const toggleStack = () =>
+                selectFromStack(stack.copies, stackSelected ? 0 : stack.copies.length);
               return (
                 <li key={stack.key} className="relative">
                   {/* A chosen card gets a colored frame on top of its tick. */}
@@ -848,28 +853,24 @@ export function CollectionView() {
                       card={card}
                       tags={card.tags ?? []}
                       tagColors={tagColors}
-                      onSelect={() =>
-                        multiSelect ? toggleStackSelection(stack) : setDetails(card)
-                      }
+                      onSelect={() => (multiSelect ? toggleStack() : setDetails(card))}
                       size={cardContentSize(gridSize)}
                       gridDensity={gridSize}
                       action={
                         multiSelect ? (
                           <button
                             type="button"
-                            onClick={() => toggleStackSelection(stack)}
-                            aria-pressed={stack.copies.every((copy) =>
-                              selectedIds.has(copy.userCardId),
-                            )}
-                            aria-label={`${stack.copies.every((copy) => selectedIds.has(copy.userCardId)) ? 'Deselect' : 'Select'} ${card.displayTitle}`}
+                            onClick={toggleStack}
+                            aria-pressed={stackSelected}
+                            aria-label={`${stackSelected ? 'Deselect' : 'Select'} ${card.displayTitle}`}
                             className={cn(
                               'rounded-md border p-1 shadow-sm backdrop-blur-sm',
-                              stack.copies.every((copy) => selectedIds.has(copy.userCardId))
+                              stackSelected
                                 ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
                                 : 'border-white/60 bg-black/50 text-white',
                             )}
                           >
-                            {stack.copies.every((copy) => selectedIds.has(copy.userCardId)) ? (
+                            {stackSelected ? (
                               <Check className="h-4 w-4" aria-hidden />
                             ) : (
                               <span className="block h-4 w-4" />
@@ -906,11 +907,18 @@ export function CollectionView() {
                       }
                     />
                   </div>
-                  {(card.ownedCopyCount ?? stack.copies.length) > 1 ? (
+                  {stackSelected && stack.copies.length > 1 ? (
+                    <CopyStepper
+                      title={card.displayTitle}
+                      count={selectedCount}
+                      total={stack.copies.length}
+                      onChange={(count) => selectFromStack(stack.copies, count)}
+                    />
+                  ) : (card.ownedCopyCount ?? stack.copies.length) > 1 ? (
                     <span
                       aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
                       title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute bottom-14 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
+                      className="absolute bottom-14 right-2 z-30 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
                       +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>
@@ -946,31 +954,35 @@ export function CollectionView() {
           </nav>
 
           {/* Room under the last cards so the selection bar never hides them. */}
-          {multiSelect ? <div aria-hidden className="h-52 sm:h-28" /> : null}
+          {multiSelect ? <div aria-hidden className="h-32 sm:h-28" /> : null}
           {multiSelect ? (
             // Sits above the phone tab bar (hidden from xl up). Each action says
             // how many selected copies it would change, and greys out at zero.
+            // Phones get two short rows, so the cards stay in view.
             <div
               role="region"
               aria-label="Selection actions"
-              className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-2xl rounded-2xl border border-white/10 bg-zinc-950/95 p-3 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:w-[min(42rem,calc(100vw-2rem))] sm:-translate-x-1/2 xl:bottom-4"
+              className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-2xl rounded-2xl border border-white/10 bg-zinc-950/95 p-2 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:w-[min(42rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:p-3 xl:bottom-4"
             >
-              <p className="mb-2 flex items-center gap-2 text-sm text-slate-300">
-                <strong className="font-mono text-base tabular-nums text-emerald-300">
-                  {formatNumber(selectedIds.size)}
-                </strong>
-                card{selectedIds.size === 1 ? '' : 's'} selected
-                {bulkBusy ? (
-                  <Loader2
-                    className="ml-auto h-4 w-4 shrink-0 animate-spin text-emerald-300"
-                    aria-label="Updating cards"
-                  />
-                ) : null}
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>button]:justify-center [&>button]:text-xs sm:[&>button]:text-sm">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <p className="mr-auto flex min-w-0 items-center gap-1.5 pl-1 text-xs text-slate-300 sm:text-sm">
+                  <strong className="font-mono text-base tabular-nums text-emerald-300">
+                    {formatNumber(selectedIds.size)}
+                  </strong>
+                  <span>
+                    <span className="max-sm:hidden">card{selectedIds.size === 1 ? '' : 's'} </span>
+                    selected
+                  </span>
+                  {bulkBusy ? (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin text-emerald-300"
+                      aria-label="Updating cards"
+                    />
+                  ) : null}
+                </p>
                 <button
                   type="button"
-                  className="btn-ghost"
+                  className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
                   onClick={() =>
                     setSelectedIds(
                       cards.every((c) => selectedIds.has(c.userCardId))
@@ -980,7 +992,7 @@ export function CollectionView() {
                   }
                   disabled={cards.length === 0}
                 >
-                  <ListChecks className="h-4 w-4" aria-hidden />
+                  <ListChecks className="h-4 w-4 max-sm:hidden" aria-hidden />
                   {cards.every((c) => selectedIds.has(c.userCardId))
                     ? 'Deselect page'
                     : 'Select page'}
@@ -988,7 +1000,7 @@ export function CollectionView() {
                 {filteredCount > cards.length && selectedIds.size < filteredCount ? (
                   <button
                     type="button"
-                    className="btn-ghost"
+                    className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
                     onClick={() => void selectAllMatching()}
                     disabled={selectingAll}
                   >
@@ -998,51 +1010,49 @@ export function CollectionView() {
                       : `Select all ${formatNumber(filteredCount)}`}
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  className="btn-ghost"
+              </div>
+              <div className="mt-2 flex gap-1.5 sm:gap-2">
+                <SelectionAction
+                  icon={<TagPlus className="h-4 w-4" aria-hidden />}
+                  label="Add tag"
+                  shortLabel="Tag"
+                  count={selectedIds.size}
+                  busy={bulkBusy}
                   onClick={() => setBulkTagMode('add')}
-                  disabled={selectedIds.size === 0 || bulkBusy}
-                >
-                  <Tag className="h-4 w-4" aria-hidden />
-                  Add tag ({formatNumber(selectedIds.size)})
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
+                />
+                <SelectionAction
+                  icon={<TagX className="h-4 w-4" aria-hidden />}
+                  label="Remove tag"
+                  shortLabel="Untag"
+                  count={withTags}
+                  busy={bulkBusy}
                   onClick={() => setBulkTagMode('remove')}
-                  disabled={withTags === 0 || bulkBusy}
-                >
-                  <Tag className="h-4 w-4" aria-hidden />
-                  Remove tag ({formatNumber(withTags)})
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
+                />
+                <SelectionAction
+                  icon={<FavoriteStar filled={false} className="h-4 w-4" />}
+                  label="Favorite"
+                  count={toFavorite}
+                  busy={bulkBusy}
                   onClick={() => void applyBulkFavorite(true)}
-                  disabled={toFavorite === 0 || bulkBusy}
-                >
-                  <FavoriteStar filled={false} className="h-4 w-4" />
-                  Favorite ({formatNumber(toFavorite)})
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
+                />
+                <SelectionAction
+                  icon={<StarOff className="h-4 w-4" aria-hidden />}
+                  label="Unfavorite"
+                  count={toUnfavorite}
+                  busy={bulkBusy}
                   onClick={() => void applyBulkFavorite(false)}
-                  disabled={toUnfavorite === 0 || bulkBusy}
-                >
-                  <StarOff className="h-4 w-4" aria-hidden />
-                  Unfavorite ({formatNumber(toUnfavorite)})
-                </button>
+                />
                 <button
                   type="button"
-                  className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
+                  aria-label={`Discard (${formatNumber(discardable)}) for +${formatNumber(discardCoins)} WikiCoins`}
+                  className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-red-600 px-1.5 text-xs font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
                   onClick={() => setConfirmBulkDust(true)}
                   disabled={discardable === 0 || bulkBusy}
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                  Discard ({formatNumber(discardable)}) for +{formatNumber(discardCoins)}
-                  <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+                  <Trash2 className="h-4 w-4 shrink-0 max-sm:hidden" aria-hidden />
+                  Discard<span className="max-sm:hidden"> ({formatNumber(discardable)})</span> +
+                  {formatNumber(discardCoins)}
+                  <WikicoinIcon className="h-3.5 w-3.5 shrink-0 text-[9px]" />
                 </button>
               </div>
             </div>
@@ -1223,6 +1233,94 @@ export function CollectionView() {
           onChanged={() => void load()}
         />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * One action of the selection bar. Phones show a short word under the icon;
+ * wider screens add how many selected copies the action would change.
+ */
+function SelectionAction({
+  icon,
+  label,
+  shortLabel = label,
+  count,
+  busy,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  shortLabel?: string;
+  count: number;
+  busy: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label} (${formatNumber(count)})`}
+      onClick={onClick}
+      disabled={count === 0 || busy}
+      className="btn-ghost min-h-11 min-w-10 shrink-0 flex-col gap-0.5 whitespace-nowrap px-1 py-1 text-[10px] leading-none sm:px-2.5 sm:text-xs"
+    >
+      {icon}
+      <span className="sm:hidden">{shortLabel}</span>
+      <span className="max-sm:hidden">
+        {label} ({formatNumber(count)})
+      </span>
+    </button>
+  );
+}
+
+/**
+ * How many copies of a selected pile are picked. It stops at 1 rather than 0:
+ * at 0 it would vanish under the finger, and the next tap would land on the
+ * card and select the whole pile again.
+ */
+function CopyStepper({
+  title,
+  count,
+  total,
+  onChange,
+}: {
+  title: string;
+  count: number;
+  total: number;
+  onChange: (count: number) => void;
+}) {
+  const buttonClass =
+    'flex h-full flex-1 items-center justify-center text-white transition-colors hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent';
+  return (
+    <div
+      role="group"
+      aria-label={`Copies of ${title} selected`}
+      className="absolute inset-x-1.5 bottom-8 z-30 mx-auto flex h-9 max-w-36 items-center overflow-hidden rounded-lg bg-zinc-950/90 shadow-lg ring-1 ring-white/30"
+    >
+      <button
+        type="button"
+        className={buttonClass}
+        aria-label={`Select one copy fewer of ${title}`}
+        disabled={count <= 1}
+        onClick={() => onChange(count - 1)}
+      >
+        <Minus className="h-4 w-4" aria-hidden />
+      </button>
+      <span
+        aria-live="polite"
+        className="shrink-0 font-mono text-xs font-bold tabular-nums text-white"
+      >
+        {count}/{total}
+      </span>
+      <button
+        type="button"
+        className={buttonClass}
+        aria-label={`Select one copy more of ${title}`}
+        disabled={count >= total}
+        onClick={() => onChange(count + 1)}
+      >
+        <Plus className="h-4 w-4" aria-hidden />
+      </button>
     </div>
   );
 }

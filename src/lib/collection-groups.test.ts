@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { copyTags, groupCopies } from './collection-groups';
+import { copyTags, groupCopies, pickCopies } from './collection-groups';
 
 interface TestCopy {
   userCardId: string;
@@ -103,5 +103,34 @@ describe('copyTags', () => {
   it('returns an empty map for singletons and empty lists', () => {
     expect(copyTags([]).size).toBe(0);
     expect(copyTags([{ userCardId: 'a', cardId: 'c-1' }]).size).toBe(0);
+  });
+});
+
+describe('pickCopies', () => {
+  const copy = (userCardId: string, extra = {}) => ({
+    userCardId,
+    isFavorite: false,
+    inAuction: false,
+    lockReason: null,
+    tags: [],
+    ...extra,
+  });
+  const pile = [
+    copy('favorite', { isFavorite: true }),
+    copy('tagged', { tags: ['Keep'] }),
+    copy('plain-1'),
+    copy('held', { lockReason: 'Trade' }),
+    copy('plain-2'),
+  ];
+
+  it('takes plain copies first, then tagged ones, then favorites and held copies', () => {
+    expect(pickCopies(pile, 2)).toEqual(['plain-1', 'plain-2']);
+    expect(pickCopies(pile, 3)).toEqual(['plain-1', 'plain-2', 'tagged']);
+    expect(pickCopies(pile, 5)).toHaveLength(5);
+  });
+
+  it('picks nothing at zero and never more than the pile', () => {
+    expect(pickCopies(pile, 0)).toEqual([]);
+    expect(pickCopies(pile, 9)).toHaveLength(5);
   });
 });

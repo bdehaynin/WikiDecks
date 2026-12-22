@@ -367,7 +367,7 @@ it('selects every matching copy across pages for bulk actions', async () => {
   await waitFor(() =>
     expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 500, offset: 0 })),
   );
-  await screen.findByText('cards selected', { exact: false });
+  await screen.findByRole('button', { name: 'Add tag (3)' });
   // Each action counts what it would change; the favorite is kept from discard.
   expect(screen.getByRole('button', { name: 'Favorite (2)' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Remove tag (0)' }).hasAttribute('disabled')).toBe(
@@ -381,6 +381,64 @@ it('selects every matching copy across pages for bulk actions', async () => {
       ids: ['a1', 'b1', 'c1'],
     }),
   );
+});
+
+it('lets the player choose how many copies of a pile are selected', async () => {
+  mocks.manage.mockResolvedValue({ updated: 2, skipped: 0, coins: 12, coinsCredited: 2 });
+  mocks.load.mockResolvedValue({
+    cards: [
+      copy('a1', 'a', { isFavorite: true, lockReason: 'Favorite' }),
+      copy('a2', 'a'),
+      copy('a3', 'a'),
+      copy('a4', 'a'),
+      copy('b1', 'b'),
+    ],
+    totalCount: 5,
+    filteredCount: 5,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  });
+  render(<CollectionView />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Select multiple' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Card a' }));
+  const stepper = screen.getByRole('group', { name: 'Copies of Card a selected' });
+  expect(within(stepper).getByText('4/4')).toBeTruthy();
+  const fewer = within(stepper).getByRole('button', { name: /one copy fewer/ });
+  const more = within(stepper).getByRole('button', { name: /one copy more/ });
+  expect(more.hasAttribute('disabled')).toBe(true);
+  for (let taps = 0; taps < 3; taps++) fireEvent.click(fewer);
+  // It stops at one copy, so a stray tap cannot bring the whole pile back.
+  expect(within(stepper).getByText('1/4')).toBeTruthy();
+  expect(fewer.hasAttribute('disabled')).toBe(true);
+  fireEvent.click(more);
+
+  // The favorite copy is the last one picked, so it is not in a selection of two.
+  fireEvent.click(screen.getByRole('button', { name: /Discard \(2\) for/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard cards' }));
+  await waitFor(() =>
+    expect(mocks.manage).toHaveBeenCalledWith({ action: 'discard', ids: ['a2', 'a3'] }),
+  );
+});
+
+it('shows no copy stepper on a single card and drops a part-selected pile on tap', async () => {
+  mocks.load.mockResolvedValue({
+    cards: [copy('a1', 'a'), copy('a2', 'a'), copy('b1', 'b')],
+    totalCount: 3,
+    filteredCount: 3,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  });
+  render(<CollectionView />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Select multiple' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Card b' }));
+  expect(screen.queryByRole('group', { name: 'Copies of Card b selected' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Select Card a' }));
+  fireEvent.click(screen.getByRole('button', { name: /one copy fewer of Card a/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Deselect Card a' }));
+  expect(screen.queryByRole('group', { name: 'Copies of Card a selected' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Add tag (1)' })).toBeTruthy();
 });
 
 describe('empty collection', () => {
