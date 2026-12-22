@@ -89,7 +89,7 @@ export function FriendsFeed() {
         </p>
       ) : null}
       {items === null && !error ? (
-        <p role="status" className="text-sm text-ink-muted">
+        <p role="status" aria-busy="true" className="text-sm text-ink-muted">
           Loading…
         </p>
       ) : null}

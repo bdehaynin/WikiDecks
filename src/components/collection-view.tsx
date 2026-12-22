@@ -603,7 +603,10 @@ export function CollectionView() {
       >
         {/* Phones skip this line: the statistics panel below gives the same count. */}
         <p
-          className={cn('text-sm text-ink-muted', data?.stats && ownedCount > 0 && 'max-sm:hidden')}
+          className={cn(
+            'text-sm text-ink-muted',
+            (data === null || (data.stats && ownedCount > 0)) && 'max-sm:hidden',
+          )}
         >
           {data === null ? (
             error ? null : (

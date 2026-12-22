@@ -81,7 +81,11 @@ export function BattleGate({ children }: { children: React.ReactNode }) {
 
 export function LoadingBattle() {
   return (
-    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-ink-muted">
+    <div
+      role="status"
+      aria-busy="true"
+      className="panel flex items-center justify-center gap-3 p-12 text-ink-muted"
+    >
       <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Loading battle…
     </div>
   );

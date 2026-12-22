@@ -137,7 +137,6 @@ export function AchievementsView() {
 
   const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
   const [board, setBoard] = useState<WeeklyQuestBoard | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [questClaiming, setQuestClaiming] = useState<string | null>(null);
   const [isClaimingAll, setIsClaimingAll] = useState(false);
@@ -153,18 +152,14 @@ export function AchievementsView() {
   const load = useCallback(async () => {
     if (!isSignedIn) {
       setEntries(null);
-      setIsLoading(false);
       return;
     }
-    setIsLoading(true);
     try {
       const result = await getAchievementProgress();
       setEntries(result.entries);
       setLoadError(null);
     } catch (cause) {
       setLoadError(errorMessage(cause, 'Could not load achievements.'));
-    } finally {
-      setIsLoading(false);
     }
   }, [isSignedIn]);
 
@@ -289,7 +284,7 @@ export function AchievementsView() {
     }
   }
 
-  if (status === 'loading' || (isLoading && entries === null)) {
+  if (status === 'loading' || (isSignedIn && entries === null && !loadError)) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
