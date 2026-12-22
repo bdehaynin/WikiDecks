@@ -277,7 +277,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                 className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#111715] shadow-2xl shadow-black/60"
               >
                 <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2.5">
-                  <h2 className="text-sm font-semibold text-ink-body">Notifications</h2>
+                  <h2 className="text-sm font-semibold text-slate-200">Notifications</h2>
                   <button
                     type="button"
                     onClick={() => setSeen(writeWatermarkNow())}
@@ -287,7 +287,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                   </button>
                 </div>
                 {items.length === 0 ? (
-                  <p className="px-4 py-6 text-center text-xs text-ink-muted">
+                  <p className="px-4 py-6 text-center text-xs text-slate-400">
                     No new notifications.
                   </p>
                 ) : (
@@ -316,13 +316,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                               <Icon className="h-3 w-3" aria-hidden />
                             </span>
                             <span className="min-w-0">
-                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                                 {item.kind.replace('_', ' ')}
                               </span>
-                              <span className="mt-0.5 block text-[13px] leading-4 text-ink-body">
+                              <span className="mt-0.5 block text-[13px] leading-4 text-slate-200">
                                 {item.title}
                               </span>
-                              <span className="mt-0.5 block text-xs leading-4 text-ink-muted">
+                              <span className="mt-0.5 block text-xs leading-4 text-slate-400">
                                 {item.detail}
                               </span>
                             </span>
