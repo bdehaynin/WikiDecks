@@ -461,5 +461,8 @@ export class PackEngine {
       else material?.dispose();
     });
     this.renderer.dispose();
+    // Phones allow only a few live contexts: give this one back now rather
+    // than when the browser next cleans up. The canvas can't be drawn on again.
+    this.renderer.forceContextLoss();
   }
 }

@@ -287,7 +287,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   if (!interactive) {
     return (
       <div ref={hostRef} aria-hidden className={cn('relative', className)}>
-        <canvas ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
+        <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
       </div>
     );
   }
@@ -310,7 +310,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       onClick={gestureMode === 'tap' ? tapOpen : undefined}
       onKeyDown={gestureMode === 'tap' ? tapKeyDown : undefined}
     >
-      <canvas ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
+      <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
     </div>
   );
 });
