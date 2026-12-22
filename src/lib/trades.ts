@@ -295,6 +295,26 @@ export function tradeOutcome(
   return { label: 'Cancelled', tone: 'muted', reason: null };
 }
 
+/** Column headings: past tense once the swap really happened. */
+export function tradeSideTitles(status: string): { give: string; receive: string } {
+  return status === TRADE_ACCEPTED
+    ? { give: 'You gave', receive: 'You received' }
+    : { give: 'You give', receive: 'You receive' };
+}
+
+/** Copies of the same card on one side, shown once with a count. */
+export function groupCopies<T extends { card: { id: string } }>(
+  slots: readonly T[],
+): Array<{ slot: T; count: number }> {
+  const groups = new Map<string, { slot: T; count: number }>();
+  for (const slot of slots) {
+    const group = groups.get(slot.card.id);
+    if (group) group.count += 1;
+    else groups.set(slot.card.id, { slot, count: 1 });
+  }
+  return [...groups.values()];
+}
+
 /** "2 cards and 50 WikiCoins" - what one side of an offer holds, in words. */
 export function offerContents(cardCount: number, coins: number): string {
   const parts: string[] = [];

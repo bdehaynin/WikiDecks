@@ -155,13 +155,13 @@ export function NotificationPrompt() {
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
               Notifications
             </span>
-            <span className="block text-lg font-bold text-ink">Never miss a thing</span>
+            <span className="block text-lg font-bold text-white">Never miss a thing</span>
           </span>
           <button
             type="button"
             onClick={dismiss}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
@@ -172,7 +172,7 @@ export function NotificationPrompt() {
             : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
         </p>
         {offer.push && offer.email ? (
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-ink-body ring-1 ring-inset ring-white/10">
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-slate-200 ring-1 ring-inset ring-white/10">
             <input
               type="checkbox"
               checked={emailChecked}
@@ -204,7 +204,7 @@ export function NotificationPrompt() {
         <button
           type="button"
           onClick={dismiss}
-          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-ink-body ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
+          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
         >
           No thanks
         </button>
