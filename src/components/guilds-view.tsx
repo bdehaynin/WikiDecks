@@ -32,13 +32,14 @@ import {
   type GuildListEntry,
   type MyGuild,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatClock, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
+import { ChatDay } from './chat-day';
 import { LoadError } from './load-error';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
@@ -573,22 +574,13 @@ function GuildChat({ guildId }: { guildId: string }) {
         {messages.length > 0 ? (
           messages.map((message, index) => (
             <div key={message.id} className="text-sm">
-              {index === 0 ||
-              new Date(messages[index - 1]!.createdAt).toDateString() !==
-                new Date(message.createdAt).toDateString() ? (
-                <p className="my-3 text-center text-xs text-ink-muted">
-                  {new Date(message.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-                </p>
-              ) : null}
+              <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
               <span className="font-medium text-blue-700 dark:text-blue-300">
                 {message.author.username}
               </span>{' '}
               {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
               <span className="text-[11px] tabular-nums text-ink-muted">
-                {new Date(message.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {formatClock(message.createdAt)}
               </span>
               <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
             </div>

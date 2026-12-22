@@ -13,7 +13,7 @@
  * friends list.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -34,6 +34,8 @@ import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
+import { ChatDay } from './chat-day';
+import { formatClock } from '@/lib/format';
 import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
@@ -390,28 +392,27 @@ function Conversation({
           </button>
         ) : null}
         {messages.length > 0 ? (
-          messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
-            >
-              <p
-                className={cn(
-                  'break-words rounded-xl px-3 py-1.5',
-                  message.isMine
-                    ? 'bg-blue-600/80 text-white'
-                    : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
-                )}
+          messages.map((message, index) => (
+            <Fragment key={message.id}>
+              <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
+              <div
+                className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
               >
-                {message.content}
-              </p>
-              <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
-                {new Date(message.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </p>
-            </div>
+                <p
+                  className={cn(
+                    'break-words rounded-xl px-3 py-1.5',
+                    message.isMine
+                      ? 'bg-blue-600/80 text-white'
+                      : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
+                  )}
+                >
+                  {message.content}
+                </p>
+                <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
+                  {formatClock(message.createdAt)}
+                </p>
+              </div>
+            </Fragment>
           ))
         ) : (
           <p className="py-6 text-center text-xs text-ink-muted">No messages yet.</p>

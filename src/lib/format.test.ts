@@ -9,6 +9,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  chatDay,
+  formatClock,
   formatProgressPercent,
   formatBidTime,
   formatCount,
@@ -66,5 +68,19 @@ describe('formatProgressPercent', () => {
     expect(formatProgressPercent(0, 0)).toBe('0%');
     expect(formatProgressPercent(13, 50)).toBe('50%');
     expect(formatProgressPercent(26, 100)).toBe('100%');
+  });
+});
+
+describe('chat times', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5);
+
+  it('writes the clock in English whatever the device', () => {
+    expect(formatClock(at(3, 17))).toMatch(/^5:05\sPM$/);
+  });
+
+  it('prints the day once, above its first message', () => {
+    expect(chatDay(at(3, 9))).toBe('Dec 3, 2026');
+    expect(chatDay(at(3, 17), at(3, 9))).toBeNull();
+    expect(chatDay(at(4, 0), at(3, 23))).toBe('Dec 4, 2026');
   });
 });
