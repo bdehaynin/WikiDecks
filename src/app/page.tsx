@@ -21,10 +21,15 @@ import {
  */
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
   const session = await getServerSession(authOptions);
   if (session?.user) redirect('/pack');
 
+  const { callbackUrl } = await searchParams;
   const { carousel, features } = await getLandingCards();
 
   return (
@@ -38,7 +43,7 @@ export default async function HomePage() {
         </div>
         <div className="mx-auto max-w-5xl">
           <div className="mt-8 sm:mt-10">
-            <LandingHero />
+            <LandingHero callbackUrl={typeof callbackUrl === 'string' ? callbackUrl : undefined} />
           </div>
           <div className="mt-10 sm:mt-14">
             <LandingFeatures cards={features} />

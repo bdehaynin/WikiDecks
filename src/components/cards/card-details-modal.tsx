@@ -112,6 +112,8 @@ export function lockedCopyMessage(reason: string | null | undefined): string {
     case 'Battle room':
     case 'Group battle':
       return 'This copy is in a group battle deck. You can sell, trade or discard it once that battle ends.';
+    case 'Favorite':
+      return 'This copy is a favorite. Remove the star to discard it.';
     case 'Auction':
     default:
       return 'This copy is up for auction. Cancel the auction or wait for it to end to sell, trade or discard it.';
@@ -493,6 +495,12 @@ export function CardDetailsModal({
     if (outcome === 'failed') tell('Could not share this card from this browser.', 'error');
   };
 
+  const ownerLock =
+    owner && (owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite'))
+      ? (owner.lockReason ?? 'Auction')
+      : null;
+  const favoriteHint = favorite ? 'Remove the star to sell or discard this copy' : undefined;
+
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
   async function dust() {
@@ -509,7 +517,9 @@ export function CardDetailsModal({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 409
-          ? 'This card is committed to an auction, trade, or battle and cannot be discarded.'
+          ? cause.body?.code === 'COPY_FAVORITED'
+            ? lockedCopyMessage('Favorite')
+            : 'This card is committed to an auction, trade, or battle and cannot be discarded.'
           : errorMessage(cause, 'Could not discard the card.');
       tell(message, 'error');
     } finally {
@@ -973,15 +983,17 @@ export function CardDetailsModal({
                 without scrolling, even as the content above grows. */}
             {tab === 'details' && owner ? (
               <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3">
-                {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
+                {ownerLock ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
-                    {lockedCopyMessage(owner.lockReason || 'Auction')}
+                    {lockedCopyMessage(ownerLock)}
                   </p>
                 ) : (
                   <>
                     <button
                       ref={sellButton}
                       type="button"
+                      disabled={favorite}
+                      title={favoriteHint}
                       onClick={() =>
                         setListingCard({
                           ...card,
@@ -996,6 +1008,8 @@ export function CardDetailsModal({
                     </button>
                     <button
                       type="button"
+                      disabled={favorite}
+                      title={favoriteHint}
                       onClick={() => setConfirmingDust(true)}
                       className="btn-ghost flex-1"
                     >

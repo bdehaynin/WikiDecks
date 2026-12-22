@@ -292,7 +292,7 @@ export function CollectionWishlistView() {
                       aria-pressed={isSelected}
                       aria-label={`${isSelected ? 'Deselect' : 'Select'} ${row.displayTitle}`}
                       className={cn(
-                        'absolute right-2 top-2 rounded-md border p-1 shadow-sm backdrop-blur-sm',
+                        'absolute right-2 top-2 z-30 rounded-md border p-1 shadow-sm backdrop-blur-sm',
                         isSelected
                           ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
                           : 'border-white/60 bg-black/50 text-white',
@@ -311,7 +311,7 @@ export function CollectionWishlistView() {
                       disabled={busy}
                       aria-label={`Remove ${row.displayTitle} from your wishlist`}
                       title="Remove from wishlist"
-                      className="absolute right-2 top-2 rounded-lg bg-black/70 p-1.5 text-slate-300 ring-1 ring-white/20 transition-colors hover:bg-black/90 hover:text-white disabled:opacity-50"
+                      className="absolute right-2 top-2 z-30 rounded-lg bg-black/70 p-1.5 text-slate-300 ring-1 ring-white/20 transition-colors hover:bg-black/90 hover:text-white disabled:opacity-50"
                     >
                       <X className="h-4 w-4" aria-hidden />
                     </button>

@@ -133,6 +133,8 @@ export interface ApiErrorBody {
   field?: string;
   required?: number;
   available?: string[];
+  /** The copy a refusal is about, such as a card that became a favorite. */
+  userCardId?: string;
 }
 
 /**

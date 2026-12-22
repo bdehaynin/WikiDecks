@@ -13,6 +13,7 @@ import {
   QuizOptions,
   useBattleResource,
 } from '@/components/wiki-battle-shared';
+import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { useToast } from '@/components/toast-provider';
 import type { PartyView } from '@/lib/wiki-battle';
@@ -264,6 +265,7 @@ export function WikiBattleParty({ code }: { code: string }) {
             rareOrHigher
             busy={busy}
             onClose={() => setPicker(false)}
+            unavailableReason={(card) => deckUnavailableReason(card, [])}
             onSelect={(card) => {
               setPicker(false);
               void mutate({ action: 'propose', cardId: card.userCardId });

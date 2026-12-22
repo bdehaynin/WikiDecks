@@ -827,7 +827,7 @@ describe('CardDetailsModal owner actions', () => {
     expect(mockedDust).not.toHaveBeenCalled();
   });
 
-  it('keeps sell/discard active while starred, with no favorite-lock banner', () => {
+  it('turns sell/discard off while starred, with no favorite-lock banner', () => {
     render(
       <CardDetailsModal
         card={testCard()}
@@ -838,8 +838,12 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     expect(screen.queryByText(/remove this card from favorites/i)).toBeNull();
-    expect(screen.getByRole('button', { name: /sell on auction house/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /discard/i })).toBeDefined();
+    // The server refuses both for a favorite.
+    expect(screen.getByRole('button', { name: /sell on auction house/i })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByRole('button', { name: /discard/i })).toHaveProperty('disabled', true);
   });
 
   it('hides owner actions for unowned copies', () => {

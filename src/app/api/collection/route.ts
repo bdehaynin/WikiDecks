@@ -63,6 +63,20 @@ const MAX_FILTER_TAGS = 50;
  */
 const MAX_TAG_RANKED = 3000;
 
+/**
+ * The lock that matters most on a copy. A favorite can still be fielded, so an
+ * auction or a battle is named first; a favorite can't be traded, so it is
+ * named before a pending trade.
+ */
+function copyLockReason(
+  copy: { isFavorite: boolean; inAuction: boolean },
+  lock: string | null,
+): string | null {
+  if (copy.inAuction) return 'Auction';
+  if (lock && lock !== 'Pending trade') return lock;
+  return copy.isFavorite ? 'Favorite' : lock;
+}
+
 export async function GET(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -276,11 +290,10 @@ export async function GET(request: Request) {
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.
           inAuction: row.inAuction,
-          lockReason: row.isFavorite
-            ? 'Favorite'
-            : row.inAuction
-              ? 'Auction'
-              : (locks.find((l) => l.userCardId === row.id)?.reason ?? null),
+          lockReason: copyLockReason(
+            row,
+            locks.find((lock) => lock.userCardId === row.id)?.reason ?? null,
+          ),
           // Pull treatment of this copy (rolled at open time).
           variant: { isFullArt: false, isShiny: row.isShiny },
           editionMonth: row.editionMonth,

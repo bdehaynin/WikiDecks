@@ -96,7 +96,7 @@ export function CardPickGrid({
             {lockLabel ? (
               <span
                 aria-hidden
-                className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow"
+                className="pointer-events-none absolute bottom-2 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow"
               >
                 {lockLabel}
               </span>
@@ -104,7 +104,7 @@ export function CardPickGrid({
             {active ? (
               <span
                 aria-hidden
-                className="absolute left-1/2 top-2 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow"
+                className="absolute left-1/2 top-2 z-30 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow"
               >
                 <Check className="h-4 w-4" />
               </span>

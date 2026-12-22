@@ -721,13 +721,15 @@ export function GuildHubDashboard({
                       <li>The cards you asked for on the guild wishlist are removed.</li>
                     </>
                   )}
-                  <li>
-                    What you do from now on no longer scores for this guild. Points you already
-                    scored this week stay with it
-                    {guild.isHouse
-                      ? '.'
-                      : ', and if it finishes in the top three you still get this week’s reward.'}
-                  </li>
+                  {lastPlayer ? null : (
+                    <li>
+                      What you do from now on no longer scores for this guild. Points you already
+                      scored this week stay with it
+                      {guild.isHouse
+                        ? '.'
+                        : ', and if it finishes in the top three you still get this week’s reward.'}
+                    </li>
+                  )}
                   <li>You keep all your cards and WikiCoins.</li>
                 </ul>
               </>

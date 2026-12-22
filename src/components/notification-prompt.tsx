@@ -73,7 +73,12 @@ export function NotificationPrompt() {
     try {
       const [push, email] = await Promise.all([pushOffered(), emailOffered()]);
       // The installed-app moment is about push; email alone waits for a pack.
-      if (push || (afterPack && email)) setOffer({ push, email });
+      if (!push && !(afterPack && email)) return;
+      // One window at a time: wait for the install banner, the guide or a card to close.
+      while (document.querySelector('[role="dialog"], [data-first-visit-guide]')) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      }
+      if (!hasDeclinedNotifyPrompt()) setOffer({ push, email });
     } finally {
       checking.current = false;
     }

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
+import { authLandingUrl } from '@/lib/auth-entry';
 import { cn } from '@/lib/cn';
 
 import { Logo } from './logo';
@@ -82,7 +83,7 @@ export function LandingBrand() {
 }
 
 /** Headline and supporting copy below the carousel. */
-export function LandingHero() {
+export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
   return (
     <div className="max-w-2xl">
       <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
@@ -94,10 +95,13 @@ export function LandingHero() {
       </p>
       {/* Wide screens show the form beside the headline. */}
       <div className="mt-5 flex gap-3 lg:hidden">
-        <Link href="/?auth=register#account" className="btn-primary flex-1 sm:flex-none">
+        <Link
+          href={authLandingUrl('register', callbackUrl)}
+          className="btn-primary flex-1 sm:flex-none"
+        >
           Create account
         </Link>
-        <Link href="/?auth=login#account" className="btn-ghost flex-1 sm:flex-none">
+        <Link href={authLandingUrl('login', callbackUrl)} className="btn-ghost flex-1 sm:flex-none">
           Sign in
         </Link>
       </div>

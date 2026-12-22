@@ -266,17 +266,25 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
   function openSet(set: CollectionSetView) {
     setOpen(set);
-    const url = new URL(window.location.href);
-    url.searchParams.set('category', set.category);
-    window.history.pushState({ collectionCategory: set.category }, '', url);
   }
+
+  // The window's own history entry (see `useBackToClose`) carries the address
+  // of the open set, so Back closes the set and leaves the list as it was.
+  const openCategory = open?.category ?? null;
+  useEffect(() => {
+    if (!openCategory) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('category') === openCategory) return;
+    url.searchParams.set('category', openCategory);
+    window.history.replaceState(window.history.state, '', url);
+  }, [openCategory]);
 
   function closeSet() {
     setOpen(null);
     const url = new URL(window.location.href);
     if (!url.searchParams.has('category')) return;
     url.searchParams.delete('category');
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
   }
 
   if (status === 'loading') {
@@ -712,7 +720,14 @@ function SetCardsPopup({
             role="alert"
             className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
           >
-            {error}
+            {error}{' '}
+            <button
+              type="button"
+              className="font-semibold underline"
+              onClick={() => void load(null, false)}
+            >
+              Try again
+            </button>
           </p>
         ) : null}
 

@@ -52,6 +52,7 @@ export interface DeferredInstallPrompt {
  */
 export function useInstallPrompt(): {
   deferred: DeferredInstallPrompt | null;
+  spendDeferred: () => void;
   installed: boolean;
   os: MobileOs | null;
   inApp: boolean;
@@ -84,7 +85,9 @@ export function useInstallPrompt(): {
     };
   }, []);
 
-  return { deferred, installed, os, inApp, safariVersion };
+  /** The browser accepts one `prompt()` per event; after it, only the manual steps work. */
+  const spendDeferred = useCallback(() => setDeferred(null), []);
+  return { deferred, spendDeferred, installed, os, inApp, safariVersion };
 }
 
 /**
@@ -240,7 +243,7 @@ export function InstallGuideModal({
 /** Post-login mobile bottom sheet (English copy). */
 export function MobileInstallBanner() {
   const { status } = useSession();
-  const { deferred, installed, os, inApp, safariVersion } = useInstallPrompt();
+  const { deferred, spendDeferred, installed, os, inApp, safariVersion } = useInstallPrompt();
   const [visible, setVisible] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -274,13 +277,14 @@ export function MobileInstallBanner() {
   const nativeInstall = useCallback(() => {
     if (!deferred) return;
     deferred.prompt();
+    spendDeferred();
     void deferred.userChoice
       .then((choice) => {
         if (choice.outcome === 'accepted') dismiss();
         else setGuideOpen(true);
       })
       .catch(() => setGuideOpen(true));
-  }, [deferred, dismiss]);
+  }, [deferred, spendDeferred, dismiss]);
 
   async function install() {
     if (deferred) {

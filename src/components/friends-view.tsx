@@ -11,7 +11,7 @@
  * outright, so a future request starts clean.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
@@ -134,13 +134,19 @@ export function FriendsView() {
     }
   }
 
+  const answering = useRef(new Set<string>());
   async function answer(friendshipId: string, action: 'ACCEPT' | 'REJECT') {
+    // The request stays on screen until the list is read again: a second tap does nothing.
+    if (answering.current.has(friendshipId)) return;
+    answering.current.add(friendshipId);
     try {
       await respondFriendRequest(friendshipId, action);
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
       await refresh();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not answer the request.'));
+    } finally {
+      answering.current.delete(friendshipId);
     }
   }
 

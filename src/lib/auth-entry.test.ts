@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { authLandingUrl } from './auth-entry';
 
 it('keeps sign-in entry points on the landing page while preserving the intended destination', () => {
-  expect(authLandingUrl('login')).toBe('/?auth=login');
-  expect(authLandingUrl('register')).toBe('/?auth=register');
+  expect(authLandingUrl('login')).toBe('/?auth=login#account');
+  expect(authLandingUrl('register')).toBe('/?auth=register#account');
   const url = new URL(authLandingUrl('login', '/trades?tab=incoming'), 'https://wiki-decks.com');
   expect(url.pathname).toBe('/');
   expect(url.searchParams.get('callbackUrl')).toBe('/trades?tab=incoming');

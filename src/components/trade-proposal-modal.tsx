@@ -103,6 +103,14 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
   };
 }
 
+function withoutLocked(selected: Set<string>, entries: readonly Entry[]): Set<string> {
+  const locked = entries.filter((entry) => entry.lockLabel && selected.has(entry.userCardId));
+  if (locked.length === 0) return selected;
+  const next = new Set(selected);
+  for (const entry of locked) next.delete(entry.userCardId);
+  return next;
+}
+
 function parseCoins(raw: string): number | null {
   if (raw.trim() === '') return 0;
   const value = Number(raw);
@@ -180,12 +188,17 @@ export function TradeProposalModal({
         const theirsTags = copyTags(
           inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
         );
-        setMine(
-          collection.cards.map((card) => toEntry(card, mineTags.get(card.userCardId) ?? null)),
+        const mineEntries = collection.cards.map((card) =>
+          toEntry(card, mineTags.get(card.userCardId) ?? null),
         );
-        setTheirs(
-          inventory.cards.map((card) => toEntry(card, theirsTags.get(card.userCardId) ?? null)),
+        const theirEntries = inventory.cards.map((card) =>
+          toEntry(card, theirsTags.get(card.userCardId) ?? null),
         );
+        setMine(mineEntries);
+        setTheirs(theirEntries);
+        // A counter-offer starts from the old offer: leave out what can no longer be traded.
+        setSelectedMine((current) => withoutLocked(current, mineEntries));
+        setSelectedTheirs((current) => withoutLocked(current, theirEntries));
         setMineTagOptions(collection.userTags ?? []);
         setTheirTagOptions(inventory.userTags ?? []);
         setMineTotal(collection.filteredCount ?? collection.totalCount);
@@ -324,8 +337,16 @@ export function TradeProposalModal({
       }
       onCreated(outcome);
     } catch (cause) {
-      const message =
-        cause instanceof ApiError && cause.status === 409
+      const refusedId =
+        cause instanceof ApiError && cause.body?.code === 'CARD_FAVORITED'
+          ? cause.body.userCardId
+          : null;
+      const refused = [...(mine ?? []), ...(theirs ?? [])].find(
+        (entry) => entry.userCardId === refusedId,
+      );
+      const message = refused
+        ? `${refused.displayTitle} is now a favorite and can’t be traded.`
+        : cause instanceof ApiError && cause.status === 409
           ? `${cause.message} Their inventory may have changed - re-pick and retry.`
           : errorMessage(
               cause,

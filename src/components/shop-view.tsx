@@ -12,7 +12,7 @@
  * the shop preview and the stage cannot disagree about what is owned.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
@@ -75,8 +75,11 @@ export function ShopView() {
     void load();
   }, [load]);
 
+  /** Set at once, where `busy` waits for the next render: a double tap buys once. */
+  const buying = useRef(false);
   async function buy(item: CosmeticStoreItem) {
-    if (busy) return;
+    if (busy || buying.current) return;
+    buying.current = true;
     setBusy(`buy:${item.id}`);
     try {
       const result = await buyCosmetic(
@@ -93,6 +96,7 @@ export function ShopView() {
     } catch (cause) {
       notify(errorMessage(cause, 'Could not complete the purchase.'));
     } finally {
+      buying.current = false;
       setBusy(null);
     }
   }

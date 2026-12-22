@@ -80,7 +80,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         if (!cancelled) setActiveName(result.profile.user.username);
       })
       .catch(() => {
-        if (!cancelled) setActiveName(null);
+        if (cancelled) return;
+        // The player is gone (or can't be read): back to the conversation list.
+        setActiveName(null);
+        setActiveId(null);
       });
     return () => {
       cancelled = true;
