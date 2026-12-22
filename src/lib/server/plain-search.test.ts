@@ -30,6 +30,10 @@ describe('plainPattern', () => {
 describe('writtenForms', () => {
   it('spells the longest word, or the whole phrase when every word is short', () => {
     expect(writtenForms(['spider', 'man'])).toEqual(expect.arrayContaining(['spider', 'spidér']));
+    expect(writtenForms(['spiderman'])).toEqual(
+      expect.arrayContaining(['spider-man', 'spider man']),
+    );
+    expect(writtenForms(['batma'])).not.toContain('bat-ma');
     expect(writtenForms(['x', 'men'])).toContain('x-men');
     expect(writtenForms(['x', 'men'])).not.toContain('men');
     expect(writtenForms(['pele'])).not.toContain('pele');

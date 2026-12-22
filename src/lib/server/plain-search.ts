@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * "Pokemon" finds "Pokémon", "spider man" finds "Spider-Man" and "mcdonalds"
  * finds "McDonald's". Titles keep Wikipedia's accents and punctuation, players
- * mostly type without them: next to the search as typed, this one compares the
+ * mostly type without them, or in one word ("spiderman"): next to the search as typed, this one compares the
  * plain forms (`plainText`).
  */
 
@@ -40,6 +40,14 @@ export function plainPattern(typed: string | null | undefined): string | null {
 /** What a title may put between two words that players type with a space. */
 const SEPARATORS = ['-', '\u2013', '. ', ': ', ', ', '/', ' & '];
 
+/** "spiderman" as "spider-man" and "spider man": two parts of three letters or more. */
+function splitForms(word: string): string[] {
+  const cuts = Array.from({ length: Math.max(word.length - 5, 0) }, (_, index) => index + 3);
+  return cuts.flatMap((cut) =>
+    ['-', ' '].map((separator) => word.slice(0, cut) + separator + word.slice(cut)),
+  );
+}
+
 /**
  * What to ask the title index for. It holds titles as written, so it gets the
  * ways one long word can be written, and the whole title is checked on those.
@@ -49,7 +57,7 @@ const SEPARATORS = ['-', '\u2013', '. ', ': ', ', ', '/', ' & '];
 export function writtenForms(words: readonly string[]): string[] {
   const longest = [...words].sort((a, b) => b.length - a.length)[0] ?? '';
   if (longest.length < 3 && words.length < 2) return [];
-  if (words.length === 1) return titleSpellings(longest);
+  if (words.length === 1) return [...titleSpellings(longest), ...splitForms(longest)];
   if (longest.length >= 5) return [longest, ...titleSpellings(longest)];
   return [...SEPARATORS.map((separator) => words.join(separator)), ...titleSpellings(longest)];
 }
@@ -85,12 +93,17 @@ export async function plainMatches(
   const pattern = plainPattern(typed);
   const within = pattern ? scopeSql(scope, pattern) : null;
   if (!pattern || !within) return [];
+  const title = plainTitleSql(Prisma.sql`c."displayTitle"`);
+  // One long word can also be two in the title.
+  const matches = /^%[a-z0-9]{6,}%$/.test(pattern)
+    ? Prisma.sql`(${title} LIKE ${pattern} OR replace(${title}, ' ', '') LIKE ${pattern})`
+    : Prisma.sql`${title} LIKE ${pattern}`;
   try {
     const [, rows] = await prisma.$transaction([
       prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(TIME_LIMIT_MS)}, true)`,
       prisma.$queryRaw<{ id: string }[]>`
         SELECT c.id FROM cards c
-        WHERE ${within} AND ${plainTitleSql(Prisma.sql`c."displayTitle"`)} LIKE ${pattern}
+        WHERE ${within} AND ${matches}
           AND c."displayTitle" NOT ILIKE ${pattern}
         ORDER BY c.pageviews DESC LIMIT ${MATCH_LIMIT}`,
     ]);
