@@ -55,14 +55,6 @@ export default function LegalNoticePage() {
           The WikiDecks name, logo, game rules, card layouts and software belong to the publisher,
           except where a licence says otherwise.
         </p>
-        <p>
-          The silhouettes on the themed packs come from{' '}
-          <a href="https://game-icons.net" className="text-blue-400 underline underline-offset-2">
-            game-icons.net
-          </a>{' '}
-          (by Lorc, Delapouite and other contributors), used under the Creative Commons Attribution
-          3.0 licence.
-        </p>
       </Section>
 
       <Section title="Reporting content">

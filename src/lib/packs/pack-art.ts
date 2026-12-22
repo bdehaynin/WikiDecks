@@ -3,10 +3,11 @@
  * ---------------------------------------------------------------------------
  * Front and back art the 3D pack (`PackOpener3D`) wraps on its mesh, per
  * pack. The Standard Booster has its own iridescent art. Weekly themes and
- * monthly editions follow it: a white pearl wrapper with the theme's tones and
- * gold touches. Only the PRO pack is black. All are rendered by
- * `scripts/pack-art/render-covers.mjs`. Featured themes get a front with the
- * gold "SUPER RARE+" plate; the months get one front per month of the year
+ * monthly editions share one flat cut-paper design on a white wrapper: a
+ * gold-ringed scene, the theme's shapes in the top corners and the name on a
+ * coloured base. Only the PRO pack is black. All are rendered by
+ * `scripts/pack-art/render-covers.mjs`. Featured themes get a front with a
+ * gold "Super Rare+" plate; the months get one front per month of the year
  * (the year itself is in the caption, not on the art).
  */
 
