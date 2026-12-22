@@ -973,3 +973,15 @@ export function mergeTickResults(
     wikipediaRequests: Object.keys(requests).length ? requests : undefined,
   };
 }
+
+/** A run must have worked at least this long before it starts the next one. */
+export const MIN_CHAINED_RUN_SECONDS = 30 * 60;
+/**
+ * Whether a finished worker run should start the next one straight away. Only a run that used
+ * its whole time budget does; one that stopped for any other reason (an error, a cooldown, the
+ * daily ceiling, the storage ceiling, nothing left to import) leaves the next start to the
+ * schedule, so a failure can never loop.
+ */
+export function shouldStartNextRun(result: EnrichmentTickResult, elapsedSeconds: number): boolean {
+  return result.status === 'budget' && elapsedSeconds >= MIN_CHAINED_RUN_SECONDS;
+}
