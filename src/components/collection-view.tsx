@@ -619,7 +619,7 @@ export function CollectionView() {
           )}
         </p>
 
-        <div className="flex items-center gap-2 text-sm max-sm:w-full max-[340px]:flex-wrap">
+        <div className="flex items-center gap-2 text-sm max-sm:w-full max-sm:flex-wrap">
           <div className="relative" ref={cleanupRef}>
             <button
               type="button"

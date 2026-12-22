@@ -384,7 +384,7 @@ function TradeCard({
   return (
     <article className="panel space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold text-ink">
+        <h2 className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
           {outcome.tone === 'done' ? 'Trade with' : isSender ? 'Offer to' : 'Request from'}{' '}
           <Link
             href={`/profile?userId=${otherId}`}

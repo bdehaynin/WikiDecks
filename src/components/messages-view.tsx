@@ -353,7 +353,9 @@ function Conversation({
         >
           <ArrowLeft className="h-5 w-5" aria-hidden />
         </button>
-        <h2 className="text-sm font-semibold text-ink">{username}</h2>
+        <h2 className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
+          {username}
+        </h2>
       </div>
       <div
         ref={logRef}

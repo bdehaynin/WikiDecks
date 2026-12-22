@@ -145,6 +145,8 @@
   /* The page canvas: a soft diagonal wash plus a top-left glow, per theme. */
   body {
     @apply text-slate-800 antialiased;
+    /* A 24-letter name wraps instead of pushing the page wider than the screen. */
+    overflow-wrap: break-word;
     color: var(--text);
     background:
       radial-gradient(900px 600px at 10% -5%, rgba(255, 255, 255, 0.8), transparent 60%),

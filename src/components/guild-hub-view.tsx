@@ -336,7 +336,7 @@ export function GuildHubDashboard({
     <div className="space-y-4">
       <header className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="flex-1 text-xl font-bold text-ink">
+          <h2 className="min-w-0 flex-1 text-xl font-bold text-ink [overflow-wrap:anywhere]">
             {guild.name}
             {guild.tag ? (
               <span className="ml-2 align-middle text-sm font-semibold text-ink-muted">

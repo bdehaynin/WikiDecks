@@ -223,7 +223,7 @@ function SlideBody({
         <div className="space-y-4">
           <Sparkles className="mx-auto h-10 w-10 text-amber-200" aria-hidden />
           <h2 className="text-4xl font-black leading-tight tracking-tight">{slide.title}</h2>
-          <p className="text-base text-white/85">{slide.line}</p>
+          <p className="text-base text-white/85 [overflow-wrap:anywhere]">{slide.line}</p>
           <p className="text-xs text-white/60">Tap to continue</p>
         </div>
       );

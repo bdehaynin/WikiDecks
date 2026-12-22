@@ -45,7 +45,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
-import { formatNumber } from '@/lib/format';
+import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
 import { usePlayer } from './player-provider';
@@ -653,7 +653,17 @@ function TopCoins() {
           <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" aria-hidden />
         ) : (
           <span className="font-mono tabular-nums text-ink">
-            {coins === null ? '-' : formatNumber(coins)}
+            {coins === null ? (
+              '-'
+            ) : coins < 1_000_000 ? (
+              formatNumber(coins)
+            ) : (
+              // Seven digits and more do not fit beside the phone's buttons.
+              <>
+                <span className="max-sm:hidden">{formatNumber(coins)}</span>
+                <span className="sm:hidden">{formatCompact(coins)}</span>
+              </>
+            )}
           </span>
         )}
         <span className="sr-only">WikiCoins, open the store</span>
