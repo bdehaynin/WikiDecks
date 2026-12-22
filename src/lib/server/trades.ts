@@ -35,6 +35,7 @@ import {
   type TradeProposalInput,
   type TradeSide,
 } from '@/lib/trades';
+import { cardSearch } from '@/lib/search-text';
 
 // ---------------------------------------------------------------------------
 // Propose
@@ -786,7 +787,7 @@ export async function getPublicInventory(
   /** Copies per entry of `userCollections`. */
   userCollectionCounts: Record<string, number>;
 }> {
-  const search = query.q?.trim() ?? '';
+  const search = cardSearch(query.q);
   const tag = query.tag?.trim() ?? '';
   const category = query.category?.trim() ?? '';
   const categoryText = query.categoryText?.trim() ?? '';

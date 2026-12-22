@@ -36,6 +36,7 @@ import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } fro
 import { TIER_LIMITS } from '@/lib/pro';
 import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
+import { cardSearch } from '@/lib/search-text';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -63,7 +64,7 @@ export async function GET(request: Request) {
     ? rarityParam
     : null;
   const sort = parseAuctionSort(searchParams.get('sort'));
-  const search = searchParams.get('q')?.trim() ?? '';
+  const search = cardSearch(searchParams.get('q'));
   // One lot by id, whatever its status: an open lot page polls it so a bid,
   // an anti-snipe extension or the close shows without leaving the page.
   const lotId = searchParams.get('id')?.trim() || null;

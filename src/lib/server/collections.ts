@@ -20,6 +20,7 @@ import { rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
 import { retryOnConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
+import { cardSearch } from '@/lib/search-text';
 
 export interface SetCardView {
   cardId: string;
@@ -277,7 +278,7 @@ export async function getCollectionSetCards(
   }
   const cursor = decodeSetCursor(options.cursor ?? null);
   if (options.cursor && !cursor) throw new Error('Invalid collection cursor.');
-  const search = options.search?.trim().slice(0, 80) ?? '';
+  const search = cardSearch(options.search).slice(0, 80);
   const cards = await prisma.$queryRaw<
     Array<{
       id: string | null;

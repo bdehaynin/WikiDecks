@@ -6,6 +6,8 @@
  * tests all read the same rules.
  */
 
+import { typedText } from '@/lib/search-text';
+
 export const SET_SIZES = ['Medium', 'Large', 'Apex'] as const;
 export type SetSize = (typeof SET_SIZES)[number];
 
@@ -136,7 +138,7 @@ export function filterAndSortSets<T extends FilterableSet>(
   state: SetFilterState,
   options: { signedIn: boolean } = { signedIn: true },
 ): T[] {
-  const query = state.search.trim().toLocaleLowerCase();
+  const query = typedText(state.search).toLocaleLowerCase();
   const filtered = sets.filter(
     (set) =>
       (!query ||

@@ -49,6 +49,7 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
+import { cardSearch } from '@/lib/search-text';
 
 export const runtime = 'nodejs';
 /** The result depends on who is signed in, so it must not be cached. */
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const search = searchParams.get('q')?.trim() ?? '';
+  const search = cardSearch(searchParams.get('q'));
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tags = [
     ...new Set(

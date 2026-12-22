@@ -28,6 +28,7 @@ import {
   type PublicInventoryCard,
   type TradeOutcome,
 } from '@/lib/api-client';
+import { typedText } from '@/lib/search-text';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
@@ -717,7 +718,7 @@ export function TradeProposalModal({
 }
 
 function filterEntries(entries: Entry[], search: string, rarity: RarityTier | null): Entry[] {
-  const needle = search.trim().toLowerCase();
+  const needle = typedText(search).toLowerCase();
   return entries.filter((entry) => {
     if (rarity !== null && entry.rarity !== rarity) return false;
     if (needle && !entry.displayTitle.toLowerCase().includes(needle)) return false;

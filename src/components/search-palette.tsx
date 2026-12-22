@@ -24,6 +24,7 @@ import {
   type PlayerSearchMatch,
   type PurchasedCard,
 } from '@/lib/api-client';
+import { typedText } from '@/lib/search-text';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -121,7 +122,7 @@ export function SearchPalette() {
       if (catalogue.status === 'fulfilled')
         setCards(catalogue.value.cards.slice(0, MAX_PER_SECTION));
       if (sets.status === 'fulfilled') {
-        const needle = debounced.toLowerCase();
+        const needle = typedText(debounced).toLowerCase();
         setCollections(
           sets.value.sets
             .filter((entry) => entry.category.toLowerCase().includes(needle))

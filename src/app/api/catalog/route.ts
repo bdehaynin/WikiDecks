@@ -29,6 +29,7 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
+import { cardSearch, typedText } from '@/lib/search-text';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -106,7 +107,7 @@ async function countMatches(
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const search = (searchParams.get('q')?.trim() ?? '').slice(0, 200);
+  const search = cardSearch(searchParams.get('q')).slice(0, 200);
   const rarities = [
     ...new Set(
       [...(searchParams.get('rarities')?.split(',') ?? []), searchParams.get('rarity') ?? '']
@@ -182,7 +183,7 @@ export async function GET(request: Request) {
     if (!wishlistOnly && search.trim().length >= 2 && offset === 0 && rows.length < 5) {
       try {
         const known = new Set(rows.map((row) => row.wikiTitle.toLowerCase()));
-        const live = await searchWikipediaTitles(search, 5);
+        const live = await searchWikipediaTitles(typedText(searchParams.get('q')).slice(0, 200), 5);
         suggestions = live.filter((hit) => !known.has(hit.title.toLowerCase())).slice(0, 5);
       } catch (error) {
         console.warn('[catalog] live suggestions failed:', error);
