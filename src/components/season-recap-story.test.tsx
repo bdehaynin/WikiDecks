@@ -48,6 +48,18 @@ describe('RecapSlides', () => {
   });
 });
 
+describe('tap zones', () => {
+  it('lets a tap on the slide through to the zones, and gives the last slide its buttons', () => {
+    const { container } = render(<RecapSlides recap={recap} />);
+    const slide = () => container.querySelector('[aria-live="polite"]')!;
+    const forward = () => container.querySelector('[data-tap-zone="forward"]');
+    expect(slide().className).toContain('pointer-events-none');
+    for (let i = 1; i < recap.slides.length; i += 1) fireEvent.click(forward()!);
+    expect(forward()).toBeNull();
+    expect(slide().className).not.toContain('pointer-events-none');
+  });
+});
+
 describe('RecapSummary share', () => {
   it('copies the link to the recap page on a desktop', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
