@@ -217,7 +217,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               role="status"
               className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-amber-800 ring-1 ring-inset ring-amber-500/30 dark:text-amber-200"
             >
-              <p className="min-w-0 flex-1">
+              <p className="min-w-0 flex-1 basis-56">
                 A battle deck needs three free cards about three different articles. Open a pack to
                 get more, then come back for your first fight.
               </p>

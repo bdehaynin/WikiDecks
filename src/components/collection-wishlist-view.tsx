@@ -197,28 +197,30 @@ export function CollectionWishlistView() {
         ) : null}
       </div>
 
-      <div className="panel p-4">
-        <label
-          htmlFor="wishlist-search"
-          className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-        >
-          Search
-        </label>
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            aria-hidden
-          />
-          <input
-            id="wishlist-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search your wishlist…"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
+      {total > 0 || search || debouncedSearch ? (
+        <div className="panel p-4">
+          <label
+            htmlFor="wishlist-search"
+            className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
+          >
+            Search
+          </label>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              aria-hidden
+            />
+            <input
+              id="wishlist-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search your wishlist…"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {error ? (
         <p

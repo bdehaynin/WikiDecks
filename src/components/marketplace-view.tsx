@@ -906,6 +906,14 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           excludedIds={listedCopyIds}
           onClose={() => setShowCreate(false)}
           onSelect={(card) => setCreateCard(card)}
+          emptyMessage={
+            <>
+              <p>No card to sell right now.</p>
+              <Link href="/pack" className="btn-primary mt-3 inline-flex">
+                Open a pack
+              </Link>
+            </>
+          }
         />
       ) : null}
       {showCreate && createCard ? (

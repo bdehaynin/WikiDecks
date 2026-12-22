@@ -404,7 +404,7 @@ describe('MarketplaceView auction listing dialog', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
-    await screen.findByText(/no matching cards/i);
+    await screen.findByText(/no card to sell right now/i);
     expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
   });
 });

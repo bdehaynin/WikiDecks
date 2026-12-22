@@ -332,8 +332,10 @@ export function OwnedCardPicker({
           })}
         </ul>
         {!loading && !error && visible.length === 0 ? (
-          emptyMessage && !filtered ? (
-            <div className="py-10 text-center text-sm text-ink-muted">{emptyMessage}</div>
+          !filtered ? (
+            <div className="py-10 text-center text-sm text-ink-muted">
+              {emptyMessage ?? 'No cards available.'}
+            </div>
           ) : (
             <p className="py-10 text-center text-sm text-ink-muted">
               No matching cards. Try another search or filter.

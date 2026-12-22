@@ -50,7 +50,6 @@ function ShareCard({ card, art, spot }: { card: DisplayCard; art: string | null;
         }}
       >
         {art ? (
-          // eslint-disable-next-line @next/next/no-img-element -- rendered by next/og, not the browser
           <img
             src={art}
             alt=""
@@ -138,10 +137,7 @@ export default async function Image() {
     >
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 26 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- rendered by next/og, not the browser
-            <img src={logo} alt="" width={84} height={84} />
-          ) : null}
+          {logo ? <img src={logo} alt="" width={84} height={84} /> : null}
           <div style={{ display: 'flex', fontSize: 60, fontWeight: 700 }}>{APP_NAME}</div>
         </div>
         <div style={{ display: 'flex', fontSize: 50, lineHeight: 1.15, maxWidth: 500 }}>

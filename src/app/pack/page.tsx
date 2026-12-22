@@ -32,7 +32,7 @@ export default async function PackPage() {
     // The stage fills at least the available viewport, then grows with its
     // contents. In particular, empty-stock restock and PRO actions extend
     // the themed surface below the carousel instead of squeezing the covers.
-    <div className="flex min-h-[calc(100dvh-8.5rem)] flex-col">
+    <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col">
       <FirstStepsBanner />
       <PackHelpProvider>
         <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl">
@@ -57,7 +57,10 @@ export default async function PackPage() {
             <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
               <PackOddsModal />
-              <RecapChip />
+              {/* A newcomer on the first-visit guide has no season to look back on. */}
+              <div className="contents group-has-[[data-first-visit-guide]]/packs:hidden">
+                <RecapChip />
+              </div>
               <DailyCheckInChip />
             </div>
           </header>
