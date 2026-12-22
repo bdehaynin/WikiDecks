@@ -2,8 +2,10 @@ name: Daily catalog enrichment
 
 on:
   schedule:
-    # Four slots a day. With 355-minute runs (the default below) they cover the whole day;
-    # the concurrency group below queues a run that starts while another is still going.
+    # Four slots a day. GitHub often starts scheduled runs hours late or skips them, so a run
+    # that used its whole time also starts the next one (last step); the schedule is the
+    # fallback after a failure or a cooldown. The concurrency group below queues a run that
+    # starts while another is still going, so two runs never overlap.
     - cron: '17 1,7,13,19 * * *'
   workflow_dispatch:
     inputs:
@@ -29,6 +31,10 @@ jobs:
   enrich:
     if: github.ref == 'refs/heads/main' && github.repository == 'bdehaynin/WikiDecks' && vars.CATALOGUE_WORKER_ENABLED != 'false'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Only to start the next run of this workflow.
+      actions: write
     # The whole job's limit. Workflow expressions cannot do arithmetic, so the import step
     # below subtracts its five minutes of headroom (checkout, install, shutdown) in the shell.
     timeout-minutes: ${{ fromJSON(inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355') }}
@@ -47,6 +53,7 @@ jobs:
           DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
         run: npx --no-install prisma generate
       - name: Import fully detailed playable cards
+        id: import
         env:
           DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL_UNPOOLED }}
@@ -91,3 +98,16 @@ jobs:
             exit 1
           fi
           npx --no-install tsx scripts/run-catalogue-worker.ts --max-articles="$MAX_ARTICLES" --minutes="$((JOB_MINUTES - 5))"
+      # Starts the next run on main right away. Skipped when the import failed or stopped
+      # early (see shouldStartNextRun), and never reached when CATALOGUE_WORKER_ENABLED is
+      # 'false', because the whole job is skipped then.
+      - name: Start the next run
+        if: steps.import.outputs.chain == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Pass this run's settings on, so a manual choice or CATALOGUE_RUN_MINUTES carries over.
+          MAX_ARTICLES: ${{ inputs.max_articles || '1000000' }}
+          JOB_MINUTES: ${{ inputs.minutes || vars.CATALOGUE_RUN_MINUTES || '355' }}
+        run: >-
+          gh workflow run catalogue-enrichment.yml --repo "$GITHUB_REPOSITORY" --ref main
+          -f max_articles="$MAX_ARTICLES" -f minutes="$JOB_MINUTES"

@@ -4,6 +4,7 @@ import {
   describeBatchError,
   isConnectionFailure,
   mergeTickResults,
+  shouldStartNextRun,
   type EnrichmentTickResult,
 } from '@/lib/server/scheduled-catalogue-enrichment';
 
@@ -96,5 +97,37 @@ describe('mergeTickResults', () => {
     expect(merged.catalogueBytes).toBe(9);
     expect(merged.wikipediaRequests).toEqual({ a: 5, b: 1, 'rate-limited': 1 });
     expect(merged.timings).toEqual({ selectMs: 11, wikipediaMs: 22, persistMs: 33, commitMs: 44 });
+  });
+});
+
+describe('shouldStartNextRun', () => {
+  const result = (status: EnrichmentTickResult['status']): EnrichmentTickResult => ({
+    status,
+    newRows: 0,
+    attempted: 0,
+    unavailable: 0,
+    updatedRows: 0,
+    catalogueBytes: null,
+  });
+
+  it('chains a run that used its whole time', () => {
+    expect(shouldStartNextRun(result('budget'), 350 * 60)).toBe(true);
+  });
+
+  it('leaves the next start to the schedule after a short run', () => {
+    expect(shouldStartNextRun(result('budget'), 5 * 60)).toBe(false);
+  });
+
+  it('never chains after an error, a cooldown or a ceiling', () => {
+    for (const status of [
+      'backoff',
+      'daily-limit',
+      'storage-paused',
+      'complete',
+      'busy',
+      'not-ready',
+      'disabled',
+    ] as const)
+      expect(shouldStartNextRun(result(status), 350 * 60)).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ import { prisma } from '../src/lib/prisma';
 import {
   mergeTickResults,
   runScheduledCatalogueEnrichment,
+  shouldStartNextRun,
 } from '../src/lib/server/scheduled-catalogue-enrichment';
 const arg = (name: string) =>
   process.argv.find((v) => v.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -79,6 +80,12 @@ async function main() {
   ].filter(Boolean);
   if (process.env.GITHUB_STEP_SUMMARY)
     await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n\n') + '\n');
+  // The workflow reads this to start the next run as soon as this one ends.
+  if (process.env.GITHUB_OUTPUT)
+    await appendFile(
+      process.env.GITHUB_OUTPUT,
+      `chain=${shouldStartNextRun(result, elapsedSeconds)}\n`,
+    );
   if (result.status === 'not-ready' || result.status === 'busy')
     throw new Error(`Worker could not start: ${result.status}.`);
   // A run that stores nothing must not look green: that is how a month-long stall went unseen.
