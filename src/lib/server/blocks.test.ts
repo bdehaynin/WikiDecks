@@ -12,6 +12,7 @@ vi.mock('@/lib/prisma', () => {
     userBlock: { findMany: vi.fn(), createMany: vi.fn() },
     friendship: { findFirst: vi.fn(), deleteMany: vi.fn() },
     trade: { updateMany: vi.fn() },
+    guildInvitation: { deleteMany: vi.fn() },
     directMessage: { findFirst: vi.fn() },
   };
   return {

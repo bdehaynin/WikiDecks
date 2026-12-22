@@ -3,8 +3,9 @@
  * ---------------------------------------------------------------------------
  * Blocking another player. While either one has blocked the other, no message,
  * challenge or friend request passes between them; blocking also ends their
- * friendship and the trade offers waiting between them (trades, gifts and guild
- * invitations are for friends only). The blocked player is never told.
+ * friendship and the trade offers and guild invitations waiting between them
+ * (these are for friends only), and hides the blocked player's guild chat from
+ * the one who blocked. The blocked player is never told.
  */
 
 import 'server-only';
@@ -75,6 +76,14 @@ export async function blockPlayer(
         ],
       },
       data: { status: TRADE_CANCELLED, resolvedAt: new Date() },
+    });
+    await tx.guildInvitation.deleteMany({
+      where: {
+        OR: [
+          { inviterId: blockerId, inviteeId: blockedId },
+          { inviterId: blockedId, inviteeId: blockerId },
+        ],
+      },
     });
     return 'ok';
   });

@@ -868,7 +868,12 @@ export async function getGuildMessages(
 ): Promise<{ messages: GuildChatMessage[] } | null> {
   if (!(await isMember(userId, guildId))) return null;
   const rows = await prisma.guildMessage.findMany({
-    where: { guildId, ...(before ? { createdAt: { lt: before } } : {}) },
+    where: {
+      guildId,
+      ...(before ? { createdAt: { lt: before } } : {}),
+      // Someone you blocked goes quiet for you, also in a shared guild.
+      author: { blocksReceived: { none: { blockerId: userId } } },
+    },
     include: { author: chatAuthorSelect },
     orderBy: { createdAt: 'desc' },
     take: MESSAGE_LIMIT,
