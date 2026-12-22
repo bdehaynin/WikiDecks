@@ -1,5 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
+import { useBackToClose } from './use-back-to-close';
+
 /** The last modal dialog in the page is the one on top. */
 function isTopDialog(panel: HTMLElement | null): boolean {
   const open = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
@@ -7,13 +9,14 @@ function isTopDialog(panel: HTMLElement | null): boolean {
 }
 
 /**
- * What every modal window owes a keyboard: focus moves in, Tab stays in,
+ * What every modal window owes a player: Back closes it, focus moves in, Tab stays in,
  * Escape closes it (only the top one), the page behind does not scroll, and
  * focus returns to where it was.
  *
  * `panel` is the element with `role="dialog"` and `aria-modal="true"`.
  */
 export function useDialogControls(panel: RefObject<HTMLElement | null>, onClose: () => void) {
+  useBackToClose(true, onClose);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;

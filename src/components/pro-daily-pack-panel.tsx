@@ -24,10 +24,13 @@ const SLOW_OPEN_MS = 1800;
 
 export function ProDailyPackPanel({
   onOpeningChange,
+  onBusyChange,
   openRequest,
   variant = 'card',
 }: {
   onOpeningChange?: (opening: boolean) => void;
+  /** A pack is on its way: the page must keep this panel mounted to show it. */
+  onBusyChange?: (busy: boolean) => void;
   openRequest?: number;
   /**
    * `stage` is the pack page, under the PRO cover that already names the
@@ -114,6 +117,10 @@ export function ProDailyPackPanel({
     handledOpenRequest.current = openRequest;
     void claim();
   }, [openRequest, isLoading, checkingClaim, claim]);
+
+  useEffect(() => {
+    onBusyChange?.(pending);
+  }, [pending, onBusyChange]);
 
   const discoveringCard = useDelayedFlag(pending, SLOW_OPEN_MS);
 

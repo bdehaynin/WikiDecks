@@ -95,6 +95,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         });
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
+      case 'already_leading':
+        return fail('You are already the top bidder.', 409, { code: 'ALREADY_LEADING' });
       case 'too_low':
         return fail(`That bid is too low. The minimum is ${result.minimum} WikiCoins.`, 409, {
           code: 'BID_TOO_LOW',

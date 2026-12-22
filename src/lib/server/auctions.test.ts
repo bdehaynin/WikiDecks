@@ -471,6 +471,36 @@ describe('placeBid proxy defense', () => {
     });
   });
 
+  it('never lets the leader raise their own price', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    expect(await placeBid('a-1', 'u-prev', 150)).toEqual({ kind: 'already_leading' });
+    expect(tx.auction.updateMany).not.toHaveBeenCalled();
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('lets the leader change only their maximum', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    expect(await placeBid('a-1', 'u-prev', 100, 400)).toMatchObject({
+      kind: 'ok',
+      amount: 100,
+      leadingBid: 100,
+      outbidBidderId: null,
+      extended: false,
+    });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { proxyBidderId: 'u-prev', proxyCeiling: 400 } }),
+    );
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(tx.bid.create).not.toHaveBeenCalled();
+    // At the current price the maximum is dropped.
+    await placeBid('a-1', 'u-prev', 100, 100);
+    expect(tx.auction.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { proxyBidderId: null, proxyCeiling: null } }),
+    );
+    // A maximum the balance can't cover is refused.
+    expect(await placeBid('a-1', 'u-prev', 100, 5000)).toMatchObject({ kind: 'insufficient' });
+  });
+
   it('yields and clears the proxy when the ceiling falls short', async () => {
     tx.auction.findUnique.mockResolvedValue(proxiedAuction(120));
     const result = await placeBid('a-1', 'u-me', 150);

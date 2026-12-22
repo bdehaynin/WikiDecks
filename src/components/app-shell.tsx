@@ -59,6 +59,7 @@ import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
+import { useBackToClose } from './use-back-to-close';
 import { useReadyRewards } from './use-ready-rewards';
 
 /**
@@ -132,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [drawerOpen]);
+  useBackToClose(drawerOpen, () => setDrawerOpen(false));
   const desktopLayout = useSyncExternalStore(
     subscribeDesktopLayout,
     desktopLayoutSnapshot,

@@ -18,7 +18,7 @@
  * page and in the card inspector.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -83,6 +83,8 @@ import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
 import { EmptyState } from './empty-state';
+import { ConfirmDialog } from './confirm-dialog';
+import { useBackToClose } from './use-back-to-close';
 import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -208,6 +210,24 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const debouncedSearch = useDebouncedValue(search);
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
+  useBackToClose(bidTarget !== null, () => setBidTarget(null));
+  // A lot replaces the list: leaving it returns to the same place in the list.
+  // On phones the list scrolls inside its own box, on wider screens the page does.
+  const scroller = useRef<HTMLDivElement>(null);
+  const listScroll = useRef({ box: 0, page: 0 });
+  const lotOpen = bidTarget !== null;
+  const openLot = useCallback((lot: AuctionListing) => {
+    listScroll.current = { box: scroller.current?.scrollTop ?? 0, page: window.scrollY };
+    setBidTarget(lot);
+  }, []);
+  const lotWasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (lotOpen === lotWasOpen.current) return;
+    lotWasOpen.current = lotOpen;
+    const target = lotOpen ? { box: 0, page: 0 } : listScroll.current;
+    if (scroller.current) scroller.current.scrollTop = target.box;
+    window.scrollTo(0, target.page);
+  }, [lotOpen]);
   const [details, setDetails] = useState<AuctionListing | null>(null);
   const [createCard, setCreateCard] = useState<CollectionCard | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -542,7 +562,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   );
 
   return (
-    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
+    <div
+      ref={scroller}
+      className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0"
+    >
       {bidTarget ? (
         <AuctionPage
           key={bidTarget.id}
@@ -682,7 +705,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                           size={cardContentSize(gridSize)}
                           gridDensity={gridSize}
                           card={toDisplayCardFromAuctionCard(auction.card)}
-                          onSelect={() => setBidTarget(auction)}
+                          onSelect={() => openLot(auction)}
                         />
                         <BidBadge auction={auction} />
                       </div>
@@ -744,7 +767,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               now={now}
               onRefresh={() => void refreshListings()}
               onRefreshSales={() => void refreshPastSales()}
-              onOpenAuction={setBidTarget}
+              onOpenAuction={openLot}
               onOpenDetails={setDetails}
             />
           ) : null}
@@ -758,7 +781,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               isLoadingMore={activeBidsLoadingMore}
               onLoadMore={() => void loadMoreActiveBids()}
               now={now}
-              onOpenBid={(bid) => setBidTarget(myBidToListing(bid))}
+              onOpenBid={(bid) => openLot(myBidToListing(bid))}
             />
           ) : null}
 
@@ -958,11 +981,15 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
       </div>
       {auction.isSeller ? (
         <p className="truncate text-ink-muted">
-          Your listing · {auction.bidsCount} bid{auction.bidsCount === 1 ? '' : 's'}
+          <span className="max-sm:hidden">Your listing</span>
+          <span className="sm:hidden">Yours</span> · {auction.bidsCount} bid
+          {auction.bidsCount === 1 ? '' : 's'}
         </p>
       ) : (
         <p className="truncate text-ink-muted">
-          Listed by <span className="text-ink-secondary">{auction.seller.username}</span>
+          <span className="max-sm:hidden">Listed by</span>
+          <span className="sm:hidden">By</span>{' '}
+          <span className="text-ink-secondary">{auction.seller.username}</span>
         </p>
       )}
     </div>
@@ -1205,8 +1232,9 @@ function LiveBidsSection({
                   </div>
                 </div>
                 <p className="flex items-center justify-between gap-2 text-ink-muted">
-                  <span className="truncate">
-                    Your bid{' '}
+                  <span className="whitespace-nowrap">
+                    <span className="max-sm:hidden">Your bid</span>
+                    <span className="sm:hidden">Bid</span>{' '}
                     <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
                   </span>
                   <span
@@ -1409,6 +1437,7 @@ function AuctionPage({
   const [maxBid, setMaxBid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const { isPro } = usePlayer();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
@@ -1460,8 +1489,10 @@ function AuctionPage({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const bid = Number.parseInt(amount, 10);
-    if (!Number.isInteger(bid) || bid < minimum) {
+    const leading = auction.isHighestBidder;
+    // The top bidder only changes their maximum; their bid stays where it is.
+    const bid = leading ? auction.currentBid : Number.parseInt(amount, 10);
+    if (!leading && (!Number.isInteger(bid) || bid < minimum)) {
       setFeedback({
         kind: 'error',
         text: `Your bid must be at least ${formatWikicoins(minimum)}.`,
@@ -1470,10 +1501,10 @@ function AuctionPage({
     }
     const maxRaw = maxBid.trim();
     const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
-    if (max !== undefined && (!Number.isInteger(max) || max < bid)) {
+    if (leading ? !max || max < bid : max !== undefined && !(max >= bid)) {
       setFeedback({
         kind: 'error',
-        text: 'Your maximum bid must be a whole number at least as high as your bid.',
+        text: `Your maximum bid must be at least ${formatWikicoins(bid)}.`,
       });
       return;
     }
@@ -1490,7 +1521,8 @@ function AuctionPage({
         currentBid: result.leadingBid,
         expiresAt: result.expiresAt,
         highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
-        bidsCount: auction.bidsCount + (result.proxyDefended ? 2 : 1),
+        bidsCount: auction.bidsCount + (leading ? 0 : result.proxyDefended ? 2 : 1),
+        ...(leading ? { myMaxBid: max !== undefined && max > bid ? max : null } : {}),
         isHighestBidder: !result.proxyDefended,
         hasBid: true,
       };
@@ -1500,6 +1532,10 @@ function AuctionPage({
           'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
         setFeedback({ kind: 'error', text });
         notify(text);
+      } else if (leading) {
+        setMaxBid('');
+        setFeedback(null);
+        notify('Maximum bid saved.', 'success');
       } else {
         setFeedback({
           kind: 'success',
@@ -1640,7 +1676,11 @@ function AuctionPage({
           {auction.isSeller ? (
             <div className="panel space-y-3 p-4">
               {!hasBids ? (
-                <button type="button" onClick={onCancel} className="btn-ghost w-full">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingCancel(true)}
+                  className="btn-ghost w-full"
+                >
                   <X className="h-4 w-4" aria-hidden />
                   Cancel listing
                 </button>
@@ -1674,56 +1714,59 @@ function AuctionPage({
                   </span>{' '}
                   WikiCoins
                 </span>
-                <span>Minimum bid: {formatNumber(minimum)}</span>
+                {auction.isHighestBidder ? null : <span>Minimum bid: {formatNumber(minimum)}</span>}
               </div>
 
-              <div className="flex flex-wrap items-stretch gap-2">
-                <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+              {auction.isHighestBidder ? null : (
+                <div className="flex flex-wrap items-stretch gap-2">
+                  <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+                    <button
+                      type="button"
+                      aria-label="Lower your bid"
+                      onClick={() => step(-1)}
+                      className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    >
+                      −
+                    </button>
+                    <input
+                      id="bid-amount"
+                      aria-label="Your bid"
+                      type="number"
+                      min={minimum}
+                      step={1}
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value)}
+                      className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Raise your bid"
+                      onClick={() => step(1)}
+                      className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    >
+                      +
+                    </button>
+                  </div>
                   <button
-                    type="button"
-                    aria-label="Lower your bid"
-                    onClick={() => step(-1)}
-                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="btn-primary min-w-[8rem] px-6"
                   >
-                    −
-                  </button>
-                  <input
-                    id="bid-amount"
-                    aria-label="Your bid"
-                    type="number"
-                    min={minimum}
-                    step={1}
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Raise your bid"
-                    onClick={() => step(1)}
-                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
-                  >
-                    +
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                    {isSubmitting ? 'Placing bid…' : 'Place bid'}
                   </button>
                 </div>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="btn-primary min-w-[8rem] px-6"
-                >
-                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {isSubmitting ? 'Placing bid…' : 'Place bid'}
-                </button>
-              </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <label htmlFor="bid-max" className="text-sm text-ink-muted">
-                  Maximum bid <span className="text-xs">(optional)</span>
+                  Maximum bid
+                  {auction.isHighestBidder ? null : <span className="text-xs"> (optional)</span>}
                 </label>
                 <input
                   id="bid-max"
                   type="number"
-                  min={minimum}
+                  min={auction.isHighestBidder ? auction.currentBid : minimum}
                   step={1}
                   value={maxBid}
                   onChange={(event) => setMaxBid(event.target.value)}
@@ -1731,6 +1774,11 @@ function AuctionPage({
                   aria-describedby="bid-max-hint"
                   className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
+                {auction.isHighestBidder ? (
+                  <button type="submit" disabled={isSubmitting} className="btn-primary px-5">
+                    {isSubmitting ? 'Saving…' : 'Set maximum'}
+                  </button>
+                ) : null}
                 <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
                   Raises your bid automatically, up to this limit, when another player bids.
                 </p>
@@ -1754,6 +1802,20 @@ function AuctionPage({
       </div>
 
       <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
+
+      {confirmingCancel ? (
+        <ConfirmDialog
+          title="Cancel this listing?"
+          confirmLabel="Cancel listing"
+          cancelLabel="Keep it"
+          danger
+          onConfirm={() => {
+            setConfirmingCancel(false);
+            onCancel();
+          }}
+          onCancel={() => setConfirmingCancel(false)}
+        />
+      ) : null}
 
       {detailsOpen ? (
         <CardDetailsModal

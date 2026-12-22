@@ -47,6 +47,7 @@ import { cn } from '@/lib/cn';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
 import { useToast } from './toast-provider';
+import { useBackToClose } from './use-back-to-close';
 
 const KIND_ICON = {
   outbid: Gavel,
@@ -210,6 +211,8 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, layout]);
+
+  useBackToClose(open, () => setOpen(false));
 
   if (status !== 'authenticated' || !session?.user) return null;
 

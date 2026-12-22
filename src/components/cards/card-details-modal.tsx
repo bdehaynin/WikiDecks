@@ -95,6 +95,7 @@ import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
+import { useBackToClose } from '../use-back-to-close';
 import { LinkedCardsSection } from './linked-cards';
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
@@ -363,6 +364,11 @@ export function CardDetailsModal({
     },
     [notify],
   );
+
+  useBackToClose(true, onClose);
+  useBackToClose(confirmingDust, () => {
+    if (!isDusting) setConfirmingDust(false);
+  });
 
   // Backdrop Escape closes; body scroll locks while open.
   useEffect(() => {

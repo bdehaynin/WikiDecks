@@ -53,9 +53,12 @@ const SLOW_OPEN_MS = 1800;
 
 export function StandardBoostersPanel({
   onOpeningChange,
+  onBusyChange,
   openRequest,
 }: {
   onOpeningChange?: (opening: boolean) => void;
+  /** A pack is on its way: the page must keep this panel mounted to show it. */
+  onBusyChange?: (busy: boolean) => void;
   openRequest?: number;
 }) {
   const { formatPrice, chargeFor } = usePrices();
@@ -110,6 +113,10 @@ export function StandardBoostersPanel({
     if (Date.now() - lastLoadRef.current < 3000) return;
     void load();
   }, [now, stock, load]);
+
+  useEffect(() => {
+    onBusyChange?.(isOpening);
+  }, [isOpening, onBusyChange]);
 
   const discoveringCard = useDelayedFlag(isOpening, SLOW_OPEN_MS);
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening;

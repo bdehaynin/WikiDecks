@@ -60,6 +60,7 @@ import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
+import { useBackToClose } from './use-back-to-close';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -685,6 +686,7 @@ export function PackShowcase({
   );
   const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
+  const [packOnItsWay, setPackOnItsWay] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
   const [showingPro, setShowingPro] = useState(false);
@@ -697,6 +699,8 @@ export function PackShowcase({
   };
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
+    // The panel that asked for the pack is the one that shows it.
+    if (packOnItsWay) return;
     setIsOpening(false);
     setIndex(nextIndex);
   };
@@ -771,6 +775,7 @@ export function PackShowcase({
             <StandardBoostersPanel
               key="free"
               onOpeningChange={setIsOpening}
+              onBusyChange={setPackOnItsWay}
               openRequest={openRequest}
             />
           ) : current.kind === 'themed' ? (
@@ -823,6 +828,7 @@ export function PackShowcase({
             <ProDailyPackPanel
               variant="stage"
               onOpeningChange={setIsOpening}
+              onBusyChange={setPackOnItsWay}
               openRequest={openRequest}
             />
           )}
@@ -914,6 +920,7 @@ export function PackShowcase({
  * rest of the site (it reads "Coming soon" while sales are paused).
  */
 function ProMembershipDialog({ signedOut, onClose }: { signedOut: boolean; onClose: () => void }) {
+  useBackToClose(true, onClose);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();

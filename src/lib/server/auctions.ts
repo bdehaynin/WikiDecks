@@ -250,9 +250,58 @@ export type PlaceBidResult =
   | { kind: 'not_active' }
   | { kind: 'ended' }
   | { kind: 'own_auction' }
+  /** The leader bid again without a maximum: that would only raise their own price. */
+  | { kind: 'already_leading' }
   | { kind: 'too_low'; minimum: number }
   | { kind: 'insufficient'; minimum: number }
   | { kind: 'outpaced' };
+
+/**
+ * The leader of a lot never bids against themselves: they can only set,
+ * change or (at the current price) drop the maximum that defends their lead.
+ * No coins move, no bid is added and the clock is left alone.
+ */
+async function changeLeaderMaximum(
+  tx: Prisma.TransactionClient,
+  auction: { id: string; startingBid: number; currentBid: number; expiresAt: Date },
+  leaderId: string,
+  maximum: number | undefined,
+): Promise<PlaceBidResult> {
+  if (maximum === undefined) return { kind: 'already_leading' };
+  if (!Number.isInteger(maximum) || maximum < auction.currentBid) {
+    return { kind: 'too_low', minimum: auction.currentBid };
+  }
+  const user = await tx.user.findUnique({ where: { id: leaderId }, select: { coins: true } });
+  const coins = user?.coins ?? 0;
+  if (coins < maximum - auction.currentBid) {
+    return { kind: 'insufficient', minimum: minNextBid(auction) };
+  }
+  const claimed = await tx.auction.updateMany({
+    where: {
+      id: auction.id,
+      status: 'ACTIVE',
+      currentBid: auction.currentBid,
+      highestBidderId: leaderId,
+      expiresAt: { gt: new Date() },
+    },
+    data:
+      maximum > auction.currentBid
+        ? { proxyBidderId: leaderId, proxyCeiling: maximum }
+        : { proxyBidderId: null, proxyCeiling: null },
+  });
+  if (claimed.count === 0) throw new AuctionRace();
+  return {
+    kind: 'ok',
+    auctionId: auction.id,
+    amount: auction.currentBid,
+    coinsRemaining: coins,
+    outbidBidderId: null,
+    extended: false,
+    defended: false,
+    leadingBid: auction.currentBid,
+    expiresAt: auction.expiresAt,
+  };
+}
 
 export async function placeBid(
   auctionId: string,
@@ -291,6 +340,10 @@ export async function placeBid(
           select: { id: true },
         });
         if (playerBid) return { kind: 'outpaced' } as const;
+      }
+
+      if (auction.highestBidderId === bidderId) {
+        return await changeLeaderMaximum(tx, auction, bidderId, maxBid);
       }
 
       const minimum = minNextBid(auction);
@@ -397,9 +450,8 @@ export async function placeBid(
        * minimum raise above its ceiling (never less than the amount they
        * typed, never more than their own ceiling). Duplicate copies are
        * first-class rows, so winning a card already in the collection simply
-       * adds another instance. A bidder raising their own standing bid only
-       * owes the difference - the rest is already escrowed. Everyone else
-       * pays in full up front, and the previous holder is refunded below.
+       * adds another instance. They pay in full up front, and the previous
+       * holder is refunded below.
        */
       const pay =
         rivalId !== null && !rivalForfeited

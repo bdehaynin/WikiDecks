@@ -27,6 +27,7 @@ import {
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useBackToClose } from './use-back-to-close';
 
 /** Window event that opens the palette (sidebar buttons use this too). */
 export const OPEN_SEARCH_EVENT = 'wikidecks:open-search';
@@ -61,6 +62,8 @@ export function SearchPalette() {
     window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
   }, []);
+
+  useBackToClose(open, () => setOpen(false));
 
   // `/` or Cmd/Ctrl+K opens from anywhere - except while typing in a field
   // (`/` there must keep typing; Cmd+K still opens).

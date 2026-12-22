@@ -92,6 +92,7 @@ import {
   cardGridClassName,
   useCardGridSize,
 } from './card-grid-size';
+import { useBackToClose } from './use-back-to-close';
 
 const PAGE_LIMIT = 50;
 /** Most copies one bulk request accepts (`/api/collection/manage`). */
@@ -204,6 +205,11 @@ export function CollectionView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useBackToClose(commonDiscard !== null, () => {
+    if (!commonBusy) setCommonDiscard(null);
+  });
+  useBackToClose(confirmBulkDust, () => setConfirmBulkDust(false));
 
   // The Clean up menu closes on an outside click or Escape, like other menus.
   useEffect(() => {
@@ -1376,7 +1382,8 @@ function BulkTagModal({
   onSave: (tag: string) => void;
   isSaving: boolean;
 }) {
-  const [value, setValue] = useState(tags[0] ?? '');
+  useBackToClose(true, onClose);
+  const [value, setValue] = useState(mode === 'add' ? '' : (tags[0] ?? ''));
   const ready = value.trim().length > 0 && (mode === 'add' || tags.includes(value));
   return (
     <div
