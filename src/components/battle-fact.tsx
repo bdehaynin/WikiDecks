@@ -55,9 +55,6 @@ export function BattleRecap({
         <h2 id="battle-recap" className="font-semibold text-ink">
           What this battle asked
         </h2>
-        <p className="text-sm text-ink-muted">
-          Every question, its answer, and where to read more.
-        </p>
       </div>
       <ol className="space-y-4">
         {turns.map((turn, i) => (

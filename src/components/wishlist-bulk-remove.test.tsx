@@ -86,7 +86,9 @@ describe('Wishlist bulk remove in the catalog', () => {
     expect(within(bar).getByText('2')).toBeTruthy();
 
     fireEvent.click(within(bar).getByRole('button', { name: 'Remove' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Remove 2 cards?' });
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Remove 2 cards from your wishlist?',
+    });
     expect(unwantWishlistBulk).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
@@ -154,7 +156,7 @@ describe('Wishlist bulk remove in the catalog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select multiple' }));
     fireEvent.click(screen.getByRole('button', { name: 'Select Dune' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Remove 1 card?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Remove 1 card from your wishlist?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain(

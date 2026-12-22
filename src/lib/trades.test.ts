@@ -286,7 +286,7 @@ describe('sentOfferNotice', () => {
 
   it('reports an instant answer instead of "sent"', () => {
     expect(sentOfferNotice('ACCEPTED', 'Marginalia')).toEqual({
-      message: 'Marginalia accepted your offer. The swap is done.',
+      message: 'Marginalia accepted your offer.',
       kind: 'success',
     });
     expect(sentOfferNotice('REJECTED', 'Marginalia')).toEqual({

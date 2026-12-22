@@ -87,7 +87,6 @@ export function CardFavoriteButton({
       disabled={pending}
       aria-pressed={favorite}
       aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title}`}
-      title={favorite ? 'Remove favorite' : 'Mark as favorite'}
       aria-busy={pending || undefined}
       className={cn(
         'group/fav inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 disabled:cursor-wait',

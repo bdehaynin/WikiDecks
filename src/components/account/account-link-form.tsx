@@ -91,10 +91,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <Frame
-      title="Forgot your password?"
-      intro="Enter the email of your account and we will send you a link to choose a new password."
-    >
+    <Frame title="Forgot your password?">
       {done ? (
         <SuccessLine>
           If an account uses {email.trim()}, a reset link is on its way. It works once and expires
@@ -175,7 +172,7 @@ export function ResetPasswordForm() {
     <Frame title="Choose a new password" intro={`At least ${PASSWORD_MIN_LENGTH} characters.`}>
       {done ? (
         <>
-          <SuccessLine>Your password has been changed. You can sign in with it now.</SuccessLine>
+          <SuccessLine>Your password has been changed.</SuccessLine>
           <BackToSignIn />
         </>
       ) : (

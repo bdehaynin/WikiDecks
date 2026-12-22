@@ -41,8 +41,7 @@ async function ShopSuccess({
       role="status"
       className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-200"
     >
-      Payment confirmed - your cosmetic is in the list below. If it is not there yet, give the
-      webhook a few seconds and refresh.
+      Payment confirmed. If your cosmetic is not in the list yet, refresh in a few seconds.
     </p>
   );
 }

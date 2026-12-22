@@ -322,8 +322,7 @@ function VisitorBanner() {
       className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-br from-amber-400/15 via-transparent to-blue-500/10 p-4 ring-1 ring-inset ring-amber-400/30"
     >
       <p className="text-sm text-ink-secondary">
-        <strong className="text-ink">Every player is ranked automatically.</strong> Sign up free to
-        compete for weekly WikiCoins and prize cards.
+        Sign up free to compete for weekly WikiCoins and prize cards.
       </p>
       <div className="flex flex-wrap gap-2">
         <Link href="/register" className="btn-primary">

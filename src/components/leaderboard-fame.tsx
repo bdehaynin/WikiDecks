@@ -207,7 +207,7 @@ export function FameTab({
         <BoardRules summary="The power of the cards you add this month. Everyone starts again on the 1st.">
           <p>
             Each card added this month (packs, auctions, trades, crafting) scores its ATK + DEF + a
-            rarity bonus. Switch to All time for the never-ending board.
+            rarity bonus.
           </p>
         </BoardRules>
       ) : (

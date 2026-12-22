@@ -288,7 +288,7 @@ export function SearchPalette() {
           </p>
         )}
 
-        <p className="border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-slate-600">
+        <p className="hidden border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-slate-600 sm:block">
           ↑↓ move · Enter go · Esc close · / or ⌘K opens this anywhere
         </p>
       </div>

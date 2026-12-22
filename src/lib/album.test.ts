@@ -27,6 +27,6 @@ describe('album helpers', () => {
   it('words the milestone line', () => {
     expect(albumMilestoneLine(4, 20)).toBe('1 more card to reach 25%');
     expect(albumMilestoneLine(16, 20)).toBe('4 more cards to complete the set');
-    expect(albumMilestoneLine(20, 20)).toBe('Set complete. Every slot is filled.');
+    expect(albumMilestoneLine(20, 20)).toBe('Set complete.');
   });
 });

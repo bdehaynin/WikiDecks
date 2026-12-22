@@ -34,7 +34,7 @@ export const EMAIL_PREFERENCE_DEFAULTS: EmailPreferences = {
 
 export const EMAIL_PREFERENCE_LABELS: Record<
   EmailPreferenceKey,
-  { label: string; detail: string }
+  { label: string; detail?: string }
 > = {
   emailOutbid: {
     label: 'You were outbid',
@@ -42,7 +42,6 @@ export const EMAIL_PREFERENCE_LABELS: Record<
   },
   emailSold: {
     label: 'Your card sold',
-    detail: 'When one of your auctions ends with a sale.',
   },
   emailStreak: {
     label: 'Streak reminder',

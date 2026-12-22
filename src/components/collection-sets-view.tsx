@@ -294,9 +294,6 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         <Layers className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see collection sets</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Set completion is tracked per account.
-          </p>
         </div>
         <Link href="/login?callbackUrl=/collection/sets" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />
@@ -322,7 +319,6 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <EmptyState
         icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No sets yet"
-        description="No collection sets are available yet."
       />
     );
   }
@@ -468,7 +464,6 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       onClick={() => void claim(set.category)}
                       disabled={claiming !== null}
                       className="btn-primary !px-3 !py-1.5 text-xs"
-                      title={`Claim ${formatWikicoins(set.reward)}`}
                     >
                       {claiming === set.category ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -486,7 +481,6 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       }
                       disabled={wishlisting !== null}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
-                      title={`Add the ${formatNumber(missing - set.wishlisted)} unowned articles in this set to your wishlist`}
                     >
                       {wishlisting === set.category ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -502,7 +496,6 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       onClick={() => void removeSetFromWishlist(set.category)}
                       disabled={wishlisting !== null}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
-                      title={`Remove this set's ${formatNumber(set.wishlisted)} articles from your wishlist`}
                     >
                       <HeartOff className="h-3.5 w-3.5" aria-hidden />
                       Remove {formatNumber(set.wishlisted)} from wishlist
@@ -527,17 +520,13 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
       {confirmWishlist ? (
         <ConfirmDialog
-          title="Add the whole set to your wishlist?"
+          title={`Add “${confirmWishlist.category}” to your wishlist?`}
           confirmLabel={`Add ${formatNumber(confirmWishlist.missing)} cards`}
           onConfirm={() =>
             void addMissingToWishlist(confirmWishlist.category, confirmWishlist.missing, true)
           }
           onCancel={() => setConfirmWishlist(null)}
-        >
-          This adds {formatNumber(confirmWishlist.missing)} missing cards from “
-          {confirmWishlist.category}” to your wishlist. You can take them all off again with Remove
-          from wishlist on this set.
-        </ConfirmDialog>
+        />
       ) : null}
     </div>
   );
@@ -742,9 +731,9 @@ function SetCardsPopup({
         ) : (
           <p className="rounded-lg bg-surface-sunken p-3 text-sm text-ink-muted">
             {sorted.length > 0 && slotFilter === 'missing'
-              ? 'Nothing missing here. Every slot you loaded is filled.'
+              ? 'Nothing missing here.'
               : sorted.length > 0 && slotFilter === 'owned'
-                ? 'No cards from this collection yet. Each pack is a new chance.'
+                ? 'No cards from this collection yet.'
                 : 'No cards match these filters in this collection.'}
           </p>
         )}

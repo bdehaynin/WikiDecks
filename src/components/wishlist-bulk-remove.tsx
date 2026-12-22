@@ -277,23 +277,18 @@ export function WishlistBulkTools({ bulk }: { bulk: WishlistBulkRemove }) {
         >
           {bulk.wishlistTotal !== null
             ? `This takes all ${cards(bulk.wishlistTotal)} off your wishlist, including any your current filters hide.`
-            : 'This takes every card off your wishlist, including any hidden by your current filters.'}{' '}
-          Your collection and WikiCoins stay as they are, and you can add cards back from the
-          catalog.
+            : 'This takes every card off your wishlist, including any hidden by your current filters.'}
         </ConfirmDialog>
       ) : null}
       {bulk.confirm === 'selected' ? (
         <ConfirmDialog
-          title={`Remove ${cards(bulk.selected.size)}?`}
+          title={`Remove ${cards(bulk.selected.size)} from your wishlist?`}
           confirmLabel={bulk.busy ? 'Removing…' : 'Remove'}
           danger
           busy={bulk.busy}
           onConfirm={() => void bulk.remove()}
           onCancel={bulk.cancelConfirm}
-        >
-          {bulk.selected.size === 1 ? 'This card leaves' : 'These cards leave'} your wishlist. Your
-          collection and WikiCoins stay as they are.
-        </ConfirmDialog>
+        />
       ) : null}
     </div>
   );

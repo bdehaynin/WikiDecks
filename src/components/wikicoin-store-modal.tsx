@@ -57,8 +57,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
           Buy WikiCoins
         </h3>
         <p className="text-sm leading-relaxed text-ink-secondary">
-          WikiCoins are used to open packs and to bid on auctions for rare cards. Purchases are
-          one-time and non-refundable.
+          Purchases are one-time and non-refundable.
         </p>
         <ul className="space-y-3">
           {bundles.map((bundle) => (
@@ -74,7 +73,6 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-lg font-bold text-[var(--pro-text)]">{bundle.label}</p>
-                <p className="text-xs text-ink-secondary">{bundle.blurb}</p>
               </div>
               <button
                 type="button"

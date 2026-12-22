@@ -218,8 +218,7 @@ export function AuctionListingModal({
         <form onSubmit={submit} className="space-y-4">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2">
             <div>
-              <p className="font-semibold text-ink">List a card for auction</p>
-              <p className="mt-0.5 text-xs text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 Your card stays reserved until the auction ends.
               </p>
             </div>
@@ -306,9 +305,6 @@ export function AuctionListingModal({
                       };
                     })}
                   />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Pick the exact copy you want to reserve for this auction.
-                  </p>
                 </div>
               ) : null}
             </div>

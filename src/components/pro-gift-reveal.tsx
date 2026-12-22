@@ -76,12 +76,10 @@ export function ProGiftReveal() {
           Surprise, you have PRO!
         </h2>
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          <strong className="font-semibold text-[var(--ink)]">{gift.fromUsername}</strong> gifted
-          you{' '}
           <strong className="font-semibold text-[var(--ink)]">
             {giftDurationLabel(gift.months)}
           </strong>{' '}
-          of WikiDecks PRO. It&apos;s already active, until {until}.
+          of WikiDecks PRO, until {until}.
         </p>
         {gift.note ? (
           <blockquote className="rounded-xl border border-[var(--border)] bg-[var(--well)] px-4 py-3 text-sm italic text-[var(--text)] shadow-[var(--shadow-well)]">

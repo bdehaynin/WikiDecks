@@ -505,9 +505,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         <Store className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Auctions, bidding and market history live on your account.
-          </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/login?callbackUrl=/auctions" className="btn-primary">
@@ -714,7 +711,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
                   title="No auctions right now"
-                  description="There are no active auctions. List a card to start one."
+                  description="List a card to start one."
                 />
               )}
               {boardHasMore && auctions.length > 0 ? (
@@ -1071,11 +1068,6 @@ function MyListingsPanel({
           <h2 className="text-sm font-semibold text-ink">
             {showingSales ? 'Past sales' : 'Active listings'}
           </h2>
-          <p className="text-xs text-slate-500">
-            {showingSales
-              ? 'Completed sales and the WikiCoins credited to your balance.'
-              : 'When a listing ends, it settles automatically and proceeds go straight to your balance.'}
-          </p>
         </div>
         <button type="button" onClick={refresh} className="btn-ghost">
           Refresh
@@ -1132,13 +1124,11 @@ function MyListingsPanel({
         <EmptyState
           icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
           title="No sales yet"
-          description="Cards you sell will appear here, with the final price credited to your balance."
         />
       ) : (
         <EmptyState
           icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
           title="No active listings"
-          description="Your active listings appear here."
         />
       )}
     </div>
@@ -1272,7 +1262,6 @@ function WonBidsSection({
       <EmptyState
         icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No auction wins yet"
-        description="Cards from auctions you win appear here."
       />
     );
   }
@@ -1334,7 +1323,6 @@ function BidHistorySection({
       <EmptyState
         icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
         title="No auction results yet"
-        description="Your completed auctions, results, and refunds appear here."
       />
     );
   }

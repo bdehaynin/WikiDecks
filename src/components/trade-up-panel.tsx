@@ -245,8 +245,7 @@ export function TradeUpPanel({
             Trade-up crafting
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Trade copies for one card of the next rarity. Matching collection tags carry through;
-            mixed tags draw a reward from the global pool.
+            Matching collection tags carry through; mixed tags draw a reward from the global pool.
           </p>
         </div>
       </div>
@@ -304,8 +303,7 @@ export function TradeUpPanel({
         (entry) => (groups.get(entry)?.length ?? 0) === 0,
       ) ? (
         <p role="note" className="text-xs text-slate-500">
-          No craftable sets right now - Legendary cards are already the highest rarity and cannot be
-          fused further.
+          Legendary cards cannot be fused further.
         </p>
       ) : null}
 

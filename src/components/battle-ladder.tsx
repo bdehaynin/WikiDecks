@@ -160,10 +160,7 @@ export function BattleLadderBoard({
           free={{ hint: 'Win a ranked battle', href: '/battle', label: 'Challenge' }}
           empty={
             <div className="space-y-3 rounded-lg bg-surface-sunken px-4 py-8 text-center ring-1 ring-surface-border">
-              <p className="text-sm text-ink-muted">
-                No ranked battles yet this season. Battles against other players count, quick
-                matches don&apos;t.
-              </p>
+              <p className="text-sm text-ink-muted">No ranked battles yet this season.</p>
               <Link href="/battle" className="btn-primary">
                 <Swords className="h-4 w-4" aria-hidden />
                 Challenge a friend

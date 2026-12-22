@@ -58,17 +58,11 @@ export function PackOddsModal() {
           inContent
           className="text-left"
         >
-          <p className="text-sm leading-relaxed text-ink-muted">
-            Every card is generated from a real Wikipedia article. Its{' '}
-            <strong className="text-ink">rarity</strong> depends mostly on how popular the article
-            is (see below).
-          </p>
-
           <section aria-label="Rarity" className="space-y-2">
             <h3 className="text-sm font-bold text-ink">Rarity</h3>
             <p className="text-sm leading-relaxed text-ink-muted">
               Determined by the number of <strong className="text-ink">monthly views</strong> of the
-              article on Wikipedia. The more an article is read, the rarer its card.
+              article on Wikipedia.
             </p>
             <ul className="grid grid-cols-2 gap-2">
               {ladder.map((entry, index) => {

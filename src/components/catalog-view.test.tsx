@@ -231,7 +231,7 @@ describe('CatalogView wishlist bulk remove', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select Beta' }));
     const bar = screen.getByRole('toolbar', { name: 'Wishlist selection' });
     fireEvent.click(within(bar).getByRole('button', { name: 'Remove' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Remove 1 card?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Remove 1 card from your wishlist?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(unwantWishlistBulk).toHaveBeenCalledWith({ wikiTitles: ['Beta'] }));

@@ -310,8 +310,8 @@ export function IndexedCatalogView({
       {wishlistOnly && signedIn && unplayable > 0 && !q.trim() && rarities.size === 0 ? (
         <p role="note" className="panel p-4 text-sm text-ink-secondary">
           {unplayable === 1
-            ? "1 more article on your wishlist isn't a playable card yet, so the catalog can't show it."
-            : `${formatNumber(unplayable)} more articles on your wishlist aren't playable cards yet, so the catalog can't show them.`}{' '}
+            ? "1 more article on your wishlist isn't a playable card yet."
+            : `${formatNumber(unplayable)} more articles on your wishlist aren't playable cards yet.`}{' '}
           <Link
             href="/collection/wishlist"
             className="font-medium text-blue-600 hover:underline dark:text-blue-300"

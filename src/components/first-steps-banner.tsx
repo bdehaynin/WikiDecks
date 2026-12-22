@@ -132,7 +132,7 @@ export function FirstStepsPanel({
             <span className="block truncate text-xs text-ink-secondary">
               {toClaim > 0
                 ? `${toClaim} reward${toClaim === 1 ? '' : 's'} ready to collect`
-                : `Earn WikiCoins as you learn the ropes, plus ${view.bonus} for finishing`}
+                : `Earn WikiCoins, plus ${view.bonus} for finishing`}
             </span>
           </span>
           <ProgressDots done={view.doneCount} total={total} />

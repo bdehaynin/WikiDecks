@@ -335,9 +335,6 @@ export function ProCard() {
         </span>
         <div>
           <h2 className="text-lg font-bold text-[var(--ink)]">WikiDecks PRO</h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            Unlock faster packs, a daily premium pack, more battles and more active auctions.
-          </p>
         </div>
       </div>
       <ul className="relative mt-4 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">

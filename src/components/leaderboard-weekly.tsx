@@ -101,7 +101,7 @@ export function yourWeekPlan(
     };
   }
   if (weekly?.me?.rank === 1) {
-    return { move: 'battle', text: 'You lead the Battle race. Keep winning to stay on top.' };
+    return { move: 'battle', text: 'You lead the Battle race.' };
   }
   return { move: 'battle', text: 'Win a Wiki Battle to get on the Battle race.' };
 }

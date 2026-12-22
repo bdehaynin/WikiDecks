@@ -281,9 +281,7 @@ export function DeckPickerFooter({
         <div className="min-w-0 flex-1">
           {draft.length ? (
             <DeckSummary deck={draft} linkedIds={linkedIds} className="text-xs sm:text-sm" />
-          ) : (
-            <p className="text-sm text-ink-muted">Tap up to three cards to tick them.</p>
-          )}
+          ) : null}
         </div>
         <button
           type="button"

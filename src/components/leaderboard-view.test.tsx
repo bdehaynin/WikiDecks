@@ -260,7 +260,6 @@ describe('LeaderboardView', () => {
     render(<LeaderboardView />);
     const prize = await screen.findByRole('status', { name: /Your prize/ });
     expect(prize.textContent).toContain('Your prize: 500 WikiCoins and a free PRO pack');
-    expect(prize.textContent).toContain('waiting on the Packs page');
     expect(
       within(prize)
         .getByRole('link', { name: /Open your PRO pack/ })
