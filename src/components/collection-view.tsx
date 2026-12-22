@@ -712,11 +712,6 @@ export function CollectionView() {
                   />
                 );
               })}
-              {userTags.length > 1 ? (
-                <p className="px-2 pt-1.5 text-[11px] text-ink-muted">
-                  Cards with any ticked tag show, those with the most first.
-                </p>
-              ) : null}
             </div>
           </FilterMenu>
           <FilterMenu
