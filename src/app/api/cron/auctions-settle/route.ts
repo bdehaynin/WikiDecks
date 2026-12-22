@@ -20,6 +20,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+/** Time the daily run may spend settling, leaving the rest to the bots' routine. */
+const SETTLE_BUDGET_MS = 120_000;
+
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
@@ -49,6 +52,16 @@ async function handle(request: Request) {
 
   try {
     const { settled } = await settleDueAuctions(new Date(), auctionId);
+    // One call settles a capped batch. The daily run goes on until nothing is
+    // due, so a day without visitors leaves no closed lot (and no bidder's
+    // coins) waiting; a batch that settles nothing also ends it.
+    const stopAt = Date.now() + SETTLE_BUDGET_MS;
+    let batch = settled.length;
+    while (!auctionId && batch > 0 && Date.now() < stopAt) {
+      const next = await settleDueAuctions(new Date());
+      batch = next.settled.length;
+      settled.push(...next.settled);
+    }
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.
     if (!auctionId) {

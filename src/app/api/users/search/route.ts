@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { avatarCardSelect, toAvatarCardView, type AvatarCardView } from '@/lib/avatar';
+import { ownedCardCounts } from '@/lib/server/page-counts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,22 +52,24 @@ export async function GET(request: Request) {
         avatarFocalX: true,
         avatarFocalY: true,
         avatarCard: { select: avatarCardSelect },
-        _count: { select: { collection: true } },
       },
       orderBy: { username: 'asc' },
       take: 30,
     });
 
     const ids = matches.map((match) => match.id);
-    const relations = await prisma.friendship.findMany({
-      where: {
-        OR: [
-          { requesterId: userId, addresseeId: { in: ids } },
-          { addresseeId: userId, requesterId: { in: ids } },
-        ],
-      },
-      select: { requesterId: true, addresseeId: true, status: true },
-    });
+    const [cardCounts, relations] = await Promise.all([
+      ownedCardCounts(ids),
+      prisma.friendship.findMany({
+        where: {
+          OR: [
+            { requesterId: userId, addresseeId: { in: ids } },
+            { addresseeId: userId, requesterId: { in: ids } },
+          ],
+        },
+        select: { requesterId: true, addresseeId: true, status: true },
+      }),
+    ]);
 
     const players: PlayerSearchMatch[] = matches.map((match) => {
       const relation = relations.find(
@@ -77,7 +80,7 @@ export async function GET(request: Request) {
         username: match.username,
         avatar: match.avatar,
         avatarCard: toAvatarCardView(match),
-        cards: match._count.collection,
+        cards: cardCounts.get(match.id) ?? 0,
         relationship:
           match.id === userId
             ? 'self'

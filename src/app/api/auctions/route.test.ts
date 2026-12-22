@@ -35,7 +35,10 @@ vi.mock('@/lib/auctions/engine', () => ({
   cancelAuction: vi.fn(),
 }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { auction: { findMany: vi.fn() }, bid: { findMany: vi.fn(async () => []) } },
+  prisma: {
+    auction: { findMany: vi.fn() },
+    bid: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
+  },
 }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
@@ -83,7 +86,6 @@ function auctionRow(overrides: RowOverrides = {}) {
     createdAt: new Date(now - 60_000),
     updatedAt: new Date(now - 30_000),
     status: 'ACTIVE',
-    _count: { bids: 0 },
     seller: { id: 'seller-1', username: 'seller' },
     userCard: {
       card: {

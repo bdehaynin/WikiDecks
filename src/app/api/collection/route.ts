@@ -188,6 +188,30 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
     }
 
+    const account = {
+      totalCount: owner._count.collection,
+      coins: owner.coins,
+      username: owner.username,
+      // Subscription state rides along so the header can badge PRO members
+      // without a second round-trip. Tier alone is not authorization: every
+      // gated route re-reads the row and checks expiry itself.
+      subscriptionTier: owner.subscriptionTier,
+      isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
+    };
+    // `limit=0`: the header's balance, read on every page. No cards, tags or
+    // categories, so it costs the same for a collection of any size.
+    if (limitParam === 0) {
+      return NextResponse.json({
+        cards: [],
+        filteredCount: owner._count.collection,
+        returnedCount: 0,
+        userTags: [],
+        userCollections: [],
+        userCollectionCounts: {},
+        ...account,
+      });
+    }
+
     const filteredCount =
       Object.keys(where).length === 1
         ? owner._count.collection
@@ -306,7 +330,6 @@ export async function GET(request: Request) {
           acquiredAt: row.acquiredAt.toISOString(),
         };
       }),
-      totalCount: owner._count.collection,
       filteredCount,
       returnedCount: rows.length,
       userTags,
@@ -314,13 +337,7 @@ export async function GET(request: Request) {
       userCollectionCounts: Object.fromEntries(
         categoryFacets.map((facet) => [facet.value, facet.count]),
       ),
-      coins: owner.coins,
-      username: owner.username,
-      // Subscription state rides along so the header can badge PRO members
-      // without a second round-trip. Tier alone is not authorization: every
-      // gated route re-reads the row and checks expiry itself.
-      subscriptionTier: owner.subscriptionTier,
-      isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
+      ...account,
     });
   } catch (error) {
     console.error('[collection] query failed:', error);

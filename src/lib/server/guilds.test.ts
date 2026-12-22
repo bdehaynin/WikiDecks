@@ -193,10 +193,10 @@ describe('guild directory ranking', () => {
     ];
     const sql = [...template].join(' ');
     expect(sql).toContain('FROM guild_members gm');
-    expect(sql).toContain('JOIN user_cards uc');
+    expect(sql).toContain('FROM user_cards uc');
     expect(sql).toContain('FROM guild_activities a');
     expect(sql).toContain('guildScoringDisabled');
-    expect(sql).toContain('ORDER BY gt.score DESC, g.id ASC');
+    expect(sql).toContain('ORDER BY top.score DESC, g.id ASC');
     expect(parameters).toContain('Old');
     expect(parameters).toContain(100);
     expect(parameters).toContain(true);

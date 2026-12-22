@@ -19,6 +19,7 @@ import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
+import { bidCounts } from './page-counts';
 import { retryOnConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
@@ -1092,7 +1093,6 @@ function toMyBidView(
     expiresAt: Date;
     updatedAt: Date;
     seller: { id: string; username: string };
-    _count: { bids: number };
     bids: Array<{ amount: number }>;
     userCard: {
       card: {
@@ -1114,6 +1114,7 @@ function toMyBidView(
     };
   },
   userId: string,
+  bidsCount: number,
 ): MyBidView {
   const card = row.userCard.card;
   const art = resolveCardImage({
@@ -1129,7 +1130,7 @@ function toMyBidView(
     currentBid: row.currentBid,
     highestBidderId: row.highestBidderId,
     expiresAt: row.expiresAt.toISOString(),
-    bidsCount: row._count.bids,
+    bidsCount,
     myMaxBid: row.proxyBidderId === userId ? (row.proxyCeiling ?? null) : null,
     myBid:
       row.status === 'COMPLETED' && row.highestBidderId === userId
@@ -1179,8 +1180,13 @@ export async function listMyBids(
   activeCursor: string | null;
   historyCursor: string | null;
 }> {
+  const activeCursorWhere = decodeMyBidCursor(cursors.active, 'expiresAt');
+  const historyCursorWhere = decodeMyBidCursor(cursors.history, 'updatedAt');
+  // Read the player's own bids first: asked as "lots with a bid of mine", the
+  // database goes through every lot ever sold.
+  const bidOn = await prisma.bid.groupBy({ by: ['auctionId'], where: { bidderId: userId } });
   const involvedWhere = {
-    OR: [{ bids: { some: { bidderId: userId } } }, { highestBidderId: userId }],
+    OR: [{ id: { in: bidOn.map((bid) => bid.auctionId) } }, { highestBidderId: userId }],
   } satisfies Prisma.AuctionWhereInput;
   const activeWhere = {
     AND: [involvedWhere, { status: 'ACTIVE' }],
@@ -1188,8 +1194,6 @@ export async function listMyBids(
   const historyWhere = {
     AND: [involvedWhere, { status: { not: 'ACTIVE' } }],
   } satisfies Prisma.AuctionWhereInput;
-  const activeCursorWhere = decodeMyBidCursor(cursors.active, 'expiresAt');
-  const historyCursorWhere = decodeMyBidCursor(cursors.history, 'updatedAt');
   const activePageWhere = activeCursorWhere
     ? ({ AND: [activeWhere, activeCursorWhere] } satisfies Prisma.AuctionWhereInput)
     : activeWhere;
@@ -1227,8 +1231,11 @@ export async function listMyBids(
   const activePageRows = hasMoreActive ? activeRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : activeRows;
   const hasMoreHistory = historyRows.length > MY_BID_HISTORY_PAGE_SIZE;
   const pageRows = hasMoreHistory ? historyRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : historyRows;
-  const active = activePageRows.map((row) => toMyBidView(row, userId));
-  const history = pageRows.map((row) => toMyBidView(row, userId));
+  const counts = await bidCounts([...activePageRows, ...pageRows].map((row) => row.id));
+  const toView = (row: (typeof pageRows)[number]) =>
+    toMyBidView(row, userId, counts.get(row.id) ?? 0);
+  const active = activePageRows.map(toView);
+  const history = pageRows.map(toView);
   const lastActive = activePageRows.at(-1);
   const last = pageRows.at(-1);
   return {
@@ -1256,7 +1263,6 @@ function myBidSelect(userId: string) {
     expiresAt: true,
     updatedAt: true,
     seller: { select: { id: true, username: true } },
-    _count: { select: { bids: true } },
     bids: {
       where: { bidderId: userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

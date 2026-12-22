@@ -51,4 +51,16 @@ describe('GET /api/cron/auctions-settle', () => {
     expect(await res.json()).toEqual({ settled: [], count: 0 });
     expect(mockedSettle).toHaveBeenCalledOnce();
   });
+
+  it('goes on until no lot is due', async () => {
+    vi.stubEnv('CRON_SECRET', 's3cret');
+    const lots = (n: number) => ({ settled: Array.from({ length: n }, () => ({})) }) as never;
+    mockedSettle
+      .mockResolvedValueOnce(lots(100))
+      .mockResolvedValueOnce(lots(7))
+      .mockResolvedValueOnce(lots(0));
+    const res = await GET(tick('GET', 's3cret'));
+    expect((await res.json()).count).toBe(107);
+    expect(mockedSettle).toHaveBeenCalledTimes(3);
+  });
 });

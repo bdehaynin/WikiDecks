@@ -336,7 +336,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         try {
           const settled = await settleAuctions();
           if (settled.count > 0 && isSignedIn) {
-            const balance = await getCollection({ limit: 1 });
+            const balance = await getCollection({ limit: 0 });
             setCoinsRef.current(balance.coins);
           }
         } catch {
@@ -431,7 +431,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       try {
         const settled = await settleAuctions();
         if (settled.count > 0) {
-          const balance = await getCollection({ limit: 1 });
+          const balance = await getCollection({ limit: 0 });
           setCoinsRef.current(balance.coins);
         }
       } catch {

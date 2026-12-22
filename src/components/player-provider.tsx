@@ -73,9 +73,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     setIsLoading(true);
     try {
-      // `limit=1` because only the balance + tier are wanted here; the
+      // `limit=0` because only the balance + tier are wanted here; the
       // collection screen fetches its own cards.
-      const profile = await getCollection({ limit: 1 });
+      const profile = await getCollection({ limit: 0 });
       setCoinsState(profile.coins);
       setTier(profile.subscriptionTier);
       setIsPro(profile.isPro);

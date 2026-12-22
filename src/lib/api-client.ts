@@ -220,8 +220,8 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
 /**
  * The signed-in player's inventory.
  *
- * `limit=1` is used as a cheap way to read just the coin balance, which is not
- * carried in the session token and therefore has to be fetched separately.
+ * `limit: 0` reads just the coin balance and PRO state, which are not carried
+ * in the session token; cards, tags and categories come back empty.
  */
 export function getCollection(query: CollectionQuery = {}): Promise<CollectionResponse> {
   const params = new URLSearchParams();

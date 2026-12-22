@@ -1235,10 +1235,10 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 - **Legacy free-mint endpoints are retired.** `/api/packs/open` and the old
   `/api/packs/free` handler return `410 Gone`; pack contents and ownership are
   granted only through the current authenticated pack flows.
-- **JWT sessions cannot be revoked.** With `strategy: 'jwt'` there is no
-  server-side denylist, so a stolen cookie stays valid until it expires
-  (30 days). Acceptable for a game, not for anything else. The fix is either
-  database sessions (one query per request) or a token-version column.
+- **JWT sessions are revoked per account, not per device.** Deleting an
+  account or resetting its password ends every session it had
+  (`users.sessionsValidFrom`). There is no list of sessions, so one stolen
+  cookie cannot be ended alone and otherwise lasts until it expires (30 days).
 - **Authentication rate limits fail open.** Registration and sign-in limits
   are counted in Postgres across instances (`lib/server/shared-rate-limit.ts`),
   with the per-instance limit as a first check. If the shared count errors,

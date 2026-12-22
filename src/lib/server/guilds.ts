@@ -31,6 +31,7 @@ import {
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { ownedCardCounts } from './page-counts';
 import { retryOnConflict } from './transaction-errors';
 import { isRunByGame } from '@/lib/house';
 import type { AvatarCardView } from '@/lib/avatar';
@@ -341,31 +342,33 @@ async function queryRankedGuilds(
 ): Promise<RankedGuildRow[]> {
   const week = guildWeek();
   return prisma.$queryRaw<RankedGuildRow[]>`
-    WITH roster AS (
-      SELECT gm."guildId", COUNT(DISTINCT gm."userId")::bigint AS member_count,
-        COUNT(DISTINCT gm."userId") FILTER (WHERE NOT u."isBot")::bigint AS player_count,
-        COUNT(uc.id)::bigint AS card_count
-      FROM guild_members gm JOIN users u ON u.id = gm."userId"
-      LEFT JOIN user_cards uc ON uc."userId" = gm."userId"
-      GROUP BY gm."guildId"
-    ), weekly AS (
+    WITH weekly AS (
       SELECT a."guildId", SUM(a.points)::bigint AS score
       FROM guild_activities a JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
       WHERE a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
       GROUP BY a."guildId"
-    ), guild_totals AS (
-      SELECT g.id, COALESCE(r.member_count, 0)::bigint AS member_count,
-        COALESCE(r.player_count, 0)::bigint AS player_count,
-        COALESCE(r.card_count, 0)::bigint AS card_count, COALESCE(w.score, 0)::bigint AS score
-      FROM guilds g LEFT JOIN roster r ON r."guildId" = g.id LEFT JOIN weekly w ON w."guildId" = g.id
+    ), top AS (
+      SELECT g.id, COALESCE(w.score, 0)::bigint AS score
+      FROM guilds g LEFT JOIN weekly w ON w."guildId" = g.id
+      WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
+        AND (${includeStarter} OR NOT g."isHouse")
+      ORDER BY score DESC, g.id ASC LIMIT ${take}
     )
+    -- Members and their cards are counted for the guilds shown, not for every guild.
     SELECT g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
-      g."maxMembers", g."isHouse", leader.username AS leader, gt.member_count AS "memberCount",
-      gt.player_count AS "playerCount", gt.card_count AS "cardCount", gt.score, g."createdAt"
-    FROM guild_totals gt JOIN guilds g ON g.id = gt.id JOIN users leader ON leader.id = g."leaderId"
-    WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
-      AND (${includeStarter} OR NOT g."isHouse")
-    ORDER BY gt.score DESC, g.id ASC LIMIT ${take}
+      g."maxMembers", g."isHouse", leader.username AS leader, r.member_count AS "memberCount",
+      r.player_count AS "playerCount", r.card_count AS "cardCount", top.score, g."createdAt"
+    FROM top JOIN guilds g ON g.id = top.id JOIN users leader ON leader.id = g."leaderId"
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*)::bigint AS member_count,
+        COUNT(*) FILTER (WHERE NOT u."isBot")::bigint AS player_count,
+        COALESCE(SUM((
+          SELECT COUNT(*) FROM user_cards uc WHERE uc."userId" = gm."userId"
+        )), 0)::bigint AS card_count
+      FROM guild_members gm JOIN users u ON u.id = gm."userId"
+      WHERE gm."guildId" = g.id
+    ) r
+    ORDER BY top.score DESC, g.id ASC
   `;
 }
 
@@ -426,20 +429,22 @@ export interface MyGuild {
 }
 
 /**
- * Wins in the 1v1 modes that came after legacy duels (tactical duels, then the
- * wiki battles on /battle today), per user. `_count.duelsWon` only sees the
- * legacy `duels` table, so the roster adds these on top - same wins as the
- * Hall of Fame (`battle-record.ts`).
+ * Wins per user in the 1v1 modes: legacy duels, tactical duels, then the wiki
+ * battles on /battle today - same wins as the Hall of Fame (`battle-record.ts`).
  */
-async function newerDuelWins(userIds: string[]): Promise<Map<string, number>> {
+async function duelWins(userIds: string[]): Promise<Map<string, number>> {
   if (userIds.length === 0) return new Map();
   const rows = await prisma.$queryRaw<Array<{ userId: string; won: bigint }>>`
     SELECT won."userId", COUNT(*)::bigint AS won
     FROM (
-      SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" = ANY(${userIds})
+      SELECT "winnerId" AS "userId" FROM duels WHERE "winnerId" = ANY(${userIds})
+      UNION ALL
+      SELECT "winnerId" FROM tactical_duels WHERE "winnerId" = ANY(${userIds})
       UNION ALL
       SELECT state->>'winnerId' FROM wiki_battles
-      WHERE ${SCORED_WIKI_BATTLE_SQL} AND state->>'winnerId' = ANY(${userIds})
+      -- The players' columns are indexed; the winner alone would read every battle.
+      WHERE ("challengerId" = ANY(${userIds}) OR "opponentId" = ANY(${userIds}))
+        AND ${SCORED_WIKI_BATTLE_SQL} AND state->>'winnerId' = ANY(${userIds})
     ) AS won
     GROUP BY won."userId"
   `;
@@ -464,7 +469,6 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
               id: true,
               username: true,
               isBot: true,
-              _count: { select: { collection: true, duelsWon: true } },
             },
           },
         },
@@ -474,17 +478,19 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
   });
   if (!guild) return { guild: null };
 
-  const [weekly, newerWins] = await Promise.all([
+  const memberIds = guild.members.map((entry) => entry.user.id);
+  const [weekly, wins, cardCounts] = await Promise.all([
     weeklyGuildContributions(guild.id),
-    newerDuelWins(guild.members.map((entry) => entry.user.id)),
+    duelWins(memberIds),
+    ownedCardCounts(memberIds),
   ]);
   const roster: GuildRosterEntry[] = guild.members.map((entry) => ({
     userId: entry.user.id,
     username: entry.user.username,
     role: entry.role,
     joinedAt: entry.joinedAt.toISOString(),
-    cardCount: entry.user._count.collection,
-    duelsWon: entry.user._count.duelsWon + (newerWins.get(entry.user.id) ?? 0),
+    cardCount: cardCounts.get(entry.user.id) ?? 0,
+    duelsWon: wins.get(entry.user.id) ?? 0,
     score: weekly
       .filter((w) => w.userId === entry.user.id)
       .reduce((total, w) => total + w._sum.points, 0),

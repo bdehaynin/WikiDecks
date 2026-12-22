@@ -41,7 +41,10 @@ vi.mock('@/lib/prisma', () => {
     },
     user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     userCard: { update: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
-    bid: { create: vi.fn() },
+    bid: {
+      create: vi.fn(),
+      groupBy: vi.fn(async () => [{ auctionId: 'lost', _count: { _all: 3 } }]),
+    },
     trade: { updateMany: vi.fn() },
     marketSale: { create: vi.fn() },
   };
@@ -60,7 +63,6 @@ it('includes instant purchases and lost bids once in settled history', async () 
     expiresAt: new Date(),
     updatedAt: new Date(),
     seller: { id: 'seller', username: 'Seller' },
-    _count: { bids: 1 },
     userCard: {
       card: {
         id: 'card',
@@ -102,6 +104,7 @@ it('includes instant purchases and lost bids once in settled history', async () 
     { id: 'instant', winning: true, amount: 200 },
     { id: 'lost', winning: false, amount: 100 },
   ]);
+  expect(result.history.map((row) => row.bidsCount)).toEqual([0, 3]);
   expect(result).toMatchObject({
     activeCount: 0,
     historyCount: 2,
@@ -114,7 +117,7 @@ it('includes instant purchases and lost bids once in settled history', async () 
     where: {
       AND: [
         {
-          OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }],
+          OR: [{ id: { in: ['lost'] } }, { highestBidderId: 'buyer' }],
         },
         { status: { not: 'ACTIVE' } },
       ],
@@ -133,7 +136,6 @@ it('returns a stable keyset cursor for the next bounded settled-history page', a
     expiresAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
     seller: { id: 'seller', username: 'Seller' },
-    _count: { bids: 1 },
     bids: [{ amount: 100 }],
     userCard: {
       card: {
@@ -188,7 +190,6 @@ it('bounds active bids and advances on a stable expiry cursor', async () => {
     expiresAt: new Date(`2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     seller: { id: 'seller', username: 'Seller' },
-    _count: { bids: 1 },
     bids: [{ amount: 100 }],
     userCard: {
       card: {
@@ -231,7 +232,7 @@ it('bounds active bids and advances on a stable expiry cursor', async () => {
     AND: [
       {
         AND: [
-          { OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }] },
+          { OR: [{ id: { in: ['lost'] } }, { highestBidderId: 'buyer' }] },
           { status: 'ACTIVE' },
         ],
       },
