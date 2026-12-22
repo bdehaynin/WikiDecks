@@ -25,7 +25,7 @@
 
 import { getToken } from 'next-auth/jwt';
 import { NextResponse, type NextRequest } from 'next/server';
-import { authLandingUrl } from '@/lib/auth-entry';
+import { authLandingUrl, inviteLine } from '@/lib/auth-entry';
 
 /** Where signed-in visitors land instead of the marketing/auth pages. */
 export const SIGNED_IN_ENTRY = '/pack';
@@ -116,7 +116,8 @@ export async function middleware(request: NextRequest) {
   // Keep where they were going: a shared profile, battle or trade link
   // opens the sign-in widget and lands back on that page afterwards.
   const target = `${pathname}${request.nextUrl.search}`;
-  return NextResponse.redirect(new URL(authLandingUrl('login', target), request.url));
+  const mode = inviteLine(target) ? 'register' : 'login';
+  return NextResponse.redirect(new URL(authLandingUrl(mode, target), request.url));
 }
 
 export const config = {

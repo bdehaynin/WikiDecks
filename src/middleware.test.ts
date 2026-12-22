@@ -69,6 +69,13 @@ describe('middleware, signed out', () => {
     expect(location.searchParams.get('callbackUrl')).toBe(path);
   });
 
+  it('offers an account first to someone invited by a player', async () => {
+    const response = await middleware(request('/guilds?invite=abc'));
+    const location = new URL(locationOf(response));
+    expect(location.searchParams.get('auth')).toBe('register');
+    expect(location.searchParams.get('callbackUrl')).toBe('/guilds?invite=abc');
+  });
+
   it('keeps the query string of a shared link', async () => {
     const response = await middleware(request('/profile/alice?tab=decks'));
     const location = new URL(locationOf(response));

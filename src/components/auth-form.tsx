@@ -19,7 +19,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
-import { SIGN_IN_THROTTLED } from '@/lib/auth-entry';
+import { inviteLine, SIGN_IN_THROTTLED } from '@/lib/auth-entry';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
@@ -216,7 +216,8 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       </h2>
       {isRegister ? (
         <p className="mt-1 text-sm text-ink-muted">
-          New accounts start with 10 packs. Earn WikiCoins through play.
+          {inviteLine(callbackUrl) ??
+            'New accounts start with 10 packs. Earn WikiCoins through play.'}
         </p>
       ) : null}
 
