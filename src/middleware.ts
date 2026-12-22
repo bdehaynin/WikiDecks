@@ -6,6 +6,7 @@
  *
  * - Signed out + public page (`/`, `/login`, `/register`, `/catalog`,
  *   `/catalog/sets`) -> through.
+ * - Signed out + an address that does not exist -> through, to the 404 page.
  * - Signed out + anything else -> redirect to `/` (the landing + signup).
  * - Signed in + public page -> redirect to `/pack` (authenticated users
  *   never see the marketing/auth pages).
@@ -57,6 +58,34 @@ export function isSharedRecapPath(pathname: string): boolean {
   return /^\/recap\/[A-Za-z0-9]+-\d{4}-[a-f0-9]{16}(\/opengraph-image[^/]*)?$/.test(pathname);
 }
 
+/**
+ * First path segment of every section that needs an account. Listed so that
+ * an address that exists nowhere shows the 404 page instead of a sign-in form
+ * (and so search engines drop dead links). `middleware.test.ts` checks that
+ * every folder under `src/app` with a page is accounted for.
+ */
+export const MEMBER_SECTIONS = new Set([
+  'achievements',
+  'auctions',
+  'battle',
+  'catalog',
+  'collection',
+  'dev',
+  'duels',
+  'friends',
+  'guilds',
+  'leaderboard',
+  'marketplace',
+  'messages',
+  'pack',
+  'pro',
+  'profile',
+  'recap',
+  'settings',
+  'shop',
+  'trades',
+]);
+
 function normalise(pathname: string): string {
   if (pathname.length > 1 && pathname.endsWith('/')) return pathname.slice(0, -1);
   return pathname;
@@ -83,6 +112,7 @@ export async function middleware(request: NextRequest) {
   if (isSharedCardPath(pathname)) return NextResponse.next();
   // A shared recap link is meant for friends who may not play yet.
   if (isSharedRecapPath(pathname)) return NextResponse.next();
+  if (!MEMBER_SECTIONS.has(pathname.split('/')[1] ?? '')) return NextResponse.next();
   // Keep where they were going: a shared profile, battle or trade link
   // opens the sign-in widget and lands back on that page afterwards.
   const target = `${pathname}${request.nextUrl.search}`;

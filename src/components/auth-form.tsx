@@ -186,9 +186,9 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
   return (
     <div className="panel mx-auto w-full max-w-md p-6">
-      <h1 className="text-xl font-semibold text-ink">
+      <h2 className="text-xl font-semibold text-ink">
         {isRegister ? 'Create your account' : 'Sign in'}
-      </h1>
+      </h2>
       {isRegister ? (
         <p className="mt-1 text-sm text-ink-muted">
           New accounts start with 10 packs. Earn WikiCoins through play.
