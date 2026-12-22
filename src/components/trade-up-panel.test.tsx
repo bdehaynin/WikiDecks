@@ -148,7 +148,7 @@ describe('TradeUpPanel Legendary ceiling', () => {
     render(<TradeUpPanel onCrafted={() => {}} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /Uncommon \(5\)/ }));
-    expect(screen.getByText(/Need 1 more unlocked Uncommon \(6 per craft/i)).toBeTruthy();
+    expect(screen.getByText(/Need 1 more Uncommon \(6 per craft/i)).toBeTruthy();
     expect((screen.getByRole('button', { name: /^Trade up$/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -170,7 +170,7 @@ describe('TradeUpPanel Legendary ceiling', () => {
     render(<TradeUpPanel onCrafted={() => {}} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /Rare \(9\)/ }));
-    expect(screen.getByText(/Need 1 more unlocked Rare \(10 per craft/i)).toBeTruthy();
+    expect(screen.getByText(/Need 1 more Rare \(10 per craft/i)).toBeTruthy();
     expect((screen.getByRole('button', { name: /^Trade up$/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -267,6 +267,29 @@ describe('TradeUpPanel non-favorites sweep', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Trade up 4 cards' }));
     });
     expect(mockedBulkCraft).toHaveBeenCalledWith(['copy-a', 'copy-b', 'copy-c', 'copy-d']);
+  });
+
+  it('never offers favorites or copies held by a trade or battle', async () => {
+    const base = card('a', 'COMMON');
+    mockedCollection.mockResolvedValue(
+      shelf([
+        copy(base, 'copy-1', { isFavorite: true }),
+        copy(base, 'copy-2', { lockReason: 'IN_TRADE' }),
+        copy(base, 'copy-3'),
+        copy(base, 'copy-4'),
+        copy(base, 'copy-5'),
+        copy(base, 'copy-6'),
+      ]),
+    );
+    mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
+    render(<TradeUpPanel onCrafted={() => {}} />);
+    await act(async () => {});
+
+    expect(screen.getByRole('button', { name: 'Common (4)' })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up all duplicates (4)' }));
+    });
+    expect(mockedBulkCraft).toHaveBeenCalledWith(['copy-3', 'copy-4', 'copy-5', 'copy-6']);
   });
 
   it('skips the question when a copy of every card stays', async () => {

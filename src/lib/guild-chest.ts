@@ -70,15 +70,14 @@ export function reachedTiers(progress: number, target: number): ChestTier[] {
 /** A player opens a reached chest once per week, and only after helping that week. */
 export function canOpenChest(input: {
   tier: number;
-  progress: number;
-  target: number;
+  /** Chests the guild reached this week (`reachedTiers`, and any kept from earlier). */
+  reached: readonly number[];
   contribution: number;
   alreadyOpened: readonly number[];
 }): 'ok' | 'not_reached' | 'no_contribution' | 'already_opened' | 'unknown_tier' {
   if (!CHEST_TIERS.some((t) => t.tier === input.tier)) return 'unknown_tier';
   if (input.alreadyOpened.includes(input.tier)) return 'already_opened';
-  if (!reachedTiers(input.progress, input.target).includes(input.tier as ChestTier))
-    return 'not_reached';
+  if (!input.reached.includes(input.tier)) return 'not_reached';
   if (input.contribution < 1) return 'no_contribution';
   return 'ok';
 }

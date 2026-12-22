@@ -17,11 +17,18 @@ import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 
 /**
+ * Practice battles (against a player run by the game, past the daily paid
+ * ones) count nowhere, or achievements could be farmed on bots.
+ */
+const NOT_PRACTICE_SQL = Prisma.sql`COALESCE(jsonb_array_length(state->'practice'), 0) = 0`;
+
+/**
  * Predicate on `wiki_battles` rows: a finished battle with a winner that
- * scored (not a forfeit before the first attack). Mirrors `battleCoins`.
+ * scored (not a forfeit before the first attack, not practice). Mirrors `battleCoins`.
  */
 export const SCORED_WIKI_BATTLE_SQL = Prisma.sql`status = 'completed'
   AND state->>'winnerId' IS NOT NULL
+  AND ${NOT_PRACTICE_SQL}
   AND NOT (
     state->>'reason' = 'forfeit'
     AND jsonb_array_length(COALESCE(state->'history', '[]'::jsonb)) = 0
@@ -165,7 +172,8 @@ export async function collectBattleTotals(userId: string): Promise<BattleTotals>
             WHERE state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
           )::int AS won
         FROM wiki_battles
-        WHERE status = 'completed' AND ("challengerId" = ${userId} OR "opponentId" = ${userId})
+        WHERE status = 'completed' AND ${NOT_PRACTICE_SQL}
+          AND ("challengerId" = ${userId} OR "opponentId" = ${userId})
       `),
     prisma.$queryRaw<{ played: number; won: number }[]>(Prisma.sql`
         WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})

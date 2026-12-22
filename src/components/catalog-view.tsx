@@ -93,6 +93,8 @@ export function CatalogView({
   }, [start.q]);
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   const [sort, setSort] = useState<CatalogueSort>(start.sort);
+  // Taken off the wishlist from the open card popup.
+  const [unwished, setUnwished] = useState<string | null>(null);
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
   const [hideOwned, setHideOwned] = useState(start.hideOwned);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -380,8 +382,18 @@ export function CatalogView({
           card={details}
           owner={null}
           isPro={isPro}
-          onClose={() => setDetails(null)}
+          onClose={() => {
+            setDetails(null);
+            // Only the card taken off the wishlist leaves the list, so the
+            // player keeps their place.
+            if (wishlistOnly && unwished) {
+              setCards((current) => current.filter((card) => card.wikiTitle !== unwished));
+              setTotalCount((count) => Math.max(0, count - 1));
+            }
+            setUnwished(null);
+          }}
           onChanged={() => void load(0, false)}
+          onWishlistChange={(wished) => setUnwished(wished ? null : details.wikiTitle)}
         />
       ) : null}
     </div>

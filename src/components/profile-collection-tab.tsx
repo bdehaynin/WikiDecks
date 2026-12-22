@@ -29,6 +29,12 @@ import { stripTagHashes } from '@/lib/tags';
 import { tagColorStyle } from '@/lib/tag-colors';
 
 import { WikiCard } from './wiki-card';
+import {
+  CardGridSizeControl,
+  cardContentSize,
+  cardGridClassName,
+  useCardGridSize,
+} from './card-grid-size';
 import { CategoryFilter } from './category-filter';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
@@ -62,6 +68,7 @@ export function ProfileCollectionTab({
   const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const { colors: tagColors } = useTagColors();
+  const [gridSize, setGridSize] = useCardGridSize();
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -138,6 +145,7 @@ export function ProfileCollectionTab({
             { value: 'date-added', label: 'Date added' },
           ]}
         />
+        <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         <div className="flex w-full flex-wrap items-center gap-2">
           <RarityFilters
             shortOnPhones
@@ -216,7 +224,7 @@ export function ProfileCollectionTab({
         <>
           <ul
             className={cn(
-              'isolate grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              cardGridClassName(gridSize, 'transition-opacity'),
               isLoading && 'opacity-60',
             )}
           >
@@ -224,6 +232,8 @@ export function ProfileCollectionTab({
               <li key={row.userCardId}>
                 <WikiCard
                   card={toDisplayCardFromInventory(row)}
+                  size={cardContentSize(gridSize)}
+                  gridDensity={gridSize}
                   onSelect={(selected) => setDetails(selected)}
                 />
                 {row.tags.length > 0 ? (

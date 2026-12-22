@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 /**
  * Fully public: the catalogue is the game's shop window, so this page holds
- * no data-fetching logic of its own. The "All collections" link leads to
+ * no data-fetching logic of its own. The "Sets" link leads to
  * the category browser, which is public too; progress there needs a session.
  */
 export default async function CatalogPage({
@@ -26,7 +26,7 @@ export default async function CatalogPage({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Catalog</h1>
         <Link href="/catalog/sets" className="btn-ghost">
-          All collections
+          Sets
         </Link>
       </header>
 

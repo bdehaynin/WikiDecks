@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { CircleHelp, Swords, Users, Zap } from 'lucide-react';
+import { formatCount } from '@/lib/format';
 import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -119,7 +120,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 {new Date(b.createdAt).toLocaleDateString()}
               </time>
               <span
-                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-200'}`}
+                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
               >
                 {b.status === 'pending'
                   ? b.incoming
@@ -130,9 +131,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                     : b.status === 'active'
                       ? 'In progress'
                       : b.status === 'completed'
-                        ? b.winnerId === session?.user?.id
-                          ? 'Victory'
-                          : 'Defeat'
+                        ? b.winnerId === null
+                          ? 'Draw'
+                          : b.winnerId === session?.user?.id
+                            ? 'Victory'
+                            : 'Defeat'
                         : 'Cancelled'}
               </span>
             </Link>
@@ -206,18 +209,18 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-amber-800 ring-1 ring-inset ring-amber-500/30 dark:text-amber-200"
             >
               <p className="min-w-0 flex-1">
-                A battle deck needs three free cards about three different articles. Open a booster
-                to get more, then come back for your first fight.
+                A battle deck needs three free cards about three different articles. Open a pack to
+                get more, then come back for your first fight.
               </p>
               <Link href="/pack" className="btn-primary">
-                Open a booster
+                Open a pack
               </Link>
             </div>
           ) : null}
           {hub?.quickMatch ? (
             <p className="mt-3 text-xs text-ink-muted">
               Quick match starts a battle right away and uses no challenge. Your first{' '}
-              {hub.challengeQuota.limit} each day pay coins; after that they are practice.
+              {hub.challengeQuota.limit} each day pay WikiCoins; after that they are practice.
             </p>
           ) : null}
           {hub ? (
@@ -256,7 +259,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                     >
                       <span className="font-mono tracking-widest">{p.code}</span>
                       <span className="text-xs text-ink-muted">
-                        {p.players} players · {p.status}
+                        {formatCount(p.players, 'player')} · {p.status}
                       </span>
                     </Link>
                   ))}
@@ -310,10 +313,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <li>
                 Quick match pairs you at once with a player run by the game. It uses none of your
                 daily challenges, so you can play as many as you like. Your first quick matches each
-                day, as many as your daily challenges, pay the usual coins, and a win scores 100
-                guild and weekly points instead of 500; later ones are practice, with no coins or
-                points. Quick matches never count on the ladder. WikiDecks includes players run by
-                the game, so there is always someone to play or trade with. They accept friend
+                day, as many as your daily challenges, pay the usual WikiCoins, and a win scores 100
+                guild and weekly points instead of 500; later ones are practice, with no WikiCoins
+                or points. Quick matches never count on the ladder. WikiDecks includes players run
+                by the game, so there is always someone to play or trade with. They accept friend
                 requests and battle challenges, accept trade offers that are fair to them, never
                 send messages, never appear in rankings, never bid on a lot you bid on, and never
                 bid above the fair price.

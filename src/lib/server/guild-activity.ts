@@ -26,3 +26,13 @@ export async function recordGuildActivity(
     ON CONFLICT ("sourceKey") DO NOTHING RETURNING id
   `);
 }
+
+/**
+ * A free or daily PRO pack opened: worth no points, but the weekly quests
+ * count it. Called in the transaction that grants the cards.
+ */
+export async function recordPackOpening(tx: Prisma.TransactionClient, userId: string) {
+  await tx.playerActivity.create({
+    data: { userId, sourceKey: `pack:${randomUUID()}`, kind: 'PACK', points: 0 },
+  });
+}

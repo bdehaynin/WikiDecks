@@ -90,7 +90,7 @@ export function FirstStepsPanel({
     try {
       const result = await claimFirstStep(step);
       setCoins(result.coins);
-      notify(`+${result.reward} coins`, 'success');
+      notify(`+${result.reward} WikiCoins`, 'success');
       onChange(result.view);
     } catch (error) {
       notify(errorMessage(error, 'Something went wrong. Please try again.'), 'error');
@@ -132,7 +132,7 @@ export function FirstStepsPanel({
             <span className="block truncate text-xs text-ink-secondary">
               {toClaim > 0
                 ? `${toClaim} reward${toClaim === 1 ? '' : 's'} ready to collect`
-                : `Earn coins as you learn the ropes, plus ${view.bonus} for finishing`}
+                : `Earn WikiCoins as you learn the ropes, plus ${view.bonus} for finishing`}
             </span>
           </span>
           <ProgressDots done={view.doneCount} total={total} />

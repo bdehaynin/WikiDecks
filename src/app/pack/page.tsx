@@ -12,7 +12,7 @@ import { DailyCheckInChip } from '@/components/daily-check-in';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Booster Packs',
+  title: 'Packs',
   description:
     'Open Wikipedia-powered booster packs: rarity from real pageviews, ATK from article length.',
 };
@@ -56,7 +56,7 @@ export default async function PackPage() {
           <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4">
             <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
             <p className="mt-0.5 text-xs text-ink-secondary group-has-[[data-pack-reveal]]/stage:hidden md:mt-1 md:text-sm">
-              Choose a booster and discover your next cards
+              Choose a pack and discover your next cards
             </p>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
               <PackOddsModal />

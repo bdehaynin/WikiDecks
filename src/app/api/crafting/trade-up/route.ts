@@ -75,9 +75,18 @@ export async function POST(request: Request) {
             ? 'A copy on the auction block cannot be crafted.'
             : result.reason === 'IN_TRADE'
               ? 'A copy pinned in a pending trade cannot be crafted.'
-              : 'A copy fielded in a battle cannot be crafted until the match ends.',
+              : result.reason === 'FAVORITE'
+                ? 'Remove this card from favorites before trading it up.'
+                : 'A copy fielded in a battle cannot be crafted until the match ends.',
           409,
-          { code: result.reason === 'IN_BATTLE' ? 'COPY_IN_BATTLE' : 'COPY_LOCKED' },
+          {
+            code:
+              result.reason === 'IN_BATTLE'
+                ? 'COPY_IN_BATTLE'
+                : result.reason === 'FAVORITE'
+                  ? 'COPY_FAVORITED'
+                  : 'COPY_LOCKED',
+          },
         );
       case 'exhausted':
         return fail('No new cards remain at the next rarity. Open more packs first.', 409, {

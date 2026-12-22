@@ -34,7 +34,7 @@ describe('guild chest rules', () => {
   });
 
   it('opens a reached chest once, and only for members who helped', () => {
-    const base = { progress: 6, target: 9, contribution: 1, alreadyOpened: [] as number[] };
+    const base = { reached: [1, 2], contribution: 1, alreadyOpened: [] as number[] };
     expect(canOpenChest({ ...base, tier: 2 })).toBe('ok');
     expect(canOpenChest({ ...base, tier: 3 })).toBe('not_reached');
     expect(canOpenChest({ ...base, tier: 1, contribution: 0 })).toBe('no_contribution');

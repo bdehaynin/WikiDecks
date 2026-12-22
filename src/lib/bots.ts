@@ -8,11 +8,11 @@
  * ## Rules (do not loosen without the owner's say-so)
  *
  * - Generous, never competing with players. On a player's lot a bot never
- *   bids: it only buys it at the close, when no player bid on it, paying at
- *   least the seller's reserve. Bots do bid on other bots' lots, so the
- *   market is lively, but only on lots no player has bid on, and never above
- *   the fair price, so a player who wants a bot's card never pays more than
- *   about the fair price because of bots.
+ *   bids: it only buys it at the close, when no player bid on it, paying the
+ *   card's own value, and passes if the seller asks for more. Bots do bid on
+ *   other bots' lots, so the market is lively, but only on lots no player has
+ *   bid on, and never above the fair price, so a player who wants a bot's
+ *   card never pays more than about the fair price because of bots.
  * - Flagged, not labelled: bots carry `isBot` on their account, and the code
  *   tells them apart by that flag only. Their names are plain names: the
  *   "_PNJ" ending they first had was dropped at the owner's request. Players
@@ -208,8 +208,6 @@ export function botCardValue(tier: RarityTier, cardId: string): number {
   return Math.max(1, Math.round(botFairPrice(tier) * share));
 }
 
-/** A bot buys a lot only if its reserve is at most this many fair prices. */
-export const BOT_BUY_CEILING_MULTIPLE = 2;
 /** Most coins all bots together spend on players' lots per UTC day. */
 export const BOT_DAILY_BUY_BUDGET = 5_000;
 /** Most lots bots buy from one seller per UTC day. */
@@ -219,10 +217,13 @@ export const BOT_DAILY_BUYS_PER_SELLER = 3;
 export const BOT_COIN_FLOOR = 1_500;
 export const BOT_COIN_CEILING = 4_000;
 
-/** Live listings each bot keeps, and how long one runs (a spread of hours). */
+/**
+ * Live listings each bot keeps, and how long one runs. The market round runs
+ * once a day, so a lot lasts at least a day and the market is never empty.
+ */
 export const BOT_MAX_LISTINGS = 3;
-export const BOT_LISTING_MIN_HOURS = 2;
-export const BOT_LISTING_MAX_HOURS = 24;
+export const BOT_LISTING_MIN_HOURS = 24;
+export const BOT_LISTING_MAX_HOURS = 72;
 
 /** Hours a new bot listing runs: spread out so lots keep closing. */
 export function botListingHours(random: () => number): number {
@@ -308,20 +309,21 @@ export const BOT_GUILD_FREE_SEATS = 3;
 
 /**
  * What a bot pays for an unsold lot at its close, or null when it passes.
- * It pays the fair price when the reserve is under it (generous), else the
- * reserve, and passes on lots priced far above fair.
+ * It pays the card's own value (`botCardValue`), the most a bot's own lot of
+ * that card reaches, and passes when the seller asks for more: one price per
+ * rarity let players buy a low-value card from a bot and sell it back dearer.
  */
 export function botLastCallPrice(input: {
   rarity: RarityTier;
+  cardId: string;
   startingBid: number;
   spentToday: number;
   boughtFromSellerToday: number;
 }): number | null {
-  const fair = botFairPrice(input.rarity);
+  const price = botCardValue(input.rarity, input.cardId);
   if (!Number.isInteger(input.startingBid) || input.startingBid < 1) return null;
-  if (input.startingBid > fair * BOT_BUY_CEILING_MULTIPLE) return null;
+  if (input.startingBid > price) return null;
   if (input.boughtFromSellerToday >= BOT_DAILY_BUYS_PER_SELLER) return null;
-  const price = Math.max(input.startingBid, fair);
   if (input.spentToday + price > BOT_DAILY_BUY_BUDGET) return null;
   return price;
 }

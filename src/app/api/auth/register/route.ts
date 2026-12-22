@@ -33,20 +33,11 @@ import { BOOSTER_CAP } from '@/lib/boosters';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
-import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
+import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
-import { usernameBlocked } from '@/lib/username';
+import { registerErrors } from '@/lib/register-input';
 
 export const runtime = 'nodejs';
-
-/** Username rules: 3-24 chars, letters/digits/underscore/hyphen. */
-const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,24}$/;
-
-/**
- * Deliberately permissive: enough to catch obvious typos without rejecting
- * valid addresses. Full RFC 5322 validation rejects real addresses.
- */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 interface RegisterBody {
   email?: unknown;
@@ -109,28 +100,11 @@ export async function POST(request: Request) {
     return fail('Email, username and password are all required.', 400);
   }
 
-  if (password.length > PASSWORD_MAX_LENGTH) {
-    return fail(`Password must be at most ${PASSWORD_MAX_LENGTH} characters.`, 400, 'password');
+  // The form checks the same rules first; the blocked words are only known here.
+  const errors = registerErrors({ email, username, password }, process.env.USERNAME_BLOCKED_WORDS);
+  for (const field of ['email', 'username', 'password'] as const) {
+    if (errors[field]) return fail(errors[field], 400, field);
   }
-
-  if (!EMAIL_PATTERN.test(email)) {
-    return fail('That does not look like a valid email address.', 400, 'email');
-  }
-
-  if (!USERNAME_PATTERN.test(username)) {
-    return fail(
-      'Username must be 3-24 characters, using only letters, numbers, underscores or hyphens.',
-      400,
-      'username',
-    );
-  }
-  // Same reserved names as a rename in settings (no staff impersonation).
-  if (usernameBlocked(username, process.env.USERNAME_BLOCKED_WORDS)) {
-    return fail('This username contains a word that is not allowed.', 400, 'username');
-  }
-
-  const strengthError = validatePasswordStrength(password);
-  if (strengthError) return fail(strengthError, 400, 'password');
 
   // Hash before touching the database: an existing account should not cost the
   // request ~100 ms of scrypt work it will not use.
