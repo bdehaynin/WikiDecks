@@ -209,6 +209,20 @@ describe('obviousQuestionReason', () => {
     ).toBe('an option is too long to read in time');
   });
 
+  it('rejects an answer that alone repeats a word of the question', () => {
+    const turing = {
+      question: 'What did Alan Turing propose in 1950 to test whether a machine can converse?',
+      correctIndex: 0 as const,
+    };
+    const reason = 'only the answer repeats a word of the question';
+    const ask = (options: [string, string, string, string]) =>
+      obviousQuestionReason({ ...turing, options }, 'Artificial intelligence');
+    expect(
+      ask(['The Turing test', 'The Chinese room', 'The Lovelace test', 'The Halting test']),
+    ).toBe(reason);
+    expect(ask(['Turing test', 'Turing machine', 'Turing degree', 'Turing pattern'])).toBeNull();
+  });
+
   it('rejects a question whose wording contains its answer', () => {
     const leaky = question({
       question: 'Mount Everest sits in the Himalayas range of which region?',

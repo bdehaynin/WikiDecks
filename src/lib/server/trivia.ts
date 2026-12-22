@@ -235,7 +235,23 @@ export function obviousQuestionReason(
   if (question.options.some((option) => wordCount(option) > MAX_OPTION_WORDS)) {
     return 'an option is too long to read in time';
   }
-  return obviousOptionsReason(question);
+  const optionsReason = obviousOptionsReason(question);
+  if (optionsReason) return optionsReason;
+  // "What did Alan Turing propose?" with "The Turing test" as the only option naming him.
+  const asked = new Set(significantWords(question.question));
+  const elsewhere = new Set(
+    question.options.flatMap((option, index) =>
+      index === question.correctIndex ? [] : significantWords(option),
+    ),
+  );
+  if (
+    significantWords(answer).some(
+      (word) => word.length >= 5 && asked.has(word) && !elsewhere.has(word),
+    )
+  ) {
+    return 'only the answer repeats a word of the question';
+  }
+  return null;
 }
 
 // Stand-ins for the subject that read like a form rather than a quiz host.
