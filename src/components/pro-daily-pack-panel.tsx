@@ -10,6 +10,7 @@ import {
   errorMessage,
   withTurnstileStepUp,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
@@ -77,7 +78,7 @@ export function ProDailyPackPanel({
 
   useEffect(() => {
     if (!nextClaimAt) return;
-    const remaining = new Date(nextClaimAt).getTime() - Date.now();
+    const remaining = new Date(nextClaimAt).getTime() - serverNow();
     if (!Number.isFinite(remaining)) return;
     const timer = setTimeout(() => setNextClaimAt(null), Math.max(0, remaining));
     return () => clearTimeout(timer);
@@ -88,7 +89,7 @@ export function ProDailyPackPanel({
       isLoading ||
       !isPro ||
       checkingClaim ||
-      Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+      Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow())
     )
       return;
     if (inFlight.current) return;
@@ -205,7 +206,7 @@ export function ProDailyPackPanel({
           disabled={
             pending ||
             checkingClaim ||
-            Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+            Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow())
           }
           className="btn-primary mt-4"
         >

@@ -55,6 +55,7 @@ import {
   type PriceHistory,
   type MarketStats,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import { minNextBid } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -223,7 +224,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [auctions, setAuctions] = useState<AuctionListing[]>(kept?.auctions ?? []);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
 
   const [rarity, setRarity] = useState<RarityTier | null>(kept?.rarity ?? null);
   const [sort, setSort] = useState<BoardSort>(kept?.sort ?? 'ending');
@@ -391,10 +392,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   );
 
   useEffect(() => {
-    let last = Date.now();
+    let last = serverNow();
     const timer = setInterval(() => {
-      const current = Date.now();
-      if (hasSecondsCountdown.current || current - last >= COUNTDOWN_TICK_MS) {
+      const current = serverNow();
+      if (hasSecondsCountdown.current || Math.abs(current - last) >= COUNTDOWN_TICK_MS) {
         last = current;
         setNow(current);
       }
@@ -1640,9 +1641,9 @@ function AuctionPage({
   }
 
   const hasBids = auction.currentBid > 0;
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(serverNow()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   const isEnded = auction.status !== 'ACTIVE' || new Date(auction.expiresAt).getTime() <= now;
@@ -1666,7 +1667,7 @@ function AuctionPage({
     };
     const timer = window.setInterval(() => void poll(), 15_000);
     // Right at the advertised close, look again: an extension may have moved it.
-    const untilClose = new Date(auction.expiresAt).getTime() - Date.now();
+    const untilClose = new Date(auction.expiresAt).getTime() - serverNow();
     const closeTimer =
       untilClose > 0 && untilClose < 15 * 60_000
         ? window.setTimeout(() => void poll(), untilClose + 1_500)

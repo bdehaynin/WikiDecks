@@ -19,6 +19,7 @@ import {
   type MyGuild,
   type PurchasedCard,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -330,7 +331,7 @@ export function GuildHubDashboard({
   const home = data?.home;
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
   const score = data?.board.entries.find((e) => e.guildId === guild.id);
-  const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - Date.now()) : 0;
+  const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - serverNow()) : 0;
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
   return (
     <div className="space-y-4">

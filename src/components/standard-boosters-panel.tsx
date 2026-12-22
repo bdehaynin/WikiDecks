@@ -35,6 +35,7 @@ import {
   withTurnstileStepUp,
   type BoosterState,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import type { PackOpening } from '@/lib/packs';
 import { usePrices, usePurchaseLock } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
@@ -75,7 +76,7 @@ export function StandardBoostersPanel({
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRecharging, setIsRecharging] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   const lastLoadRef = useRef(0);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
@@ -100,7 +101,7 @@ export function StandardBoostersPanel({
 
   // Tick every second so the countdown visibly runs down in real time.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, []);
 

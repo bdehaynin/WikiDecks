@@ -12,6 +12,7 @@
  */
 
 import type { SeasonRecap } from './season-recap';
+import { noteServerDate } from '@/lib/server-clock';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -214,6 +215,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
     // distinct from a server that answered with an error status.
     throw new ApiError(0, UNREACHABLE, null);
   }
+  noteServerDate(response.headers?.get('date'));
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
   const text = await response.text().catch(() => {
