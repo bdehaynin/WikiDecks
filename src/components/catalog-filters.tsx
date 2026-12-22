@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
-import { RarityFilterChip } from './rarity-filters';
+import { RarityFilters } from './rarity-filters';
 
 const TIERS = [...RARITY_TIERS].reverse();
 
@@ -114,7 +114,11 @@ export function CatalogFilterBar({
   onClear: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Catalog filters">
+    <div
+      className="flex flex-wrap items-center gap-3 max-sm:w-full"
+      role="group"
+      aria-label="Catalog filters"
+    >
       {canWishlist ? (
         <button
           type="button"
@@ -159,18 +163,7 @@ export function CatalogFilterBar({
           Hide owned
         </button>
       ) : null}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Rarity filter">
-        <RarityFilterChip active={selected.size === 0} label="All" onClick={onClear} />
-        {TIERS.map((tier) => (
-          <RarityFilterChip
-            key={tier}
-            tier={tier}
-            label={RARITY_LABELS[tier]}
-            active={selected.has(tier)}
-            onClick={() => onToggle(tier)}
-          />
-        ))}
-      </div>
+      <RarityFilters shortOnPhones selected={selected} onToggle={onToggle} onClear={onClear} />
     </div>
   );
 }

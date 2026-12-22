@@ -7,7 +7,7 @@
  * friend's own tags, and paging appends while cards remain.
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileCollectionTab } from './profile-collection-tab';
@@ -134,7 +134,7 @@ describe('ProfileCollectionTab', () => {
     );
   });
 
-  it('offers the collections dropdown from the inventory facets', async () => {
+  it('filters by rarity and by a typed category', async () => {
     mockedInventory.mockResolvedValue({
       ...BOARD,
       cards: [inventoryCard('c-1', 'Ada Lovelace')],
@@ -144,8 +144,17 @@ describe('ProfileCollectionTab', () => {
     });
     render(<ProfileCollectionTab userId="u-pal" />);
     expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
-    fireEvent.click(screen.getByRole('combobox', { name: 'Filter by collection' }));
-    expect(screen.getByRole('option', { name: 'Physics' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Rare' }));
+    const field = screen.getByRole('combobox', { name: 'Category' });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'phys' } });
+    fireEvent.click(screen.getByRole('option', { name: /Physics/ }));
+    await waitFor(() =>
+      expect(mockedInventory).toHaveBeenLastCalledWith(
+        'u-pal',
+        expect.objectContaining({ rarity: 'RARE', category: 'Physics' }),
+      ),
+    );
   });
 
   it('says "your collection" in the search box on your own profile', async () => {

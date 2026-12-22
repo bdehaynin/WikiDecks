@@ -55,7 +55,7 @@ export function CardPickGrid({
   return (
     <ul
       className={cn(
-        'grid min-h-0 gap-3 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
+        'isolate grid min-h-0 gap-3 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
         size === 'small'
           ? 'grid-cols-4 sm:grid-cols-5 lg:grid-cols-6'
           : size === 'large'

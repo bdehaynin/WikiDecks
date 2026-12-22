@@ -238,7 +238,7 @@ export function IndexedCatalogView({
       />
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap gap-3">
-          <label className="relative min-w-0 flex-1 basis-48">
+          <label className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
             <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
             <input
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-ink"
@@ -256,7 +256,7 @@ export function IndexedCatalogView({
             value={effectiveSort}
             onChange={setSort}
             icon={ArrowUpDown}
-            className="shrink-0"
+            className="max-sm:flex-1 sm:shrink-0"
             options={[
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },

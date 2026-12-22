@@ -6,12 +6,12 @@
  * and propose vs counter-offer submission.
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CollectionCard, PublicInventoryCard } from '@/lib/api-client';
 import { TradeProposalModal } from './trade-proposal-modal';
-import { menuText, pickMenuOption } from './select-menu-testing';
+import { pickMenuOption } from './select-menu-testing';
 
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 500 }) }));
@@ -130,6 +130,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
 });
+
+const rarityChip = (name: string) =>
+  within(screen.getByRole('group', { name: 'Filter by rarity' })).getByRole('button', { name });
 
 describe('TradeProposalModal', () => {
   it('shows the balance header and both tabs', async () => {
@@ -302,7 +305,7 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByLabelText('WikiCoins to add')).toBeNull();
     expect(screen.queryByText(/balance:/i)).toBeNull();
     expect(screen.queryByText(/select up to 6 cards/i)).toBeNull();
-    expect(menuText('Filter by rarity')).toBe('All rarities');
+    expect(rarityChip('All').getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByLabelText(/note \(optional\)/i)).toBeNull();
     expect(screen.queryByPlaceholderText(/add a note to the offer/i)).toBeNull();
   });
@@ -362,7 +365,7 @@ describe('TradeProposalModal', () => {
     );
   });
 
-  it('filters by rarity dropdown and clears the filter with All rarities', async () => {
+  it('filters with one tap on a rarity and clears the filter with All', async () => {
     render(
       <TradeProposalModal
         receiverId="u-pal"
@@ -373,7 +376,7 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
 
-    pickMenuOption('Filter by rarity', 'Rare');
+    fireEvent.click(rarityChip('Rare'));
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
@@ -382,9 +385,9 @@ describe('TradeProposalModal', () => {
       'u-pal',
       expect.objectContaining({ rarity: 'RARE' }),
     );
-    expect(menuText('Filter by rarity')).toBe('Rare');
+    expect(rarityChip('Rare').getAttribute('aria-pressed')).toBe('true');
 
-    pickMenuOption('Filter by rarity', 'All rarities');
+    fireEvent.click(rarityChip('All'));
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ rarity: 'RARE' }),

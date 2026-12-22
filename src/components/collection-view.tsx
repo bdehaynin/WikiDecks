@@ -834,8 +834,7 @@ export function CollectionView() {
         <>
           <ul
             className={cn(
-              // `isolate` keeps the cards' own layers below an open filter menu.
-              cardGridClassName(gridSize, 'isolate transition-opacity'),
+              cardGridClassName(gridSize, 'transition-opacity'),
               // Dim rather than unmount while refetching, so the grid does not
               // collapse and reflow on every keystroke.
               isLoading && 'opacity-60',

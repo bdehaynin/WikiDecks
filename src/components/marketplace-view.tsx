@@ -590,9 +590,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   </div>
                 </div>
 
-                <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full">
                   <SelectMenu
                     label="Sort auctions"
+                    className="max-sm:flex-1"
                     value={sort}
                     onChange={setSort}
                     icon={ArrowUpDown}
@@ -611,6 +612,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
                       onClear={() => setRarity(null)}
                       label="Filter by rarity"
+                      shortOnPhones
                     />
                   </div>
                   <div className="ml-auto">{listingControls}</div>

@@ -29,11 +29,12 @@ import {
   type TradeOutcome,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { TRADE_NOTE_MAX_LENGTH, TRADE_NOTE_PRESETS } from '@/lib/trades';
 import { cn } from '@/lib/cn';
+import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -524,17 +525,16 @@ export function TradeProposalModal({
                 ) : null}
               </div>
 
-              <SelectMenu
-                label="Filter by rarity"
-                value={rarity ?? ''}
-                onChange={(next) => setRarity(next ? (next as RarityTier) : null)}
-                className="min-w-28 shrink-0"
-                options={[
-                  { value: '', label: 'All rarities' },
-                  ...RARITY_TIERS.map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
-                ]}
-              />
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="max-sm:w-full sm:order-last sm:basis-full">
+                <RarityFilters
+                  shortOnPhones
+                  selected={new Set(rarity ? [rarity] : [])}
+                  onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+                  onClear={() => setRarity(null)}
+                  label="Filter by rarity"
+                />
+              </div>
+              <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between">
                 <SelectMenu
                   label="Filter cards"
                   value={filter}

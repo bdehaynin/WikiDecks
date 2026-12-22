@@ -29,12 +29,12 @@ import {
   type TradeUpBulkResult,
   type TradeUpResult,
 } from '@/lib/api-client';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { RARITY_CODES, RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { getWholeCollection } from '@/lib/whole-collection';
 import { formatNumber } from '@/lib/format';
-import { cn } from '@/lib/cn';
 
 import { ConfirmDialog } from './confirm-dialog';
+import { RarityFilterChip } from './rarity-filters';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
@@ -274,25 +274,22 @@ export function TradeUpPanel({
         </table>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Input rarity">
+      <div
+        className="grid auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
+        role="group"
+        aria-label="Input rarity"
+      >
         {RARITY_TIERS.filter((entry) => SUCCESSORS[entry]).map((entry) => {
           const count = groups.get(entry)?.length ?? 0;
-          const active = tier === entry;
           return (
-            <button
+            <RarityFilterChip
               key={entry}
-              type="button"
+              tier={entry}
+              active={tier === entry}
+              label={`${RARITY_LABELS[entry]} (${count})`}
+              shortLabel={`${RARITY_CODES[entry]} ${count}`}
               onClick={() => setTier(entry)}
-              aria-pressed={active}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-                active
-                  ? 'bg-white/10 text-ink ring-slate-400'
-                  : 'bg-surface-raised/60 text-ink-muted ring-surface-border hover:text-ink-body',
-              )}
-            >
-              {RARITY_LABELS[entry]} ({count})
-            </button>
+            />
           );
         })}
       </div>

@@ -51,15 +51,18 @@ export function RarityFilters({
   selected,
   onToggle,
   onClear,
+  tiers = RARITY_TIERS,
   label = 'Rarity filter',
   shortOnPhones = false,
   className = shortOnPhones
-    ? 'grid w-full grid-cols-7 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:gap-2'
+    ? 'grid w-full auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:gap-2'
     : 'flex flex-wrap gap-2',
 }: {
   selected: ReadonlySet<RarityTier>;
   onToggle: (tier: RarityTier) => void;
   onClear: () => void;
+  /** Tiers offered, when a screen takes only some of them. */
+  tiers?: readonly RarityTier[];
   label?: string;
   /** One even row of codes (C, U, R, SR, UR, L) on phones, so every tier is visible. */
   shortOnPhones?: boolean;
@@ -73,7 +76,7 @@ export function RarityFilters({
         shortLabel={shortOnPhones ? 'All' : undefined}
         onClick={onClear}
       />
-      {RARITY_TIERS.map((tier) => (
+      {tiers.map((tier) => (
         <RarityFilterChip
           key={tier}
           active={selected.has(tier)}

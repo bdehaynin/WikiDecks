@@ -20,7 +20,7 @@ import {
   type PurchasedCard,
 } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
@@ -28,6 +28,7 @@ import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ModalShell } from './modal-shell';
+import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { WikiCard } from './wiki-card';
 import {
@@ -947,22 +948,21 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <SelectMenu<RarityTier | ''>
-            label="Filter request catalog by rarity"
-            value={rarity}
-            onChange={setRarity}
-            className="min-w-36 shrink-0"
-            options={[
-              { value: '', label: 'All rarities' },
-              ...RARITY_TIERS.map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
-            ]}
-          />
+          <div className="max-sm:w-full sm:order-last sm:basis-full">
+            <RarityFilters
+              shortOnPhones
+              selected={new Set(rarity ? [rarity] : [])}
+              onToggle={(tier) => setRarity(rarity === tier ? '' : tier)}
+              onClear={() => setRarity('')}
+              label="Filter request catalog by rarity"
+            />
+          </div>
           <SelectMenu<typeof sort>
             label="Sort request catalog"
             value={sort}
             onChange={setSort}
             icon={ArrowUpDown}
-            className="min-w-36 shrink-0"
+            className="min-w-36 max-sm:flex-1 sm:shrink-0"
             options={[
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
