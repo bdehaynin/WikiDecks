@@ -203,9 +203,6 @@ export function SettingsView() {
         <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to change settings</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Sign in to manage your settings.
-          </p>
         </div>
         <Link href="/login?callbackUrl=/settings" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />
@@ -238,7 +235,6 @@ export function SettingsView() {
         <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
           <span className="text-sm text-ink-body">
             {soundOn ? 'Sounds enabled' : 'Sounds disabled'}
-            <span className="block text-xs text-slate-500">Sound effects when opening packs.</span>
           </span>
           <Switch
             label="Sound effects"
@@ -247,7 +243,6 @@ export function SettingsView() {
             onChange={() => void toggleSound()}
           />
         </div>
-        <p className="text-xs text-slate-500">Saved to your account and synced across devices.</p>
       </section>
 
       {/* -------------------------------------------------------- Account info */}
@@ -270,9 +265,7 @@ export function SettingsView() {
           />
         </dl>
         <EmailVerificationNotice verified={account?.emailVerified} />
-        <p className="text-xs text-slate-500">
-          Tier: {isPro ? 'PRO' : tier}. Manage billing below or on the PRO page.
-        </p>
+        <p className="text-xs text-slate-500">Tier: {isPro ? 'PRO' : tier}</p>
         <UsernameEditor
           current={session.user.username}
           changedAt={account?.usernameChangedAt}
@@ -324,7 +317,6 @@ export function SettingsView() {
           <WikicoinIcon />
           WikiCoin store
         </h2>
-        <p className="text-xs text-slate-500">Buy WikiCoins for packs and auctions.</p>
         <CurrencySelector />
         <ul className="grid gap-3 sm:grid-cols-2">
           {COIN_BUNDLES.filter((bundle) =>
@@ -366,9 +358,6 @@ export function SettingsView() {
           <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
           Community
         </h2>
-        <p className="text-sm text-ink-muted">
-          Join the community for game news, help and trading with other players.
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           {DISCORD_URL ? (
             <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn-ghost">
@@ -395,9 +384,6 @@ export function SettingsView() {
         </h2>
         <AppearanceSwitch />
         <SeasonalThemeSwitch />
-        <p className="text-xs text-slate-500">
-          {account ? `Member since ${new Date(account.memberSince).toLocaleDateString()}` : ''}
-        </p>
       </section>
 
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Session">

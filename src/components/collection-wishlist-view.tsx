@@ -386,10 +386,7 @@ export function CollectionWishlistView() {
           busy={busy}
           onConfirm={() => void clearAll()}
           onCancel={() => setConfirmClear(false)}
-        >
-          This removes all {formatNumber(total)} cards from your wishlist. Your owned cards are not
-          affected.
-        </ConfirmDialog>
+        />
       ) : null}
     </div>
   );

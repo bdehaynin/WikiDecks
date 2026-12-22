@@ -93,7 +93,7 @@ export function ContestPrizePackStrip({
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-ink">Your contest prize: a free PRO pack</p>
         <p className="text-xs text-ink-secondary">
-          You won {pack.themeName}. 15 cards with PRO odds, ready to open.
+          You won {pack.themeName}. 15 cards with PRO odds.
         </p>
       </div>
       <button

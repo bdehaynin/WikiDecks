@@ -201,8 +201,7 @@ export function CategoryFilter({
           )}
           {hidden > 0 ? (
             <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-ink-muted">
-              {formatNumber(hidden)} more.{' '}
-              {query ? 'Keep typing to narrow it down.' : 'Type to search.'}
+              {formatNumber(hidden)} more
             </p>
           ) : null}
         </div>

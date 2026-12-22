@@ -524,9 +524,6 @@ export function CollectionView() {
         <BookMarked className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your collection</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Your cards are saved to your account.
-          </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/login?callbackUrl=/collection" className="btn-primary">
@@ -598,9 +595,6 @@ export function CollectionView() {
                   className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-body hover:bg-surface-sunken"
                 >
                   Trade up duplicates…
-                  <span className="block text-xs text-ink-muted">
-                    Turn extra copies into rarer cards.
-                  </span>
                 </button>
                 <button
                   type="button"
@@ -712,11 +706,6 @@ export function CollectionView() {
                   />
                 );
               })}
-              {userTags.length > 1 ? (
-                <p className="px-2 pt-1.5 text-[11px] text-ink-muted">
-                  Cards with any ticked tag show, those with the most first.
-                </p>
-              ) : null}
             </div>
           </FilterMenu>
           <FilterMenu
@@ -1060,11 +1049,7 @@ export function CollectionView() {
           ) : null}
         </>
       ) : (
-        <CollectionEmptyState
-          hasFilters={hasFilters}
-          onClear={clearFilters}
-          ownedCount={ownedCount}
-        />
+        <CollectionEmptyState hasFilters={hasFilters} onClear={clearFilters} />
       )}
 
       {bulkTagMode ? (
@@ -1133,8 +1118,7 @@ export function CollectionView() {
               )}
             </p>
             <p className="text-sm leading-6 text-ink-muted">
-              Favorites and cards in auctions, pending trades, or active battles are kept. Cards in
-              ready battle lobbies are also kept.
+              Favorites and cards in auctions, pending trades, or active battles are kept.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -1246,11 +1230,9 @@ export function CollectionView() {
 function CollectionEmptyState({
   hasFilters,
   onClear,
-  ownedCount,
 }: {
   hasFilters: boolean;
   onClear: () => void;
-  ownedCount: number;
 }) {
   // With no filters and a non-zero total the grid would not be empty, so this
   // branch is only reachable when the filters exclude everything.
@@ -1258,11 +1240,6 @@ function CollectionEmptyState({
     return (
       <EmptyState
         title="Nothing matches those filters"
-        description={
-          ownedCount > 0
-            ? `You have ${formatCount(ownedCount, 'card')}, but none match. Try a different search term or widen the rarity filter.`
-            : 'Try a different search term or widen the rarity filter.'
-        }
         action={
           <button type="button" onClick={onClear} className="btn-ghost mt-1">
             <X className="h-4 w-4" aria-hidden />
@@ -1277,7 +1254,7 @@ function CollectionEmptyState({
     <EmptyState
       icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
       title="Your collection is empty"
-      description="Open a pack to start your collection. Every card is a real Wikipedia article, and free packs refill over time."
+      description="Free packs refill over time."
       action={
         <Link href="/pack" className="btn-primary mt-1">
           <Sparkles className="h-4 w-4" aria-hidden />

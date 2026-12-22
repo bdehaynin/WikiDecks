@@ -288,7 +288,7 @@ export function RecapSummary({
       // also carries the line, on desktop only the link is copied.
       const url = buildRecapShareUrl(origin, shareCode);
       const outcome = await shareLink({ title: sharedRecapHeading(recap), text, url });
-      if (outcome === 'copied') notify('Link copied. Send it to your friends.', 'success');
+      if (outcome === 'copied') notify('Link copied.', 'success');
       if (outcome === 'failed') notify('Could not copy the link.', 'error');
       return;
     }
@@ -297,7 +297,7 @@ export function RecapSummary({
     const outcome = await shareLink({ title: recap.heading, text, url }, undefined, (link) =>
       copyTextToClipboard(`${text} ${link}`),
     );
-    if (outcome === 'copied') notify('Recap copied. Paste it anywhere.', 'success');
+    if (outcome === 'copied') notify('Recap copied.', 'success');
     if (outcome === 'failed') notify('Could not copy your recap.', 'error');
   }
 

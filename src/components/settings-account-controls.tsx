@@ -203,7 +203,7 @@ export function ContentPreferences() {
         <span className="text-sm text-ink-body">
           {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
           <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
-            Blur flagged card artwork and images matching your blocked words. Saved to your account.
+            Blur flagged card artwork and images matching your blocked words.
           </span>
         </span>
         <Switch
@@ -272,17 +272,17 @@ export function ContentPreferences() {
 
 type PrivacyKey = 'allowStrangerMessages' | 'allowStrangerChallenges';
 
-const PRIVACY_ROWS: { key: PrivacyKey; label: string; on: string; off: string }[] = [
+const PRIVACY_ROWS: { key: PrivacyKey; label: string; off: string }[] = [
   {
     key: 'allowStrangerMessages',
     label: 'Anyone can send me messages',
-    on: 'Any player can write to you.',
+
     off: 'Only friends can start a conversation. Players you wrote to can still reply.',
   },
   {
     key: 'allowStrangerChallenges',
     label: 'Anyone can challenge me',
-    on: 'Any player can send you a 1v1 battle challenge.',
+
     off: 'Only friends can challenge you to a battle.',
   },
 ];
@@ -347,9 +347,9 @@ export function PrivacySettings() {
         >
           <span className="text-sm text-ink-body">
             {row.label}
-            <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
-              {values && !values[row.key] ? row.off : row.on}
-            </span>
+            {values && !values[row.key] ? (
+              <span className="mt-1 block text-xs leading-relaxed text-ink-muted">{row.off}</span>
+            ) : null}
           </span>
           <Switch
             label={row.label}
@@ -524,9 +524,11 @@ export function EmailSettings() {
         >
           <span className="text-sm text-ink-body">
             {EMAIL_PREFERENCE_LABELS[key].label}
-            <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
-              {EMAIL_PREFERENCE_LABELS[key].detail}
-            </span>
+            {EMAIL_PREFERENCE_LABELS[key].detail ? (
+              <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
+                {EMAIL_PREFERENCE_LABELS[key].detail}
+              </span>
+            ) : null}
           </span>
           <Switch
             label={`${EMAIL_PREFERENCE_LABELS[key].label} emails`}

@@ -126,7 +126,6 @@ export function CatalogFilterBar({
           type="button"
           onClick={onWishlist}
           aria-pressed={wishlistOnly}
-          title="Show cards on your wishlist"
           className={cn(
             'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors max-sm:min-h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs',
             wishlistOnly
@@ -153,7 +152,6 @@ export function CatalogFilterBar({
           type="button"
           onClick={onHideOwned}
           aria-pressed={hideOwned}
-          title="Hide cards you already own"
           className={cn(
             'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors max-sm:min-h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs',
             hideOwned

@@ -299,7 +299,6 @@ function CardOfTheDay({
           </p>
         ) : claimedToday ? (
           <p className="text-xs text-ink-secondary">
-            A new card of the day arrives tomorrow.{' '}
             <Link
               href={marketHref}
               className="font-medium text-blue-600 hover:underline dark:text-blue-400"

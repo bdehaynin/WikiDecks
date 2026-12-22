@@ -249,7 +249,7 @@ export function sentOfferNotice(
   isCounter = false,
 ): { message: string; kind: 'success' | 'info' } {
   if (outcome === 'ACCEPTED') {
-    return { message: `${username} accepted your offer. The swap is done.`, kind: 'success' };
+    return { message: `${username} accepted your offer.`, kind: 'success' };
   }
   if (outcome === 'REJECTED') {
     return { message: `${username} declined your offer.`, kind: 'info' };
@@ -275,7 +275,7 @@ export function tradeOutcome(
   if (status === TRADE_ACCEPTED) return { label: 'Completed', tone: 'done', reason: null };
   if (status === TRADE_REJECTED) {
     return receiverNote === COUNTER_NOTE
-      ? { label: 'Countered', tone: 'pending', reason: 'Answered with a counter-offer.' }
+      ? { label: 'Countered', tone: 'pending', reason: null }
       : { label: 'Declined', tone: 'declined', reason: null };
   }
   if (receiverNote === CARD_MOVED_NOTE) {

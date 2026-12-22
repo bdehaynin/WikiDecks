@@ -523,8 +523,7 @@ function SetupStage(props: {
                 </p>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Your opponent uses their three strongest cards. You can review them before the
-                  quiz.
+                  Your opponent uses their three strongest cards.
                 </p>
               )}
             </div>
@@ -797,8 +796,7 @@ function QuizStage({
       </div>
 
       <p className="text-center text-sm text-ink-muted">
-        Each correct answer boosts this card’s attack by 20% and adds 10 score points. Choose
-        carefully - one shot each.
+        Each correct answer boosts this card’s attack by 20% and adds 10 score points.
       </p>
 
       {round.quiz.map((question, index) => (
@@ -910,9 +908,7 @@ function ResultStage({
         <h2 className="text-2xl font-bold tracking-tight text-ink">
           {won ? 'Victory!' : lost ? 'Defeat' : 'Draw'}
         </h2>
-        {result.replayed ? (
-          <p className="text-xs text-slate-500">This duel has ended. Here are the results.</p>
-        ) : null}
+        {result.replayed ? <p className="text-xs text-slate-500">This duel has ended.</p> : null}
 
         <p
           className="font-mono text-4xl tabular-nums text-ink"

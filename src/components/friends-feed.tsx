@@ -86,10 +86,7 @@ export function FriendsFeed() {
         </p>
       ) : null}
       {items?.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          Nothing yet this week. Big pulls, battles won and achievements from you and your friends
-          will show up here.
-        </p>
+        <p className="text-sm text-ink-muted">Nothing yet this week.</p>
       ) : null}
       {items?.length ? (
         <ul className="space-y-2">

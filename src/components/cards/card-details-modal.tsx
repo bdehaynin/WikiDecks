@@ -992,7 +992,6 @@ export function CardDetailsModal({
                       type="button"
                       onClick={() => setConfirmingDust(true)}
                       className="btn-ghost flex-1"
-                      title={`Discard this copy for ${formatWikicoins(dustValue(card.rarity))}`}
                     >
                       <Recycle className="h-4 w-4" aria-hidden />
                       Discard (+{dustValue(card.rarity)})

@@ -174,9 +174,7 @@ function DuelInbox({
             ))}
           </ul>
         )}
-        <p className="text-[11px] text-slate-600">
-          Choose three available cards, then accept. You attack first.
-        </p>
+        <p className="text-[11px] text-slate-600">You attack first.</p>
         <DeckPicker
           cards={cards}
           deck={deck}
@@ -484,8 +482,7 @@ function DuelBoard({
             </span>
           </h3>
           <p className="text-xs text-ink-muted">
-            Damage equals ATK × the fraction of answers you miss. Answer them all correctly to block
-            the attack.
+            Damage equals ATK × the fraction of answers you miss.
           </p>
           <ol className="space-y-3">
             {openTurn.questions.map((question, index) => (

@@ -131,7 +131,7 @@ export function WeeklyQuestsPanel({
         <p className="flex items-center gap-2 text-sm text-ink-secondary">
           <Gift className="h-4 w-4 text-ink-accent" aria-hidden />
           {board.bonus.claimed
-            ? 'Weekly bonus claimed. See you Monday.'
+            ? 'Weekly bonus claimed.'
             : bonusReady
               ? `All three done: your bonus of ${formatWikicoins(board.bonus.coins)} is ready.`
               : `Finish all three for a bonus of ${formatWikicoins(board.bonus.coins)}.`}

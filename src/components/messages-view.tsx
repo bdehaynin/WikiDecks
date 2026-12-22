@@ -106,9 +106,6 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         <MessageCircle className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Sign in to message other players.
-          </p>
         </div>
         <Link href="/login?callbackUrl=/messages" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />

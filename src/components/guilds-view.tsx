@@ -96,9 +96,6 @@ export function GuildsView() {
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Browse guilds</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Sign in to browse guilds and collect with other players.
-          </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link
@@ -412,12 +409,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-ink">Create a guild</h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              Start a guild for free and invite your friends.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold text-ink">Create a guild</h2>
           <button
             type="button"
             onClick={onClose}

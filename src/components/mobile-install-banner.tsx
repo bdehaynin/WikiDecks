@@ -322,9 +322,6 @@ export function MobileInstallBanner() {
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            Launch WikiDecks from your home screen and play in a dedicated app window.
-          </p>
           <button
             type="button"
             onClick={() => void install()}
