@@ -57,8 +57,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
           Buy WikiCoins
         </h3>
         <p className="text-sm leading-relaxed text-ink-secondary">
-          WikiCoins are used to open packs and to bid on auctions for rare cards. Purchases are
-          one-time and non-refundable.
+          Purchases are one-time and non-refundable.
         </p>
         <ul className="space-y-3">
           {bundles.map((bundle) => (

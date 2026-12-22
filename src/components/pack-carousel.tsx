@@ -869,11 +869,11 @@ export function PackShowcase({
                 Your first {confirmingPack.name} pack is half price.
               </p>
             ) : null}
-            <p className="mt-2 text-xs text-ink-muted">
-              {sessionStatus === 'unauthenticated'
-                ? 'Sign in to view your WikiCoins balance.'
-                : `Your balance: ${coins === null ? 'checking…' : formatWikicoins(coins)}`}
-            </p>
+            {sessionStatus === 'unauthenticated' ? null : (
+              <p className="mt-2 text-xs text-ink-muted">
+                Your balance: {coins === null ? 'checking…' : formatWikicoins(coins)}
+              </p>
+            )}
             {coins !== null && !canAfford ? (
               <p role="alert" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
                 You need {formatWikicoins(price - coins)} more to open this pack.

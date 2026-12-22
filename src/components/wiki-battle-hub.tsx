@@ -166,10 +166,6 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             Knowledge is your defense
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
-          <p className="mt-2 max-w-xl text-sm text-ink-muted">
-            Play a quick match now, challenge a friend with three cards, or bring everyone together
-            for a live Wikipedia quiz.
-          </p>
           <div className="mt-5 flex flex-wrap gap-3">
             {hub?.quickMatch ? (
               <button
@@ -216,8 +212,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           ) : null}
           {hub?.quickMatch ? (
             <p className="mt-3 text-xs text-ink-muted">
-              Quick match starts a battle right away and uses no challenge. Your first{' '}
-              {hub.challengeQuota.limit} each day pay coins; after that they are practice.
+              Quick matches use no challenge. Only your first {hub.challengeQuota.limit} each day
+              pay coins.
             </p>
           ) : null}
           {hub ? (
@@ -328,9 +324,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'friends' ? (
           <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
-            <p className="text-sm text-ink-muted">
-              Select a friend to challenge. You choose your deck after acceptance.
-            </p>
+            <p className="text-sm text-ink-muted">You choose your deck after acceptance.</p>
             <input
               type="search"
               aria-label="Search friends"

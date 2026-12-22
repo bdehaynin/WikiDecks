@@ -171,9 +171,6 @@ export function FriendsView() {
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see friends</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Sign in to manage friends and requests.
-          </p>
         </div>
         <Link href="/login?callbackUrl=/friends" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />
@@ -380,7 +377,6 @@ export function FriendsView() {
                       <Link
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
                         className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
-                        title={`Challenge ${friend.username} to a duel`}
                       >
                         <Swords className="h-3.5 w-3.5" aria-hidden />
                         Duel
@@ -388,7 +384,6 @@ export function FriendsView() {
                       <Link
                         href={`/messages?with=${friend.userId}`}
                         className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
-                        title={`Message ${friend.username}`}
                       >
                         Message
                       </Link>

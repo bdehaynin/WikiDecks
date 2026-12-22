@@ -96,9 +96,6 @@ export function GuildsView() {
         <Users className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Browse guilds</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Sign in to browse guilds and collect with other players.
-          </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link

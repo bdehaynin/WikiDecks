@@ -45,7 +45,7 @@ export function nextAlbumMilestone(owned: number, total: number): AlbumMilestone
 /** One short line for the album header, e.g. "3 more cards to reach 50%". */
 export function albumMilestoneLine(owned: number, total: number): string {
   const next = nextAlbumMilestone(owned, total);
-  if (next.percent === null) return 'Set complete. Every slot is filled.';
+  if (next.percent === null) return 'Set complete.';
   const cards = `${next.cardsToGo} more card${next.cardsToGo === 1 ? '' : 's'}`;
   return next.percent === 100
     ? `${cards} to complete the set`

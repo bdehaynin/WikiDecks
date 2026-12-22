@@ -59,9 +59,7 @@ export function PackOddsModal() {
           className="text-left"
         >
           <p className="text-sm leading-relaxed text-ink-muted">
-            Every card is generated from a real Wikipedia article. Its{' '}
-            <strong className="text-ink">rarity</strong> depends mostly on how popular the article
-            is (see below).
+            Every card is generated from a real Wikipedia article.
           </p>
 
           <section aria-label="Rarity" className="space-y-2">

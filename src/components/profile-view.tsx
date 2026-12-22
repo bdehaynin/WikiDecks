@@ -263,9 +263,6 @@ export function ProfileView({
         <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your profile</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Sign in to view your profile.
-          </p>
         </div>
         <Link href="/login?callbackUrl=/profile" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />
@@ -642,7 +639,6 @@ export function ProfileView({
       {isSelf && photoView === 'crop' && cropCard ? (
         <ProfileAvatarCropModal
           card={cropCard}
-          current={profile.user.avatarCard}
           focalX={focalX}
           focalY={focalY}
           onFocalX={setFocalX}

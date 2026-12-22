@@ -103,7 +103,7 @@ export function TrendingPanel({ trending }: { trending: TrendingToday | null }) 
       <p className="text-xs text-ink-muted">
         {ownedCount > 0
           ? `You own ${ownedCount} of today's trending cards. Put them in your deck for the bonus.`
-          : 'None of these are in your collection yet. The list changes every day.'}
+          : 'None of these are in your collection yet.'}
       </p>
     </section>
   );

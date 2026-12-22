@@ -125,7 +125,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
       setDeckNote(
         picked.length < BATTLE_DECK_CARDS
           ? 'Not enough free cards for a full deck. Open a booster to get more.'
-          : 'Your three strongest free cards are in. Swap any you like.',
+          : 'Your three strongest free cards are in.',
       );
     } catch (cause) {
       setDeckNote(errorMessage(cause, 'Could not suggest a deck.'));
@@ -249,14 +249,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       {deck.length ? (
                         <DeckSummary deck={deck} linkedIds={linkedIds} className="flex-1" />
-                      ) : (
-                        <p className="flex-1 text-sm text-ink-muted">
-                          Tap a slot to choose your cards, or let WikiDecks suggest a deck.
-                        </p>
-                      )}
+                      ) : null}
                       <button
                         type="button"
-                        className="btn-ghost text-sm"
+                        className="btn-ghost ml-auto text-sm"
                         disabled={suggesting}
                         onClick={() => void suggestDeck()}
                       >
@@ -277,7 +273,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         ? `${listTitles(
                             deck.filter((c) => linkedIds.has(c.id)).map((c) => c.displayTitle),
                           )} are linked on Wikipedia, so each attacks with +10% in this battle.`
-                        : 'Linked cards: when two cards in your deck are linked on Wikipedia (one article links to the other), each attacks with +10%.'}
+                        : 'Cards linked on Wikipedia to another card in your deck attack with +10%.'}
                     </p>
                     {deckNote ? (
                       <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
@@ -711,7 +707,7 @@ function DefenseQuiz({
       ) : (
         <p className="text-ink-muted">
           {defending
-            ? `Each question appears when you open it, and you have ${limit} seconds to answer. Wrong or late answers add to the damage.`
+            ? `You have ${limit} seconds per question. Wrong or late answers add to the damage.`
             : `Waiting for ${defender.username} to start defending.`}
         </p>
       )}
@@ -745,8 +741,7 @@ function DefenseQuiz({
       ) : null}
       {!defending ? (
         <p className="text-xs text-slate-500">
-          {answeredCount}/{pending.total} answers recorded. The turn resolves after the final
-          answer.
+          {answeredCount}/{pending.total} answers recorded.
         </p>
       ) : null}
     </section>

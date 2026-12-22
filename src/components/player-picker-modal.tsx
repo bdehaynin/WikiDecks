@@ -99,7 +99,7 @@ export function PlayerPickerModal({
           </div>
         ) : friends.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-lg bg-surface-sunken px-3 py-5 text-center ring-1 ring-surface-border">
-            <p className="text-sm text-ink-body">You can trade with your friends.</p>
+            <p className="text-sm text-ink-body">No friends yet.</p>
             <Link href="/friends" onClick={onClose} className="btn-primary">
               <UserPlus className="h-4 w-4" aria-hidden />
               Find friends

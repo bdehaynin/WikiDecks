@@ -86,8 +86,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </span>
                   </div>
                   <p className="text-sm text-ink-muted">
-                    Share this code with your group. Each player can propose one Rare or higher
-                    card. Up to 15 cards are drawn, with catalog cards filling any gaps.
+                    Each player can propose one Rare or higher card. Up to 15 cards are drawn, with
+                    catalog cards filling any gaps.
                   </p>
                   {!me ? (
                     <button
@@ -179,9 +179,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     >
                       {me.card ? 'Change proposal' : 'Propose a card'}
                     </button>
-                    <p className="text-xs text-slate-500">
-                      Rare or higher from your collection. Proposing a card is optional.
-                    </p>
+                    <p className="text-xs text-slate-500">Rare or higher from your collection.</p>
                   </aside>
                 ) : null}
               </div>

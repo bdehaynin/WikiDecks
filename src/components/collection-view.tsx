@@ -69,7 +69,7 @@ import {
 } from './cards/favorite-star';
 import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
-import { formatCount, formatNumber } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
 import { cn } from '@/lib/cn';
 
@@ -524,9 +524,6 @@ export function CollectionView() {
         <BookMarked className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your collection</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Your cards are saved to your account.
-          </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/login?callbackUrl=/collection" className="btn-primary">
@@ -598,9 +595,6 @@ export function CollectionView() {
                   className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-body hover:bg-surface-sunken"
                 >
                   Trade up duplicates…
-                  <span className="block text-xs text-ink-muted">
-                    Turn extra copies into rarer cards.
-                  </span>
                 </button>
                 <button
                   type="button"
@@ -1055,11 +1049,7 @@ export function CollectionView() {
           ) : null}
         </>
       ) : (
-        <CollectionEmptyState
-          hasFilters={hasFilters}
-          onClear={clearFilters}
-          ownedCount={ownedCount}
-        />
+        <CollectionEmptyState hasFilters={hasFilters} onClear={clearFilters} />
       )}
 
       {bulkTagMode ? (
@@ -1241,11 +1231,9 @@ export function CollectionView() {
 function CollectionEmptyState({
   hasFilters,
   onClear,
-  ownedCount,
 }: {
   hasFilters: boolean;
   onClear: () => void;
-  ownedCount: number;
 }) {
   // With no filters and a non-zero total the grid would not be empty, so this
   // branch is only reachable when the filters exclude everything.
@@ -1253,11 +1241,6 @@ function CollectionEmptyState({
     return (
       <EmptyState
         title="Nothing matches those filters"
-        description={
-          ownedCount > 0
-            ? `You have ${formatCount(ownedCount, 'card')}, but none match. Try a different search term or widen the rarity filter.`
-            : 'Try a different search term or widen the rarity filter.'
-        }
         action={
           <button type="button" onClick={onClear} className="btn-ghost mt-1">
             <X className="h-4 w-4" aria-hidden />
@@ -1272,7 +1255,7 @@ function CollectionEmptyState({
     <EmptyState
       icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
       title="Your collection is empty"
-      description="Open a pack to start your collection. Every card is a real Wikipedia article, and free boosters refill over time."
+      description="Free boosters refill over time."
       action={
         <Link href="/pack" className="btn-primary mt-1">
           <Sparkles className="h-4 w-4" aria-hidden />

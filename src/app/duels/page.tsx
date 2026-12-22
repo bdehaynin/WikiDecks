@@ -31,8 +31,7 @@ export default async function DuelsPage() {
           <Link href="/battle" className="font-semibold text-blue-600 dark:text-blue-300">
             Battle
           </Link>
-          . You can finish the matches you already started here; new battles start on the Battle
-          page.
+          . You can finish the matches you already started here.
         </p>
       </header>
 

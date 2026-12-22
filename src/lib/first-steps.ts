@@ -38,7 +38,7 @@ export const FIRST_STEPS: readonly FirstStepDefinition[] = [
   {
     id: 'favorite_card',
     title: 'Favorite a card you like',
-    hint: 'Tap the heart on any card in your collection to keep it close.',
+    hint: 'Tap the star on any card in your collection.',
     href: '/collection',
     cta: 'Go to collection',
   },

@@ -16,7 +16,7 @@
 import { useMemo, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 
-import { avatarObjectPosition, type AvatarCardView } from '@/lib/avatar';
+import { avatarObjectPosition } from '@/lib/avatar';
 import type { RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
@@ -69,7 +69,6 @@ export function ProfileAvatarPickerModal({
 
   return (
     <ModalShell title="Profile photo" onClose={onClose} wide sheet>
-      <p className="px-4 text-sm font-medium text-emerald-400">Adjust the current photo framing</p>
       <div className="px-4 pt-3">
         <label htmlFor="avatar-card-search" className="sr-only">
           Search for a card
@@ -208,7 +207,6 @@ function FocalSlider({
  */
 export function ProfileAvatarCropModal({
   card,
-  current,
   focalX,
   focalY,
   onFocalX,
@@ -219,8 +217,6 @@ export function ProfileAvatarCropModal({
   onClose,
 }: {
   card: AvatarPickerCard;
-  /** The saved photo, if any - used only to label a re-frame (never rendered). */
-  current: AvatarCardView | null;
   focalX: number;
   focalY: number;
   onFocalX: (next: number) => void;
@@ -233,12 +229,6 @@ export function ProfileAvatarCropModal({
   return (
     <ModalShell title="Adjust framing" onClose={onClose} wide sheet>
       <div className="space-y-5 overflow-y-auto px-4 py-3">
-        <p className="text-sm text-slate-400">
-          {current && current.cardId === card.cardId
-            ? `Re-center "${card.displayTitle}" in the circle.`
-            : `Move the focal point to center the subject in the circle.`}
-        </p>
-
         <div className="flex justify-center">
           {card.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- Wikipedia/Commons artwork URL

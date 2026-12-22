@@ -168,11 +168,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       <h1 className="text-xl font-semibold text-ink">
         {isRegister ? 'Create your account' : 'Sign in'}
       </h1>
-      <p className="mt-1 text-sm text-ink-muted">
-        {isRegister
-          ? 'New accounts start with 10 booster packs. Earn WikiCoins through play.'
-          : 'Collect cards generated from English Wikipedia.'}
-      </p>
+      {isRegister ? (
+        <p className="mt-1 text-sm text-ink-muted">
+          New accounts start with 10 booster packs. Earn WikiCoins through play.
+        </p>
+      ) : null}
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
         <Field

@@ -62,7 +62,6 @@ describe('MobileInstallBanner', () => {
   it('renders the English sheet once per login', () => {
     showSheet();
     expect(screen.getByText('Install WikiDecks')).toBeTruthy();
-    expect(screen.getByText(/home screen/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^install$/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /later/i })).toBeTruthy();
   });

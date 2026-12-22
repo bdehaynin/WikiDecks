@@ -357,9 +357,7 @@ export function GuildHubDashboard({
             }}
           />
         </div>
-        <p className="text-sm text-ink-muted">
-          {guild.description || 'Collect cards, share with guildmates, and compete each week.'}
-        </p>
+        {guild.description ? <p className="text-sm text-ink-muted">{guild.description}</p> : null}
         <p className="text-xs text-slate-500">
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
@@ -512,9 +510,7 @@ export function GuildHubDashboard({
               ))}
             </div>
             {!home?.wishlist.length ? (
-              <p className="text-sm text-slate-500">
-                No requests yet. Add a card to let your guild know what you’re looking for.
-              </p>
+              <p className="text-sm text-slate-500">No requests yet.</p>
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
@@ -529,11 +525,7 @@ export function GuildHubDashboard({
                 </time>
               </p>
             ))}
-            {!home?.activity.length ? (
-              <p className="text-sm text-slate-500">
-                Wins, auction sales, gifts and opened chests show up here.
-              </p>
-            ) : null}
+            {!home?.activity.length ? <p className="text-sm text-slate-500">Nothing yet.</p> : null}
           </section>
         </>
       ) : null}

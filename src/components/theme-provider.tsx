@@ -138,7 +138,6 @@ export function ThemeSelector() {
         onPick={setPreference}
         icon={<Sun className="h-4 w-4" aria-hidden />}
         label="Light"
-        hint="Light theme"
       />
       <ThemeOption
         value="dark"
@@ -146,7 +145,6 @@ export function ThemeSelector() {
         onPick={setPreference}
         icon={<Moon className="h-4 w-4" aria-hidden />}
         label="Dark"
-        hint="Dark theme"
       />
     </div>
   );
@@ -158,14 +156,12 @@ function ThemeOption({
   onPick,
   icon,
   label,
-  hint,
 }: {
   value: ThemePreference;
   current: ThemePreference;
   onPick: (value: ThemePreference) => void;
   icon: React.ReactNode;
   label: string;
-  hint: string;
 }) {
   const active = current === value;
   return (
@@ -184,10 +180,7 @@ function ThemeOption({
       <span className={cn(active ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500')}>
         {icon}
       </span>
-      <span>
-        <span className="block text-sm font-medium text-ink">{label}</span>
-        <span className="block text-[11px] text-slate-500">{hint}</span>
-      </span>
+      <span className="text-sm font-medium text-ink">{label}</span>
     </button>
   );
 }

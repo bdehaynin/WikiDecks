@@ -219,11 +219,11 @@ function LastWeekPrize({ lastWeek }: { lastWeek: NonNullable<WeeklyContestBoard[
     .filter(Boolean)
     .join(' and ');
   const note = sealed
-    ? ' Your PRO pack is waiting on the Packs page.'
+    ? ''
     : lastWeek.proPack && cards.length > 0
-      ? ' Here is what came out of your PRO pack. Tap a card to see it.'
+      ? ' Here is what came out of your PRO pack.'
       : cards.length > 0
-        ? ' These cards are already in your collection, nothing to open. Tap one to see it.'
+        ? ' These cards are already in your collection, nothing to open.'
         : '';
   return (
     <div
