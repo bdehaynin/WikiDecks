@@ -19,6 +19,7 @@ import { Loader2, Search } from 'lucide-react';
 import { avatarObjectPosition } from '@/lib/avatar';
 import type { RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
+import { blockTouchMenu } from '@/lib/touch-menu';
 import { formatNumber } from '@/lib/format';
 
 import { RarityBadge } from './rarity-badge';
@@ -108,7 +109,8 @@ export function ProfileAvatarPickerModal({
                 <button
                   type="button"
                   onClick={() => onPick(card)}
-                  className="group block w-full overflow-hidden rounded-xl bg-gradient-to-b from-amber-200/20 to-amber-500/20 text-left ring-1 ring-white/10 transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  onContextMenu={blockTouchMenu}
+                  className="no-touch-menu group block w-full overflow-hidden rounded-xl bg-gradient-to-b from-amber-200/20 to-amber-500/20 text-left ring-1 ring-white/10 transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
                   <span className="relative block aspect-[4/3] w-full overflow-hidden bg-surface-sunken">
                     <span className="absolute left-2 top-2 z-10">
@@ -238,7 +240,8 @@ export function ProfileAvatarCropModal({
               width={192}
               height={192}
               style={{ objectPosition: avatarObjectPosition(focalX, focalY) }}
-              className="h-48 w-48 rounded-full object-cover ring-2 ring-white/20"
+              onContextMenu={blockTouchMenu}
+              className="no-touch-menu h-48 w-48 rounded-full object-cover ring-2 ring-white/20"
             />
           ) : (
             <span
