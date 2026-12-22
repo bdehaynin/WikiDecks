@@ -84,6 +84,11 @@ export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
   return rarity === 'LEGENDARY';
 }
 
+/** True when the focused control left the page, so focus fell back to the document. */
+function focusIsLost(): boolean {
+  return document.activeElement === null || document.activeElement === document.body;
+}
+
 type Phase = 'sealed' | 'tearing' | 'browser';
 
 const noSubscription = () => () => undefined;
@@ -155,6 +160,7 @@ export function PackOpeningExperience({
   const resumedInBrowser = useRef(false);
   const cardSlotRef = useRef<HTMLDivElement>(null);
   const revealNavRef = useRef<HTMLElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
 
   // Packs with their own art (the Standard Booster, the weekly themes, PRO)
   // get the interactive 3D opener; any other pack keeps the flat CSS pack.
@@ -194,6 +200,13 @@ export function PackOpeningExperience({
     revealNavRef,
     phase === 'browser' && !imagesPending,
   );
+
+  // The pack that was pressed is gone by now, and keyboard focus with it: pick
+  // it up on the arrow, so Enter goes on through the cards.
+  const revealing = phase === 'browser' && !imagesPending;
+  useEffect(() => {
+    if (revealing && focusIsLost()) nextRef.current?.focus({ preventScroll: true });
+  }, [revealing]);
 
   // A new opening is a new seed: reset the whole sequence.
   useEffect(() => {
@@ -345,6 +358,13 @@ export function PackOpeningExperience({
     finishPendingPackOpening(userId, opening.seed);
     window.dispatchEvent(new Event(PACK_FINISHED_EVENT));
     onComplete();
+    // Back on the booster, once the packs are on screen again.
+    setTimeout(() => {
+      if (!focusIsLost()) return;
+      document
+        .querySelector<HTMLElement>('[data-pack-index][tabindex="0"]')
+        ?.focus({ preventScroll: true });
+    }, 100);
   }
 
   function next() {
@@ -383,7 +403,13 @@ export function PackOpeningExperience({
         // and the "Legendary pull" label take above the card. Their bottom
         // margin centres them between the page title and the card (the
         // title grows at md).
-        <div className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9">
+        <div
+          className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9"
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowRight') step(1);
+            else if (event.key === 'ArrowLeft') step(-1);
+          }}
+        >
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
             {rarePull ? (
               <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
@@ -496,6 +522,7 @@ export function PackOpeningExperience({
                 ))}
               </div>
               <button
+                ref={nextRef}
                 type="button"
                 onClick={next}
                 disabled={pendingPosition !== null}
