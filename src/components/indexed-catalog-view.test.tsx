@@ -74,7 +74,7 @@ it('pages the full source catalog with its opaque cursor', async () => {
   expect(await screen.findByText('Dune (novel) DEF pending')).toBeTruthy();
   const cardSize = screen.getByRole('group', { name: 'Card size' });
   const rarity = screen.getByRole('group', { name: 'Rarity filter' });
-  expect(rarity.parentElement?.parentElement?.contains(cardSize)).toBe(true);
+  expect(rarity.closest('#catalog-filter-row')?.contains(cardSize)).toBe(true);
   request.mockResolvedValueOnce(Response.json(result([row(2, 'Dune Messiah')])));
   fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
   expect(await screen.findByText('Dune Messiah DEF pending')).toBeTruthy();

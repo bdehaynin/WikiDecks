@@ -501,10 +501,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           setCreateCard(null);
           setShowCreate(true);
         }}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        aria-label="Sell a card"
+        className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface max-sm:gap-1 max-sm:px-2.5"
       >
         <Plus className="h-4 w-4" aria-hidden />
-        Sell a card
+        <span>
+          Sell<span className="max-sm:hidden"> a card</span>
+        </span>
       </button>
     </div>
   );
@@ -572,8 +575,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 onRetry={() => setMarketStatsRetry((value) => value + 1)}
               />
               {/* ---------------------------------------------------------- Toolbar */}
-              <div className="panel flex flex-wrap items-end gap-3 p-4">
-                <div className="min-w-[13rem] flex-1">
+              {/* Phones: search, then sort, card size and Sell on one line, then rarities. */}
+              <div className="panel flex flex-wrap items-end gap-3 p-4 max-sm:items-center max-sm:gap-x-1.5">
+                <div className="min-w-[13rem] flex-1 max-sm:basis-full">
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -590,27 +594,29 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   </div>
                 </div>
 
-                <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="ml-auto flex items-center gap-2 max-sm:min-w-0 max-sm:flex-1">
                   <SelectMenu
                     label="Sort auctions"
+                    className="max-sm:flex-1"
                     value={sort}
                     onChange={setSort}
                     icon={ArrowUpDown}
                     options={[
-                      { value: 'ending', label: 'Ending soon' },
-                      { value: 'recent', label: 'Recently listed' },
-                      { value: 'lowest', label: 'Lowest bid' },
-                      { value: 'highest', label: 'Highest bid' },
+                      { value: 'ending', label: 'Ending soon', shortLabel: 'Ending' },
+                      { value: 'recent', label: 'Recently listed', shortLabel: 'Recent' },
+                      { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
+                      { value: 'highest', label: 'Highest bid', shortLabel: 'Highest' },
                     ]}
                   />
                 </div>
-                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
-                  <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 max-sm:contents">
+                  <div className="w-full min-w-0 max-sm:order-last sm:w-auto sm:flex-1">
                     <RarityFilters
                       selected={new Set(rarity ? [rarity] : [])}
                       onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
                       onClear={() => setRarity(null)}
                       label="Filter by rarity"
+                      shortOnPhones
                     />
                   </div>
                   <div className="ml-auto">{listingControls}</div>

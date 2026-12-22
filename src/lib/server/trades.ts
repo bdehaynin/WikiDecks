@@ -769,6 +769,8 @@ export interface PublicInventoryQuery {
   rarity?: RarityTier | null;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
+  /** Any `primaryCategory` containing this text, ignoring case. */
+  categoryText?: string | null;
   sort?: PublicInventorySort;
   limit?: number;
   offset?: number;
@@ -785,10 +787,13 @@ export async function getPublicInventory(
   userTags: string[];
   /** Distinct collection sets the inventory actually holds. */
   userCollections: string[];
+  /** Copies per entry of `userCollections`. */
+  userCollectionCounts: Record<string, number>;
 }> {
   const search = query.q?.trim() ?? '';
   const tag = query.tag?.trim() ?? '';
   const category = query.category?.trim() ?? '';
+  const categoryText = query.categoryText?.trim() ?? '';
   // Preserve the inventory endpoint's established newest-first default for
   // trade pickers; profile collection explicitly requests rarity sorting.
   const sort = query.sort ?? 'date-added';
@@ -803,10 +808,14 @@ export async function getPublicInventory(
   const where = {
     userId,
     ...(tag ? { tags: { has: tag } } : {}),
-    ...(category || rarity
+    ...(category || categoryText || rarity
       ? {
           card: {
-            ...(category ? { primaryCategory: category } : {}),
+            ...(category
+              ? { primaryCategory: category }
+              : categoryText
+                ? { primaryCategory: { contains: categoryText, mode: 'insensitive' as const } }
+                : {}),
             ...(rarity ? { rarity } : {}),
           },
         }
@@ -838,6 +847,7 @@ export async function getPublicInventory(
       returnedCount: 0,
       userTags: [],
       userCollections: [],
+      userCollectionCounts: {},
     };
 
   const [rows, totalCount, tagRows] = await Promise.all([
@@ -885,13 +895,13 @@ export async function getPublicInventory(
   const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
     a.localeCompare(b),
   );
-  const userCollections = [
-    ...new Set(
-      tagRows
-        .map((row) => row.card.primaryCategory)
-        .filter((entry): entry is string => entry !== null && isTopicalCategory(entry)),
-    ),
-  ].sort((a, b) => a.localeCompare(b));
+  const categoryCounts = new Map<string, number>();
+  for (const { card } of tagRows) {
+    const name = card.primaryCategory;
+    if (name === null || !isTopicalCategory(name)) continue;
+    categoryCounts.set(name, (categoryCounts.get(name) ?? 0) + 1);
+  }
+  const userCollections = [...categoryCounts.keys()].sort((a, b) => a.localeCompare(b));
 
   return {
     user: { id: user.id, username: user.username },
@@ -931,5 +941,6 @@ export async function getPublicInventory(
     returnedCount: rows.length,
     userTags,
     userCollections,
+    userCollectionCounts: Object.fromEntries(categoryCounts),
   };
 }

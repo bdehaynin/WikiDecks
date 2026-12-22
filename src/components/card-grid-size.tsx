@@ -45,7 +45,8 @@ export function useCardGridSize(): [CardGridSize, (size: CardGridSize) => void] 
 }
 
 export function cardGridClassName(size: CardGridSize, className?: string): string {
-  return cn(GRID_CLASSES[size], className);
+  // `isolate` keeps the cards' own layers below any menu opened over the grid.
+  return cn('isolate', GRID_CLASSES[size], className);
 }
 
 /** Medium faces stay concise; only large faces show the longer article lead. */

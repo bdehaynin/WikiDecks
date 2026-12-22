@@ -22,6 +22,7 @@
  *   category=<text>      exact collection match on the card's VTE set
  *                        (`primaryCategory`; the UI sends values verbatim
  *                        from the `userCollections` list)
+ *   categoryText=<text>  any collection whose name contains the text
  *   q=<text>             matches display title, wiki title, snippet or the
  *                        card's collection name
  *   limit=<n>            capped at 500
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
   ].slice(0, MAX_FILTER_TAGS);
   const untagged = searchParams.get('untagged') === '1';
   const category = searchParams.get('category')?.trim() ?? '';
+  const categoryText = searchParams.get('categoryText')?.trim() ?? '';
   const requestedSort = searchParams.get('sort');
   const sort =
     requestedSort === 'name' ||
@@ -111,10 +113,13 @@ export async function GET(request: Request) {
 
   const cardFilter: {
     rarity?: { in: RarityTier[] };
-    primaryCategory?: string;
+    primaryCategory?: string | { contains: string; mode: 'insensitive' };
   } = {};
   if (rarities.length > 0) cardFilter.rarity = { in: rarities };
   if (category) cardFilter.primaryCategory = category;
+  else if (categoryText) {
+    cardFilter.primaryCategory = { contains: categoryText, mode: 'insensitive' };
+  }
 
   // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
   const tagMatches = [
@@ -197,24 +202,30 @@ export async function GET(request: Request) {
     // former query transferred every owned copy and all of its tags to the
     // Function, making each collection page O(copies) in network payload.
     // Keep the unnest/join/dedup work in Postgres and return only unique labels.
-    const facets = await prisma.$queryRaw<{ kind: 'tag' | 'category'; value: string }[]>(Prisma.sql`
-      SELECT DISTINCT 'tag'::text AS kind, tag AS value
+    const facets = await prisma.$queryRaw<
+      { kind: 'tag' | 'category'; value: string; count: number }[]
+    >(Prisma.sql`
+      SELECT 'tag'::text AS kind, tag AS value, COUNT(*)::int AS count
       FROM "user_cards" AS uc
       CROSS JOIN LATERAL unnest(uc."tags") AS tag
       WHERE uc."userId" = ${userId}
-      UNION
-      SELECT 'category'::text AS kind, c."primaryCategory" AS value
+      GROUP BY tag
+      UNION ALL
+      SELECT 'category'::text AS kind, c."primaryCategory" AS value, COUNT(*)::int AS count
       FROM "user_cards" AS uc
       JOIN "cards" AS c ON c."id" = uc."cardId"
       WHERE uc."userId" = ${userId}
         AND c."primaryCategory" IS NOT NULL
+      GROUP BY c."primaryCategory"
     `);
     const userTags = facets
       .filter((facet) => facet.kind === 'tag')
       .map((facet) => facet.value)
       .sort((a, b) => a.localeCompare(b));
-    const userCollections = facets
-      .filter((facet) => facet.kind === 'category' && isTopicalCategory(facet.value))
+    const categoryFacets = facets.filter(
+      (facet) => facet.kind === 'category' && isTopicalCategory(facet.value),
+    );
+    const userCollections = categoryFacets
       .map((facet) => facet.value)
       .sort((a, b) => a.localeCompare(b));
 
@@ -282,6 +293,9 @@ export async function GET(request: Request) {
       returnedCount: rows.length,
       userTags,
       userCollections,
+      userCollectionCounts: Object.fromEntries(
+        categoryFacets.map((facet) => [facet.value, facet.count]),
+      ),
       coins: owner.coins,
       username: owner.username,
       // Subscription state rides along so the header can badge PRO members

@@ -128,13 +128,15 @@ describe('GET /api/collection rarity filter', () => {
 
   it('builds dropdown facets from only distinct tag and category values', async () => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([
-      { kind: 'tag', value: 'trade-bait' },
-      { kind: 'category', value: 'Physics' },
+      { kind: 'tag', value: 'trade-bait', count: 2 },
+      { kind: 'category', value: 'Physics', count: 3 },
+      { kind: 'category', value: 'Physics stubs', count: 1 },
     ] as never);
     const res = await GET(new Request('http://localhost/api/collection'));
     expect(await res.json()).toMatchObject({
       userTags: ['trade-bait'],
       userCollections: ['Physics'],
+      userCollectionCounts: { Physics: 3 },
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
@@ -153,6 +155,13 @@ describe('GET /api/collection rarity filter', () => {
     expect(where.card?.primaryCategory).toBe('Physics');
     const body = (await res.json()) as { userCollections: string[] };
     expect(body.userCollections).toEqual([]);
+  });
+
+  it('filters by every category containing a typed text', async () => {
+    await GET(new Request('http://localhost/api/collection?categoryText=sportsmen'));
+    expect(mockedCards.mock.calls[0]?.[0]?.where).toMatchObject({
+      card: { primaryCategory: { contains: 'sportsmen', mode: 'insensitive' } },
+    });
   });
 
   it('matches collection names through the text search', async () => {

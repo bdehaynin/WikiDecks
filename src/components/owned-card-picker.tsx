@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpDown, Check, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
-import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import {
   CardGridSizeControl,
@@ -13,6 +13,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { ModalShell } from './modal-shell';
+import { RarityFilters } from './rarity-filters';
 import { SelectMenu, type SelectMenuOption } from './select-menu';
 import { WikiCard } from './wiki-card';
 
@@ -210,28 +211,25 @@ export function OwnedCardPicker({
           placeholder="Search for a card…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className={`${CONTROL} min-w-0 flex-[1_1_16rem]`}
+          className={`${CONTROL} min-w-0 flex-[1_1_16rem] max-sm:basis-full`}
         />
-        {/* Filters and sort share one row on a phone, beside each other. */}
-        <div className="flex min-w-0 flex-[1_1_20rem] flex-wrap gap-2">
-          <SelectMenu
-            label="Rarity"
-            value={rarity}
-            onChange={setRarity}
-            className="shrink-0"
-            options={[
-              { value: '', label: 'All rarities' },
-              ...RARITY_TIERS.filter(
-                (tier) => !rareOrHigher || !['COMMON', 'PC'].includes(tier),
-              ).map((tier) => ({ value: tier, label: RARITY_LABELS[tier] })),
-            ]}
+        {/* On a phone: search, then the rarities, then filter, sort and card size. */}
+        <div className="max-sm:w-full sm:order-last sm:basis-full">
+          <RarityFilters
+            shortOnPhones
+            selected={new Set(rarity ? [rarity] : [])}
+            onToggle={(tier) => setRarity(rarity === tier ? '' : tier)}
+            onClear={() => setRarity('')}
+            tiers={rareOrHigher ? RARE_OR_HIGHER : RARITY_TIERS}
           />
+        </div>
+        <div className="flex min-w-0 flex-1 gap-2 sm:flex-none">
           {!forSale ? (
             <SelectMenu
               label="Filter cards"
               value={filter}
               onChange={setFilter}
-              className="max-w-[11rem] shrink-0"
+              className="min-w-0 max-w-[11rem] flex-1 sm:flex-none"
               options={[
                 { value: '', label: 'All cards' },
                 { value: 'favorites', label: 'Favorites' },

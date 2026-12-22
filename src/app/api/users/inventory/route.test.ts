@@ -29,6 +29,7 @@ beforeEach(() => {
     returnedCount: 0,
     userTags: [],
     userCollections: [],
+    userCollectionCounts: {},
   });
 });
 
@@ -43,6 +44,7 @@ describe('GET /api/users/inventory', () => {
       returnedCount: 0,
       userTags: [],
       userCollections: [],
+      userCollectionCounts: {},
     });
     expect((await GET(get('?userId=nope'))).status).toBe(404);
   });
@@ -70,6 +72,11 @@ describe('GET /api/users/inventory', () => {
     expect(mockedInventory).toHaveBeenLastCalledWith('u-1', { rarity: 'RARE', sort: 'date-added' });
     await GET(get('?userId=u-1&rarity=SHINY'));
     expect(mockedInventory).toHaveBeenLastCalledWith('u-1', { sort: 'date-added' });
+    await GET(get('?userId=u-1&categoryText=sports'));
+    expect(mockedInventory).toHaveBeenLastCalledWith('u-1', {
+      categoryText: 'sports',
+      sort: 'date-added',
+    });
   });
 
   it('omits absent filters', async () => {

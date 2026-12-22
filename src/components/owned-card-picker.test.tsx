@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/api-client', () => ({
   getCollection: vi.fn(),
@@ -29,6 +29,8 @@ function pick(control: string, option: string) {
   fireEvent.click(screen.getByRole('combobox', { name: control }));
   fireEvent.click(screen.getByRole('option', { name: option }));
 }
+const rarityChip = (name: string) =>
+  within(screen.getByRole('group', { name: 'Rarity filter' })).getByRole('button', { name });
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,7 +47,7 @@ describe('shared owned-card picker', () => {
   it('filters through the server and resets pagination', async () => {
     render(<OwnedCardPicker onClose={() => {}} onSelect={() => {}} />);
     await screen.findByText('Alpha');
-    pick('Rarity', 'Rare');
+    fireEvent.click(rarityChip('Rare'));
     await waitFor(() =>
       expect(collection).toHaveBeenLastCalledWith(
         expect.objectContaining({ rarity: 'RARE', offset: 0 }),
@@ -77,14 +79,15 @@ describe('shared owned-card picker', () => {
       }),
     );
     expect(screen.queryByRole('button', { name: 'Plain' })).toBeNull();
-    pick('Rarity', 'Rare');
+    fireEvent.click(rarityChip('Rare'));
     await waitFor(() =>
       expect(collection).toHaveBeenLastCalledWith(
         expect.objectContaining({ rarity: 'RARE', rarities: undefined }),
       ),
     );
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Legend' })).toBeNull());
-    expect(screen.getByRole('button', { name: 'Rare' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Rare' })).toHaveLength(2); // chip and card
+    expect(screen.queryByRole('button', { name: 'Common' })).toBeNull();
   });
   it('appends later pages rather than limiting selection to the first page', async () => {
     collection

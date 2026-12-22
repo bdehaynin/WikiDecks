@@ -18,7 +18,7 @@ import { cn } from '@/lib/cn';
 export type SelectMenuOption<T extends string> = {
   value: T;
   label: string;
-  /** Shorter text for the closed field, where the full label would not fit on a phone. */
+  /** Shorter text for the closed field on phones, where the full label would not fit. */
   shortLabel?: string;
 };
 
@@ -292,7 +292,14 @@ export function SelectMenu<T extends string>({
       >
         <span className="flex min-w-0 items-center gap-1.5">
           {Icon ? <Icon aria-hidden className="h-3.5 w-3.5 shrink-0 text-ink-muted" /> : null}
-          <span className="min-w-0 truncate">{selected?.shortLabel ?? selected?.label}</span>
+          {selected?.shortLabel ? (
+            <>
+              <span className="min-w-0 truncate sm:hidden">{selected.shortLabel}</span>
+              <span className="min-w-0 truncate max-sm:hidden">{selected.label}</span>
+            </>
+          ) : (
+            <span className="min-w-0 truncate">{selected?.label}</span>
+          )}
         </span>
         <ChevronDown
           aria-hidden

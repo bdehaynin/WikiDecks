@@ -131,6 +131,90 @@ it('keeps the top of the collection short on phones', async () => {
   const sort = screen.getByRole('button', { name: 'Sort: Rarity' });
   expect(tags.closest('.grid')).toBe(sort.closest('.grid'));
 });
+it('shows every rarity as a short code on phones, named in full for screen readers', async () => {
+  render(<CollectionView />);
+  const group = await screen.findByRole('group', { name: 'Rarity filter' });
+  for (const [name, code] of [
+    ['Common', 'C'],
+    ['Uncommon', 'U'],
+    ['Rare', 'R'],
+    ['Super Rare', 'SR'],
+    ['Ultra Rare', 'UR'],
+    ['Legendary', 'L'],
+  ] as const) {
+    const chip = within(group).getByRole('button', { name });
+    expect(within(chip).getByText(code).className).toContain('sm:hidden');
+  }
+});
+describe('category filter', () => {
+  const names = ['Indian sportsmen', 'French sportsmen', 'Landmarks in Paris'];
+  beforeEach(() => {
+    mocks.load.mockResolvedValue({
+      cards: [copy('a1', 'a')],
+      totalCount: 100,
+      filteredCount: 4,
+      coins: 10,
+      userTags: [],
+      userCollections: names,
+      userCollectionCounts: {
+        'Indian sportsmen': 1,
+        'French sportsmen': 3,
+        'Landmarks in Paris': 2,
+      },
+    });
+  });
+  it('filters by every category containing the typed word, also for Select all', async () => {
+    render(<CollectionView />);
+    const field = await screen.findByRole('combobox', { name: 'Category' });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'sports' } });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All matching “sports”4',
+      'French sportsmen3',
+      'Indian sportsmen1',
+    ]);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: null, categoryText: 'sports' }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Select multiple' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Select all/ }));
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith(
+        expect.objectContaining({ categoryText: 'sports', limit: 500 }),
+      ),
+    );
+  });
+  it('picks one category and clears it again', async () => {
+    render(<CollectionView />);
+    const field = await screen.findByRole('combobox', { name: 'Category' });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'paris' } });
+    fireEvent.click(screen.getByRole('option', { name: /Landmarks in Paris/ }));
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: 'Landmarks in Paris', categoryText: null }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear category' }));
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: null, categoryText: null }),
+      ),
+    );
+  });
+  it('drops typed text that was never picked', async () => {
+    render(<CollectionView />);
+    const field = (await screen.findByRole('combobox', { name: 'Category' })) as HTMLInputElement;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: 'volcano' } });
+    expect(screen.queryAllByRole('option')).toEqual([]);
+    fireEvent.blur(field);
+    expect(field.value).toBe('');
+  });
+});
 async function openConfirmation() {
   render(<CollectionView />);
   fireEvent.click(await screen.findByRole('button', { name: 'Clean up' }));

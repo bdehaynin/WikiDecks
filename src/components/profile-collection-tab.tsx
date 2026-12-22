@@ -21,12 +21,16 @@ import {
   type PublicInventoryCard,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
+import type { CategoryChoice, CategoryOption } from '@/lib/category-search';
+import type { RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { stripTagHashes } from '@/lib/tags';
 import { tagColorStyle } from '@/lib/tag-colors';
 
 import { WikiCard } from './wiki-card';
+import { CategoryFilter } from './category-filter';
+import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
@@ -45,7 +49,7 @@ export function ProfileCollectionTab({
 }) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
-  const [userCollections, setUserCollections] = useState<string[]>([]);
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +57,8 @@ export function ProfileCollectionTab({
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
   const [tag, setTag] = useState<string | null>(null);
-  const [collection, setCollection] = useState<string | null>(null);
+  const [rarity, setRarity] = useState<RarityTier | null>(null);
+  const [category, setCategory] = useState<CategoryChoice | null>(null);
   const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const { colors: tagColors } = useTagColors();
@@ -68,7 +73,9 @@ export function ProfileCollectionTab({
         const result = await getPublicInventory(userId, {
           q: debouncedSearch,
           tag,
-          category: collection,
+          rarity,
+          category: category?.kind === 'exact' ? category.value : null,
+          categoryText: category?.kind === 'contains' ? category.value : null,
           sort,
           limit: PAGE_LIMIT,
           offset: nextOffset,
@@ -76,7 +83,12 @@ export function ProfileCollectionTab({
         if (currentRequest !== requestId.current) return;
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
         setUserTags(result.userTags);
-        setUserCollections(result.userCollections ?? []);
+        setCategories(
+          (result.userCollections ?? []).map((name) => ({
+            name,
+            count: result.userCollectionCounts?.[name] ?? 0,
+          })),
+        );
         setTotalCount(result.totalCount);
       } catch (cause) {
         if (currentRequest === requestId.current) {
@@ -86,7 +98,7 @@ export function ProfileCollectionTab({
         if (currentRequest === requestId.current) setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag, collection, sort],
+    [userId, debouncedSearch, tag, rarity, category, sort],
   );
 
   useEffect(() => {
@@ -98,7 +110,8 @@ export function ProfileCollectionTab({
 
   return (
     <div className="space-y-4">
-      <div className="panel flex flex-wrap gap-2 p-4">
+      {/* Raised so the category suggestions cover the cards below. */}
+      <div className="panel relative z-20 flex flex-wrap gap-2 p-4">
         <div className="relative min-w-0 flex-1 basis-48">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -125,6 +138,23 @@ export function ProfileCollectionTab({
             { value: 'date-added', label: 'Date added' },
           ]}
         />
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <RarityFilters
+            shortOnPhones
+            selected={new Set(rarity ? [rarity] : [])}
+            onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+            onClear={() => setRarity(null)}
+          />
+
+          {categories.length > 0 ? (
+            <CategoryFilter
+              options={categories}
+              value={category}
+              onChange={setCategory}
+              className="relative w-full sm:w-72"
+            />
+          ) : null}
+        </div>
         {userTags.length > 0 ? (
           <div
             className="flex flex-wrap items-center gap-1.5"
@@ -166,18 +196,6 @@ export function ProfileCollectionTab({
             })}
           </div>
         ) : null}
-        {userCollections.length > 0 ? (
-          <SelectMenu
-            label="Filter by collection"
-            value={collection ?? ''}
-            onChange={(next) => setCollection(next || null)}
-            className="max-w-[16rem]"
-            options={[
-              { value: '', label: 'All collections' },
-              ...userCollections.map((entry) => ({ value: entry, label: entry })),
-            ]}
-          />
-        ) : null}
       </div>
 
       {error ? (
@@ -198,7 +216,7 @@ export function ProfileCollectionTab({
         <>
           <ul
             className={cn(
-              'grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+              'isolate grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
               isLoading && 'opacity-60',
             )}
           >
@@ -246,7 +264,7 @@ export function ProfileCollectionTab({
           icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
           title="Nothing here yet"
           description={
-            debouncedSearch || tag || collection
+            debouncedSearch || tag || rarity || category
               ? 'No cards match those filters.'
               : 'This collection is empty.'
           }

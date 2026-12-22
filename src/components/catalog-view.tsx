@@ -205,7 +205,7 @@ export function CatalogView({
 
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-0 flex-1 basis-48">
+          <div className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
               aria-hidden
@@ -224,7 +224,7 @@ export function CatalogView({
             value={sort}
             onChange={setSort}
             icon={ArrowUpDown}
-            className="shrink-0"
+            className="max-sm:flex-1 sm:shrink-0"
             options={[
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
@@ -244,7 +244,7 @@ export function CatalogView({
         <div
           id="catalog-filter-row"
           className={cn(
-            'flex-wrap items-center justify-between gap-3',
+            'flex-wrap items-center justify-between gap-3 max-sm:justify-start max-sm:gap-x-1.5 max-sm:gap-y-2',
             filtersOpen ? 'flex' : 'hidden sm:flex',
           )}
         >
@@ -265,7 +265,9 @@ export function CatalogView({
               })
             }
           />
-          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+          <div className="ml-auto">
+            <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+          </div>
         </div>
       </div>
 

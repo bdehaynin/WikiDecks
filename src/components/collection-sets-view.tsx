@@ -681,28 +681,34 @@ function SetCardsPopup({
             {set.difficultyTier}
           </p>
         )}
-        <label className="relative block">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Find a card in this collection"
-            aria-label="Search this collection's cards"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </label>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <RarityFilters
-            selected={new Set(rarity ? [rarity] : [])}
-            onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
-            onClear={() => setRarity(null)}
-            label="Filter this collection by rarity"
-          />
-          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+        {/* Phones: the card size sits beside the search rather than on its own line. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative block min-w-0 flex-1 sm:basis-full">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Find a card…"
+              aria-label="Search this collection's cards"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </label>
+          <div className="max-sm:order-last max-sm:w-full">
+            <RarityFilters
+              selected={new Set(rarity ? [rarity] : [])}
+              onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
+              onClear={() => setRarity(null)}
+              label="Filter this collection by rarity"
+              shortOnPhones
+            />
+          </div>
+          <div className="ml-auto">
+            <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+          </div>
         </div>
         {signedIn ? (
           <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />

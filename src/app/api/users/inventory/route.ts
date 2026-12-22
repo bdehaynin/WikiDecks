@@ -10,7 +10,8 @@
  * (`userCardId`) because trade proposals pin exact copies.
  *
  * Query parameters: `q` (title/wiki/snippet/collection search), `tag`
- * (exact player tag), `category` (exact collection/VTE set), `rarity`
+ * (exact player tag), `category` (exact collection/VTE set), `categoryText`
+ * (any collection whose name contains the text), `rarity`
  * (exact tier, e.g. `RARE`), `sort`
  * (`rarity`, `name`, `date-added`), `limit` (page size, default 200),
  * `offset` (paging cursor - reset
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
   const q = searchParams.get('q')?.trim() ?? '';
   const tag = searchParams.get('tag')?.trim() ?? '';
   const category = searchParams.get('category')?.trim() ?? '';
+  const categoryText = searchParams.get('categoryText')?.trim() ?? '';
   const requestedRarity = searchParams.get('rarity')?.trim() ?? '';
   const rarity = (RARITY_TIERS as readonly string[]).includes(requestedRarity)
     ? (requestedRarity as RarityTier)
@@ -59,6 +61,7 @@ export async function GET(request: Request) {
       ...(q ? { q } : {}),
       ...(tag ? { tag } : {}),
       ...(category ? { category } : {}),
+      ...(categoryText ? { categoryText } : {}),
       ...(rarity ? { rarity } : {}),
       sort,
       ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),

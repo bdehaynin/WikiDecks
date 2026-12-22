@@ -58,7 +58,9 @@ import {
 } from '@/lib/api-client';
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
+import { CategoryFilter } from './category-filter';
 import { SelectMenu } from './select-menu';
+import type { CategoryChoice } from '@/lib/category-search';
 import {
   AnimatedFavoriteStar,
   FAVORITE_CORNER_BUTTON_CLASS,
@@ -132,7 +134,7 @@ export function CollectionView() {
   const seenCopies = useRef(new Map<string, CollectionCard>());
   // Inclusive-OR tag filter (UNTAGGED stands for copies with no tag).
   const [tagFilter, setTagFilter] = useState<string[]>([]);
-  const [collection, setCollection] = useState<string | null>(null);
+  const [category, setCategory] = useState<CategoryChoice | null>(null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
 
@@ -166,7 +168,8 @@ export function CollectionView() {
           tags: tagFilter.filter((entry) => entry !== UNTAGGED),
           untagged: tagFilter.includes(UNTAGGED),
           stats: nextOffset === 0,
-          category: collection,
+          category: category?.kind === 'exact' ? category.value : null,
+          categoryText: category?.kind === 'contains' ? category.value : null,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
@@ -192,7 +195,7 @@ export function CollectionView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, isSignedIn, rarities, setCoins, tagFilter, collection, sortBy, favoritesOnly],
+    [debouncedSearch, isSignedIn, rarities, setCoins, tagFilter, category, sortBy, favoritesOnly],
   );
 
   useEffect(() => {
@@ -221,7 +224,7 @@ export function CollectionView() {
   // A selection can span pages, so only a new filter resets it.
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [debouncedSearch, rarities, tagFilter, collection, sortBy, favoritesOnly]);
+  }, [debouncedSearch, rarities, tagFilter, category, sortBy, favoritesOnly]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
   const userTags = [
@@ -241,16 +244,16 @@ export function CollectionView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userTags]);
 
-  // Same orphan guard for the collection filter.
+  // Same orphan guard for a picked category.
   const userCollections = data?.userCollections ?? [];
   useEffect(() => {
-    if (collection !== null && !userCollections.includes(collection)) setCollection(null);
-    // Runs only when the collection list itself changes.
+    if (category?.kind === 'exact' && !userCollections.includes(category.value)) setCategory(null);
+    // Runs only when the category list itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userCollections]);
 
   const hasFilters = Boolean(
-    search || rarities.size > 0 || favoritesOnly || tagFilter.length > 0 || collection,
+    search || rarities.size > 0 || favoritesOnly || tagFilter.length > 0 || category,
   );
 
   const clearFilters = useCallback(() => {
@@ -259,7 +262,7 @@ export function CollectionView() {
     setSortBy('rarity');
     setFavoritesOnly(false);
     setTagFilter([]);
-    setCollection(null);
+    setCategory(null);
   }, []);
 
   const toggleTag = useCallback((entry: string) => {
@@ -328,7 +331,8 @@ export function CollectionView() {
         favoritesOnly,
         tags: tagFilter.filter((entry) => entry !== UNTAGGED),
         untagged: tagFilter.includes(UNTAGGED),
-        category: collection,
+        category: category?.kind === 'exact' ? category.value : null,
+        categoryText: category?.kind === 'contains' ? category.value : null,
         limit: BULK_LIMIT,
         offset: 0,
       });
@@ -569,11 +573,11 @@ export function CollectionView() {
               onClick={() => setCleanupOpen((open) => !open)}
               aria-expanded={cleanupOpen}
               aria-haspopup="menu"
-              className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
+              className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs max-[400px]:px-2 sm:text-sm"
             >
               <Brush className="h-4 w-4" aria-hidden />
               Clean up
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+              <ChevronDown className="h-3.5 w-3.5 max-[400px]:hidden" aria-hidden />
             </button>
             {cleanupOpen ? (
               // Opens to the right of its button, so it never runs off a phone screen.
@@ -624,7 +628,7 @@ export function CollectionView() {
             }}
             aria-pressed={multiSelect}
             className={cn(
-              'btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm',
+              'btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs max-[400px]:px-2 sm:text-sm',
               multiSelect && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
             )}
           >
@@ -643,8 +647,12 @@ export function CollectionView() {
       </div>
 
       {/* ------------------------------------------------------------ Filters */}
-      {/* Three short lines: search, then tags and sort side by side, then rarities. */}
-      <div className={cn('panel space-y-2.5 p-4 max-sm:p-3', ownsNothing && 'hidden')}>
+      {/* Four short lines on phones: search, tags and sort, rarities, favorites and category.
+          Every panel is its own stacking context (backdrop blur), so this one is raised for
+          its open menus to cover the statistics and the cards below. */}
+      <div
+        className={cn('panel relative z-20 space-y-2.5 p-4 max-sm:p-3', ownsNothing && 'hidden')}
+      >
         <div className="min-w-0">
           <label
             htmlFor="collection-search"
@@ -713,6 +721,7 @@ export function CollectionView() {
           </FilterMenu>
           <FilterMenu
             label="Sort"
+            showLabel
             summary={SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? 'Rarity'}
             align="right"
           >
@@ -744,60 +753,57 @@ export function CollectionView() {
           </FilterMenu>
         </div>
 
-        {/* Favorites and rarities: one line that scrolls sideways on phones. */}
-        <div className="-mx-3 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:overflow-visible sm:px-0">
-          <div className="flex w-max items-center gap-2 sm:w-auto sm:flex-wrap">
+        <RarityFilters
+          shortOnPhones
+          selected={rarities}
+          onToggle={toggleRarity}
+          onClear={() => setRarities(new Set())}
+        />
+
+        {/* `relative` lets the category suggestions use the full row on phones. */}
+        <div className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFavoritesOnly((only) => !only)}
+            aria-pressed={favoritesOnly}
+            aria-label="Favorites only"
+            className={cn(
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors',
+              favoritesOnly
+                ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
+                : 'text-ink-secondary ring-surface-border hover:text-ink',
+            )}
+          >
+            <FavoriteStar filled={favoritesOnly} className="h-3.5 w-3.5" />
+            <span>
+              Favorites<span className="max-sm:hidden"> only</span>
+            </span>
+          </button>
+          {userCollections.length > 0 ? (
+            <CategoryFilter
+              options={userCollections.map((name) => ({
+                name,
+                count: data?.userCollectionCounts?.[name] ?? 0,
+              }))}
+              value={category}
+              onChange={setCategory}
+              className="flex-1 sm:max-w-sm"
+            />
+          ) : null}
+          {hasFilters ? (
             <button
               type="button"
-              onClick={() => setFavoritesOnly((only) => !only)}
-              aria-pressed={favoritesOnly}
-              className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-                favoritesOnly
-                  ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
-                  : 'text-ink-secondary ring-surface-border hover:text-ink',
-              )}
+              onClick={clearFilters}
+              aria-label="Reset filters"
+              className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 px-1 text-xs font-medium text-ink-secondary hover:text-ink"
             >
-              <FavoriteStar filled={favoritesOnly} className="h-3.5 w-3.5" />
-              Favorites only
+              <X className="h-3.5 w-3.5" aria-hidden />
+              <span>
+                Reset<span className="max-sm:hidden"> filters</span>
+              </span>
             </button>
-            <RarityFilters
-              className="flex shrink-0 gap-2 whitespace-nowrap sm:flex-wrap"
-              selected={rarities}
-              onToggle={toggleRarity}
-              onClear={() => setRarities(new Set())}
-            />
-          </div>
+          ) : null}
         </div>
-
-        {userCollections.length > 0 || hasFilters ? (
-          <div className="flex items-center gap-2">
-            {userCollections.length > 0 ? (
-              <SelectMenu
-                id="collection-collection"
-                label="Category"
-                size="sm"
-                value={collection ?? ''}
-                onChange={(next) => setCollection(next || null)}
-                className="max-w-full flex-1 sm:max-w-[16rem] sm:flex-none"
-                options={[
-                  { value: '', label: 'All categories' },
-                  ...userCollections.map((entry) => ({ value: entry, label: entry })),
-                ]}
-              />
-            ) : null}
-            {hasFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="ml-auto inline-flex shrink-0 items-center gap-1 px-1 py-1 text-xs font-medium text-ink-secondary hover:text-ink"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden />
-                Reset filters
-              </button>
-            ) : null}
-          </div>
-        ) : null}
       </div>
 
       {error ? (
@@ -1423,12 +1429,15 @@ function TagFilterOption({
 function FilterMenu({
   label,
   summary,
+  showLabel = false,
   active = false,
   align,
   children,
 }: {
   label: string;
   summary: string;
+  /** Draws "Sort: Rarity" where the choice alone could read as another filter. */
+  showLabel?: boolean;
   active?: boolean;
   align: 'left' | 'right';
   children: ReactNode | ((close: () => void) => ReactNode);
@@ -1467,7 +1476,7 @@ function FilterMenu({
             : 'border-surface-border text-ink-body hover:text-ink',
         )}
       >
-        <span className="min-w-0 truncate">{summary}</span>
+        <span className="min-w-0 truncate">{showLabel ? `${label}: ${summary}` : summary}</span>
         <ChevronDown
           className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')}
           aria-hidden

@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
-import { pickMenuOption } from './select-menu-testing';
 import {
   getGuildHome,
   giftWishlistCard,
@@ -352,7 +351,12 @@ describe('guild dashboard flows', () => {
       offset: 0,
     });
     expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
-    pickMenuOption('Filter request catalog by rarity', 'Rare');
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Filter request catalog by rarity' })).getByRole(
+        'button',
+        { name: 'Rare' },
+      ),
+    );
     await waitFor(() =>
       expect(getCatalogue).toHaveBeenLastCalledWith({
         q: '',
@@ -404,7 +408,12 @@ describe('guild dashboard flows', () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Load more cards (1 remaining)' }));
-    pickMenuOption('Filter request catalog by rarity', 'Rare');
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Filter request catalog by rarity' })).getByRole(
+        'button',
+        { name: 'Rare' },
+      ),
+    );
     await screen.findByRole('button', { name: 'Select Moon' });
     await act(async () => {
       finishOldPage(page('mars', 'Mars', 2) as never);
