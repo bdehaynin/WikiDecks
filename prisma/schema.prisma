@@ -434,10 +434,13 @@ model ThemedPackPrimarySourceCount {
 model RotatingThemeCard {
   themeSlug String @map("theme_slug")
   cardId    String @map("card_id")
+  /// The card's rarity when the list was built (every day).
+  rarity    Rarity
 
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   @@id([themeSlug, cardId])
+  @@index([themeSlug, rarity, cardId])
   @@index([cardId])
   @@map("rotating_theme_cards")
 }

@@ -49,11 +49,10 @@ export async function rebuildRotatingTheme(theme: RotatingThemeDefinition): Prom
 /** Cards per rarity in a theme's list. */
 export async function rotatingThemeCounts(slug: string): Promise<TierCounts> {
   const rows = await prisma.$queryRaw<Array<{ rarity: RarityTier; count: number }>>`
-    SELECT card."rarity" AS rarity, COUNT(*)::int AS count
-    FROM "rotating_theme_cards" AS member
-    JOIN "cards" AS card ON card."id" = member."card_id"
-    WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
-    GROUP BY card."rarity"
+    SELECT "rarity", COUNT(*)::int AS count
+    FROM "rotating_theme_cards"
+    WHERE "theme_slug" = ${slug}
+    GROUP BY "rarity"
   `;
   return Object.fromEntries(rows.map((row) => [row.rarity, Number(row.count)])) as TierCounts;
 }
@@ -64,6 +63,9 @@ const CARD_COLUMNS = Prisma.sql`
   card."rarity", card."atk", card."def", card."pageviews", card."categories"
 `;
 
+/** Cards picked beyond the ones a tier needs. */
+const SPARE_PICKS = 20;
+
 /**
  * Distinct random cards of one opening, one per planned tier. Returns them in
  * the plan's slot order, or null if the theme ran short (its list changed
@@ -73,6 +75,10 @@ const CARD_COLUMNS = Prisma.sql`
  * player would soon pull the same ones again. Common slots therefore deal
  * Commons the player does not own yet first, then any Common. Rarer tiers
  * stay fully random.
+ *
+ * The cards are picked from the theme's list alone, then read. A card that
+ * changed rarity or was flagged since the list was built is passed over, which
+ * is what the spare picks are for.
  */
 export async function drawRotatingThemeCards(
   slug: string,
@@ -89,17 +95,24 @@ export async function drawRotatingThemeCards(
       tier === 'COMMON' && userId
         ? Prisma.sql`EXISTS (
             SELECT 1 FROM "user_cards" AS owned
-            WHERE owned."userId" = ${userId} AND owned."cardId" = card."id"
+            WHERE owned."userId" = ${userId} AND owned."cardId" = member."card_id"
           ),`
         : Prisma.empty;
     const rows = await prisma.$queryRaw<ThemedPackCard[]>`
+      WITH picked AS MATERIALIZED (
+        SELECT member."card_id", ROW_NUMBER() OVER (
+          ORDER BY ${newFirst} md5(member."card_id" || ${seed}), member."card_id"
+        ) AS place
+        FROM "rotating_theme_cards" AS member
+        WHERE member."theme_slug" = ${slug} AND member."rarity" = ${tier}::"Rarity"
+        ORDER BY place
+        LIMIT ${count + SPARE_PICKS}
+      )
       SELECT ${CARD_COLUMNS}
-      FROM "rotating_theme_cards" AS member
-      JOIN "cards" AS card ON card."id" = member."card_id"
-      WHERE member."theme_slug" = ${slug}
-        AND card."rarity" = ${tier}::"Rarity"
-        AND NOT card."isSensitive"
-      ORDER BY ${newFirst} md5(card."id" || ${seed}), card."id"
+      FROM picked
+      JOIN "cards" AS card ON card."id" = picked."card_id"
+      WHERE card."rarity" = ${tier}::"Rarity" AND NOT card."isSensitive"
+      ORDER BY picked.place
       LIMIT ${count}
     `;
     if (rows.length < count) return null;
@@ -186,9 +199,14 @@ export async function rotatingThemeTopCards(slug: string, limit = 3): Promise<He
     FROM "rotating_theme_cards" AS member
     JOIN "cards" AS card ON card."id" = member."card_id"
     WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
-    ORDER BY array_position(
-      ARRAY['COMMON','PC','RARE','SUPER_RARE','ULTRA_RARE','LEGENDARY']::"Rarity"[], card."rarity"
-    ) DESC, card."pageviews" DESC, card."id"
+      -- Only the tiers the top cards can come from, not the whole theme.
+      AND member."rarity" >= (
+        SELECT MIN(top."rarity") FROM (
+          SELECT "rarity" FROM "rotating_theme_cards"
+          WHERE "theme_slug" = ${slug} ORDER BY "rarity" DESC LIMIT ${limit}
+        ) AS top
+      )
+    ORDER BY card."rarity" DESC, card."pageviews" DESC, card."id"
     LIMIT ${limit}
   `;
   return rows.map((row) => ({
