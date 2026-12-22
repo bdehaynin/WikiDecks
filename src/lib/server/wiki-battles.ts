@@ -226,7 +226,11 @@ export async function battleHub(userId: string) {
       take: 100,
     }),
     prisma.wikiParty.findMany({
-      where: { memberIds: { has: userId } },
+      where: {
+        memberIds: { has: userId },
+        // Nobody opened it before its time ran out: over, though never marked so.
+        OR: [{ expiresAt: { gt: now } }, { status: { in: terminalParty } }],
+      },
       select: { code: true, status: true, memberIds: true },
       orderBy: { updatedAt: 'desc' },
       take: 20,

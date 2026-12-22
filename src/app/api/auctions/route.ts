@@ -104,7 +104,8 @@ export async function GET(request: Request) {
         ? { id: lotId }
         : {
             status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
-            ...(mine && callerId ? { sellerId: callerId } : {}),
+            // A lot past its time is waiting to be settled: nobody can bid on it.
+            ...(mine && callerId ? { sellerId: callerId } : { expiresAt: { gt: new Date() } }),
             ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
           },
       select: {
