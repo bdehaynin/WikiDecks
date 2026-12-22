@@ -19,6 +19,7 @@
  */
 
 import { computePower, type RarityTier } from './scoring';
+import { hasOffensiveWord } from '@/lib/offensive-words';
 
 export const GUILD_ROLES = ['LEADER', 'MEMBER'] as const;
 
@@ -98,6 +99,7 @@ export type GuildInputError =
   | { ok: false; reason: 'NAME_TOO_SHORT' }
   | { ok: false; reason: 'NAME_TOO_LONG' }
   | { ok: false; reason: 'NAME_RESERVED' }
+  | { ok: false; reason: 'OFFENSIVE' }
   | { ok: false; reason: 'DESCRIPTION_TOO_LONG' }
   | { ok: false; reason: 'BAD_ICON_URL' }
   | { ok: false; reason: 'BAD_TAG' }
@@ -117,6 +119,9 @@ const RESERVED_GUILD_NAMES = [
 
 export const GUILD_NAME_RESERVED_MESSAGE =
   'That name could pass for a guild run by the game. Please choose another.';
+
+export const GUILD_OFFENSIVE_MESSAGE =
+  'The name, tag or description contains a word that is not allowed.';
 
 /** True when a guild name could pass for the game's own (letters and digits compared). */
 export function guildNameReserved(name: string): boolean {
@@ -169,6 +174,8 @@ export function parseGuildInput(body: {
 
   const tag = typeof body.tag === 'string' ? body.tag.trim().toUpperCase() : '';
   if (!GUILD_TAG_PATTERN.test(tag)) return { ok: false, reason: 'BAD_TAG' };
+  if ([name, tag, description ?? ''].some(hasOffensiveWord))
+    return { ok: false, reason: 'OFFENSIVE' };
 
   const accessType =
     body.accessType === undefined || body.accessType === null || body.accessType === ''

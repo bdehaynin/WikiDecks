@@ -4,6 +4,7 @@ import {
   giftDayKey,
   GUILD_DESCRIPTION_MAX_LENGTH,
   GUILD_NAME_RESERVED_MESSAGE,
+  GUILD_OFFENSIVE_MESSAGE,
   guildNameReserved,
 } from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
@@ -11,6 +12,7 @@ import { hasBattleLockedCopy } from './battle-copy-lock';
 import { retryOnConflict } from './transaction-errors';
 import { guildChest } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
+import { hasOffensiveWord } from '@/lib/offensive-words';
 
 export class GuildActionError extends Error {
   constructor(
@@ -265,6 +267,8 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
                 'Use a 3–30 character name and a description of at most 200 characters.',
               );
             if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
+            if (hasOffensiveWord(name) || hasOffensiveWord(description))
+              throw new GuildActionError(GUILD_OFFENSIVE_MESSAGE);
             await tx.guild.update({
               where: { id: guildId },
               data: { name, description: description || null },

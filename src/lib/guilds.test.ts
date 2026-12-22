@@ -108,6 +108,13 @@ describe('parseGuildInput', () => {
     expect(guildNameReserved('The Footnotes')).toBe(false);
   });
 
+  it('refuses an offensive name, tag or description', () => {
+    const fine = { name: 'The Footnotes', tag: 'FOOT', description: 'We read.' };
+    expect(parseGuildInput(fine).ok).toBe(true);
+    for (const change of [{ name: 'Hitler Club' }, { tag: 'KKK' }, { description: 'nazi club' }])
+      expect(parseGuildInput({ ...fine, ...change })).toEqual({ ok: false, reason: 'OFFENSIVE' });
+  });
+
   it('caps descriptions at a tagline', () => {
     expect(parseGuildInput({ name: 'ABC', description: 'x'.repeat(201) })).toEqual({
       ok: false,
