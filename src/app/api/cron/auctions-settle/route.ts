@@ -1,9 +1,9 @@
 /**
  * app/api/cron/auctions-settle/route.ts
  * ---------------------------------------------------------------------------
- * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions, then
- * run the daily routine of the players run by the game when BOTS_ENABLED=1
- * (see `lib/server/bots.ts`).
+ * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions and the
+ * battles whose turn clock ran out, then run the daily routine of the players
+ * run by the game when BOTS_ENABLED=1 (see `lib/server/bots.ts`).
  *
  * Settlement is idempotent per auction (conditional stamps), so a retried
  * tick settles each listing at most once. `CRON_SECRET` is required in
@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
+import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -61,6 +62,14 @@ async function handle(request: Request) {
       const next = await settleDueAuctions(new Date());
       batch = next.settled.length;
       settled.push(...next.settled);
+    }
+    if (!auctionId) {
+      try {
+        // A batch that closes nothing ends it, so a battle that fails is not retried forever.
+        while (Date.now() < stopAt && (await settleExpiredBattles({ take: 50 })) > 0);
+      } catch (error) {
+        console.error('[cron/auctions-settle] closing battles failed:', error);
+      }
     }
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.

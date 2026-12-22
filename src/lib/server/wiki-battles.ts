@@ -193,24 +193,41 @@ function moveKey(status: string, state: BattleState): string {
   return `active:${playerToMove(state)}:${state.pending ? 'defend' : 'attack'}`;
 }
 
-export async function battleHub(userId: string) {
-  const now = new Date();
-  // Battles whose turn clock ran out are settled before listing: the idle
-  // player loses, or it is a draw if nobody had attacked yet.
+/**
+ * Closes battles whose turn clock ran out: the idle player loses, or it is a
+ * draw if nobody had attacked yet. The hub does it for its own player; the
+ * daily job (no `userId`) for everyone, so a win does not wait for one of the
+ * two to come back. Returns how many were closed.
+ */
+export async function settleExpiredBattles({
+  userId,
+  take = 20,
+}: { userId?: string; take?: number } = {}): Promise<number> {
   const expired = await prisma.wikiBattle.findMany({
     where: {
-      expiresAt: { lte: now },
+      expiresAt: { lte: new Date() },
       status: { in: liveBattle },
-      OR: [{ challengerId: userId }, { opponentId: userId }],
+      ...(userId ? { OR: [{ challengerId: userId }, { opponentId: userId }] } : {}),
     },
-    select: { id: true },
-    take: 20,
+    select: { id: true, challengerId: true },
+    orderBy: { expiresAt: 'asc' },
+    take,
   });
-  for (const { id } of expired) {
-    await battleAction(id, userId, { action: 'read' }).catch((error: unknown) => {
+  let closed = 0;
+  for (const { id, challengerId } of expired) {
+    try {
+      await battleAction(id, userId ?? challengerId, { action: 'read' });
+      closed += 1;
+    } catch (error) {
       console.error('[battles] settling an expired battle failed:', error);
-    });
+    }
   }
+  return closed;
+}
+
+export async function battleHub(userId: string) {
+  const now = new Date();
+  await settleExpiredBattles({ userId });
   const [battles, parties, challengeQuota, partyQuota, ladder] = await Promise.all([
     prisma.wikiBattle.findMany({
       where: { OR: [{ challengerId: userId }, { opponentId: userId }] },

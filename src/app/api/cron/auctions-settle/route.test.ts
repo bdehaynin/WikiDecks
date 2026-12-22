@@ -8,9 +8,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
+import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { GET, POST } from './route';
 
 vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions: vi.fn() }));
+vi.mock('@/lib/server/wiki-battles', () => ({ settleExpiredBattles: vi.fn(async () => 0) }));
 vi.mock('@/lib/server/bots', () => ({ runDailyBotTick: vi.fn(async () => null) }));
 
 const mockedSettle = vi.mocked(settleDueAuctions);
@@ -50,6 +52,18 @@ describe('GET /api/cron/auctions-settle', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ settled: [], count: 0 });
     expect(mockedSettle).toHaveBeenCalledOnce();
+  });
+
+  it('closes battles past their clock too, and still answers when that fails', async () => {
+    vi.stubEnv('CRON_SECRET', 's3cret');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedSettle.mockResolvedValue({ settled: [] });
+    const battles = vi.mocked(settleExpiredBattles);
+    battles.mockResolvedValueOnce(50).mockResolvedValueOnce(3).mockResolvedValueOnce(0);
+    expect((await GET(tick('GET', 's3cret'))).status).toBe(200);
+    expect(battles).toHaveBeenCalledTimes(3);
+    battles.mockRejectedValueOnce(new Error('database away'));
+    expect((await GET(tick('GET', 's3cret'))).status).toBe(200);
   });
 
   it('goes on until no lot is due', async () => {
