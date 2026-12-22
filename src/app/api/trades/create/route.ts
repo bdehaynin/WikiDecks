@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       case 'favorite':
         return fail(
           result.side === 'SENDER'
-            ? 'One of your offered cards is a favourite. Unfavourite it to trade it.'
+            ? 'One of your offered cards is a favorite. Remove it from your favorites to trade it.'
             : 'One of the requested cards is not available for trade.',
           409,
           { code: 'CARD_FAVORITED', userCardId: result.userCardId },

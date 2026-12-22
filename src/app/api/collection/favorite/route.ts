@@ -23,7 +23,7 @@ function fail(message: string, status: number) {
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
-    return fail('You must be signed in to favourite cards.', 401);
+    return fail('You must be signed in to favorite cards.', 401);
   }
 
   let body: { userCardId?: unknown; isFavorite?: unknown };
@@ -55,6 +55,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ userCardId, isFavorite: body.isFavorite });
   } catch (error) {
     console.error('[collection/favorite] failed:', error);
-    return fail('Could not update the favourite.', 500);
+    return fail('Could not update the favorite.', 500);
   }
 }
