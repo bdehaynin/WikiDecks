@@ -643,6 +643,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
           sellerId: auction.sellerId,
           startingBid: auction.startingBid,
           rarity: auction.userCard.card.rarity as RarityTier,
+          cardId: auction.userCard.cardId,
         },
         now,
       );
@@ -997,6 +998,8 @@ export interface MyBidView {
   bidsCount: number;
   /** My latest bid, or the final buyout price when I won without a bid. */
   myBid: number | null;
+  /** The caller's automatic bid limit, when one stands. */
+  myMaxBid: number | null;
   /** True when I'm leading an active auction or won its completed sale. */
   winning: boolean;
   seller: { id: string; username: string };
@@ -1028,6 +1031,8 @@ function toMyBidView(
     buyoutPrice: number | null;
     currentBid: number;
     highestBidderId: string | null;
+    proxyBidderId?: string | null;
+    proxyCeiling?: number | null;
     expiresAt: Date;
     updatedAt: Date;
     seller: { id: string; username: string };
@@ -1069,6 +1074,7 @@ function toMyBidView(
     highestBidderId: row.highestBidderId,
     expiresAt: row.expiresAt.toISOString(),
     bidsCount: row._count.bids,
+    myMaxBid: row.proxyBidderId === userId ? (row.proxyCeiling ?? null) : null,
     myBid:
       row.status === 'COMPLETED' && row.highestBidderId === userId
         ? row.currentBid
@@ -1189,6 +1195,8 @@ function myBidSelect(userId: string) {
     buyoutPrice: true,
     currentBid: true,
     highestBidderId: true,
+    proxyBidderId: true,
+    proxyCeiling: true,
     expiresAt: true,
     updatedAt: true,
     seller: { select: { id: true, username: true } },

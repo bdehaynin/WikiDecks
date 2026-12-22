@@ -57,7 +57,8 @@ async function rankedWeek(
     WITH weekly AS (
       SELECT a."userId", SUM(a.points)::int AS score
       FROM player_activities a JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
-      WHERE a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
+      WHERE a.points > 0
+        AND a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
       GROUP BY a."userId"
     ), ranked AS (
       SELECT "userId", score, ROW_NUMBER() OVER (ORDER BY score DESC, "userId" ASC)::int AS rank
@@ -156,7 +157,8 @@ export async function settlePlayerWeek(now = Date.now()) {
                 SELECT a."userId", SUM(a.points)::int AS score
                 FROM player_activities a
                 JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
-                WHERE a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
+                WHERE a.points > 0
+                  AND a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
                 GROUP BY a."userId"
               )
               SELECT "userId", score,

@@ -99,7 +99,7 @@ export function ProfileAvatarPickerModal({
         ) : filtered.length === 0 ? (
           <p className="px-2 py-10 text-center text-sm text-slate-500">
             {cards.length === 0
-              ? 'No cards yet - open a booster to pick a photo.'
+              ? 'No cards yet - open a pack to pick a photo.'
               : 'No cards match that search.'}
           </p>
         ) : (

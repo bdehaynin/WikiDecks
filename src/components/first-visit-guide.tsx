@@ -157,7 +157,7 @@ export function FirstVisitStrip({
   const skip = useCallback(() => updateFirstVisitMemory(userId, { done: true }), [userId]);
   const finish = useCallback(() => {
     updateFirstVisitMemory(userId, { done: true });
-    notify("You're all set. First steps on the Packs page pay coins as you play.", 'success');
+    notify("You're all set. First steps on the Packs page pay WikiCoins as you play.", 'success');
   }, [userId, notify]);
 
   return (

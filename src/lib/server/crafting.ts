@@ -126,7 +126,7 @@ export type TradeUpResult =
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
   | { kind: 'wrong_count'; expected: number; actual: number }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' }
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' }
   | { kind: 'exhausted' };
 
 export type TradeUpBulkResult =
@@ -140,7 +140,7 @@ export type TradeUpBulkResult =
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
   | { kind: 'wrong_count'; expected: number; actual: number }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' }
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' }
   | { kind: 'exhausted' };
 
 /**
@@ -272,6 +272,7 @@ interface LoadedCopy {
   id: string;
   userId: string;
   inAuction: boolean;
+  isFavorite: boolean;
   card: { rarity: RarityTier; categories: string[] };
 }
 
@@ -348,6 +349,7 @@ async function loadAndGuard(
       id: true,
       userId: true,
       inAuction: true,
+      isFavorite: true,
       card: { select: { rarity: true, categories: true } },
     },
   })) as LoadedCopy[];
@@ -355,6 +357,9 @@ async function loadAndGuard(
     return { ok: false, result: { kind: 'not_found' } as const };
   if (copies.some((copy) => copy.userId !== userId))
     return { ok: false, result: { kind: 'not_owned' } as const };
+  if (copies.some((copy) => copy.isFavorite)) {
+    return { ok: false, result: { kind: 'locked', reason: 'FAVORITE' } as const };
+  }
   if (await hasBattleLockedCopy(tx, userCardIds)) {
     return { ok: false, result: { kind: 'locked', reason: 'IN_BATTLE' } as const };
   }

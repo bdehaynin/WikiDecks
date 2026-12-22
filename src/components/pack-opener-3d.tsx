@@ -315,7 +315,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       ref={hostRef}
       role="button"
       tabIndex={0}
-      aria-label="Open booster pack"
+      aria-label="Open pack"
       className={cn(
         'relative touch-none select-none',
         gestureMode === 'tap' && 'cursor-pointer',

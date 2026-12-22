@@ -9,7 +9,9 @@ import {
   chestGoalFor,
   chestTarget,
   chestThresholds,
+  reachedTiers,
   type ChestGoal,
+  type ChestTier,
 } from '@/lib/guild-chest';
 
 /** A refused chest, with the HTTP status the route answers. */
@@ -59,6 +61,48 @@ async function contributions(db: Db, guildId: string, goal: ChestGoal, now: numb
   return rows.map((row) => ({ userId: row.userId, amount: Number(row.amount) }));
 }
 
+/** One marker row per chest a guild reached in a week, in the settlement table. */
+const chestMarker = (weekKey: string, guildId: string, tier: number) =>
+  `chest:${weekKey}:${guildId}:${tier}`;
+
+/**
+ * The chests a guild has reached this week. A chest once reached stays so
+ * until Monday, so each one is written down: members joining (a higher goal),
+ * leaving or giving cards away must not lock it again.
+ */
+async function reachedChests(
+  db: Db,
+  guildId: string,
+  weekKey: string,
+  progress: number,
+  target: number,
+): Promise<ChestTier[]> {
+  const tiers = CHEST_TIERS.map((t) => t.tier);
+  const rows = await db.guildSeason.findMany({
+    where: { month: { in: tiers.map((tier) => chestMarker(weekKey, guildId, tier)) } },
+    select: { month: true },
+  });
+  const kept = new Set(rows.map((row) => row.month));
+  const now = reachedTiers(progress, target);
+  const fresh = now.filter((tier) => !kept.has(chestMarker(weekKey, guildId, tier)));
+  if (fresh.length > 0)
+    await db.guildSeason.createMany({
+      data: fresh.map((tier) => ({ month: chestMarker(weekKey, guildId, tier) })),
+      skipDuplicates: true,
+    });
+  return tiers.filter(
+    (tier) => now.includes(tier) || kept.has(chestMarker(weekKey, guildId, tier)),
+  );
+}
+
+/** Write down the chests already reached, just before the roster changes. */
+export async function keepReachedChests(db: Db, guildId: string, now = Date.now()) {
+  const goal = chestGoalFor(now);
+  const shares = await contributions(db, guildId, goal, now);
+  const progress = shares.reduce((sum, share) => sum + share.amount, 0);
+  await reachedChests(db, guildId, guildWeek(now).key, progress, chestTarget(goal, shares.length));
+}
+
 async function chestState(db: Db, guildId: string, userId: string, now: number) {
   const goal = chestGoalFor(now);
   const week = guildWeek(now);
@@ -72,7 +116,17 @@ async function chestState(db: Db, guildId: string, userId: string, now: number) 
   const target = chestTarget(goal, shares.length);
   const progress = shares.reduce((sum, share) => sum + share.amount, 0);
   const contribution = shares.find((share) => share.userId === userId)?.amount ?? 0;
-  return { goal, week, shares, target, progress, contribution, opened: opened.map((o) => o.tier) };
+  const reached = await reachedChests(db, guildId, week.key, progress, target);
+  return {
+    goal,
+    week,
+    shares,
+    target,
+    progress,
+    contribution,
+    reached,
+    opened: opened.map((o) => o.tier),
+  };
 }
 
 /** What the guild hub shows: the goal, the three chests and who helped most. */
@@ -100,7 +154,7 @@ export async function guildChest(guildId: string, userId: string, now = Date.now
       name: chest.name,
       needed: chest.needed,
       coins: chest.coins,
-      reached: state.progress >= chest.needed,
+      reached: state.reached.includes(chest.tier),
       opened: state.opened.includes(chest.tier),
     })),
     topHelpers: top.map((share) => ({
@@ -136,8 +190,7 @@ export async function claimGuildChest(userId: string, tier: number, now = Date.n
       const state = await chestState(tx, member.guildId, userId, now);
       const verdict = canOpenChest({
         tier,
-        progress: state.progress,
-        target: state.target,
+        reached: state.reached,
         contribution: state.contribution,
         alreadyOpened: state.opened,
       });

@@ -39,6 +39,7 @@ import { isActivePlayer } from '@/lib/leaderboard-hints';
 import { seasonBounds, seasonKey, seasonLabel } from '@/lib/battle-rating';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { keepReachedChests } from './guild-chest';
 import { SCORED_GROUP_ROOMS_SQL, SCORED_WIKI_BATTLE_SQL } from './battle-record';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
@@ -211,6 +212,7 @@ export async function joinGuild(userId: string, guildId: string): Promise<JoinGu
     if (memberCount >= guild.maxMembers)
       return { kind: 'full', maxMembers: guild.maxMembers } as const;
 
+    await keepReachedChests(tx, guildId);
     await tx.guildMember.create({
       data: { guildId, userId, role: 'MEMBER' },
     });
@@ -291,6 +293,7 @@ export async function leaveGuild(userId: string): Promise<LeaveGuildResult> {
     // deleting membership alone leaves an old want visible to guildmates.
     await tx.guildWishlist.deleteMany({ where: { userId, guildId: membership.guildId } });
 
+    await keepReachedChests(tx, membership.guildId);
     await tx.guildMember.delete({ where: { userId } });
     return { kind: 'ok', guildDeleted: false, newLeaderId: null } as const;
   });

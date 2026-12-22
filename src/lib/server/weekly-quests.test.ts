@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const tx = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), update: vi.fn() },
   weeklyQuestClaim: { findMany: vi.fn(), create: vi.fn() },
-  playerActivity: { findMany: vi.fn() },
+  playerActivity: { findMany: vi.fn(), count: vi.fn() },
   packPurchase: { count: vi.fn() },
   bid: { findMany: vi.fn() },
   auction: { count: vi.fn() },
@@ -24,6 +24,7 @@ function progressEverywhere(amount: number) {
     Array.from({ length: amount }, (_, i) => ({ sourceKey: `wikibattle:${i}`, points: 500 })),
   );
   tx.packPurchase.count.mockResolvedValue(amount);
+  tx.playerActivity.count.mockResolvedValue(0);
   tx.bid.findMany.mockResolvedValue(
     Array.from({ length: amount }, (_, i) => ({ auctionId: `a${i}` })),
   );
@@ -46,6 +47,18 @@ describe('weekly quests on the server', () => {
     expect(board.quests).toHaveLength(3);
     expect(board.quests.every((q) => q.done && q.progress === q.goal)).toBe(true);
     expect(board.bonus).toEqual({ coins: 60, ready: true, claimed: false });
+  });
+
+  it('counts free and daily PRO packs as boosters opened', async () => {
+    progressEverywhere(0);
+    tx.packPurchase.count.mockResolvedValue(1);
+    tx.playerActivity.count.mockResolvedValue(2);
+    // The week of 28 December 2026 asks for three boosters.
+    const board = await weeklyQuestBoard('me', Date.UTC(2026, 11, 30, 12));
+    expect(board.quests.find((q) => q.id === 'open_boosters')).toMatchObject({
+      progress: 3,
+      done: true,
+    });
   });
 
   it('only counts a group battle for the player who won it', async () => {

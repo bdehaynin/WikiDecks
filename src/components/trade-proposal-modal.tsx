@@ -471,7 +471,7 @@ export function TradeProposalModal({
                   <div
                     role="dialog"
                     aria-label={`${coinButtonLabel} stake`}
-                    className="absolute left-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-3rem))] rounded-xl border border-surface-border bg-surface-raised p-3 shadow-2xl"
+                    className="absolute left-0 top-full z-30 mt-2 w-80 rounded-xl border border-surface-border bg-surface-raised p-3 shadow-2xl max-sm:inset-x-0 max-sm:w-auto"
                   >
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <h3 className="text-sm font-semibold text-ink-body">{coinButtonLabel}</h3>

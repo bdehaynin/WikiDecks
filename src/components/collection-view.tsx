@@ -69,7 +69,7 @@ import {
 } from './cards/favorite-star';
 import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
-import { formatCount, formatNumber } from '@/lib/format';
+import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
 import { cn } from '@/lib/cn';
 
@@ -393,7 +393,7 @@ export function CollectionView() {
         tag: normalized,
       });
       notify(
-        `Updated ${result.updated} copies; skipped ${result.skipped} unchanged or full tag sets.`,
+        `Updated ${formatCount(result.updated, 'copy', 'copies')}${result.skipped ? `, skipped ${result.skipped}` : ''}.`,
         'success',
       );
       setBulkTagMode(null);
@@ -463,7 +463,7 @@ export function CollectionView() {
       });
       setCoins(result.coins);
       notify(
-        `Discarded ${result.updated} copies for ${result.coinsCredited} WikiCoins; skipped ${result.skipped} locked or unavailable copies.`,
+        `Discarded ${formatCount(result.updated, 'copy', 'copies')} for ${formatWikicoins(result.coinsCredited)}${result.skipped ? `, skipped ${result.skipped}` : ''}.`,
         'success',
       );
       setSelectedIds(new Set());
@@ -1052,7 +1052,7 @@ export function CollectionView() {
                   disabled={discardable === 0 || bulkBusy}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden />
-                  Discard ({formatNumber(discardable)}) for +{formatNumber(discardable)}
+                  Discard ({formatNumber(discardable)}) for +{formatNumber(discardCoins)}
                   <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                 </button>
               </div>
@@ -1277,7 +1277,7 @@ function CollectionEmptyState({
     <EmptyState
       icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
       title="Your collection is empty"
-      description="Open a pack to start your collection. Every card is a real Wikipedia article, and free boosters refill over time."
+      description="Open a pack to start your collection. Every card is a real Wikipedia article, and free packs refill over time."
       action={
         <Link href="/pack" className="btn-primary mt-1">
           <Sparkles className="h-4 w-4" aria-hidden />

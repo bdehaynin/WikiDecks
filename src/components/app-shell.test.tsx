@@ -91,7 +91,7 @@ describe('AppShell bottom navigation', () => {
     const nav = screen.getByRole('navigation', { name: /primary/i });
     expect(nav.className).toMatch(/fixed/);
     expect(nav.className).toMatch(/xl:hidden/);
-    for (const label of ['Packs', 'Collection', 'Trades', 'Auctions']) {
+    for (const label of ['Packs', 'Battle', 'Collection', 'Auctions']) {
       expect(bottomNav().getByRole('link', { name: new RegExp(`^${label}$`) })).toBeTruthy();
     }
     expect(bottomNav().getByRole('button', { name: /more navigation/i })).toBeTruthy();
@@ -113,13 +113,13 @@ describe('AppShell bottom navigation', () => {
   });
 
   it('highlights More on pages reached through the More menu', () => {
-    for (const path of ['/guilds', '/battle/abc', '/achievements', '/settings', '/pro']) {
+    for (const path of ['/guilds', '/trades', '/achievements', '/settings', '/pro']) {
       currentPath = path;
       shell();
       const more = bottomNav().getByRole('button', { name: /more navigation/i });
       expect(more.getAttribute('data-active')).toBe('true');
       expect(more.className).toMatch(/accent-text/);
-      for (const label of ['Packs', 'Collection', 'Trades', 'Auctions']) {
+      for (const label of ['Packs', 'Battle', 'Collection', 'Auctions']) {
         expect(
           bottomNav()
             .getByRole('link', { name: new RegExp(`^${label}$`) })
@@ -131,7 +131,7 @@ describe('AppShell bottom navigation', () => {
   });
 
   it('leaves More plain on a bottom-tab destination or an unrelated page', () => {
-    for (const path of ['/trades', '/card/123', '/progamer']) {
+    for (const path of ['/battle/abc', '/card/123', '/progamer']) {
       currentPath = path;
       shell();
       const more = bottomNav().getByRole('button', { name: /more navigation/i });
@@ -155,10 +155,10 @@ describe('AppShell bottom navigation', () => {
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
     const links = within(menu).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/battle',
       '/achievements',
       '/leaderboard',
       '/catalog',
+      '/trades',
       '/guilds',
       '/friends',
       '/messages',
@@ -166,12 +166,10 @@ describe('AppShell bottom navigation', () => {
       '/settings',
       '/pro',
     ]);
-    // Destinations sit under short group headings; Market has nothing left
-    // once Trades and Auctions live in the tab bar, so it shows no heading.
-    for (const group of ['Play', 'Collection', 'Social', 'You']) {
+    // Destinations sit under short group headings.
+    for (const group of ['Play', 'Collection', 'Market', 'Social', 'You']) {
       expect(within(menu).getByText(group, { selector: 'p' })).toBeTruthy();
     }
-    expect(within(menu).queryByText('Market', { selector: 'p' })).toBeNull();
   });
 
   it('fits the More destinations in one compact column with no sign-out action, scrolling the panel itself if it runs short on height', () => {

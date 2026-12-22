@@ -26,6 +26,7 @@ import { NextResponse } from 'next/server';
 import { timedRoute } from '@/lib/server/request-timing';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { recordPackOpening } from '@/lib/server/guild-activity';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
@@ -72,7 +73,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
   const reconciled = computeBoosters(holder.freeBoosters, holder.lastPackRefillAt, now, refillMs);
   if (reconciled.available < 1) {
     const minutes = Math.round(refillMs / 60_000);
-    return fail(`No standard boosters stockpiled. One accrues every ${minutes} minutes.`, 429, {
+    return fail(`No packs left. The next one comes within ${minutes} minutes.`, 429, {
       code: 'NO_BOOSTERS',
       boosters: 0,
       nextRefillAt: new Date(now + reconciled.nextRefillInMs).toISOString(),
@@ -117,6 +118,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
 
     await markFirstPulls(tx, userId, opening.cards);
     const granted = await tx.userCard.createMany({ data: copyPlan.data });
+    await recordPackOpening(tx, userId);
     return { kind: 'ok' as const, grantedCount: granted.count };
   });
 
@@ -134,7 +136,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
       Date.now(),
       refillMs,
     );
-    return fail('That booster was just spent elsewhere. Try again.', 429, {
+    return fail('That pack was just spent elsewhere. Try again.', 429, {
       code: 'NO_BOOSTERS',
       boosters: state.available,
       nextRefillAt: new Date(Date.now() + state.nextRefillInMs).toISOString(),

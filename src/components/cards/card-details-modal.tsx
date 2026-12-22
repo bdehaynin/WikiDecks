@@ -136,6 +136,7 @@ export function CardDetailsModal({
   isPro,
   onClose,
   onChanged,
+  onWishlistChange,
   notify,
   packOpening = false,
   onListOnMarket,
@@ -152,6 +153,8 @@ export function CardDetailsModal({
   onClose: () => void;
   /** Refresh the parent after dusting (the copy is gone). */
   onChanged: () => void;
+  /** A wishlist change saved; without it, `onChanged` runs instead. */
+  onWishlistChange?: (wished: boolean) => void;
   /** Optional toast sink; falls back to inline feedback only. */
   notify?: (message: string, kind?: 'success' | 'error' | 'info') => void;
   /** Pack pulls can be listed without leaving the reveal sequence. */
@@ -448,7 +451,8 @@ export function CardDetailsModal({
     setWishPending(true);
     try {
       await (isWishlisted(next, card.id) ? wantWishlistCard(card.id) : unwantWishlistCard(card.id));
-      onChanged();
+      if (onWishlistChange) onWishlistChange(isWishlisted(next, card.id));
+      else onChanged();
     } catch (cause) {
       persist(previous);
       tell(errorMessage(cause, 'Could not save your wishlist.'), 'error');

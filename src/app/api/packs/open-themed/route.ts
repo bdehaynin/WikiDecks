@@ -155,11 +155,10 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
   const rotating = getRotatingPackOnSale(slug);
   const theme = rotating ? null : CORE_THEMED_PACKS_ON_SALE ? getThemedPack(slug) : null;
   if (!rotating && !theme) {
-    return fail(
-      'That theme has left the shop. Refresh the page to see the boosters on sale.',
-      400,
-      { code: 'THEME_NOT_ON_SALE', available: rotatingPacksOnSale().map((pack) => pack.slug) },
-    );
+    return fail('That theme has left the shop. Refresh the page to see the packs on sale.', 400, {
+      code: 'THEME_NOT_ON_SALE',
+      available: rotatingPacksOnSale().map((pack) => pack.slug),
+    });
   }
 
   const guard = await guardPackAction({

@@ -47,7 +47,7 @@ describe('PackCarousel', () => {
       expect.stringContaining('Frontier Pack'),
     ]);
     expect(options[0]?.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByLabelText('Booster 1 of 3')).toBeTruthy();
+    expect(screen.getByLabelText('Pack 1 of 3')).toBeTruthy();
   });
 
   it('shows only the centered pack caption, so side captions cannot overlap it', () => {
@@ -67,13 +67,13 @@ describe('PackCarousel', () => {
 
   it('steps forward and wraps past the last booster', () => {
     const onIndex = renderCarousel(2);
-    fireEvent.click(screen.getByRole('button', { name: /next booster/i }));
+    fireEvent.click(screen.getByRole('button', { name: /next pack/i }));
     expect(onIndex).toHaveBeenCalledWith(0);
   });
 
   it('steps back and wraps before the first booster', () => {
     const onIndex = renderCarousel(0);
-    fireEvent.click(screen.getByRole('button', { name: /previous booster/i }));
+    fireEvent.click(screen.getByRole('button', { name: /previous pack/i }));
     expect(onIndex).toHaveBeenCalledWith(2);
   });
 
@@ -144,7 +144,7 @@ describe('PackCarousel', () => {
     render(<PackCarousel items={ten} index={0} onIndex={() => {}} />);
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: /pack 10/i })).toBeTruthy();
-    expect(screen.getByLabelText('Booster 1 of 10')).toBeTruthy();
+    expect(screen.getByLabelText('Pack 1 of 10')).toBeTruthy();
     expect(screen.queryByText('1 / 10')).toBeNull();
     expect(
       screen.getByRole('radio', { name: /pack 1, 5 cards/i }).getAttribute('aria-checked'),
@@ -168,7 +168,7 @@ describe('PackCarousel', () => {
         .find((el) => el.getAttribute('aria-checked') === 'true')!;
       expect(selected.textContent).toContain(`Pack ${((9 + step) % 10) + 1}`);
       expect(selected.style.transform).toContain('-50% + 0%');
-      fireEvent.click(screen.getByRole('button', { name: /next booster/i }));
+      fireEvent.click(screen.getByRole('button', { name: /next pack/i }));
     }
     expect(packOffset(0, 9, 10)).toBe(1);
     expect(packOffset(9, 0, 10)).toBe(-1);
