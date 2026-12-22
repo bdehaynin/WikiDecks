@@ -130,8 +130,8 @@ describe('collection thresholds', () => {
         totalCards: 53,
         maxSharedCategory: 5,
         hasDuplicate: true,
-        maxAtk: 950,
-        maxDef: 240,
+        maxAtk: 9_950,
+        maxDef: 9_600,
       }),
     );
     for (const code of [

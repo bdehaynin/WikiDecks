@@ -108,10 +108,11 @@ export function TradeUpPanel({
     };
   }, [loadPanel]);
 
+  // Favorites and copies held by an auction, trade or battle never craft.
   const groups = useMemo(() => {
     const map = new Map<RarityTier, CollectionCard[]>();
     for (const card of cards ?? []) {
-      if (card.inAuction) continue;
+      if (card.inAuction || card.isFavorite || card.lockReason) continue;
       const list = map.get(card.rarity) ?? [];
       list.push(card);
       map.set(card.rarity, list);
@@ -138,17 +139,21 @@ export function TradeUpPanel({
   );
 
   const duplicateExtras = useMemo(() => {
-    const seen = new Set<string>();
+    // A favorite or locked copy already keeps the card on the shelf.
+    const available = new Set(eligible.map((card) => card.userCardId));
+    const seen = new Set(
+      (cards ?? []).filter((card) => !available.has(card.userCardId)).map((card) => card.id),
+    );
     const extras: string[] = [];
     for (const card of eligible) {
       if (seen.has(card.id)) extras.push(card.userCardId);
       else seen.add(card.id);
     }
     return floored(extras);
-  }, [eligible, floored]);
+  }, [cards, eligible, floored]);
 
   const nonFavorites = useMemo(
-    () => floored(eligible.filter((card) => !card.isFavorite).map((card) => card.userCardId)),
+    () => floored(eligible.map((card) => card.userCardId)),
     [eligible, floored],
   );
 
@@ -321,8 +326,7 @@ export function TradeUpPanel({
             </>
           ) : (
             <>
-              Need {required - inputs.length} more unlocked {RARITY_LABELS[tier]} ({required} per
-              craft, cards committed to auctions, trades, or battles are excluded).
+              Need {required - inputs.length} more {RARITY_LABELS[tier]} ({required} per craft).
             </>
           )}
         </p>

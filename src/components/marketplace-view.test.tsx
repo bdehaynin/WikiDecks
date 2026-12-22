@@ -393,7 +393,7 @@ describe('MarketplaceView auction listing dialog', () => {
     expect(mockedCreate).toHaveBeenCalledWith({
       userCardId: 'copy-b',
       startingBid: 10,
-      durationHours: 1,
+      durationHours: 24,
     });
     // Success closes the modal back to the board.
     expect(screen.queryByText(/card \(2 available\)/i)).toBeNull();
@@ -476,7 +476,7 @@ describe('Auction tiles and auction page', () => {
     render(<MarketplaceView />);
     const tile = await screen.findByRole('button', { name: /albert einstein/i });
     expect(screen.getByText('Starting at')).toBeTruthy();
-    expect(screen.getByText(/sold by/i)).toBeTruthy();
+    expect(screen.getByText(/listed by/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /bid|buy|cancel/i })).toBeNull();
 
     fireEvent.click(tile);
@@ -506,7 +506,7 @@ describe('Auction tiles and auction page', () => {
     } as never);
     render(<MarketplaceView />);
     await screen.findAllByRole('button', { name: /albert einstein/i });
-    expect(screen.getAllByText(/sold by/i)).toHaveLength(3);
+    expect(screen.getAllByText(/listed by/i)).toHaveLength(3);
     expect(screen.getAllByText('Top bidder')).toHaveLength(1);
     expect(screen.getAllByText('Outbid')).toHaveLength(1);
     expect(screen.queryByText(/Other/)).toBeNull();

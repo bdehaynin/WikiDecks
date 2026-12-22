@@ -33,26 +33,26 @@ export default async function ProPage({ searchParams }: ProPageProps) {
   const perks: Array<{ label: string; free: string; pro: string; proWins: boolean }> = [
     {
       label: 'Free-pack cooldown',
-      free: 'Every 10 minutes',
-      pro: 'Every 3 minutes',
+      free: '10 min',
+      pro: '3 min',
       proWins: true,
     },
     {
       label: 'Daily PRO pack',
-      free: 'Not included',
-      pro: `${TIER_LIMITS.PRO.proDailyPackSize} cards with boosted rarity odds, daily`,
+      free: 'None',
+      pro: `${TIER_LIMITS.PRO.proDailyPackSize} cards, better odds`,
       proWins: true,
     },
     {
       label: 'Battle challenges you send',
       free: `${TIER_LIMITS.FREE.dailyDuels} per day`,
-      pro: `${TIER_LIMITS.PRO.dailyDuels} per day (accepting one never counts)`,
+      pro: `${TIER_LIMITS.PRO.dailyDuels} per day`,
       proWins: true,
     },
     {
       label: 'Group battles you host',
       free: `${TIER_LIMITS.FREE.dailyGroupBattles} per day`,
-      pro: `${TIER_LIMITS.PRO.dailyGroupBattles} per day (joining one never counts)`,
+      pro: `${TIER_LIMITS.PRO.dailyGroupBattles} per day`,
       proWins: true,
     },
     {
@@ -105,8 +105,8 @@ export default async function ProPage({ searchParams }: ProPageProps) {
 
       {/* -------------------------------------------------------- Perks table */}
       <section aria-labelledby="perks" className="panel overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
+        <table className="w-full text-sm max-sm:block">
+          <thead className="max-sm:sr-only">
             <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
               <th scope="col" className="px-5 py-3 font-medium">
                 Perk
@@ -119,19 +119,25 @@ export default async function ProPage({ searchParams }: ProPageProps) {
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {perks.map((perk) => (
-              <tr key={perk.label} className="border-surface-border/40 border-b last:border-0">
-                <th scope="row" className="px-5 py-3 text-left font-medium text-ink-body">
+              <tr
+                key={perk.label}
+                className="border-surface-border/40 border-b last:border-0 max-sm:grid max-sm:grid-cols-2 max-sm:px-4 max-sm:py-3"
+              >
+                <th
+                  scope="row"
+                  className="px-5 py-3 text-left font-medium text-ink-body max-sm:col-span-2 max-sm:p-0 max-sm:pb-1"
+                >
                   {perk.label}
                 </th>
-                <td className="px-5 py-3 text-ink-muted">
+                <td className="px-5 py-3 text-ink-muted max-sm:p-0">
                   <span className="inline-flex items-center gap-1.5">
                     <Minus className="h-3 w-3 text-slate-600" aria-hidden />
                     {perk.free}
                   </span>
                 </td>
-                <td className="px-5 py-3 text-ink-body">
+                <td className="px-5 py-3 text-ink-body max-sm:p-0">
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="h-3.5 w-3.5 text-green-400" aria-hidden />
                     {perk.pro}

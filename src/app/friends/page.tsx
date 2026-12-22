@@ -5,7 +5,7 @@ import { FriendsView } from '@/components/friends-view';
 
 export const metadata: Metadata = {
   title: 'Friends',
-  description: 'Friend requests, online status and duel invitations on WikiDecks.',
+  description: 'Friend requests, online status and battle invitations on WikiDecks.',
 };
 
 /**

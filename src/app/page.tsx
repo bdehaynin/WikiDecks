@@ -71,6 +71,7 @@ export default async function HomePage() {
       </section>
 
       <aside
+        id="account"
         aria-label="Account"
         className="flex min-w-0 items-center justify-center border-t border-[var(--border)] bg-[var(--panel)] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
       >

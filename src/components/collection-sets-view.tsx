@@ -327,7 +327,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     return (
       <EmptyState
         icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
-        title="No collections started yet"
+        title="No sets started yet"
         description="A collection appears here once you own a card from a topic with at least 20 cards in the catalog."
         action={
           <Link href="/catalog" className="btn-primary mt-1">
@@ -371,7 +371,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       {visibleSets.length === 0 ? (
         <EmptyState
           icon={<Search className="h-9 w-9 text-slate-600" aria-hidden />}
-          title="No matching collections"
+          title="No matching sets"
           description="Try another name, or clear the filters."
         />
       ) : null}
@@ -944,8 +944,8 @@ function SetFilterBar({
             type="search"
             value={filters.search}
             onChange={(event) => onChange({ search: event.target.value })}
-            placeholder="Search collections…"
-            aria-label="Search collections"
+            placeholder="Search sets…"
+            aria-label="Search sets"
             className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
@@ -1007,7 +1007,7 @@ function SetFilterBar({
           />
         ) : null}
         <SelectMenu<SetSort>
-          label="Sort collections"
+          label="Sort sets"
           value={sortValue}
           onChange={(next) => onChange({ sort: next })}
           icon={ArrowUpDown}
@@ -1021,8 +1021,8 @@ function SetFilterBar({
       >
         <span className="font-mono tabular-nums">
           {shown === total
-            ? `${formatNumber(total)} collection${total === 1 ? '' : 's'}`
-            : `${formatNumber(shown)} of ${formatNumber(total)} collections`}
+            ? `${formatNumber(total)} set${total === 1 ? '' : 's'}`
+            : `${formatNumber(shown)} of ${formatNumber(total)} sets`}
         </span>
         {active > 0 ? (
           <button

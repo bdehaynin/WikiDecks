@@ -61,7 +61,7 @@ describe('FirstStepsPanel', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(next));
     expect(mocks.claimFirstStep).toHaveBeenCalledWith('open_pack');
     expect(mocks.setCoins).toHaveBeenCalledWith(125);
-    expect(mocks.notify).toHaveBeenCalledWith('+25 coins', 'success');
+    expect(mocks.notify).toHaveBeenCalledWith('+25 WikiCoins', 'success');
   });
 
   it('hides the checklist', async () => {

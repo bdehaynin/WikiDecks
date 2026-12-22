@@ -23,7 +23,8 @@ export function ConfirmDialog({
   onCancel,
 }: {
   title: string;
-  children: ReactNode;
+  /** Leave out when the title says it all. */
+  children?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   /** Red confirm button for actions that delete something. */
@@ -34,7 +35,7 @@ export function ConfirmDialog({
 }) {
   return (
     <ModalShell title={title} onClose={() => (busy ? undefined : onCancel())}>
-      <div className="text-sm leading-6 text-ink-secondary">{children}</div>
+      {children ? <div className="text-sm leading-6 text-ink-secondary">{children}</div> : null}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>
           {cancelLabel}

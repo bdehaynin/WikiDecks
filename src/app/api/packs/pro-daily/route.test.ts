@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
   guard: vi.fn(),
   claim: vi.fn(),
   grant: vi.fn(),
+  record: vi.fn(),
   transaction: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mock.userId }));
@@ -46,6 +47,7 @@ beforeEach(() => {
       user: { updateMany: mock.claim },
       card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       userCard: { createMany: mock.grant },
+      playerActivity: { create: mock.record },
     }),
   );
 });
@@ -73,6 +75,11 @@ describe('daily PRO opening', () => {
     expect(mock.draw).toHaveBeenCalledOnce();
     expect(mock.draw.mock.calls[0]![0]).toMatchObject({ id: 'pro-daily', cardCount: 15 });
     expect(mock.grant.mock.calls[0]![0].data).toHaveLength(15);
+    expect(mock.record.mock.calls[0]![0].data).toMatchObject({
+      userId: 'owner',
+      kind: 'PACK',
+      points: 0,
+    });
   });
   it('does not consume the entitlement for a short draw', async () => {
     mock.draw.mockResolvedValue({ source: 'database', cards: [card] });

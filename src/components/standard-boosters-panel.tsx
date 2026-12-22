@@ -135,7 +135,7 @@ export function StandardBoostersPanel({
       });
       await refreshPlayer();
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not open the booster.');
+      const message = errorMessage(cause, 'Could not open the pack.');
       setError(message);
       notify(message);
     } finally {
@@ -202,7 +202,7 @@ export function StandardBoostersPanel({
     >
       {!isLoading && !stock && loadFailed ? (
         <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
-          <p>Couldn’t check your boosters right now.</p>
+          <p>Couldn’t check your packs right now.</p>
           <button
             type="button"
             onClick={() => {

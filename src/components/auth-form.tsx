@@ -22,6 +22,8 @@ import { getProviders, signIn } from 'next-auth/react';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
+import { registerErrors, type RegisterField } from '@/lib/register-input';
+
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 
 export type AuthMode = 'login' | 'register';
@@ -63,6 +65,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
   // Single-use bot token for registration. Bumped after a rejected attempt
   // so the next try solves a fresh challenge.
@@ -110,6 +113,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // A typo is caught here, before the single-use security check is spent.
+    const wrong = isRegister ? registerErrors({ email, username, password }) : {};
+    setFieldErrors(wrong);
+    const firstWrong = Object.keys(wrong)[0];
+    if (firstWrong) {
+      document.getElementById(firstWrong)?.focus();
+      return;
+    }
     setPending(true);
 
     try {
@@ -120,10 +131,15 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           body: JSON.stringify({ email, username, password, turnstileToken }),
         });
 
-        const data = (await response.json()) as { error?: string };
+        const data = (await response.json()) as { error?: string; field?: string };
 
         if (!response.ok) {
-          setError(data.error ?? 'Could not create your account.');
+          const message = data.error ?? 'Could not create your account.';
+          if (data.field === 'email' || data.field === 'username' || data.field === 'password') {
+            setFieldErrors({ [data.field]: message });
+          } else {
+            setError(message);
+          }
           // A spent or rejected token never works twice: fresh challenge.
           setTurnstileSignal((signal) => signal + 1);
           return;
@@ -170,7 +186,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       </h1>
       {isRegister ? (
         <p className="mt-1 text-sm text-ink-muted">
-          New accounts start with 10 booster packs. Earn WikiCoins through play.
+          New accounts start with 10 packs. Earn WikiCoins through play.
         </p>
       ) : null}
 
@@ -183,6 +199,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           required
           value={email}
           onChange={setEmail}
+          error={fieldErrors.email}
         />
 
         {isRegister ? (
@@ -194,6 +211,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
             required
             value={username}
             onChange={setUsername}
+            error={fieldErrors.username}
             hint="3-24 characters: letters, numbers, underscores or hyphens."
           />
         ) : null}
@@ -206,6 +224,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           required
           value={password}
           onChange={setPassword}
+          error={fieldErrors.password}
           {...(isRegister ? { hint: 'At least 8 characters.' } : {})}
         />
 
@@ -338,9 +357,20 @@ interface FieldProps {
   autoComplete: string;
   required?: boolean;
   hint?: string;
+  error?: string | undefined;
 }
 
-function Field({ id, label, type, value, onChange, autoComplete, required, hint }: FieldProps) {
+function Field({
+  id,
+  label,
+  type,
+  value,
+  onChange,
+  autoComplete,
+  required,
+  hint,
+  error,
+}: FieldProps) {
   return (
     <div>
       <label
@@ -357,9 +387,17 @@ function Field({ id, label, type, value, onChange, autoComplete, required, hint 
         required={required}
         autoComplete={autoComplete}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
       />
-      {hint ? <p className="mt-1 text-[11px] text-slate-500">{hint}</p> : null}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      ) : hint ? (
+        <p className="mt-1 text-[11px] text-slate-500">{hint}</p>
+      ) : null}
     </div>
   );
 }

@@ -150,7 +150,7 @@ export function ProfileShowcaseComponent({
                           />
                           {isSelf && onRemoveSlot ? (
                             <button
-                              className="absolute right-2 top-2 z-10 rounded-full bg-black/80 p-2 text-white"
+                              className="absolute right-2 top-2 z-30 rounded-full bg-black/80 p-2 text-white"
                               aria-label={`Remove showcase slot ${index + 1}`}
                               onClick={() => onRemoveSlot(index)}
                             >

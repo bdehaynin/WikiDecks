@@ -61,6 +61,9 @@ beforeEach(() => {
   mocks.memberUpdateMany.mockResolvedValue({ count: 0 });
 });
 
+// Covered on its own in guild-chest.test.ts.
+vi.mock('./guild-chest', () => ({ keepReachedChests: vi.fn() }));
+
 describe('guild membership concurrency', () => {
   it('rechecks capacity after a serialization race for the last seat', async () => {
     mocks.count.mockResolvedValueOnce(19).mockResolvedValue(20);

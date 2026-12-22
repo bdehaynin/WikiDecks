@@ -178,7 +178,7 @@ describe('CollectionSetsView scope', () => {
       sets: all.sets.map((set: { owned: number }) => ({ ...set, owned: 0 })),
     });
     render(<CollectionSetsView scope="started" />);
-    expect(await screen.findByText('No collections started yet')).toBeTruthy();
+    expect(await screen.findByText('No sets started yet')).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Browse the catalog' });
     expect(link.getAttribute('href')).toBe('/catalog');
   });
@@ -188,12 +188,12 @@ describe('CollectionSetsView filters', () => {
   it('narrows by theme and progress, and keeps the filters in the address', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');
-    expect(screen.getByText('2 collections')).toBeTruthy();
+    expect(screen.getByText('2 sets')).toBeTruthy();
 
     pickMenuOption('Theme', 'Nature');
     expect(screen.queryByText('Pantheons of the World')).toBeNull();
     expect(screen.getByText('Living Fossils')).toBeTruthy();
-    expect(screen.getByText('1 of 2 collections')).toBeTruthy();
+    expect(screen.getByText('1 of 2 sets')).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe('?theme=Nature'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
@@ -208,7 +208,7 @@ describe('CollectionSetsView filters', () => {
     render(<CollectionSetsView />);
     await screen.findByText('Living Fossils');
     expect(screen.queryByText('Pantheons of the World')).toBeNull();
-    expect(menuText('Sort collections')).toBe('Name A to Z');
+    expect(menuText('Sort sets')).toBe('Name A to Z');
   });
 
   it('says how many cards are left instead of showing a dead Claim button', async () => {
@@ -530,9 +530,9 @@ describe('CollectionSetsView popup checklist', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const menus = document.getElementById('set-filter-menus');
     expect(menus?.className).toContain('max-sm:hidden');
-    expect(
-      screen.getByRole('combobox', { name: 'Sort collections' }).parentElement?.className,
-    ).toContain('col-span-2');
+    expect(screen.getByRole('combobox', { name: 'Sort sets' }).parentElement?.className).toContain(
+      'col-span-2',
+    );
 
     fireEvent.click(toggle);
     expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded')).toBe('true');

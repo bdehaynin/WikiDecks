@@ -59,6 +59,6 @@ export async function GET() {
     );
   } catch (error) {
     console.error('[packs/rotation] failed:', error);
-    return NextResponse.json({ error: 'Could not load the themed boosters.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not load the themed packs.' }, { status: 500 });
   }
 }

@@ -74,6 +74,9 @@ describe('LandingHero', () => {
       screen.getByRole('heading', { name: /encyclopedia becomes your playground/i }),
     ).toBeTruthy();
     expect(screen.getByText(/every card comes from a real article/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe(
+      '/?auth=register#account',
+    );
   });
 });
 
@@ -81,7 +84,7 @@ describe('LandingFeatures', () => {
   it('covers every game feature in scroll order', () => {
     render(<LandingFeatures cards={CARDS} />);
     for (const title of [
-      'Open booster packs',
+      'Open packs',
       'Complete your album',
       'Challenge other players',
       'Trade your duplicates',
@@ -102,7 +105,7 @@ describe('LandingFeatures', () => {
 
   it('enlarges the pack-opening cards by 30 percent while keeping other miniatures compact', () => {
     const { container } = render(<LandingFeatures cards={CARDS} />);
-    const packSection = screen.getByRole('region', { name: 'Open booster packs' });
+    const packSection = screen.getByRole('region', { name: 'Open packs' });
     expect(packSection.querySelectorAll('.landing-large-card')).toHaveLength(3);
     expect(packSection.querySelector('.landing-large-card')?.className).toContain('w-[11.7rem]');
     expect(packSection.querySelector('.landing-large-card')?.parentElement?.className).toContain(

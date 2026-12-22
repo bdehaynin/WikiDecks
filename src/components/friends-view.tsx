@@ -31,6 +31,7 @@ import {
 import { cn } from '@/lib/cn';
 import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
+import { ConfirmDialog } from './confirm-dialog';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -54,6 +55,7 @@ export function FriendsView() {
   const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
+  const [unfriending, setUnfriending] = useState<FriendView | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -379,7 +381,7 @@ export function FriendsView() {
                         className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <Swords className="h-3.5 w-3.5" aria-hidden />
-                        Duel
+                        Battle
                       </Link>
                       <Link
                         href={`/messages?with=${friend.userId}`}
@@ -389,13 +391,7 @@ export function FriendsView() {
                       </Link>
                       <button
                         type="button"
-                        onClick={() =>
-                          void removeRelationship(
-                            friend.friendshipId,
-                            `Unfriended ${friend.username}.`,
-                            'Could not remove that friend.',
-                          )
-                        }
+                        onClick={() => setUnfriending(friend)}
                         className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:text-red-300"
                         title={`Unfriend ${friend.username}`}
                         aria-label={`Unfriend ${friend.username}`}
@@ -476,6 +472,22 @@ export function FriendsView() {
           ) : null}
         </>
       )}
+      {unfriending ? (
+        <ConfirmDialog
+          title={`Remove ${unfriending.username} from your friends?`}
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setUnfriending(null)}
+          onConfirm={() => {
+            setUnfriending(null);
+            void removeRelationship(
+              unfriending.friendshipId,
+              `Unfriended ${unfriending.username}.`,
+              'Could not remove that friend.',
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

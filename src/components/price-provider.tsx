@@ -125,7 +125,7 @@ export function CurrencySelector() {
         />
       </div>
       <p>
-        Packs, coins and cosmetics are charged in {currency} at exactly the price shown. PRO is
+        Packs, WikiCoins and cosmetics are charged in {currency} at exactly the price shown. PRO is
         billed in USD.
       </p>
     </div>

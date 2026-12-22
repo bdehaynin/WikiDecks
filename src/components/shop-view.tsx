@@ -241,6 +241,10 @@ function ShopSection({
                           ) : null}
                           Equip
                         </button>
+                      ) : !isPro && item.isProExclusive ? (
+                        <Link href="/pro" className="btn-primary flex-1">
+                          Get PRO
+                        </Link>
                       ) : (
                         <button
                           type="button"
@@ -264,17 +268,6 @@ function ShopSection({
                     </>
                   )}
                 </div>
-                {!isPro && item.isProExclusive ? (
-                  <p className="mt-1.5 text-center text-[11px] text-slate-500">
-                    PRO members only.{' '}
-                    <Link
-                      href="/pro"
-                      className="text-amber-700 hover:text-amber-200 dark:text-amber-300"
-                    >
-                      Upgrade
-                    </Link>
-                  </p>
-                ) : null}
               </div>
             </li>
           );

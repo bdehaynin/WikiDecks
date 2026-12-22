@@ -60,6 +60,10 @@ describe('SCORED_WIKI_BATTLE_SQL', () => {
     expect(sql).toMatch(/state->>'reason' = 'forfeit'/);
     expect(sql).toMatch(/jsonb_array_length/);
   });
+
+  it('leaves out practice battles against players run by the game', () => {
+    expect(SCORED_WIKI_BATTLE_SQL.sql).toMatch(/state->'practice'\), 0\) = 0/);
+  });
 });
 
 describe('collectBattleRecord', () => {

@@ -15,7 +15,7 @@ import { cn } from '@/lib/cn';
 const TABS = [
   { href: '/collection', label: 'My cards' },
   { href: '/collection/wishlist', label: 'Wishlist' },
-  { href: '/collection/sets', label: 'Sets & rewards' },
+  { href: '/collection/sets', label: 'Sets' },
 ] as const;
 
 export function CollectionTabs() {

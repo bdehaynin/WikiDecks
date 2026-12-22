@@ -33,7 +33,7 @@ describe('TrendingPanel', () => {
       'Chess (in your collection)',
       'Jupiter',
     ]);
-    expect(screen.getByText('+5 coins per trending card when you win')).toBeTruthy();
+    expect(screen.getByText('+5 WikiCoins per trending card when you win')).toBeTruthy();
     expect(screen.getByText(/You own 1 of today's trending cards/)).toBeTruthy();
   });
 

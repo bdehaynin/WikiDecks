@@ -124,7 +124,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
       setDeck(picked);
       setDeckNote(
         picked.length < BATTLE_DECK_CARDS
-          ? 'Not enough free cards for a full deck. Open a booster to get more.'
+          ? 'Not enough free cards for a full deck. Open a pack to get more.'
           : 'Your three strongest free cards are in.',
       );
     } catch (cause) {
@@ -522,7 +522,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
               <>
                 <p>All your cards are in this deck, in an auction or in another battle.</p>
                 <Link href="/pack" className="btn-primary mt-3 inline-flex">
-                  Open a booster
+                  Open a pack
                 </Link>
               </>
             }

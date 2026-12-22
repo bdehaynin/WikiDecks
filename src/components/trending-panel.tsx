@@ -76,7 +76,7 @@ export function TrendingPanel({ trending }: { trending: TrendingToday | null }) 
           Trending on Wikipedia today
         </h2>
         <p className="text-xs text-ink-muted">
-          +{trending.bonus} coins per trending card when you win
+          +{trending.bonus} WikiCoins per trending card when you win
         </p>
       </div>
       <ul className="flex flex-wrap gap-2">

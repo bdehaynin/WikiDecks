@@ -437,6 +437,8 @@ export interface AuctionListing {
   isHighestBidder: boolean;
   /** True once the caller has bid on this lot (absent from older responses). */
   hasBid?: boolean;
+  /** The caller's own automatic bid limit, when one stands. */
+  myMaxBid?: number | null;
   card: AuctionListingCard;
 }
 
@@ -1066,6 +1068,7 @@ export interface AuctionListQuery {
   sort?: 'ending' | 'recent' | 'lowest' | 'highest';
   q?: string;
   limit?: number;
+  offset?: number;
   /** One lot by id, whatever its status (the other filters are ignored). */
   id?: string;
 }
@@ -1073,7 +1076,7 @@ export interface AuctionListQuery {
 /** Active auction listings with card previews. */
 export function listAuctions(
   query: AuctionListQuery = {},
-): Promise<{ auctions: AuctionListing[] }> {
+): Promise<{ auctions: AuctionListing[]; hasMore?: boolean }> {
   const params = new URLSearchParams();
   if (query.mine) params.set('mine', '1');
   if (query.pastSales) params.set('pastSales', '1');
@@ -1081,9 +1084,12 @@ export function listAuctions(
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.offset) params.set('offset', String(query.offset));
   if (query.id) params.set('id', query.id);
   const qs = params.toString();
-  return request<{ auctions: AuctionListing[] }>(`/api/auctions${qs ? `?${qs}` : ''}`);
+  return request<{ auctions: AuctionListing[]; hasMore?: boolean }>(
+    `/api/auctions${qs ? `?${qs}` : ''}`,
+  );
 }
 
 /**
@@ -1134,6 +1140,8 @@ export interface MyBid {
   bidsCount: number;
   /** My latest bid, or the final buyout price when I won without a bid. */
   myBid: number | null;
+  /** My automatic bid limit, when one stands. */
+  myMaxBid?: number | null;
   /** True when I'm leading an active auction or won its completed sale. */
   winning: boolean;
   seller: { id: string; username: string };

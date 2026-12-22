@@ -25,7 +25,12 @@ import { SelectMenu } from './select-menu';
 import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
 
-const DURATION_OPTIONS = [1 / 6, 0.5, 1, 3, 6, 12] as const;
+const DURATION_OPTIONS = [
+  { hours: 1, label: '1 hour' },
+  { hours: 12, label: '12 hours' },
+  { hours: 24, label: '1 day' },
+  { hours: 72, label: '3 days' },
+] as const;
 const EMPTY_LISTED: ReadonlySet<string> = new Set();
 
 // ---------------------------------------------------------------------------
@@ -53,7 +58,7 @@ export function AuctionListingModal({
   const [isLoadingCards, setIsLoadingCards] = useState(true);
   const [selectedId, setSelectedId] = useState('');
   const [startingBid, setStartingBid] = useState('10');
-  const [durationHours, setDurationHours] = useState<number>(1);
+  const [durationHours, setDurationHours] = useState<number>(24);
   const [averageSale, setAverageSale] = useState<{ average: number; count: number } | null>(null);
   const [averageLoading, setAverageLoading] = useState(false);
   const [averageFailed, setAverageFailed] = useState(false);
@@ -362,13 +367,12 @@ export function AuctionListingModal({
             <p className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Auction duration
             </p>
-            {/* One row of six on a phone: the pills share the width instead of wrapping. */}
             <div
-              className="grid grid-cols-6 gap-1 sm:gap-2"
+              className="grid grid-cols-4 gap-1 sm:gap-2"
               role="group"
               aria-label="Auction duration"
             >
-              {DURATION_OPTIONS.map((hours) => (
+              {DURATION_OPTIONS.map(({ hours, label }) => (
                 <button
                   key={hours}
                   type="button"
@@ -381,7 +385,7 @@ export function AuctionListingModal({
                       : 'border-surface-border text-ink-muted hover:border-slate-500 hover:text-ink',
                   )}
                 >
-                  {hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`}
+                  {label}
                 </button>
               ))}
             </div>

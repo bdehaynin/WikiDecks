@@ -27,6 +27,7 @@ import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
+import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
@@ -41,6 +42,7 @@ import {
 const CONTROL =
   'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink';
 const TABS = ['home', 'chat', 'members', 'leaderboard'] as const;
+type GuildWish = NonNullable<GuildHome['home']>['wishlist'][number];
 type Tab = (typeof TABS)[number];
 
 /** One line on what a member brings: this week's points, cards and battle wins. */
@@ -181,7 +183,7 @@ function GuildMenu({
         <div
           role="menu"
           aria-label="Guild menu"
-          className="absolute right-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
+          className="absolute left-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
         >
           {canEdit ? (
             <button
@@ -219,7 +221,7 @@ type GuildActivityEvent = NonNullable<GuildHome['home']>['activity'][number];
 
 /** One line of the guild's activity feed, after the member's name. */
 function activityLine(event: GuildActivityEvent): string {
-  if (event.kind === 'CHEST') return `opened the ${event.chest} · +${event.amount} coins`;
+  if (event.kind === 'CHEST') return `opened the ${event.chest} · +${event.amount} WikiCoins`;
   const what =
     event.kind === 'BATTLE'
       ? 'won a battle'
@@ -245,6 +247,7 @@ export function GuildHubDashboard({
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'leave' | null>(null);
   const [confirm, setConfirm] = useState<MemberConfirm | null>(null);
+  const [giftFor, setGiftFor] = useState<GuildWish | null>(null);
   const [otherInvite, setOtherInvite] = useState<string | null>(null);
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
@@ -493,7 +496,7 @@ export function GuildHubDashboard({
                       <button
                         className="btn-primary"
                         disabled={busy || !w.copyId}
-                        onClick={() => w.copyId && void donate(w.copyId, w.id)}
+                        onClick={() => w.copyId && setGiftFor(w)}
                       >
                         Gift this card
                       </button>
@@ -608,8 +611,8 @@ export function GuildHubDashboard({
           <details className="text-sm text-ink-muted">
             <summary className="cursor-pointer">How scoring works</summary>
             <p className="mt-2">
-              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per duel win (100 for a
-              win against a player run by the game), 1 point for each WikiCoin earned from auction
+              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per battle win (100 for
+              a win against a player run by the game), 1 point for each WikiCoin earned from auction
               sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 · Super
               Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. In the
               top three guilds with at least 3 players, every player who scored at least 1 point for
@@ -679,6 +682,18 @@ export function GuildHubDashboard({
             </button>
           </form>
         </ModalShell>
+      ) : null}
+      {giftFor?.copyId ? (
+        <ConfirmDialog
+          title={`Gift ${giftFor.title} to ${giftFor.username}?`}
+          confirmLabel="Gift"
+          onCancel={() => setGiftFor(null)}
+          onConfirm={() => {
+            const { copyId, id } = giftFor;
+            setGiftFor(null);
+            if (copyId) void donate(copyId, id);
+          }}
+        />
       ) : null}
       {modal === 'leave' ? (
         <ModalShell title="Leave this guild?" onClose={() => setModal(null)}>
