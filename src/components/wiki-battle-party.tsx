@@ -259,7 +259,8 @@ export function WikiBattleParty({ code }: { code: string }) {
             </details>
           </>
         ) : null}
-        {picker ? (
+        {/* The host can start while a card is being chosen: the questions are timed. */}
+        {picker && view?.phase === 'lobby' ? (
           <OwnedCardPicker
             battle
             rareOrHigher

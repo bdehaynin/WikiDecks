@@ -1020,7 +1020,7 @@ function BidBadge({ auction }: { auction: AuctionListing }) {
   return (
     <span
       className={cn(
-        'pointer-events-none absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset',
+        'pointer-events-none absolute right-1 top-1 z-10 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset sm:right-2 sm:top-2',
         leading
           ? 'bg-emerald-50 text-emerald-700 ring-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-300'
           : 'bg-amber-50 text-amber-700 ring-amber-500/40 dark:bg-amber-950/90 dark:text-amber-300',
