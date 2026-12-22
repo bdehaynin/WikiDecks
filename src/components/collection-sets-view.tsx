@@ -186,7 +186,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   // The category data is loaded asynchronously, so resolve the URL after each
   // list refresh and keep browser back/forward in sync with the popup.
   useEffect(() => {
-    const syncOpenSetFromUrl = () => {
+    const setAskedByUrl = () => {
       const url = new URL(window.location.href);
       const category = url.searchParams.get('category');
       const asked = category ? (sets.find((set) => set.category === category) ?? null) : null;
@@ -196,11 +196,15 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
         url.searchParams.delete('category');
         window.history.replaceState(window.history.state, '', url);
       }
-      setOpen(asked);
+      return asked;
     };
-    syncOpenSetFromUrl();
-    window.addEventListener('popstate', syncOpenSetFromUrl);
-    return () => window.removeEventListener('popstate', syncOpenSetFromUrl);
+    // A fresh list only ever opens a set. Closing on it would undo a tap made
+    // the moment the list appeared; Back and Forward do close.
+    const asked = setAskedByUrl();
+    if (asked) setOpen(asked);
+    const onPopState = () => setOpen(setAskedByUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [sets]);
 
   // Keep the popup's own data in sync with whichever set is open, since
