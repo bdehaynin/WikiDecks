@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   description: APP_TAGLINE,
   applicationName: DISPLAY_NAME,
   // Version the manifest URL so installed shortcuts re-read the current icon.
-  manifest: '/manifest.webmanifest?v=2',
+  manifest: '/manifest.webmanifest?v=3',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -65,7 +65,8 @@ export const metadata: Metadata = {
         media: '(prefers-color-scheme: dark)',
       },
     ],
-    apple: [{ url: '/icons/icon-180.png?v=2', sizes: '180x180', type: 'image/png' }],
+    // Solid background: iPhones paint a transparent icon black.
+    apple: [{ url: '/icons/icon-apple-180.png', sizes: '180x180', type: 'image/png' }],
   },
   // No title or description here: each page is then shared under its own. The
   // picture is `opengraph-image.tsx`, unless a page has one of its own.

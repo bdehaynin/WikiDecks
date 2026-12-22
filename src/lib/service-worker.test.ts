@@ -65,6 +65,7 @@ describe('notification service worker', () => {
       body: 'Your cards arrived.',
       tag: undefined,
       icon: '/icons/icon-192.png?v=2',
+      badge: '/icons/badge-96.png',
       data: { url: '/trades' },
     });
   });

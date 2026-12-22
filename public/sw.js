@@ -34,6 +34,8 @@ self.addEventListener('push', (event) => {
       body: message.body,
       tag: message.tag,
       icon: '/icons/icon-192.png?v=2',
+      // Android's status bar keeps only the shape of this one.
+      badge: '/icons/badge-96.png',
       data: {
         url:
           typeof message.url === 'string' &&
