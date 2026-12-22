@@ -15,6 +15,7 @@ import Image from 'next/image';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
+import { blockTouchMenu } from '@/lib/touch-menu';
 
 /** A titled block inside the pack window. */
 export function PackInfoSection({
@@ -89,7 +90,8 @@ function TopPull({ card }: { card: PreviewCard }) {
   return (
     <li className="flex min-w-0 flex-col items-center gap-1">
       <div
-        className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[var(--well)] ring-2"
+        onContextMenu={blockTouchMenu}
+        className="no-touch-menu relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[var(--well)] ring-2"
         style={{ ['--tw-ring-color' as string]: color }}
       >
         {card.imageUrl && !broken ? (

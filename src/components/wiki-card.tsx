@@ -15,6 +15,7 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
 import { cardSummary } from '@/lib/card-summary';
 import { artworkMonogram } from '@/lib/card-monogram';
+import { blockTouchMenu } from '@/lib/touch-menu';
 import { tagColorStyle } from '@/lib/tag-colors';
 import { stripTagHashes } from '@/lib/tags';
 import { getCatalogueArticleExtract } from '@/lib/api-client';
@@ -466,8 +467,9 @@ export function WikiCard({
       aria-label={selectable ? (selectLabel ?? `View details for ${card.displayTitle}`) : undefined}
       title={selectable ? 'View details' : undefined}
       data-wiki-card=""
+      onContextMenu={blockTouchMenu}
       className={cn(
-        'group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card',
+        'no-touch-menu group relative flex aspect-[5/7] flex-col overflow-hidden rounded-2xl border-2 shadow-card',
         skin.body,
         skin.frame,
         shiny && 'ring-2 ring-fuchsia-300/70',
