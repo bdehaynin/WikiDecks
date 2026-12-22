@@ -181,6 +181,10 @@ describe('reference battle rules', () => {
       'Robert W. Merkle, Jr. was a U.S. Attorney in Florida.',
       'He ran for governor in 1990.',
     ]);
+    expect(clozeSentences('Made between c. 2500 and c. 800 BCE. It is gold.')).toEqual([
+      'Made between c. 2500 and c. 800 BCE.',
+      'It is gold.',
+    ]);
   });
   it('cannot generate a quiz without article text', () => {
     expect(articleQuiz({ ...card, snippet: '' }, () => 0.5)).toEqual([]);

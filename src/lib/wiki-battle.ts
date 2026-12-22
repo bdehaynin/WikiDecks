@@ -333,10 +333,12 @@ function clozeDistractors(
 }
 
 const ABBREVIATIONS = new Set(
-  'mr mrs ms dr st jr sr vs no inc ltd co mt ft gen col lt sgt rev prof approx ca'.split(' '),
+  'mr mrs ms dr st jr sr vs no inc ltd co mt ft gen col lt sgt rev prof approx ca fl cf al'.split(
+    ' ',
+  ),
 );
 
-/** Splits on sentence ends, but not after initials ("U.S.", "W.") or abbreviations. */
+/** Splits on sentence ends, but not after initials ("U.S.", "W."), dates ("c. 800") or abbreviations. */
 export function clozeSentences(text: string): string[] {
   const sentences: string[] = [];
   let current = '';
@@ -345,9 +347,7 @@ export function clozeSentences(text: string): string[] {
     const last = /([\p{L}]+)[.!?]$/u.exec(piece)?.[1] ?? '';
     const abbreviation =
       piece.endsWith('.') &&
-      (/^\p{Lu}$/u.test(last) ||
-        ABBREVIATIONS.has(last.toLowerCase()) ||
-        /\.\p{L}\.$/u.test(piece));
+      (/^\p{L}$/u.test(last) || ABBREVIATIONS.has(last.toLowerCase()) || /\.\p{L}\.$/u.test(piece));
     if (!abbreviation) {
       sentences.push(current.trim());
       current = '';
