@@ -88,4 +88,12 @@ describe('common-card discard', () => {
     await previewCommonDiscard('player');
     expect(mocks.count.mock.calls[0]![0].where.id).toEqual({ notIn: ['pinned', 'also-pinned'] });
   });
+  it('starts over when another transaction got in the way', async () => {
+    mocks.update.mockRejectedValueOnce(Object.assign(new Error('conflict'), { code: 'P2034' }));
+    expect(await discardCommonCards('player', new Date('2026-10-13'), 3)).toMatchObject({
+      kind: 'ok',
+      discarded: 3,
+    });
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+  });
 });
