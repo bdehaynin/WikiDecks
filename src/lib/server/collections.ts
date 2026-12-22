@@ -16,7 +16,7 @@ import { isCollectionSetCategory, MIN_COLLECTION_SET_SIZE } from '@/lib/categori
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
-import { rarestInSet, setProgress, setReward } from '@/lib/collections';
+import { collectableTotal, rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
 import { retryOnConflict } from './transaction-errors';
 import { Prisma } from '@/generated/prisma/client';
@@ -147,6 +147,7 @@ async function loadCollectionSets(userId: string | null): Promise<{ sets: Collec
         difficultyTier: 'Medium' | 'Large' | 'Apex';
         rarity: RarityTier | null;
         total: number;
+        available: number;
         owned: number;
       }>
     >`
@@ -157,6 +158,7 @@ async function loadCollectionSets(userId: string | null): Promise<{ sets: Collec
              d.difficulty_tier AS "difficultyTier",
              c.rarity::text AS rarity,
              d.member_count::int AS total,
+             COUNT(DISTINCT c.id)::int AS available,
              COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned
       FROM collection_set_state state
       JOIN collection_set_definitions d ON d.snapshot_id = state.active_snapshot_id
@@ -199,7 +201,10 @@ async function loadCollectionSets(userId: string | null): Promise<{ sets: Collec
 
   const sets: CollectionSetView[] = [...byCategory.entries()]
     .map(([category, members]) => {
-      const total = members[0]?.total ?? 0;
+      const total = collectableTotal(
+        members[0]?.total ?? 0,
+        members.reduce((sum, group) => sum + group.available, 0),
+      );
       const owned = members.reduce((sum, group) => sum + group.owned, 0);
       const progress = setProgress(category, owned, total);
       const rewardInfo = COLLECTION_SET_REWARDS_BY_NAME.get(category);
@@ -369,8 +374,9 @@ export async function claimCategoryReward(
 ): Promise<ClaimRewardResult> {
   if (!category.trim() || !isCollectionSetCategory(category)) return { kind: 'not_found' };
   return claimTransaction(async (tx) => {
-    const [set] = await tx.$queryRaw<Array<{ total: number; owned: number }>>`
+    const [set] = await tx.$queryRaw<Array<{ total: number; available: number; owned: number }>>`
       SELECT d.member_count::int AS total,
+             COUNT(DISTINCT c.id)::int AS available,
              COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned
       FROM collection_set_state state
       JOIN collection_set_definitions d ON d.snapshot_id=state.active_snapshot_id AND d.title=${category}
@@ -380,7 +386,7 @@ export async function claimCategoryReward(
       WHERE state.id=1 GROUP BY d.member_count
     `;
     if (!set) return { kind: 'not_found' } as const;
-    const total = set.total;
+    const total = collectableTotal(set.total, set.available);
     if (total < MIN_COLLECTION_SET_SIZE) {
       return { kind: 'too_small', total, minimum: MIN_COLLECTION_SET_SIZE } as const;
     }

@@ -312,6 +312,12 @@ describe('set reward ownership', () => {
       data: { userId: 'owner', category: 'Pantheons of the World', reward: 500 },
     });
   });
+  it('pays a set whose last articles left Wikipedia before they got a card', async () => {
+    tx.$queryRaw.mockResolvedValue([{ total: 260, available: 258, owned: 258 }] as never);
+    expect(await claimCategoryReward('owner', 'Cheeseboard of the World')).toMatchObject({
+      kind: 'ok',
+    });
+  });
   it('does not issue a reward for an empty category', async () => {
     tx.$queryRaw.mockResolvedValue([] as never);
     expect(await claimCategoryReward('owner', 'Pantheons of the World')).toEqual({
