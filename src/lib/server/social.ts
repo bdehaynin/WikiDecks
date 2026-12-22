@@ -13,6 +13,7 @@ import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { AvatarCardView } from '@/lib/avatar';
+import { blockBetween, UNBLOCK_FIRST_MESSAGE } from './blocks';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
 /** Every friendship row mentioning both players, either direction. */
@@ -54,7 +55,8 @@ type Db = Prisma.TransactionClient | typeof prisma;
  * challenge. Friends always can. Anyone else can unless the receiver turned
  * off contact from non-friends in Settings; for messages, a player can always
  * reply to someone who already wrote to them. Game-run accounts (bots, house)
- * never take messages or challenges this way.
+ * never take messages or challenges this way, and a block on either side stops
+ * both players.
  */
 export async function contactAllowed(
   senderId: string,
@@ -72,9 +74,12 @@ export async function contactAllowed(
     },
   });
   if (!receiver) return { ok: false, status: 404, message: 'Player not found.' };
+  const block = await blockBetween(senderId, receiverId, db);
+  if (block === 'mine') return { ok: false, status: 403, message: UNBLOCK_FIRST_MESSAGE };
   // Players run by the game take any battle challenge, but no messages.
   if (receiver.isBot && kind !== 'message') return { ok: true };
-  if (receiver.isBot || receiver.isHouse) {
+  // A block reads like a player who can't be reached: it is never announced.
+  if (receiver.isBot || receiver.isHouse || block) {
     return {
       ok: false,
       status: 403,

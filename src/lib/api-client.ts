@@ -2470,18 +2470,19 @@ export function removeFriend(friendshipId: string): Promise<{ friendshipId: stri
   });
 }
 
+export interface ThreadView {
+  messages: DirectMessageView[];
+  canSend?: boolean;
+  closedReason?: string | null;
+  /** The viewer blocked the other player. */
+  blocked?: boolean;
+}
+
 /** One thread with a friend (marks their messages read). */
-export function getThread(
-  userId: string,
-  before?: string,
-): Promise<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }> {
+export function getThread(userId: string, before?: string): Promise<ThreadView> {
   const params = new URLSearchParams({ with: userId });
   if (before) params.set('before', before);
-  return request<{
-    messages: DirectMessageView[];
-    canSend?: boolean;
-    closedReason?: string | null;
-  }>(`/api/messages?${params.toString()}`);
+  return request<ThreadView>(`/api/messages?${params.toString()}`);
 }
 
 /** Whisper to a friend (friends-only). */
@@ -2581,7 +2582,25 @@ export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
 }
 
 /** The viewer's tie to another player; null when signed out or on their own profile. */
-export type ProfileRelationship = 'friends' | 'pending_outgoing' | 'pending_incoming' | 'none';
+export type ProfileRelationship =
+  'friends' | 'pending_outgoing' | 'pending_incoming' | 'blocked' | 'none';
+
+export interface BlockedPlayer {
+  userId: string;
+  username: string;
+}
+
+export function getBlockedPlayers(): Promise<{ players: BlockedPlayer[] }> {
+  return request<{ players: BlockedPlayer[] }>('/api/users/block');
+}
+
+export function setPlayerBlocked(userId: string, blocked: boolean): Promise<{ blocked: boolean }> {
+  return request<{ blocked: boolean }>('/api/users/block', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, blocked }),
+  });
+}
 
 /** What the viewer may do with another player, per that player's privacy settings. */
 export interface ProfileContact {

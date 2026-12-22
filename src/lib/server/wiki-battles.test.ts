@@ -124,6 +124,7 @@ function fakeTx() {
   return {
     $queryRaw: vi.fn(async () => []),
     friendship: { findFirst: vi.fn(async () => ({ id: 'friend' })) },
+    userBlock: { findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async () => []),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({

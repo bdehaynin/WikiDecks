@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({
   self: 'a',
   user: vi.fn(),
   rows: vi.fn(),
+  blocks: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
   lock: vi.fn(),
@@ -29,11 +31,13 @@ beforeEach(() => {
   mocks.self = 'a';
   mocks.user.mockResolvedValue({ id: 'b', username: 'Other' });
   mocks.rows.mockResolvedValue([]);
+  mocks.blocks.mockResolvedValue([]);
   mocks.create.mockResolvedValue({ id: 'friendship' });
   mocks.update.mockResolvedValue({ count: 1 });
   mocks.transaction.mockImplementation((run) =>
     run({
       $executeRaw: mocks.lock,
+      userBlock: { findMany: mocks.blocks },
       friendship: { findMany: mocks.rows, create: mocks.create, updateMany: mocks.update },
     }),
   );
@@ -49,6 +53,14 @@ describe('friend request consent and pair serialization', () => {
       where: { id: 'old', status: 'REJECTED' },
       data: { status: 'PENDING', requesterId: 'a', addresseeId: 'b' },
     });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request while either player has blocked the other', async () => {
+    for (const blockerId of ['a', 'b']) {
+      mocks.blocks.mockResolvedValue([{ blockerId }]);
+      expect((await POST(request('b'))).status).toBe(403);
+    }
     expect(mocks.create).not.toHaveBeenCalled();
   });
 

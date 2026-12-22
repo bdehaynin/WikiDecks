@@ -841,6 +841,9 @@ a later scale step.
   (addressee only) and `POST /api/friends/remove` (either side).
 - `GET /api/friends` — mutual roster with online status (heartbeat within
   10 min) plus incoming/outgoing pendings.
+- `GET` + `POST /api/users/block` (`{"userId","blocked"}`): while either player
+  has blocked the other, no message, challenge or friend request passes between
+  them; blocking also ends the friendship and pending trades.
 - `GET` + `POST /api/messages` (`?with=`, thread oldest-first with read
   receipts) and `GET /api/messages/threads` — friends-only both ways.
 - `GET /api/profile` (self) and `GET /api/users/profile?userId=` (public) —

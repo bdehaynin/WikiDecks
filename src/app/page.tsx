@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SELLER } from '@/lib/legal';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 
@@ -80,6 +81,12 @@ export default async function HomePage({
             <Link href="/legal/notice" className="text-ink-secondary hover:text-ink-accent">
               Legal notice
             </Link>
+            <a
+              href={`mailto:${SELLER.contactEmail}`}
+              className="text-ink-secondary hover:text-ink-accent"
+            >
+              Contact
+            </a>
           </nav>
         </div>
       </section>

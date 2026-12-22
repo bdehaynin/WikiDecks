@@ -35,7 +35,8 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Game data:</strong> your collection, decks, matches, trades, guild membership,
-              WikiCoins and when you were last active. This is the service itself (contract).
+              the players you block, WikiCoins and when you were last active. This is the service
+              itself (contract).
             </>,
             <>
               <strong>Messages:</strong> direct messages and guild messages you send, so that the

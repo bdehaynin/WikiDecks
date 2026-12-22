@@ -11,6 +11,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn(async () => ({ id: 'owner', username: 'Owner' })) },
     friendship: { findMany: vi.fn(async () => []) },
+    userBlock: { findMany: vi.fn(async () => []) },
   },
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(async () => 'viewer') }));

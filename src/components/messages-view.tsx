@@ -33,6 +33,7 @@ import {
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
+import { BlockPlayerButton } from './block-player-button';
 import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
@@ -268,6 +269,7 @@ function Conversation({
   const [isSending, setIsSending] = useState(false);
   // Set when the server says you cannot send here (privacy setting): the
   // panel says why instead of showing an empty thread with a dead composer.
+  const [blocked, setBlocked] = useState(false);
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [hasEarlier, setHasEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -283,6 +285,7 @@ function Conversation({
         openedRef.current = true;
         setHasEarlier(thread.messages.length >= THREAD_PAGE);
       }
+      setBlocked(thread.blocked === true);
       setClosedReason(
         thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null,
       );
@@ -353,9 +356,21 @@ function Conversation({
         >
           <ArrowLeft className="h-5 w-5" aria-hidden />
         </button>
-        <h2 className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
-          {username}
+        <h2 className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
+          <Link
+            href={`/profile?userId=${encodeURIComponent(userId)}`}
+            className="hover:text-ink-accent"
+          >
+            {username}
+          </Link>
         </h2>
+        <BlockPlayerButton
+          userId={userId}
+          username={username}
+          blocked={blocked}
+          onChange={() => void load()}
+          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+        />
       </div>
       <div
         ref={logRef}

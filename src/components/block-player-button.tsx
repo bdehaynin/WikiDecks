@@ -1,0 +1,80 @@
+'use client';
+
+/**
+ * components/block-player-button.tsx
+ * ---------------------------------------------------------------------------
+ * Block or unblock a player. Blocking asks first, because it also ends the
+ * friendship; unblocking is immediate.
+ */
+
+import { useState } from 'react';
+import { Ban, Loader2 } from 'lucide-react';
+
+import { errorMessage, setPlayerBlocked } from '@/lib/api-client';
+import { ConfirmDialog } from './confirm-dialog';
+import { useToast } from './toast-provider';
+
+export function BlockPlayerButton({
+  userId,
+  username,
+  blocked,
+  onChange,
+  className = 'btn-ghost !px-3 !py-1.5 text-sm',
+}: {
+  userId: string;
+  username: string;
+  blocked: boolean;
+  onChange: (blocked: boolean) => void;
+  className?: string;
+}) {
+  const { notify } = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function save(next: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await setPlayerBlocked(userId, next);
+      setAsking(false);
+      notify(next ? `${username} is blocked.` : `${username} is no longer blocked.`, 'success');
+      onChange(next);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not save that. Try again.'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => (blocked ? void save(false) : setAsking(true))}
+        aria-label={`${blocked ? 'Unblock' : 'Block'} ${username}`}
+        className={className}
+      >
+        {busy ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+        ) : (
+          <Ban className="h-4 w-4" aria-hidden />
+        )}
+        {blocked ? 'Unblock' : 'Block'}
+      </button>
+      {asking ? (
+        <ConfirmDialog
+          title={`Block ${username}?`}
+          confirmLabel="Block"
+          danger
+          busy={busy}
+          onConfirm={() => void save(true)}
+          onCancel={() => setAsking(false)}
+        >
+          You won’t get messages, challenges or friend requests from each other. This ends your
+          friendship and any trade offers between you.
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}

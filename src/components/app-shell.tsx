@@ -20,6 +20,7 @@
  */
 
 import Link from 'next/link';
+import { SELLER } from '@/lib/legal';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -261,6 +262,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 Legal notice
               </Link>
+              <a
+                href={`mailto:${SELLER.contactEmail}`}
+                className="text-[var(--text2)] hover:text-[var(--accent-text)]"
+              >
+                Contact
+              </a>
             </nav>
           </footer>
         </div>

@@ -284,11 +284,11 @@ export function ProfileView({
   if (locked) {
     return (
       <ProfilePrivateCard
-        key={locked.player.id}
+        key={`${locked.player.id}:${locked.relationship}`}
         player={locked.player}
         relationship={locked.relationship}
         signedIn={Boolean(session?.user)}
-        onFriends={() => void load()}
+        onChanged={() => void load()}
       />
     );
   }
@@ -468,6 +468,7 @@ export function ProfileView({
           username={profile.user.username}
           relationship={relationship}
           contact={contact}
+          onBlockedChange={() => void load()}
           onRelationshipChange={(next) => {
             setRelationship(next);
             // Friends can always message and challenge each other, except a

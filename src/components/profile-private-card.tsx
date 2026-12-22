@@ -17,6 +17,7 @@ import {
   type PrivateProfilePlayer,
   type ProfileRelationship,
 } from '@/lib/api-client';
+import { BlockPlayerButton } from './block-player-button';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -24,13 +25,13 @@ export function ProfilePrivateCard({
   player,
   relationship,
   signedIn,
-  onFriends,
+  onChanged,
 }: {
   player: PrivateProfilePlayer;
   relationship: ProfileRelationship | null;
   signedIn: boolean;
-  /** Called once the two players are friends, to load the full profile. */
-  onFriends: () => void;
+  /** Called once the two players are friends, or blocked: the page loads again. */
+  onChanged: () => void;
 }) {
   const { notify } = useToast();
   const [tie, setTie] = useState<ProfileRelationship | null>(relationship);
@@ -42,7 +43,7 @@ export function ProfilePrivateCard({
       const result = await sendFriendRequest(player.id);
       if (result.status === 'ACCEPTED') {
         notify(`You and ${player.username} are now friends.`, 'success');
-        onFriends();
+        onChanged();
       } else {
         setTie('pending_outgoing');
         notify(`Friend request sent to ${player.username}.`, 'success');
@@ -75,9 +76,11 @@ export function ProfilePrivateCard({
         <h2 className="text-lg font-semibold text-ink">{player.username}</h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
           {player.username} shows their profile to friends only.
-          {tie === 'pending_outgoing'
-            ? ' Your friend request is on its way.'
-            : ' Become friends to see their cards, showcase and wishlist.'}
+          {tie === 'blocked'
+            ? ''
+            : tie === 'pending_outgoing'
+              ? ' Your friend request is on its way.'
+              : ' Become friends to see their cards, showcase and wishlist.'}
         </p>
       </div>
       {!signedIn ? (
@@ -88,7 +91,7 @@ export function ProfilePrivateCard({
           <LogIn className="h-4 w-4" aria-hidden />
           Sign in to add a friend
         </Link>
-      ) : tie === 'pending_outgoing' ? (
+      ) : tie === 'blocked' ? null : tie === 'pending_outgoing' ? (
         <button type="button" disabled className="btn-ghost">
           <Check className="h-4 w-4" aria-hidden />
           Request sent
@@ -108,6 +111,14 @@ export function ProfilePrivateCard({
           {tie === 'pending_incoming' ? 'Accept friend request' : 'Add friend'}
         </button>
       )}
+      {signedIn ? (
+        <BlockPlayerButton
+          userId={player.id}
+          username={player.username}
+          blocked={tie === 'blocked'}
+          onChange={onChanged}
+        />
+      ) : null}
     </div>
   );
 }

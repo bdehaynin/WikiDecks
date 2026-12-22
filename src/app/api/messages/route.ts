@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
+import { blockBetween } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
 
 export const runtime = 'nodejs';
@@ -78,10 +79,14 @@ export async function GET(request: Request) {
       data: { readAt: new Date() },
     });
 
-    const sendable = await contactAllowed(userId, otherId, 'message');
+    const [sendable, block] = await Promise.all([
+      contactAllowed(userId, otherId, 'message'),
+      blockBetween(userId, otherId),
+    ]);
 
     return NextResponse.json({
       canSend: sendable.ok,
+      blocked: block === 'mine',
       closedReason: sendable.ok ? null : sendable.message,
       messages: [...rows].reverse().map((row) => ({
         id: row.id,

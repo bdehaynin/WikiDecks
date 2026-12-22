@@ -8,6 +8,8 @@ import {
   getUserSettings,
   setUserSettings,
   updateUsername,
+  getBlockedPlayers,
+  type BlockedPlayer,
 } from '@/lib/api-client';
 import { nextUsernameChangeAt, parseUsername, USERNAME_MAX_LENGTH } from '@/lib/username';
 import { parseBlockedWords } from '@/lib/content-preferences';
@@ -21,6 +23,7 @@ import {
 import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
+import { BlockPlayerButton } from '@/components/block-player-button';
 import { Switch } from '@/components/switch';
 import { useTheme } from '@/components/theme-provider';
 import { useActiveSeason } from '@/components/seasonal-decorations';
@@ -368,7 +371,47 @@ export function PrivacySettings() {
           {error}
         </p>
       ) : null}
+      <BlockedPlayers />
     </section>
+  );
+}
+
+/** The players this one has blocked; nothing at all when there are none. */
+function BlockedPlayers() {
+  const [players, setPlayers] = useState<BlockedPlayer[]>([]);
+  useEffect(() => {
+    let current = true;
+    getBlockedPlayers()
+      .then((result) => {
+        if (current) setPlayers(result.players);
+      })
+      .catch(() => {
+        // The rest of the settings still work without this list.
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+  if (players.length === 0) return null;
+  return (
+    <div className="border-t border-surface-border pt-4">
+      <h3 className="text-sm text-ink-body">Blocked players</h3>
+      <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+        {players.map((player) => (
+          <li key={player.userId} className="flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-sm text-ink-secondary">{player.username}</span>
+            <BlockPlayerButton
+              userId={player.userId}
+              username={player.username}
+              blocked
+              onChange={() =>
+                setPlayers((list) => list.filter((entry) => entry.userId !== player.userId))
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
