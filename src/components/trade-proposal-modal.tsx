@@ -435,7 +435,7 @@ export function TradeProposalModal({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <div className="relative min-w-0 flex-[1_1_13rem] basis-48 sm:max-w-md">
+              <div className="relative min-w-0 flex-[1_1_13rem] basis-48 max-sm:basis-32 sm:max-w-md">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
                   aria-hidden

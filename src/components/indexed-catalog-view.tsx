@@ -278,7 +278,7 @@ export function IndexedCatalogView({
         <div
           id="catalog-filter-row"
           className={cn(
-            'flex-wrap items-center justify-between gap-3',
+            'flex-wrap items-center justify-between gap-3 max-sm:justify-start max-sm:gap-x-1.5 max-sm:gap-y-2',
             filtersOpen ? 'flex' : 'hidden sm:flex',
           )}
         >
@@ -299,7 +299,9 @@ export function IndexedCatalogView({
               })
             }
           />
-          <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+          <div className="ml-auto">
+            <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+          </div>
         </div>
       </div>
       <WishlistBulkTools bulk={bulk} />

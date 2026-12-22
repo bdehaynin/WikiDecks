@@ -109,7 +109,7 @@ describe('CatalogView paging', () => {
     expect(await screen.findByText('3 cards found')).toBeTruthy();
     const cardSize = screen.getByRole('group', { name: 'Card size' });
     const rarity = screen.getByRole('group', { name: 'Rarity filter' });
-    expect(rarity.parentElement?.parentElement?.contains(cardSize)).toBe(true);
+    expect(rarity.closest('#catalog-filter-row')?.contains(cardSize)).toBe(true);
     expect(screen.queryByText('2,246')).toBeNull();
     expect(screen.queryByText('7,123,456')).toBeNull();
     // Signed out here: the wishlist chip is a visible sign-in link.

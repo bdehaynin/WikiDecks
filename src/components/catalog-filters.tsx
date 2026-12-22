@@ -114,8 +114,10 @@ export function CatalogFilterBar({
   onClear: () => void;
 }) {
   return (
+    // On phones the parent row lays these out itself, so its card size buttons
+    // sit beside the first chips instead of taking a line of their own.
     <div
-      className="flex flex-wrap items-center gap-3 max-sm:w-full"
+      className="flex flex-wrap items-center gap-3 max-sm:contents"
       role="group"
       aria-label="Catalog filters"
     >
@@ -126,7 +128,7 @@ export function CatalogFilterBar({
           aria-pressed={wishlistOnly}
           title="Show cards on your wishlist"
           className={cn(
-            'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+            'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors max-sm:min-h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs',
             wishlistOnly
               ? 'border-rose-400 bg-rose-500/15 text-rose-700 dark:text-rose-300'
               : 'border-transparent bg-white/5 text-ink-muted hover:border-rose-500/40 hover:text-rose-400',
@@ -153,7 +155,7 @@ export function CatalogFilterBar({
           aria-pressed={hideOwned}
           title="Hide cards you already own"
           className={cn(
-            'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+            'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors max-sm:min-h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs',
             hideOwned
               ? 'border-sky-400 bg-sky-500/15 text-sky-700 dark:text-sky-300'
               : 'border-transparent bg-white/5 text-ink-muted hover:border-sky-500/40 hover:text-sky-400',
@@ -163,7 +165,9 @@ export function CatalogFilterBar({
           Hide owned
         </button>
       ) : null}
-      <RarityFilters shortOnPhones selected={selected} onToggle={onToggle} onClear={onClear} />
+      <div className="max-sm:order-last max-sm:w-full">
+        <RarityFilters shortOnPhones selected={selected} onToggle={onToggle} onClear={onClear} />
+      </div>
     </div>
   );
 }

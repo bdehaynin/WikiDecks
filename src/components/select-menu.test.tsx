@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModalShell } from './modal-shell';
 import { SelectMenu } from './select-menu';
@@ -35,7 +35,8 @@ describe('SelectMenu', () => {
     );
     fireEvent.click(screen.getByRole('option', { name: 'Recently added' }));
     expect(field.getAttribute('aria-expanded')).toBe('false');
-    expect(field.textContent).toBe('Recent');
+    expect(within(field).getByText('Recent').className).toContain('sm:hidden');
+    expect(within(field).getByText('Recently added').className).toContain('max-sm:hidden');
   });
 
   it('works from the keyboard with focus kept on the field', () => {
@@ -52,7 +53,8 @@ describe('SelectMenu', () => {
     fireEvent.keyDown(field, { key: 'r' });
     fireEvent.keyDown(field, { key: 'End' });
     fireEvent.keyDown(field, { key: ' ' });
-    expect(field.textContent).toBe('Recent');
+    expect(within(field).getByText('Recent').className).toContain('sm:hidden');
+    expect(within(field).getByText('Recently added').className).toContain('max-sm:hidden');
     expect(document.activeElement).toBe(field);
   });
 
