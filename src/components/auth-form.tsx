@@ -20,6 +20,7 @@ import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
 import { SIGN_IN_THROTTLED } from '@/lib/auth-entry';
+import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
@@ -106,6 +107,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
   async function handleGoogle() {
     setError(null);
+    // Google refuses sign-ins from the browsers inside Instagram, TikTok and
+    // the like, with an error page that leads nowhere.
+    if (isInAppBrowser(navigator.userAgent)) {
+      setError(
+        `Google sign-in does not work inside this app. Open ${window.location.host} in your browser, or use an email and password.`,
+      );
+      return;
+    }
     setGooglePending(true);
     try {
       // Full redirect: Google's consent screen lives off-site, so there is
