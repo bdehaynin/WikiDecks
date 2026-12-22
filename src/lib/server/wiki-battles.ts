@@ -415,6 +415,32 @@ function cardFace(
   };
 }
 
+/** Cards drawn per tier when a group's proposals leave questions to fill. */
+const FILLER_CARDS_PER_TIER = 30;
+
+/**
+ * Random Legendary and Ultra Rare cards: subjects a whole group can have heard
+ * of. Drawn from the pack slots, so every game gets others; the first rows of
+ * the table gave every group the same few hundred articles.
+ */
+async function wellKnownCards(tx: Pick<Tx, 'packDrawCounter' | 'packDrawSlot'>) {
+  const counters = await tx.packDrawCounter.findMany({
+    where: { rarity: { in: ['ULTRA_RARE', 'LEGENDARY'] }, nextSlot: { gt: 0 } },
+  });
+  if (!counters.length) return [];
+  const slots = await tx.packDrawSlot.findMany({
+    where: {
+      OR: counters.map(({ rarity, nextSlot }) => ({
+        rarity,
+        slot: { in: Array.from({ length: FILLER_CARDS_PER_TIER }, () => randomInt(nextSlot)) },
+      })),
+      card: { snippet: { not: '' }, isSensitive: false },
+    },
+    select: { card: { select: cardSelect } },
+  });
+  return slots.map((slot) => slot.card);
+}
+
 /** The article texts of a card's deck mates. */
 function otherTexts(deck: readonly BattleCard[], card: BattleCard): string[] {
   return deck.filter((mate) => mate.id !== card.id).map((mate) => mate.snippet);
@@ -997,15 +1023,7 @@ export async function partyAction(
               };
             }
             if (pool.length < PARTY_QUESTIONS) {
-              const catalogue = await tx.card.findMany({
-                where: {
-                  rarity: { in: ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] },
-                  snippet: { not: '' },
-                },
-                select: cardSelect,
-                take: 300,
-                orderBy: { id: 'asc' },
-              });
+              const catalogue = await wellKnownCards(tx);
               for (let i = catalogue.length - 1; i > 0; i -= 1) {
                 const j = randomInt(i + 1);
                 [catalogue[i], catalogue[j]] = [catalogue[j]!, catalogue[i]!];

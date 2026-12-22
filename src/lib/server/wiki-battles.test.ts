@@ -179,6 +179,8 @@ function fakeTx() {
       ),
     },
     card: { findMany: vi.fn(async () => []) },
+    packDrawCounter: { findMany: vi.fn(async () => []) },
+    packDrawSlot: { findMany: vi.fn(async () => []) },
   };
 }
 
@@ -766,6 +768,36 @@ describe('group persistence and permissions', () => {
       'trivia-b',
       'trivia-c',
     ]);
+  });
+  it('fills the missing questions with random well-known cards', async () => {
+    party.state.players = ['a', 'b', 'c'].map((id) => ({
+      id,
+      username: id,
+      score: 0,
+      card: { ...card, id: `${id}-card`, copyId: `${id}1`, snippet: '' },
+    }));
+    tx.packDrawCounter.findMany.mockResolvedValue([
+      { rarity: 'LEGENDARY', nextSlot: 4000 },
+      { rarity: 'ULTRA_RARE', nextSlot: 29000 },
+    ] as never);
+    tx.packDrawSlot.findMany.mockResolvedValue(
+      Array.from({ length: 40 }, (_, n) => ({
+        card: { ...card, id: `known-${n}`, displayTitle: `Known ${n}`, extract: '' },
+      })) as never,
+    );
+    mockTrivia(
+      Object.fromEntries(
+        Array.from({ length: 40 }, (_, n) => [`known-${n}`, [cachedQuestion(`known-${n}`)]]),
+      ),
+    );
+    await partyAction('ABC234', 'a', { action: 'start' });
+    expect(party.state.questions).toHaveLength(12);
+    expect(party.state.questions.every((q) => q.proposedBy === null)).toBe(true);
+    const [args] = tx.packDrawSlot.findMany.mock.calls[0] as unknown as [
+      { where: { OR: Array<{ rarity: string; slot: { in: number[] } }> } },
+    ];
+    expect(args.where.OR.map((part) => part.rarity)).toEqual(['LEGENDARY', 'ULTRA_RARE']);
+    expect(args.where.OR[0]!.slot.in.every((slot) => slot >= 0 && slot < 4000)).toBe(true);
   });
   it('migrates hosting on lobby departure and releases the proposal', async () => {
     await partyAction('ABC234', 'b', { action: 'join' });
