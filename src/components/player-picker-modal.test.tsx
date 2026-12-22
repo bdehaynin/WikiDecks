@@ -94,6 +94,46 @@ describe('PlayerPickerModal', () => {
     expect(screen.queryByText('Finn')).toBeNull();
   });
 
+  it('offers the search field even with a single friend', async () => {
+    renderPicker();
+    await screen.findByText('Pal');
+    expect(screen.getByLabelText(/search your friends/i)).toBeTruthy();
+  });
+
+  it('puts online friends first, then sorts by name', async () => {
+    mockedFriends.mockResolvedValue(
+      page([
+        { ...friend('u-1', 'zoe'), online: false },
+        { ...friend('u-2', 'Adam'), online: false },
+        friend('u-3', 'Mia'),
+      ]),
+    );
+    renderPicker();
+    await screen.findByText('Mia');
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Mia'),
+      expect.stringContaining('Adam'),
+      expect.stringContaining('zoe'),
+    ]);
+  });
+
+  it('draws a very long list in batches and still finds a friend past the first one', async () => {
+    mockedFriends.mockResolvedValue(
+      page(
+        Array.from({ length: 300 }, (_, i) =>
+          friend(`u-${i}`, `player${String(i).padStart(3, '0')}`),
+        ),
+      ),
+    );
+    renderPicker();
+    await screen.findByText('player000');
+    expect(screen.getAllByRole('listitem').length).toBeLessThan(100);
+    fireEvent.scroll(screen.getByRole('list'));
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(100);
+    fireEvent.change(screen.getByLabelText(/search your friends/i), { target: { value: '299' } });
+    expect(screen.getByText('player299')).toBeTruthy();
+  });
+
   it('points a player with no friends to the Friends page', async () => {
     mockedFriends.mockResolvedValue(page([]));
     renderPicker();

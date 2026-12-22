@@ -272,6 +272,11 @@ function wikiPageUrl(wikiTitle: string): string {
 
 /** Adapt a public-inventory row to the shape `WikiCard` renders. */
 export function toDisplayCardFromInventory(row: PublicInventoryCard): DisplayCard {
+  return { ...toDisplayCardFromTrade(row), acquiredAt: row.acquiredAt };
+}
+
+/** Adapt a card in a trade to the shape `WikiCard` renders. */
+export function toDisplayCardFromTrade(row: TradeCardView): DisplayCard {
   const card = row.card;
   return {
     id: card.id,
@@ -290,7 +295,7 @@ export function toDisplayCardFromInventory(row: PublicInventoryCard): DisplayCar
     categories: [],
     pageUrl: wikiPageUrl(card.wikiTitle),
     isFavorite: false,
-    acquiredAt: row.acquiredAt,
+    acquiredAt: null,
     degraded: [],
     isSensitive: card.isSensitive,
   };

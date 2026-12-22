@@ -15,10 +15,12 @@ import { describe, expect, it } from 'vitest';
 import {
   conflictingTradeIds,
   giftDirection,
+  groupCopies,
   parseTradeProposal,
   planSwapMoves,
   sentOfferNotice,
   tradeBalance,
+  tradeSideTitles,
   validateAccept,
 } from './trades';
 
@@ -306,5 +308,20 @@ describe('offer screen helpers', () => {
     expect(tradeBalance(300, 100)).toMatchObject({ tone: 'uneven', label: 'You give more' });
     expect(tradeBalance(50, 300)).toMatchObject({ tone: 'uneven', label: 'You get more' });
     expect(tradeBalance(100, 100).giveShare).toBe(0.5);
+  });
+});
+
+describe('trade display helpers', () => {
+  it('uses the past tense only for a swap that happened', () => {
+    expect(tradeSideTitles('ACCEPTED')).toEqual({ give: 'You gave', receive: 'You received' });
+    expect(tradeSideTitles('REJECTED')).toEqual({ give: 'You give', receive: 'You receive' });
+  });
+
+  it('counts copies of one card and keeps the order of first appearance', () => {
+    const slots = ['a', 'b', 'a', 'a'].map((id, i) => ({ userCardId: `copy-${i}`, card: { id } }));
+    expect(groupCopies(slots).map((g) => [g.slot.userCardId, g.count])).toEqual([
+      ['copy-0', 3],
+      ['copy-1', 1],
+    ]);
   });
 });

@@ -5,10 +5,12 @@
  * ---------------------------------------------------------------------------
  * "Choose a friend" - trades only go to friends (the server refuses any
  * other receiver), so the picker lists friends and the box filters them.
+ * Built for very long lists: the title and search stay in place while the
+ * names scroll, and rows are drawn in batches as the player reaches them.
  * A player with no friends yet gets a link to the Friends page instead.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type UIEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 
@@ -19,7 +21,16 @@ import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
 /** Friends load 50 at a time; this many pages covers any real friend list. */
-const MAX_FRIEND_PAGES = 10;
+const MAX_FRIEND_PAGES = 40;
+
+/** Rows (and their avatar images) drawn at first, and added per batch on scroll. */
+const ROW_BATCH = 60;
+
+/** Friends who are online first, then by name, so a long list can be scanned. */
+function byPresenceThenName(a: FriendView, b: FriendView): number {
+  if (a.online !== b.online) return a.online ? -1 : 1;
+  return a.username.localeCompare(b.username, undefined, { sensitivity: 'base' });
+}
 
 export function PlayerPickerModal({
   onClose,
@@ -31,6 +42,7 @@ export function PlayerPickerModal({
   const { notify } = useToast();
   const [friends, setFriends] = useState<FriendView[] | null>(null);
   const [query, setQuery] = useState('');
+  const [rowLimit, setRowLimit] = useState(ROW_BATCH);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,7 +59,7 @@ export function PlayerPickerModal({
     }
     void loadAll()
       .then((all) => {
-        if (!cancelled) setFriends(all);
+        if (!cancelled) setFriends(all.sort(byPresenceThenName));
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -67,6 +79,13 @@ export function PlayerPickerModal({
     return friends.filter((friend) => friend.username.toLocaleLowerCase().includes(needle));
   }, [friends, query]);
 
+  function drawMoreNearEnd(event: UIEvent<HTMLUListElement>) {
+    const list = event.currentTarget;
+    if (rowLimit < shown.length && list.scrollHeight - list.scrollTop - list.clientHeight < 400) {
+      setRowLimit(rowLimit + ROW_BATCH);
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
@@ -77,10 +96,15 @@ export function PlayerPickerModal({
         role="dialog"
         aria-modal="true"
         aria-label="Choose a friend to trade with"
-        className="panel max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto p-5"
+        className={cn(
+          'panel flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-3 p-4 sm:p-5',
+          // A list that needs scrolling keeps one height, so the window does
+          // not jump while the player types a name.
+          friends !== null && friends.length > 8 && 'h-[36rem]',
+        )}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between">
           <h2 className="text-base font-semibold text-ink">Choose a friend</h2>
           <button
             type="button"
@@ -107,50 +131,57 @@ export function PlayerPickerModal({
           </div>
         ) : (
           <>
-            {friends.length > 5 ? (
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-                  aria-hidden
-                />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search your friends…"
-                  aria-label="Search your friends"
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-            ) : null}
+            <div className="relative shrink-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setRowLimit(ROW_BATCH);
+                }}
+                placeholder="Search your friends…"
+                aria-label="Search your friends"
+                // 16px on phones: iOS zooms the page into smaller fields.
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-base text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
+              />
+            </div>
             {shown.length > 0 ? (
-              <ul className="max-h-80 space-y-1.5 overflow-y-auto" aria-label="Your friends">
-                {shown.map((friend) => (
+              <ul
+                // A new search starts from the top of its results.
+                key={query}
+                onScroll={drawMoreNearEnd}
+                className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                aria-label="Your friends"
+              >
+                {shown.slice(0, rowLimit).map((friend) => (
                   <li key={friend.friendshipId}>
                     <button
                       type="button"
                       onClick={() => onPick({ id: friend.userId, username: friend.username })}
-                      className="hover:bg-surface-raised/60 flex w-full items-center gap-2.5 rounded-lg bg-surface-sunken px-3 py-2 text-left ring-1 ring-surface-border transition-colors"
+                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
                     >
-                      <UserAvatar
-                        username={friend.username}
-                        src={friend.avatar}
-                        avatarCard={friend.avatarCard}
-                        size={28}
-                      />
+                      <span className="relative shrink-0">
+                        <UserAvatar
+                          username={friend.username}
+                          src={friend.avatar}
+                          avatarCard={friend.avatarCard}
+                          size={32}
+                        />
+                        {friend.online ? (
+                          <span
+                            role="img"
+                            aria-label="Online"
+                            title="Online"
+                            className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface-raised bg-emerald-400"
+                          />
+                        ) : null}
+                      </span>
                       <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
                         {friend.username}
-                      </span>
-                      <span
-                        aria-label={friend.online ? 'Online' : 'Offline'}
-                        title={friend.online ? 'Online' : 'Offline'}
-                        className={cn(
-                          'h-2.5 w-2.5 shrink-0 rounded-full',
-                          friend.online ? 'bg-emerald-400' : 'bg-slate-600',
-                        )}
-                      />
-                      <span className="shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                        Trade →
                       </span>
                     </button>
                   </li>
