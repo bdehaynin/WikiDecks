@@ -6,13 +6,12 @@
  * the cards of one opening and tracking the Super Rare safety net.
  *
  * Only the daily cron builds the lists (`refreshRotatingThemes`). A rebuild
- * scans the whole catalogue: 14-56 s per theme in Production in December
- * 2026, too slow for a visitor's request (the shop timed out at 60 s the
- * day the themes launched). The shop and pack opening read whatever list
- * exists; a theme whose rules changed keeps its old list until the next
- * run, and one never built shows 0 cards and cannot be bought yet. After a
- * deploy that adds or changes a theme on sale, run the cron by hand (Vercel
- * project, Settings, Cron Jobs, Run).
+ * reads every category name: 2-10 s per theme in Production in December
+ * 2026, too slow for a visitor's request. The shop and pack opening read
+ * whatever list exists; a theme whose rules changed keeps its old list until
+ * the next run, and one never built shows 0 cards and cannot be bought yet.
+ * After a deploy that adds or changes a theme on sale, run the cron by hand
+ * (Vercel project, Settings, Cron Jobs, Run).
  */
 
 import { Prisma } from '@/generated/prisma/client';
@@ -264,9 +263,16 @@ export async function refreshRotatingThemes(now: Date = new Date()) {
     nextRotatingTheme(now)?.theme,
   ].filter((theme): theme is RotatingThemeDefinition => theme !== undefined);
   const results: Array<{ slug: string; cards: number }> = [];
+  // One theme that fails must not leave the others with an old list, or none.
+  let failure: unknown;
   for (const theme of themes) {
-    results.push({ slug: theme.slug, cards: await rebuildRotatingTheme(theme) });
+    try {
+      results.push({ slug: theme.slug, cards: await rebuildRotatingTheme(theme) });
+    } catch (error) {
+      failure ??= error;
+    }
   }
   showcaseCache.clear();
+  if (failure) throw failure;
   return results;
 }

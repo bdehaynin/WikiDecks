@@ -13,7 +13,7 @@ export const maxDuration = 300;
  * Uncommons imported for them that morning join them the same day.
  *
  * The only place the lists are built: the shop and pack opening never rebuild
- * one (each scans the whole catalogue, 14-56 s). After a deploy that adds or
+ * one (2-10 s each). After a deploy that adds or
  * changes a theme on sale, run this job by hand from the Vercel project's
  * Cron Jobs settings.
  */
