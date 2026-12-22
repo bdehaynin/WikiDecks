@@ -29,9 +29,11 @@ import {
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -57,6 +59,9 @@ export function FriendsView() {
   const [isWorking, setIsWorking] = useState(false);
   const [unfriending, setUnfriending] = useState<FriendView | null>(null);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadedRef = useRef(false);
+
   const refresh = useCallback(async () => {
     try {
       const result = await listFriends();
@@ -64,8 +69,12 @@ export function FriendsView() {
       setIncoming(result.incoming);
       setOutgoing(result.outgoing);
       setNextCursors(result.nextCursors ?? EMPTY_NEXT_CURSORS);
+      loadedRef.current = true;
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load friends.'));
+      const message = errorMessage(cause, 'Could not load friends.');
+      if (loadedRef.current) notify(message);
+      else setLoadError(message);
     } finally {
       setIsLoading(false);
     }
@@ -157,6 +166,7 @@ export function FriendsView() {
   ) {
     try {
       await removeFriend(friendshipId);
+      window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
       notify(successMessage, 'success');
       await refresh();
     } catch (cause) {
@@ -281,6 +291,14 @@ export function FriendsView() {
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading friends</span>
         </div>
+      ) : loadError ? (
+        <LoadError
+          message={loadError}
+          onRetry={async () => {
+            window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
+            await refresh();
+          }}
+        />
       ) : (
         <>
           {/* ------------------------------------------------------ Incoming */}

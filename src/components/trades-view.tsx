@@ -61,6 +61,7 @@ import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import type { RarityTier } from '@/lib/scoring';
@@ -76,6 +77,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function TradesView() {
   const { data: session, status } = useSession();
 
+  const [loaded, setLoaded] = useState(false);
   const [buckets, setBuckets] = useState<TradeBuckets>({ incoming: [], outgoing: [], history: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,10 +105,11 @@ export function TradesView() {
   const pickedFirstTab = useRef(false);
 
   const refresh = useCallback(async () => {
-    setError(null);
     try {
       const next = await listTrades();
       setBuckets(next);
+      setLoaded(true);
+      setError(null);
       if (!pickedFirstTab.current) {
         pickedFirstTab.current = true;
         if (next.incoming.length === 0) {
@@ -115,13 +118,11 @@ export function TradesView() {
         }
       }
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not load trades.');
-      setError(message);
-      notify(message);
+      setError(errorMessage(cause, 'Could not load trades.'));
     } finally {
       setIsLoading(false);
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -203,7 +204,7 @@ export function TradesView() {
         </button>
       </div>
 
-      {error ? (
+      {error && loaded ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -217,6 +218,8 @@ export function TradesView() {
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading trades</span>
         </div>
+      ) : error && !loaded ? (
+        <LoadError message={error} onRetry={refresh} />
       ) : visible.length > 0 ? (
         <ul className="space-y-4">
           {visible.map((trade) => (

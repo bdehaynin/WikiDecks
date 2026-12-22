@@ -49,28 +49,34 @@ import {
 import { BattleLadderBoard } from './battle-ladder';
 import { FameTab, type FamePeriod } from './leaderboard-fame';
 import { WeeklyTab } from './leaderboard-weekly';
+import { LoadError } from './load-error';
 import { RecentBattlesPanel } from './recent-battles';
 
 const PANEL_ID = 'leaderboard-panel';
 const tabId = (value: LeaderboardTab) => `leaderboard-tab-${value}`;
 
 type Loadable<T> =
-  { status: 'loading' } | { status: 'ok'; data: T } | { status: 'error'; error: string };
+  | { status: 'loading' }
+  | { status: 'ok'; data: T }
+  | { status: 'error'; error: string; retry: () => void };
 
-/** Load once per key and keep the result; a failure can be retried by reloading. */
+/** Load once per key and keep the result; a failure can be tried again. */
 function useOnDemand<T>(load: () => Promise<T>, fallbackError: string, active: boolean) {
   const [state, setState] = useState<Loadable<T> | null>(null);
   const started = useRef(false);
-  useEffect(() => {
-    if (!active || started.current) return;
-    started.current = true;
+  const run = useCallback(() => {
     setState({ status: 'loading' });
     void load()
       .then((data) => setState({ status: 'ok', data }))
       .catch((cause: unknown) =>
-        setState({ status: 'error', error: errorMessage(cause, fallbackError) }),
+        setState({ status: 'error', error: errorMessage(cause, fallbackError), retry: run }),
       );
-  }, [active, load, fallbackError]);
+  }, [load, fallbackError]);
+  useEffect(() => {
+    if (!active || started.current) return;
+    started.current = true;
+    run();
+  }, [active, run]);
   return state;
 }
 
@@ -226,7 +232,7 @@ export function LeaderboardView() {
             seasonLabel={seasonLabel}
             onPeriod={setPeriod}
             loading={fame === null || fame.status === 'loading'}
-            error={fame?.status === 'error' ? fame.error : null}
+            error={fame?.status === 'error' ? fame : null}
             selfId={selfId}
             scope={scope}
             friendIds={friendIds}
@@ -262,14 +268,7 @@ function Loaded<T>({
 }) {
   if (state?.status === 'ok') return <>{children(state.data)}</>;
   if (state?.status === 'error') {
-    return (
-      <p
-        role="alert"
-        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
-      >
-        {state.error}
-      </p>
-    );
+    return <LoadError message={state.error} onRetry={state.retry} />;
   }
   return (
     <div className="panel flex h-48 items-center justify-center" aria-busy="true">

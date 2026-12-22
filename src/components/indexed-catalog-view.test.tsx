@@ -12,7 +12,7 @@ vi.mock('@/lib/api-client', () => ({
   discoverCard: vi.fn(),
   getCatalogue: vi.fn(),
   getOwnedTitles: vi.fn(async () => ({ owned: [] })),
-
+  request: async (url: string) => (await fetch(url)).json(),
   errorMessage: (error: Error) => error.message,
   toDisplayCard: vi.fn(),
 }));

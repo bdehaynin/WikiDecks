@@ -335,7 +335,7 @@ export function WikiCard({
   // The future illustrated-card holo printing has not been introduced.
   const holo = hasHolographicBorder(card.rarity, treatment);
   // Moderation preference: blur flagged card photos until the player opts
-  // out globally or peeks at this one ("Click to reveal" toggles per
+  // out globally or peeks at this one ("Reveal" toggles per
   // card). The switch alone never blurs: `isSensitive` must also hold, so
   // ordinary artwork stays sharp when the toggle is on - and always when
   // it is off. The peek is a real button, so the selectable card's click
@@ -547,7 +547,7 @@ export function WikiCard({
             ) : (
               <Eye className="h-3 w-3" aria-hidden />
             )}
-            {revealed ? 'Blur' : 'Click to reveal'}
+            {revealed ? 'Blur' : 'Reveal'}
           </button>
         ) : null}
 

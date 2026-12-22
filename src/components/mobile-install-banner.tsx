@@ -19,7 +19,7 @@
  *   same flow without duplicating the event wiring.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Check, Copy, Download, Share, X } from 'lucide-react';
 
@@ -38,6 +38,8 @@ import {
   type MobileOs,
 } from '@/lib/platform';
 import { cn } from '@/lib/cn';
+
+import { useDialogControls } from './use-dialog-controls';
 
 /** Minimal shape of the one-shot install event. */
 export interface DeferredInstallPrompt {
@@ -112,6 +114,8 @@ export function InstallGuideModal({
   onNativeInstall: (() => void) | null;
   onClose: () => void;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [copied, setCopied] = useState(false);
 
   async function copyLink() {
@@ -131,6 +135,8 @@ export function InstallGuideModal({
       onClick={onClose}
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Install WikiDecks"

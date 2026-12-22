@@ -85,7 +85,7 @@ describe('WikiCard sensitive blur', () => {
     window.localStorage.setItem(ARTWORK_BLUR_KEY, 'on');
     render(<WikiCard card={testCard({ isSensitive: true })} />);
     const reveal = await screen.findByTitle(/reveal this artwork/i);
-    expect(reveal.textContent).toMatch(/click to reveal/i);
+    expect(reveal.textContent).toMatch(/reveal/i);
 
     fireEvent.click(reveal);
     expect(await screen.findByTitle(/blur this artwork again/i)).toBeTruthy();

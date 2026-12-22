@@ -30,6 +30,7 @@ import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -61,15 +62,18 @@ export function ShopView() {
 
   const isSignedIn = Boolean(session?.user);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
       const state = await getCosmetics();
       setItems(state.items);
       setEquipped(state.equipped);
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load the shop.'));
+      setLoadError(errorMessage(cause, 'Could not load the shop.'));
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -120,6 +124,8 @@ export function ShopView() {
       setBusy(null);
     }
   }
+
+  if (items === null && loadError) return <LoadError message={loadError} onRetry={load} />;
 
   if (status === 'loading' || items === null) {
     return (

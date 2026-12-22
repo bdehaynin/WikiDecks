@@ -9,7 +9,7 @@ import type {
   IndexedCataloguePage,
   IndexedCatalogueSort,
 } from '@/lib/catalogue-browse';
-import { discoverCard, errorMessage, getCatalogue, toDisplayCard } from '@/lib/api-client';
+import { discoverCard, errorMessage, getCatalogue, request, toDisplayCard } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
@@ -152,10 +152,7 @@ export function IndexedCatalogView({
             limit: '60',
           });
           if (cursor) params.set('cursor', cursor);
-          const response = await fetch(`/api/catalog/index?${params}`, { cache: 'no-store' });
-          result = await response.json();
-          if (!response.ok)
-            throw new Error((result as { error?: string }).error ?? 'Could not load the catalog.');
+          result = await request(`/api/catalog/index?${params}`);
         }
         if (id !== requestId.current) return;
         setPage(result);

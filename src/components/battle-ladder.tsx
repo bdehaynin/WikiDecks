@@ -77,8 +77,8 @@ export interface LadderStanding {
 /** The viewer's ladder standing, shown in the battle hub. */
 export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
   return (
-    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-      <Trophy className="h-3.5 w-3.5 text-amber-400" aria-hidden />
+    <p className="mt-2 flex items-start gap-2 text-xs text-ink-secondary">
+      <Trophy className="mt-px h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
       <span>
         Ranked ladder, {standing.label}:{' '}
         {standing.rank !== null ? (
@@ -96,11 +96,14 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
             </span>
             . Finish a battle to join.
           </>
-        )}
+        )}{' '}
+        <Link
+          href="/leaderboard#ladder"
+          className="whitespace-nowrap font-medium text-ink-accent hover:underline"
+        >
+          View ladder
+        </Link>
       </span>
-      <Link href="/leaderboard#ladder" className="font-medium text-ink-accent hover:underline">
-        View ladder
-      </Link>
     </p>
   );
 }

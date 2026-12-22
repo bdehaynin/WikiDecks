@@ -83,6 +83,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { TradeUpPanel } from './trade-up-panel';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies, pickCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -576,7 +577,9 @@ export function CollectionView() {
           className={cn('text-sm text-ink-muted', data?.stats && ownedCount > 0 && 'max-sm:hidden')}
         >
           {data === null ? (
-            'Loading your collection…'
+            error ? null : (
+              'Loading your collection…'
+            )
           ) : ownedCount > 0 ? (
             <>
               <span className="font-mono tabular-nums text-ink">{formatNumber(ownedCount)}</span>{' '}
@@ -819,7 +822,7 @@ export function CollectionView() {
         </div>
       </div>
 
-      {error ? (
+      {error && data !== null ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -834,7 +837,7 @@ export function CollectionView() {
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
       ) : null}
-      {ownsNothing ? null : (
+      {ownsNothing || (error && data === null) ? null : (
         <CollectionOrganizer stats={data?.stats} onChanged={() => void reload()} />
       )}
       {/* --------------------------------------------------------------- Grid */}
@@ -1083,6 +1086,8 @@ export function CollectionView() {
             </div>
           ) : null}
         </>
+      ) : error && data === null ? (
+        <LoadError message={error} onRetry={() => load()} />
       ) : (
         <CollectionEmptyState hasFilters={hasFilters} onClear={clearFilters} />
       )}

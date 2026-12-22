@@ -66,6 +66,7 @@ import { announceRewardsChanged } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { claimOrigin, flyCoins } from './coin-flight';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WeeklyQuestsPanel } from './weekly-quests-panel';
@@ -147,6 +148,8 @@ export function AchievementsView() {
   const isSignedIn = Boolean(session?.user);
   const busy = claiming !== null || questClaiming !== null || isClaimingAll;
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     if (!isSignedIn) {
       setEntries(null);
@@ -157,12 +160,13 @@ export function AchievementsView() {
     try {
       const result = await getAchievementProgress();
       setEntries(result.entries);
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load achievements.'));
+      setLoadError(errorMessage(cause, 'Could not load achievements.'));
     } finally {
       setIsLoading(false);
     }
-  }, [isSignedIn, notify]);
+  }, [isSignedIn]);
 
   useEffect(() => {
     void load();
@@ -311,6 +315,8 @@ export function AchievementsView() {
       </div>
     );
   }
+
+  if (entries === null && loadError) return <LoadError message={loadError} onRetry={load} />;
 
   const done = groups.done;
 

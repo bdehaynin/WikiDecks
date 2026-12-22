@@ -31,6 +31,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { ArtworkFallback, WikiCard } from './wiki-card';
@@ -146,6 +147,10 @@ export function CollectionWishlistView() {
     );
   }
 
+  if (error && cards.length === 0) {
+    return <LoadError message={error} onRetry={() => load(0)} />;
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const allOnPage = cards.length > 0 && cards.every((card) => selected.has(card.wikiTitle));
 
@@ -224,7 +229,7 @@ export function CollectionWishlistView() {
         </p>
       ) : null}
 
-      {cards.length === 0 && !error ? (
+      {cards.length === 0 ? (
         <EmptyState
           icon={<Heart className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={debouncedSearch ? 'No wanted card matches' : 'Your wishlist is empty'}

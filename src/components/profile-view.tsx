@@ -35,6 +35,7 @@ import {
   renameGallery,
   setProfileVisibility,
   updateShowcase,
+  ApiError,
   type PlayerProfileView,
   type PrivateProfilePlayer,
   type ProfileContact,
@@ -44,6 +45,8 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { type ProfileTab } from '@/lib/profile-tabs';
 
+import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
@@ -76,6 +79,8 @@ export function ProfileView({
 }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
+  /** Nobody by this address: trying again would not help. */
+  const [missing, setMissing] = useState(false);
   const [profile, setProfile] = useState<PlayerProfileView | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +148,7 @@ export function ProfileView({
 
   const load = useCallback(async () => {
     setError(null);
+    setMissing(false);
     try {
       if (userId) {
         const result = await getPublicProfile(userId);
@@ -156,7 +162,10 @@ export function ProfileView({
     } catch (cause) {
       const privateProfile = privateProfileFrom(cause);
       if (privateProfile) setLocked(privateProfile);
-      else setError(errorMessage(cause, 'Could not load the profile.'));
+      else {
+        setMissing(cause instanceof ApiError && cause.status === 404);
+        setError(errorMessage(cause, 'Could not load the profile.'));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -284,15 +293,17 @@ export function ProfileView({
     );
   }
 
-  if (error || !profile) {
+  if (missing) {
     return (
-      <p
-        role="alert"
-        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
-      >
-        {error ?? 'Player not found.'}
-      </p>
+      <EmptyState
+        icon={<UserRound className="h-9 w-9 text-ink-muted" aria-hidden />}
+        title={error ?? 'Player not found.'}
+      />
     );
+  }
+
+  if (error || !profile) {
+    return <LoadError message={error ?? 'Could not load the profile.'} onRetry={load} />;
   }
 
   return (

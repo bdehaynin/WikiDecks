@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, withTurnstileStepUp } from './api-client';
+import { ApiError, request, withTurnstileStepUp } from './api-client';
 
 describe('withTurnstileStepUp', () => {
   it('starts without a token and retries only after an explicit step-up response', async () => {
@@ -28,5 +28,23 @@ describe('withTurnstileStepUp', () => {
     await expect(withTurnstileStepUp(action, requestToken)).rejects.toThrow('Not enough coins.');
     expect(action).toHaveBeenCalledOnce();
     expect(requestToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('request', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the words of the server and never shows a status code or a parser error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response('{"error":"Guild is full."}', { status: 409 }))
+        .mockResolvedValueOnce(new Response('<html>oops</html>', { status: 500 }))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch')),
+    );
+    await expect(request('/api/x')).rejects.toThrow('Guild is full.');
+    await expect(request('/api/x')).rejects.toThrow('Something went wrong on our side.');
+    await expect(request('/api/x')).rejects.toThrow('Could not reach the server.');
   });
 });

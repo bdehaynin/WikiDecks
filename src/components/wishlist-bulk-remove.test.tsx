@@ -18,6 +18,7 @@ vi.mock('@/lib/api-client', () => ({
   getOwnedTitles: vi.fn(async () => ({ owned: [] })),
   listWishlist: vi.fn(),
   unwantWishlistBulk: vi.fn(),
+  request: async (url: string) => (await fetch(url)).json(),
   errorMessage: (error: Error) => error.message,
   toDisplayCard: (card: { wikiTitle: string }) => ({
     id: card.wikiTitle,

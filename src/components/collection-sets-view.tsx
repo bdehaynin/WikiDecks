@@ -91,6 +91,7 @@ import {
 } from './card-grid-size';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { ModalShell } from './modal-shell';
 import { SelectMenu } from './select-menu';
 import { ConfirmDialog } from './confirm-dialog';
@@ -141,15 +142,18 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   } | null>(null);
   const [open, setOpen] = useState<CollectionSetView | null>(null);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const refresh = useCallback(async () => {
     try {
       setSets((await listCollectionSets()).sets);
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load collection sets.'));
+      setLoadError(errorMessage(cause, 'Could not load collection sets.'));
     } finally {
       setIsLoading(false);
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     if (status === 'authenticated' || (status === 'unauthenticated' && guestAllowed)) {
@@ -330,6 +334,8 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   }
 
   const scoped = scope === 'started' ? sets.filter((set) => set.owned > 0) : sets;
+
+  if (sets.length === 0 && loadError) return <LoadError message={loadError} onRetry={refresh} />;
 
   if (sets.length === 0) {
     return (

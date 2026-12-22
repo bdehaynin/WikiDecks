@@ -33,6 +33,7 @@ import {
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -66,20 +67,33 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   const [isLoading, setIsLoading] = useState(true);
   // One toast per outage, not one per poll tick.
   const failingRef = useRef(false);
+  const loadedRef = useRef(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadThreads = useCallback(async () => {
     try {
       setThreads((await listThreads()).threads);
       failingRef.current = false;
+      loadedRef.current = true;
+      setLoadError(null);
     } catch (cause) {
       if (!failingRef.current) {
         failingRef.current = true;
-        notify(errorMessage(cause, 'Could not load conversations.'));
+        const message = errorMessage(cause, 'Could not load conversations.');
+        if (loadedRef.current) notify(message);
+        else setLoadError(message);
       }
     } finally {
       setIsLoading(false);
     }
   }, [notify]);
+
+  // Trying again also looks up the player the address names.
+  const [attempt, setAttempt] = useState(0);
+  const retry = async () => {
+    setAttempt((count) => count + 1);
+    await loadThreads();
+  };
 
   useVisiblePolling(loadThreads, THREAD_POLL_MS, status === 'authenticated');
 
@@ -107,7 +121,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     return () => {
       cancelled = true;
     };
-  }, [activeId, active, status, notify]);
+  }, [activeId, active, status, notify, attempt]);
 
   useEffect(() => {
     if (active) setActiveName(null);
@@ -136,6 +150,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       </div>
     );
   }
+
+  // An open conversation reports its own trouble; without one, nothing is on screen.
+  if (loadError && !activeName) return <LoadError message={loadError} onRetry={retry} />;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">

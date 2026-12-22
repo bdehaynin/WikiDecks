@@ -31,6 +31,7 @@ import {
   shareLink,
 } from '@/lib/share';
 
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
@@ -53,6 +54,8 @@ type LoadState =
 export function SeasonRecapStory() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
 
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let alive = true;
     getSeasonRecap()
@@ -71,7 +74,7 @@ export function SeasonRecapStory() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
 
   if (state.kind === 'loading') {
     return (
@@ -80,6 +83,9 @@ export function SeasonRecapStory() {
         <span className="sr-only">Gathering your season…</span>
       </div>
     );
+  }
+  if (state.kind === 'error') {
+    return <LoadError message={state.message} onRetry={() => setAttempt((count) => count + 1)} />;
   }
   if (state.kind !== 'ready') {
     return (

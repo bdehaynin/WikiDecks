@@ -84,6 +84,7 @@ import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
 import { MarketInsights } from '@/components/cards/market-insights';
@@ -283,7 +284,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const lastSettleRef = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
-    setError(null);
     try {
       // Settle first so expired listings clear before the board renders.
       // A failure here is non-fatal: the listing query still works.
@@ -313,6 +313,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       if (request !== boardRequestRef.current) return;
       setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
       setBoardHasMore(pages.at(-1)?.hasMore ?? false);
+      setError(null);
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
@@ -701,7 +702,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </div>
               </div>
 
-              {error ? (
+              {error && auctions.length > 0 ? (
                 <p
                   role="alert"
                   className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -733,6 +734,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     </li>
                   ))}
                 </ul>
+              ) : error ? (
+                <LoadError message={error} onRetry={refresh} />
               ) : debouncedSearch.trim() || rarity ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}

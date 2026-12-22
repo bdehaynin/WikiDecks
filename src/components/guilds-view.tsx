@@ -39,6 +39,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
@@ -62,13 +63,15 @@ export function GuildsView() {
   }, []);
 
   const isSignedIn = Boolean(session?.user);
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
-    setError(null);
     try {
       const [mine, browsed] = await Promise.all([getMyGuild(), listGuilds(debouncedSearch)]);
       setMyGuild(mine.guild);
       setDirectory(browsed.guilds);
+      setLoaded(true);
+      setError(null);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         setMyGuild(null);
@@ -119,7 +122,7 @@ export function GuildsView() {
 
   return (
     <div className="space-y-6">
-      {error ? (
+      {error && loaded ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -133,6 +136,8 @@ export function GuildsView() {
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading guilds</span>
         </div>
+      ) : error && !loaded ? (
+        <LoadError message={error} onRetry={refresh} />
       ) : myGuild ? (
         <GuildHubDashboard
           guild={myGuild}

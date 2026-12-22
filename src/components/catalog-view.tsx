@@ -36,6 +36,7 @@ import { SelectMenu } from './select-menu';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import {
   CatalogFilterBar,
@@ -203,7 +204,9 @@ export function CatalogView({
 
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
-      <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
+      {error && cards.length === 0 ? null : (
+        <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
+      )}
 
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -275,7 +278,7 @@ export function CatalogView({
 
       <WishlistBulkTools bulk={bulk} />
 
-      {error ? (
+      {error && cards.length > 0 ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -354,6 +357,8 @@ export function CatalogView({
             onDiscover={(title) => void discover(title)}
           />
         </>
+      ) : error ? (
+        <LoadError message={error} onRetry={() => load(0, false)} />
       ) : suggestions.length > 0 ? (
         <>
           <EmptyState

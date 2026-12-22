@@ -173,7 +173,10 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-async function request<T>(input: string, init?: RequestInit): Promise<T> {
+/** Said when a failed answer carries no words of its own (a crash, a proxy page). */
+const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
+
+export async function request<T>(input: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(input, {
@@ -201,7 +204,7 @@ async function request<T>(input: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const body = (payload ?? null) as ApiErrorBody | null;
-    throw new ApiError(response.status, body?.error ?? `Request failed (${response.status})`, body);
+    throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
   }
 
   return (payload ?? {}) as T;
@@ -860,11 +863,7 @@ export async function openThemedPackProgressive(
     }
     if (!response.ok) {
       const body = (payload ?? null) as ApiErrorBody | null;
-      throw new ApiError(
-        response.status,
-        body?.error ?? `Request failed (${response.status})`,
-        body,
-      );
+      throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
     }
     const result = (payload ?? {}) as ThemedPackResult;
     handlers.onLineup?.(

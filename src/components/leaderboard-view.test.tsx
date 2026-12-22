@@ -398,7 +398,7 @@ describe('LeaderboardView', () => {
   it('shows an error for a tab that fails to load', async () => {
     mocks.getWeeklyLeaderboard.mockRejectedValue(new Error('Boom'));
     render(<LeaderboardView />);
-    expect((await screen.findByRole('alert')).textContent).toBe('Boom');
+    expect((await screen.findByRole('alert')).textContent).toContain('Boom');
   });
 
   it('keeps the other weekly boards when one is unavailable', async () => {

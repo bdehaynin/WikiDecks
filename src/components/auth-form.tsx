@@ -141,7 +141,10 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           body: JSON.stringify({ email, username, password, turnstileToken }),
         });
 
-        const data = (await response.json()) as { error?: string; field?: string };
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          field?: string;
+        };
 
         if (!response.ok) {
           const message = data.error ?? 'Could not create your account.';
