@@ -67,7 +67,7 @@ describe('PackOddsModal', () => {
     openHelp();
     const pack = screen.getByRole('region', { name: 'Standard Booster' });
     expect(within(pack).getByText('Chance for each card')).toBeTruthy();
-    expect(within(pack).getByText('72%')).toBeTruthy();
+    expect(within(pack).getByText('71.8%')).toBeTruthy();
     expect(pack.textContent).toMatch(/at least one Uncommon or better/i);
     await waitFor(() => expect(within(pack).getByText('Taylor Swift')).toBeTruthy());
     expect(within(pack).getByRole('region', { name: 'Legendary cards' })).toBeTruthy();
