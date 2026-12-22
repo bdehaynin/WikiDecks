@@ -42,8 +42,8 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
   },
   open_boosters: {
     id: 'open_boosters',
-    title: 'Open 3 boosters',
-    hint: 'Free boosters count too.',
+    title: 'Open 3 packs',
+    hint: 'Free packs count too.',
     href: '/pack',
     goal: 3,
     coins: 40,

@@ -28,8 +28,15 @@ async function countQuest(db: Db, userId: string, id: QuestId, start: Date, end:
         (row) => !row.sourceKey.startsWith('group:') || row.points >= BATTLE_VICTORY_POINTS,
       ).length;
     }
-    case 'open_boosters':
-      return db.packPurchase.count({ where: { userId, createdAt: inWeek } });
+    case 'open_boosters': {
+      // Bought, themed and monthly packs leave a purchase; free and daily PRO
+      // packs leave a `recordPackOpening` row.
+      const [bought, free] = await Promise.all([
+        db.packPurchase.count({ where: { userId, createdAt: inWeek } }),
+        db.playerActivity.count({ where: { userId, kind: 'PACK', createdAt: inWeek } }),
+      ]);
+      return bought + free;
+    }
     case 'bid_auctions': {
       const bids = await db.bid.findMany({
         where: { bidderId: userId, createdAt: inWeek, auction: { sellerId: { not: userId } } },

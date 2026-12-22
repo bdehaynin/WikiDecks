@@ -84,9 +84,9 @@ describe('DailyCheckInPanel', () => {
     render(<DailyCheckInPanel view={view} onChange={onChange} />);
     expect(screen.getByText('Card of the day')).toBeTruthy();
     expect(screen.getByText(/In your collection/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Check in · +30 coins' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check in · +30 WikiCoins' }));
     await waitFor(() => expect(mocks.setCoins).toHaveBeenCalledWith(530));
-    expect(mocks.notify).toHaveBeenCalledWith('Day 3 done: +30 coins.', 'success');
+    expect(mocks.notify).toHaveBeenCalledWith('Day 3 done: +30 WikiCoins.', 'success');
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ status: expect.objectContaining({ claimedToday: true }) }),
     );
@@ -148,13 +148,13 @@ describe('Card of the day', () => {
 describe('StreakTrack', () => {
   it('fills done days and marks today', () => {
     render(<StreakTrack streak={2} claimedToday={false} />);
-    expect(screen.getByLabelText('Day 2: 10 coins, done')).toBeTruthy();
-    expect(screen.getByLabelText('Day 3: 15 coins, today')).toBeTruthy();
-    expect(screen.getByLabelText('Day 7: 50 coins')).toBeTruthy();
+    expect(screen.getByLabelText('Day 2: 10 WikiCoins, done')).toBeTruthy();
+    expect(screen.getByLabelText('Day 3: 15 WikiCoins, today')).toBeTruthy();
+    expect(screen.getByLabelText('Day 7: 50 WikiCoins')).toBeTruthy();
   });
 
   it('starts a new week after day 7', () => {
     render(<StreakTrack streak={7} claimedToday={false} />);
-    expect(screen.getByLabelText('Day 1: 10 coins, today')).toBeTruthy();
+    expect(screen.getByLabelText('Day 1: 10 WikiCoins, today')).toBeTruthy();
   });
 });

@@ -26,7 +26,13 @@ function botsEnabled(): boolean {
  */
 export async function botLastCallBuy(
   tx: Tx,
-  lot: { auctionId: string; sellerId: string; startingBid: number; rarity: RarityTier },
+  lot: {
+    auctionId: string;
+    sellerId: string;
+    startingBid: number;
+    rarity: RarityTier;
+    cardId: string;
+  },
   now: Date,
 ): Promise<{ botId: string; price: number } | null> {
   if (!botsEnabled()) return null;
@@ -42,6 +48,7 @@ export async function botLastCallBuy(
   `);
   const price = botLastCallPrice({
     rarity: lot.rarity,
+    cardId: lot.cardId,
     startingBid: lot.startingBid,
     spentToday: Number(today?.total ?? 0),
     boughtFromSellerToday: Number(today?.seller ?? 0),

@@ -331,6 +331,7 @@ function TradeCard({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
+  const [confirmReject, setConfirmReject] = useState(false);
   const { notify } = useToast();
   const { refresh: refreshPlayer } = usePlayer();
 
@@ -489,7 +490,7 @@ function TradeCard({
               </button>
               <button
                 type="button"
-                onClick={() => void act('REJECT')}
+                onClick={() => setConfirmReject(true)}
                 disabled={isWorking}
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-700 ring-1 ring-inset ring-red-500/40 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300"
               >
@@ -519,6 +520,18 @@ function TradeCard({
       ) : null}
       {previewCard ? (
         <TradeCardPreview slot={previewCard} onClose={() => setPreviewCard(null)} />
+      ) : null}
+      {confirmReject ? (
+        <ConfirmDialog
+          title={`Reject ${other}'s offer?`}
+          confirmLabel="Reject"
+          danger
+          onCancel={() => setConfirmReject(false)}
+          onConfirm={() => {
+            setConfirmReject(false);
+            void act('REJECT');
+          }}
+        />
       ) : null}
       {confirmAccept ? (
         <ConfirmDialog
@@ -732,7 +745,7 @@ function ValueCheck({
   return (
     <div
       data-testid="trade-value-check"
-      title="Estimated from each card's usual price, plus coins."
+      title="Estimated from each card's usual price, plus WikiCoins."
       className="rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
     >
       <div className="flex items-center justify-between gap-2 text-xs">

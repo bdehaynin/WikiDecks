@@ -24,6 +24,7 @@ import {
   type PlayerSearchMatch,
   type PurchasedCard,
 } from '@/lib/api-client';
+import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -138,7 +139,7 @@ export function SearchPalette() {
         kind: 'person',
         id: `person:${match.id}`,
         label: match.username,
-        detail: `${match.cards} cards`,
+        detail: formatCount(match.cards, 'card'),
         match,
       })),
       ...cards.map((card): Suggestion => ({
@@ -205,7 +206,7 @@ export function SearchPalette() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Search people, cards and collections"
+        aria-label="Search people, cards and sets"
         className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
@@ -216,8 +217,8 @@ export function SearchPalette() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onInputKey}
-            placeholder="Search people, cards, collections…"
-            aria-label="Search people, cards and collections"
+            placeholder="Search people, cards, sets…"
+            aria-label="Search people, cards and sets"
             aria-expanded={showResults}
             aria-controls="search-palette-list"
             aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}

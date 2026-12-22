@@ -88,6 +88,13 @@ import { MarketInsights } from '@/components/cards/market-insights';
 /** Re-render countdowns this often; bidding itself always re-fetches. */
 const COUNTDOWN_TICK_MS = 20_000;
 
+const BOARD_PAGE = 60;
+
+/** Pages are read by offset, so a lot that moved between two reads can repeat. */
+function uniqueLots(lots: AuctionListing[]): AuctionListing[] {
+  return [...new Map(lots.map((lot) => [lot.id, lot])).values()];
+}
+
 function timeLeft(expiresAt: string, now: number): string {
   const ms = new Date(expiresAt).getTime() - now;
   if (Number.isNaN(ms) || ms <= 0) return 'Ended';
@@ -165,6 +172,7 @@ function myBidToListing(bid: MyBid): AuctionListing {
     seller: bid.seller,
     isSeller: false,
     isHighestBidder: bid.winning,
+    myMaxBid: bid.myMaxBid ?? null,
     card: {
       id: bid.card.id,
       wikiTitle: bid.card.displayTitle,
@@ -226,6 +234,11 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // Filters can change faster than the board loads: only the newest request
   // may write the board. Settling runs at most every 30 seconds, so a filter
   // change does not wait on it each time.
+  // "Load more" pages on screen: a refresh reloads them all, so placing a bid
+  // never sends the player back to the first page.
+  const boardPagesRef = useRef(1);
+  const [boardHasMore, setBoardHasMore] = useState(false);
+  const [boardLoadingMore, setBoardLoadingMore] = useState(false);
   const boardRequestRef = useRef(0);
   const lastSettleRef = useRef(0);
   const refresh = useCallback(async () => {
@@ -246,9 +259,20 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           /* offline or anonymous - the board below matters more */
         }
       }
-      const board = await listAuctions({ rarity, sort, q: debouncedSearch, limit: 60 });
+      const pages = await Promise.all(
+        Array.from({ length: boardPagesRef.current }, (_, page) =>
+          listAuctions({
+            rarity,
+            sort,
+            q: debouncedSearch,
+            limit: BOARD_PAGE,
+            ...(page > 0 ? { offset: page * BOARD_PAGE } : {}),
+          }),
+        ),
+      );
       if (request !== boardRequestRef.current) return;
-      setAuctions(board.auctions);
+      setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
+      setBoardHasMore(pages.at(-1)?.hasMore ?? false);
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
@@ -258,8 +282,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, [rarity, sort, debouncedSearch, isSignedIn]);
 
   useEffect(() => {
+    boardPagesRef.current = 1;
     setIsLoading(true);
     void refresh();
+  }, [refresh]);
+
+  const loadMoreLots = useCallback(async () => {
+    setBoardLoadingMore(true);
+    boardPagesRef.current += 1;
+    await refresh();
+    setBoardLoadingMore(false);
   }, [refresh]);
 
   // Countdowns under an hour show seconds, so they must tick every second;
@@ -543,22 +575,28 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             <SectionTab
               active={tab === 'listings'}
               onClick={() => setTab('listings')}
-              label={`My listings (${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions})`}
+              label="My listings"
+              shortLabel="Listings"
+              count={`${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}`}
             />
             <SectionTab
               active={tab === 'bids'}
               onClick={() => setTab('bids')}
-              label={`My bids (${bids?.activeCount ?? 0})`}
+              label="My bids"
+              shortLabel="Bids"
+              count={bids?.activeCount ?? 0}
             />
             <SectionTab
               active={tab === 'won'}
               onClick={() => setTab('won')}
-              label={`Won (${bids?.wonCount ?? 0})`}
+              label="Won"
+              count={bids?.wonCount ?? 0}
             />
             <SectionTab
               active={tab === 'history'}
               onClick={() => setTab('history')}
-              label={`History (${bids?.historyCount ?? 0})`}
+              label="History"
+              count={bids?.historyCount ?? 0}
             />
           </div>
 
@@ -655,6 +693,23 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     </li>
                   ))}
                 </ul>
+              ) : debouncedSearch.trim() || rarity ? (
+                <EmptyState
+                  icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+                  title="No auctions match"
+                  action={
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        setSearch('');
+                        setRarity(null);
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  }
+                />
               ) : (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
@@ -662,6 +717,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   description="There are no active auctions. List a card to start one."
                 />
               )}
+              {boardHasMore && auctions.length > 0 ? (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={boardLoadingMore}
+                    onClick={() => void loadMoreLots()}
+                  >
+                    {boardLoadingMore ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    ) : null}
+                    Load more
+                  </button>
+                </div>
+              ) : null}
             </>
           ) : null}
 
@@ -778,23 +848,42 @@ function SectionTab({
   active,
   onClick,
   label,
+  shortLabel,
+  count,
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
+  /** Phones: a shorter word, and the count on its own line, so every tab fits. */
+  shortLabel?: string;
+  count?: string | number;
 }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={active}
+      aria-label={count === undefined ? label : `${label} (${count})`}
       onClick={onClick}
       className={cn(
-        'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+        'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors max-sm:px-1 max-sm:text-[13px]',
         active ? 'bg-surface-raised text-ink shadow' : 'text-ink-muted hover:text-ink-body',
       )}
     >
-      {label}
+      {shortLabel ? (
+        <>
+          <span className="sm:hidden">{shortLabel}</span>
+          <span className="max-sm:hidden">{label}</span>
+        </>
+      ) : (
+        label
+      )}
+      {count === undefined ? null : (
+        <span className="tabular-nums max-sm:block max-sm:text-[11px] max-sm:leading-tight">
+          {' '}
+          ({count})
+        </span>
+      )}
     </button>
   );
 }
@@ -876,7 +965,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         </p>
       ) : (
         <p className="truncate text-ink-muted">
-          Sold by <span className="text-ink-secondary">{auction.seller.username}</span>
+          Listed by <span className="text-ink-secondary">{auction.seller.username}</span>
         </p>
       )}
     </div>
@@ -1141,6 +1230,9 @@ function LiveBidsSection({
                     {bid.winning ? 'Winning' : 'Outbid'}
                   </span>
                 </p>
+                {bid.myMaxBid ? (
+                  <p className="text-slate-500">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
+                ) : null}
               </div>
             </li>
           ))}
@@ -1436,6 +1528,12 @@ function AuctionPage({
             : errorMessage(cause, 'Could not place the bid.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
+      // Refused because the lot moved on: show its new price or its end now.
+      if (cause instanceof ApiError && (cause.status === 409 || cause.status === 410)) {
+        const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+        const fresh = board.auctions.find((entry) => entry.id === auction.id);
+        if (fresh) onUpdate(fresh);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -1544,6 +1642,11 @@ function AuctionPage({
               </span>
             </div>
             {!isClosed ? <BidStanding auction={auction} className="text-sm" /> : null}
+            {!isClosed && auction.myMaxBid ? (
+              <p className="text-sm text-ink-muted">
+                Automatic bid up to {formatNumber(auction.myMaxBid)}
+              </p>
+            ) : null}
           </div>
 
           {auction.isSeller ? (

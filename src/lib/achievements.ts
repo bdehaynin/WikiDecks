@@ -23,8 +23,8 @@
  *   of 1 card" became five cards sharing one collection.
  * - `FULL_LADDER`: no showcase feature exists, so "full showcase display"
  *   became owning every rung of the six-tier ladder.
- * - `GOD_ATK` / `GOD_DEF`: stats cap at ATK 999 / DEF 250, so the
- *   unattainable 15,000 lines became top-decile god rolls (900 / 225).
+ * - `GOD_ATK` / `GOD_DEF`: the 15,000 lines became near-top rolls on the
+ *   current 10,000 scale (9,900 / 9,500).
  */
 
 export type AchievementCategory =
@@ -152,8 +152,8 @@ const RAW_ACHIEVEMENTS: readonly RawDefinition[] = [
   def('FIVE_LEGENDARY', 'Mythic Row', 'Own 5 Legendary cards.', 'collection', 250, 5),
   def('TEN_LEGENDARY', 'Mythic Vault', 'Own 10 Legendary cards.', 'collection', 500, 10),
   def('FORTY_LEGENDARY', 'Pantheon', 'Own 40 Legendary cards.', 'collection', 1500, 40),
-  def('GOD_ATK', "Titan's Strike", 'Own a card with at least 900 ATK.', 'collection', 75, 1),
-  def('GOD_DEF', 'Immovable Object', 'Own a card with at least 225 DEF.', 'collection', 75, 1),
+  def('GOD_ATK', "Titan's Strike", 'Own a card with at least 9,900 ATK.', 'collection', 75, 1),
+  def('GOD_DEF', 'Immovable Object', 'Own a card with at least 9,500 DEF.', 'collection', 75, 1),
   // --------------------------------------------------------------- Trading
   // TRADES_10, TRADES_50, TRADES_300, HAGGLER_50 and WALK_AWAY_75 were
   // retired on 2026-12-20 before anyone earned them. Never reuse those codes.

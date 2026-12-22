@@ -14,9 +14,10 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
+import { ArrowLeft, Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
 
 import {
   ApiError,
@@ -36,6 +37,8 @@ import { UserAvatar } from './user-avatar';
 
 const THREAD_POLL_MS = 10_000;
 const OPEN_POLL_MS = 4_000;
+/** Messages per read (`MESSAGE_LIMIT` in app/api/messages): a full page may hide earlier ones. */
+const THREAD_PAGE = 50;
 
 export function MessagesView({ initialWith }: { initialWith: string | null }) {
   const { data: session, status } = useSession();
@@ -116,9 +119,12 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
       {/* -------------------------------------------------------- Threads */}
-      <section className="panel space-y-2 p-3" aria-label="Conversations">
+      <section
+        className={cn('panel space-y-2 p-3', activeId && 'max-lg:hidden')}
+        aria-label="Conversations"
+      >
         <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
         {isLoading ? (
           <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
@@ -179,6 +185,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={active.userId}
           userId={active.userId}
           username={active.username}
+          onBack={() => setActiveId(null)}
           onSent={() => void loadThreads()}
         />
       ) : activeId && activeName ? (
@@ -186,10 +193,11 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={activeId}
           userId={activeId}
           username={activeName}
+          onBack={() => setActiveId(null)}
           onSent={() => void loadThreads()}
         />
       ) : (
-        <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center">
+        <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center max-lg:hidden">
           <MessageCircle className="h-9 w-9 text-slate-600" aria-hidden />
           <p className="text-sm text-ink-muted">Choose a conversation.</p>
         </div>
@@ -198,13 +206,24 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   );
 }
 
+/** Messages by id, oldest first: a poll and a page of history can overlap. */
+function mergeMessages(
+  earlier: DirectMessageView[],
+  later: DirectMessageView[],
+): DirectMessageView[] {
+  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()];
+}
+
 function Conversation({
   userId,
   username,
+  onBack,
   onSent,
 }: {
   userId: string;
   username: string;
+  /** Phones show the list or the conversation, never both. */
+  onBack: () => void;
   onSent: () => void;
 }) {
   const { notify } = useToast();
@@ -214,12 +233,20 @@ function Conversation({
   // Set when the server says you cannot send here (privacy setting): the
   // panel says why instead of showing an empty thread with a dead composer.
   const [closedReason, setClosedReason] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [hasEarlier, setHasEarlier] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+  const openedRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const thread = await getThread(userId);
-      setMessages(thread.messages);
+      // Polls read the latest page only: keep the earlier ones already loaded.
+      setMessages((current) => mergeMessages(current, thread.messages));
+      if (!openedRef.current) {
+        openedRef.current = true;
+        setHasEarlier(thread.messages.length >= THREAD_PAGE);
+      }
       setClosedReason(
         thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null,
       );
@@ -233,9 +260,30 @@ function Conversation({
 
   useVisiblePolling(load, OPEN_POLL_MS);
 
+  async function loadEarlier() {
+    const first = messages[0];
+    if (!first || loadingEarlier) return;
+    setLoadingEarlier(true);
+    try {
+      const earlier = await getThread(userId, first.createdAt);
+      const log = logRef.current;
+      const fromBottom = log ? log.scrollHeight - log.scrollTop : 0;
+      flushSync(() => setMessages((current) => mergeMessages(earlier.messages, current)));
+      // Stay on the message the player was reading.
+      if (log) log.scrollTop = log.scrollHeight - fromBottom;
+      setHasEarlier(earlier.messages.length >= THREAD_PAGE);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load earlier messages.'));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
+
+  const latestId = messages.at(-1)?.id;
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [messages.length]);
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [latestId]);
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
@@ -245,7 +293,7 @@ function Conversation({
     try {
       const result = await sendDirectMessage(userId, content);
       setDraft('');
-      setMessages((current) => [...current, result.message]);
+      setMessages((current) => mergeMessages(current, [result.message]));
       onSent();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not send the message.'));
@@ -256,16 +304,38 @@ function Conversation({
 
   return (
     <section
-      className="panel flex min-h-96 flex-col p-4"
+      // On phones it fills the screen between the page title and the tab bar.
+      className="panel flex min-h-96 flex-col p-4 max-lg:h-[calc(100dvh-15.5rem)] max-lg:min-h-72"
       aria-label={`Conversation with ${username}`}
     >
-      <h2 className="mb-3 text-sm font-semibold text-ink">{username}</h2>
+      <div className="mb-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to conversations"
+          className="-ml-1.5 rounded-lg p-1.5 text-ink-muted hover:text-ink lg:hidden"
+        >
+          <ArrowLeft className="h-5 w-5" aria-hidden />
+        </button>
+        <h2 className="text-sm font-semibold text-ink">{username}</h2>
+      </div>
       <div
-        className="mb-3 flex max-h-96 min-h-48 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
+        ref={logRef}
+        className="mb-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
         role="log"
         aria-live="polite"
         aria-label="Messages"
       >
+        {hasEarlier ? (
+          <button
+            type="button"
+            onClick={() => void loadEarlier()}
+            disabled={loadingEarlier}
+            className="btn-ghost shrink-0 self-center text-xs"
+          >
+            Load earlier
+          </button>
+        ) : null}
         {messages.length > 0 ? (
           messages.map((message) => (
             <div
@@ -293,7 +363,6 @@ function Conversation({
         ) : (
           <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {closedReason ? (
@@ -307,6 +376,7 @@ function Conversation({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={1000}
+          disabled={closedReason !== null}
           placeholder={`Message ${username}…`}
           aria-label="Message text"
           className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"

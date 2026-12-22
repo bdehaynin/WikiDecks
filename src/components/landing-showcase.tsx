@@ -9,6 +9,7 @@
  * Copy stays hyphen-only (no em/en dashes) per house style.
  */
 
+import Link from 'next/link';
 import {
   ArrowLeftRight,
   BookOpen,
@@ -91,6 +92,15 @@ export function LandingHero() {
         Every card comes from a real article. Its readership sets its rarity, its length its attack,
         its quality its defense.
       </p>
+      {/* Wide screens show the form beside the headline. */}
+      <div className="mt-5 flex gap-3 lg:hidden">
+        <Link href="/?auth=register#account" className="btn-primary flex-1 sm:flex-none">
+          Create account
+        </Link>
+        <Link href="/?auth=login#account" className="btn-ghost flex-1 sm:flex-none">
+          Sign in
+        </Link>
+      </div>
       <p className="mt-4 text-xs text-ink-muted">
         Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
       </p>
@@ -112,7 +122,7 @@ const FEATURES: readonly Feature[] = [
   {
     kind: 'packs',
     icon: PackageOpen,
-    title: 'Open booster packs',
+    title: 'Open packs',
     description: 'Random articles. The more an article is read, the rarer the card.',
   },
   {
@@ -156,7 +166,7 @@ const FEATURES: readonly Feature[] = [
     kind: 'leaderboard',
     icon: Trophy,
     title: 'Climb the leaderboard',
-    description: 'Compare collection power and duel wins with other players.',
+    description: 'Compare collection power and battle wins with other players.',
   },
 ];
 

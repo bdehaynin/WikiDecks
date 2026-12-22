@@ -67,7 +67,7 @@ import { useReadyRewards } from './use-ready-rewards';
  * player goes there.
  */
 const NAV_ITEMS = [
-  { href: '/pack', label: 'Booster Packs', icon: PackageOpen, group: 'Play' },
+  { href: '/pack', label: 'Packs', icon: PackageOpen, group: 'Play' },
   { href: '/battle', label: 'Battle', icon: Swords, group: 'Play' },
   { href: '/achievements', label: 'Achievements', icon: Award, group: 'Play' },
   { href: '/leaderboard', label: 'Leaderboard', icon: Trophy, group: 'Play' },
@@ -85,8 +85,8 @@ const NAV_ITEMS = [
 /** Thumb-reach travel for mobile: four top destinations plus a More menu. */
 const BOTTOM_NAV_ITEMS = [
   { href: '/pack', label: 'Packs', icon: PackageOpen },
+  { href: '/battle', label: 'Battle', icon: Swords },
   { href: '/collection', label: 'Collection', icon: BookMarked },
-  { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
   { href: '/auctions', label: 'Auctions', icon: Store },
 ] as const;
 
@@ -376,7 +376,7 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => openSearchPalette()}
-      aria-label="Search people, cards and collections"
+      aria-label="Search people, cards and sets"
       title="Search (/ or Ctrl+K)"
       className="rounded-lg p-1.5 text-[var(--text2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]"
     >

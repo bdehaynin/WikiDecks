@@ -295,7 +295,7 @@ export function ProCheckout() {
       {/* --------------------------------------------- Booster recharge */}
       <section aria-labelledby="booster-recharge">
         <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-ink">
-          Instant booster recharge
+          Instant pack recharge
         </h2>
         <p className="mb-4 text-sm text-ink-muted">
           One-time purchase. Packs are added after payment is confirmed.
@@ -306,7 +306,7 @@ export function ProCheckout() {
             <p className="mt-0.5 text-xs text-slate-500">{PACK_RECHARGE_BLURB}</p>
             <p className="mt-3 flex items-baseline gap-2">
               <span className="font-mono text-lg tabular-nums text-emerald-700 dark:text-emerald-300">
-                {PACK_RECHARGE_PACKS} boosters
+                {PACK_RECHARGE_PACKS} packs
               </span>
               <span className="font-mono text-sm tabular-nums text-ink-muted">
                 {formatPrice(PACK_RECHARGE_PRICE_CENTS)}

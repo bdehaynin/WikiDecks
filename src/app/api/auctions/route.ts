@@ -44,8 +44,8 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 const LIST_LIMIT = 60;
-/** Fetch window for JS-side sorting; sliced to `limit` after ordering. */
-const BOARD_FETCH_LIMIT = 100;
+/** Lots ranked per request: only ids, prices and dates, so the window is wide. */
+const BOARD_FETCH_LIMIT = 2_000;
 
 export async function GET(request: Request) {
   // Players run by the game do their round (daily coins and guild seats, and
@@ -106,11 +106,13 @@ export async function GET(request: Request) {
             ...(mine && callerId ? { sellerId: callerId } : {}),
             ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
           },
-      include: {
-        userCard: { include: { card: true } },
-        seller: { select: { id: true, username: true, isHouse: true } },
-        highestBidder: { select: { id: true, username: true } },
-        _count: { select: { bids: true } },
+      select: {
+        id: true,
+        startingBid: true,
+        currentBid: true,
+        expiresAt: true,
+        createdAt: true,
+        updatedAt: true,
       },
       // Fetch wide, then filter + sort in JS: both the effective-price range
       // and ordering have no Prisma equivalent (standing bid with reserve
@@ -125,11 +127,25 @@ export async function GET(request: Request) {
     });
 
     const visibleRows = rows.filter((row) => withinPriceRange(row, priceRange));
-    const ordered = pastSales
-      ? visibleRows
-          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-          .slice(offset, offset + limit)
-      : sortAuctions(visibleRows, sort).slice(offset, offset + limit);
+    const ranked = pastSales
+      ? visibleRows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      : sortAuctions(visibleRows, sort);
+    const pageIds = ranked.slice(offset, offset + limit).map((row) => row.id);
+
+    // Only the page's lots are read whole.
+    const pageRows = pageIds.length
+      ? await prisma.auction.findMany({
+          where: { id: { in: pageIds } },
+          include: {
+            userCard: { include: { card: true } },
+            seller: { select: { id: true, username: true, isHouse: true } },
+            highestBidder: { select: { id: true, username: true } },
+            _count: { select: { bids: true } },
+          },
+        })
+      : [];
+    const byId = new Map(pageRows.map((row) => [row.id, row]));
+    const ordered = pageIds.flatMap((id) => byId.get(id) ?? []);
 
     // Lots the caller has bid on, so a tile can say who leads only to players
     // in the race; one indexed read for the page.
@@ -146,6 +162,7 @@ export async function GET(request: Request) {
     );
 
     return NextResponse.json({
+      hasMore: ranked.length > offset + limit,
       auctions: ordered.map((row) => {
         const card = row.userCard.card;
         const art = resolveCardImage({
@@ -170,6 +187,8 @@ export async function GET(request: Request) {
           isSeller: callerId !== null && callerId === row.sellerId,
           isHighestBidder: callerId !== null && callerId === row.highestBidderId,
           hasBid: bidOn.has(row.id),
+          // The caller's own automatic bid limit; a rival's is never sent.
+          myMaxBid: callerId !== null && row.proxyBidderId === callerId ? row.proxyCeiling : null,
           card: {
             id: card.id,
             wikiTitle: card.wikiTitle,

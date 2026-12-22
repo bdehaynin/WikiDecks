@@ -758,13 +758,13 @@ describe('CardDetailsModal owner actions', () => {
     fireEvent.click(screen.getByRole('button', { name: /sell on auction house/i }));
     await screen.findByRole('button', { name: 'Start auction' });
     expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '10 min' }));
+    fireEvent.click(screen.getByRole('button', { name: '3 days' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
     await waitFor(() =>
       expect(createAuction).toHaveBeenCalledWith({
         userCardId: 'copy-1',
         startingBid: 10,
-        durationHours: 1 / 6,
+        durationHours: 72,
       }),
     );
     expect(changed).toHaveBeenCalledTimes(1);

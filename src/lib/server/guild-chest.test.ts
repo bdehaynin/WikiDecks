@@ -4,13 +4,14 @@ const tx = vi.hoisted(() => ({
   guildMember: { findUnique: vi.fn() },
   guildChestClaim: { findMany: vi.fn(), create: vi.fn() },
   user: { update: vi.fn() },
+  guildSeason: { findMany: vi.fn(), createMany: vi.fn() },
   $queryRaw: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: { $transaction: vi.fn((run: (client: typeof tx) => unknown) => run(tx)) },
 }));
-import { claimGuildChest } from './guild-chest';
+import { claimGuildChest, keepReachedChests } from './guild-chest';
 
 const NOW = Date.UTC(2026, 11, 16, 12);
 
@@ -21,6 +22,7 @@ function member(guildScoringDisabled = false) {
 beforeEach(() => {
   vi.clearAllMocks();
   tx.guildChestClaim.findMany.mockResolvedValue([]);
+  tx.guildSeason.findMany.mockResolvedValue([]);
   tx.user.update.mockResolvedValue({ coins: 125 });
 });
 
@@ -60,6 +62,22 @@ describe('opening a guild chest', () => {
     tx.guildChestClaim.findMany.mockResolvedValue([{ tier: 1 }]);
     await expect(claimGuildChest('me', 1, NOW)).rejects.toThrow('already opened');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a reached chest open when the roster changes', async () => {
+    tx.$queryRaw.mockResolvedValue([{ userId: 'b', amount: 200 }]);
+    await keepReachedChests(tx as never, 'g', NOW);
+    const markers = [1, 2, 3].map((tier) => ({ month: `chest:2026-12-14:g:${tier}` }));
+    expect(tx.guildSeason.createMany).toHaveBeenCalledWith({
+      data: markers,
+      skipDuplicates: true,
+    });
+
+    // The member who did most of the work left: the guild is far from the goal.
+    tx.guildMember.findUnique.mockResolvedValue(member());
+    tx.$queryRaw.mockResolvedValue([{ userId: 'me', amount: 1 }]);
+    tx.guildSeason.findMany.mockResolvedValue(markers);
+    await expect(claimGuildChest('me', 3, NOW)).resolves.toMatchObject({ tier: 3 });
   });
 
   it('keeps players outside a guild and the game’s own players out', async () => {

@@ -116,8 +116,8 @@ export function DailyCheckInPanel({
       const total = result.reward + result.bonus;
       notify(
         result.day === 7
-          ? `Week complete! +${total} coins, enough for a themed pack.`
-          : `Day ${result.day} done: +${total} coins.`,
+          ? `Week complete! +${total} WikiCoins.`
+          : `Day ${result.day} done: +${total} WikiCoins.`,
         'success',
       );
     } catch (cause) {
@@ -163,7 +163,7 @@ export function DailyCheckInPanel({
           className="btn-primary w-full justify-center"
         >
           {claiming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          Check in · +{status.nextReward + bonus} coins
+          Check in · +{status.nextReward + bonus} WikiCoins
         </button>
       )}
 
@@ -195,7 +195,7 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
         return (
           <li
             key={day}
-            aria-label={`Day ${day}: ${coins} coins${filled ? ', done' : isToday ? ', today' : ''}`}
+            aria-label={`Day ${day}: ${coins} WikiCoins${filled ? ', done' : isToday ? ', today' : ''}`}
             className={cn(
               'flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 ring-inset transition',
               filled
@@ -295,7 +295,7 @@ function CardOfTheDay({
         {card.owned ? (
           <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <Check className="h-3.5 w-3.5" aria-hidden />
-            In your collection: +{bonus} coins at check-in
+            In your collection: +{bonus} WikiCoins at check-in
           </p>
         ) : claimedToday ? (
           <p className="text-xs text-ink-secondary">
@@ -309,7 +309,7 @@ function CardOfTheDay({
           </p>
         ) : (
           <p className="text-xs text-ink-secondary">
-            Own it for +{bonus} coins at check-in.{' '}
+            Own it for +{bonus} WikiCoins at check-in.{' '}
             <Link
               href={marketHref}
               className="font-medium text-blue-600 hover:underline dark:text-blue-400"

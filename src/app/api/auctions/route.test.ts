@@ -128,7 +128,7 @@ describe('GET /api/auctions', () => {
     ] as any);
     const response = await GET(new Request('http://localhost/api/auctions?mine=1&pastSales=1'));
     expect(response.status).toBe(200);
-    expect(mockedFindMany).toHaveBeenLastCalledWith(
+    expect(mockedFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           sellerId: 'seller-1',
@@ -174,6 +174,36 @@ describe('GET /api/auctions', () => {
     await GET(new Request('http://localhost/api/auctions?rarity=BOGUS'));
     const where = mockedFindMany.mock.calls[0]?.[0]?.where as Record<string, unknown>;
     expect(where).not.toHaveProperty('userCard');
+  });
+
+  it('says when more lots wait, and serves them from an offset', async () => {
+    mockedFindMany.mockResolvedValue([
+      auctionRow({ id: 'a', expiresInMs: 1_000 }),
+      auctionRow({ id: 'b', expiresInMs: 2_000 }),
+      auctionRow({ id: 'c', expiresInMs: 3_000 }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ] as any);
+    const page = async (offset: number) => {
+      const res = await GET(new Request(`http://localhost/api/auctions?limit=2&offset=${offset}`));
+      const body = (await res.json()) as { auctions: Array<{ id: string }>; hasMore: boolean };
+      return { ids: body.auctions.map((row) => row.id), hasMore: body.hasMore };
+    };
+    expect(await page(0)).toEqual({ ids: ['a', 'b'], hasMore: true });
+    expect(await page(2)).toEqual({ ids: ['c'], hasMore: false });
+  });
+
+  it('shows an automatic bid limit to its owner only', async () => {
+    const row = { ...auctionRow(), proxyBidderId: 'me', proxyCeiling: 300 };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    mockedFindMany.mockResolvedValue([row] as any);
+    const limitFor = async (viewer: string) => {
+      mockedUserId.mockResolvedValue(viewer);
+      const res = await GET(new Request('http://localhost/api/auctions'));
+      return ((await res.json()) as { auctions: Array<{ myMaxBid: number | null }> }).auctions[0]!
+        .myMaxBid;
+    };
+    expect(await limitFor('me')).toBe(300);
+    expect(await limitFor('rival')).toBeNull();
   });
 
   it('applies the price range and paginates after sorting', async () => {

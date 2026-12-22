@@ -371,7 +371,7 @@ export function PackCarousel({
             ref={stageRef}
             className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden sm:h-[25rem] lg:h-[27rem]"
             role="radiogroup"
-            aria-label="Boosters"
+            aria-label="Packs"
             onTouchStart={(event) => {
               const touch = event.touches[0];
               if (touch) gesture.current = { x: touch.clientX, y: touch.clientY };
@@ -486,7 +486,7 @@ export function PackCarousel({
             type="button"
             onClick={() => step(-1)}
             disabled={items.length < 2}
-            aria-label="Previous booster"
+            aria-label="Previous pack"
             // Halfway between the track's edge and the neighboring cover's
             // near edge, not flush against the edge. The neighbor's near
             // edge sits at ~(track width)/4 - 126px from this edge (derived
@@ -502,7 +502,7 @@ export function PackCarousel({
             type="button"
             onClick={() => step(1)}
             disabled={items.length < 2}
-            aria-label="Next booster"
+            aria-label="Next pack"
             className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
@@ -510,9 +510,9 @@ export function PackCarousel({
           <p
             className="sr-only"
             aria-live="polite"
-            aria-label={`Booster ${current + 1} of ${items.length}`}
+            aria-label={`Pack ${current + 1} of ${items.length}`}
           >
-            Booster {current + 1} of {items.length}
+            Pack {current + 1} of {items.length}
           </p>
         </>
       )}

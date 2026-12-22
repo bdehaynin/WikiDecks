@@ -32,7 +32,7 @@ export const TIMED_OUT = -1;
 export const BATTLE_DECK_CARDS = 3;
 /** Shown when a player tries to start a battle without a playable deck. */
 export const NEED_CARDS_MESSAGE =
-  'You need three free cards about three different articles to battle. Open a booster to get more.';
+  'You need three free cards about three different articles to battle. Open a pack to get more.';
 /** Locks that keep a copy out of a new battle deck (a pending trade does not). */
 export const BATTLE_UNAVAILABLE_LOCKS: readonly string[] = [
   'Auction',

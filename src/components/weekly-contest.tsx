@@ -40,7 +40,7 @@ import { WikiCard } from './wiki-card';
 import { BoardRules } from './rank-row';
 
 export function prizeSummary(prize: ContestPrize): string {
-  const coins = `${formatNumber(prize.coins)} coins`;
+  const coins = `${formatNumber(prize.coins)} WikiCoins`;
   return prize.proPack ? `${coins} + a free PRO pack` : coins;
 }
 

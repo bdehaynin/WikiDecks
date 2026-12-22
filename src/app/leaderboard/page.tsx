@@ -4,7 +4,7 @@ import { LeaderboardView } from '@/components/leaderboard-view';
 
 export const metadata: Metadata = {
   title: 'Leaderboard',
-  description: 'Top players and top guilds by collection power and duel victories.',
+  description: 'Top players and top guilds by collection power and battle victories.',
 };
 
 /**

@@ -84,6 +84,8 @@ export function IndexedCatalogView({
   useEffect(() => {
     setSearch(start.q);
   }, [start.q]);
+  // Taken off the wishlist from the open card popup.
+  const [unwished, setUnwished] = useState<string | null>(null);
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
   const [hideOwned, setHideOwned] = useState(start.hideOwned);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -393,8 +395,27 @@ export function IndexedCatalogView({
           card={selected}
           owner={null}
           isPro={isPro}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null);
+            // Only the card taken off the wishlist leaves the list, so the
+            // player keeps their place.
+            if (wishlistOnly && unwished) {
+              setArticles((current) => current.filter((entry) => entry.wikiTitle !== unwished));
+              setPage((current) =>
+                current
+                  ? {
+                      ...current,
+                      totalCount: Math.max(0, current.totalCount - 1),
+                      // The wishlist cursor is an offset: one card fewer before it.
+                      nextCursor: current.nextCursor && String(Number(current.nextCursor) - 1),
+                    }
+                  : current,
+              );
+            }
+            setUnwished(null);
+          }}
           onChanged={() => void load()}
+          onWishlistChange={(wished) => setUnwished(wished ? null : selected.wikiTitle)}
         />
       ) : null}
       {guest ? (

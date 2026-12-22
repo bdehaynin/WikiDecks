@@ -24,6 +24,7 @@ import { NextResponse } from 'next/server';
 import { timedRoute } from '@/lib/server/request-timing';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { recordPackOpening } from '@/lib/server/guild-activity';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
@@ -160,6 +161,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
 
       await markFirstPulls(tx, userId, draw.cards);
       const granted = await tx.userCard.createMany({ data: copyPlan.data });
+      await recordPackOpening(tx, userId);
 
       return { kind: 'ok' as const, grantedCount: granted.count };
     });

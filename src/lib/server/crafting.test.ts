@@ -369,6 +369,19 @@ describe('tradeUpBulk tier batches', () => {
   });
 });
 
+describe('favorites', () => {
+  it('refuses a favorite, alone or in a batch, with nothing consumed', async () => {
+    const ids = idList(4);
+    mockedCopies.mockResolvedValue(
+      copies(ids, 'COMMON').map((row, i) => ({ ...row, isFavorite: i === 2 })) as never,
+    );
+    const refused = { kind: 'locked', reason: 'FAVORITE' };
+    expect(await tradeUp('u-1', ids)).toEqual(refused);
+    expect(await tradeUpBulk('u-1', ids)).toEqual(refused);
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+});
+
 describe('reward draw', () => {
   it('draws a shared-tag reward through the indexed category keys, one row at a time', async () => {
     const ids = idList(4);

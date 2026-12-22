@@ -42,19 +42,24 @@ describe('botsEnabledFlag', () => {
 });
 
 describe('botLastCallPrice', () => {
-  const lot = { rarity: 'RARE' as const, spentToday: 0, boughtFromSellerToday: 0 };
+  const lot = {
+    rarity: 'RARE' as const,
+    cardId: 'card-7',
+    spentToday: 0,
+    boughtFromSellerToday: 0,
+  };
+  const value = botCardValue('RARE', 'card-7');
 
-  it('pays the fair price when the reserve is lower', () => {
-    expect(botLastCallPrice({ ...lot, startingBid: 10 })).toBe(botFairPrice('RARE'));
+  it('pays the value of the card itself, not one price per rarity', () => {
+    expect(botLastCallPrice({ ...lot, startingBid: 1 })).toBe(value);
+    expect(botLastCallPrice({ ...lot, startingBid: value })).toBe(value);
+    expect(botLastCallPrice({ ...lot, cardId: 'card-8', startingBid: 1 })).toBe(
+      botCardValue('RARE', 'card-8'),
+    );
   });
 
-  it('pays the reserve when it is above fair but within the ceiling', () => {
-    const reserve = botFairPrice('RARE') * 2;
-    expect(botLastCallPrice({ ...lot, startingBid: reserve })).toBe(reserve);
-  });
-
-  it('skips lots priced far above fair', () => {
-    expect(botLastCallPrice({ ...lot, startingBid: botFairPrice('RARE') * 2 + 1 })).toBeNull();
+  it('passes when the seller asks for more than the card is worth', () => {
+    expect(botLastCallPrice({ ...lot, startingBid: value + 1 })).toBeNull();
   });
 
   it('respects the per-seller cap and the daily budget', () => {
