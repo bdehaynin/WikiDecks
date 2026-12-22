@@ -9,7 +9,7 @@ import { AppShell } from '@/components/app-shell';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
 
-import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
+import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { siteOrigin } from '@/lib/site';
 
 import { PriceProvider } from '@/components/price-provider';
@@ -67,17 +67,15 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: '/icons/icon-180.png?v=2', sizes: '180x180', type: 'image/png' }],
   },
+  // No title or description here: each page is then shared under its own. The
+  // picture is `opengraph-image.tsx`, unless a page has one of its own.
   openGraph: {
-    title: DISPLAY_NAME,
-    description: APP_SHORT_TAGLINE,
     type: 'website',
     siteName: DISPLAY_NAME,
     locale: 'en_US',
   },
   twitter: {
-    card: 'summary',
-    title: DISPLAY_NAME,
-    description: APP_SHORT_TAGLINE,
+    card: 'summary_large_image',
   },
 };
 

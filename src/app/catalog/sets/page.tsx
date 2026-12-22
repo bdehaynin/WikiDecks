@@ -6,6 +6,7 @@ import { CollectionSetsView } from '@/components/collection-sets-view';
 export const metadata: Metadata = {
   title: 'Sets',
   description: 'Browse every category collection in WikiDecks, started or not.',
+  alternates: { canonical: '/catalog/sets' },
 };
 
 /**

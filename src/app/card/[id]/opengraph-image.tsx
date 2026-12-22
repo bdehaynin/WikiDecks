@@ -1,60 +1,14 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-
 import { ImageResponse } from 'next/og';
 
 import { APP_NAME } from '@/lib/brand';
 import { formatNumber } from '@/lib/format';
-import type { RarityTier } from '@/lib/scoring';
 import { getShareCard } from '@/lib/server/cards';
+import { artDataUrl, SHARE_SKIN } from '@/lib/server/share-image';
 
 export const runtime = 'nodejs';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 export const alt = 'A WikiDecks trading card';
-
-/** Mirrors the card skins in `components/wiki-card.tsx` (body, frame, pill). */
-const SKIN: Record<RarityTier, { body: string; frame: string; pill: string }> = {
-  COMMON: { body: '#c8ecd6', frame: '#4fae7c', pill: '#0b6b43' },
-  PC: { body: '#cfe4fa', frame: '#5ea2e8', pill: '#175aae' },
-  RARE: { body: '#ddd5fa', frame: '#9a7ff0', pill: '#4f33d8' },
-  SUPER_RARE: { body: '#f9cde8', frame: '#ec7fbf', pill: '#b31e73' },
-  ULTRA_RARE: { body: '#ffe3ae', frame: '#eda72e', pill: '#8a5600' },
-  LEGENDARY: { body: '#ffdd94', frame: '#e29a12', pill: '#7c5200' },
-};
-
-const ART_TIMEOUT_MS = 4_000;
-const ART_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
-
-/**
- * Card art as a data URL, or null. Fetched here (with a timeout and a type
- * check) rather than by the renderer, so a slow or unsupported image gives
- * a card without art instead of a failed preview.
- */
-async function artDataUrl(url: string | null): Promise<string | null> {
-  if (!url) return null;
-  try {
-    if (url.startsWith('/')) {
-      const file = path.join(process.cwd(), 'public', path.normalize(url.split('?')[0]!));
-      if (!file.startsWith(path.join(process.cwd(), 'public'))) return null;
-      const ext = path.extname(file).toLowerCase();
-      const type =
-        ext === '.png' ? 'image/png' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : null;
-      if (!type) return null;
-      return `data:${type};base64,${(await readFile(file)).toString('base64')}`;
-    }
-    if (!url.startsWith('https://')) return null;
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(ART_TIMEOUT_MS),
-      headers: { 'User-Agent': `${APP_NAME}/1.0 (share preview)` },
-    });
-    const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
-    if (!response.ok || !ART_TYPES.includes(type)) return null;
-    return `data:${type};base64,${Buffer.from(await response.arrayBuffer()).toString('base64')}`;
-  } catch {
-    return null;
-  }
-}
 
 function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
@@ -87,7 +41,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     );
   }
 
-  const skin = SKIN[card.rarity];
+  const skin = SHARE_SKIN[card.rarity];
   // Flagged photos stay off previews that unfurl in other apps.
   const art = card.isSensitive ? null : await artDataUrl(card.imageUrl);
   const stats: Array<[string, number]> = [

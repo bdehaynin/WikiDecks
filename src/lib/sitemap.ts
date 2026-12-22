@@ -31,7 +31,6 @@ export const DEFAULT_SITEMAP_LOWEST_RARITY: RarityTier = 'LEGENDARY';
 export const STATIC_SITEMAP_PATHS = [
   '/',
   '/catalog',
-  '/legal',
   '/legal/terms',
   '/legal/privacy',
   '/legal/notice',

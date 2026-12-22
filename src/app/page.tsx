@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/lib/auth';
+import { APP_NAME, APP_SHORT_TAGLINE } from '@/lib/brand';
 import { getLandingCards } from '@/lib/server/cards';
 
 import { LandingAuthPanel } from '@/components/landing-auth-panel';
@@ -20,6 +22,13 @@ import {
  * - they go straight to the pack stage.
  */
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: { absolute: `${APP_NAME}: collect Wikipedia as trading cards` },
+  description: APP_SHORT_TAGLINE,
+  // One address for search engines, whatever sign-in parameters a link carries.
+  alternates: { canonical: '/' },
+};
 
 export default async function HomePage({
   searchParams,
