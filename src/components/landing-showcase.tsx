@@ -298,7 +298,7 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
               Live auction
             </p>
             <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-700 dark:text-amber-300">
-              1 240
+              1,240
             </p>
             <p className="text-[11px] text-ink-muted">7 bids</p>
             <p className="mt-2 border-t border-[var(--border)] pt-2 font-mono text-xs tabular-nums text-ink-body">
@@ -359,9 +359,9 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
         >
           {(
             [
-              ['1', 'Encyclo', '18 940', true],
-              ['2', 'MarieC', '17 205', false],
-              ['3', 'Wolfy', '15 880', false],
+              ['1', 'Encyclo', '18,940', true],
+              ['2', 'MarieC', '17,205', false],
+              ['3', 'Wolfy', '15,880', false],
             ] as const
           ).map(([rank, name, score, first]) => (
             <p

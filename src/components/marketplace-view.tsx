@@ -1781,7 +1781,7 @@ function AuctionPage({
                   onChange={(event) => setMaxBid(event.target.value)}
                   placeholder={`At least ${formatNumber(minimum)}`}
                   aria-describedby="bid-max-hint"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 {auction.isHighestBidder ? (
                   <button type="submit" disabled={isSubmitting} className="btn-primary px-5">

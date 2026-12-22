@@ -656,7 +656,7 @@ function DefenseQuiz({
         </div>
       ) : null}
       <div className={`flex flex-wrap items-start gap-4 ${open ? '!mt-0 pr-24' : ''}`}>
-        <div className="flex-1">
+        <div className="flex-1 max-sm:basis-full">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             {defending
               ? 'Your defense'
