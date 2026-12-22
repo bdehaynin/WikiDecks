@@ -1018,7 +1018,7 @@ describe('card backgrounds', () => {
   it('paints the zoomed backplate under the face without darkening it', () => {
     render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
     const backplate = screen.getByTestId('card-backplate');
-    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
+    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.223bdf39.webp');
     expect(backplate.className).toMatch(/scale-\[1\.8\]/);
     expect(screen.queryByTestId('card-body-scrim')).toBeNull();
   });

@@ -86,14 +86,18 @@ const nextConfig = {
   },
 
   /**
-   * Self-hosted font files carry a content hash in their names, so they can
-   * be cached for good; a changed font gets a new name.
+   * Self-hosted fonts and card textures carry a content hash in their names, so
+   * they can be cached for good; a changed file gets a new name.
    */
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
       {
         source: '/fonts/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/card-backgrounds/:file*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
     ];

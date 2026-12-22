@@ -154,6 +154,12 @@
     background-attachment: fixed;
   }
 
+  /* While a page loads its spinner is short: the footer would show, then jump
+     away as the content arrives. Below the fold, nothing on screen moves. */
+  main:has([aria-busy='true']) {
+    min-height: 100dvh;
+  }
+
   html.dark body {
     background:
       radial-gradient(900px 600px at 10% -5%, rgba(125, 160, 200, 0.14), transparent 60%),

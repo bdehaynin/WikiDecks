@@ -2,7 +2,7 @@
  * lib/card-backgrounds.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for the rarity-to-background mapping: all six rarities resolve
- * to distinct PNG URLs under the served directory.
+ * to distinct URLs under the served directory.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -11,14 +11,14 @@ import { RARITY_TIERS } from './scoring';
 import { CARD_BACKGROUNDS, cardBackgroundUrl } from './card-backgrounds';
 
 describe('CARD_BACKGROUNDS', () => {
-  it('maps every tier to its spec PNG', () => {
+  it('maps every tier to its texture', () => {
     expect(CARD_BACKGROUNDS).toEqual({
-      COMMON: '/card-backgrounds/common.png',
-      PC: '/card-backgrounds/uncommon.png',
-      RARE: '/card-backgrounds/rare.png',
-      SUPER_RARE: '/card-backgrounds/super_rare.png',
-      ULTRA_RARE: '/card-backgrounds/ultra_rare.png',
-      LEGENDARY: '/card-backgrounds/legendary.png',
+      COMMON: '/card-backgrounds/common.826ca034.webp',
+      PC: '/card-backgrounds/uncommon.7f18af13.webp',
+      RARE: '/card-backgrounds/rare.ec9b32ea.webp',
+      SUPER_RARE: '/card-backgrounds/super_rare.55f83bbf.webp',
+      ULTRA_RARE: '/card-backgrounds/ultra_rare.223bdf39.webp',
+      LEGENDARY: '/card-backgrounds/legendary.6e892e95.webp',
     });
   });
 
@@ -32,6 +32,6 @@ describe('CARD_BACKGROUNDS', () => {
   });
 
   it('falls back to Common for unknown input', () => {
-    expect(cardBackgroundUrl('BOGUS' as never)).toBe('/card-backgrounds/common.png');
+    expect(cardBackgroundUrl('BOGUS' as never)).toBe('/card-backgrounds/common.826ca034.webp');
   });
 });

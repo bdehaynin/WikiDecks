@@ -24,7 +24,7 @@ import { CardFavoriteButton } from './cards/card-favorite-button';
 /**
  * Saturated pastel skins per tier: the frame carries a strong saturated
  * border and the code pill a deep tone of the same hue. The body tint shows
- * only while the tier's PNG background (see `lib/card-backgrounds.ts`)
+ * only while the tier's background (see `lib/card-backgrounds.ts`)
  * loads - text renders in dark ink straight on the artwork. Common runs cool mint; heat
  * climbs the ladder to the Legendary gold edge.
  */
