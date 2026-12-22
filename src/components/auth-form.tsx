@@ -66,7 +66,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    searchParams.get('error') === 'google'
+      ? 'Google sign-in did not finish. Try again, or use an email and password.'
+      : null,
+  );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
   // Single-use bot token for registration. Bumped after a rejected attempt

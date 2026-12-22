@@ -287,6 +287,8 @@ export const authOptions: NextAuthOptions = {
 
   pages: {
     signIn: '/login',
+    // NextAuth's own error page is a bare grey box without a way back.
+    error: '/login',
   },
 
   providers: [

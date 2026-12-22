@@ -6,8 +6,8 @@ export const metadata = { title: 'Sign in' };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+  searchParams: Promise<{ callbackUrl?: string | string[]; error?: string | string[] }>;
 }) {
-  const { callbackUrl } = await searchParams;
-  redirect(authLandingUrl('login', callbackUrl));
+  const { callbackUrl, error } = await searchParams;
+  redirect(authLandingUrl('login', callbackUrl, error));
 }

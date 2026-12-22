@@ -94,10 +94,14 @@ export default async function HomePage({
       <aside
         id="account"
         aria-label="Account"
-        className="flex min-w-0 items-center justify-center border-t border-[var(--border)] bg-[var(--panel)] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
+        className="flex min-h-dvh min-w-0 items-center justify-center border-t border-[var(--border)] bg-[var(--panel)] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
       >
         <div className="w-full max-w-md">
-          <Suspense fallback={<div className="panel mx-auto max-w-md animate-pulse p-6" />}>
+          {/* As tall as the form: on a phone the page must already be long enough
+              for a link to #account to scroll the form into view. */}
+          <Suspense
+            fallback={<div className="panel mx-auto min-h-[36rem] max-w-md animate-pulse p-6" />}
+          >
             <LandingAuthPanel />
           </Suspense>
         </div>
