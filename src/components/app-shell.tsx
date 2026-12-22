@@ -59,6 +59,7 @@ import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
+import { UNREAD_MESSAGES_EVENT } from '@/lib/unread-messages-event';
 import { useBackToClose } from './use-back-to-close';
 import { useReadyRewards } from './use-ready-rewards';
 
@@ -108,6 +109,17 @@ function isMoreNavPath(pathname: string) {
   );
 }
 
+/** How many players wrote something the player has not read, as the bell saw it. */
+function useUnreadMessages(): number {
+  const [senders, setSenders] = useState(0);
+  useEffect(() => {
+    const update = (event: Event) => setSenders((event as CustomEvent<number>).detail);
+    window.addEventListener(UNREAD_MESSAGES_EVENT, update);
+    return () => window.removeEventListener(UNREAD_MESSAGES_EVENT, update);
+  }, []);
+  return senders;
+}
+
 function subscribeDesktopLayout(onChange: () => void) {
   if (typeof window.matchMedia !== 'function') return () => {};
   const media = window.matchMedia('(min-width: 1280px)');
@@ -140,6 +152,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     () => false,
   );
   const readyRewards = useReadyRewards(pathname, status === 'authenticated');
+  const unreadMessages = useUnreadMessages();
 
   // Signed-out marketing page: full-bleed landing with its own sticky
   // signup panel, no sidebar or top bars. Signed-in visitors never land
@@ -163,7 +176,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
         {desktopLayout ? (
-          <SidebarBody onNavigate={() => undefined} readyRewards={readyRewards} />
+          <SidebarBody
+            onNavigate={() => undefined}
+            readyRewards={readyRewards}
+            unreadMessages={unreadMessages}
+          />
         ) : null}
       </aside>
 
@@ -195,6 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               sheet
               mobileMore
               readyRewards={readyRewards}
+              unreadMessages={unreadMessages}
             />
           </div>
         </div>
@@ -258,7 +276,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SalesTermsConsentHost />
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
       {status === 'authenticated' ? (
-        <BottomNav onMore={() => setDrawerOpen(true)} readyRewards={readyRewards} />
+        <BottomNav
+          onMore={() => setDrawerOpen(true)}
+          readyRewards={readyRewards}
+          unreadMessages={unreadMessages}
+        />
       ) : null}
     </div>
   );
@@ -270,7 +292,15 @@ export function AppShell({ children }: { children: ReactNode }) {
  * (guilds, duels, settings, …). The `main` bottom padding clears it; the
  * safe-area inset keeps it off the home indicator.
  */
-function BottomNav({ onMore, readyRewards }: { onMore: () => void; readyRewards: number }) {
+function BottomNav({
+  onMore,
+  readyRewards,
+  unreadMessages,
+}: {
+  onMore: () => void;
+  readyRewards: number;
+  unreadMessages: number;
+}) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname);
   const { navRef, probeRef } = usePinnedToVisualViewport();
@@ -324,7 +354,7 @@ function BottomNav({ onMore, readyRewards }: { onMore: () => void; readyRewards:
                 aria-hidden
                 strokeWidth={moreActive ? 2.1 : 1.75}
               />
-              {readyRewards > 0 ? (
+              {readyRewards > 0 || unreadMessages > 0 ? (
                 <span
                   data-testid="more-rewards-dot"
                   aria-hidden
@@ -401,6 +431,7 @@ function SidebarBody({
   sheet = false,
   mobileMore = false,
   readyRewards = 0,
+  unreadMessages = 0,
 }: {
   onNavigate: () => void;
   showBrand?: boolean;
@@ -410,6 +441,8 @@ function SidebarBody({
   mobileMore?: boolean;
   /** Rewards waiting on the Achievements page, shown as a badge on its link. */
   readyRewards?: number;
+  /** Players with messages waiting to be read, shown on the Messages link. */
+  unreadMessages?: number;
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
@@ -530,6 +563,17 @@ function SidebarBody({
                     <span className="sr-only">
                       {`, ${readyRewards} ${readyRewards === 1 ? 'reward' : 'rewards'} ready`}
                     </span>
+                  </>
+                ) : null}
+                {item.href === '/messages' && unreadMessages > 0 ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className="ml-auto rounded-full bg-amber-400 px-1.5 text-[10px] font-bold leading-4 text-amber-950"
+                    >
+                      {unreadMessages}
+                    </span>
+                    <span className="sr-only">, unread</span>
                   </>
                 ) : null}
               </Link>

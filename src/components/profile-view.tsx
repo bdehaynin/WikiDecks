@@ -315,7 +315,7 @@ export function ProfileView({
                 onClick={() => void openPhotoPicker()}
                 title="Change profile photo"
                 aria-label="Change profile photo"
-                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-ink-secondary ring-1 ring-surface-border transition-colors hover:text-ink"
+                className="tap-area absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-ink-secondary ring-1 ring-surface-border transition-colors hover:text-ink"
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden />
               </button>
@@ -488,7 +488,7 @@ export function ProfileView({
               aria-selected={profileTab === entry.id}
               onClick={() => selectTab(entry.id)}
               className={cn(
-                'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                'min-w-0 flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
                 profileTab === entry.id
                   ? 'bg-surface-raised text-ink shadow'
                   : 'text-ink-muted hover:text-ink-body',
@@ -496,7 +496,7 @@ export function ProfileView({
             >
               {entry.label}
               {entry.count !== null ? (
-                <span className="ml-1.5 font-mono text-xs tabular-nums text-ink-muted">
+                <span className="ml-1.5 font-mono text-xs tabular-nums text-ink-muted max-[400px]:ml-0 max-[400px]:block">
                   {formatNumber(entry.count)}
                 </span>
               ) : null}

@@ -157,6 +157,7 @@ export function TradeProposalModal({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
   const { notify } = useToast();
 
   const isCounter = counter !== undefined;
@@ -377,7 +378,7 @@ export function TradeProposalModal({
             ? `Counter ${receiverUsername}'s offer`
             : `Propose a trade to ${receiverUsername}`
         }
-        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5"
+        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5 [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:500px)]:overflow-y-auto"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -415,7 +416,10 @@ export function TradeProposalModal({
             Loading inventories…
           </p>
         ) : (
-          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3">
+          <form
+            onSubmit={submit}
+            className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:500px)]:flex-none"
+          >
             <div
               className="grid grid-cols-2 border-b border-surface-border"
               role="tablist"
@@ -579,7 +583,7 @@ export function TradeProposalModal({
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg">
+              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg [@media(max-height:500px)]:max-h-[60dvh] [@media(max-height:500px)]:flex-none">
                 <CardPickGrid
                   entries={tab === 'mine' ? visibleMine : visibleTheirs}
                   selected={tab === 'mine' ? selectedMine : selectedTheirs}
@@ -613,8 +617,21 @@ export function TradeProposalModal({
               </div>
             </div>
 
+            {/* Folded on phones, so the cards keep the room. */}
+            {noteOpen || note ? null : (
+              <button
+                type="button"
+                onClick={() => setNoteOpen(true)}
+                className="btn-ghost shrink-0 justify-center sm:hidden [@media(max-height:500px)]:inline-flex"
+              >
+                Add a message
+              </button>
+            )}
             <div
-              className="flex shrink-0 flex-wrap gap-1.5"
+              className={cn(
+                'flex shrink-0 flex-wrap gap-1.5',
+                !noteOpen && !note && 'max-sm:hidden [@media(max-height:500px)]:hidden',
+              )}
               role="group"
               aria-label="Quick messages"
             >
@@ -636,7 +653,12 @@ export function TradeProposalModal({
               ))}
             </div>
 
-            <label className="block shrink-0">
+            <label
+              className={cn(
+                'block shrink-0',
+                !noteOpen && !note && 'max-sm:hidden [@media(max-height:500px)]:hidden',
+              )}
+            >
               <span className="sr-only">Message to {receiverUsername} (optional)</span>
               <textarea
                 value={note}

@@ -27,11 +27,14 @@ import {
   Coins,
   Gavel,
   Heart,
+  MessageCircle,
   Trophy,
   UserPlus,
   Users,
   Zap,
 } from 'lucide-react';
+
+import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { createPortal } from 'react-dom';
 
 import {
@@ -62,6 +65,7 @@ const KIND_ICON = {
   sale: Coins,
   contest_prize: Trophy,
   achievement_ready: Award,
+  message: MessageCircle,
 } as const;
 
 function readWatermark(): number {
@@ -122,6 +126,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       if (balanceChanged) window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
       if (saleCompleted) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       setItems(result.notifications);
+      announceUnreadMessages(result.notifications.filter((item) => item.kind === 'message').length);
       failingRef.current = false;
     } catch (cause) {
       if (!failingRef.current) {

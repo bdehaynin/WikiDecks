@@ -168,7 +168,13 @@ export function SearchPalette() {
       if (suggestion.kind === 'person') router.push(`/profile?userId=${suggestion.match.id}`);
       else if (suggestion.kind === 'card')
         router.push(`/catalog?q=${encodeURIComponent(suggestion.card.displayTitle)}`);
-      else router.push('/collection/sets');
+      else {
+        const href = `/collection/sets?category=${encodeURIComponent(suggestion.label)}`;
+        // The sets page reads its address when it loads its sets, so from
+        // that page itself the set needs a fresh load.
+        if (window.location.pathname === '/collection/sets') window.location.assign(href);
+        else router.push(href);
+      }
     },
     [router],
   );

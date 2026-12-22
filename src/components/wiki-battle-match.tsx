@@ -641,7 +641,21 @@ function DefenseQuiz({
   }, [defending, open, question, seconds, busy, onAnswer]);
   return (
     <section className="panel space-y-5 p-6">
-      <div className="flex flex-wrap items-start gap-4">
+      {open ? (
+        // Zero height and sticky: the clock stays on screen under a long question.
+        <div className="sticky top-20 z-20 flex h-0 justify-end">
+          <div className="h-fit rounded-xl bg-[var(--panel-solid)]">
+            <div
+              role="timer"
+              aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
+              className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-600 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
+            >
+              {seconds ?? limit}s
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div className={`flex flex-wrap items-start gap-4 ${open ? '!mt-0 pr-24' : ''}`}>
         <div className="flex-1">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             {defending
@@ -665,15 +679,6 @@ function DefenseQuiz({
           <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-700 dark:text-blue-300">
             Question {shown + 1}/{pending.total}
           </span>
-        ) : null}
-        {open ? (
-          <div
-            role="timer"
-            aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
-            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-600 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
-          >
-            {seconds ?? limit}s
-          </div>
         ) : null}
       </div>
       {defending && !open && answeredCount === 0 ? (

@@ -92,6 +92,15 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
     };
   }, []);
 
+  // Switching between the two forms keeps what was typed, not the old errors.
+  const [shownMode, setShownMode] = useState(mode);
+  if (shownMode !== mode) {
+    setShownMode(mode);
+    setError(null);
+    setFieldErrors({});
+    setTurnstileToken(null);
+  }
+
   const isRegister = mode === 'register';
   const botCheckPassed = !isRegister || !isTurnstileConfigured || turnstileToken !== null;
 

@@ -382,13 +382,16 @@ export function GuildHubDashboard({
             </span>
           </p>
         ) : null}
-        <nav aria-label="Guild sections" className="flex gap-2 overflow-x-auto">
+        <nav
+          aria-label="Guild sections"
+          className="flex gap-2 max-sm:-mx-1 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
+        >
           {TABS.map((t) => (
             <button
               key={t}
               onClick={() => selectTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap`}
+              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:px-2.5`}
             >
               {t === 'members'
                 ? `Members (${guild.memberCount})`
@@ -454,7 +457,7 @@ export function GuildHubDashboard({
             </p>
           </section>
           <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-ink">Wishlist</h3>
               <button className="btn-primary" onClick={() => setModal('wishlist')}>
                 Request a card
@@ -468,7 +471,7 @@ export function GuildHubDashboard({
               {home?.wishlist.map((w) => (
                 <article
                   key={w.id}
-                  className={`space-y-2 rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
+                  className={`min-w-0 space-y-2 break-words rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
                 >
                   <p className="text-xs text-ink-muted">
                     {w.userId === selfId ? 'Your request' : w.username}

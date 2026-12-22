@@ -12,5 +12,5 @@ export function LandingAuthPanel() {
   // The links under the headline pick the form through the address.
   useEffect(() => setMode(asked), [asked]);
 
-  return <AuthForm key={mode} mode={mode} onModeChange={setMode} />;
+  return <AuthForm mode={mode} onModeChange={setMode} />;
 }

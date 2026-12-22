@@ -91,7 +91,7 @@ export function ModalShell({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-3 top-3 z-10 rounded-full bg-white/70 p-1.5 text-slate-600 shadow-sm ring-1 ring-black/5 transition-colors hover:bg-white hover:text-slate-900 dark:bg-black/40 dark:text-white/80 dark:ring-white/10 dark:hover:bg-black/60 dark:hover:text-white"
+            className="tap-area absolute right-3 top-3 z-10 rounded-full bg-white/70 p-1.5 text-slate-600 shadow-sm ring-1 ring-black/5 transition-colors hover:bg-white hover:text-slate-900 dark:bg-black/40 dark:text-white/80 dark:ring-white/10 dark:hover:bg-black/60 dark:hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>

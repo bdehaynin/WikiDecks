@@ -21,6 +21,15 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { FirstVisitGuide, updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
+/** The room's stored phase, in the player's words. */
+const PARTY_STATUS: Record<string, string> = {
+  lobby: 'Waiting to start',
+  question: 'In progress',
+  reveal: 'In progress',
+  finished: 'Finished',
+  cancelled: 'Cancelled',
+};
+
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const { status, data: session } = useSession();
   const router = useRouter();
@@ -259,7 +268,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                     >
                       <span className="font-mono tracking-widest">{p.code}</span>
                       <span className="text-xs text-ink-muted">
-                        {formatCount(p.players, 'player')} · {p.status}
+                        {formatCount(p.players, 'player')} · {PARTY_STATUS[p.status] ?? p.status}
                       </span>
                     </Link>
                   ))}

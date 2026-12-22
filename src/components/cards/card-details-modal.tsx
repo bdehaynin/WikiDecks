@@ -639,7 +639,7 @@ export function CardDetailsModal({
                     type="button"
                     onClick={onClose}
                     aria-label="Close details"
-                    className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
+                    className="tap-area absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
                   >
                     <X className="h-4 w-4" aria-hidden />
                   </button>
@@ -1182,7 +1182,7 @@ function PanelTab({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
+        'tap-area relative flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
         active ? 'bg-surface-raised text-ink shadow' : 'text-ink-secondary hover:text-ink-body',
       )}
     >

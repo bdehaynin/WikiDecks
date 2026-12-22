@@ -506,3 +506,25 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
     scroll-behavior: auto !important;
   }
 }
+
+/* iPhones zoom the page into any field with text under 16px: keep fields at
+   16px on touch screens, whatever size their classes ask for. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* A small control that keeps its look but answers taps on at least 40px.
+     The control itself must be positioned (`relative` or `absolute`). */
+  .tap-area::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
+  }
+}

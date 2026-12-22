@@ -160,7 +160,7 @@ export function TradesView() {
 
   return (
     <div className="space-y-4">
-      <div className="panel flex items-center gap-1 p-2 sm:gap-2 sm:p-3">
+      <div className="panel flex flex-wrap items-center gap-1 p-2 sm:gap-2 sm:p-3">
         {TABS.map((entry) => (
           <button
             key={entry.id}

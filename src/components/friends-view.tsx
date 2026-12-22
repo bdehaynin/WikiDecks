@@ -314,7 +314,7 @@ export function FriendsView() {
                       <button
                         type="button"
                         onClick={() => void answer(request.friendshipId, 'ACCEPT')}
-                        className="btn-primary flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-primary tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden />
                         Accept
@@ -322,7 +322,7 @@ export function FriendsView() {
                       <button
                         type="button"
                         onClick={() => void answer(request.friendshipId, 'REJECT')}
-                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden />
                         Decline
@@ -384,14 +384,14 @@ export function FriendsView() {
                     <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                       <Link
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
-                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <Swords className="h-3.5 w-3.5" aria-hidden />
                         Battle
                       </Link>
                       <Link
                         href={`/messages?with=${friend.userId}`}
-                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         Message
                       </Link>

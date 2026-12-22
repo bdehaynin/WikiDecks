@@ -27,6 +27,8 @@ vi.mock('@/lib/prisma', () => ({
     card: { findMany: vi.fn() },
     guildGiftReceipt: { findMany: vi.fn() },
     userAchievement: { findMany: vi.fn() },
+    directMessage: { groupBy: vi.fn() },
+    user: { findMany: vi.fn() },
   },
 }));
 
@@ -73,6 +75,7 @@ beforeEach(() => {
   vi.mocked(prisma.contestResult.findMany).mockResolvedValue([]);
   vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([]);
   vi.mocked(prisma.userAchievement.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([] as never);
 });
 
 describe('GET /api/notifications', () => {
@@ -226,7 +229,7 @@ describe('GET /api/notifications', () => {
     };
     const item = body.notifications.find((entry) => entry.id === 'wishlist:a-wish');
     expect(item?.kind).toBe('wishlist');
-    expect(item?.href).toBe('/auctions');
+    expect(item?.href).toBe('/auctions?q=Grail%20Card');
     expect(item?.detail).toContain('120 WikiCoins');
   });
 
@@ -387,4 +390,25 @@ it('lists achievements reached but not claimed, and skips retired codes', async 
   expect(vi.mocked(prisma.userAchievement.findMany).mock.calls[0]![0]).toMatchObject({
     where: { userId: 'u-me', claimedAt: null },
   });
+});
+
+it('has one line per player who wrote something still unread', async () => {
+  mockedUserId.mockResolvedValue('u-me');
+  vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([
+    {
+      senderId: 'u-bob',
+      _count: { _all: 3 },
+      _max: { createdAt: new Date('2026-12-22T10:00:00Z') },
+    },
+    { senderId: 'u-gone', _count: { _all: 1 }, _max: { createdAt: new Date() } },
+  ] as never);
+  vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: 'u-bob', username: 'bob' }] as never);
+  const result = await (await GET()).json();
+  expect(result.notifications).toEqual([
+    expect.objectContaining({
+      kind: 'message',
+      title: '3 new messages from bob',
+      href: '/messages?with=u-bob',
+    }),
+  ]);
 });

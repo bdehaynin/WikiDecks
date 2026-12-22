@@ -134,12 +134,21 @@ export default async function ProPage({ searchParams }: ProPageProps) {
                 <td className="px-5 py-3 text-ink-muted max-sm:p-0">
                   <span className="inline-flex items-center gap-1.5">
                     <Minus className="h-3 w-3 text-ink-muted" aria-hidden />
+                    <span aria-hidden className="font-medium sm:hidden">
+                      Free:
+                    </span>
                     {perk.free}
                   </span>
                 </td>
                 <td className="px-5 py-3 text-ink-body max-sm:p-0">
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="h-3.5 w-3.5 text-green-400" aria-hidden />
+                    <span
+                      aria-hidden
+                      className="font-medium text-[color:var(--pro-text)] sm:hidden"
+                    >
+                      PRO:
+                    </span>
                     {perk.pro}
                   </span>
                 </td>

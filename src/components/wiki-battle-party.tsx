@@ -300,7 +300,19 @@ function PartyQuiz({
   const correct = view.reveal?.correctOption;
   return (
     <section className="panel space-y-5 p-6">
-      <div className="flex items-start gap-4">
+      {/* Zero height and sticky: the clock stays on screen under a long question. */}
+      <div className="sticky top-20 z-20 flex h-0 justify-end">
+        <div className="h-fit rounded-xl bg-[var(--panel-solid)]">
+          <div
+            role="timer"
+            aria-label={`${formatCount(seconds, 'second')} remaining`}
+            className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-700 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
+          >
+            {seconds}s
+          </div>
+        </div>
+      </div>
+      <div className="!mt-0 flex items-start gap-4 pr-24">
         <div className="flex-1">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             Question {view.index + 1}/{view.total}
@@ -309,13 +321,6 @@ function PartyQuiz({
           <p className="mt-1 text-xs text-ink-muted">
             {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalog'}
           </p>
-        </div>
-        <div
-          role="timer"
-          aria-label={`${formatCount(seconds, 'second')} remaining`}
-          className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-700 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
-        >
-          {seconds}s
         </div>
       </div>
       <p className="text-xl text-ink">{question.quiz.prompt}</p>

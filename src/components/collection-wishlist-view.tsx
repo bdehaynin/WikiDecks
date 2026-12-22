@@ -23,12 +23,15 @@ import {
   unwantWishlistBulk,
   type WishlistCardView,
 } from '@/lib/api-client';
+import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
+import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { ArtworkFallback, WikiCard } from './wiki-card';
 import { cardGridClassName } from './card-grid-size';
@@ -38,6 +41,7 @@ const PAGE_SIZE = 60;
 export function CollectionWishlistView() {
   const { data: session, status } = useSession();
   const userId = session?.user?.id ?? null;
+  const { isPro } = usePlayer();
   const { notify } = useToast();
 
   const [cards, setCards] = useState<WishlistCardView[]>([]);
@@ -51,6 +55,8 @@ export function CollectionWishlistView() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [unwished, setUnwished] = useState(false);
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -282,7 +288,7 @@ export function CollectionWishlistView() {
                       card={toDisplayCardFromWishlist(row)}
                       size="md"
                       gridDensity="medium"
-                      onSelect={selecting ? () => toggle(row.wikiTitle) : undefined}
+                      onSelect={selecting ? () => toggle(row.wikiTitle) : setDetails}
                     />
                   )}
                   {selecting ? (
@@ -387,6 +393,20 @@ export function CollectionWishlistView() {
           busy={busy}
           onConfirm={() => void clearAll()}
           onCancel={() => setConfirmClear(false)}
+        />
+      ) : null}
+      {details ? (
+        <CardDetailsModal
+          card={details}
+          owner={null}
+          isPro={isPro}
+          onClose={() => {
+            setDetails(null);
+            if (unwished) void load(pageIndex);
+            setUnwished(false);
+          }}
+          onChanged={() => undefined}
+          onWishlistChange={(wished) => setUnwished(!wished)}
         />
       ) : null}
     </div>
