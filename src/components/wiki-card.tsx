@@ -13,7 +13,7 @@ import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
-import { cardSummary } from '@/lib/card-summary';
+import { cardSummary, withoutEmptyBrackets } from '@/lib/card-summary';
 import { artworkMonogram } from '@/lib/card-monogram';
 import { blockTouchMenu } from '@/lib/touch-menu';
 import { tagColorStyle } from '@/lib/tag-colors';
@@ -417,7 +417,8 @@ export function WikiCard({
   // one-line summary. The blur decision never depends on this text: it reads the
   // stored `isSensitive` flag (resolved server-side before first paint),
   // so late-arriving copy can neither blur nor unblur the artwork.
-  const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
+  const detailExcerpt =
+    size === 'lg' && articleText.trim() ? withoutEmptyBrackets(articleText).trim() : null;
   const { ref: titleRef, tall: titleTall, lines: titleLines } = useTitleIsTall(card.displayTitle);
   const [summaryLinesFree, summaryLinesTall] = CARD_TYPE[gridDensity].summaryLines;
   const summaryClamp = SUMMARY_CLAMP[titleTall ? summaryLinesTall : summaryLinesFree];

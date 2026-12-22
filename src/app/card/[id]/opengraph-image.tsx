@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og';
 
 import { APP_NAME } from '@/lib/brand';
+import { withoutEmptyBrackets } from '@/lib/card-summary';
 import { formatNumber } from '@/lib/format';
 import { getShareCard } from '@/lib/server/cards';
 import { artDataUrl, SHARE_SKIN } from '@/lib/server/share-image';
@@ -128,7 +129,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             {clip(card.displayTitle, 70)}
           </div>
           <div style={{ display: 'flex', fontSize: 24, lineHeight: 1.35, color: '#334155' }}>
-            {clip(card.snippet.replace(/\s+/g, ' ').trim(), 150)}
+            {clip(withoutEmptyBrackets(card.snippet).replace(/\s+/g, ' ').trim(), 150)}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>

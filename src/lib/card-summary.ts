@@ -40,6 +40,14 @@ function firstSentenceOf(text: string): string | null {
   return null;
 }
 
+/**
+ * Wikipedia's plain text drops pronunciations and leaves their brackets behind:
+ * "id Software LLC () is an American video game developer".
+ */
+export function withoutEmptyBrackets(text: string): string {
+  return text.replace(/\s+\(\s*\)/g, '');
+}
+
 /** Plain, compact card-face copy. Article leads belong in the inspector. */
 export function cardSummary(snippet: string | null | undefined, extract?: string | null): string {
   const decodeEntities = (value: string) =>
@@ -61,7 +69,7 @@ export function cardSummary(snippet: string | null | undefined, extract?: string
         }
       });
   const clean = (value: string) =>
-    decodeEntities(value.replace(/<[^>]*>/g, ' '))
+    withoutEmptyBrackets(decodeEntities(value.replace(/<[^>]*>/g, ' ')))
       .replace(/\[\d+(?:[,–-]\d+)*\]/g, '')
       .replace(/(?:^|\n)\s*(?:[-_*]{3,}|={2,}[^\n]*={2,})\s*(?=\n|$)/g, ' ')
       .replace(/\s+/g, ' ')

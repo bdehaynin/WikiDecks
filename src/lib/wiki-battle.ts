@@ -1,4 +1,5 @@
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
+import { withoutEmptyBrackets } from '@/lib/card-summary';
 import type { RarityTier } from '@/lib/scoring';
 import type { BattleRatingResult } from './battle-rating';
 import { battleAttack } from './linked-cards';
@@ -404,7 +405,9 @@ const ABBREVIATIONS = new Set(
 export function clozeSentences(text: string): string[] {
   const sentences: string[] = [];
   let current = '';
-  for (const piece of text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
+  for (const piece of withoutEmptyBrackets(text)
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/)) {
     current = current ? `${current} ${piece}` : piece;
     const last = /([\p{L}]+)[.!?]$/u.exec(piece)?.[1] ?? '';
     const abbreviation =

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { cardSummary } from './card-summary';
+import { cardSummary, withoutEmptyBrackets } from './card-summary';
 
 describe('cardSummary', () => {
+  it('drops the brackets a missing pronunciation leaves behind', () => {
+    expect(cardSummary('id Software LLC () is an American video game developer.')).toBe(
+      'id Software LLC is an American video game developer.',
+    );
+    expect(withoutEmptyBrackets('Call main() from A ( ) here (now).')).toBe(
+      'Call main() from A here (now).',
+    );
+  });
+
   it('prefers the concise description and removes markup, rules and citation markers', () => {
     expect(cardSummary('<p>Computing pioneer.[2]</p>\n---\n', 'A long article.')).toBe(
       'Computing pioneer.',
