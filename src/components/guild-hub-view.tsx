@@ -953,7 +953,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       onClose={onClose}
       wide
       sheet
-      className="h-[min(92vh,900px)] max-h-[92vh] max-w-[min(96vw,1280px)]"
+      className="h-[min(92dvh,900px)] max-h-[92dvh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">

@@ -202,7 +202,7 @@ export function OwnedCardPicker({
       onClose={() => {
         if (!busy) onClose();
       }}
-      className="flex max-h-[92vh] max-w-7xl flex-col overflow-hidden"
+      className="flex max-h-[92dvh] max-w-7xl flex-col overflow-hidden"
     >
       <div className="flex flex-wrap gap-2">
         <input

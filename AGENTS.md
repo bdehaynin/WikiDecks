@@ -223,3 +223,5 @@ One line each, newest last.
   accents, punctuation or two words written as one are not found.
 - 2026-12-23: a query on `cards` with an OR across tables, or on a column without an index, reads
   1.8 million rows (43 s on the live site). Check its plan on the live-size table first.
+- 2026-12-23: size windows with `dvh`, not `vh`: on a real phone `vh` ignores the address bar, so
+  the title and the X end up off screen. Desktop emulators do not show it.
