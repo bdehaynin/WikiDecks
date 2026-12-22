@@ -1025,12 +1025,12 @@ describe('card backgrounds', () => {
 
   it('maps every rarity to its own asset', () => {
     const tiers = [
-      ['COMMON', 'common.png'],
-      ['PC', 'uncommon.png'],
-      ['RARE', 'rare.png'],
-      ['SUPER_RARE', 'super_rare.png'],
-      ['ULTRA_RARE', 'ultra_rare.png'],
-      ['LEGENDARY', 'legendary.png'],
+      ['COMMON', 'common.'],
+      ['PC', 'uncommon.'],
+      ['RARE', 'rare.'],
+      ['SUPER_RARE', 'super_rare.'],
+      ['ULTRA_RARE', 'ultra_rare.'],
+      ['LEGENDARY', 'legendary.'],
     ] as const;
     for (const [rarity, file] of tiers) {
       const { unmount } = render(

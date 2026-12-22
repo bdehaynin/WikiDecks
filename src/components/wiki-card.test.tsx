@@ -295,7 +295,7 @@ describe('WikiCard artwork viewport', () => {
     render(<WikiCard card={testCard({ rarity: 'LEGENDARY' })} />);
     const backplate = screen.getByTestId('card-backplate');
     expect(backplate.className).toMatch(/scale-\[1\.8\]/);
-    expect(backplate.getAttribute('style')).toContain('legendary.png');
+    expect(backplate.getAttribute('style')).toContain('legendary.');
   });
 
   it('uses the standard backplate for legacy Full Art flags', () => {
@@ -344,7 +344,7 @@ describe('WikiCard artwork viewport', () => {
       />,
     );
     expect(screen.getByTestId('artwork-fallback')).toBeTruthy();
-    expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain('legendary.png');
+    expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain('legendary.');
     expect(screen.queryByTestId('full-art-scrim')).toBeNull();
   });
 });

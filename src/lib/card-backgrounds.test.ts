@@ -27,7 +27,7 @@ describe('CARD_BACKGROUNDS', () => {
     expect(new Set(urls).size).toBe(RARITY_TIERS.length);
     for (const url of urls) {
       expect(url.startsWith('/card-backgrounds/')).toBe(true);
-      expect(url.endsWith('.png')).toBe(true);
+      expect(url.endsWith('.webp')).toBe(true);
     }
   });
 
