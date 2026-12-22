@@ -2,12 +2,12 @@
  * lib/packs/pack-art.ts
  * ---------------------------------------------------------------------------
  * Front and back art the 3D pack (`PackOpener3D`) wraps on its mesh, per
- * pack. The Standard Booster has its own iridescent art; every weekly theme
- * and the PRO pack share one premium template (gold seals and frame, theme
- * illustration in a medallion), rendered by `scripts/pack-art/render-covers.mjs`.
- * Featured themes get a front with the gold "SUPER RARE+ GUARANTEED" badge.
- * The monthly editions share the template too, with one front per month of
- * the year (the year itself is in the caption, not on the art).
+ * pack. The Standard Booster has its own iridescent art. Weekly themes and
+ * monthly editions follow it: a white pearl wrapper with the theme's tones and
+ * gold touches. Only the PRO pack is black. All are rendered by
+ * `scripts/pack-art/render-covers.mjs`. Featured themes get a front with the
+ * gold "SUPER RARE+" plate; the months get one front per month of the year
+ * (the year itself is in the caption, not on the art).
  */
 
 import { STANDARD_BOOSTER_DEFINITION, type PackDefinition } from './index';
