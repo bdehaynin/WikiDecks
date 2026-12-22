@@ -42,6 +42,28 @@ export function groupCopies<T>(copies: readonly T[], keys: CopyKeys<T>): CopySta
   });
 }
 
+interface PickableCopy {
+  userCardId: string;
+  isFavorite: boolean;
+  inAuction: boolean;
+  lockReason?: string | null;
+  tags?: readonly string[];
+}
+
+/**
+ * The ids of `count` copies to select from a pile. Copies are otherwise
+ * interchangeable on screen, so the ones a player would miss least go first:
+ * plain copies, then tagged ones, then favorites and copies held elsewhere.
+ */
+export function pickCopies(copies: readonly PickableCopy[], count: number): string[] {
+  const rank = (copy: PickableCopy) =>
+    copy.isFavorite || copy.inAuction || copy.lockReason ? 2 : copy.tags?.length ? 1 : 0;
+  return [...copies]
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, Math.max(0, count))
+    .map((copy) => copy.userCardId);
+}
+
 /**
  * Disambiguating `#n` tags for pickers, keyed by copy id.
  *

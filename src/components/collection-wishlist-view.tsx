@@ -348,13 +348,13 @@ export function CollectionWishlistView() {
       )}
 
       {selecting ? (
-        <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 xl:bottom-4">
-          <span className="mr-1 text-sm text-slate-300">
+        <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-xl items-center gap-2 whitespace-nowrap rounded-2xl border border-white/10 bg-zinc-950/95 p-2 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:p-3 xl:bottom-4">
+          <span className="mr-auto pl-1 text-sm text-slate-300 sm:mr-1">
             <strong className="text-emerald-300">{selected.size}</strong> selected
           </span>
           <button
             type="button"
-            className="btn-ghost"
+            className="btn-ghost px-2.5 text-xs sm:px-4 sm:text-sm"
             disabled={cards.length === 0}
             onClick={() =>
               setSelected(allOnPage ? new Set() : new Set(cards.map((card) => card.wikiTitle)))
@@ -364,8 +364,9 @@ export function CollectionWishlistView() {
           </button>
           <button
             type="button"
-            className="btn-ghost border-red-500/30 text-red-700 hover:bg-red-500/10 dark:text-red-300"
+            className="btn-ghost border-red-500/30 px-2.5 text-xs text-red-700 hover:bg-red-500/10 dark:text-red-300 sm:px-4 sm:text-sm"
             disabled={selected.size === 0 || busy}
+            aria-label="Remove selected"
             onClick={() => void remove([...selected])}
           >
             {busy ? (
@@ -373,7 +374,7 @@ export function CollectionWishlistView() {
             ) : (
               <Trash2 className="h-4 w-4" aria-hidden />
             )}
-            Remove selected
+            Remove<span className="max-sm:hidden"> selected</span>
           </button>
         </div>
       ) : null}
