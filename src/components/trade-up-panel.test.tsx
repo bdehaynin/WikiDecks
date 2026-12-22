@@ -21,9 +21,15 @@ vi.mock('next/image', () => ({
   ),
 }));
 
-vi.mock('@/lib/api-client', () => ({ getCollection: vi.fn(), tradeUpBulkCraft: vi.fn() }));
+vi.mock('@/lib/api-client', () => ({
+  getCollection: vi.fn(),
+  tradeUpBulkCraft: vi.fn(),
+  tradeUpCraft: vi.fn(),
+  errorMessage: (_cause: unknown, fallback: string) => fallback,
+  ApiError: class extends Error {},
+}));
 
-import { getCollection, tradeUpBulkCraft } from '@/lib/api-client';
+import { getCollection, tradeUpBulkCraft, tradeUpCraft } from '@/lib/api-client';
 
 const mockedCollection = vi.mocked(getCollection);
 const mockedBulkCraft = vi.mocked(tradeUpBulkCraft);
@@ -235,6 +241,29 @@ describe('TradeUpPanel non-favorites sweep', () => {
     ...base,
     userCardId: copyId,
     ...extra,
+  });
+
+  it('spends duplicates before only copies in a single trade-up', async () => {
+    const twin = card('z', 'COMMON');
+    mockedCollection.mockResolvedValue(
+      shelf([
+        card('a', 'COMMON'),
+        card('b', 'COMMON'),
+        copy(twin, 'z-1'),
+        copy(twin, 'z-2'),
+        copy(twin, 'z-3'),
+        copy(twin, 'z-4'),
+      ]),
+    );
+    vi.mocked(tradeUpCraft).mockRejectedValue(new Error('stop here'));
+    render(<TradeUpPanel />);
+    await act(async () => {});
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up' }));
+    });
+    // Three spare copies of z, then the first only copy fills the price.
+    expect(tradeUpCraft).toHaveBeenCalledWith(['z-2', 'z-3', 'z-4', 'copy-a']);
   });
 
   it('asks before trading away cards the player owns only once', async () => {

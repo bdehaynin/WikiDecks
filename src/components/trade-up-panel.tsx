@@ -11,7 +11,7 @@
  * The panel reads the whole collection, page by page, and groups the
  * player's unlocked copies by rarity (auction-escrowed
  * copies are excluded - crafting them would strand escrow) and auto-picks
- * the first N of the selected rarity. The price list doubles as the rarity
+ * N copies of the selected rarity, duplicates first. The price list doubles as the rarity
  * picker. When the inputs share a category the panel names it, since the
  * reward then comes from that category; the server re-derives it anyway, so
  * a forged client claim steers nothing.
@@ -123,7 +123,27 @@ export function TradeUpPanel() {
 
   const eligible = useMemo(() => groups.get(tier) ?? [], [groups, tier]);
   const required = craftCountFor(tier);
-  const inputs = eligible.slice(0, required);
+
+  // Copies beyond the one that keeps each card in the collection.
+  const extras = useMemo(() => {
+    // A favorite or locked copy already keeps the card on the shelf.
+    const available = new Set(eligible.map((card) => card.userCardId));
+    const seen = new Set(
+      (cards ?? []).filter((card) => !available.has(card.userCardId)).map((card) => card.id),
+    );
+    return eligible.filter((card) => {
+      if (seen.has(card.id)) return true;
+      seen.add(card.id);
+      return false;
+    });
+  }, [cards, eligible]);
+
+  // Duplicates go first, so a single trade-up only takes a last copy when
+  // there are not enough of them.
+  const inputs = useMemo(() => {
+    const spare = new Set(extras);
+    return [...extras, ...eligible.filter((card) => !spare.has(card))].slice(0, required);
+  }, [eligible, extras, required]);
   const canCraft = required > 0 && inputs.length === required;
   const successor = SUCCESSORS[tier] ?? null;
   const inherited = canCraft ? sharedCollectionTag(inputs.map((card) => card.categories)) : null;
@@ -139,19 +159,10 @@ export function TradeUpPanel() {
     [required],
   );
 
-  const duplicateExtras = useMemo(() => {
-    // A favorite or locked copy already keeps the card on the shelf.
-    const available = new Set(eligible.map((card) => card.userCardId));
-    const seen = new Set(
-      (cards ?? []).filter((card) => !available.has(card.userCardId)).map((card) => card.id),
-    );
-    const extras: string[] = [];
-    for (const card of eligible) {
-      if (seen.has(card.id)) extras.push(card.userCardId);
-      else seen.add(card.id);
-    }
-    return floored(extras);
-  }, [cards, eligible, floored]);
+  const duplicateExtras = useMemo(
+    () => floored(extras.map((card) => card.userCardId)),
+    [extras, floored],
+  );
 
   const nonFavorites = useMemo(
     () => floored(eligible.map((card) => card.userCardId)),
