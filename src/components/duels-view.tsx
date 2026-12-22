@@ -423,7 +423,7 @@ function SetupStage(props: {
                       'w-full rounded-xl border p-2 text-left transition-colors',
                       selected
                         ? 'border-blue-400 bg-blue-500/10 ring-1 ring-blue-400'
-                        : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
+                        : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
                     )}
                   >
                     <span className="flex items-center justify-between gap-1">
@@ -465,7 +465,7 @@ function SetupStage(props: {
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors',
                 opponentTab === 'bot'
                   ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                  : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
+                  : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink-body',
               )}
             >
               <Bot className="h-4 w-4" aria-hidden />
@@ -480,7 +480,7 @@ function SetupStage(props: {
                 'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors',
                 opponentTab === 'player'
                   ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                  : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
+                  : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink-body',
               )}
             >
               <Search className="h-4 w-4" aria-hidden />

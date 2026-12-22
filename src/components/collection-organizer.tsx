@@ -155,7 +155,7 @@ export function CollectionOrganizer({
             </div>
 
             {/* Edit / create form. */}
-            <div className="bg-surface-sunken/60 space-y-3 rounded-xl border border-surface-border p-4">
+            <div className="space-y-3 rounded-xl border border-surface-border bg-surface-sunken/60 p-4">
               <div className="flex items-center gap-3">
                 <span
                   aria-hidden

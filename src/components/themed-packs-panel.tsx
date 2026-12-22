@@ -246,7 +246,7 @@ export function ThemedPacksPanel({
                   'rounded-xl border p-4 text-left transition-colors',
                   isActive
                     ? 'border-violet-500/50 bg-gradient-to-br from-violet-500/20 to-violet-800/5 ring-1 ring-white/20'
-                    : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
+                    : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
                 )}
               >
                 <span

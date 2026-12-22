@@ -473,7 +473,7 @@ function RoomBoard({
                             'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                             answers[index] === optionIndex
                               ? 'bg-blue-500/15 text-blue-900 ring-blue-500/60 dark:text-white'
-                              : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
+                              : 'bg-surface-raised/40 text-ink-secondary ring-transparent hover:bg-surface-raised/70',
                           )}
                         >
                           <input

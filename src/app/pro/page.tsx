@@ -123,7 +123,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
             {perks.map((perk) => (
               <tr
                 key={perk.label}
-                className="border-surface-border/40 border-b last:border-0 max-sm:grid max-sm:grid-cols-2 max-sm:px-4 max-sm:py-3"
+                className="border-b border-surface-border/40 last:border-0 max-sm:grid max-sm:grid-cols-2 max-sm:px-4 max-sm:py-3"
               >
                 <th
                   scope="row"

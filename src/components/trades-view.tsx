@@ -175,7 +175,7 @@ export function TradesView() {
               'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm transition-colors sm:px-3',
               tab === entry.id
                 ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
+                : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink-body',
             )}
           >
             {entry.id === 'incoming' ? (

@@ -179,7 +179,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                     'w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition-colors',
                     activeId === thread.userId
                       ? 'bg-blue-500/10 ring-blue-500/50'
-                      : 'hover:bg-surface-raised/60 bg-surface-sunken ring-transparent',
+                      : 'bg-surface-sunken ring-transparent hover:bg-surface-raised/60',
                   )}
                 >
                   <span className="flex items-center gap-2 text-sm text-ink-body">

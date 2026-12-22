@@ -357,23 +357,23 @@ export function SettingsView() {
       </section>
 
       {/* --------------------------------------- Community */}
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
-          Community
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {DISCORD_URL ? (
-            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn-ghost">
-              <MessagesSquare className="h-4 w-4" aria-hidden />
-              Join the Discord
-            </a>
-          ) : null}
-        </div>
-        {!DISCORD_URL ? (
-          <p className="text-xs text-ink-muted">The community Discord is not available yet.</p>
-        ) : null}
-      </section>
+      {DISCORD_URL ? (
+        <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
+          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+            <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
+            Community
+          </h2>
+          <a
+            href={DISCORD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost w-fit"
+          >
+            <MessagesSquare className="h-4 w-4" aria-hidden />
+            Join the Discord
+          </a>
+        </section>
+      ) : null}
 
       <NotificationSettings />
       <EmailSettings />

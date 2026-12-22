@@ -276,7 +276,7 @@ function DeckPicker({
                 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs ring-1 ring-inset transition-colors',
                 active
                   ? 'bg-red-500/15 text-red-900 ring-red-500/60 dark:text-white'
-                  : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
+                  : 'bg-surface-raised/40 text-ink-secondary ring-transparent hover:bg-surface-raised/70',
               )}
             >
               <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
@@ -498,7 +498,7 @@ function DuelBoard({
                         'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                         answers[index] === optionIndex
                           ? 'bg-blue-500/15 text-blue-900 ring-blue-500/60 dark:text-white'
-                          : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
+                          : 'bg-surface-raised/40 text-ink-secondary ring-transparent hover:bg-surface-raised/70',
                       )}
                     >
                       <input
