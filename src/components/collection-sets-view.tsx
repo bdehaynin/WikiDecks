@@ -701,6 +701,7 @@ function SetCardsPopup({
             onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
             onClear={() => setRarity(null)}
             label="Filter this collection by rarity"
+            shortOnPhones
           />
           <CardGridSizeControl size={gridSize} onChange={setGridSize} />
         </div>

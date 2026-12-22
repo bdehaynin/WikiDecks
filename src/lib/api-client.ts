@@ -74,6 +74,8 @@ export interface CollectionResponse {
   userTags: string[];
   /** Distinct collection sets the collection actually holds, for the filter. */
   userCollections: string[];
+  /** Owned copies per entry of `userCollections`. */
+  userCollectionCounts?: Record<string, number>;
   coins: number;
   username: string | null;
   /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
@@ -116,6 +118,8 @@ export interface CollectionQuery {
   untagged?: boolean;
   /** Exact collection (VTE set) match on the card's `primaryCategory`. */
   category?: string | null;
+  /** Any `primaryCategory` containing this text, ignoring case. */
+  categoryText?: string | null;
   sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -223,6 +227,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   for (const tag of query.tags ?? []) if (tag.trim()) params.append('tags', tag.trim());
   if (query.category?.trim()) params.set('category', query.category.trim());
+  if (query.categoryText?.trim()) params.set('categoryText', query.categoryText.trim());
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
