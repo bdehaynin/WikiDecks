@@ -536,14 +536,13 @@ export async function battleAction(
 ): Promise<BattleView> {
   // Read before the transaction: the trending list and the links between the
   // deck's articles may need network calls.
-  const [trending, linked, longer] =
-    input.action === 'submit_deck'
-      ? await Promise.all([
-          trendingTitleKeys(),
-          deckLinks(viewerId, input.cardIds),
-          longerTexts(viewerId, input.cardIds),
-        ])
-      : [new Set<string>(), new Set<string>(), new Map<string, string>()];
+  const locksDeck = input.action === 'submit_deck';
+  // First on its own: requests to Wikipedia queue up, and a question matters
+  // more than a bonus.
+  const longer = locksDeck ? await longerTexts(viewerId, input.cardIds) : new Map<string, string>();
+  const [trending, linked] = locksDeck
+    ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
+    : [new Set<string>(), new Set<string>()];
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;

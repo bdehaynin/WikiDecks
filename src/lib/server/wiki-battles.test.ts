@@ -300,6 +300,8 @@ describe('battle persistence and permissions', () => {
     expect(deckB.some((c) => c.trending)).toBe(false);
   });
   it('gives +10% attack to deck cards linked on Wikipedia, and still locks when the check fails', async () => {
+    // The first read looks for summaries too short for a question.
+    vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([]);
     vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([
       { card: { wikiTitle: 'Earth' } },
     ] as never);
@@ -414,7 +416,7 @@ describe('battle persistence and permissions', () => {
           : row,
       );
     tx.userCard.findMany.mockImplementation(short as never);
-    // Once for the links between the cards, once for the short summaries.
+    // Once for the short summaries, once for the links between the cards.
     const chosen = (await short({ where: { id: { in: ['a1', 'a2', 'a3'] } } })) as never;
     vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce(chosen).mockResolvedValueOnce(chosen);
     vi.mocked(getArticlePlainText).mockClear();
