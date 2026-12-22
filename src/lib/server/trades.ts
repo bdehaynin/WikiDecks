@@ -14,6 +14,8 @@ import 'server-only';
 
 import { isTopicalCategory } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { tagCasings } from '@/lib/server/tag-casings';
+import { uniqueTags } from '@/lib/tags';
 import { prisma } from '@/lib/prisma';
 import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
@@ -801,7 +803,7 @@ export async function getPublicInventory(
   const rarity = query.rarity ?? null;
   const where = {
     userId,
-    ...(tag ? { tags: { has: tag } } : {}),
+    ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
     ...(category || categoryText || rarity
       ? {
           card: {
@@ -886,8 +888,8 @@ export async function getPublicInventory(
     }),
   ]);
 
-  const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
-    a.localeCompare(b),
+  const userTags = uniqueTags(
+    tagRows.flatMap((row) => row.tags).sort((a, b) => a.localeCompare(b)),
   );
   const categoryCounts = new Map<string, number>();
   for (const { card } of tagRows) {

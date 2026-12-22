@@ -65,3 +65,10 @@ export function parseTagList(tags: unknown): { ok: true; tags: string[] } | TagL
   }
   return { ok: true, tags: cleaned };
 }
+
+/** One entry per tag, whatever its casing: the first spelling wins. */
+export function uniqueTags(tags: readonly string[]): string[] {
+  const seen = new Map<string, string>();
+  for (const tag of tags) if (!seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag);
+  return [...seen.values()];
+}

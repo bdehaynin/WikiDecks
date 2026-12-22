@@ -35,6 +35,8 @@ import { collectionLocks, collectionStats } from '@/lib/server/collection-tools'
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { tagCasings } from '@/lib/server/tag-casings';
+import { uniqueTags } from '@/lib/tags';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
@@ -135,10 +137,11 @@ export async function GET(request: Request) {
     cardFilter.primaryCategory = { contains: categoryText, mode: 'insensitive' };
   }
 
+  const allCasings = await tagCasings(userId, tags).catch(() => tags);
   // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
   const tagMatches = [
     ...(untagged ? [{ tags: { isEmpty: true } }] : []),
-    ...(tags.length > 0 ? [{ tags: { hasSome: tags } }] : []),
+    ...(tags.length > 0 ? [{ tags: { hasSome: allCasings } }] : []),
   ];
   const where = {
     userId,
@@ -232,10 +235,12 @@ export async function GET(request: Request) {
         AND c."primaryCategory" IS NOT NULL
       GROUP BY c."primaryCategory"
     `);
-    const userTags = facets
-      .filter((facet) => facet.kind === 'tag')
-      .map((facet) => facet.value)
-      .sort((a, b) => a.localeCompare(b));
+    const userTags = uniqueTags(
+      facets
+        .filter((facet) => facet.kind === 'tag')
+        .map((facet) => facet.value)
+        .sort((a, b) => a.localeCompare(b)),
+    );
     const categoryFacets = facets.filter(
       (facet) => facet.kind === 'category' && isTopicalCategory(facet.value),
     );
