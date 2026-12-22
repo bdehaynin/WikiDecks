@@ -515,7 +515,12 @@ function SidebarBody({
         className={cn(
           mobileMore
             ? 'flex flex-col space-y-0.5 py-1'
-            : cn('overflow-y-auto py-1', sheet ? 'space-y-0.5' : 'flex-1 space-y-0.5 px-0.5'),
+            : cn(
+                'overflow-y-auto py-1',
+                sheet
+                  ? 'space-y-0.5'
+                  : 'flex-1 space-y-0.5 px-0.5 [@media(max-height:740px)]:space-y-0',
+              ),
         )}
       >
         {NAV_ITEMS.filter(
@@ -532,7 +537,9 @@ function SidebarBody({
                 <p
                   className={cn(
                     'px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
-                    mobileMore ? 'pb-0.5 pt-2 first:pt-0' : 'pb-0.5 pt-2.5 first:pt-0.5',
+                    mobileMore
+                      ? 'pb-0.5 pt-2 first:pt-0'
+                      : 'pb-0.5 pt-2.5 first:pt-0.5 [@media(max-height:740px)]:pb-0 [@media(max-height:740px)]:pt-1.5',
                   )}
                 >
                   {item.group}
@@ -547,7 +554,8 @@ function SidebarBody({
                     'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
                     mobileMore
                       ? 'min-h-9 gap-2 px-2 py-1 text-xs'
-                      : 'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px]',
+                      : // A laptop screen is short: closer rows keep Profile and Settings in sight.
+                        'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px] [@media(max-height:740px)]:min-h-7 [@media(max-height:740px)]:py-0.5 [@media(min-height:741px)_and_(max-height:860px)]:min-h-8 [@media(min-height:741px)_and_(max-height:860px)]:py-1',
                   ),
                   isActive
                     ? 'font-semibold text-[var(--accent-text)]'

@@ -222,14 +222,15 @@ type GuildActivityEvent = NonNullable<GuildHome['home']>['activity'][number];
 
 /** One line of the guild's activity feed, after the member's name. */
 function activityLine(event: GuildActivityEvent): string {
-  if (event.kind === 'CHEST') return `opened the ${event.chest} · +${event.amount} WikiCoins`;
+  if (event.kind === 'CHEST')
+    return `opened the ${event.chest} · +${formatNumber(event.amount)} WikiCoins`;
   const what =
     event.kind === 'BATTLE'
       ? 'won a battle'
       : event.kind === 'AUCTION'
         ? 'sold a card at auction'
         : 'gifted a card';
-  return `${what} · +${event.amount} pts`;
+  return `${what} · +${formatNumber(event.amount)} pts`;
 }
 
 export function GuildHubDashboard({
@@ -434,18 +435,18 @@ export function GuildHubDashboard({
               <tbody>
                 <tr>
                   <td>Battle wins</td>
-                  <td>{score?.battlePoints ?? (score?.battles ?? 0) * 500}</td>
-                  <td>{mine('BATTLE')}</td>
+                  <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
+                  <td>{formatNumber(mine('BATTLE'))}</td>
                 </tr>
                 <tr>
                   <td>Auction sales</td>
-                  <td>{score?.auctions ?? 0}</td>
-                  <td>{mine('AUCTION')}</td>
+                  <td>{formatNumber(score?.auctions ?? 0)}</td>
+                  <td>{formatNumber(mine('AUCTION'))}</td>
                 </tr>
                 <tr>
                   <td>Gifted cards</td>
-                  <td>{score?.influence ?? 0}</td>
-                  <td>{mine('GIFT')}</td>
+                  <td>{formatNumber(score?.influence ?? 0)}</td>
+                  <td>{formatNumber(mine('GIFT'))}</td>
                 </tr>
               </tbody>
             </table>
@@ -454,7 +455,7 @@ export function GuildHubDashboard({
               {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
             <p className="text-xs text-emerald-700 dark:text-emerald-300">
-              {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
+              {home?.donors.map((d) => `${d.username}: ${formatNumber(d.points)}`).join(' · ')}
             </p>
           </section>
           <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
