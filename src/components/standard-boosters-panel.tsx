@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gift, Gavel, Layers, Sparkles, Swords, Timer, type LucideIcon } from 'lucide-react';
 
 import {
+  answerLost,
   errorMessage,
   getBoosters,
   openStandardBooster,
@@ -145,6 +146,7 @@ export function StandardBoostersPanel({
       const message = errorMessage(cause, 'Could not open the pack.');
       setError(message);
       notify(message);
+      if (answerLost(cause)) void load();
     } finally {
       setIsOpening(false);
     }
@@ -155,6 +157,7 @@ export function StandardBoostersPanel({
     setStock,
     refreshPlayer,
     notify,
+    load,
     stock?.cap,
     stock?.refillMinutes,
   ]);

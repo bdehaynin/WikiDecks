@@ -154,16 +154,39 @@ export class ApiError extends Error {
   }
 }
 
-/** Try an ordinary action first; only request Turnstile after a step-up response. */
+const UNREACHABLE = 'Could not reach the server. Check your connection and try again.';
+const CONNECTION_LOST =
+  'The connection was lost while opening the pack. Check your collection before trying again.';
+
+/** True when no answer came back: what was asked may or may not have been done. */
+export function answerLost(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 0;
+}
+
+/**
+ * Open a pack: try without Turnstile first, and only request it after a step-up
+ * response. An answer lost on the way does not mean nothing happened, so the
+ * player is sent to their collection rather than told to try again.
+ */
 export async function withTurnstileStepUp<T>(
   action: (token?: string | null) => Promise<T>,
   requestToken: () => Promise<string>,
 ): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    throw new ApiError(0, UNREACHABLE, null);
+  const open = async (attempt: () => Promise<T>) => {
+    try {
+      return await attempt();
+    } catch (error) {
+      throw answerLost(error) ? new ApiError(0, CONNECTION_LOST, null) : error;
+    }
+  };
   try {
-    return await action();
+    return await open(action);
   } catch (error) {
     if (!(error instanceof ApiError) || error.body?.code !== 'TURNSTILE_REQUIRED') throw error;
-    return action(await requestToken());
+    const token = await requestToken();
+    return open(() => action(token));
   }
 }
 
@@ -189,11 +212,13 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
   } catch {
     // Status 0 marks "the request never completed" (offline, DNS failure), as
     // distinct from a server that answered with an error status.
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
+    throw new ApiError(0, UNREACHABLE, null);
   }
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
-  const text = await response.text();
+  const text = await response.text().catch(() => {
+    throw new ApiError(0, UNREACHABLE, null);
+  });
   let payload: unknown = null;
   if (text.length > 0) {
     try {
@@ -787,9 +812,6 @@ export interface PackProgressHandlers {
   onSlot?: (slot: ThemedSlot) => void;
 }
 
-const CONNECTION_LOST =
-  'The connection was lost while opening the pack. Check your collection before trying again.';
-
 /** Yields each JSON line of a streamed response as it arrives. */
 async function* readJsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
   const reader = body.getReader();
@@ -852,7 +874,7 @@ export async function openThemedPackProgressive(
       }),
     });
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
+    throw new ApiError(0, UNREACHABLE, null);
   }
 
   const streamed = (response.headers.get('content-type') ?? '').includes('application/x-ndjson');

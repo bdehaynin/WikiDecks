@@ -32,6 +32,7 @@ import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import {
   ApiError,
+  answerLost,
   claimThemeAlbumStep,
   errorMessage,
   fetchRotation,
@@ -82,7 +83,7 @@ export function ThemedPacksPanel({
   openRequest?: number;
 }) {
   const { data: session, status } = useSession();
-  const { coins, setCoins } = usePlayer();
+  const { coins, setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
 
@@ -190,10 +191,21 @@ export function ThemedPacksPanel({
       notify(message);
       // A price change (first-pack half price used up elsewhere) needs the fresh price.
       if (cause instanceof ApiError && cause.status === 409) onOpened?.();
+      if (answerLost(cause)) void refreshPlayer();
     } finally {
       setIsBuying(false);
     }
-  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify, userId, onOpened]);
+  }, [
+    isBuying,
+    theme,
+    requestTurnstileToken,
+    setCoins,
+    refreshPlayer,
+    onOpeningChange,
+    notify,
+    userId,
+    onOpened,
+  ]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;

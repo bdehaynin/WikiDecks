@@ -29,6 +29,20 @@ describe('withTurnstileStepUp', () => {
     expect(action).toHaveBeenCalledOnce();
     expect(requestToken).not.toHaveBeenCalled();
   });
+
+  it('sends the player to their collection when the answer was lost on the way', async () => {
+    const action = vi.fn().mockRejectedValue(new ApiError(0, 'Could not reach the server.', null));
+    await expect(withTurnstileStepUp(action, vi.fn())).rejects.toThrow(/Check your collection/);
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing while the device is offline', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const action = vi.fn();
+    await expect(withTurnstileStepUp(action, vi.fn())).rejects.toThrow(/Could not reach/);
+    expect(action).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('request', () => {
