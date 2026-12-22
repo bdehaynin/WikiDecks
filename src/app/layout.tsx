@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { preload } from 'react-dom';
 
 import { AuthProvider } from '@/components/auth-provider';
+import { OfflineGuard } from '@/components/offline-guard';
 import { PlayerProvider } from '@/components/player-provider';
 import { PresenceBeacon } from '@/components/presence-beacon';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
@@ -116,6 +117,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ToastProvider>
               <ThemeProvider>
                 <PresenceBeacon />
+                <OfflineGuard />
                 <ServiceWorkerRegister />
                 <AccountSettingsSync />
                 <TagColorProvider>

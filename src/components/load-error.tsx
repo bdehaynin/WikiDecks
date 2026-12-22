@@ -7,7 +7,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CloudOff, Loader2, RotateCcw } from 'lucide-react';
 
 import { EmptyState } from './empty-state';
@@ -29,6 +29,17 @@ export function LoadError({
       setRetrying(false);
     }
   }
+
+  // The connection is back: load without waiting for a tap.
+  const latestRetry = useRef(retry);
+  useEffect(() => {
+    latestRetry.current = retry;
+  });
+  useEffect(() => {
+    const onOnline = () => void latestRetry.current();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   return (
     <div role="alert">

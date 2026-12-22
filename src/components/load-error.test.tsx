@@ -23,4 +23,11 @@ describe('LoadError', () => {
     finish();
     await waitFor(() => expect(button.disabled).toBe(false));
   });
+
+  it('loads by itself when the connection is back', () => {
+    const onRetry = vi.fn();
+    render(<LoadError message="Could not load trades." onRetry={onRetry} />);
+    fireEvent(window, new Event('online'));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
 });
