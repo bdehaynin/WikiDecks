@@ -124,6 +124,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { status } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [drawerOpen]);
   const desktopLayout = useSyncExternalStore(
     subscribeDesktopLayout,
     desktopLayoutSnapshot,

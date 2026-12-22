@@ -42,6 +42,7 @@ import { EmptyState } from './empty-state';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
+import { useDialogControls } from './use-dialog-controls';
 
 const CHAT_POLL_MS = 5_000;
 
@@ -367,6 +368,8 @@ function GuildBadge({ name, iconUrl }: { name: string; iconUrl: string | null })
 }
 
 function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [name, setName] = useState('');
   const [tag, setTag] = useState('');
   const [description, setDescription] = useState('');
@@ -402,6 +405,8 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
       role="presentation"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Create a guild"

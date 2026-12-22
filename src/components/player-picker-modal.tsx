@@ -10,7 +10,7 @@
  * A player with no friends yet gets a link to the Friends page instead.
  */
 
-import { useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 
@@ -18,6 +18,7 @@ import { errorMessage, listFriends, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
+import { useDialogControls } from './use-dialog-controls';
 import { UserAvatar } from './user-avatar';
 
 /** Friends load 50 at a time; this many pages covers any real friend list. */
@@ -40,6 +41,8 @@ export function PlayerPickerModal({
   onPick: (player: { id: string; username: string }) => void;
 }) {
   const { notify } = useToast();
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [friends, setFriends] = useState<FriendView[] | null>(null);
   const [query, setQuery] = useState('');
   const [rowLimit, setRowLimit] = useState(ROW_BATCH);
@@ -93,6 +96,8 @@ export function PlayerPickerModal({
       role="presentation"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Choose a friend to trade with"

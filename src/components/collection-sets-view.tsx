@@ -576,6 +576,7 @@ function SetCardsPopup({
       const version = ++requestVersion.current;
       if (append) setIsLoadingMore(true);
       else if (!preserveCards) setIsLoading(true);
+      if (!preserveCards) setError(null);
       try {
         const page = await listCollectionSetCards({
           category: set.category,
@@ -590,6 +591,9 @@ function SetCardsPopup({
           void load(page.nextCursor, true, pagesLeft - 1);
           return;
         }
+      } catch (cause) {
+        if (requestVersion.current === version)
+          setError(errorMessage(cause, 'Could not load these cards. Please try again.'));
       } finally {
         if (requestVersion.current === version) {
           if (!preserveCards) setIsLoading(false);
@@ -731,7 +735,7 @@ function SetCardsPopup({
               </li>
             ))}
           </ul>
-        ) : (
+        ) : error ? null : (
           <p className="rounded-lg bg-surface-sunken p-3 text-sm text-ink-muted">
             {sorted.length > 0 && slotFilter === 'missing'
               ? 'Nothing missing here.'

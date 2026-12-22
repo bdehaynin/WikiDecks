@@ -14,7 +14,7 @@
  * the caller (`ProfileView`); these components only collect intent.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 
 import type { ProfileShowcaseView } from '@/lib/api-client';
@@ -27,6 +27,7 @@ import {
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { useDialogControls } from './use-dialog-controls';
 import { WikiCard } from './wiki-card';
 import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 
@@ -209,6 +210,8 @@ export function ProfileShowcaseEditModal({
   isSaving: boolean;
   onClose: () => void;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [themeId, setThemeId] = useState(showcase.theme);
   const picks = Array.from({ length: showcase.slots }, () => '');
   showcase.cards.forEach((card, index) => {
@@ -220,6 +223,8 @@ export function ProfileShowcaseEditModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Edit showcase"

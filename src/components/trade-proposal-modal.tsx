@@ -13,7 +13,7 @@
  * pending incoming trade.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
 
 import {
@@ -42,6 +42,7 @@ import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
 import { CardPickGrid } from './card-pick-grid';
 import { CardGridSizeControl, useCardGridSize } from './card-grid-size';
+import { useDialogControls } from './use-dialog-controls';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export interface CounterPrefill {
@@ -140,6 +141,8 @@ export function TradeProposalModal({
   const [mineTagOptions, setMineTagOptions] = useState<string[]>([]);
   const [theirTagOptions, setTheirTagOptions] = useState<string[]>([]);
   const [isCoinEditorOpen, setIsCoinEditorOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, () => (isCoinEditorOpen ? setIsCoinEditorOpen(false) : onClose()));
   const [myCoins, setMyCoins] = useState(counter ? String(counter.myCoins) : '');
   const [theirCoins, setTheirCoins] = useState(counter ? String(counter.theirCoins) : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -344,6 +347,8 @@ export function TradeProposalModal({
       role="presentation"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={
