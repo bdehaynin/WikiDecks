@@ -10,7 +10,7 @@
  * It appears at one of two moments, never on a cold page load:
  * - Right after the player finishes a pack (`PACK_FINISHED_EVENT`), on any
  *   device: for a new player that is their first pack, the moment the game
- *   has just paid off.
+ *   has just paid off. It shows on the Packs page only.
  * - Once WikiDecks runs from the home screen on a phone (standalone
  *   display). iOS only allows web push for installed apps, so this is the
  *   follow-up to `MobileInstallBanner`.
@@ -59,6 +59,20 @@ async function emailOffered(): Promise<boolean> {
   }
 }
 
+/**
+ * Never over another window, the first-visit guide, a pack being revealed or a
+ * battle. The offer that follows a pack waits for the Packs page, so it doesn't
+ * land on whatever the player went on to.
+ */
+function playerIsBusy(afterPack: boolean): boolean {
+  const path = window.location.pathname;
+  return (
+    path.startsWith('/battle/') ||
+    (afterPack && path !== '/pack') ||
+    document.querySelector('[role="dialog"], [data-first-visit-guide], [data-pack-reveal]') !== null
+  );
+}
+
 export function NotificationPrompt() {
   const { status } = useSession();
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -75,7 +89,7 @@ export function NotificationPrompt() {
       // The installed-app moment is about push; email alone waits for a pack.
       if (!push && !(afterPack && email)) return;
       // One window at a time: wait for the install banner, the guide or a card to close.
-      while (document.querySelector('[role="dialog"], [data-first-visit-guide]')) {
+      while (playerIsBusy(afterPack)) {
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
       }
       if (!hasDeclinedNotifyPrompt()) setOffer({ push, email });
