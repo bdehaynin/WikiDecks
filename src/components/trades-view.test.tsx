@@ -10,6 +10,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as ApiClient from '@/lib/api-client';
 import type { TradeView } from '@/lib/api-client';
 import { TradesView } from './trades-view';
 import { PlayerProvider, usePlayer } from './player-provider';
@@ -28,7 +29,28 @@ vi.mock('./trade-proposal-modal', () => ({
   ),
 }));
 
-vi.mock('@/lib/api-client', () => ({
+// The details window has its own tests; here only what Trades hands it matters.
+vi.mock('./cards/card-details-modal', () => ({
+  CardDetailsModal: ({
+    card,
+    owner,
+    portal,
+  }: {
+    card: { displayTitle: string };
+    owner: { lockReason?: string | null } | null;
+    portal?: boolean;
+  }) => (
+    <div
+      role="dialog"
+      aria-label={`Details for ${card.displayTitle}`}
+      data-lock={owner?.lockReason ?? ''}
+      data-portal={String(portal)}
+    />
+  ),
+}));
+
+vi.mock('@/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof ApiClient>()),
   listTrades: vi.fn(),
   respondTrade: vi.fn(),
   getCollection: vi.fn(),
@@ -221,48 +243,38 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByTestId('counter-modal').getAttribute('data-trade')).toBe('t-1');
   });
 
-  it('opens a card preview when an offered card is selected', async () => {
+  it('opens the usual card details, outside the trade box', async () => {
     render(<TradesView />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
-    const dialog = screen.getByRole('dialog', { name: 'Card details: Ada Lovelace' });
-    expect(screen.getByText('A real Wikipedia article.')).toBeTruthy();
-    // The overlay sits on <body>, outside the trade box, so it covers the whole screen.
-    expect(dialog.parentElement?.parentElement).toBe(document.body);
-    expect(dialog.closest('article')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'View details for Ada Lovelace' }));
+    const theirs = screen.getByRole('dialog', { name: 'Details for Ada Lovelace' });
+    expect(theirs.getAttribute('data-portal')).toBe('true');
+    expect(theirs.getAttribute('data-lock')).toBe('');
   });
 
-  it('blurs flagged artwork in the card preview until the player reveals it', async () => {
-    const trade = incoming();
-    trade.offeredCards[0] = {
-      ...trade.offeredCards[0]!,
-      card: {
-        ...trade.offeredCards[0]!.card,
-        imageUrl: 'https://upload.wikimedia.org/flagged.jpg',
-        isSensitive: true,
-      },
-    };
-    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+  it('shows my own offered copy as locked in the offer', async () => {
     render(<TradesView />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
-    expect(screen.getByTestId('trade-preview-artwork').className).toContain('blur-md');
-    fireEvent.click(screen.getByRole('button', { name: /click to reveal/i }));
-    expect(screen.getByTestId('trade-preview-artwork').className).not.toContain('blur-md');
+    fireEvent.click(screen.getByRole('button', { name: 'View details for Grace Hopper' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Details for Grace Hopper' }).getAttribute('data-lock'),
+    ).toBe('Pending trade');
   });
 
-  it('keeps ordinary artwork sharp in the card preview', async () => {
-    const trade = incoming();
-    trade.offeredCards[0] = {
-      ...trade.offeredCards[0]!,
-      card: { ...trade.offeredCards[0]!.card, imageUrl: 'https://upload.wikimedia.org/ok.jpg' },
-    };
-    mockedList.mockResolvedValue({ incoming: [trade], outgoing: [], history: [] });
+  it('shows copies of one card once with a count, and no power total', async () => {
+    const trade = { ...incoming(), status: 'ACCEPTED', resolvedAt: new Date().toISOString() };
+    const copy = slot('copy-a', 'SENDER', 'Ada Lovelace');
+    trade.offeredCards.push({ ...copy, userCardId: 'copy-a2' });
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [trade] });
     render(<TradesView />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'View card: Ada Lovelace' }));
-    expect(screen.getByTestId('trade-preview-artwork').className).not.toContain('blur-md');
-    expect(screen.queryByRole('button', { name: /click to reveal/i })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'View details for Ada Lovelace' })).toHaveLength(
+      1,
+    );
+    expect(screen.getByLabelText('2 copies')).toBeTruthy();
+    expect(screen.getByText('You gave')).toBeTruthy();
+    expect(screen.getByText('You received')).toBeTruthy();
+    expect(screen.queryByText(/PWR/)).toBeNull();
   });
 });
 

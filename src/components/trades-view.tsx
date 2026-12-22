@@ -7,21 +7,18 @@
  * "new trade" flow (player picker → two-tab offer editor, pre-filled when
  * countering).
  *
- * Every trade card shows both sides - "You give" vs "You receive" - with
- * power totals so fairness is readable at a glance. Mutations re-fetch the
- * buckets: a trade answered elsewhere must never linger as answerable.
+ * Every trade shows both sides - "You give" vs "You receive" - with the same
+ * card faces and the same details window as the rest of the site. Mutations
+ * re-fetch the buckets: a trade answered elsewhere must never linger as
+ * answerable.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import Image from 'next/image';
 import {
   ArrowLeftRight,
   Check,
-  Eye,
-  EyeOff,
   Gift,
   Heart,
   Inbox,
@@ -38,33 +35,34 @@ import {
   errorMessage,
   listTrades,
   respondTrade,
+  toDisplayCardFromTrade,
   type TradeBuckets,
   type TradeOutcome,
   type TradeView,
 } from '@/lib/api-client';
 import { botCardValue } from '@/lib/bots';
-import { artworkMonogram } from '@/lib/card-monogram';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { matchesBlockedWords } from '@/lib/content-preferences';
 import { timeAgo } from '@/lib/friends-feed';
-import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import {
   giftDirection,
+  groupCopies,
   sentOfferNotice,
   tradeBalance,
   tradeOutcome,
+  tradeSideTitles,
   type TradeTone,
 } from '@/lib/trades';
 
+import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
-import { RarityBadge } from './rarity-badge';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { usePlayer } from './player-provider';
+import { WikiCard } from './wiki-card';
 import type { RarityTier } from '@/lib/scoring';
 
 type Tab = 'incoming' | 'outgoing' | 'history';
@@ -144,9 +142,6 @@ export function TradesView() {
         <ArrowLeftRight className="h-10 w-10 text-slate-600" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to trade cards</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Trade proposals and swaps live on your account.
-          </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/login?callbackUrl=/trades" className="btn-primary">
@@ -165,7 +160,7 @@ export function TradesView() {
 
   return (
     <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-2 p-3">
+      <div className="panel flex items-center gap-1 p-2 sm:gap-2 sm:p-3">
         {TABS.map((entry) => (
           <button
             key={entry.id}
@@ -176,28 +171,35 @@ export function TradesView() {
             }}
             aria-pressed={tab === entry.id}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors',
+              'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm transition-colors sm:px-3',
               tab === entry.id
                 ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
                 : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
             )}
           >
             {entry.id === 'incoming' ? (
-              <Inbox className="h-4 w-4" aria-hidden />
+              <Inbox className="hidden h-4 w-4 sm:block" aria-hidden />
             ) : entry.id === 'outgoing' ? (
-              <SendHorizontal className="h-4 w-4" aria-hidden />
+              <SendHorizontal className="hidden h-4 w-4 sm:block" aria-hidden />
             ) : (
-              <Check className="h-4 w-4" aria-hidden />
+              <Check className="hidden h-4 w-4 sm:block" aria-hidden />
             )}
             {entry.label}
-            <span className="font-mono text-xs tabular-nums opacity-70">
-              {buckets[entry.id].length}
-            </span>
+            {buckets[entry.id].length > 0 ? (
+              <span className="font-mono text-xs tabular-nums opacity-70">
+                {buckets[entry.id].length}
+              </span>
+            ) : null}
           </button>
         ))}
-        <button type="button" onClick={() => setShowLookup(true)} className="btn-primary ml-auto">
+        <button
+          type="button"
+          onClick={() => setShowLookup(true)}
+          aria-label="New trade"
+          className="btn-primary ml-auto gap-1.5 whitespace-nowrap max-sm:px-3"
+        >
           <Plus className="h-4 w-4" aria-hidden />
-          New trade
+          New<span className="max-sm:hidden">trade</span>
         </button>
       </div>
 
@@ -237,9 +239,6 @@ export function TradesView() {
               : tab === 'outgoing'
                 ? 'No sent offers'
                 : 'No trade history yet'
-          }
-          description={
-            tab === 'history' ? 'Completed, declined, and cancelled offers appear here.' : undefined
           }
           action={
             tab !== 'history' ? (
@@ -332,7 +331,7 @@ function TradeCard({
   const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
   const { notify } = useToast();
-  const { refresh: refreshPlayer } = usePlayer();
+  const { refresh: refreshPlayer, isPro } = usePlayer();
 
   const isSender = trade.sender.id === selfId;
   const give = trade.offeredCards.filter((slot) =>
@@ -341,8 +340,6 @@ function TradeCard({
   const receive = trade.offeredCards.filter((slot) =>
     isSender ? slot.side === 'RECEIVER' : slot.side === 'SENDER',
   );
-  const givePower = give.reduce((sum, slot) => sum + slot.card.power, 0);
-  const receivePower = receive.reduce((sum, slot) => sum + slot.card.power, 0);
   // Coin stakes from my side's perspective.
   const giveCoins = isSender ? trade.senderCoins : trade.receiverCoins;
   const receiveCoins = isSender ? trade.receiverCoins : trade.senderCoins;
@@ -355,6 +352,7 @@ function TradeCard({
     { cards: give.length, coins: giveCoins },
     { cards: receive.length, coins: receiveCoins },
   );
+  const titles = tradeSideTitles(trade.status);
   const sentAt = new Date(trade.createdAt);
   const resolvedAt = trade.resolvedAt ? new Date(trade.resolvedAt) : null;
 
@@ -383,7 +381,7 @@ function TradeCard({
     <article className="panel space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold text-ink">
-          {isSender ? 'Offer to' : 'Request from'}{' '}
+          {outcome.tone === 'done' ? 'Trade with' : isSender ? 'Offer to' : 'Request from'}{' '}
           <Link
             href={`/profile?userId=${otherId}`}
             className="text-blue-700 hover:underline dark:text-blue-300"
@@ -391,7 +389,7 @@ function TradeCard({
             {other}
           </Link>
         </h2>
-        <StatusPill label={outcome.label} tone={outcome.tone} />
+        {pending ? null : <StatusPill label={outcome.label} tone={outcome.tone} />}
         {gift ? (
           <span
             title={gift === 'to-you' ? 'Nothing asked in return' : 'Nothing asked from them'}
@@ -404,7 +402,7 @@ function TradeCard({
         <span className="ml-auto text-[11px] tabular-nums text-slate-500">
           {resolvedAt && !pending ? (
             <time dateTime={trade.resolvedAt ?? undefined} title={resolvedAt.toLocaleString()}>
-              {outcome.label} {timeAgo(resolvedAt)}
+              {timeAgo(resolvedAt)}
             </time>
           ) : (
             <>
@@ -424,18 +422,21 @@ function TradeCard({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
         <SideColumn
-          title="You give"
-          power={givePower}
+          title={titles.give}
           slots={give}
           coins={giveCoins}
           incoming={false}
           onCardClick={setPreviewCard}
         />
+        <div className="flex items-center gap-3 lg:flex-col" aria-hidden>
+          <span className="h-px flex-1 bg-surface-border lg:h-auto lg:w-px" />
+          <ArrowLeftRight className="h-4 w-4 rotate-90 text-ink-muted lg:rotate-0" />
+          <span className="h-px flex-1 bg-surface-border lg:h-auto lg:w-px" />
+        </div>
         <SideColumn
-          title="You receive"
-          power={receivePower}
+          title={titles.receive}
           slots={receive}
           coins={receiveCoins}
           incoming
@@ -518,7 +519,28 @@ function TradeCard({
         </div>
       ) : null}
       {previewCard ? (
-        <TradeCardPreview slot={previewCard} onClose={() => setPreviewCard(null)} />
+        // Portalled: the trade's `.panel` has a backdrop filter, which would
+        // pin a `fixed` overlay to that one trade instead of the screen.
+        <CardDetailsModal
+          card={toDisplayCardFromTrade(previewCard)}
+          portal
+          // Only a copy I put in an open offer is certainly still mine; after
+          // the trade settles, either copy may have moved on.
+          owner={
+            pending && give.includes(previewCard)
+              ? {
+                  userCardId: previewCard.userCardId,
+                  inAuction: false,
+                  isFavorite: false,
+                  lockReason: 'Pending trade',
+                }
+              : null
+          }
+          isPro={isPro}
+          notify={notify}
+          onClose={() => setPreviewCard(null)}
+          onChanged={onChanged}
+        />
       ) : null}
       {confirmAccept ? (
         <ConfirmDialog
@@ -546,7 +568,9 @@ function TradeCard({
 
 /** One side of a trade in words, for the accept dialog. */
 function sideSummary(slots: TradeView['offeredCards'], coins: number): string {
-  const parts = slots.map((slot) => slot.card.displayTitle);
+  const parts = groupCopies(slots).map(({ slot, count }) =>
+    count > 1 ? `${slot.card.displayTitle} ×${count}` : slot.card.displayTitle,
+  );
   if (coins > 0) parts.push(formatWikicoins(coins));
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }
@@ -563,14 +587,12 @@ function acceptedMessage(invalidatedTrades: number, invalidatedAuctions: number)
 
 function SideColumn({
   title,
-  power,
   slots,
   coins,
   incoming,
   onCardClick,
 }: {
   title: string;
-  power: number;
   slots: TradeView['offeredCards'];
   coins: number;
   /** Coins on this side come to the viewer, so they read as a gain ("+"). */
@@ -579,17 +601,30 @@ function SideColumn({
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <h3 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{title}</h3>
-        <span className="font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
-          {formatNumber(power)} PWR
-        </span>
-      </div>
+      <h3 className="mb-2 text-xs font-semibold text-ink-secondary">{title}</h3>
       {slots.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2">
-          {slots.map((slot) => (
-            <li key={slot.userCardId}>
-              <CardThumb slot={slot} onClick={() => onCardClick(slot)} />
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-3 lg:gap-3 min-[1400px]:grid-cols-4">
+          {groupCopies(slots).map(({ slot, count }) => (
+            <li key={slot.userCardId} className="min-w-0 space-y-1">
+              <div className="relative">
+                <WikiCard
+                  card={toDisplayCardFromTrade(slot)}
+                  gridDensity="small"
+                  action={null}
+                  onSelect={() => onCardClick(slot)}
+                />
+                {count > 1 ? (
+                  <span
+                    aria-label={`${count} copies`}
+                    className="pointer-events-none absolute right-1.5 top-1.5 z-30 rounded-md bg-slate-950/80 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-sm"
+                  >
+                    ×{count}
+                  </span>
+                ) : null}
+              </div>
+              {slot.forYou ? (
+                <ForYouBadges owned={slot.forYou.owned} onWishlist={slot.forYou.onWishlist} />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -614,71 +649,6 @@ function SideColumn({
         </p>
       ) : null}
     </div>
-  );
-}
-
-/**
- * One offered card as a small tile: artwork (blurred by the same rule as the
- * card face), title, rarity, and - on cards the viewer would receive - what
- * it means for their collection.
- */
-function CardThumb({
-  slot,
-  onClick,
-}: {
-  slot: TradeView['offeredCards'][number];
-  onClick: () => void;
-}) {
-  const [blurArtwork] = useArtworkBlur();
-  const [blockedWords] = useBlockedWords();
-  const [broken, setBroken] = useState(false);
-  const sensitive =
-    slot.card.isSensitive === true ||
-    matchesBlockedWords(blockedWords, slot.card.displayTitle, slot.card.snippet, slot.card.extract);
-  const blurred = blurArtwork && sensitive;
-  const forYou = slot.forYou;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`View card: ${slot.card.displayTitle}`}
-      className="group flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-sunken text-left ring-1 ring-surface-border transition hover:-translate-y-0.5 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-    >
-      <span className="relative block aspect-[4/3] w-full overflow-hidden bg-slate-900/25">
-        {slot.card.imageUrl && !broken ? (
-          <Image
-            src={slot.card.imageUrl}
-            alt=""
-            fill
-            sizes="120px"
-            unoptimized
-            onError={() => setBroken(true)}
-            data-testid="trade-thumb-artwork"
-            className={cn('object-cover', blurred && 'scale-110 blur-md')}
-          />
-        ) : (
-          <span
-            aria-hidden
-            className="flex h-full items-center justify-center font-serif text-2xl font-semibold text-white/90 [filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.6))]"
-          >
-            {artworkMonogram(slot.card.displayTitle)}
-          </span>
-        )}
-        <span className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100">
-          <Eye className="h-3 w-3" aria-hidden />
-        </span>
-      </span>
-      <span className="flex flex-1 flex-col gap-1 p-1.5">
-        <span className="line-clamp-2 text-xs font-medium leading-tight text-ink-body">
-          {slot.card.displayTitle}
-        </span>
-        <RarityBadge
-          rarity={slot.card.rarity as RarityTier}
-          className="self-start px-1.5 text-[9px]"
-        />
-        {forYou ? <ForYouBadges owned={forYou.owned} onWishlist={forYou.onWishlist} /> : null}
-      </span>
-    </button>
   );
 }
 
@@ -759,96 +729,6 @@ function ValueCheck({
         <span>Their side ≈ {formatNumber(receiveValue)}</span>
       </div>
     </div>
-  );
-}
-
-function TradeCardPreview({
-  slot,
-  onClose,
-}: {
-  slot: TradeView['offeredCards'][number];
-  onClose: () => void;
-}) {
-  // Same rule as the card face (`wiki-card.tsx`): flagged or blocked-word
-  // artwork stays blurred until the player peeks, unless they turned the
-  // blur off in Settings.
-  const [blurArtwork] = useArtworkBlur();
-  const [blockedWords] = useBlockedWords();
-  const [revealed, setRevealed] = useState(false);
-  const sensitive =
-    slot.card.isSensitive === true ||
-    matchesBlockedWords(blockedWords, slot.card.displayTitle, slot.card.snippet, slot.card.extract);
-  const canBlur = blurArtwork && sensitive;
-  const blurred = canBlur && !revealed;
-  // Rendered on <body>: the trade's `.panel` has a backdrop filter, which
-  // would pin a `fixed` overlay to that one trade box instead of the screen.
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
-      role="presentation"
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Card details: ${slot.card.displayTitle}`}
-        className="panel w-full max-w-sm overflow-hidden p-4"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="truncate font-semibold text-ink">{slot.card.displayTitle}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close card details"
-            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
-        {slot.card.imageUrl ? (
-          <div className="relative mb-3 overflow-hidden rounded-lg">
-            <Image
-              src={slot.card.imageUrl}
-              alt=""
-              width={600}
-              height={420}
-              unoptimized
-              data-testid="trade-preview-artwork"
-              className={cn(
-                'max-h-56 w-full bg-surface-sunken object-contain',
-                blurred && 'scale-110 blur-md',
-              )}
-            />
-            {canBlur ? (
-              <button
-                type="button"
-                onClick={() => setRevealed((value) => !value)}
-                aria-pressed={revealed}
-                className="absolute bottom-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white ring-1 ring-white/30 transition-colors hover:bg-black/85"
-              >
-                {revealed ? (
-                  <EyeOff className="h-3 w-3" aria-hidden />
-                ) : (
-                  <Eye className="h-3 w-3" aria-hidden />
-                )}
-                {revealed ? 'Blur' : 'Click to reveal'}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3">
-          <RarityBadge rarity={slot.card.rarity as RarityTier} />
-          <span className="font-mono text-xs tabular-nums text-ink-muted">
-            ATK {formatNumber(slot.card.atk)} · DEF {formatNumber(slot.card.def)}
-          </span>
-        </div>
-        <p className="mt-3 text-sm leading-relaxed text-ink-body">
-          {slot.card.extract || slot.card.snippet || slot.card.wikiTitle}
-        </p>
-      </section>
-    </div>,
-    document.body,
   );
 }
 
