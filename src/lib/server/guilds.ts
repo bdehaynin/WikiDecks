@@ -1018,6 +1018,8 @@ async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
       SELECT uc."userId", COUNT(*)::bigint AS card_count,
         SUM(c.atk + c.def + b.bonus)::bigint AS collection
       FROM user_cards uc
+      -- Bots own most copies and never rank: leave their cards unread.
+      JOIN users owner ON owner.id = uc."userId" AND NOT owner."isHouse" AND NOT owner."isBot"
       JOIN cards c ON c.id = uc."cardId"
       JOIN unnest(${rarities}::text[], ${bonuses}::int[]) AS b(rarity, bonus)
         ON b.rarity = c.rarity::text
