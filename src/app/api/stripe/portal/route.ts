@@ -8,7 +8,7 @@
  * webhook (`customer.subscription.deleted`); this route only hands out the
  * link, so there is exactly one place where subscription state changes.
  *
- * 409 when the account has never checked out: without a Stripe customer
+ * 409 when PRO came as a gift, and when the account has never checked out: without a Stripe customer
  * there is nothing to manage, and sending them to a generic Stripe page
  * would be a dead end - the client routes those users to /pro instead.
  */
@@ -17,7 +17,9 @@ import { NextResponse } from 'next/server';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { formatDate } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
+import { isProTier } from '@/lib/pro';
 import { getAppUrl, getStripe } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -41,13 +43,20 @@ export async function GET(request: Request) {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { stripeCustomerId: true },
+    select: { stripeCustomerId: true, subscriptionTier: true, subscriptionExpiresAt: true },
   });
 
   if (!user) {
     return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
   }
   if (!user.stripeCustomerId) {
+    const until = user.subscriptionExpiresAt;
+    if (until && isProTier(user.subscriptionTier, until)) {
+      return NextResponse.json(
+        { error: `Your PRO was a gift and ends on ${formatDate(until)}.`, code: 'GIFTED_PRO' },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       { error: 'No billing history yet. Subscribe to PRO first.', code: 'NO_CUSTOMER' },
       { status: 409 },

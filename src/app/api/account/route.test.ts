@@ -16,6 +16,8 @@ import { prisma } from '@/lib/prisma';
 import { DELETE } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+const retrieve = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ subscriptions: { retrieve } }) }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
@@ -78,11 +80,33 @@ describe('DELETE /api/account', () => {
       username: 'tester',
       subscriptionTier: 'PRO',
       subscriptionExpiresAt: new Date(Date.now() + 86_400_000),
+      stripeSubscriptionId: 'sub_1',
     } as never);
+    retrieve.mockResolvedValueOnce({ status: 'active', cancel_at_period_end: false });
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_SUBSCRIPTION' });
+    // Stripe not answering counts as still billing.
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    retrieve.mockRejectedValueOnce(new Error('down'));
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
     expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a gift', null, null],
+    ['already cancelled', 'sub_1', { status: 'active', cancel_at_period_end: true }],
+    ['over at Stripe', 'sub_1', { status: 'canceled', cancel_at_period_end: false }],
+  ])('allows deletion when PRO is %s', async (_label, stripeSubscriptionId, subscription) => {
+    mockedUser.mockResolvedValue({
+      username: 'tester',
+      subscriptionTier: 'PRO',
+      subscriptionExpiresAt: new Date(Date.now() + 86_400_000),
+      stripeSubscriptionId,
+    } as never);
+    mockedDelete.mockResolvedValue({} as never);
+    if (subscription) retrieve.mockResolvedValueOnce(subscription);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
   });
 
   // Regression test: deletion used to cascade-delete a seller's bid-upon

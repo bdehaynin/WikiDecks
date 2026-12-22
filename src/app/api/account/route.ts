@@ -29,6 +29,8 @@ import type { Prisma } from '@/generated/prisma/client';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
+import { getStripe } from '@/lib/stripe';
+import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
 
 export const runtime = 'nodejs';
@@ -112,6 +114,24 @@ async function deleteUnlessCommitted(
   return 'deleted';
 }
 
+/**
+ * Whether Stripe will charge for this subscription again. PRO that was only
+ * ever a gift has none, and a cancelled one just runs to the end of its paid
+ * period: neither may keep a player from deleting their account.
+ */
+async function billsAgain(subscriptionId: string | null): Promise<boolean> {
+  if (!subscriptionId) return false;
+  try {
+    const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+    const ended = ['canceled', 'incomplete_expired'].includes(subscription.status);
+    return !ended && !subscription.cancel_at_period_end && !subscription.cancel_at;
+  } catch (error) {
+    // Unknown is treated as billing: the player can cancel and try again.
+    console.error('[account] subscription check failed:', stripeErrorSummary(error));
+    return true;
+  }
+}
+
 export async function DELETE(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -128,7 +148,12 @@ export async function DELETE(request: Request) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, subscriptionTier: true, subscriptionExpiresAt: true },
+      select: {
+        username: true,
+        subscriptionTier: true,
+        subscriptionExpiresAt: true,
+        stripeSubscriptionId: true,
+      },
     });
     if (!user) return fail('Account no longer exists.', 401);
 
@@ -138,7 +163,10 @@ export async function DELETE(request: Request) {
       });
     }
 
-    if (isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
+    if (
+      isProTier(user.subscriptionTier, user.subscriptionExpiresAt) &&
+      (await billsAgain(user.stripeSubscriptionId))
+    ) {
       return fail(
         'Cancel your PRO subscription in the billing portal first - deletion does not stop Stripe billing.',
         409,
