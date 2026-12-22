@@ -32,6 +32,7 @@ import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
+import { useQuestionInView } from '@/components/use-question-in-view';
 import {
   DeckPickerFooter,
   DeckSlots,
@@ -631,6 +632,9 @@ function DefenseQuiz({
       : undefined;
   const seconds = useSecondsLeft(open ? pending.deadline : null, view.serverTime);
   const limit = Math.round(DEFENSE_QUESTION_MS / 1000);
+  const panelRef = useRef<HTMLElement>(null);
+  const promptRef = useRef<HTMLParagraphElement>(null);
+  useQuestionInView(panelRef, promptRef, defending && open && question ? question.id : null);
   // When the clock runs out, record the miss once; the server would too.
   const timedOut = useRef<string | null>(null);
   useEffect(() => {
@@ -640,7 +644,7 @@ function DefenseQuiz({
     onAnswer(question.id, TIMED_OUT);
   }, [defending, open, question, seconds, busy, onAnswer]);
   return (
-    <section className="panel space-y-5 p-6">
+    <section ref={panelRef} className="panel space-y-5 p-6">
       {open ? (
         // Zero height and sticky: the clock stays on screen under a long question.
         <div className="sticky top-20 z-20 flex h-0 justify-end">
@@ -688,7 +692,9 @@ function DefenseQuiz({
       ) : null}
       {question ? (
         <>
-          <p className="text-lg text-ink">{question.prompt}</p>
+          <p ref={promptRef} className="text-lg text-ink">
+            {question.prompt}
+          </p>
           <QuizOptions
             options={question.options}
             chosen={answered && answered.submitted >= 0 ? answered.submitted : null}

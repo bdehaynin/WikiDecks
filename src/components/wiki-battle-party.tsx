@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -19,6 +19,7 @@ import { useToast } from '@/components/toast-provider';
 import type { PartyView } from '@/lib/wiki-battle';
 import { FactExplanation } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
+import { useQuestionInView } from '@/components/use-question-in-view';
 
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
@@ -299,8 +300,11 @@ function PartyQuiz({
   const question = view.question!;
   const reveal = view.phase === 'reveal';
   const correct = view.reveal?.correctOption;
+  const panelRef = useRef<HTMLElement>(null);
+  const promptRef = useRef<HTMLParagraphElement>(null);
+  useQuestionInView(panelRef, promptRef, reveal ? null : String(view.index));
   return (
-    <section className="panel space-y-5 p-6">
+    <section ref={panelRef} className="panel space-y-5 p-6">
       {/* Zero height and sticky: the clock stays on screen under a long question. */}
       <div className="sticky top-20 z-20 flex h-0 justify-end">
         <div className="h-fit rounded-xl bg-[var(--panel-solid)]">
@@ -324,7 +328,9 @@ function PartyQuiz({
           </p>
         </div>
       </div>
-      <p className="text-xl text-ink">{question.quiz.prompt}</p>
+      <p ref={promptRef} className="text-xl text-ink">
+        {question.quiz.prompt}
+      </p>
       <QuizOptions
         options={question.quiz.options}
         chosen={view.myAnswer}
