@@ -83,3 +83,23 @@ it('does not poll a disabled or initially hidden view', async () => {
   });
   expect(task).not.toHaveBeenCalled();
 });
+it('slows down on a page left open and catches up on the next touch', async () => {
+  const task = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useVisiblePolling(task, 5000));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+  });
+  const before = task.mock.calls.length;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  expect(task.mock.calls.length - before).toBe(2);
+  await act(async () => {
+    window.dispatchEvent(new Event('pointerdown'));
+  });
+  expect(task.mock.calls.length - before).toBe(3);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(task.mock.calls.length - before).toBe(5);
+});

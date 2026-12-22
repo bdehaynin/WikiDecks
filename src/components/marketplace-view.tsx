@@ -1657,6 +1657,7 @@ function AuctionPage({
     if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
     const poll = async () => {
+      if (document.hidden) return;
       try {
         const { auctions } = await listAuctions({ id: auction.id });
         const fresh = auctions.find((entry) => entry.id === auction.id);
@@ -1666,6 +1667,8 @@ function AuctionPage({
       }
     };
     const timer = window.setInterval(() => void poll(), 15_000);
+    const resume = () => void poll();
+    document.addEventListener('visibilitychange', resume);
     // Right at the advertised close, look again: an extension may have moved it.
     const untilClose = new Date(auction.expiresAt).getTime() - serverNow();
     const closeTimer =
@@ -1675,6 +1678,7 @@ function AuctionPage({
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
       if (closeTimer !== undefined) window.clearTimeout(closeTimer);
     };
   }, [auction.id, auction.status, auction.expiresAt]);
