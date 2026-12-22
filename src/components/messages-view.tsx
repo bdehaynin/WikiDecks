@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ArrowLeft, Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
 
@@ -46,6 +47,21 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   const [threads, setThreads] = useState<MessageThreadView[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialWith);
+  // The address always names the open conversation: a link to another one (the
+  // bell, a profile) opens it, and Back returns to the list.
+  const asked = useSearchParams()?.get('with') ?? null;
+  const lastAsked = useRef(asked);
+  useEffect(() => {
+    if (asked === lastAsked.current) return;
+    lastAsked.current = asked;
+    setActiveId(asked);
+  }, [asked]);
+  function show(userId: string | null) {
+    setActiveId(userId);
+    const address = userId ? `/messages?with=${encodeURIComponent(userId)}` : '/messages';
+    if (userId && !activeId) window.history.pushState(null, '', address);
+    else window.history.replaceState(null, '', address);
+  }
   const [activeName, setActiveName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // One toast per outage, not one per poll tick.
@@ -79,16 +95,19 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       .then((result) => {
         if (!cancelled) setActiveName(result.profile.user.username);
       })
-      .catch(() => {
+      .catch((cause) => {
         if (cancelled) return;
-        // The player is gone (or can't be read): back to the conversation list.
         setActiveName(null);
-        setActiveId(null);
+        // The player is gone (or can't be read): back to the conversation list.
+        if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
+          setActiveId(null);
+          window.history.replaceState(null, '', '/messages');
+        } else notify(errorMessage(cause, 'Could not open this conversation.'));
       });
     return () => {
       cancelled = true;
     };
-  }, [activeId, active, status]);
+  }, [activeId, active, status, notify]);
 
   useEffect(() => {
     if (active) setActiveName(null);
@@ -137,7 +156,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
               <li key={thread.userId}>
                 <button
                   type="button"
-                  onClick={() => setActiveId(thread.userId)}
+                  onClick={() => show(thread.userId)}
                   aria-pressed={activeId === thread.userId}
                   className={cn(
                     'w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition-colors',
@@ -185,7 +204,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={active.userId}
           userId={active.userId}
           username={active.username}
-          onBack={() => setActiveId(null)}
+          onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
       ) : activeId && activeName ? (
@@ -193,7 +212,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={activeId}
           userId={activeId}
           username={activeName}
-          onBack={() => setActiveId(null)}
+          onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
       ) : (

@@ -639,7 +639,7 @@ export function CardDetailsModal({
                     type="button"
                     onClick={onClose}
                     aria-label="Close details"
-                    className="tap-area absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
+                    className="tap-area absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:relative md:right-auto md:top-auto"
                   >
                     <X className="h-4 w-4" aria-hidden />
                   </button>

@@ -56,7 +56,7 @@ describe('DELETE /api/account', () => {
     mockedDelete.mockResolvedValue({} as never);
     await DELETE(req({ confirm: 'tester' }));
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toEqual({
+    expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toMatchObject({
       isolationLevel: 'Serializable',
     });
   });

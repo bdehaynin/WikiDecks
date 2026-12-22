@@ -26,7 +26,7 @@ export default async function MessagesPage({
         <h1 className="text-2xl font-bold tracking-tight text-ink">Messages</h1>
       </header>
 
-      <MessagesView key={initialWith ?? ''} initialWith={initialWith} />
+      <MessagesView initialWith={initialWith} />
     </div>
   );
 }

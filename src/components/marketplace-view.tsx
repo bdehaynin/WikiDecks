@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeft,
@@ -208,6 +209,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
   const [search, setSearch] = useState(initialSearch);
   const debouncedSearch = useDebouncedValue(search);
+  // A notice links to its card with `?q=`. The address is cleared once read, so
+  // the same link works again after the player has moved on.
+  const askedSearch = useSearchParams()?.get('q') ?? null;
+  useEffect(() => {
+    if (!askedSearch) return;
+    setSearch(askedSearch);
+    setTab('market');
+    setBidTarget(null);
+    window.history.replaceState(window.history.state, '', '/auctions');
+  }, [askedSearch]);
 
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
   useBackToClose(bidTarget !== null, () => setBidTarget(null));

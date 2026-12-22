@@ -151,6 +151,8 @@ export async function DELETE(request: Request) {
     const outcome = await retryOnConflict(() =>
       prisma.$transaction((tx) => deleteUnlessCommitted(tx, userId), {
         isolationLevel: 'Serializable',
+        // Thousands of cards, bids and trades go with a big account.
+        timeout: 30_000,
       }),
     );
     if (outcome === 'selling_with_bids') {

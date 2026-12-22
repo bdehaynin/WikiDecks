@@ -95,6 +95,7 @@ import { ModalShell } from './modal-shell';
 import { SelectMenu } from './select-menu';
 import { ConfirmDialog } from './confirm-dialog';
 import { RarityFilters } from './rarity-filters';
+import { onWindowEntry } from './use-back-to-close';
 import { CardDetailsModal } from './cards/card-details-modal';
 
 function wikipediaUrl(wikiTitle: string): string {
@@ -182,8 +183,16 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   // list refresh and keep browser back/forward in sync with the popup.
   useEffect(() => {
     const syncOpenSetFromUrl = () => {
-      const category = new URL(window.location.href).searchParams.get('category');
-      setOpen(category ? (sets.find((set) => set.category === category) ?? null) : null);
+      const url = new URL(window.location.href);
+      const category = url.searchParams.get('category');
+      const asked = category ? (sets.find((set) => set.category === category) ?? null) : null;
+      if (asked && !onWindowEntry()) {
+        // Opened from a link: the address moves to the window's own entry (see
+        // below), or Back after closing the window would open it again.
+        url.searchParams.delete('category');
+        window.history.replaceState(window.history.state, '', url);
+      }
+      setOpen(asked);
     };
     syncOpenSetFromUrl();
     window.addEventListener('popstate', syncOpenSetFromUrl);

@@ -28,7 +28,7 @@ export default async function AuctionsPage({
         <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
       </header>
 
-      <MarketplaceView key={initialSearch} initialSearch={initialSearch} />
+      <MarketplaceView initialSearch={initialSearch} />
     </div>
   );
 }

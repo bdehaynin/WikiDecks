@@ -46,6 +46,11 @@ function write(method: 'pushState' | 'replaceState', state: Record<string, unkno
   History.prototype[method].call(window.history, state, '');
 }
 
+/** True while the browser is on a window's own entry, not on the page under it. */
+export function onWindowEntry(): boolean {
+  return entryOf(window.history.state) !== null;
+}
+
 function claimEntry(layer: Layer): void {
   const here = stateOf(window.history.state);
   const reusable = entryOf(here);
