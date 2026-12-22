@@ -17,6 +17,8 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { trendingTitleKeys } from '@/lib/server/trending';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type * as TriviaModule from '@/lib/server/trivia';
+import { getArticlePlainText } from '@/lib/wikipedia';
+import type * as WikipediaModule from '@/lib/wikipedia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
 const cachedQuestion = (id: string): BattleQuizQuestion => ({
@@ -35,6 +37,10 @@ const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/trending', () => ({ trendingTitleKeys: vi.fn(async () => new Set()) }));
+vi.mock('@/lib/wikipedia', async (importOriginal) => ({
+  ...(await importOriginal<typeof WikipediaModule>()),
+  getArticlePlainText: vi.fn(async () => ''),
+}));
 vi.mock('@/lib/server/linked-cards', () => ({ linkedTitles: vi.fn(async () => new Set()) }));
 vi.mock('@/lib/server/guild-activity', () => ({ recordGuildActivity: vi.fn() }));
 vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
@@ -397,6 +403,27 @@ describe('battle persistence and permissions', () => {
     await expect(
       battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
     ).resolves.toBeDefined();
+  });
+  it('reads more of the article when a summary is too short for a question', async () => {
+    battle.status = 'deck_selection';
+    const base = tx.userCard.findMany.getMockImplementation()!;
+    const short = async (args: { where: { id: { in: string[] } } }) =>
+      ((await base(args)) as Array<{ id: string; card: object }>).map((row) =>
+        row.id === 'a1'
+          ? { ...row, card: { ...row.card, snippet: 'Earth is a planet.', extract: '' } }
+          : row,
+      );
+    tx.userCard.findMany.mockImplementation(short as never);
+    // Once for the links between the cards, once for the short summaries.
+    const chosen = (await short({ where: { id: { in: ['a1', 'a2', 'a3'] } } })) as never;
+    vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce(chosen).mockResolvedValueOnce(chosen);
+    vi.mocked(getArticlePlainText).mockClear();
+    vi.mocked(getArticlePlainText).mockResolvedValueOnce(`== History ==\n${card.snippet}`);
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    expect(getArticlePlainText).toHaveBeenCalledTimes(1);
+    const locked = battle.state.players.find((p) => p.id === 'a')!.deck[0]!;
+    expect(locked.snippet).toContain(card.snippet);
+    expect(locked.snippet).not.toContain('==');
   });
   it('rejects duplicate decks, wrong ownership, and auctioned cards', async () => {
     battle.status = 'deck_selection';

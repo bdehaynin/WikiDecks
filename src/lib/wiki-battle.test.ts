@@ -90,6 +90,23 @@ function party(players = 3): PartyState {
   };
 }
 
+describe('one-line articles', () => {
+  it('borrows wrong options from the other cards only when the article has too few', () => {
+    const butterfly = {
+      title: 'Neptis matilei',
+      snippet: 'Neptis matilei is a butterfly in the family Nymphalidae. It is found in Cameroon.',
+    } as BattleCard;
+    const elsewhere = [
+      'The river crosses Mongolia before it reaches the sea. Many boats from Tanzania and Portugal used it.',
+    ];
+    expect(articleQuiz(butterfly, () => 0.5)).toEqual([]);
+    const [question] = articleQuiz(butterfly, () => 0.5, 1, elsewhere);
+    expect(question!.prompt).toContain('_____');
+    expect(new Set(question!.options).size).toBe(4);
+    expect(butterfly.snippet).toContain(question!.options[question!.answerIndex]);
+  });
+});
+
 describe('reference battle rules', () => {
   it('generates article questions independently of rarity, one per sentence', () => {
     const quiz = articleQuiz(card, () => 0.5);
@@ -167,6 +184,7 @@ describe('reference battle rules', () => {
   });
   it('cannot generate a quiz without article text', () => {
     expect(articleQuiz({ ...card, snippet: '' }, () => 0.5)).toEqual([]);
+    expect(articleQuiz({ ...card, snippet: '' }, () => 0.5, 3, [card.snippet])).toEqual([]);
   });
   it('waits for all answers, then alternates attacks and spends the card once', () => {
     const state = battle();

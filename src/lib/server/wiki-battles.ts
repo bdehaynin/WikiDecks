@@ -47,6 +47,7 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import { trendingKey } from '@/lib/trending';
 import { trendingTitleKeys } from '@/lib/server/trending';
 import { withDeadline } from '@/lib/with-deadline';
+import { getArticlePlainText } from '@/lib/wikipedia';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
@@ -410,7 +411,12 @@ function cardFace(
   };
 }
 
-/** A deck lock never waits longer than this for the links between its cards. */
+/** The article texts of a card's deck mates. */
+function otherTexts(deck: readonly BattleCard[], card: BattleCard): string[] {
+  return deck.filter((mate) => mate.id !== card.id).map((mate) => mate.snippet);
+}
+
+/** A deck lock never waits longer than this for Wikipedia. */
 const DECK_LINKS_WAIT_MS = 2_500;
 
 /**
@@ -433,6 +439,38 @@ async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>
     console.error('[wiki-battles] linked cards check failed:', error);
     return new Set();
   }
+}
+
+/**
+ * Longer article text, by card id, for the chosen cards whose summary is too
+ * short to make a quiz question. A new player only has a handful of cards, so
+ * a refused one can leave them without a deck. Best effort, like the links.
+ */
+async function longerTexts(userId: string, copyIds: string[]): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  try {
+    const copies = await prisma.userCard.findMany({
+      where: { id: { in: copyIds.slice(0, 3) }, userId },
+      select: { id: true, card: { select: cardSelect } },
+    });
+    const short = copies.filter(
+      (copy) => !articleQuiz(cardFace(copy.card, copy.id), Math.random, 1).length,
+    );
+    await withDeadline(
+      Promise.all(
+        short.map(async ({ card }) => {
+          const text = await getArticlePlainText(card.wikiTitle);
+          // Section headings are not sentences.
+          texts.set(card.id, text.replace(/^=+.*=+$/gm, '').slice(0, 5000));
+        }),
+      ),
+      DECK_LINKS_WAIT_MS,
+      [],
+    );
+  } catch (error) {
+    console.error('[wiki-battles] longer article text failed:', error);
+  }
+  return texts;
 }
 
 async function ownedCards(
@@ -498,10 +536,14 @@ export async function battleAction(
 ): Promise<BattleView> {
   // Read before the transaction: the trending list and the links between the
   // deck's articles may need network calls.
-  const [trending, linked] =
+  const [trending, linked, longer] =
     input.action === 'submit_deck'
-      ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
-      : [new Set<string>(), new Set<string>()];
+      ? await Promise.all([
+          trendingTitleKeys(),
+          deckLinks(viewerId, input.cardIds),
+          longerTexts(viewerId, input.cardIds),
+        ])
+      : [new Set<string>(), new Set<string>(), new Map<string, string>()];
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
@@ -588,6 +630,7 @@ export async function battleAction(
             const title = card.wikiTitle ?? card.title;
             return {
               ...card,
+              snippet: longer.get(card.id) || card.snippet,
               ...(!card.isSensitive && trending.has(trendingKey(title)) ? { trending: true } : {}),
               ...(linked.has(title.replace(/_/g, ' ')) ? { linked: true } : {}),
             };
@@ -601,7 +644,7 @@ export async function battleAction(
             const count = tacticalQuestionsForRarity(card.rarity);
             const quiz = withTrivia(
               deckTrivia.get(card.id),
-              articleQuiz(card, random, count),
+              articleQuiz(card, random, count, otherTexts(deck, card)),
               count,
             );
             // One question per article sentence keeps answers from leaking,
@@ -637,7 +680,7 @@ export async function battleAction(
                   const count = tacticalQuestionsForRarity(card.rarity);
                   state.quizzes[card.copyId] = withTrivia(
                     trivia.get(card.id),
-                    articleQuiz(card, random, count),
+                    articleQuiz(card, random, count, otherTexts(player.deck, card)),
                     count,
                   );
                 }

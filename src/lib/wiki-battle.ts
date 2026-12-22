@@ -373,11 +373,25 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
  * in the article (other years it mentions, other people and places it names,
  * words with the same ending), never generic filler, and never a term the
  * question sentence itself shows.
+ *
+ * A one-line article has too few terms of its own for three wrong options.
+ * Only then are they borrowed from `elsewhere`, the texts of other cards.
  */
 export function articleQuiz(
   card: BattleCard,
   random: () => number,
   limit = 3,
+  elsewhere: readonly string[] = [],
+): BattleQuizQuestion[] {
+  const own = clozeQuestions(card, random, limit, []);
+  return own.length || !elsewhere.length ? own : clozeQuestions(card, random, limit, elsewhere);
+}
+
+function clozeQuestions(
+  card: BattleCard,
+  random: () => number,
+  limit: number,
+  elsewhere: readonly string[],
 ): BattleQuizQuestion[] {
   const sentences = clozeSentences(card.snippet).filter(
     (sentence) => sentence.length > 30 && sentence.length < 500,
@@ -388,11 +402,12 @@ export function articleQuiz(
       .split(/[^\p{L}\d]+/u)
       .filter(Boolean),
   );
-  const text = sentences.join(' ');
+  const sources = [...sentences, ...elsewhere.flatMap(clozeSentences)];
+  const text = sources.join(' ');
   const pools: Record<ClozeKind, string[]> = {
     year: [...new Set(text.match(YEAR_PATTERN) ?? [])],
-    name: [...new Set(sentences.flatMap((sentence) => clozeNames(sentence, titleWords)))],
-    word: [...new Set(sentences.flatMap((sentence) => clozeWords(sentence, titleWords)))],
+    name: [...new Set(sources.flatMap((sentence) => clozeNames(sentence, titleWords)))],
+    word: [...new Set(sources.flatMap((sentence) => clozeWords(sentence, titleWords)))],
   };
   const questions: BattleQuizQuestion[] = [];
   const used = new Set<string>();

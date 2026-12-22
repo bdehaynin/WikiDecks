@@ -625,8 +625,8 @@ const REFERENCE_SECTION =
 
 /**
  * An article's full body as plain text, cut before its reference sections.
- * Used offline by the trivia generator to ground a pool of questions in more
- * than the lead; not cached, so a batch run doesn't hold every article.
+ * Used by the trivia generator to ground a pool of questions in more than the
+ * lead, and by a deck lock when a lead is too short for one; not cached, so a batch run doesn't hold every article.
  */
 export async function getArticlePlainText(title: string): Promise<string> {
   const data = await fetchMediaWikiJson(
