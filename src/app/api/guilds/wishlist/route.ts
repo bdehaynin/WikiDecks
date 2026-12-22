@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { GuildActionError, manageGuild } from '@/lib/server/guild-hub';
 import { setWishlist } from '@/lib/server/guilds';
 
 export const runtime = 'nodejs';
@@ -61,9 +62,10 @@ export async function DELETE() {
   const userId = await getCurrentUserId();
   if (!userId) return fail('Sign in to remove your request.', 401);
   try {
-    const { manageGuild } = await import('@/lib/server/guild-hub');
     return NextResponse.json(await manageGuild(userId, { action: 'clear-wishlist' }));
-  } catch {
+  } catch (error) {
+    if (error instanceof GuildActionError) return fail(error.message, error.status);
+    console.error('[guilds/wishlist] remove failed:', error);
     return fail('Could not remove your request.', 500);
   }
 }

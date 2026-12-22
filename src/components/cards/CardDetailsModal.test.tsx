@@ -247,7 +247,7 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/R · Rare/)).toBeNull();
     expect(screen.getByLabelText('Article metrics').className).not.toContain('grid');
     const articleLink = screen.getByRole('link', { name: /view article on wikipedia/i });
-    expect(articleLink.className).toContain('text-emerald-400');
+    expect(articleLink.className).toContain('text-ink-accent');
     expect(screen.queryByText('Add to wishlist')).toBeNull();
     // ATK/DEF render twice: once on the card face, once in the stat grid.
     expect(screen.getAllByText('80')).toHaveLength(2); // ATK

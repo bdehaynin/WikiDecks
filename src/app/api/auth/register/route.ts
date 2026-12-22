@@ -29,6 +29,7 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import { sameUsername } from '@/lib/username';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { registerLimiter } from '@/lib/server/shared-rate-limit';
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
   // Case-insensitive, like the availability check and renames: "Ada" and
   // "ada" must not be two different players.
   const existing = await prisma.user.findFirst({
-    where: { OR: [{ email }, { username: { equals: username, mode: 'insensitive' } }] },
+    where: { OR: [{ email }, { username: sameUsername(username) }] },
     select: { email: true, username: true },
   });
 

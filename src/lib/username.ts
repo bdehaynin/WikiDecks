@@ -75,3 +75,12 @@ export function parseUsername(
   if (!USERNAME_PATTERN.test(username)) return { ok: false, reason: 'BAD_CHARS' };
   return { ok: true, username };
 }
+
+/**
+ * Prisma filter for "this exact name, whatever its letter case". Prisma runs
+ * a case-insensitive `equals` as ILIKE, where `_` stands for any letter:
+ * unescaped, looking up "al_ce" finds "alice".
+ */
+export function sameUsername(username: string) {
+  return { equals: username.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
+}

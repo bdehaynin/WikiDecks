@@ -22,6 +22,7 @@ import {
   nextUsernameChangeAt,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
+  sameUsername,
 } from '@/lib/username';
 
 export const runtime = 'nodejs';
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
       const clash = await tx.user.findFirst({
         where: {
           id: { not: userId },
-          username: { equals: parsed.username, mode: 'insensitive' },
+          username: sameUsername(parsed.username),
         },
         select: { id: true },
       });

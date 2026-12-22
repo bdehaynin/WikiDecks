@@ -37,7 +37,7 @@ import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { usernameBlocked } from '@/lib/username';
+import { usernameBlocked, sameUsername } from '@/lib/username';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -163,7 +163,7 @@ export async function ensureOAuthUser(input: {
     // (register, settings, lookups), so skip a name that only differs by
     // case instead of creating a look-alike account.
     const taken = await prisma.user.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+      where: { username: sameUsername(username) },
       select: { id: true },
     });
     if (taken) continue;
