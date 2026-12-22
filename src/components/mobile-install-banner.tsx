@@ -37,7 +37,6 @@ import {
   isInAppBrowser,
   type MobileOs,
 } from '@/lib/platform';
-import { cn } from '@/lib/cn';
 
 import { useDialogControls } from './use-dialog-controls';
 
@@ -140,29 +139,29 @@ export function InstallGuideModal({
         role="dialog"
         aria-modal="true"
         aria-label="Install WikiDecks"
-        className="w-full max-w-md space-y-4 rounded-t-2xl bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-white/10 sm:rounded-2xl sm:pb-5"
+        className="w-full max-w-md space-y-4 rounded-t-2xl bg-[var(--panel-solid)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-[var(--border2)] sm:rounded-2xl sm:pb-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Install WikiDecks</h2>
+          <h2 className="text-base font-bold text-ink">Install WikiDecks</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
         {inApp ? (
           <>
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-body">
               <li>
                 This page is open inside another app, which does not allow installation. Open its
                 menu and tap <strong>&ldquo;Open in browser&rdquo;</strong>, or copy the link into{' '}
                 {os === 'ios' ? 'Safari' : 'Chrome'}.
               </li>
-              <li className="font-mono text-xs tabular-nums text-slate-400">
+              <li className="font-mono text-xs tabular-nums text-ink-muted">
                 {typeof window !== 'undefined' ? window.location.origin : ''}
               </li>
             </ol>
@@ -189,7 +188,7 @@ export function InstallGuideModal({
             Install
           </button>
         ) : os === 'ios' && (safariVersion ?? 0) >= 26 ? (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-body">
             <li>
               Tap the {safariVersion && safariVersion >= 27 ? 'Page Menu' : 'More'} button, then
               choose <strong>Share</strong>. With a top or bottom toolbar, tap the Share icon{' '}
@@ -207,7 +206,7 @@ export function InstallGuideModal({
             </li>
           </ol>
         ) : (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-300">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-body">
             {os === 'ios' ? (
               <>
                 <li>
@@ -234,7 +233,7 @@ export function InstallGuideModal({
           </ol>
         )}
         {os === 'ios' && !inApp ? (
-          <p className="mb-5 text-xs text-slate-400">
+          <p className="mb-5 text-xs text-ink-muted">
             Then open WikiDecks from your home screen and sign in once.
           </p>
         ) : null}
@@ -309,25 +308,25 @@ export function MobileInstallBanner() {
         role="dialog"
         aria-label="Install WikiDecks"
       >
-        <div className="rounded-2xl bg-zinc-950 p-4 shadow-card ring-1 ring-white/10">
+        <div className="rounded-2xl bg-[var(--panel-solid)] p-4 shadow-card ring-1 ring-[var(--border2)]">
           <div className="flex items-start gap-3">
             <span
               aria-hidden
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/40"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
             >
-              <Download className="h-5 w-5 text-emerald-400" aria-hidden />
+              <Download className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                 App
               </span>
-              <span className="block text-base font-bold text-white">Install WikiDecks</span>
+              <span className="block text-base font-bold text-ink">Install WikiDecks</span>
             </span>
             <button
               type="button"
               onClick={dismiss}
               aria-label="Close"
-              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
@@ -335,10 +334,7 @@ export function MobileInstallBanner() {
           <button
             type="button"
             onClick={() => void install()}
-            className={cn(
-              'mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5',
-              'text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01]',
-            )}
+            className="btn-primary mt-3 flex w-full items-center justify-center gap-2"
           >
             <Download className="h-4 w-4" aria-hidden />
             Install
@@ -346,7 +342,7 @@ export function MobileInstallBanner() {
           <button
             type="button"
             onClick={dismiss}
-            className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
+            className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
           >
             Later
           </button>

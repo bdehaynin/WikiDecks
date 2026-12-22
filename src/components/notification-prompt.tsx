@@ -161,53 +161,53 @@ export function NotificationPrompt() {
         role="dialog"
         aria-modal="true"
         aria-label={offer.push ? 'Turn on notifications' : 'Email reminders'}
-        className="w-full rounded-t-2xl bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-white/10 sm:max-w-md sm:rounded-2xl sm:pb-5"
+        className="w-full rounded-t-2xl bg-[var(--panel-solid)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-[var(--border2)] sm:max-w-md sm:rounded-2xl sm:pb-5"
       >
         <div className="flex items-start gap-3">
           <span
             aria-hidden
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
           >
-            <Bell className="h-5 w-5 text-emerald-400" aria-hidden />
+            <Bell className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
               Notifications
             </span>
-            <span className="block text-lg font-bold text-white">Never miss a thing</span>
+            <span className="block text-lg font-bold text-ink">Never miss a thing</span>
           </span>
           <button
             type="button"
             onClick={dismiss}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-slate-400">
+        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
           {offer.push
             ? 'Get notified when someone outbids you, buys your card or challenges you, and when your free packs are ready.'
             : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
         </p>
         {offer.push && offer.email ? (
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-slate-200 ring-1 ring-inset ring-white/10">
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-ink ring-1 ring-inset ring-[var(--border2)]">
             <input
               type="checkbox"
               checked={emailChecked}
               onChange={(event) => setEmailChecked(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-emerald-400"
+              className="mt-0.5 h-4 w-4 accent-blue-600"
             />
             <span>
               Also email me reminders
-              <span className="mt-0.5 block text-xs text-slate-400">
+              <span className="mt-0.5 block text-xs text-ink-muted">
                 When my streak is about to break or free packs are waiting. Unsubscribe anytime.
               </span>
             </span>
           </label>
         ) : null}
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-rose-400">
+          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">
             {error}
           </p>
         ) : null}
@@ -215,7 +215,7 @@ export function NotificationPrompt() {
           type="button"
           onClick={() => void accept()}
           disabled={busy}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-60"
+          className="btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3"
         >
           <Bell className="h-4 w-4" aria-hidden />
           {offer.push ? 'Turn on notifications' : 'Email me reminders'}
@@ -223,7 +223,7 @@ export function NotificationPrompt() {
         <button
           type="button"
           onClick={dismiss}
-          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
+          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
         >
           No thanks
         </button>
