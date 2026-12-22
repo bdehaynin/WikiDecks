@@ -107,6 +107,19 @@ describe('one-line articles', () => {
   });
 });
 
+describe('questions whose answer is nearly in the title', () => {
+  it('blanks another word first, and still falls back to it', () => {
+    const fish = {
+      title: 'Pterygoplichthys etentaculatus',
+      snippet: 'Pterygoplichthys etantaculatus is a species of armored catfish.',
+    } as BattleCard;
+    const [question] = articleQuiz(fish, () => 0.5, 1);
+    expect(question!.options[question!.answerIndex]).not.toBe('etantaculatus');
+    const only = { ...fish, snippet: 'Pterygoplichthys etantaculatus is one of them, it was.' };
+    expect(articleQuiz(only, () => 0.5, 1)).toHaveLength(1);
+  });
+});
+
 describe('reference battle rules', () => {
   it('generates article questions independently of rarity, one per sentence', () => {
     const quiz = articleQuiz(card, () => 0.5);

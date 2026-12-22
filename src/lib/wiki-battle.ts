@@ -275,6 +275,39 @@ function clozeWords(sentence: string, titleWords: ReadonlySet<string>): string[]
   );
 }
 
+/** Whether at most `limit` letters separate two words. */
+function withinEdits(a: string, b: string, limit: number): boolean {
+  if (Math.abs(a.length - b.length) > limit) return false;
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      next.push(
+        Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)),
+      );
+    }
+    row = next;
+  }
+  return row[b.length]! <= limit;
+}
+
+/**
+ * Whether the title, shown above the question, gives the answer away: a plural
+ * ("Volcanoes" for "Volcano") or another spelling of one of its words.
+ */
+function hintedByTitle(answer: string, titleWords: ReadonlySet<string>): boolean {
+  return answer
+    .toLowerCase()
+    .split(/\s+/)
+    .some(
+      (word) =>
+        word.length >= 5 &&
+        [...titleWords].some(
+          (title) => title.length >= 5 && withinEdits(word, title, title.length >= 7 ? 2 : 1),
+        ),
+    );
+}
+
 /** Picks the three wrong options that look most like the answer. */
 function clozeDistractors(
   kind: ClozeKind,
@@ -424,6 +457,11 @@ function clozeQuestions(
         .sort((a, b) => b.length - a.length)
         .map((word) => ['word', word] as [ClozeKind, string]),
     ];
+    // Last resort only: a card with a short summary still needs its questions.
+    const hinted = new Set(
+      candidates.filter(([, answer]) => hintedByTitle(answer, titleWords)).map(([, a]) => a),
+    );
+    candidates.sort(([, a], [, b]) => Number(hinted.has(a)) - Number(hinted.has(b)));
     for (const [kind, answer] of candidates) {
       if (used.has(answer.toLowerCase())) continue;
       const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random);
