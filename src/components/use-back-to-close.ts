@@ -26,7 +26,6 @@ interface Layer {
 const owners = new Map<string, Layer>();
 /** The entry of ours the browser was last on. */
 let currentEntry: string | null = null;
-let listening = false;
 let counter = 0;
 
 function stateOf(value: unknown): Record<string, unknown> {
@@ -83,6 +82,11 @@ function onPopState(event: PopStateEvent): void {
 
 const layers = new Set<Layer>();
 
+// Listening from the start, because listeners on the window run in the order
+// they were added: a page's own one that closes its window first would make our
+// entry look like a leftover to skip, and Back would leave the page.
+if (typeof window !== 'undefined') window.addEventListener('popstate', onPopState);
+
 /** Close `onClose`'s window on Back for as long as `open` is true. */
 export function useBackToClose(open: boolean, onClose: () => void): void {
   const close = useRef(onClose);
@@ -91,10 +95,6 @@ export function useBackToClose(open: boolean, onClose: () => void): void {
   }, [onClose]);
   useEffect(() => {
     if (!open) return;
-    if (!listening) {
-      window.addEventListener('popstate', onPopState);
-      listening = true;
-    }
     const layer: Layer = { close: () => close.current() };
     layers.add(layer);
     claimEntry(layer);

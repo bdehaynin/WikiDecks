@@ -45,6 +45,19 @@ describe('useBackToClose', () => {
     expect(lower).toHaveBeenCalledTimes(1);
   });
 
+  it('stays on the page when the page closes its own window on Back', async () => {
+    window.history.pushState({ page: 'sets' }, '', '/sets');
+    const onClose = vi.fn();
+    const view = render(<Window open={false} onClose={onClose} />);
+    const pageListener = () => view.rerender(<Window open={false} onClose={onClose} />);
+    window.addEventListener('popstate', pageListener);
+    view.rerender(<Window open onClose={onClose} />);
+    await goBack();
+    window.removeEventListener('popstate', pageListener);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/sets');
+  });
+
   it('never loses a Back press after a window was closed with its button', async () => {
     window.history.pushState({}, '', '/before');
     window.history.pushState({}, '', '/after');

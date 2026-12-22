@@ -225,8 +225,17 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     if (lotOpen === lotWasOpen.current) return;
     lotWasOpen.current = lotOpen;
     const target = lotOpen ? { box: 0, page: 0 } : listScroll.current;
-    if (scroller.current) scroller.current.scrollTop = target.box;
-    window.scrollTo(0, target.page);
+    const apply = () => {
+      if (scroller.current) scroller.current.scrollTop = target.box;
+      window.scrollTo(0, target.page);
+    };
+    apply();
+    // After Back the browser puts its own remembered position on the next
+    // frame, which is the top of the lot: ours has to come last.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(apply);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [lotOpen]);
   const [details, setDetails] = useState<AuctionListing | null>(null);
   const [createCard, setCreateCard] = useState<CollectionCard | null>(null);
