@@ -29,7 +29,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/stripe';
 import { sendEmail } from '@/lib/server/email';
-import { soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
+import { auctionSearchPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
 
 /** A player counts as away this long after their last heartbeat. */
 export const AWAY_AFTER_MS = 10 * 60 * 1000;
@@ -74,13 +74,17 @@ export const NOTICE_RECIPIENT_SELECT = {
   emailFreePack: true,
 } as const;
 
-export const OUTBID_EMAIL: NoticeContent = {
-  subject: 'You were outbid on WikiDecks',
-  heading: 'Someone outbid you',
-  body: 'Another player placed a higher bid on a card you wanted. Your WikiCoins are back in your balance, so you can bid again before the auction ends.',
-  cta: 'Bid again',
-  path: '/auctions',
-};
+export function outbidEmail(lot: { cardTitle: string | null; amount: number }): NoticeContent {
+  const { card } = soldNoticeParts({ buyerName: null, cardTitle: lot.cardTitle });
+  const name = lot.cardTitle?.trim() ? card : 'a card you wanted';
+  return {
+    subject: `You were outbid on ${name}`,
+    heading: 'Someone outbid you',
+    body: `The bid on ${name} is now ${lot.amount.toLocaleString('en-US')} WikiCoins. Your WikiCoins are back in your balance, so you can bid again before the auction ends.`,
+    cta: 'Bid again',
+    path: auctionSearchPath(lot.cardTitle),
+  };
+}
 
 export interface SoldNotice extends SaleNoticeParties {
   price: number;
@@ -93,7 +97,7 @@ export function soldEmail(notice: SoldNotice): NoticeContent {
     subject: `${buyer} bought your card on WikiDecks`,
     heading: 'Your auction sold',
     body: `${buyer} won your auction for ${card}. ${coins} WikiCoins were added to your balance.`,
-    cta: 'See the marketplace',
+    cta: 'Open the Auction House',
     path: '/auctions',
   };
 }

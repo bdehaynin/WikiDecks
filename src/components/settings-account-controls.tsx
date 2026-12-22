@@ -143,7 +143,7 @@ export function UsernameEditor({
       >
         {feedback ||
           (cooldown && deadline
-            ? `You can change your username again on ${deadline.toLocaleString()}.`
+            ? `You can change your username again on ${deadline.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.`
             : hint || 'You can change your username once every seven days.')}
       </p>
     </form>

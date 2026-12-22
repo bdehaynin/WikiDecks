@@ -64,7 +64,7 @@ export function CollectionOrganizer({
         <p className="text-sm text-ink-secondary max-sm:text-xs">
           {stats ? (
             <>
-              {`${stats.total.toLocaleString()} copies · ${stats.totalUnique.toLocaleString()} unique · ${(stats.total - stats.totalUnique).toLocaleString()} extra`}
+              {`${stats.total.toLocaleString('en-US')} copies · ${stats.totalUnique.toLocaleString('en-US')} unique · ${(stats.total - stats.totalUnique).toLocaleString('en-US')} extra`}
               <span className="max-sm:hidden"> copies</span>
             </>
           ) : (
@@ -86,7 +86,7 @@ export function CollectionOrganizer({
           {/* Common to Legendary, the order used everywhere else. */}
           {RARITY_TIERS.filter((tier) => stats.rarityCounts[tier] !== undefined).map((tier) => (
             <span key={tier}>
-              {RARITY_LABELS[tier]}: {stats.rarityCounts[tier]!.toLocaleString()}
+              {RARITY_LABELS[tier]}: {stats.rarityCounts[tier]!.toLocaleString('en-US')}
             </span>
           ))}
         </div>
@@ -265,9 +265,9 @@ export function CollectionOrganizer({
           onCancel={() => setConfirmDelete(null)}
         >
           It will be removed from{' '}
-          {(
-            stats?.tagOptions.find((t) => t.name === confirmDelete)?.cardCount ?? 0
-          ).toLocaleString()}{' '}
+          {(stats?.tagOptions.find((t) => t.name === confirmDelete)?.cardCount ?? 0).toLocaleString(
+            'en-US',
+          )}{' '}
           card copies.
         </ConfirmDialog>
       ) : null}

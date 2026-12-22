@@ -37,3 +37,9 @@ export function soldNoticeParts(parties: SaleNoticeParties): { buyer: string; ca
     card: title ? `\u201c${title}\u201d` : 'your card',
   };
 }
+
+/** The Auction House, filtered on one card so its lot is the first thing shown. */
+export function auctionSearchPath(cardTitle: string | null): string {
+  const title = cardTitle?.trim();
+  return title ? `/auctions?q=${encodeURIComponent(title)}` : '/auctions';
+}

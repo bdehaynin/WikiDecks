@@ -8,7 +8,7 @@ import {
   unsubscribeToken,
   verifyUnsubscribeToken,
   wantsEmail,
-  OUTBID_EMAIL,
+  outbidEmail,
   soldEmail,
   type NoticeRecipient,
 } from './email-notices';
@@ -33,6 +33,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+
+const OUTBID_EMAIL = outbidEmail({ cardTitle: 'Mount Fuji', amount: 1200 });
 
 describe('unsubscribe tokens', () => {
   it('round-trips the player id', () => {
@@ -140,6 +142,22 @@ describe('streakBreaksTonight', () => {
         evening,
       ),
     ).toBe(false);
+  });
+});
+
+describe('outbid email', () => {
+  it('names the card and the new bid, and opens its lot', () => {
+    expect(OUTBID_EMAIL.subject).toBe('You were outbid on \u201cMount Fuji\u201d');
+    expect(OUTBID_EMAIL.body).toContain(
+      'The bid on \u201cMount Fuji\u201d is now 1,200 WikiCoins.',
+    );
+    expect(OUTBID_EMAIL.path).toBe('/auctions?q=Mount%20Fuji');
+  });
+
+  it('reads naturally when the card is unknown', () => {
+    const content = outbidEmail({ cardTitle: null, amount: 50 });
+    expect(content.subject).toBe('You were outbid on a card you wanted');
+    expect(content.path).toBe('/auctions');
   });
 });
 

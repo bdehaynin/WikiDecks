@@ -847,7 +847,7 @@ export function CardDetailsModal({
                         {card.firstPulledByUsername}
                       </span>
                       {card.firstPulledAt
-                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString()}`
+                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
                         : ''}
                     </p>
                   ) : null}

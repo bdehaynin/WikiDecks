@@ -402,12 +402,21 @@ function TradeCard({
         ) : null}
         <span className="ml-auto text-[11px] tabular-nums text-ink-muted">
           {resolvedAt && !pending ? (
-            <time dateTime={trade.resolvedAt ?? undefined} title={resolvedAt.toLocaleString()}>
+            <time
+              dateTime={trade.resolvedAt ?? undefined}
+              title={resolvedAt.toLocaleString('en-US', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            >
               {timeAgo(resolvedAt)}
             </time>
           ) : (
             <>
-              <time dateTime={trade.createdAt} title={sentAt.toLocaleString()}>
+              <time
+                dateTime={trade.createdAt}
+                title={sentAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+              >
                 Sent {timeAgo(sentAt)}
               </time>
             </>

@@ -44,7 +44,7 @@ export function TurnClock({
   const urgent = left < 60 * 60 * 1000;
   return (
     <span
-      title={`Ends ${new Date(expiresAt).toLocaleString()}`}
+      title={`Ends ${new Date(expiresAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`}
       className={cn(
         'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium tabular-nums',
         urgent
@@ -134,7 +134,7 @@ export function HpPanel({
           {isYou ? 'You' : player.username}
         </span>
         <span className="font-mono text-xs text-ink sm:text-sm">
-          {player.hp.toLocaleString()} / {player.maxHp.toLocaleString()} HP
+          {player.hp.toLocaleString('en-US')} / {player.maxHp.toLocaleString('en-US')} HP
         </span>
       </div>
       <div
@@ -165,7 +165,7 @@ export function HpPanel({
           aria-hidden
           className="battle-damage-pop pointer-events-none absolute right-4 top-2 font-mono text-lg font-extrabold text-red-600 dark:text-red-300"
         >
-          −{hit.damage.toLocaleString()}
+          −{hit.damage.toLocaleString('en-US')}
         </span>
       ) : null}
     </section>
@@ -210,7 +210,7 @@ export function TurnImpact({ view, userId }: { view: BattleView; userId: string 
             : 'text-ink-muted',
         )}
       >
-        {last.damage > 0 ? `−${last.damage.toLocaleString()} HP` : 'Blocked'}
+        {last.damage > 0 ? `−${last.damage.toLocaleString('en-US')} HP` : 'Blocked'}
       </strong>
     </div>
   );

@@ -572,7 +572,7 @@ function GuildChat({ guildId }: { guildId: string }) {
               new Date(messages[index - 1]!.createdAt).toDateString() !==
                 new Date(message.createdAt).toDateString() ? (
                 <p className="my-3 text-center text-xs text-ink-muted">
-                  {new Date(message.createdAt).toLocaleDateString()}
+                  {new Date(message.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </p>
               ) : null}
               <span className="font-medium text-blue-700 dark:text-blue-300">

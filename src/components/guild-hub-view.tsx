@@ -524,7 +524,10 @@ export function GuildHubDashboard({
                 {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
                 {activityLine(a)}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
-                  {new Date(a.createdAt).toLocaleString()}
+                  {new Date(a.createdAt).toLocaleString('en-US', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
                 </time>
               </p>
             ))}
@@ -549,7 +552,7 @@ export function GuildHubDashboard({
                 </Link>
                 <p className="text-xs text-ink-muted">
                   {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
-                  {new Date(m.joinedAt).toLocaleDateString()}
+                  {new Date(m.joinedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </p>
                 <p className="text-xs text-ink-muted">{memberStats(m)}</p>
               </div>

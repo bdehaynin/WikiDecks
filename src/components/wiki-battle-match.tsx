@@ -462,7 +462,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           </span>
                           {turn.damage > 0 ? (
                             <strong className="font-mono text-red-600 dark:text-red-300">
-                              −{turn.damage.toLocaleString()} HP
+                              −{turn.damage.toLocaleString('en-US')} HP
                             </strong>
                           ) : (
                             <strong className="font-mono text-emerald-700 dark:text-emerald-300">
@@ -652,7 +652,8 @@ function DefenseQuiz({
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}
+            Up to {battleAttack(card).toLocaleString('en-US')} damage
+            {card.linked ? ' (linked +10%)' : ''}
             {question
               ? null
               : pending.total === 1
@@ -738,7 +739,7 @@ function LastTurnSummary({ view, userId }: { view: BattleView; userId: string })
   const name = (id: string) => view.players.find((p) => p.id === id)?.username ?? 'Your opponent';
   const attacker = last.attackerId === userId ? 'You' : name(last.attackerId);
   const defender = last.defenderId === userId ? 'You' : name(last.defenderId);
-  const outcome = last.damage > 0 ? `${last.damage.toLocaleString()} HP lost` : 'no damage';
+  const outcome = last.damage > 0 ? `${last.damage.toLocaleString('en-US')} HP lost` : 'no damage';
   return (
     <p className="text-sm text-ink-body">
       Last turn: {attacker} attacked with {last.card.title}. {defender} defended {last.correct}/

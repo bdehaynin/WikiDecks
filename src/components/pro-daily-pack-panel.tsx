@@ -144,7 +144,12 @@ export function ProDailyPackPanel({
         {isPro && nextClaimAt ? (
           <p className="text-xs text-ink-muted">
             Next PRO pack:{' '}
-            <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
+            <time dateTime={nextClaimAt}>
+              {new Date(nextClaimAt).toLocaleString('en-US', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            </time>
           </p>
         ) : null}
         {error ? (
@@ -175,7 +180,13 @@ export function ProDailyPackPanel({
       ) : null}
       {nextClaimAt ? (
         <p className="mt-3 text-sm text-ink-muted">
-          Next pack: <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
+          Next pack:{' '}
+          <time dateTime={nextClaimAt}>
+            {new Date(nextClaimAt).toLocaleString('en-US', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+          </time>
         </p>
       ) : null}
       {isLoading ? (

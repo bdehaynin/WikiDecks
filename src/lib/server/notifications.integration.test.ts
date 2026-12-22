@@ -23,10 +23,11 @@ vi.mock('@/lib/server/web-push', () => ({
 
 import { prisma } from '@/lib/prisma';
 import { POST as unsubscribe } from '@/app/api/email/unsubscribe/route';
-import { emailAuctionNotice, OUTBID_EMAIL, unsubscribeToken } from './email-notices';
+import { emailAuctionNotice, outbidEmail, unsubscribeToken } from './email-notices';
 import { runReminders } from './reminders';
 
 const HOUR = 60 * 60 * 1000;
+const OUTBID_EMAIL = outbidEmail({ cardTitle: 'Mount Fuji', amount: 120 });
 
 describe.skipIf(!process.env.NOTIFICATIONS_TEST_DATABASE_URL)(
   'notification emails with real PostgreSQL',

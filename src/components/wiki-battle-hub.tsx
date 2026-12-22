@@ -120,7 +120,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   vs {b.opponent}
                 </span>
                 <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
-                  {new Date(b.createdAt).toLocaleDateString()}
+                  {new Date(b.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </time>
               </span>
               <span

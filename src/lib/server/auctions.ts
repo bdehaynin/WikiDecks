@@ -14,8 +14,9 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { after } from 'next/server';
 
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
+import { afterResponse } from '@/lib/server/after-response';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
-import { soldNoticeParts } from '@/lib/sale-notice';
+import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
 import { retryOnConflict } from './transaction-errors';
@@ -203,7 +204,7 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
         sendWebPush(wanter.userId, {
           title: `On your wishlist: ${title} is up for auction`,
           body: price,
-          url: '/auctions',
+          url: auctionSearchPath(title),
           tag: `wishlist:${auctionId}`,
         }),
       ),
@@ -498,6 +499,43 @@ export interface SettledAuction {
   winnerId: string | null;
 }
 
+/** Tell the seller and the winner about a settled sale. */
+async function notifySale(result: SettledAuction): Promise<void> {
+  const id = result.auctionId;
+  const listing = await prisma.auction.findUnique({
+    where: { id },
+    select: {
+      sellerId: true,
+      seller: { select: { isHouse: true, isBot: true } },
+      // Only the winner's public username is used, never anything else.
+      highestBidder: { select: { isBot: true, username: true } },
+      userCard: { select: { card: { select: { displayTitle: true } } } },
+    },
+  });
+  if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
+    const sale = {
+      price: result.price ?? 0,
+      buyerName: listing.highestBidder?.username ?? null,
+      cardTitle: listing.userCard.card.displayTitle,
+    };
+    const { buyer, card } = soldNoticeParts(sale);
+    await sendWebPush(listing.sellerId, {
+      title: 'Your card sold',
+      body: `${buyer} bought ${card} for ${sale.price.toLocaleString('en-US')} WikiCoins.`,
+      url: '/auctions',
+      tag: `sold:${id}`,
+    });
+    await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(sale));
+  }
+  if (result.winnerId && listing && listing.highestBidder?.isBot !== true)
+    await sendWebPush(result.winnerId, {
+      title: 'Auction won',
+      body: `${listing.userCard.card.displayTitle} is now in your collection.`,
+      url: '/collection',
+      tag: `won:${id}`,
+    });
+}
+
 export async function settleDueAuctions(
   now: Date = new Date(),
   onlyId?: string,
@@ -528,41 +566,18 @@ export async function settleDueAuctions(
     }
     if (result) {
       settled.push(result);
-      if (result.outcome === 'sold') {
-        const listing = await prisma.auction.findUnique({
-          where: { id },
-          select: {
-            sellerId: true,
-            seller: { select: { isHouse: true, isBot: true } },
-            // Only the winner's public username is used, never anything else.
-            highestBidder: { select: { isBot: true, username: true } },
-            userCard: { select: { card: { select: { displayTitle: true } } } },
-          },
-        });
-        if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
-          const sale = {
-            price: result.price ?? 0,
-            buyerName: listing.highestBidder?.username ?? null,
-            cardTitle: listing.userCard.card.displayTitle,
-          };
-          const { buyer, card } = soldNoticeParts(sale);
-          await sendWebPush(listing.sellerId, {
-            title: 'Your card sold',
-            body: `${buyer} bought ${card} for ${sale.price.toLocaleString('en-US')} WikiCoins.`,
-            url: '/auctions',
-            tag: `sold:${id}`,
-          });
-          await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(sale));
-        }
-        if (result.winnerId && listing?.highestBidder?.isBot !== true)
-          await sendWebPush(result.winnerId, {
-            title: 'Auction won',
-            body: 'Your new card is now in your collection.',
-            url: '/collection',
-            tag: `won:${id}`,
-          });
-      }
     }
+  }
+  const sold = settled.filter((result) => result.outcome === 'sold');
+  if (sold.length > 0) {
+    // One after the other, so a busy close does not hit the email service's rate limit.
+    await afterResponse('sale-notice', async () => {
+      for (const sale of sold) {
+        await notifySale(sale).catch((error: unknown) => {
+          console.error(`[sale-notice] ${sale.auctionId} failed:`, error);
+        });
+      }
+    });
   }
   return { settled };
 }

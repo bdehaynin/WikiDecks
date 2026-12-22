@@ -162,9 +162,11 @@ export function BattleCardFace({
           )}
         >
           <span className="text-red-700 dark:text-red-300">
-            {battleAttack(card).toLocaleString()} ATK
+            {battleAttack(card).toLocaleString('en-US')} ATK
           </span>
-          <span className="text-blue-700 dark:text-blue-300">{card.def.toLocaleString()} DEF</span>
+          <span className="text-blue-700 dark:text-blue-300">
+            {card.def.toLocaleString('en-US')} DEF
+          </span>
         </div>
       </div>
     </div>

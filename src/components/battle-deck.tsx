@@ -93,11 +93,13 @@ export function DeckSummary({
   return (
     <p className={cn('flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-secondary', className)}>
       <span>
-        Starting HP <strong className="font-mono text-ink">{totals.hp.toLocaleString()}</strong>
+        Starting HP{' '}
+        <strong className="font-mono text-ink">{totals.hp.toLocaleString('en-US')}</strong>
       </span>
       <span aria-hidden>·</span>
       <span>
-        Total ATK <strong className="font-mono text-ink">{totals.atk.toLocaleString()}</strong>
+        Total ATK{' '}
+        <strong className="font-mono text-ink">{totals.atk.toLocaleString('en-US')}</strong>
       </span>
       {totals.linked ? (
         <>
@@ -215,10 +217,10 @@ export function DeckSlots({
                 </p>
                 <div className="mt-auto space-y-0.5 font-mono text-[10px] sm:text-xs">
                   <p className="truncate text-red-700 dark:text-red-300">
-                    {battleAttack({ atk: card.atk, linked }).toLocaleString()} ATK
+                    {battleAttack({ atk: card.atk, linked }).toLocaleString('en-US')} ATK
                   </p>
                   <p className="truncate text-blue-700 dark:text-blue-300">
-                    {card.def.toLocaleString()} DEF
+                    {card.def.toLocaleString('en-US')} DEF
                   </p>
                   <p className="truncate font-sans text-ink-muted">
                     {formatCount(questions, 'question')}

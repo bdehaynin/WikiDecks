@@ -52,7 +52,7 @@ describe('notifyWishlisters', () => {
     expect(mocks.sendWebPush).toHaveBeenCalledWith('a', {
       title: 'On your wishlist: Moon is up for auction',
       body: 'Bids start at 1,200 WikiCoins.',
-      url: '/auctions',
+      url: '/auctions?q=Moon',
       tag: 'wishlist:auc1',
     });
     expect(mocks.sendWebPush).toHaveBeenCalledTimes(2);

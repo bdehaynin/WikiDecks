@@ -187,7 +187,7 @@ export function ProfileShowcaseComponent({
         ) : null}
         {isSelf && galleries.length < 10 ? (
           <p className="bg-surface-raised/90 w-fit rounded-lg px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
-            Next gallery unlocks at {(galleries.length * 5000 + 1).toLocaleString()} cards.
+            Next gallery unlocks at {(galleries.length * 5000 + 1).toLocaleString('en-US')} cards.
           </p>
         ) : null}
       </div>

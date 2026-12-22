@@ -129,7 +129,9 @@ describe('GET /api/notifications', () => {
       'trade:t-1',
       'room:i-1',
     ]);
-    expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe('/auctions');
+    expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe(
+      '/auctions?q=Lost%20Card',
+    );
     expect(body.notifications.find((item) => item.id === 'duel:d-1')?.href).toBe('/duels');
   });
 

@@ -256,7 +256,11 @@ export function SettingsView() {
           <ProfileTile label="Email" value={session.user.email} />
           <ProfileTile
             label="Member since"
-            value={account ? new Date(account.memberSince).toLocaleDateString() : '-'}
+            value={
+              account
+                ? new Date(account.memberSince).toLocaleDateString('en-US', { dateStyle: 'medium' })
+                : '-'
+            }
           />
           <ProfileTile
             label="WikiCoins"

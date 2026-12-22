@@ -11,9 +11,8 @@
  * transaction. See `lib/auctions/engine.ts` and `lib/auctions/index.ts`.
  */
 
-import { after, NextResponse } from 'next/server';
-import { sendWebPush } from '@/lib/server/web-push';
-import { emailAuctionNotice, OUTBID_EMAIL } from '@/lib/server/email-notices';
+import { NextResponse } from 'next/server';
+import { notifyOutbid } from '@/lib/server/outbid-notice';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { placeBid } from '@/lib/auctions/engine';
@@ -95,16 +94,7 @@ export async function POST(request: Request) {
         );
       case 'ok':
         if (result.outbidBidderId) {
-          await sendWebPush(result.outbidBidderId, {
-            title: 'You were outbid',
-            body: 'Your WikiCoins have been refunded. Open the marketplace to bid again.',
-            url: '/auctions',
-            tag: `outbid:${result.auctionId}:${result.amount}`,
-          });
-          const outbidId = result.outbidBidderId;
-          const auctionId = result.auctionId;
-          // After the response: the email must never slow down or fail a bid.
-          after(() => emailAuctionNotice(outbidId, 'OUTBID', auctionId, OUTBID_EMAIL));
+          await notifyOutbid(result.outbidBidderId, result.auctionId, result.amount);
         }
         return NextResponse.json(
           {

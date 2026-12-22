@@ -24,7 +24,7 @@ import { achievementByCode } from '@/lib/achievements';
 import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
 import { prisma } from '@/lib/prisma';
 import { rarityRank } from '@/lib/scoring';
-import { soldNoticeParts } from '@/lib/sale-notice';
+import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -297,8 +297,8 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Current bid: ${bid.auction.currentBid} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
-        href: '/auctions',
+        detail: `Current bid: ${bid.auction.currentBid.toLocaleString('en-US')} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
+        href: auctionSearchPath(bid.auction.userCard.card.displayTitle),
         createdAt: bid.auction.updatedAt.toISOString(),
       });
     }
@@ -399,7 +399,7 @@ export async function GET() {
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.userCard.card.displayTitle} sold`,
-        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString()} WikiCoins. Your proceeds were added to your balance.`,
+        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString('en-US')} WikiCoins. Your proceeds were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),
       });
@@ -468,7 +468,7 @@ export async function GET() {
         id: `achievement_ready:${ready.id}`,
         kind: 'achievement_ready',
         title: `Achievement unlocked: ${def.name}`,
-        detail: `Claim your ${def.rewardWB.toLocaleString()} WikiCoins on the Achievements page.`,
+        detail: `Claim your ${def.rewardWB.toLocaleString('en-US')} WikiCoins on the Achievements page.`,
         href: '/achievements',
         createdAt: ready.unlockedAt.toISOString(),
       });
