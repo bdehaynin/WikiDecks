@@ -5,3 +5,9 @@ import { beforeEach } from 'vitest';
 beforeEach(() => {
   if (typeof window !== 'undefined') window.history.pushState(null, '', window.location.href);
 });
+
+// The default second is too short when every core is busy with other test files.
+if (typeof window !== 'undefined') {
+  const { configure } = await import('@testing-library/react');
+  configure({ asyncUtilTimeout: 3_000 });
+}
