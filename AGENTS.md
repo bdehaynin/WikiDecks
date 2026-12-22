@@ -219,3 +219,7 @@ One line each, newest last.
   by name with `sameUsername()`.
 - 2026-12-23: every new window closes on Back and Escape: use `useDialogControls`, or
   `useBackToClose` for a full page panel, and never handle `popstate` by hand for it.
+- 2026-12-23: a text search on cards combines `cardSearch()` with `plainMatches()`, or titles with
+  accents, punctuation or two words written as one are not found.
+- 2026-12-23: a query on `cards` with an OR across tables, or on a column without an index, reads
+  1.8 million rows (43 s on the live site). Check its plan on the live-size table first.
