@@ -17,6 +17,7 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { tagCasings } from '@/lib/server/tag-casings';
 import { uniqueTags } from '@/lib/tags';
 import { prisma } from '@/lib/prisma';
+import { accentMatches } from './accent-search';
 import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import type { Prisma } from '@/generated/prisma/client';
@@ -802,6 +803,7 @@ export async function getPublicInventory(
     Number.isInteger(query.offset) && (query.offset as number) > 0 ? (query.offset as number) : 0;
 
   const rarity = query.rarity ?? null;
+  const accented = await accentMatches(query.q, { ownedBy: userId });
   const where = {
     userId,
     ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
@@ -824,6 +826,7 @@ export async function getPublicInventory(
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
             { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
+            ...(accented.length ? [{ cardId: { in: accented } }] : []),
           ],
         }
       : {}),

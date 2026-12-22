@@ -13,6 +13,7 @@ import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
 import { cardSearch } from '@/lib/search-text';
+import { accentMatches } from './accent-search';
 
 export interface WishlistCardView {
   cardId: string;
@@ -126,9 +127,17 @@ export async function listWishlist(
     select: { id: true, username: true },
   });
   if (!user) return { user: null, cards: [], total: 0 };
+  const accented = await accentMatches(options.q?.replace(/_/g, ' '), { wishedBy: userId });
   const where = {
     userId,
-    ...(q ? { wikiTitle: { contains: q, mode: 'insensitive' as const } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { wikiTitle: { contains: q, mode: 'insensitive' as const } },
+            ...(accented.length ? [{ cardId: { in: accented } }] : []),
+          ],
+        }
+      : {}),
   };
   const [rows, total] = await Promise.all([
     prisma.profileWishlist.findMany({

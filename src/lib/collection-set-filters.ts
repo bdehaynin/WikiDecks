@@ -6,7 +6,7 @@
  * tests all read the same rules.
  */
 
-import { typedText } from '@/lib/search-text';
+import { foldText } from '@/lib/search-text';
 
 export const SET_SIZES = ['Medium', 'Large', 'Apex'] as const;
 export type SetSize = (typeof SET_SIZES)[number];
@@ -138,12 +138,12 @@ export function filterAndSortSets<T extends FilterableSet>(
   state: SetFilterState,
   options: { signedIn: boolean } = { signedIn: true },
 ): T[] {
-  const query = typedText(state.search).toLocaleLowerCase();
+  const query = foldText(state.search);
   const filtered = sets.filter(
     (set) =>
       (!query ||
-        set.category.toLocaleLowerCase().includes(query) ||
-        set.description.toLocaleLowerCase().includes(query)) &&
+        foldText(set.category).includes(query) ||
+        foldText(set.description).includes(query)) &&
       (!state.theme || set.theme === state.theme) &&
       (!state.size || set.difficultyTier === state.size) &&
       (!options.signedIn || !state.progress || setProgressOf(set) === state.progress),

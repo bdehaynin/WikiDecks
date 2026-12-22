@@ -37,6 +37,8 @@ import { TIER_LIMITS } from '@/lib/pro';
 import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
 import { cardSearch } from '@/lib/search-text';
+import type { Prisma } from '@/generated/prisma/client';
+import { accentMatches } from '@/lib/server/accent-search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -88,7 +90,7 @@ export async function GET(request: Request) {
   try {
     const cardFilter: {
       rarity?: (typeof RARITY_TIERS)[number];
-      OR?: Array<Record<string, { contains: string; mode: 'insensitive' }>>;
+      OR?: Prisma.CardWhereInput[];
     } = {};
     if (rarity) cardFilter.rarity = rarity as (typeof RARITY_TIERS)[number];
     if (search) {
@@ -98,6 +100,11 @@ export async function GET(request: Request) {
         { snippet: { contains: search, mode: 'insensitive' } },
         { primaryCategory: { contains: search, mode: 'insensitive' } },
       ];
+      const accented = await accentMatches(
+        searchParams.get('q'),
+        mine && callerId ? { soldBy: callerId } : 'auctions',
+      );
+      if (accented.length) cardFilter.OR.push({ id: { in: accented } });
     }
 
     const rows = await prisma.auction.findMany({
