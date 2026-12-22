@@ -107,6 +107,31 @@ describe('one-line articles', () => {
   });
 });
 
+describe('a missing country', () => {
+  it('sits among countries, and a nationality among nationalities', () => {
+    const village = {
+      title: 'Kohol',
+      snippet: 'Kohol is a village in Rudqat Rural District, East Azerbaijan Province, Iran.',
+    } as BattleCard;
+    const actor = {
+      title: 'Anil Chatterjee',
+      snippet: 'Anil Chatterjee was an Indian actor in cinema, born in the city.',
+    } as BattleCard;
+    const options = (card: BattleCard, answer: string) => {
+      const question = articleQuiz(card, () => 0.5).find(
+        (q) => q.options[q.answerIndex] === answer,
+      );
+      return question?.options.filter((option) => option !== answer) ?? [];
+    };
+    expect(options(village, 'Iran')).toHaveLength(3);
+    for (const option of options(village, 'Iran')) {
+      expect(['Roman', 'Cuban', 'German', 'Korean', 'Indian', 'Iranian']).not.toContain(option);
+    }
+    expect(options(actor, 'Indian')).toHaveLength(3);
+    expect(options(actor, 'Indian')).not.toContain('India');
+  });
+});
+
 describe('questions whose answer is nearly in the title', () => {
   it('blanks another word first, and still falls back to it', () => {
     const fish = {

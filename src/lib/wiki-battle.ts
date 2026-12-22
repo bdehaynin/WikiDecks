@@ -221,6 +221,22 @@ const FALLBACK_DEMONYMS = (
 ).split(' ');
 /** Nationality-style names ("American", "Frankish"): the only names a generic list can match. */
 const DEMONYM_SHAPE = /^\p{Lu}\p{L}+(an|ish|ese|ch|ic|i)$/u;
+/** One-word countries, so a missing country sits among countries, not nationalities. */
+const COUNTRIES = (
+  'Albania Algeria Angola Argentina Armenia Australia Austria Azerbaijan Bangladesh Belarus ' +
+  'Belgium Bolivia Botswana Brazil Bulgaria Cambodia Cameroon Canada Chad Chile China Colombia ' +
+  'Croatia Cuba Cyprus Denmark Ecuador Egypt Eritrea Estonia Ethiopia Finland France Gabon ' +
+  'Georgia Germany Ghana Greece Guatemala Haiti Honduras Hungary Iceland India Indonesia Iran ' +
+  'Iraq Ireland Israel Italy Jamaica Japan Jordan Kazakhstan Kenya Kosovo Kuwait Laos Latvia ' +
+  'Lebanon Liberia Libya Lithuania Luxembourg Madagascar Malawi Malaysia Mali Malta Mexico ' +
+  'Moldova Mongolia Montenegro Morocco Mozambique Myanmar Namibia Nepal Netherlands Nicaragua ' +
+  'Niger Nigeria Norway Oman Pakistan Panama Paraguay Peru Philippines Poland Portugal Qatar ' +
+  'Romania Russia Rwanda Senegal Serbia Slovakia Slovenia Somalia Spain Sudan Sweden ' +
+  'Switzerland Syria Taiwan Tajikistan Tanzania Thailand Togo Tunisia Turkey Turkmenistan ' +
+  'Uganda Ukraine Uruguay Uzbekistan Venezuela Vietnam Yemen Zambia Zimbabwe'
+).split(' ');
+const COUNTRY_NAMES: ReadonlySet<string> = new Set(COUNTRIES);
+const isDemonym = (name: string) => DEMONYM_SHAPE.test(name) && !COUNTRY_NAMES.has(name);
 const FALLBACK_WORDS = (
   'established founded designed developed published produced recorded released elected ' +
   'appointed located situated discovered invented described composed directed organized ' +
@@ -327,6 +343,9 @@ function clozeDistractors(
     !containsTerm(sentence, option) &&
     !containsTerm(option, answer) &&
     !containsTerm(answer, option) &&
+    // A country among nationalities, or the reverse, answers itself.
+    !(COUNTRY_NAMES.has(answer) && isDemonym(option)) &&
+    !(isDemonym(answer) && COUNTRY_NAMES.has(option)) &&
     (!before || vowel(option) === vowel(answer));
   if (kind === 'year') {
     // Years named elsewhere in the article are the strongest wrong answers.
@@ -340,17 +359,27 @@ function clozeDistractors(
   const words = answer.split(/\s+/).length;
   const suffix = answer.slice(-2).toLowerCase();
   const score = (option: string) =>
-    kind === 'name'
-      ? Math.abs(option.split(/\s+/).length - words) * 10 +
-        (option.toLowerCase().endsWith(suffix) ? 0 : 4) +
-        Math.abs(option.length - answer.length) / 4
-      : (option.toLowerCase().endsWith(suffix) ? 0 : 10) + Math.abs(option.length - answer.length);
+    // Any country is a fair match: the closest spellings would always be the same three.
+    COUNTRY_NAMES.has(answer) && COUNTRY_NAMES.has(option)
+      ? 0
+      : kind === 'name'
+        ? Math.abs(option.split(/\s+/).length - words) * 10 +
+          (option.toLowerCase().endsWith(suffix) ? 0 : 4) +
+          Math.abs(option.length - answer.length) / 4
+        : (option.toLowerCase().endsWith(suffix) ? 0 : 10) +
+          Math.abs(option.length - answer.length);
   // Article terms get a head start: a real but wrong name from the same
   // article beats a generic one of the same shape.
   const ranked = [
     ...shuffled(pool, random).map((option) => ({ option, rank: score(option) - 3 })),
     ...shuffled(
-      kind === 'word' ? FALLBACK_WORDS : DEMONYM_SHAPE.test(answer) ? FALLBACK_DEMONYMS : [],
+      kind === 'word'
+        ? FALLBACK_WORDS
+        : COUNTRY_NAMES.has(answer)
+          ? COUNTRIES
+          : isDemonym(answer)
+            ? FALLBACK_DEMONYMS
+            : [],
       random,
     )
       .map((option) => ({ option, rank: score(option) }))
