@@ -11,8 +11,17 @@ import { useState } from 'react';
 import { Ban, Loader2 } from 'lucide-react';
 
 import { errorMessage, setPlayerBlocked } from '@/lib/api-client';
+import { SELLER } from '@/lib/legal';
 import { ConfirmDialog } from './confirm-dialog';
 import { useToast } from './toast-provider';
+
+/** A report is an email to the publisher that already says who it is about. */
+function reportHref(userId: string, username: string): string {
+  const profile = `${window.location.origin}/profile?userId=${encodeURIComponent(userId)}`;
+  const subject = encodeURIComponent(`Report a player: ${username}`);
+  const body = encodeURIComponent(`Player: ${username}\nProfile: ${profile}\n\nWhat happened:\n`);
+  return `mailto:${SELLER.contactEmail}?subject=${subject}&body=${body}`;
+}
 
 export function BlockPlayerButton({
   userId,
@@ -72,7 +81,13 @@ export function BlockPlayerButton({
           onCancel={() => setAsking(false)}
         >
           You won’t get messages, challenges or friend requests from each other. This ends your
-          friendship and any trade offers between you.
+          friendship and any trade offers between you.{' '}
+          <a
+            className="font-semibold text-ink-accent hover:underline"
+            href={reportHref(userId, username)}
+          >
+            Report this player
+          </a>
         </ConfirmDialog>
       ) : null}
     </>
