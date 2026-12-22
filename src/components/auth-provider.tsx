@@ -3,6 +3,8 @@
 import { SessionProvider } from 'next-auth/react';
 import type { ReactNode } from 'react';
 
+import { SessionWatch } from './session-watch';
+
 /**
  * Exposes `useSession()` to client components.
  *
@@ -13,6 +15,7 @@ import type { ReactNode } from 'react';
 export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <SessionProvider refetchOnWindowFocus={false} refetchWhenOffline={false}>
+      <SessionWatch />
       {children}
     </SessionProvider>
   );

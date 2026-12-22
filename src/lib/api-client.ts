@@ -28,6 +28,7 @@ import type { FirstStepsView } from './first-steps';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
+import { SESSION_REFUSED_EVENT } from './session-refused-event';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -203,6 +204,8 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== 'undefined')
+      window.dispatchEvent(new Event(SESSION_REFUSED_EVENT));
     const body = (payload ?? null) as ApiErrorBody | null;
     throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
   }
