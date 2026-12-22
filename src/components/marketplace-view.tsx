@@ -87,6 +87,7 @@ import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
+import { useKeptPlace } from './use-kept-place';
 import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -194,21 +195,39 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
+type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest';
+type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
+
+/** What Back brings back (see `useKeptPlace`). */
+interface KeptBoard {
+  auctions: AuctionListing[];
+  pages: number;
+  rarity: RarityTier | null;
+  sort: BoardSort;
+  search: string;
+  tab: BoardTab;
+  listingView: 'active' | 'sales';
+  /** The open lot, and where its list was. */
+  lot: AuctionListing | null;
+  listScroll: { box: number; page: number };
+}
+
 export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
+  const { kept, keep } = useKeptPlace<KeptBoard>('auctions');
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro } = usePlayer();
   const setCoinsRef = useRef(setCoins);
   setCoinsRef.current = setCoins;
 
   const [gridSize, setGridSize] = useCardGridSize();
-  const [auctions, setAuctions] = useState<AuctionListing[]>([]);
+  const [auctions, setAuctions] = useState<AuctionListing[]>(kept?.auctions ?? []);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const [rarity, setRarity] = useState<RarityTier | null>(null);
-  const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
-  const [search, setSearch] = useState(initialSearch);
+  const [rarity, setRarity] = useState<RarityTier | null>(kept?.rarity ?? null);
+  const [sort, setSort] = useState<BoardSort>(kept?.sort ?? 'ending');
+  const [search, setSearch] = useState(kept?.search ?? initialSearch);
   const debouncedSearch = useDebouncedValue(search);
   // A notice links to its card with `?q=`. The address is cleared once read, so
   // the same link works again after the player has moved on.
@@ -221,18 +240,29 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     window.history.replaceState(window.history.state, '', '/auctions');
   }, [askedSearch]);
 
-  const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
+  const [bidTarget, setBidTarget] = useState<AuctionListing | null>(kept?.lot ?? null);
   useBackToClose(bidTarget !== null, () => setBidTarget(null));
   // A lot replaces the list: leaving it returns to the same place in the list.
   // On phones the list scrolls inside its own box, on wider screens the page does.
   const scroller = useRef<HTMLDivElement>(null);
-  const listScroll = useRef({ box: 0, page: 0 });
+  const listScroll = useRef(kept?.listScroll ?? { box: 0, page: 0 });
   const lotOpen = bidTarget !== null;
   const openLot = useCallback((lot: AuctionListing) => {
     listScroll.current = { box: scroller.current?.scrollTop ?? 0, page: window.scrollY };
     setBidTarget(lot);
   }, []);
-  const lotWasOpen = useRef(false);
+  const lotWasOpen = useRef(lotOpen);
+  // Going to another page: note where the phone's box was, and put it back on return.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (box && !lotWasOpen.current) box.scrollTop = listScroll.current.box;
+    // The box may appear after this effect (session check first), so it is
+    // looked up when leaving.
+    const boxScroll = () => scroller.current?.scrollTop ?? 0;
+    return () => {
+      if (!lotWasOpen.current) listScroll.current.box = boxScroll();
+    };
+  }, []);
   useLayoutEffect(() => {
     if (lotOpen === lotWasOpen.current) return;
     lotWasOpen.current = lotOpen;
@@ -252,8 +282,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [details, setDetails] = useState<AuctionListing | null>(null);
   const [createCard, setCreateCard] = useState<CollectionCard | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [tab, setTab] = useState<'market' | 'listings' | 'bids' | 'won' | 'history'>('market');
-  const [listingView, setListingView] = useState<'active' | 'sales'>('active');
+  const [tab, setTab] = useState<BoardTab>(kept?.tab ?? 'market');
+  const [listingView, setListingView] = useState<'active' | 'sales'>(kept?.listingView ?? 'active');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
   const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
@@ -277,7 +307,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // change does not wait on it each time.
   // "Load more" pages on screen: a refresh reloads them all, so placing a bid
   // never sends the player back to the first page.
-  const boardPagesRef = useRef(1);
+  const boardPagesRef = useRef(kept?.pages ?? 1);
+  const boardIsKept = useRef(kept !== null);
+  useEffect(() => {
+    keep({
+      auctions,
+      pages: boardPagesRef.current,
+      rarity,
+      sort,
+      search: debouncedSearch,
+      tab,
+      listingView,
+      lot: bidTarget,
+      listScroll: listScroll.current,
+    });
+  });
   const [boardHasMore, setBoardHasMore] = useState(false);
   const [boardLoadingMore, setBoardLoadingMore] = useState(false);
   const boardRequestRef = useRef(0);
@@ -323,7 +367,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, [rarity, sort, debouncedSearch, isSignedIn]);
 
   useEffect(() => {
-    boardPagesRef.current = 1;
+    if (boardIsKept.current) boardIsKept.current = false;
+    else boardPagesRef.current = 1;
     setIsLoading(true);
     void refresh();
   }, [refresh]);

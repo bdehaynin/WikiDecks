@@ -48,6 +48,7 @@ import { useOwnedTitles } from './use-owned-titles';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
 import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { IndexedCatalogView } from './indexed-catalog-view';
+import { useKeptPlace } from './use-kept-place';
 import {
   WishlistBulkTools,
   WishlistSelectCheck,
@@ -63,6 +64,17 @@ import {
 
 const PAGE_LIMIT = 60;
 
+/** What Back brings back (see `useKeptPlace`). */
+interface KeptCatalog {
+  filters: CatalogUrlState;
+  cards: PurchasedCard[];
+  countByRarity: Record<string, number>;
+  totalCount: number;
+  totalCapped: boolean;
+  suggestions: WikipediaSuggestionView[];
+  sourceIndex: CatalogueSourceStats['index'];
+}
+
 export function CatalogView({
   initialQuery = '',
   initialState,
@@ -71,27 +83,38 @@ export function CatalogView({
   /** Filters read from the address (`/catalog?rarity=…`). */
   initialState?: CatalogUrlState;
 } = {}) {
-  const start = initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
+  const { kept, keep } = useKeptPlace<KeptCatalog>('catalog');
+  // The wishlist changes elsewhere, so it is always read again.
+  const keptRows = kept && !kept.filters.wishlist && kept.cards.length > 0 ? kept : null;
+  const start = kept?.filters ?? initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
   const { isPro } = usePlayer();
   const { data: session } = useSession();
   const requestId = useRef(0);
   const [details, setDetails] = useState<DisplayCard | null>(null);
-  const [cards, setCards] = useState<PurchasedCard[]>([]);
-  const [countByRarity, setCountByRarity] = useState<Record<string, number>>({});
-  const [totalCount, setTotalCount] = useState(0);
-  const [totalCapped, setTotalCapped] = useState(false);
-  const [sourceIndex, setSourceIndex] = useState<CatalogueSourceStats['index']>();
-  const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>([]);
+  const [cards, setCards] = useState<PurchasedCard[]>(keptRows?.cards ?? []);
+  const [countByRarity, setCountByRarity] = useState<Record<string, number>>(
+    keptRows?.countByRarity ?? {},
+  );
+  const [totalCount, setTotalCount] = useState(keptRows?.totalCount ?? 0);
+  const [totalCapped, setTotalCapped] = useState(keptRows?.totalCapped ?? false);
+  const [sourceIndex, setSourceIndex] = useState<CatalogueSourceStats['index']>(kept?.sourceIndex);
+  const [suggestions, setSuggestions] = useState<WikipediaSuggestionView[]>(
+    keptRows?.suggestions ?? [],
+  );
   const [discovering, setDiscovering] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!keptRows);
   const [error, setError] = useState<string | null>(null);
 
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
   const debouncedSearch = useDebouncedValue(search);
+  const address = initialState?.q ?? initialQuery;
+  const lastAddress = useRef(address);
   useEffect(() => {
-    setSearch(start.q);
-  }, [start.q]);
+    if (lastAddress.current === address) return;
+    lastAddress.current = address;
+    setSearch(address);
+  }, [address]);
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   const [sort, setSort] = useState<CatalogueSort>(start.sort);
   // Taken off the wishlist from the open card popup.
@@ -103,13 +126,17 @@ export function CatalogView({
   const signedIn = Boolean(session?.user);
   const titles = useMemo(() => cards.map((card) => card.wikiTitle), [cards]);
   const owned = useOwnedTitles(titles, signedIn);
-  useCatalogUrlSync({
-    q: debouncedSearch,
-    rarities: [...rarities],
-    sort,
-    wishlist: wishlistOnly,
-    hideOwned,
-  });
+  useCatalogUrlSync(
+    {
+      q: debouncedSearch,
+      rarities: [...rarities],
+      sort,
+      wishlist: wishlistOnly,
+      hideOwned,
+    },
+    // The indexed browse below has its own filters and writes the address itself.
+    !sourceIndex?.browseReady,
+  );
   const visibleCards = hideOwned ? cards.filter((card) => !owned.has(card.wikiTitle)) : cards;
 
   useEffect(() => {
@@ -160,8 +187,10 @@ export function CatalogView({
     [debouncedSearch, rarities, sort, wishlistOnly, session?.user?.id],
   );
 
+  const rowsAreKept = useRef(Boolean(keptRows));
   useEffect(() => {
-    void load(0, false);
+    if (rowsAreKept.current) rowsAreKept.current = false;
+    else void load(0, false);
     return () => {
       requestId.current += 1;
     };
@@ -172,6 +201,24 @@ export function CatalogView({
     () => ({ q: debouncedSearch, rarities: [...rarities] }),
     [debouncedSearch, rarities],
   );
+  useEffect(() => {
+    keep({
+      filters: {
+        q: debouncedSearch,
+        rarities: [...rarities],
+        sort,
+        wishlist: wishlistOnly,
+        hideOwned,
+      },
+      // Rows still being fetched may belong to the filters before.
+      cards: isLoading ? [] : cards,
+      countByRarity,
+      totalCount,
+      totalCapped,
+      suggestions,
+      sourceIndex,
+    });
+  });
   const reload = useCallback(() => void load(0, false), [load]);
   const bulk = useWishlistBulkRemove({
     active: wishlistOnly && signedIn,

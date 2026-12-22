@@ -94,6 +94,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { useBackToClose } from './use-back-to-close';
+import { useKeptPlace } from './use-kept-place';
 
 const PAGE_LIMIT = 50;
 /** Most copies one bulk request accepts (`/api/collection/manage`). */
@@ -110,19 +111,32 @@ const SORT_OPTIONS: ReadonlyArray<{ value: CollectionSort; label: string }> = [
   { value: 'date-added', label: 'Newest' },
 ];
 
+/** What Back brings back (see `useKeptPlace`). */
+interface KeptCollection {
+  search: string;
+  rarities: Set<RarityTier>;
+  sortBy: CollectionSort;
+  favoritesOnly: boolean;
+  tagFilter: string[];
+  category: CategoryChoice | null;
+  pageIndex: number;
+  data: CollectionResponse | null;
+}
+
 export function CollectionView() {
+  const { kept, keep } = useKeptPlace<KeptCollection>('collection');
   const { data: session, status } = useSession();
   const { colors: tagColors } = useTagColors();
   const { setCoins } = usePlayer();
 
-  const [search, setSearch] = useState('');
-  const [pageIndex, setPageIndex] = useState(0);
+  const [search, setSearch] = useState(kept?.search ?? '');
+  const [pageIndex, setPageIndex] = useState(kept?.pageIndex ?? 0);
   const [sessionExpired, setSessionExpired] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
-  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
-  const [sortBy, setSortBy] = useState<CollectionSort>('rarity');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [rarities, setRarities] = useState<Set<RarityTier>>(kept?.rarities ?? new Set());
+  const [sortBy, setSortBy] = useState<CollectionSort>(kept?.sortBy ?? 'rarity');
+  const [favoritesOnly, setFavoritesOnly] = useState(kept?.favoritesOnly ?? false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const cleanupRef = useRef<HTMLDivElement>(null);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -138,12 +152,12 @@ export function CollectionView() {
   // count what they would change across pages.
   const seenCopies = useRef(new Map<string, CollectionCard>());
   // Inclusive-OR tag filter (UNTAGGED stands for copies with no tag).
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
-  const [category, setCategory] = useState<CategoryChoice | null>(null);
+  const [tagFilter, setTagFilter] = useState<string[]>(kept?.tagFilter ?? []);
+  const [category, setCategory] = useState<CategoryChoice | null>(kept?.category ?? null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
 
-  const [data, setData] = useState<CollectionResponse | null>(null);
+  const [data, setData] = useState<CollectionResponse | null>(kept?.data ?? null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { notify } = useToast();
@@ -209,9 +223,24 @@ export function CollectionView() {
     [debouncedSearch, isSignedIn, rarities, setCoins, tagFilter, category, sortBy, favoritesOnly],
   );
 
+  // Back on the page that was left, read again: its cards may have moved since.
+  const keptPage = useRef(kept?.data ? kept.pageIndex : 0);
   useEffect(() => {
-    void load();
+    void load(keptPage.current * PAGE_LIMIT, true);
+    keptPage.current = 0;
   }, [load]);
+  useEffect(() => {
+    keep({
+      search: debouncedSearch,
+      rarities,
+      sortBy,
+      favoritesOnly,
+      tagFilter,
+      category,
+      pageIndex,
+      data: isLoading ? null : data,
+    });
+  });
 
   /** Read the page on screen again after a change to its cards. */
   const reload = useCallback(async () => {

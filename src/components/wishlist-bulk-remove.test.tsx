@@ -185,6 +185,7 @@ describe('Wishlist bulk remove in the catalog', () => {
     cleanup();
 
     auth.signedIn = false;
+    window.history.pushState(null, '', '/catalog');
     render(<IndexedCatalogView initialState={wishlist} />);
     await waitFor(() => expect(getCatalogue).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Clear wishlist…' })).toBeNull();

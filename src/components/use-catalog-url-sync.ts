@@ -9,10 +9,11 @@ import { catalogUrlSearch, type CatalogUrlState } from '@/lib/catalog-url-state'
  * so reload, back and shared links keep them. Other query keys are dropped:
  * the Catalog owns its whole query string.
  */
-export function useCatalogUrlSync(state: CatalogUrlState): void {
+export function useCatalogUrlSync(state: CatalogUrlState, active = true): void {
   const { q, sort, wishlist, hideOwned } = state;
   const rarityKey = state.rarities.join(',');
   useEffect(() => {
+    if (!active) return;
     const search = catalogUrlSearch({
       q,
       sort,
@@ -22,5 +23,5 @@ export function useCatalogUrlSync(state: CatalogUrlState): void {
     });
     if (window.location.search === search) return;
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}`);
-  }, [q, sort, wishlist, hideOwned, rarityKey]);
+  }, [active, q, sort, wishlist, hideOwned, rarityKey]);
 }
