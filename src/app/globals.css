@@ -263,6 +263,17 @@
     display: none;
   }
 
+  /* Card pictures: holding a finger on one must not open the browser's
+     picture menu or select text. Pair it with blockTouchMenu
+     (lib/touch-menu.ts), which covers Android. */
+  @media (hover: none) and (pointer: coarse) {
+    .no-touch-menu {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  }
+
   /* Landing hero: the card strip loops smoothly forever (the row is
      rendered twice, so -50% is one exact copy). Hovering a card pauses
      the track in place so visitors can inspect it without chasing it. */

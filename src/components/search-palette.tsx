@@ -224,7 +224,7 @@ export function SearchPalette() {
             aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
             role="combobox"
             aria-autocomplete="list"
-            className="w-full bg-transparent py-3.5 font-mono text-sm text-ink-body placeholder:text-slate-600 focus:outline-none"
+            className="w-full bg-transparent py-3.5 font-mono text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none"
           />
           {isSearching ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-hidden />
@@ -264,7 +264,7 @@ export function SearchPalette() {
                         <BookOpen className="h-4 w-4" />
                       )}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
                       {suggestion.label}
                       <span className="ml-2 truncate text-xs text-slate-500">
                         {suggestion.detail}

@@ -381,3 +381,21 @@ describe('WikiCard holographic border', () => {
     expect(screen.queryByTestId('holo-border')).toBeNull();
   });
 });
+
+describe('long press on a card', () => {
+  function openMenu(pointerType: string) {
+    render(<WikiCard card={testCard()} />);
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    fireEvent(screen.getByRole('img', { name: 'Ada Lovelace' }), event);
+    return event;
+  }
+
+  it('does not open the browser picture menu for a finger', () => {
+    expect(openMenu('touch').defaultPrevented).toBe(true);
+  });
+
+  it('keeps the right-click menu for a mouse', () => {
+    expect(openMenu('mouse').defaultPrevented).toBe(false);
+  });
+});
