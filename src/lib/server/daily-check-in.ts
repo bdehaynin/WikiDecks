@@ -22,6 +22,7 @@ import {
 } from '@/lib/daily-streak';
 import { prisma } from '@/lib/prisma';
 import { getFeaturedFeed } from '@/lib/wikipedia';
+import { withDeadline } from '@/lib/with-deadline';
 
 export interface CardOfTheDay {
   title: string;
@@ -71,10 +72,14 @@ function toState(row: {
   };
 }
 
+/** A check-in never waits longer than this on Wikipedia. */
+const FEATURED_WAIT_MS = 5_000;
+
 /** The day's featured article, or null when Wikipedia can't be reached. */
 async function featuredTitle(now: Date) {
   try {
-    return (await getFeaturedFeed(now)).featured;
+    const feed = await withDeadline(getFeaturedFeed(now), FEATURED_WAIT_MS, null);
+    return feed?.featured ?? null;
   } catch (error) {
     console.warn('[daily] featured article unavailable:', error);
     return null;

@@ -46,6 +46,7 @@ import {
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { trendingKey } from '@/lib/trending';
 import { trendingTitleKeys } from '@/lib/server/trending';
+import { withDeadline } from '@/lib/with-deadline';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
@@ -409,6 +410,9 @@ function cardFace(
   };
 }
 
+/** A deck lock never waits longer than this for the links between its cards. */
+const DECK_LINKS_WAIT_MS = 2_500;
+
 /**
  * Titles of the chosen copies whose articles link to another chosen card's
  * article. Best effort: when Wikipedia cannot be reached the deck still
@@ -420,7 +424,11 @@ async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>
       where: { id: { in: copyIds.slice(0, 3) }, userId },
       select: { card: { select: { wikiTitle: true } } },
     });
-    return await linkedTitles(copies.map((c) => c.card.wikiTitle));
+    return await withDeadline(
+      linkedTitles(copies.map((c) => c.card.wikiTitle)),
+      DECK_LINKS_WAIT_MS,
+      new Set<string>(),
+    );
   } catch (error) {
     console.error('[wiki-battles] linked cards check failed:', error);
     return new Set();
