@@ -120,7 +120,7 @@ export function ShopView() {
   if (status === 'loading' || items === null) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading the shop</span>
       </div>
     );
@@ -134,7 +134,7 @@ export function ShopView() {
       <CurrencySelector />
       {!isSignedIn ? (
         <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
-          <Store className="h-8 w-8 text-slate-600" aria-hidden />
+          <Store className="h-8 w-8 text-ink-muted" aria-hidden />
           <p className="max-w-md text-sm text-ink-muted">Sign in to buy and equip cosmetics.</p>
           <Link href="/login?callbackUrl=/shop" className="btn-primary">
             <LogIn className="h-4 w-4" aria-hidden />
@@ -215,7 +215,7 @@ function ShopSection({
                     </span>
                   ) : null}
                 </h3>
-                <p className="mt-0.5 line-clamp-2 min-h-[2rem] text-xs text-slate-500">
+                <p className="mt-0.5 line-clamp-2 min-h-[2rem] text-xs text-ink-muted">
                   {item.description}
                 </p>
                 <p className="mt-1 font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">

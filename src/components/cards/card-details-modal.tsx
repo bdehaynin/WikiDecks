@@ -884,7 +884,7 @@ export function CardDetailsModal({
                         href={card.pageUrl || articleUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
+                        className="inline-flex items-center gap-1 text-base font-medium text-ink-accent hover:underline"
                       >
                         View article on Wikipedia
                         <ArrowRight className="h-4 w-4" aria-hidden />
@@ -909,7 +909,7 @@ export function CardDetailsModal({
                             href={artwork.sourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-400 hover:text-blue-300"
+                            className="text-ink-accent hover:underline"
                           >
                             View artwork source
                           </a>
@@ -917,7 +917,7 @@ export function CardDetailsModal({
                             href={artwork.licenseUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-400 hover:text-blue-300"
+                            className="text-ink-accent hover:underline"
                           >
                             Artwork license
                           </a>

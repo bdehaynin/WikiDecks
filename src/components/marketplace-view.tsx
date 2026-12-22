@@ -493,7 +493,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -502,7 +502,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Store className="h-10 w-10 text-slate-600" aria-hidden />
+        <Store className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
         </div>
@@ -615,7 +615,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <div className="min-w-[13rem] flex-1 max-sm:basis-full">
                   <div className="relative">
                     <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                       aria-hidden
                     />
                     <input
@@ -624,7 +624,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       onChange={(event) => setSearch(event.target.value)}
                       placeholder="Search auctions"
                       aria-label="Search auctions"
-                      className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
                 </div>
@@ -670,7 +670,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               {/* -------------------------------------------------------------- Grid */}
               {isLoading && auctions.length === 0 ? (
                 <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-                  <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+                  <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
                   <span className="sr-only">Loading auctions</span>
                 </div>
               ) : auctions.length > 0 ? (
@@ -692,7 +692,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </ul>
               ) : debouncedSearch.trim() || rarity ? (
                 <EmptyState
-                  icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+                  icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title="No auctions match"
                   action={
                     <button
@@ -709,7 +709,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 />
               ) : (
                 <EmptyState
-                  icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+                  icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title="No auctions right now"
                   description="List a card to start one."
                 />
@@ -1006,7 +1006,7 @@ function EndedMeta({
           <p className="mt-0.5 text-sm font-medium text-ink-secondary">Ended</p>
         </div>
       </div>
-      {byLine ? <p className="truncate text-slate-500">{byLine}</p> : null}
+      {byLine ? <p className="truncate text-ink-muted">{byLine}</p> : null}
     </div>
   );
 }
@@ -1076,7 +1076,7 @@ function MyListingsPanel({
 
       {refreshing && (showingSales ? pastSales.length === 0 : listings.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">
             {showingSales ? 'Loading past sales' : 'Loading active listings'}
           </span>
@@ -1122,12 +1122,12 @@ function MyListingsPanel({
         </ul>
       ) : showingSales ? (
         <EmptyState
-          icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Trophy className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="No sales yet"
         />
       ) : (
         <EmptyState
-          icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Store className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="No active listings"
         />
       )}
@@ -1138,7 +1138,7 @@ function MyListingsPanel({
 function BidsLoading() {
   return (
     <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-      <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+      <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
       <span className="sr-only">Loading your bids</span>
     </div>
   );
@@ -1167,7 +1167,7 @@ function LiveBidsSection({
   if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
-        icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No active bids"
         description="Place a bid on the Market tab to see it here."
       />
@@ -1204,7 +1204,7 @@ function LiveBidsSection({
                     </p>
                   </div>
                 </div>
-                <p className="flex items-center justify-between gap-2 text-slate-500">
+                <p className="flex items-center justify-between gap-2 text-ink-muted">
                   <span className="truncate">
                     Your bid{' '}
                     <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
@@ -1221,7 +1221,7 @@ function LiveBidsSection({
                   </span>
                 </p>
                 {bid.myMaxBid ? (
-                  <p className="text-slate-500">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
+                  <p className="text-ink-muted">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
                 ) : null}
               </div>
             </li>
@@ -1260,7 +1260,7 @@ function WonBidsSection({
   if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
-        icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Trophy className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction wins yet"
       />
     );
@@ -1321,7 +1321,7 @@ function BidHistorySection({
   if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
-        icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Timer className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction results yet"
       />
     );
@@ -1645,7 +1645,7 @@ function AuctionPage({
                   Cancel listing
                 </button>
               ) : (
-                <p className="text-center text-xs text-slate-500">
+                <p className="text-center text-xs text-ink-muted">
                   Your listing has bids. Payment is credited automatically after it ends.
                 </p>
               )}
@@ -1729,7 +1729,7 @@ function AuctionPage({
                   onChange={(event) => setMaxBid(event.target.value)}
                   placeholder={`At least ${formatNumber(minimum)}`}
                   aria-describedby="bid-max-hint"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
                   Raises your bid automatically, up to this limit, when another player bids.
@@ -1850,7 +1850,7 @@ function MarketAnalyticsBody({
   if (!stats && loading) {
     return (
       <div
-        className="flex min-h-24 items-center justify-center gap-2 text-sm text-slate-500"
+        className="flex min-h-24 items-center justify-center gap-2 text-sm text-ink-muted"
         aria-busy="true"
       >
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -2022,7 +2022,7 @@ function PriceHistoryBlock({
   }
   if (!history || history.status === 'loading' || !history.history) {
     return (
-      <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
+      <p className="flex items-center justify-center gap-2 text-xs text-ink-muted">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
         Loading 30-day sale history…
       </p>
@@ -2031,7 +2031,7 @@ function PriceHistoryBlock({
   const data = history.history;
   if (data.points.length === 0) {
     return (
-      <p className="text-center text-xs text-slate-500">
+      <p className="text-center text-xs text-ink-muted">
         No completed sales for this card in the last 30 days.
       </p>
     );

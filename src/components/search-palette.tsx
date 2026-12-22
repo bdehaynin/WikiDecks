@@ -211,7 +211,7 @@ export function SearchPalette() {
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-white/10 px-4">
-          <Search className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+          <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
           <input
             ref={inputRef}
             value={query}
@@ -224,10 +224,10 @@ export function SearchPalette() {
             aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
             role="combobox"
             aria-autocomplete="list"
-            className="w-full bg-transparent py-3.5 font-mono text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none"
+            className="w-full bg-transparent py-3.5 font-mono text-sm text-slate-200 placeholder:text-slate-400 focus:outline-none"
           />
           {isSearching ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-hidden />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" aria-hidden />
           ) : null}
         </div>
 
@@ -255,7 +255,7 @@ export function SearchPalette() {
                       index === active ? 'bg-white/10' : 'bg-transparent',
                     )}
                   >
-                    <span aria-hidden className="text-slate-500">
+                    <span aria-hidden className="text-slate-400">
                       {suggestion.kind === 'person' ? (
                         <UserRound className="h-4 w-4" />
                       ) : suggestion.kind === 'card' ? (
@@ -266,11 +266,11 @@ export function SearchPalette() {
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
                       {suggestion.label}
-                      <span className="ml-2 truncate text-xs text-slate-500">
+                      <span className="ml-2 truncate text-xs text-slate-400">
                         {suggestion.detail}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] text-slate-600">
+                    <span className="shrink-0 font-mono text-[11px] text-slate-400">
                       {suggestion.kind}
                     </span>
                   </button>
@@ -278,17 +278,17 @@ export function SearchPalette() {
               ))}
             </ul>
           ) : !isSearching ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">
+            <p className="px-4 py-6 text-center text-sm text-slate-400">
               No matches for “{debounced}”.
             </p>
           ) : null
         ) : (
-          <p className="px-4 py-6 text-center text-sm text-slate-500">
+          <p className="px-4 py-6 text-center text-sm text-slate-400">
             Enter at least two characters to search.
           </p>
         )}
 
-        <p className="hidden border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-slate-600 sm:block">
+        <p className="hidden border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-slate-400 sm:block">
           ↑↓ move · Enter go · Esc close · / or ⌘K opens this anywhere
         </p>
       </div>

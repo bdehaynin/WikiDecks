@@ -97,7 +97,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           className="rounded-lg border border-surface-border bg-surface-raised px-4 py-2.5 text-xs text-ink-muted"
         >
           Checkout was cancelled. Nothing was charged.{' '}
-          <Link href="/pack" className="text-blue-400 underline underline-offset-2">
+          <Link href="/pack" className="text-ink-accent underline underline-offset-2">
             Back to packs
           </Link>
         </p>
@@ -107,7 +107,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
       <section aria-labelledby="perks" className="panel overflow-hidden">
         <table className="w-full text-sm max-sm:block">
           <thead className="max-sm:sr-only">
-            <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-slate-500">
+            <tr className="border-b border-surface-border text-left text-[11px] uppercase tracking-wider text-ink-muted">
               <th scope="col" className="px-5 py-3 font-medium">
                 Perk
               </th>
@@ -133,7 +133,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
                 </th>
                 <td className="px-5 py-3 text-ink-muted max-sm:p-0">
                   <span className="inline-flex items-center gap-1.5">
-                    <Minus className="h-3 w-3 text-slate-600" aria-hidden />
+                    <Minus className="h-3 w-3 text-ink-muted" aria-hidden />
                     {perk.free}
                   </span>
                 </td>
@@ -162,7 +162,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
  */
 function SignedInGate() {
   return (
-    <p className="flex items-center justify-center gap-2 text-center text-xs text-slate-500">
+    <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-muted">
       <LogIn className="h-3.5 w-3.5" aria-hidden />
       Purchases are linked to your WikiDecks account.
     </p>

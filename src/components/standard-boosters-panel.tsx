@@ -201,7 +201,7 @@ export function StandardBoostersPanel({
       className="mx-auto flex w-full max-w-md flex-col items-center gap-2"
     >
       {!isLoading && !stock && loadFailed ? (
-        <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
+        <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-ink-muted">
           <p>Couldn’t check your packs right now.</p>
           <button
             type="button"
@@ -209,13 +209,13 @@ export function StandardBoostersPanel({
               setIsLoading(true);
               void load();
             }}
-            className="font-semibold text-emerald-400 hover:text-emerald-300"
+            className="font-semibold text-ink-accent hover:underline"
           >
             Try again
           </button>
         </div>
       ) : isLoading || !stock ? (
-        <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
+        <p className="py-6 text-center text-sm text-ink-muted" aria-busy="true">
           Checking your stockpile…
         </p>
       ) : (
@@ -389,14 +389,14 @@ function StockCounter({
   return (
     <div className="mx-auto flex w-fit flex-col items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-1.5 text-center shadow-[var(--shadow-well)]">
       <p className="font-mono text-sm font-bold tabular-nums leading-tight">
-        <span className="text-emerald-400">{boosters}</span>
+        <span className="text-ink-accent">{boosters}</span>
         <span className="text-ink-muted"> / {cap}</span>
       </p>
       <p className="text-[10px] leading-tight text-ink-muted">packs available</p>
       {!full ? (
         <p className="text-[10px] leading-tight text-ink-secondary">
           Next in{' '}
-          <span className="font-mono tabular-nums text-emerald-400">
+          <span className="font-mono tabular-nums text-ink-accent">
             {formatCountdownShort(nextRefillInMs)}
           </span>
         </p>

@@ -114,9 +114,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               href={`/battle/${b.id}`}
               className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
-              <Swords className="h-4 w-4 text-slate-500" aria-hidden />
+              <Swords className="h-4 w-4 text-ink-muted" aria-hidden />
               <span className="flex-1 font-medium text-ink">vs {b.opponent}</span>
-              <time className="text-xs text-slate-500" dateTime={b.createdAt}>
+              <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
                 {new Date(b.createdAt).toLocaleDateString()}
               </time>
               <span
@@ -143,7 +143,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ))}
       </ul>
     ) : (
-      <p className="py-6 text-sm text-slate-500">No battles yet.</p>
+      <p className="py-6 text-sm text-ink-muted">No battles yet.</p>
     );
   }
   return (
@@ -220,7 +220,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             </p>
           ) : null}
           {hub ? (
-            <p className="mt-4 text-xs text-slate-500">
+            <p className="mt-4 text-xs text-ink-muted">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets at
               midnight UTC
             </p>
@@ -376,11 +376,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               Create a group
             </button>
             {hub ? (
-              <p className="text-center text-xs text-slate-500">
+              <p className="text-center text-xs text-ink-muted">
                 {hub.partyQuota.used}/{hub.partyQuota.limit} groups created today
               </p>
             ) : null}
-            <p className="text-center text-xs text-slate-500">OR JOIN WITH A CODE</p>
+            <p className="text-center text-xs text-ink-muted">OR JOIN WITH A CODE</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

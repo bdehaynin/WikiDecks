@@ -596,7 +596,7 @@ function TopCoins() {
       >
         <WikicoinIcon />
         {isLoading && coins === null ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" aria-hidden />
         ) : (
           <span className="font-mono tabular-nums text-ink">
             {coins === null ? '-' : formatNumber(coins)}

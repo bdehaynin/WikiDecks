@@ -12,9 +12,27 @@ const purchasesPaused = process.env.PAYMENTS_ENABLED
   ? process.env.PAYMENTS_ENABLED !== 'true'
   : process.env.VERCEL_ENV === 'production';
 
+/**
+ * Sent with every response. No page is meant to be shown inside another
+ * site's frame: a hidden frame could trick a signed-in player into clicking
+ * "Accept trade". (Vercel adds Strict-Transport-Security itself.)
+ */
+const securityHeaders = [
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+  },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // No need to tell scanners which framework and version to try.
+  poweredByHeader: false,
 
   /**
    * Card artwork is hot-linked straight from Wikimedia Commons via the
@@ -73,6 +91,7 @@ const nextConfig = {
    */
   async headers() {
     return [
+      { source: '/:path*', headers: securityHeaders },
       {
         source: '/fonts/:file*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],

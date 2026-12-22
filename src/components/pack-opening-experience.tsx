@@ -373,7 +373,7 @@ export function PackOpeningExperience({
 
       {phase === 'browser' && imagesPending ? (
         <div className="flex h-44 items-center justify-center gap-2 px-4 py-8" aria-live="polite">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading cards…</span>
         </div>
       ) : null}
@@ -927,7 +927,7 @@ function AutoCutPack({ name, total, tearing }: { name: string; total: number; te
             W
           </span>
           <p className="mt-2 text-sm font-black tracking-[0.2em] text-slate-700">{name}</p>
-          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-ink-muted">
             {total} cards inside
           </p>
         </div>

@@ -130,7 +130,7 @@ export function TradesView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -139,7 +139,7 @@ export function TradesView() {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <ArrowLeftRight className="h-10 w-10 text-slate-600" aria-hidden />
+        <ArrowLeftRight className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to trade cards</h2>
         </div>
@@ -214,7 +214,7 @@ export function TradesView() {
 
       {isLoading ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading trades</span>
         </div>
       ) : visible.length > 0 ? (
@@ -232,7 +232,7 @@ export function TradesView() {
         </ul>
       ) : (
         <EmptyState
-          icon={<ArrowLeftRight className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<ArrowLeftRight className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={
             tab === 'incoming'
               ? 'No incoming requests'
@@ -400,7 +400,7 @@ function TradeCard({
             Gift
           </span>
         ) : null}
-        <span className="ml-auto text-[11px] tabular-nums text-slate-500">
+        <span className="ml-auto text-[11px] tabular-nums text-ink-muted">
           {resolvedAt && !pending ? (
             <time dateTime={trade.resolvedAt ?? undefined} title={resolvedAt.toLocaleString()}>
               {timeAgo(resolvedAt)}
@@ -657,7 +657,7 @@ function SideColumn({
         </p>
       ) : null}
       {slots.length === 0 && coins === 0 ? (
-        <p className="rounded-lg bg-surface-sunken px-3 py-3 text-sm text-slate-500 ring-1 ring-surface-border">
+        <p className="rounded-lg bg-surface-sunken px-3 py-3 text-sm text-ink-muted ring-1 ring-surface-border">
           Nothing on this side
         </p>
       ) : null}

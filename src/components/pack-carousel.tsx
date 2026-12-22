@@ -993,7 +993,7 @@ export function PackStageArt({
               W
             </span>
             <p className="mt-2 text-xs font-black tracking-[0.2em] text-slate-700">WIKIDEX</p>
-            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-ink-muted">
               5 cards
             </p>
           </div>

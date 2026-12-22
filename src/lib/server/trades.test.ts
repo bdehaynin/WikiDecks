@@ -44,8 +44,6 @@ vi.mock('@/lib/prisma', () => {
   };
 });
 
-vi.mock('./transaction-errors', () => ({ isTransactionConflict: () => false }));
-
 import { prisma } from '@/lib/prisma';
 
 const mockedFind = vi.mocked(prisma.trade.findUnique);
@@ -129,11 +127,11 @@ describe('respondTrade race guards', () => {
     await respondTrade('u-me', 't-1', 'ACCEPT');
     expect(mockedMoves).toHaveBeenCalledWith({
       where: { id: 'copy-a', userId: 'u-sender', isFavorite: false, inAuction: false },
-      data: { userId: 'u-me' },
+      data: { userId: 'u-me', tags: [] },
     });
     expect(mockedMoves).toHaveBeenCalledWith({
       where: { id: 'copy-b', userId: 'u-me', isFavorite: false, inAuction: false },
-      data: { userId: 'u-sender' },
+      data: { userId: 'u-sender', tags: [] },
     });
   });
 

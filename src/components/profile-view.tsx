@@ -251,7 +251,7 @@ export function ProfileView({
   if (status === 'loading' || isLoading) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading profile</span>
       </div>
     );
@@ -260,7 +260,7 @@ export function ProfileView({
   if (!userId && !session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
+        <UserRound className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your profile</h2>
         </div>
@@ -359,7 +359,7 @@ export function ProfileView({
                 <span className="block text-sm font-medium text-ink-body">
                   {profile.public === false ? 'Private profile' : 'Public profile'}
                 </span>
-                <span className="block text-xs text-slate-500">
+                <span className="block text-xs text-ink-muted">
                   {profile.public === false ? 'Visible to friends' : 'Visible to everyone'}
                 </span>
               </span>
@@ -669,7 +669,7 @@ function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string
         <span className="block font-mono text-lg font-semibold tabular-nums text-ink">
           {formatNumber(value)}
         </span>
-        <span className="block text-[11px] uppercase tracking-wider text-slate-500">{label}</span>
+        <span className="block text-[11px] uppercase tracking-wider text-ink-muted">{label}</span>
       </span>
     </div>
   );

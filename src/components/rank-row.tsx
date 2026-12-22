@@ -33,7 +33,7 @@ export function RankBadge({ rank, medal }: { rank: number | null; medal: boolean
     <span
       className={cn(
         'flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-sm font-bold tabular-nums',
-        tone ? cn('ring-1 ring-inset', tone) : 'text-slate-500',
+        tone ? cn('ring-1 ring-inset', tone) : 'text-ink-muted',
       )}
       aria-label={tone ? `Rank ${rank}, ${MEDAL_NAME[rank]} medal` : `Rank ${rank}`}
     >
@@ -92,7 +92,7 @@ export function RankRow({
       )}
     >
       {gapBefore ? (
-        <p aria-hidden className="py-0.5 text-center text-xs text-slate-600">
+        <p aria-hidden className="py-0.5 text-center text-xs text-ink-muted">
           ...
         </p>
       ) : null}
@@ -118,7 +118,7 @@ export function RankRow({
             {isSelf ? <YouTag /> : null}
             {extra}
           </p>
-          {detail ? <p className="text-[11px] tabular-nums text-slate-500">{detail}</p> : null}
+          {detail ? <p className="text-[11px] tabular-nums text-ink-muted">{detail}</p> : null}
         </div>
         <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
           {score}

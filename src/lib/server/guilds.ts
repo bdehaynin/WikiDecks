@@ -31,7 +31,7 @@ import {
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
-import { isTransactionConflict } from './transaction-errors';
+import { retryOnConflict } from './transaction-errors';
 import { isRunByGame } from '@/lib/house';
 import type { AvatarCardView } from '@/lib/avatar';
 import { RARITY_LABELS, RARITY_POWER_BONUS } from '@/lib/scoring';
@@ -44,16 +44,9 @@ import { SCORED_GROUP_ROOMS_SQL, SCORED_WIKI_BATTLE_SQL } from './battle-record'
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      const conflict =
-        isTransactionConflict(error) ||
-        (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }), {
+    uniqueRace: true,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -666,7 +659,11 @@ export async function giftWishlistCard(
 
     const points = giftPointsForRarity(copy.card.rarity);
 
-    await tx.userCard.update({ where: { id: userCardId }, data: { userId: want.userId } });
+    // Tags are the giver's own labels: they stay behind.
+    await tx.userCard.update({
+      where: { id: userCardId },
+      data: { userId: want.userId, tags: [] },
+    });
     // The request is fulfilled: left in place, guildmates would keep sending
     // the same card, one a day, to someone who already has it.
     await tx.guildWishlist.delete({ where: { id: want.id } });

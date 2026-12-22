@@ -384,7 +384,7 @@ export function TradeProposalModal({
         </div>
 
         {loading ? (
-          <p className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+          <p className="flex items-center justify-center gap-2 py-10 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading inventories…
           </p>
@@ -437,7 +437,7 @@ export function TradeProposalModal({
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <div className="relative min-w-0 flex-[1_1_13rem] basis-48 max-sm:basis-32 sm:max-w-md">
                 <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                   aria-hidden
                 />
                 <input
@@ -446,7 +446,7 @@ export function TradeProposalModal({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search…"
                   aria-label={`Search ${tab === 'mine' ? 'my cards' : `${receiverUsername}'s cards`}`}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
@@ -500,10 +500,10 @@ export function TradeProposalModal({
                           : setTheirCoins(event.target.value)
                       }
                       placeholder="0"
-                      className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                     {tab === 'mine' ? (
-                      <p className="mt-2 text-xs tabular-nums text-slate-500">
+                      <p className="mt-2 text-xs tabular-nums text-ink-muted">
                         Balance: {coins === null ? '-' : formatWikicoins(coins)}
                         {overBalance ? (
                           <span className="ml-2 text-red-700 dark:text-red-300">
@@ -618,7 +618,7 @@ export function TradeProposalModal({
                 maxLength={TRADE_NOTE_MAX_LENGTH}
                 rows={2}
                 placeholder={`Add a message for ${receiverUsername} (optional)`}
-                className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               {note.length > TRADE_NOTE_MAX_LENGTH - 40 ? (
                 <span className="mt-1 block text-right text-[11px] tabular-nums text-ink-muted">

@@ -47,7 +47,7 @@ export function CardPickGrid({
 }) {
   if (entries.length === 0) {
     return (
-      <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+      <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-ink-muted ring-1 ring-surface-border">
         {emptyHint}
       </p>
     );

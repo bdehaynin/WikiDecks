@@ -696,7 +696,7 @@ describe('settleOneAuction race guard', () => {
     expect(settled[0]).toMatchObject({ outcome: 'sold', winnerId: 'u-winner', price: 150 });
     expect(tx.userCard.update).toHaveBeenCalledWith({
       where: { id: 'copy-1' },
-      data: { userId: 'u-winner', inAuction: false },
+      data: { userId: 'u-winner', inAuction: false, tags: [] },
     });
     expect(tx.user.update).not.toHaveBeenCalled();
     expect(tx.marketSale.create).not.toHaveBeenCalled();

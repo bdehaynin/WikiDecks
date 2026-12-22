@@ -230,7 +230,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
         {isRegister ? null : (
           <p className="-mt-2 text-right text-xs">
-            <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
+            <Link href="/forgot-password" className="text-ink-accent hover:underline">
               Forgot your password?
             </Link>
           </p>
@@ -251,13 +251,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         ) : null}
 
         {isRegister ? (
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-ink-muted">
             By creating an account you accept the{' '}
-            <Link href="/legal/terms" className="text-blue-400 hover:text-blue-300">
+            <Link href="/legal/terms" className="text-ink-accent hover:underline">
               Terms
             </Link>{' '}
             and acknowledge the{' '}
-            <Link href="/legal/privacy" className="text-blue-400 hover:text-blue-300">
+            <Link href="/legal/privacy" className="text-ink-accent hover:underline">
               Privacy Policy
             </Link>
             .
@@ -279,7 +279,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         <>
           <div className="my-5 flex items-center gap-3" aria-hidden>
             <span className="h-px flex-1 bg-surface-border" />
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               or
             </span>
             <span className="h-px flex-1 bg-surface-border" />
@@ -307,14 +307,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
             type="button"
             disabled={pending || googlePending}
             onClick={() => onModeChange(isRegister ? 'login' : 'register')}
-            className="text-blue-400 hover:text-blue-300 disabled:opacity-50"
+            className="text-ink-accent hover:underline disabled:opacity-50"
           >
             {isRegister ? 'Sign in' : 'Create an account'}
           </button>
         ) : (
           <Link
             href={isRegister ? '/login' : '/register'}
-            className="text-blue-400 hover:text-blue-300"
+            className="text-ink-accent hover:underline"
           >
             {isRegister ? 'Sign in' : 'Create an account'}
           </Link>
@@ -389,14 +389,14 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
+        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
       />
       {error ? (
         <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1 text-[11px] text-slate-500">{hint}</p>
+        <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>
       ) : null}
     </div>
   );

@@ -288,7 +288,7 @@ export function AchievementsView() {
   if (status === 'loading' || (isLoading && entries === null)) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading achievements</span>
       </div>
     );
@@ -297,7 +297,7 @@ export function AchievementsView() {
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Trophy className="h-10 w-10 text-slate-600" aria-hidden />
+        <Trophy className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to view achievements</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">

@@ -70,7 +70,7 @@ export function BattleRoomsView() {
 
       {directory && directory.mine.length > 0 ? (
         <section aria-label="My rooms" className="panel space-y-2 p-4">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-ink-muted">
             My rooms ({directory.mine.length})
           </h3>
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -172,7 +172,7 @@ function InvitesPanel({
 
   return (
     <section aria-label="Room invites" className="panel space-y-2 p-4">
-      <h3 className="text-xs font-medium uppercase tracking-wider text-slate-500">
+      <h3 className="text-xs font-medium uppercase tracking-wider text-ink-muted">
         Invites ({invites.length})
       </h3>
       <CopyPicker cards={cards} value={copyId} onPick={setCopyId} label="Card to use" />
@@ -273,7 +273,7 @@ function RoomBoard({
   if (!view || !userId) {
     return (
       <div className="panel flex h-40 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
       </div>
     );
   }
@@ -363,7 +363,7 @@ function RoomBoard({
               <span
                 className={cn(
                   'text-[11px]',
-                  member.ready ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500',
+                  member.ready ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted',
                 )}
               >
                 {member.ready ? 'Ready' : 'Not ready'}
@@ -427,7 +427,7 @@ function RoomBoard({
             onChange={(event) => setInviteName(event.target.value)}
             placeholder="Invite username…"
             aria-label="Invite username"
-            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <button
             type="button"

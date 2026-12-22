@@ -161,7 +161,7 @@ export function FriendsView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -170,7 +170,7 @@ export function FriendsView() {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Users className="h-10 w-10 text-slate-600" aria-hidden />
+        <Users className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see friends</h2>
         </div>
@@ -194,7 +194,7 @@ export function FriendsView() {
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
             />
             <input
@@ -204,7 +204,7 @@ export function FriendsView() {
               placeholder="Search players…"
               aria-label="Search players"
               minLength={2}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <button
@@ -244,7 +244,7 @@ export function FriendsView() {
                     <span className="block truncate text-sm font-medium text-ink-body">
                       {player.username}
                     </span>
-                    <span className="block text-xs tabular-nums text-slate-500">
+                    <span className="block text-xs tabular-nums text-ink-muted">
                       {player.cards} card{player.cards === 1 ? '' : 's'}
                     </span>
                   </span>
@@ -263,7 +263,7 @@ export function FriendsView() {
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
               No players match that search.
             </p>
           )
@@ -272,7 +272,7 @@ export function FriendsView() {
 
       {isLoading ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading friends</span>
         </div>
       ) : (
@@ -392,7 +392,7 @@ export function FriendsView() {
                       <button
                         type="button"
                         onClick={() => setUnfriending(friend)}
-                        className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:text-red-300"
+                        className="shrink-0 rounded-lg p-1.5 text-ink-muted transition-colors hover:text-red-300"
                         title={`Unfriend ${friend.username}`}
                         aria-label={`Unfriend ${friend.username}`}
                       >
@@ -403,7 +403,7 @@ export function FriendsView() {
                 ))}
               </ul>
             ) : (
-              <p className="py-4 text-center text-sm text-slate-500">
+              <p className="py-4 text-center text-sm text-ink-muted">
                 Search for a player above to send a friend request.
               </p>
             )}
@@ -571,16 +571,16 @@ function RelationshipAction({
 }) {
   switch (player.relationship) {
     case 'self':
-      return <span className="text-xs text-slate-500">That&apos;s you</span>;
+      return <span className="text-xs text-ink-muted">That&apos;s you</span>;
     case 'friends':
       return (
         <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Friends</span>
       );
     case 'pending_out':
-      return <span className="text-xs text-slate-500">Request sent</span>;
+      return <span className="text-xs text-ink-muted">Request sent</span>;
     case 'pending_in':
       return (
-        <Link href="/friends" className="text-xs font-medium text-blue-400 hover:text-blue-300">
+        <Link href="/friends" className="text-xs font-medium text-ink-accent hover:underline">
           Answer below
         </Link>
       );

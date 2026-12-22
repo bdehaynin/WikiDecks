@@ -18,7 +18,7 @@ import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
-import { isTransactionConflict } from './transaction-errors';
+import { retryOnConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 
 export interface SetCardView {
@@ -357,14 +357,7 @@ export type ClaimRewardResult =
 
 /** Retry the complete database-only claim after serialization conflicts. */
 async function claimTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      const conflict = isTransactionConflict(error);
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }));
 }
 
 export async function claimCategoryReward(

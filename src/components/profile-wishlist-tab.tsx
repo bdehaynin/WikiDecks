@@ -106,7 +106,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
   if (isLoading) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading wishlist</span>
       </div>
     );
@@ -126,7 +126,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
   if (cards.length === 0) {
     return (
       <EmptyState
-        icon={<Heart className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Heart className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="Wishlist is empty"
         description={
           isSelf
@@ -139,13 +139,13 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-ink-muted">
         {total} wanted card{total === 1 ? '' : 's'}
         {isSelf ? (
           <>
             {' '}
             - visible to players viewing your profile.{' '}
-            <Link href="/collection/wishlist" className="text-blue-400 hover:text-blue-300">
+            <Link href="/collection/wishlist" className="text-ink-accent hover:underline">
               Manage your wishlist
             </Link>
           </>

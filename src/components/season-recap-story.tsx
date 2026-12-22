@@ -76,7 +76,7 @@ export function SeasonRecapStory() {
   if (state.kind === 'loading') {
     return (
       <div className="flex min-h-[60dvh] items-center justify-center" aria-live="polite">
-        <Loader2 className="h-6 w-6 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Gathering your season…</span>
       </div>
     );

@@ -34,14 +34,14 @@ export function LegalPage({
                 {link.label}
               </span>
             ) : (
-              <Link key={link.href} href={link.href} className="text-blue-400 hover:text-blue-300">
+              <Link key={link.href} href={link.href} className="text-ink-accent hover:underline">
                 {link.label}
               </Link>
             ),
           )}
         </nav>
         <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
-        <p className="text-xs text-slate-500">Last updated: {LEGAL_LAST_UPDATED}</p>
+        <p className="text-xs text-ink-muted">Last updated: {LEGAL_LAST_UPDATED}</p>
       </header>
       {legalDetailsComplete() ? null : (
         <aside
@@ -84,7 +84,7 @@ export function Bullets({ items }: { items: ReactNode[] }) {
 export function Mail({ address }: { address: string | null }) {
   if (!address) return <span>[To be completed]</span>;
   return (
-    <a href={`mailto:${address}`} className="text-blue-400 underline underline-offset-2">
+    <a href={`mailto:${address}`} className="text-ink-accent underline underline-offset-2">
       {address}
     </a>
   );

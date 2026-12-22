@@ -149,7 +149,7 @@ export function CollectionOrganizer({
                     );
                   })
                 ) : (
-                  <p className="text-xs text-slate-500">No tags yet.</p>
+                  <p className="text-xs text-ink-muted">No tags yet.</p>
                 )}
               </div>
             </div>
@@ -170,7 +170,7 @@ export function CollectionOrganizer({
                   placeholder="Tag name"
                   onChange={(e) => setName(e.target.value)}
                   aria-label="Tag name"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
 

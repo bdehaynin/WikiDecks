@@ -207,8 +207,8 @@ export function ThemedPacksPanel({
   if (status === 'loading') {
     return (
       <div className="flex min-h-[2.5rem] items-center justify-center gap-2" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="text-sm text-slate-500">Checking your session…</span>
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+        <span className="text-sm text-ink-muted">Checking your session…</span>
       </div>
     );
   }
@@ -262,7 +262,7 @@ export function ThemedPacksPanel({
                     Featured this week
                   </span>
                 ) : null}
-                <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
+                <span className="mt-1 block text-xs text-ink-muted">{pack.blurb}</span>
                 <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
                   <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                   {formatWikicoins(pack.cost)} · {pack.cardCount} cards

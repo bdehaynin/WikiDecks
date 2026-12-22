@@ -299,7 +299,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   </>
                 )}
                 {me.deck.length ? null : (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-muted">
                     {other.deckReady || other.deck.length
                       ? 'Your opponent is ready.'
                       : 'Your opponent is choosing their deck.'}
@@ -417,7 +417,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             <BattleCardFace card={card} compact />
                           </button>
                           {me.used.includes(card.copyId) ? (
-                            <p className="mt-2 text-center text-xs text-slate-500">Already used</p>
+                            <p className="mt-2 text-center text-xs text-ink-muted">Already used</p>
                           ) : null}
                         </li>
                       ))}
@@ -452,7 +452,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           key={i}
                           className="flex flex-wrap gap-x-3 rounded-lg bg-surface-sunken p-3"
                         >
-                          <span className="text-slate-500">{i + 1}.</span>
+                          <span className="text-ink-muted">{i + 1}.</span>
                           <span className="flex-1 text-ink-body">
                             {view.players.find((p) => p.id === turn.attackerId)?.username} ·{' '}
                             {turn.card.title}
@@ -482,7 +482,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </p>
             ) : null}
             {!['completed', 'cancelled'].includes(view.status) ? (
-              <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                 <span className="flex-1">
                   {view.status === 'pending'
                     ? 'An invitation that is not accepted within 24 hours is cancelled.'

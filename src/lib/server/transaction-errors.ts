@@ -1,18 +1,62 @@
+function isAdapterConflict(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { name, cause } = error as { name?: unknown; cause?: unknown };
+  if (name !== 'DriverAdapterError' || typeof cause !== 'object' || cause === null) return false;
+  const { kind, originalCode } = cause as { kind?: unknown; originalCode?: unknown };
+  return (
+    kind === 'TransactionWriteConflict' || originalCode === '40001' || originalCode === '40P01'
+  );
+}
+
 /** Prisma 7 can surface commit conflicts directly from its PostgreSQL adapter. */
 export function isTransactionConflict(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  const value = error as { code?: unknown; name?: unknown; cause?: unknown; meta?: unknown };
+  const value = error as { code?: unknown; meta?: unknown };
   if (value.code === 'P2034') return true;
-  if (
-    value.name === 'DriverAdapterError' &&
-    typeof value.cause === 'object' &&
-    value.cause !== null
-  ) {
-    return (value.cause as { kind?: unknown }).kind === 'TransactionWriteConflict';
-  }
+  if (isAdapterConflict(error)) return true;
   if (value.code === 'P2010' && typeof value.meta === 'object' && value.meta !== null) {
-    const code = (value.meta as { code?: unknown }).code;
-    return code === '40001' || code === '40P01';
+    // Raw queries wrap the adapter's error in `meta` instead of exposing P2034.
+    const meta = value.meta as { code?: unknown; driverAdapterError?: unknown };
+    return (
+      meta.code === '40001' || meta.code === '40P01' || isAdapterConflict(meta.driverAdapterError)
+    );
   }
   return false;
+}
+
+/** Tries for a transaction that keeps colliding with others. */
+const CONFLICT_ATTEMPTS = 7;
+const UNIQUE_ATTEMPTS = 3;
+const FIRST_WAIT_MS = 15;
+const LONGEST_WAIT_MS = 400;
+
+/**
+ * Runs a database-only transaction, starting it over when Postgres undoes it
+ * for colliding with another one. The wait before each new try is random and
+ * grows: players who collided once would otherwise all come back at the same
+ * instant, collide again and be told that their bid or trade failed.
+ *
+ * `uniqueRace` also restarts after a unique-key error, for transactions where
+ * a rival insert turns into an ordinary answer on the second read.
+ */
+export async function retryOnConflict<T>(
+  run: () => Promise<T>,
+  options: { uniqueRace?: boolean } = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const conflict = isTransactionConflict(error);
+      const uniqueRace =
+        options.uniqueRace === true &&
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { code?: unknown }).code === 'P2002';
+      if (!conflict && !uniqueRace) throw error;
+      if (attempt >= (conflict ? CONFLICT_ATTEMPTS : UNIQUE_ATTEMPTS)) throw error;
+      const ceiling = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * ceiling));
+    }
+  }
 }

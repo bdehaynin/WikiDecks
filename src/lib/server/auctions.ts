@@ -18,7 +18,7 @@ import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
 import { soldNoticeParts } from '@/lib/sale-notice';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
-import { isTransactionConflict } from './transaction-errors';
+import { retryOnConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -54,14 +54,7 @@ class AuctionRace extends Error {
 async function auctionTransaction<T>(
   run: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      const conflict = isTransactionConflict(error);
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }));
 }
 
 // ---------------------------------------------------------------------------
@@ -94,9 +87,9 @@ export async function createListing(
   // Predicate reads protect both the one-live-listing-per-copy rule and
   // the seller's active-listing cap. Retry after a rival insert commits so
   // its result becomes an ordinary already-listed/capped response.
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      const result = await prisma.$transaction(
+  const result = await retryOnConflict(
+    () =>
+      prisma.$transaction(
         async (tx) => {
           await lockUserCardRows(tx, [input.userCardId]);
           if (await hasBattleLockedCopy(tx, [input.userCardId])) {
@@ -155,16 +148,11 @@ export async function createListing(
           return { kind: 'ok', auction, cap } as const;
         },
         { isolationLevel: 'Serializable' },
-      );
-      if (result.kind === 'ok') scheduleWishlistAlerts(result.auction.id);
-      return result;
-    } catch (error) {
-      const conflict =
-        isTransactionConflict(error) ||
-        (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+      ),
+    { uniqueRace: true },
+  );
+  if (result.kind === 'ok') scheduleWishlistAlerts(result.auction.id);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -661,7 +649,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         if (stamped.count === 0) throw new AuctionRace();
         await tx.userCard.update({
           where: { id: auction.userCardId },
-          data: { userId: buy.botId, inAuction: false },
+          data: { userId: buy.botId, inAuction: false, tags: [] },
         });
         // The seller is paid in full. No guild points and no market price
         // history: bots stay out of rankings and market statistics.
@@ -724,9 +712,10 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       data: { status: 'COMPLETED' },
     });
     if (stamped.count === 0) return null;
+    // Tags are the seller's own labels: they never travel with the copy.
     await tx.userCard.update({
       where: { id: auction.userCardId },
-      data: { userId: outcome.winnerId, inAuction: false },
+      data: { userId: outcome.winnerId, inAuction: false, tags: [] },
     });
     if (botLot) {
       // A bot's lot: the bot is paid but scores nothing (no guild points, no
@@ -917,7 +906,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
       // The copy changes hands under its new owner, out of escrow.
       await tx.userCard.update({
         where: { id: auction.userCardId },
-        data: { userId: buyerId, inAuction: false },
+        data: { userId: buyerId, inAuction: false, tags: [] },
       });
       if (auction.seller?.isBot === true) {
         // A bot's lot: paid like any seller and counted in market prices

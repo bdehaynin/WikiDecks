@@ -101,7 +101,7 @@ export function UnsubscribePanel() {
           </>
         )}
         <p className="text-center text-sm text-ink-muted">
-          <Link href="/settings" className="text-blue-400 hover:text-blue-300">
+          <Link href="/settings" className="text-ink-accent hover:underline">
             Open Settings
           </Link>
         </p>

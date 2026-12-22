@@ -121,7 +121,7 @@ export function ProfileCollectionTab({
       <div className="panel relative z-20 flex flex-wrap gap-2 p-4">
         <div className="relative min-w-0 flex-1 basis-48">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
           />
           <input
@@ -130,7 +130,7 @@ export function ProfileCollectionTab({
             onChange={(event) => setSearch(event.target.value)}
             placeholder={isSelf ? 'Search your collection…' : 'Search their collection…'}
             aria-label="Search this collection"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <SelectMenu<typeof sort>
@@ -217,7 +217,7 @@ export function ProfileCollectionTab({
 
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading collection</span>
         </div>
       ) : cards.length > 0 ? (
@@ -252,7 +252,7 @@ export function ProfileCollectionTab({
               </li>
             ))}
           </ul>
-          <p className="text-center text-xs text-slate-500">
+          <p className="text-center text-xs text-ink-muted">
             Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} collected.
           </p>
           {cards.length < totalCount ? (
@@ -271,7 +271,7 @@ export function ProfileCollectionTab({
         </>
       ) : (
         <EmptyState
-          icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<BookMarked className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="Nothing here yet"
           description={
             debouncedSearch || tag || rarity || category

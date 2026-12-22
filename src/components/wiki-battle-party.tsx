@@ -120,7 +120,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                                 {p.username}
                                 {p.id === userId ? ' (you)' : ''}
                               </p>
-                              <p className="truncate text-xs text-slate-500">
+                              <p className="truncate text-xs text-ink-muted">
                                 {p.card?.title ?? 'No card proposed'}
                               </p>
                             </div>
@@ -140,7 +140,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                         <p className="text-center text-sm text-ink-muted">Waiting for the host…</p>
                       )}
                       {view.players.length < 3 ? (
-                        <p className="text-center text-xs text-slate-500">
+                        <p className="text-center text-xs text-ink-muted">
                           At least three players are needed to start.
                         </p>
                       ) : null}
@@ -167,7 +167,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     {me.card ? (
                       <BattleCardFace card={me.card} />
                     ) : (
-                      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-slate-500">
+                      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-ink-muted">
                         Choose a topic for the group
                       </div>
                     )}
@@ -224,7 +224,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-blue-900 dark:text-white' : 'bg-surface-sunken text-ink-secondary'}`}
                     >
                       <span
-                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}
+                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-ink-muted'}`}
                       >
                         #{p.rank}
                       </span>
@@ -304,7 +304,7 @@ function PartyQuiz({
             Question {view.index + 1}/{view.total}
           </p>
           <h2 className="mt-2 text-lg font-semibold text-ink">{question.card.title}</h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-ink-muted">
             {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalog'}
           </p>
         </div>

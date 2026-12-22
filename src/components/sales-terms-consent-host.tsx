@@ -65,7 +65,7 @@ export function SalesTermsConsentHost() {
             <Link
               href="/legal/terms"
               target="_blank"
-              className="text-blue-400 underline underline-offset-2 hover:text-blue-300"
+              className="text-ink-accent underline underline-offset-2"
             >
               Terms of Sale
             </Link>

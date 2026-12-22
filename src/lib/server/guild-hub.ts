@@ -8,7 +8,7 @@ import {
 } from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
 import { hasBattleLockedCopy } from './battle-copy-lock';
-import { isTransactionConflict } from './transaction-errors';
+import { retryOnConflict } from './transaction-errors';
 import { guildChest } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
 
@@ -215,91 +215,86 @@ export async function guildHub(userId: string) {
 }
 
 export async function manageGuild(userId: string, body: Record<string, unknown>) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          const action = body.action;
-          const targetId = typeof body.userId === 'string' ? body.userId : '';
-          if (action === 'decline') {
-            await tx.guildInvitation.deleteMany({
-              where: { inviteeId: userId, guildId: String(body.guildId ?? '') },
-            });
-            return { ok: true };
-          }
-          const member = await tx.guildMember.findUnique({ where: { userId } });
-          if (!member) throw new GuildActionError('Join a guild to use this feature.', 403);
-          const guildId = member.guildId;
-          if (action === 'clear-wishlist') {
-            await tx.guildWishlist.deleteMany({ where: { guildId, userId } });
-          } else if (action === 'invite') {
-            const friend = await tx.friendship.findFirst({
-              where: {
-                status: 'ACCEPTED',
-                OR: [
-                  { requesterId: userId, addresseeId: targetId },
-                  { requesterId: targetId, addresseeId: userId },
-                ],
-              },
-            });
-            if (!friend || targetId === userId)
-              throw new GuildActionError('Choose a friend to invite.');
-            if (await tx.guildMember.findUnique({ where: { userId: targetId } }))
-              throw new GuildActionError('That friend is already in a guild.');
-            await tx.guildInvitation.upsert({
-              where: { guildId_inviteeId: { guildId, inviteeId: targetId } },
-              create: { guildId, inviteeId: targetId, inviterId: userId },
-              update: { inviterId: userId },
-            });
-          } else {
-            if (member.role !== 'LEADER')
-              throw new GuildActionError('Only the guild leader can do that.', 403);
-            if (action === 'edit') {
-              const name = typeof body.name === 'string' ? body.name.trim() : '';
-              const description =
-                typeof body.description === 'string' ? body.description.trim() : '';
-              if (
-                name.length < 3 ||
-                name.length > 30 ||
-                description.length > GUILD_DESCRIPTION_MAX_LENGTH
-              )
-                throw new GuildActionError(
-                  'Use a 3–30 character name and a description of at most 200 characters.',
-                );
-              if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
-              await tx.guild.update({
-                where: { id: guildId },
-                data: { name, description: description || null },
-              });
-            } else if (action === 'kick' || action === 'transfer') {
-              const target = await tx.guildMember.findUnique({
-                where: { userId: targetId },
-                include: { user: { select: { isBot: true } } },
-              });
-              if (!target || target.guildId !== guildId || targetId === userId)
-                throw new GuildActionError('Choose another member of your guild.');
-              // Players run by the game can't lead a guild.
-              if (action === 'transfer' && target.user?.isBot === true)
-                throw new GuildActionError('Choose a player to lead the guild.');
-              if (action === 'kick') {
-                await tx.guildWishlist.deleteMany({ where: { guildId, userId: targetId } });
-                await tx.guildMember.delete({ where: { userId: targetId } });
-              } else {
-                await tx.guildMember.update({ where: { userId }, data: { role: 'MEMBER' } });
-                await tx.guildMember.update({
-                  where: { userId: targetId },
-                  data: { role: 'LEADER' },
-                });
-                await tx.guild.update({ where: { id: guildId }, data: { leaderId: targetId } });
-              }
-            } else throw new GuildActionError('That action isn’t available.');
-          }
+  return retryOnConflict(() =>
+    prisma.$transaction(
+      async (tx) => {
+        const action = body.action;
+        const targetId = typeof body.userId === 'string' ? body.userId : '';
+        if (action === 'decline') {
+          await tx.guildInvitation.deleteMany({
+            where: { inviteeId: userId, guildId: String(body.guildId ?? '') },
+          });
           return { ok: true };
-        },
-        { isolationLevel: 'Serializable' },
-      );
-    } catch (error) {
-      if (attempt >= 2 || !isTransactionConflict(error)) throw error;
-    }
-  }
+        }
+        const member = await tx.guildMember.findUnique({ where: { userId } });
+        if (!member) throw new GuildActionError('Join a guild to use this feature.', 403);
+        const guildId = member.guildId;
+        if (action === 'clear-wishlist') {
+          await tx.guildWishlist.deleteMany({ where: { guildId, userId } });
+        } else if (action === 'invite') {
+          const friend = await tx.friendship.findFirst({
+            where: {
+              status: 'ACCEPTED',
+              OR: [
+                { requesterId: userId, addresseeId: targetId },
+                { requesterId: targetId, addresseeId: userId },
+              ],
+            },
+          });
+          if (!friend || targetId === userId)
+            throw new GuildActionError('Choose a friend to invite.');
+          if (await tx.guildMember.findUnique({ where: { userId: targetId } }))
+            throw new GuildActionError('That friend is already in a guild.');
+          await tx.guildInvitation.upsert({
+            where: { guildId_inviteeId: { guildId, inviteeId: targetId } },
+            create: { guildId, inviteeId: targetId, inviterId: userId },
+            update: { inviterId: userId },
+          });
+        } else {
+          if (member.role !== 'LEADER')
+            throw new GuildActionError('Only the guild leader can do that.', 403);
+          if (action === 'edit') {
+            const name = typeof body.name === 'string' ? body.name.trim() : '';
+            const description = typeof body.description === 'string' ? body.description.trim() : '';
+            if (
+              name.length < 3 ||
+              name.length > 30 ||
+              description.length > GUILD_DESCRIPTION_MAX_LENGTH
+            )
+              throw new GuildActionError(
+                'Use a 3–30 character name and a description of at most 200 characters.',
+              );
+            if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
+            await tx.guild.update({
+              where: { id: guildId },
+              data: { name, description: description || null },
+            });
+          } else if (action === 'kick' || action === 'transfer') {
+            const target = await tx.guildMember.findUnique({
+              where: { userId: targetId },
+              include: { user: { select: { isBot: true } } },
+            });
+            if (!target || target.guildId !== guildId || targetId === userId)
+              throw new GuildActionError('Choose another member of your guild.');
+            // Players run by the game can't lead a guild.
+            if (action === 'transfer' && target.user?.isBot === true)
+              throw new GuildActionError('Choose a player to lead the guild.');
+            if (action === 'kick') {
+              await tx.guildWishlist.deleteMany({ where: { guildId, userId: targetId } });
+              await tx.guildMember.delete({ where: { userId: targetId } });
+            } else {
+              await tx.guildMember.update({ where: { userId }, data: { role: 'MEMBER' } });
+              await tx.guildMember.update({
+                where: { userId: targetId },
+                data: { role: 'LEADER' },
+              });
+              await tx.guild.update({ where: { id: guildId }, data: { leaderId: targetId } });
+            }
+          } else throw new GuildActionError('That action isn’t available.');
+        }
+        return { ok: true };
+      },
+      { isolationLevel: 'Serializable' },
+    ),
+  );
 }

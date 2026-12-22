@@ -91,7 +91,7 @@ describe('guild membership concurrency', () => {
     const conflict = { code: 'P2034' };
     mocks.transaction.mockRejectedValue(conflict);
     await expect(joinGuild('player', 'guild')).rejects.toEqual(conflict);
-    expect(mocks.transaction).toHaveBeenCalledTimes(3);
+    expect(mocks.transaction).toHaveBeenCalledTimes(7);
 
     mocks.transaction.mockClear();
     const unavailable = new Error('database unavailable');

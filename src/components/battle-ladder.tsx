@@ -147,7 +147,7 @@ export function BattleLadderBoard({
             <Swords className="h-4 w-4 text-amber-400" aria-hidden />
             Wiki Battle ladder · {ladder.label}
           </h2>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-ink-muted">
             Season ends in {formatTimeLeft(Date.parse(ladder.endsAt) - now)}
           </span>
         </div>
@@ -204,7 +204,7 @@ export function BattleLadderBoard({
                 className="flex items-center justify-between rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
               >
                 <span className="text-sm text-ink-body">
-                  <span className="mr-2 font-mono text-slate-500">{index + 1}</span>
+                  <span className="mr-2 font-mono text-ink-muted">{index + 1}</span>
                   {champion.username}
                 </span>
                 <span className="font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">

@@ -37,7 +37,7 @@ export default function LegalNoticePage() {
       <Section title="Hosting">
         <p>
           {HOST.name}, {HOST.address}.{' '}
-          <a href={HOST.site} className="text-blue-400 underline underline-offset-2">
+          <a href={HOST.site} className="text-ink-accent underline underline-offset-2">
             {HOST.site.replace('https://', '')}
           </a>
         </p>
@@ -57,7 +57,7 @@ export default function LegalNoticePage() {
         </p>
         <p>
           The silhouettes on the themed packs come from{' '}
-          <a href="https://game-icons.net" className="text-blue-400 underline underline-offset-2">
+          <a href="https://game-icons.net" className="text-ink-accent underline underline-offset-2">
             game-icons.net
           </a>{' '}
           (by Lorc, Delapouite and other contributors), used under the Creative Commons Attribution

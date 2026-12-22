@@ -430,7 +430,7 @@ export function IndexedCatalogView({
                 Sign in
               </a>
               <a
-                className="btn-ghost text-emerald-400"
+                className="btn-ghost text-ink-accent"
                 href={guest.pageUrl}
                 target="_blank"
                 rel="noopener noreferrer"

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: 'What personal data WikiDecks keeps, why, and how to exercise your rights.',
 };
 
-const linkClass = 'text-blue-400 underline underline-offset-2';
+const linkClass = 'text-ink-accent underline underline-offset-2';
 
 export default function PrivacyPage() {
   return (

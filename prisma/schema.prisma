@@ -566,6 +566,7 @@ model UserCard {
   @@index([userId, cardId])
   @@index([userId, acquiredAt])
   @@index([userId, editionMonth])
+  @@index([cardId])
   @@map("user_cards")
 }
 
@@ -768,6 +769,8 @@ model Auction {
   @@index([status, expiresAt])
   @@index([sellerId, status])
   @@index([currentBid])
+  @@index([userCardId])
+  @@index([highestBidderId])
   @@map("auctions")
 }
 
@@ -867,6 +870,7 @@ model TradeCard {
 
   @@unique([tradeId, userCardId])
   @@index([tradeId])
+  @@index([userCardId])
   @@map("trade_cards")
 }
 

@@ -94,7 +94,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -103,7 +103,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <MessageCircle className="h-10 w-10 text-slate-600" aria-hidden />
+        <MessageCircle className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
         </div>
@@ -124,7 +124,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       >
         <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
         {isLoading ? (
-          <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
+          <p className="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading…
           </p>
@@ -157,7 +157,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       </span>
                     ) : null}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-slate-500">
+                  <span className="mt-0.5 block truncate text-xs text-ink-muted">
                     {thread.lastMessage.isMine ? 'You: ' : ''}
                     {thread.lastMessage.content}
                   </span>
@@ -167,7 +167,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           </ul>
         ) : (
           <div className="space-y-2 px-1 py-6 text-center">
-            <UserRound className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
+            <UserRound className="mx-auto h-8 w-8 text-ink-muted" aria-hidden />
             <p className="text-sm text-ink-muted">No conversations yet.</p>
             <Link href="/friends" className="btn-ghost text-xs">
               Find players
@@ -195,7 +195,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         />
       ) : (
         <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center max-lg:hidden">
-          <MessageCircle className="h-9 w-9 text-slate-600" aria-hidden />
+          <MessageCircle className="h-9 w-9 text-ink-muted" aria-hidden />
           <p className="text-sm text-ink-muted">Choose a conversation.</p>
         </div>
       )}
@@ -349,7 +349,7 @@ function Conversation({
               >
                 {message.content}
               </p>
-              <p className="mt-0.5 px-1 text-[10px] tabular-nums text-slate-600">
+              <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
                 {new Date(message.createdAt).toLocaleTimeString([], {
                   hour: '2-digit',
                   minute: '2-digit',
@@ -358,7 +358,7 @@ function Conversation({
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">No messages yet.</p>
         )}
       </div>
 
@@ -376,7 +376,7 @@ function Conversation({
           disabled={closedReason !== null}
           placeholder={`Message ${username}…`}
           aria-label="Message text"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"

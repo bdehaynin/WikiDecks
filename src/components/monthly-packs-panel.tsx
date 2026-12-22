@@ -128,8 +128,8 @@ export function MonthlyPackPanel({
   if (status === 'loading') {
     return (
       <div className="flex min-h-[2.5rem] items-center justify-center gap-2" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="text-sm text-slate-500">Checking your session…</span>
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+        <span className="text-sm text-ink-muted">Checking your session…</span>
       </div>
     );
   }

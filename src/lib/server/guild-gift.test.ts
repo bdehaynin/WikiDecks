@@ -73,7 +73,7 @@ describe('giftWishlistCard', () => {
     expect(result).toMatchObject({ kind: 'ok', receiverId: 'receiver', points: 300 });
     expect(mocks.copyUpdate).toHaveBeenCalledWith({
       where: { id: 'copy' },
-      data: { userId: 'receiver' },
+      data: { userId: 'receiver', tags: [] },
     });
     expect(mocks.wishDelete).toHaveBeenCalledWith({ where: { id: 'wish' } });
   });

@@ -270,7 +270,7 @@ export function ProfileShowcaseEditModal({
                         <span className="block truncate text-xs font-semibold text-ink-body">
                           {entry.name}
                         </span>
-                        <span className="block text-[11px] text-slate-500">
+                        <span className="block text-[11px] text-ink-muted">
                           {locked ? formatWikicoins(entry.priceCoins) : 'Unlocked'}
                         </span>
                       </span>
@@ -283,7 +283,7 @@ export function ProfileShowcaseEditModal({
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-white/10 p-3">
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-ink-muted">
             {themeCost > 0
               ? `“${theme.name}” unlocks on save (${formatWikicoins(themeCost)}).`
               : ' '}

@@ -76,7 +76,7 @@ export function ProfileAvatarPickerModal({
         </label>
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
           />
           <input
@@ -85,7 +85,7 @@ export function ProfileAvatarPickerModal({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search for a card..."
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           />
         </div>
       </div>
@@ -93,11 +93,11 @@ export function ProfileAvatarPickerModal({
       <div className="min-h-48 flex-1 overflow-y-auto px-4 py-3">
         {isLoading ? (
           <div className="flex h-48 items-center justify-center" aria-busy="true">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
             <span className="sr-only">Loading collection</span>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="px-2 py-10 text-center text-sm text-slate-500">
+          <p className="px-2 py-10 text-center text-sm text-ink-muted">
             {cards.length === 0
               ? 'No cards yet - open a pack to pick a photo.'
               : 'No cards match that search.'}
@@ -127,7 +127,7 @@ export function ProfileAvatarPickerModal({
                     ) : (
                       <span
                         aria-hidden
-                        className="flex h-full w-full items-center justify-center text-2xl font-bold uppercase text-slate-600"
+                        className="flex h-full w-full items-center justify-center text-2xl font-bold uppercase text-ink-muted"
                       >
                         {card.displayTitle.charAt(0)}
                       </span>
@@ -137,13 +137,15 @@ export function ProfileAvatarPickerModal({
                     {card.displayTitle}
                   </span>
                   {card.snippet ? (
-                    <span className="block truncate px-3 text-center text-[11px] text-slate-400">
+                    <span className="block truncate px-3 text-center text-[11px] text-ink-muted">
                       {card.snippet}
                     </span>
                   ) : null}
                   <span className="flex items-center justify-center gap-3 px-3 pb-2.5 pt-1 font-mono text-xs tabular-nums">
-                    <span className="text-red-400">⚔ {formatNumber(card.atk)}</span>
-                    <span className="text-blue-400">🛡 {formatNumber(card.def)}</span>
+                    <span className="text-red-700 dark:text-red-400">
+                      ⚔ {formatNumber(card.atk)}
+                    </span>
+                    <span className="text-ink-accent">🛡 {formatNumber(card.def)}</span>
                   </span>
                 </button>
               </li>
@@ -158,7 +160,7 @@ export function ProfileAvatarPickerModal({
             type="button"
             onClick={onRemove}
             disabled={isRemoving}
-            className="text-sm font-medium text-red-400 transition-colors hover:text-red-300 disabled:opacity-50"
+            className="text-sm font-medium text-red-700 transition-colors hover:underline disabled:opacity-50 dark:text-red-400"
           >
             {isRemoving ? 'Removing...' : 'Remove photo'}
           </button>

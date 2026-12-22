@@ -361,7 +361,7 @@ export function GuildHubDashboard({
           />
         </div>
         {guild.description ? <p className="text-sm text-ink-muted">{guild.description}</p> : null}
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-ink-muted">
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
@@ -513,7 +513,7 @@ export function GuildHubDashboard({
               ))}
             </div>
             {!home?.wishlist.length ? (
-              <p className="text-sm text-slate-500">No requests yet.</p>
+              <p className="text-sm text-ink-muted">No requests yet.</p>
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
@@ -528,7 +528,7 @@ export function GuildHubDashboard({
                 </time>
               </p>
             ))}
-            {!home?.activity.length ? <p className="text-sm text-slate-500">Nothing yet.</p> : null}
+            {!home?.activity.length ? <p className="text-sm text-ink-muted">Nothing yet.</p> : null}
           </section>
         </>
       ) : null}
@@ -547,7 +547,7 @@ export function GuildHubDashboard({
                 >
                   {m.username}
                 </Link>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-muted">
                   {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
                   {new Date(m.joinedAt).toLocaleDateString()}
                 </p>
@@ -639,7 +639,7 @@ export function GuildHubDashboard({
             ))}
           </ol>
           {!data?.board.entries.length ? (
-            <p className="text-sm text-slate-500">No guilds have earned points this week yet.</p>
+            <p className="text-sm text-ink-muted">No guilds have earned points this week yet.</p>
           ) : null}
         </section>
       ) : null}
@@ -978,7 +978,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         {error ? (
-          <p role="alert" className="mb-3 text-sm text-red-300">
+          <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
             {error}
           </p>
         ) : null}

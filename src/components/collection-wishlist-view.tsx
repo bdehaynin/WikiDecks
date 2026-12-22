@@ -134,7 +134,7 @@ export function CollectionWishlistView() {
   if (status === 'loading' || (isLoading && cards.length === 0 && !error)) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading your wishlist</span>
       </div>
     );
@@ -195,7 +195,7 @@ export function CollectionWishlistView() {
         </label>
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
           />
           <input
@@ -204,7 +204,7 @@ export function CollectionWishlistView() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search your wishlist…"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
       </div>
@@ -220,7 +220,7 @@ export function CollectionWishlistView() {
 
       {cards.length === 0 && !error ? (
         <EmptyState
-          icon={<Heart className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Heart className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={debouncedSearch ? 'No wanted card matches' : 'Your wishlist is empty'}
           description={
             debouncedSearch ? (
@@ -228,11 +228,11 @@ export function CollectionWishlistView() {
             ) : (
               <>
                 Wishlist cards from the{' '}
-                <Link href="/catalog" className="text-blue-400 hover:text-blue-300">
+                <Link href="/catalog" className="text-ink-accent hover:underline">
                   Catalog
                 </Link>{' '}
                 or a whole set from{' '}
-                <Link href="/collection/sets" className="text-blue-400 hover:text-blue-300">
+                <Link href="/collection/sets" className="text-ink-accent hover:underline">
                   Sets & rewards
                 </Link>
                 .

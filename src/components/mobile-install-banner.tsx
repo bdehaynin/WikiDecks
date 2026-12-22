@@ -225,7 +225,7 @@ export function InstallGuideModal({
           </ol>
         )}
         {os === 'ios' && !inApp ? (
-          <p className="mb-5 text-xs text-slate-500">
+          <p className="mb-5 text-xs text-slate-400">
             Then open WikiDecks from your home screen and sign in once.
           </p>
         ) : null}

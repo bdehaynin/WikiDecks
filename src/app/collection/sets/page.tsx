@@ -25,7 +25,7 @@ export default function CollectionSetsPage() {
         <CollectionTabs />
         <p className="text-sm text-ink-muted">
           Collect every card in a set to claim its WikiCoin reward.{' '}
-          <Link href="/catalog/sets" className="text-blue-400 hover:text-blue-300">
+          <Link href="/catalog/sets" className="text-ink-accent hover:underline">
             Browse every collection
           </Link>
         </p>

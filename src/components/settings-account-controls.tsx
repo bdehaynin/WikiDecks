@@ -217,7 +217,7 @@ export function ContentPreferences() {
       <div className="border-t border-surface-border pt-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium text-ink-body">Blocked words</h3>
-          <span className="text-xs text-slate-500">{words.length}/200</span>
+          <span className="text-xs text-ink-muted">{words.length}/200</span>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-ink-muted">
           Also blur cards whose title, categories or summary contains one of these words. Active
@@ -259,7 +259,7 @@ export function ContentPreferences() {
             </li>
           ))}
         </ul>
-        {!words.length ? <p className="mt-3 text-xs text-slate-500">No blocked words.</p> : null}
+        {!words.length ? <p className="mt-3 text-xs text-ink-muted">No blocked words.</p> : null}
       </div>
       {error ? (
         <p role="alert" className="text-xs text-red-700 dark:text-red-300">
@@ -564,7 +564,7 @@ export function AppearanceSwitch() {
           <Sun className="h-4 w-4 text-[var(--pro-text)]" aria-hidden />
         )}
         {dark ? 'Dark mode' : 'Light mode'}
-        <span className="text-xs text-slate-500">Saved on this device</span>
+        <span className="text-xs text-ink-muted">Saved on this device</span>
       </span>
       <Switch
         label="Dark mode"
@@ -589,7 +589,7 @@ export function SeasonalThemeSwitch() {
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <Snowflake className="h-4 w-4 text-sky-400" aria-hidden />
         {season.label}
-        <span className="block w-full pl-6 text-xs text-slate-500">
+        <span className="block w-full pl-6 text-xs text-ink-muted">
           {season.description} Saved on this device.
         </span>
       </span>

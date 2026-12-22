@@ -273,7 +273,7 @@ function Loaded<T>({
   }
   return (
     <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-      <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+      <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
       <span className="sr-only">{label}</span>
     </div>
   );

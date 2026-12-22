@@ -209,7 +209,7 @@ export function CatalogView({
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
             />
             <input
@@ -218,7 +218,7 @@ export function CatalogView({
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search title or summary…"
               aria-label="Search the catalog"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <SelectMenu<CatalogueSort>
@@ -286,7 +286,7 @@ export function CatalogView({
 
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading catalog</span>
         </div>
       ) : cards.length > 0 ? (
@@ -325,7 +325,7 @@ export function CatalogView({
               </li>
             ))}
           </ul>
-          <p className="text-center text-xs text-slate-500">
+          <p className="text-center text-xs text-ink-muted">
             Showing {formatNumber(visibleCards.length)} of {formatNumber(totalCount)}
             {totalCapped ? '+' : ''} matching cards
             {hideOwned && visibleCards.length < cards.length
@@ -357,7 +357,7 @@ export function CatalogView({
       ) : suggestions.length > 0 ? (
         <>
           <EmptyState
-            icon={<BookOpen className="h-9 w-9 text-slate-600" aria-hidden />}
+            icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
             title="No matching cards"
             description="Try another search or change your filters."
           />
@@ -369,7 +369,7 @@ export function CatalogView({
         </>
       ) : (
         <EmptyState
-          icon={<BookOpen className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="No matching cards"
           description="Try a different search term or widen the rarity filter."
         />
@@ -434,7 +434,7 @@ function DiscoveryList({
                   {suggestion.title}
                 </span>
                 {suggestion.description ? (
-                  <span className="block truncate text-xs text-slate-500">
+                  <span className="block truncate text-xs text-ink-muted">
                     {suggestion.description}
                   </span>
                 ) : null}

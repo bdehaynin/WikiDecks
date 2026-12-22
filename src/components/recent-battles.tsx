@@ -56,7 +56,7 @@ export function RecentBattlesPanel({ selfId = null }: { selfId?: string | null }
                 </>
               ) : null}
             </span>
-            <span className="text-xs tabular-nums text-slate-500">
+            <span className="text-xs tabular-nums text-ink-muted">
               {b.winnerHpPercent}% HP left · <time dateTime={b.endedAt}>{timeAgo(b.endedAt)}</time>
             </span>
           </li>

@@ -282,7 +282,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -291,7 +291,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   if (!session?.user && !guestAllowed) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Layers className="h-10 w-10 text-slate-600" aria-hidden />
+        <Layers className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see collection sets</h2>
         </div>
@@ -306,7 +306,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   if (isLoading) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading sets</span>
       </div>
     );
@@ -317,7 +317,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   if (sets.length === 0) {
     return (
       <EmptyState
-        icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No sets yet"
       />
     );
@@ -326,7 +326,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
   if (scope === 'started' && scoped.length === 0) {
     return (
       <EmptyState
-        icon={<Layers className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No sets started yet"
         description="A collection appears here once you own a card from a topic with at least 20 cards in the catalog."
         action={
@@ -370,7 +370,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
       {visibleSets.length === 0 ? (
         <EmptyState
-          icon={<Search className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Search className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="No matching sets"
           description="Try another name, or clear the filters."
         />
@@ -407,7 +407,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                           {set.theme}
                         </span>
                       ) : null}
-                      <span className="inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                      <span className="inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
                         {set.difficultyTier}
                       </span>
                     </span>
@@ -674,7 +674,7 @@ function SetCardsPopup({
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative block min-w-0 flex-1 sm:basis-full">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
             />
             <input
@@ -683,7 +683,7 @@ function SetCardsPopup({
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Find a card…"
               aria-label="Search this collection's cards"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </label>
           <div className="max-sm:order-last max-sm:w-full">
@@ -704,7 +704,10 @@ function SetCardsPopup({
         ) : null}
 
         {error ? (
-          <p role="alert" className="rounded-lg bg-red-950/50 px-3 py-2 text-xs text-red-200">
+          <p
+            role="alert"
+            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
+          >
             {error}
           </p>
         ) : null}
@@ -774,7 +777,7 @@ function SetCardsPopup({
                 Sign in
               </Link>
               <a
-                className="btn-ghost text-emerald-400"
+                className="btn-ghost text-ink-accent"
                 href={wikipediaUrl(guestCard.wikiTitle)}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -934,7 +937,7 @@ function SetFilterBar({
       <div className="flex items-center gap-2">
         <label className="relative block min-w-0 flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
           />
           <input
@@ -943,7 +946,7 @@ function SetFilterBar({
             onChange={(event) => onChange({ search: event.target.value })}
             placeholder="Search sets…"
             aria-label="Search sets"
-            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </label>
         <button

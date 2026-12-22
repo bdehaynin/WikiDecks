@@ -194,7 +194,7 @@ export function AuctionListingModal({
   return (
     <ModalShell title="List a card" onClose={onClose} wide>
       {isLoadingCards ? (
-        <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
+        <p className="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           Loading your collection…
         </p>
@@ -205,10 +205,10 @@ export function AuctionListingModal({
       ) : listable.length === 0 ? (
         <div className="space-y-3 py-4 text-center">
           <p className="text-sm text-ink-secondary">Nothing available to list.</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-muted">
             Remove a card from favorites and make sure it is not committed to an auction, trade, or
             battle.{' '}
-            <Link href="/pack" className="text-blue-400 hover:text-blue-300">
+            <Link href="/pack" className="text-ink-accent hover:underline">
               Open a pack
             </Link>{' '}
             to get more cards.
@@ -245,7 +245,7 @@ export function AuctionListingModal({
                     {selectedCard?.displayTitle ?? 'Choose a card'}
                   </p>
                   {selectedCard ? (
-                    <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                       {selectedCard.rarityLabel}
                       {copyTagFor.get(selectedCard.userCardId)
                         ? ` · Copy ${copyTagFor.get(selectedCard.userCardId)}`
@@ -254,7 +254,7 @@ export function AuctionListingModal({
                   ) : null}
                 </div>
                 <div className="text-right">
-                  <p className="text-[11px] uppercase tracking-wider text-slate-500">
+                  <p className="text-[11px] uppercase tracking-wider text-ink-muted">
                     Average sale
                   </p>
                   <p className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
@@ -268,7 +268,7 @@ export function AuctionListingModal({
                     {averageSale?.count ? <WikicoinIcon className="h-4 w-4" aria-hidden /> : null}
                   </p>
                   {averageSale?.count ? (
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-ink-muted">
                       From {averageSale.count} completed sales
                     </p>
                   ) : null}
@@ -277,7 +277,7 @@ export function AuctionListingModal({
               {onChooseAnother ? (
                 <button
                   type="button"
-                  className="text-sm font-medium text-emerald-400 hover:text-emerald-300"
+                  className="text-sm font-medium text-ink-accent hover:underline"
                   onClick={onChooseAnother}
                 >
                   Choose another card
@@ -331,7 +331,7 @@ export function AuctionListingModal({
                 −
               </button>
               <div className="flex items-center justify-center gap-2 px-3">
-                <WikicoinIcon className="h-4 w-4 text-slate-500" aria-hidden />
+                <WikicoinIcon className="h-4 w-4 text-ink-muted" aria-hidden />
                 <input
                   id="listing-bid"
                   type="number"
@@ -358,7 +358,7 @@ export function AuctionListingModal({
                 +
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-ink-muted">
               From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
             </p>
           </div>

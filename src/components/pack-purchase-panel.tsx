@@ -123,7 +123,7 @@ export function PackPurchasePanel({
   if (status === 'loading') {
     return (
       <div className="panel flex h-40 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -132,7 +132,7 @@ export function PackPurchasePanel({
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-12 text-center">
-        <PackageOpen className="h-10 w-10 text-slate-600" aria-hidden />
+        <PackageOpen className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to open packs</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">
@@ -177,7 +177,7 @@ export function PackPurchasePanel({
         </div>
 
         <div className="text-right">
-          <p className="text-[11px] uppercase tracking-wider text-slate-500">Your balance</p>
+          <p className="text-[11px] uppercase tracking-wider text-ink-muted">Your balance</p>
           <p className="flex items-center justify-end gap-1 font-mono text-lg tabular-nums text-ink">
             <WikicoinIcon />
             {coins === null ? '-' : formatNumber(coins)}
