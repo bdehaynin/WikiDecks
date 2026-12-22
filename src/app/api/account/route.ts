@@ -25,9 +25,11 @@
 
 import { NextResponse } from 'next/server';
 
+import type { Prisma } from '@/generated/prisma/client';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
+import { retryOnConflict } from '@/lib/server/transaction-errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -71,6 +73,45 @@ export async function GET() {
   }
 }
 
+async function deleteUnlessCommitted(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<'deleted' | 'selling_with_bids' | 'highest_bidder'> {
+  const sellingWithBids = await tx.auction.findFirst({
+    where: { sellerId: userId, status: 'ACTIVE', currentBid: { gt: 0 } },
+    select: { id: true },
+  });
+  if (sellingWithBids) return 'selling_with_bids';
+
+  const biddingElsewhere = await tx.auction.findFirst({
+    where: { highestBidderId: userId, status: 'ACTIVE' },
+    select: { id: true },
+  });
+  if (biddingElsewhere) return 'highest_bidder';
+
+  // A guild belongs to its leader's account row, so deleting the leader
+  // would delete the guild for everyone in it. Hand it to the player who
+  // has been in it longest first; a guild with no other player ends with
+  // the account, as it does when its last player leaves.
+  const ledGuilds = await tx.guild.findMany({
+    where: { leaderId: userId },
+    select: { id: true },
+  });
+  for (const guild of ledGuilds) {
+    const heir = await tx.guildMember.findFirst({
+      where: { guildId: guild.id, userId: { not: userId }, user: { isBot: false } },
+      orderBy: { joinedAt: 'asc' },
+      select: { userId: true },
+    });
+    if (!heir) continue;
+    await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } });
+    await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
+  }
+
+  await tx.user.delete({ where: { id: userId } });
+  return 'deleted';
+}
+
 export async function DELETE(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -105,52 +146,27 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const sellingWithBids = await prisma.auction.findFirst({
-      where: { sellerId: userId, status: 'ACTIVE', currentBid: { gt: 0 } },
-      select: { id: true },
-    });
-    if (sellingWithBids) {
+    // One transaction from the first check to the delete: a bid landing in
+    // between would otherwise be erased with the account, coins included.
+    const outcome = await retryOnConflict(() =>
+      prisma.$transaction((tx) => deleteUnlessCommitted(tx, userId), {
+        isolationLevel: 'Serializable',
+      }),
+    );
+    if (outcome === 'selling_with_bids') {
       return fail(
-        'You have an active auction with bids on it. Wait for it to end before deleting your account - deleting now would erase the bidders’ escrowed WikiCoins with no refund.',
+        'You have an active auction with bids on it. Wait for it to end before deleting your account.',
         409,
         { code: 'ACTIVE_AUCTION_WITH_BIDS' },
       );
     }
-
-    const biddingElsewhere = await prisma.auction.findFirst({
-      where: { highestBidderId: userId, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (biddingElsewhere) {
+    if (outcome === 'highest_bidder') {
       return fail(
-        'You are the highest bidder on an active auction. Wait for it to resolve, or get outbid, before deleting your account - deleting now would erase your escrowed WikiCoins with no refund.',
+        'You are the highest bidder on an active auction. Wait for it to end, or for someone to outbid you, before deleting your account.',
         409,
         { code: 'ACTIVE_BID' },
       );
     }
-
-    // A guild belongs to its leader's account row, so deleting the leader
-    // would delete the guild for everyone in it. Hand it to the player who
-    // has been in it longest first; a guild with no other player ends with
-    // the account, as it does when its last player leaves.
-    const ledGuilds = await prisma.guild.findMany({
-      where: { leaderId: userId },
-      select: { id: true },
-    });
-    for (const guild of ledGuilds) {
-      const heir = await prisma.guildMember.findFirst({
-        where: { guildId: guild.id, userId: { not: userId }, user: { isBot: false } },
-        orderBy: { joinedAt: 'asc' },
-        select: { userId: true },
-      });
-      if (!heir) continue;
-      await prisma.$transaction([
-        prisma.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } }),
-        prisma.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } }),
-      ]);
-    }
-
-    await prisma.user.delete({ where: { id: userId } });
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error('[account] delete failed:', error);

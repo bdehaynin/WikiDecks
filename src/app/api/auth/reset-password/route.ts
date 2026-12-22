@@ -70,7 +70,12 @@ export async function POST(request: Request) {
   await prisma.$transaction([
     prisma.user.update({
       where: { id: claim.userId },
-      data: { passwordHash, ...(user?.emailVerifiedAt ? {} : { emailVerifiedAt: now }) },
+      data: {
+        passwordHash,
+        // Signs out every device, including one that is not the player's.
+        sessionsValidFrom: now,
+        ...(user?.emailVerifiedAt ? {} : { emailVerifiedAt: now }),
+      },
     }),
     prisma.authToken.updateMany({
       where: { userId: claim.userId, purpose: 'RESET_PASSWORD', usedAt: null },

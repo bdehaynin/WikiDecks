@@ -16,15 +16,16 @@ import { prisma } from '@/lib/prisma';
 import { DELETE } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
-vi.mock('@/lib/prisma', () => ({
-  prisma: {
+vi.mock('@/lib/prisma', () => {
+  const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
     auction: { findFirst: vi.fn() },
     guild: { findMany: vi.fn(async () => []), update: vi.fn() },
     guildMember: { findFirst: vi.fn(), update: vi.fn() },
-    $transaction: vi.fn(),
-  },
-}));
+  };
+  const $transaction = vi.fn(async (run: (client: typeof tx) => unknown) => run(tx));
+  return { prisma: { ...tx, $transaction } };
+});
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedUser = vi.mocked(prisma.user.findUnique);
@@ -51,6 +52,15 @@ beforeEach(() => {
 });
 
 describe('DELETE /api/account', () => {
+  it('checks and deletes in one serializable transaction, so no bid slips in between', async () => {
+    mockedDelete.mockResolvedValue({} as never);
+    await DELETE(req({ confirm: 'tester' }));
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toEqual({
+      isolationLevel: 'Serializable',
+    });
+  });
+
   it('requires sign-in', async () => {
     mockedUserId.mockResolvedValue(null);
     expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(401);

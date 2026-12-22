@@ -132,6 +132,8 @@ model User {
   /// When the player proved they own `email` (verification link, password
   /// reset link or a Google sign-in). Null = not verified yet.
   emailVerifiedAt       DateTime?
+  /// Sign-ins older than this are ended (set by a password reset).
+  sessionsValidFrom     DateTime?
   /// Version of the Terms of Sale the player accepted before a real-money
   /// checkout (see `src/lib/legal.ts`), and when. Null = never accepted.
   salesTermsVersion     String?

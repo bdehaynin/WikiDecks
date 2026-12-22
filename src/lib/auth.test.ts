@@ -16,6 +16,7 @@ import {
   loginAttemptAllowed,
   oauthUsernameCandidates,
   sanitizeOAuthUsername,
+  SESSION_RECHECK_MS,
 } from './auth';
 
 vi.mock('@/lib/prisma', () => ({
@@ -98,7 +99,7 @@ describe('ensureOAuthUser signup grant', () => {
     expect(mockedCreate).not.toHaveBeenCalled();
   });
 
-  it('marks an unverified address verified on Google sign-in, touching nothing else', async () => {
+  it('drops the unproven password when the owner of the address arrives by Google', async () => {
     const update = vi.fn().mockResolvedValue({});
     (prisma.user as unknown as { update: typeof update }).update = update;
     mockedFind.mockResolvedValue({
@@ -112,7 +113,11 @@ describe('ensureOAuthUser signup grant', () => {
     expect(result).toEqual({ id: 'u-7', username: 'Ada', email: 'a@x', avatar: null });
     expect(update).toHaveBeenCalledWith({
       where: { id: 'u-7' },
-      data: { emailVerifiedAt: expect.any(Date) },
+      data: {
+        emailVerifiedAt: expect.any(Date),
+        passwordHash: null,
+        sessionsValidFrom: expect.any(Date),
+      },
     });
     delete (prisma.user as unknown as { update?: unknown }).update;
   });
@@ -252,5 +257,51 @@ describe('credentials authorize', () => {
       ),
     ).resolves.toBeNull();
     expect(mockedFind).toHaveBeenCalled();
+  });
+});
+
+describe('session check', () => {
+  const jwt = authOptions.callbacks!.jwt! as unknown as (args: {
+    token: Record<string, unknown>;
+    user?: Record<string, unknown>;
+    trigger?: string;
+  }) => Promise<Record<string, unknown>>;
+  const signedInAt = Date.now() - SESSION_RECHECK_MS * 3;
+  const stale = () => ({
+    id: 'u-1',
+    username: 'old',
+    signedInAt,
+    checkedAt: Date.now() - SESSION_RECHECK_MS - 1,
+  });
+  const account = (sessionsValidFrom: Date | null) =>
+    mockedFind.mockResolvedValue({ username: 'new', avatar: null, sessionsValidFrom } as never);
+
+  it('costs no database read right after a check', async () => {
+    const token = { ...stale(), checkedAt: Date.now() - 1000 };
+    await expect(jwt({ token })).resolves.toMatchObject({ username: 'old' });
+    expect(mockedFind).not.toHaveBeenCalled();
+  });
+
+  it('keeps a valid session and refreshes the name', async () => {
+    account(null);
+    await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1', username: 'new' });
+    account(new Date(signedInAt - 1));
+    await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1' });
+  });
+
+  it('ends sessions from before a password reset, and those that carry no date', async () => {
+    account(new Date(signedInAt + 1));
+    await expect(jwt({ token: stale() })).rejects.toThrow('Session ended');
+    await expect(jwt({ token: { id: 'u-1' } })).rejects.toThrow('Session ended');
+  });
+
+  it('ends the session of a deleted account', async () => {
+    mockedFind.mockResolvedValue(null);
+    await expect(jwt({ token: stale() })).rejects.toThrow('Session ended');
+  });
+
+  it('keeps players signed in while the database is unreachable', async () => {
+    mockedFind.mockRejectedValue(new Error('down'));
+    await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1', username: 'old' });
   });
 });
