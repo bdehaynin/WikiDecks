@@ -3,8 +3,8 @@
 /**
  * components/collection-tabs.tsx
  * ---------------------------------------------------------------------------
- * The three views of the Collection section: owned cards, the wishlist and
- * the category sets. Real links, so each view keeps its own URL.
+ * The four views of the Collection section: owned cards, trade-up, the
+ * wishlist and the category sets. Real links, so each view keeps its own URL.
  */
 
 import Link from 'next/link';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/cn';
 
 const TABS = [
   { href: '/collection', label: 'My cards' },
+  { href: '/collection/trade-up', label: 'Trade up' },
   { href: '/collection/wishlist', label: 'Wishlist' },
   { href: '/collection/sets', label: 'Sets' },
 ] as const;
@@ -33,7 +34,7 @@ export function CollectionTabs() {
             href={tab.href}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-sm font-medium transition-colors sm:flex-none',
+              'flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-center text-sm font-medium transition-colors sm:flex-none sm:px-3',
               active ? 'bg-surface-raised text-ink shadow' : 'text-ink-muted hover:text-ink-body',
             )}
           >

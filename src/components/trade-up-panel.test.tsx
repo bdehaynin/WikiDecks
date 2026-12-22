@@ -2,12 +2,11 @@
 /**
  * components/trade-up-panel.test.tsx
  * ---------------------------------------------------------------------------
- * Trade-up panel: the Legendary ceiling guardrail. Legendary cards have no
- * successor, so a Legendary-only shelf shows the ceiling notice instead of
- * a craftable selector; a Common shelf shows the craft line.
+ * Trade-up panel: the price list that picks the rarity, the per-tier counts,
+ * and which copies the bulk buttons may take.
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CollectionCard } from '@/lib/api-client';
@@ -60,8 +59,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('TradeUpPanel Legendary ceiling', () => {
-  it('explains the ceiling on a Legendary-only shelf', async () => {
+describe('TradeUpPanel prices', () => {
+  it('offers nothing to trade on a Legendary-only shelf', async () => {
     mockedCollection.mockResolvedValue({
       cards: [card('a', 'LEGENDARY'), card('b', 'LEGENDARY')],
       totalCount: 2,
@@ -73,14 +72,16 @@ describe('TradeUpPanel Legendary ceiling', () => {
       subscriptionTier: 'FREE',
       isPro: false,
     });
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
-    expect(screen.getByRole('note').textContent).toMatch(/cannot be fused further/i);
-    // Legendary has no successor chip.
-    expect(screen.queryByRole('button', { name: /Legendary \(\d+\)/ })).toBeNull();
+    // Legendary has no successor, so no row starts from it.
+    expect(screen.queryByRole('button', { name: /^\d+ Legendary for/ })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Trade up' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
-  it('offers the craft line on a Common shelf', async () => {
+  it('trades up on a Common shelf', async () => {
     mockedCollection.mockResolvedValue({
       cards: [
         card('a', 'COMMON'),
@@ -98,11 +99,14 @@ describe('TradeUpPanel Legendary ceiling', () => {
       subscriptionTier: 'FREE',
       isPro: false,
     });
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
-    expect(screen.queryByRole('note')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Trade up$/ })).toBeTruthy();
-    expect(screen.getByText(/Crafting 4 Common → 1 Uncommon/)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: '4 Common for 1 Uncommon, 5 available' }),
+    ).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Trade up' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 
   it('publishes the per-tier price matrix', async () => {
@@ -117,19 +121,18 @@ describe('TradeUpPanel Legendary ceiling', () => {
       subscriptionTier: 'FREE',
       isPro: false,
     });
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
-    const matrix = screen.getByTestId('trade-up-requirements').textContent ?? '';
-    expect(matrix).toContain('4 Common copies');
-    expect(matrix).toContain('1 Uncommon');
-    expect(matrix).toContain('6 Uncommon copies');
-    expect(matrix).toContain('1 Rare');
-    expect(matrix).toContain('10 Rare copies');
-    expect(matrix).toContain('1 Super Rare');
-    expect(matrix).toContain('15 Super Rare copies');
-    expect(matrix).toContain('1 Ultra Rare');
-    expect(matrix).toContain('25 Ultra Rare copies');
-    expect(matrix).toContain('1 Legendary');
+    const rows = within(screen.getByRole('group', { name: 'Rarity to trade up' }))
+      .getAllByRole('button')
+      .map((row) => row.getAttribute('aria-label')?.split(',')[0]);
+    expect(rows).toEqual([
+      '4 Common for 1 Uncommon',
+      '6 Uncommon for 1 Rare',
+      '10 Rare for 1 Super Rare',
+      '15 Super Rare for 1 Ultra Rare',
+      '25 Ultra Rare for 1 Legendary',
+    ]);
   });
 
   it('requires six copies on an Uncommon shelf', async () => {
@@ -145,10 +148,9 @@ describe('TradeUpPanel Legendary ceiling', () => {
       subscriptionTier: 'FREE',
       isPro: false,
     });
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: /Uncommon \(5\)/ }));
-    expect(screen.getByText(/Need 1 more Uncommon \(6 per craft/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^6 Uncommon .* 5 available/ }));
     expect((screen.getByRole('button', { name: /^Trade up$/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -167,10 +169,9 @@ describe('TradeUpPanel Legendary ceiling', () => {
       subscriptionTier: 'FREE',
       isPro: false,
     });
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: /Rare \(9\)/ }));
-    expect(screen.getByText(/Need 1 more Rare \(10 per craft/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^10 Rare .* 9 available/ }));
     expect((screen.getByRole('button', { name: /^Trade up$/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -198,12 +199,12 @@ describe('TradeUpPanel reads the whole collection', () => {
     mockedCollection
       .mockResolvedValueOnce(page(rares, 505))
       .mockResolvedValueOnce(page(commons, 505));
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
 
     expect(mockedCollection.mock.calls.map(([query]) => query?.offset)).toEqual([0, 500]);
-    expect(screen.getByRole('button', { name: 'Common (5)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Rare (500)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^4 Common .* 5 available/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^10 Rare .* 500 available/ })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Trade up' }) as HTMLButtonElement).disabled).toBe(
       false,
     );
@@ -211,7 +212,7 @@ describe('TradeUpPanel reads the whole collection', () => {
 
   it('stops at the last page instead of asking again', async () => {
     mockedCollection.mockResolvedValue(page([card('a', 'COMMON')], 1));
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
     expect(mockedCollection).toHaveBeenCalledTimes(1);
   });
@@ -240,10 +241,10 @@ describe('TradeUpPanel non-favorites sweep', () => {
     mockedCollection.mockResolvedValue(
       shelf([card('a', 'COMMON'), card('b', 'COMMON'), card('c', 'COMMON'), card('d', 'COMMON')]),
     );
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
 
-    fireEvent.click(screen.getByRole('button', { name: 'Trade up non-favorites (4)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trade up all non-favorites (4)' }));
     expect(screen.getByRole('dialog', { name: 'Trade up your non-favorites?' })).toBeTruthy();
     expect(screen.getByText(/This trades 4 Common copies for 1 Uncommon card\./)).toBeTruthy();
     expect(screen.getByText(/4 of these cards are your only copy/)).toBeTruthy();
@@ -259,10 +260,10 @@ describe('TradeUpPanel non-favorites sweep', () => {
       shelf([card('a', 'COMMON'), card('b', 'COMMON'), card('c', 'COMMON'), card('d', 'COMMON')]),
     );
     mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
 
-    fireEvent.click(screen.getByRole('button', { name: 'Trade up non-favorites (4)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trade up all non-favorites (4)' }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Trade up 4 cards' }));
     });
@@ -282,10 +283,10 @@ describe('TradeUpPanel non-favorites sweep', () => {
       ]),
     );
     mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
 
-    expect(screen.getByRole('button', { name: 'Common (4)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^4 Common .* 4 available/ })).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Trade up all duplicates (4)' }));
     });
@@ -304,13 +305,40 @@ describe('TradeUpPanel non-favorites sweep', () => {
       ]),
     );
     mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
-    render(<TradeUpPanel onCrafted={() => {}} />);
+    render(<TradeUpPanel />);
     await act(async () => {});
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Trade up non-favorites (4)' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up all non-favorites (4)' }));
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mockedBulkCraft).toHaveBeenCalledWith(['copy-1', 'copy-2', 'copy-3', 'copy-4']);
+  });
+});
+
+describe('TradeUpPanel as a page', () => {
+  it('sends a player with no cards to the packs', async () => {
+    mockedCollection.mockResolvedValue({
+      cards: [],
+      totalCount: 0,
+      returnedCount: 0,
+      userTags: [],
+      userCollections: [],
+      coins: 0,
+      username: 'player',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    render(<TradeUpPanel />);
+    await act(async () => {});
+    expect(screen.getByRole('link', { name: 'Open packs' }).getAttribute('href')).toBe('/pack');
+  });
+
+  it('does not call a failed load an empty collection', async () => {
+    mockedCollection.mockRejectedValue(new Error('offline'));
+    render(<TradeUpPanel />);
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText('No cards to trade up yet')).toBeNull();
   });
 });
