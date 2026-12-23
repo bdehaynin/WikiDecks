@@ -249,7 +249,7 @@ One line each, newest last.
 - 2026-12-23: the theme cron rebuilt four themes in one 300 s run while the catalogue import wrote
   nonstop, and was killed after the first. In a cron, do the item that must not be missed first,
   give each step a database `statement_timeout` inside the budget, and skip work done recently.
-- 2026-12-23: Prisma ends every `$transaction` after 5 s, the array form too, and undoes its work even
-  if the query succeeds later. Give slow work the callback form with an explicit `timeout`.
 - 2026-12-23: each way of opening a pack builds its own answer, so the weekly themed packs never showed
   "New" or "World first". A new opening path calls `flagDiscoveries()` before it grants the cards.
+- 2026-12-23: Prisma ends every `$transaction` after 5 s, the array form too, and undoes its work even
+  if the query succeeds later. Give slow work the callback form with an explicit `timeout`.
