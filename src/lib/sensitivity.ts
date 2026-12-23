@@ -58,10 +58,13 @@ const GRAPHIC_CATEGORIES =
   /^(?:corpses|bog bodies|executions|execution methods|torture|cannibalism|.*\b(?:instruments of torture|torture devices|gore films|splatter films))$/i;
 
 const ADULT_PICTURE =
-  /^(?:nude|topless|photographs of nude)\b(?!.*\b(?:in art|statues|sculptures|paintings)\b)|\b(?:erect human|(?:photographs of|male|female) human (?:penis|vulva)|human vagina|vulvas?\b|scrotums|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage)/i;
+  /^(?:(?:partially )?nude|(?:[\w ]+ )?photographs of nude|topless (?:women|girls|actress)|nude photographs)\b(?!.*\b(?:in art|art|statues|sculptures|paintings|reliefs)\b)|\b(?:erect human|human penis(?:es)?$|human vagina|vulvas?\b|labia\b|scrotums|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag)|montages of nude)/i;
 
 const GRAPHIC_PICTURE =
-  /\b(?:lynchings|mass graves?|killing in nanjing|victims of acid|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+  /\b(?:lynchings|lynching (?:of|postcards)|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+
+/** The band, whose concert photos are not what its name says. */
+const BAND = /cannibal corpse/gi;
 
 const LEAD = /\b(?:pornograph|hentai|snuff film)/i;
 
@@ -106,7 +109,9 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
     GORE.test(description) ||
     categories.some((category) => GRAPHIC_CATEGORIES.test(category)) ||
     fileCategories.some((category) =>
-      [GRAPHIC, GORE, ADULT_PICTURE, GRAPHIC_PICTURE].some((signal) => signal.test(category)),
+      [GRAPHIC, GORE, ADULT_PICTURE, GRAPHIC_PICTURE].some((signal) =>
+        signal.test(category.replace(BAND, '')),
+      ),
     ) ||
     LEAD.test(input.extract ?? '')
   );
