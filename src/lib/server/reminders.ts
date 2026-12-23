@@ -45,7 +45,7 @@ export const STREAK_REMINDER_FROM_UTC_HOUR = 18;
 export const FREE_PACK_AWAY_MS = 20 * HOUR_MS;
 /** Players away longer than this are no longer reminded. */
 export const FREE_PACK_MAX_AWAY_MS = 30 * DAY_MS;
-/** Most reminders of one kind per tick (bounds the run time). */
+/** Players read at a time; free-pack reminders send one batch per tick. */
 const BATCH = 200;
 
 export interface ReminderRun {
@@ -104,7 +104,19 @@ async function remind(
 export async function sendStreakReminders(now: Date = new Date()): Promise<number> {
   if (now.getUTCHours() < STREAK_REMINDER_FROM_UTC_HOUR) return 0;
   const today = utcDayStart(now);
-  const candidates = await prisma.user.findMany({
+  let sent = 0;
+  let after: string | undefined;
+  for (;;) {
+    const candidates = await streakCandidates(today, after);
+    sent += await remindStreaks(candidates, now);
+    if (candidates.length < BATCH) return sent;
+    after = candidates.at(-1)!.id;
+  }
+}
+
+/** Players who checked in lately, in id order, one batch after `after`. */
+function streakCandidates(today: Date, after?: string) {
+  return prisma.user.findMany({
     where: {
       isBot: false,
       isHouse: false,
@@ -118,8 +130,17 @@ export async function sendStreakReminders(now: Date = new Date()): Promise<numbe
       lastDailyClaimDate: true,
       dailyStreakGraceUsed: true,
     },
+    orderBy: { id: 'asc' },
+    ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     take: BATCH,
   });
+}
+
+async function remindStreaks(
+  candidates: Awaited<ReturnType<typeof streakCandidates>>,
+  now: Date,
+): Promise<number> {
+  const today = utcDayStart(now);
   const due = candidates.filter((user) =>
     streakBreaksTonight(
       {

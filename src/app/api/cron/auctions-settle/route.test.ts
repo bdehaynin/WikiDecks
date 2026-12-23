@@ -13,6 +13,7 @@ import { GET, POST } from './route';
 
 vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions: vi.fn() }));
 vi.mock('@/lib/server/wiki-battles', () => ({ settleExpiredBattles: vi.fn(async () => 0) }));
+vi.mock('@/lib/server/weekly-payouts', () => ({ settleWeeklyPayouts: vi.fn(async () => null) }));
 vi.mock('@/lib/server/bots', () => ({ runDailyBotTick: vi.fn(async () => null) }));
 
 const mockedSettle = vi.mocked(settleDueAuctions);

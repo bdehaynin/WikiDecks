@@ -92,7 +92,7 @@ export async function GET() {
               highestBidderId: true,
               expiresAt: true,
               updatedAt: true,
-              userCard: { select: { card: { select: { displayTitle: true } } } },
+              card: { select: { displayTitle: true } },
             },
           },
         },
@@ -169,16 +169,14 @@ export async function GET() {
         where: {
           status: 'ACTIVE',
           sellerId: { not: userId },
-          userCard: {
-            card: { profileWantedBy: { some: { userId, notify: true } } },
-          },
+          card: { profileWantedBy: { some: { userId, notify: true } } },
         },
         select: {
           id: true,
           currentBid: true,
           startingBid: true,
           createdAt: true,
-          userCard: { select: { card: { select: { displayTitle: true } } } },
+          card: { select: { displayTitle: true } },
         },
         orderBy: { createdAt: 'desc' },
         take: 10,
@@ -189,7 +187,7 @@ export async function GET() {
           id: true,
           currentBid: true,
           updatedAt: true,
-          userCard: { select: { card: { select: { displayTitle: true } } } },
+          card: { select: { displayTitle: true } },
           // Only the buyer's public username, to name them in the notice.
           highestBidder: { select: { username: true } },
         },
@@ -306,9 +304,9 @@ export async function GET() {
       notifications.push({
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
-        title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
+        title: `Outbid on ${bid.auction.card.displayTitle}`,
         detail: `Current bid: ${bid.auction.currentBid.toLocaleString('en-US')} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
-        href: auctionSearchPath(bid.auction.userCard.card.displayTitle),
+        href: auctionSearchPath(bid.auction.card.displayTitle),
         createdAt: bid.auction.updatedAt.toISOString(),
       });
     }
@@ -393,9 +391,9 @@ export async function GET() {
       notifications.push({
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
-        title: `Wishlist card listed: ${lot.userCard.card.displayTitle}`,
+        title: `Wishlist card listed: ${lot.card.displayTitle}`,
         detail: `Current bid: ${standing.toLocaleString('en-US')} WikiCoins.`,
-        href: auctionSearchPath(lot.userCard.card.displayTitle),
+        href: auctionSearchPath(lot.card.displayTitle),
         createdAt: lot.createdAt.toISOString(),
       });
     }
@@ -408,7 +406,7 @@ export async function GET() {
       notifications.push({
         id: `sale:${sale.id}`,
         kind: 'sale',
-        title: `${sale.userCard.card.displayTitle} sold`,
+        title: `${sale.card.displayTitle} sold`,
         detail: `${buyer} bought it for ${sale.currentBid.toLocaleString('en-US')} WikiCoins. Your proceeds were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),

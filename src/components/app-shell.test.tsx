@@ -81,6 +81,18 @@ afterEach(() => {
   cleanup();
 });
 
+describe('AppShell top bar', () => {
+  it('offers visitors a way to sign in, and only them', () => {
+    currentPath = '/leaderboard';
+    shell();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+    cleanup();
+    sessionState = { status: 'unauthenticated', data: null };
+    shell();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy();
+  });
+});
+
 describe('AppShell bottom navigation', () => {
   function bottomNav() {
     return within(screen.getByRole('navigation', { name: /primary/i }));

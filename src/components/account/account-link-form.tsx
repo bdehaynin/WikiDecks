@@ -129,7 +129,7 @@ export function ForgotPasswordForm() {
   );
 }
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ expired = false }: { expired?: boolean }) {
   const token = useSearchParams().get('token') ?? '';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -155,10 +155,16 @@ export function ResetPasswordForm() {
     }
   }
 
-  if (!token) {
+  if (!token || expired) {
     return (
       <Frame title="Reset your password">
-        <ErrorLine message="This page needs the link from your reset email." />
+        <ErrorLine
+          message={
+            token
+              ? 'This reset link is invalid or has expired.'
+              : 'This page needs the link from your reset email.'
+          }
+        />
         <p className="text-center text-sm text-ink-muted">
           <Link href="/forgot-password" className="text-ink-accent hover:underline">
             Ask for a new link

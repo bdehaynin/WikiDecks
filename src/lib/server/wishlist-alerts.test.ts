@@ -30,7 +30,8 @@ const listing = {
   startingBid: 1200,
   buyoutPrice: 5000,
   status: 'ACTIVE',
-  userCard: { cardId: 'moon', card: { displayTitle: 'Moon', wikiTitle: 'Moon' } },
+  cardId: 'moon',
+  card: { displayTitle: 'Moon', wikiTitle: 'Moon' },
 };
 
 beforeEach(() => {

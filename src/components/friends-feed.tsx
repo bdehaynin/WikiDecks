@@ -124,7 +124,8 @@ export function FriendsFeed() {
                     <>
                       {isRarity(item.rarity) ? (
                         <>
-                          a <RarityLabel rarity={item.rarity} />,{' '}
+                          {/^U/.test(item.rarity) ? 'an' : 'a'} <RarityLabel rarity={item.rarity} />
+                          ,{' '}
                         </>
                       ) : null}
                       <Link

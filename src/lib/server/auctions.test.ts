@@ -38,6 +38,7 @@ vi.mock('@/lib/prisma', () => {
       create: vi.fn(),
       updateMany: vi.fn(),
       update: vi.fn(),
+      delete: vi.fn(),
     },
     user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     userCard: { update: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
@@ -63,22 +64,20 @@ it('includes instant purchases and lost bids once in settled history', async () 
     expiresAt: new Date(),
     updatedAt: new Date(),
     seller: { id: 'seller', username: 'Seller' },
-    userCard: {
-      card: {
-        id: 'card',
-        wikiTitle: 'Article',
-        displayTitle: 'Article',
-        snippet: 'Summary',
-        imageUrl: null,
-        customImageUrl: null,
-        pageUrl: null,
-        rarity: 'COMMON',
-        atk: 10,
-        def: 10,
-        pageviews: 1,
-        categories: [],
-        isSensitive: false,
-      },
+    card: {
+      id: 'card',
+      wikiTitle: 'Article',
+      displayTitle: 'Article',
+      snippet: 'Summary',
+      imageUrl: null,
+      customImageUrl: null,
+      pageUrl: null,
+      rarity: 'COMMON',
+      atk: 10,
+      def: 10,
+      pageviews: 1,
+      categories: [],
+      isSensitive: false,
     },
   };
   vi.mocked(prisma.auction.findMany)
@@ -137,22 +136,20 @@ it('returns a stable keyset cursor for the next bounded settled-history page', a
     updatedAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
     seller: { id: 'seller', username: 'Seller' },
     bids: [{ amount: 100 }],
-    userCard: {
-      card: {
-        id: 'card',
-        wikiTitle: 'Article',
-        displayTitle: 'Article',
-        snippet: 'Summary',
-        imageUrl: null,
-        customImageUrl: null,
-        pageUrl: null,
-        rarity: 'COMMON',
-        atk: 10,
-        def: 10,
-        pageviews: 1,
-        categories: [],
-        isSensitive: false,
-      },
+    card: {
+      id: 'card',
+      wikiTitle: 'Article',
+      displayTitle: 'Article',
+      snippet: 'Summary',
+      imageUrl: null,
+      customImageUrl: null,
+      pageUrl: null,
+      rarity: 'COMMON',
+      atk: 10,
+      def: 10,
+      pageviews: 1,
+      categories: [],
+      isSensitive: false,
     },
   }));
   vi.mocked(prisma.auction.findMany)
@@ -191,22 +188,20 @@ it('bounds active bids and advances on a stable expiry cursor', async () => {
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     seller: { id: 'seller', username: 'Seller' },
     bids: [{ amount: 100 }],
-    userCard: {
-      card: {
-        id: 'card',
-        wikiTitle: 'Article',
-        displayTitle: 'Article',
-        snippet: 'Summary',
-        imageUrl: null,
-        customImageUrl: null,
-        pageUrl: null,
-        rarity: 'COMMON',
-        atk: 10,
-        def: 10,
-        pageviews: 1,
-        categories: [],
-        isSensitive: false,
-      },
+    card: {
+      id: 'card',
+      wikiTitle: 'Article',
+      displayTitle: 'Article',
+      snippet: 'Summary',
+      imageUrl: null,
+      customImageUrl: null,
+      pageUrl: null,
+      rarity: 'COMMON',
+      atk: 10,
+      def: 10,
+      pageviews: 1,
+      categories: [],
+      isSensitive: false,
     },
   }));
   vi.mocked(prisma.auction.findMany)
@@ -255,6 +250,7 @@ const tx = prisma as unknown as {
     create: ReturnType<typeof vi.fn>;
     updateMany: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
   };
   user: {
     updateMany: ReturnType<typeof vi.fn>;
@@ -280,7 +276,8 @@ function liveAuction() {
     highestBidderId: 'u-prev',
     expiresAt: new Date(Date.now() + 3_600_000),
     userCardId: 'copy-1',
-    userCard: { cardId: 'card-1', card: { rarity: 'COMMON', displayTitle: 'Mount Fuji' } },
+    cardId: 'card-1',
+    card: { rarity: 'COMMON', displayTitle: 'Mount Fuji' },
   };
 }
 
@@ -785,6 +782,7 @@ describe('settleOneAuction race guard', () => {
     tx.auction.updateMany.mockResolvedValue({ count: 1 });
     const { settled } = await settleDueAuctions(new Date());
     expect(settled[0]).toMatchObject({ outcome: 'expired' });
+    expect(tx.auction.delete).toHaveBeenCalledWith({ where: { id: 'a-1' } });
     expect(tx.userCard.delete).toHaveBeenCalledWith({ where: { id: 'copy-1' } });
     expect(tx.userCard.update).not.toHaveBeenCalled();
   });

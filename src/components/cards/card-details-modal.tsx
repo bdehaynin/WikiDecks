@@ -570,11 +570,23 @@ export function CardDetailsModal({
           className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[92dvh] sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden"
           onClick={(event) => event.stopPropagation()}
         >
+          {/* Stays in the corner while a phone scrolls the window. It spans
+              both rows because a sticky grid item only travels in its own. */}
+          <div className="pointer-events-none sticky top-0 z-40 col-start-1 row-span-2 row-start-1 h-0 self-start text-right md:absolute md:right-5 md:top-5 md:col-auto md:row-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="tap-area pointer-events-auto rounded-full bg-[var(--panel-solid)] p-2 text-ink-secondary shadow-[var(--shadow-raised)] ring-1 ring-surface-border transition-colors hover:text-ink-body"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
           {/* -------------------------------------------------- Left: preview */}
           {/* Centred both ways in its column. On desktop the card is capped
               to the height the dialog can give it (5:7 face), so it never
               overflows the row and never forces a scrollbar. */}
-          <div className="flex min-w-0 items-center justify-center md:min-h-0">
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center justify-center md:min-h-0">
             <div className="w-full max-w-[18rem] md:max-w-[min(100%,calc((92dvh-2.5rem-4px)*5/7))]">
               <CardTilt>
                 <WikiCard
@@ -598,7 +610,7 @@ export function CardDetailsModal({
           {/* On desktop this column is the only thing that can scroll (and
               only on short windows); its scrollbar is hidden so the dialog
               shows none. Phones scroll the dialog itself, once. */}
-          <div className="flex min-w-0 flex-col gap-3 md:min-h-0">
+          <div className="row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -606,7 +618,7 @@ export function CardDetailsModal({
                     {card.displayTitle}
                   </h2>
                 </div>
-                <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
+                <div className="flex shrink-0 items-center gap-2 md:pr-10">
                   {owner || card.userCardId ? (
                     <CardFavoriteButton
                       userCardId={owner?.userCardId ?? card.userCardId!}
@@ -637,14 +649,6 @@ export function CardDetailsModal({
                       />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close details"
-                    className="tap-area absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:relative md:right-auto md:top-auto"
-                  >
-                    <X className="h-4 w-4" aria-hidden />
-                  </button>
                 </div>
               </div>
 
@@ -1018,6 +1022,9 @@ export function CardDetailsModal({
                       <Recycle className="h-4 w-4" aria-hidden />
                       Discard (+{dustValue(card.rarity)})
                     </button>
+                    {favoriteHint ? (
+                      <p className="w-full text-center text-xs text-ink-muted">{favoriteHint}</p>
+                    ) : null}
                   </>
                 )}
               </div>

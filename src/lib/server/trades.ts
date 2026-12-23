@@ -578,7 +578,7 @@ export async function respondTrade(
         where: { userCardId: { in: slots.map((slot) => slot.userCardId) }, status: 'ACTIVE' },
         select: { userCardId: true },
       });
-      const locked = new Set(lockedRows.map((row) => row.userCardId));
+      const locked = new Set(lockedRows.flatMap((row) => row.userCardId ?? []));
 
       const check = validateAccept({
         status: trade.status,

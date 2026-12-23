@@ -95,6 +95,8 @@ import { MarketInsights } from '@/components/cards/market-insights';
 const COUNTDOWN_TICK_MS = 20_000;
 
 const BOARD_PAGE = 60;
+/** Bids younger than this are shown as they are; older ones are read again. */
+const BIDS_FRESH_MS = 10_000;
 
 /** Pages are read by offset, so a lot that moved between two reads can repeat. */
 function uniqueLots(lots: AuctionListing[]): AuctionListing[] {
@@ -292,6 +294,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [salesLoading, setSalesLoading] = useState(false);
   const [bids, setBids] = useState<MyBidsResult | null>(null);
   const [bidsLoading, setBidsLoading] = useState(false);
+  const bidsLoadedAt = useRef(0);
   const [activeBidsLoadingMore, setActiveBidsLoadingMore] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [marketStats, setMarketStats] = useState<MarketStats | null>(null);
@@ -462,26 +465,28 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     }
   }, [notify]);
 
-  useEffect(() => {
-    const refreshSalesOnNotification = () => {
-      void refresh();
-      void refreshPastSales();
-      void refreshListings();
-    };
-    window.addEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
-    return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
-  }, [refresh, refreshPastSales, refreshListings]);
-
   const refreshBids = useCallback(async () => {
     setBidsLoading(true);
     try {
       setBids(await getMyBids());
+      bidsLoadedAt.current = Date.now();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your bids.'));
     } finally {
       setBidsLoading(false);
     }
   }, [notify]);
+
+  useEffect(() => {
+    const refreshSalesOnNotification = () => {
+      void refresh();
+      void refreshPastSales();
+      void refreshListings();
+      void refreshBids();
+    };
+    window.addEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
+    return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
+  }, [refresh, refreshPastSales, refreshListings, refreshBids]);
 
   const loadMoreHistory = useCallback(async () => {
     if (!bids?.historyCursor || historyLoadingMore) return;
@@ -542,7 +547,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       });
     void getMyBids()
       .then((result) => {
-        if (!cancelled) setBids((current) => current ?? result);
+        if (cancelled) return;
+        setBids((current) => current ?? result);
+        bidsLoadedAt.current = Date.now();
       })
       .catch(() => {
         // The bids tabs load (and report errors) on their own when opened.
@@ -558,10 +565,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   useEffect(() => {
     if (tab === 'listings' && listingView === 'active') void refreshListings();
     if (tab === 'listings' && listingView === 'sales') void refreshPastSales();
-    if ((tab === 'bids' || tab === 'won' || tab === 'history') && bids === null && !bidsLoading)
-      void refreshBids();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, listingView]);
+
+  // Again on a later visit to a bids tab, or on coming back to the browser tab:
+  // somebody may have outbid the player since.
+  useEffect(() => {
+    if (tab !== 'bids' && tab !== 'won' && tab !== 'history') return;
+    const freshen = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - bidsLoadedAt.current > BIDS_FRESH_MS) void refreshBids();
+    };
+    freshen();
+    document.addEventListener('visibilitychange', freshen);
+    return () => document.removeEventListener('visibilitychange', freshen);
+  }, [tab, refreshBids]);
 
   const cancelListing = useCallback(
     async (auctionId: string) => {
@@ -1108,7 +1126,7 @@ function EndedMeta({
         <div className="shrink-0 text-right">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
-            Duration
+            Status
           </p>
           <p className="mt-0.5 text-sm font-medium text-ink-secondary">Ended</p>
         </div>
@@ -2050,7 +2068,7 @@ function MarketAnalyticsBody({
       </dl>
 
       <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-surface-border">
-        <table className="w-full min-w-[28rem] text-left text-xs">
+        <table className="w-full text-left text-xs [&_:is(td,th)]:max-sm:px-2">
           <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-ink-muted">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">

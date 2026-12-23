@@ -99,7 +99,7 @@ export async function createListing(
           }
           const copy = await tx.userCard.findUnique({
             where: { id: input.userCardId },
-            select: { id: true, userId: true, isFavorite: true },
+            select: { id: true, userId: true, isFavorite: true, cardId: true },
           });
           if (!copy) return { kind: 'not_found' } as const;
           if (copy.userId !== sellerId) return { kind: 'not_owned' } as const;
@@ -126,6 +126,7 @@ export async function createListing(
           const auction = await tx.auction.create({
             data: {
               userCardId: input.userCardId,
+              cardId: copy.cardId,
               sellerId,
               startingBid: input.startingBid,
               // Buy now was retired on 2026-12-18: every lot is an auction.
@@ -179,25 +180,22 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
       startingBid: true,
       buyoutPrice: true,
       status: true,
-      userCard: {
-        select: { cardId: true, card: { select: { displayTitle: true, wikiTitle: true } } },
-      },
+      cardId: true,
+      card: { select: { displayTitle: true, wikiTitle: true } },
     },
   });
   if (!auction || auction.status !== 'ACTIVE') return 0;
   // A set's bulk add stores wishes by title; link them to this card first so
   // players who wished for it before it was minted hear about it too.
-  await linkWishlistCards({ wikiTitle: auction.userCard.card.wikiTitle }).catch(
-    (error: unknown) => {
-      console.warn('[auctions] wishlist linking failed', auctionId, error);
-    },
-  );
+  await linkWishlistCards({ wikiTitle: auction.card.wikiTitle }).catch((error: unknown) => {
+    console.warn('[auctions] wishlist linking failed', auctionId, error);
+  });
   const wanters = await prisma.profileWishlist.findMany({
-    where: { cardId: auction.userCard.cardId, notify: true, userId: { not: auction.sellerId } },
+    where: { cardId: auction.cardId, notify: true, userId: { not: auction.sellerId } },
     select: { userId: true },
     take: WISHLIST_ALERT_CAP,
   });
-  const title = auction.userCard.card.displayTitle;
+  const title = auction.card.displayTitle;
   const price = `Bids start at ${auction.startingBid.toLocaleString('en-US')} WikiCoins.`;
   for (let i = 0; i < wanters.length; i += 20) {
     await Promise.all(
@@ -322,7 +320,6 @@ export async function placeBid(
           proxyBidderId: true,
           proxyCeiling: true,
           expiresAt: true,
-          userCard: { select: { cardId: true } },
         },
       });
       if (!auction) return { kind: 'not_found' } as const;
@@ -566,14 +563,14 @@ async function notifySale(result: SettledAuction): Promise<void> {
       seller: { select: { isHouse: true, isBot: true } },
       // Only the winner's public username is used, never anything else.
       highestBidder: { select: { isBot: true, username: true } },
-      userCard: { select: { card: { select: { displayTitle: true } } } },
+      card: { select: { displayTitle: true } },
     },
   });
   if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
     const sale = {
       price: result.price ?? 0,
       buyerName: listing.highestBidder?.username ?? null,
-      cardTitle: listing.userCard.card.displayTitle,
+      cardTitle: listing.card.displayTitle,
     };
     const { buyer, card } = soldNoticeParts(sale);
     await sendWebPush(listing.sellerId, {
@@ -587,7 +584,7 @@ async function notifySale(result: SettledAuction): Promise<void> {
   if (result.winnerId && listing && listing.highestBidder?.isBot !== true)
     await sendWebPush(result.winnerId, {
       title: 'Auction won',
-      body: `${listing.userCard.card.displayTitle} is now in your collection.`,
+      body: `${listing.card.displayTitle} is now in your collection.`,
       url: '/collection',
       tag: `won:${id}`,
     });
@@ -667,11 +664,12 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         expiresAt: true,
         userCardId: true,
         startingBid: true,
-        userCard: { select: { cardId: true, card: { select: { rarity: true } } } },
+        cardId: true,
+        card: { select: { rarity: true } },
         seller: { select: { isHouse: true, isBot: true } },
       },
     });
-    if (!auction) return null;
+    if (!auction?.userCardId) return null;
     const houseLot = auction.seller?.isHouse === true;
     const botLot = auction.seller?.isBot === true;
 
@@ -702,8 +700,8 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
           auctionId,
           sellerId: auction.sellerId,
           startingBid: auction.startingBid,
-          rarity: auction.userCard.card.rarity as RarityTier,
-          cardId: auction.userCard.cardId,
+          rarity: auction.card.rarity as RarityTier,
+          cardId: auction.cardId,
         },
         now,
       );
@@ -757,6 +755,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       if (houseLot) {
         // An unsold house lot was minted for the listing: remove it (with
         // its bid-less listing) so a game-run seller never builds a collection.
+        await tx.auction.delete({ where: { id: auctionId } });
         await tx.userCard.delete({ where: { id: auction.userCardId } });
       } else {
         await tx.userCard.update({
@@ -803,7 +802,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       });
       if (winner !== null && !winner.isBot) {
         await tx.marketSale.create({
-          data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+          data: { cardId: auction.cardId, price: outcome.price, soldAt: now },
         });
       }
     } else if (!houseLot) {
@@ -822,7 +821,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         now,
       );
       await tx.marketSale.create({
-        data: { cardId: auction.userCard.cardId, price: outcome.price, soldAt: now },
+        data: { cardId: auction.cardId, price: outcome.price, soldAt: now },
       });
     }
 
@@ -861,7 +860,7 @@ export async function cancelListing(
       where: { id: auctionId },
       select: { id: true, sellerId: true, status: true, currentBid: true, userCardId: true },
     });
-    if (!auction) return { kind: 'not_found' } as const;
+    if (!auction?.userCardId) return { kind: 'not_found' } as const;
     if (auction.sellerId !== sellerId) return { kind: 'forbidden' } as const;
     if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
     // Cancelling a bid-on auction would strand escrow; the seller's way out is
@@ -922,11 +921,11 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           highestBidderId: true,
           expiresAt: true,
           userCardId: true,
-          userCard: { select: { cardId: true } },
+          cardId: true,
           seller: { select: { isHouse: true, isBot: true } },
         },
       });
-      if (!auction) return { kind: 'not_found' } as const;
+      if (!auction?.userCardId) return { kind: 'not_found' } as const;
       if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
       if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' } as const;
       if (auction.sellerId === buyerId) return { kind: 'own_auction' } as const;
@@ -989,7 +988,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           data: { coins: { increment: sellerReceives } },
         });
         await tx.marketSale.create({
-          data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
+          data: { cardId: auction.cardId, price, soldAt: new Date() },
         });
       } else if (auction.seller?.isHouse !== true) {
         await tx.user.update({
@@ -1004,7 +1003,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           sellerReceives,
         );
         await tx.marketSale.create({
-          data: { cardId: auction.userCard.cardId, price, soldAt: new Date() },
+          data: { cardId: auction.cardId, price, soldAt: new Date() },
         });
       }
 
@@ -1098,29 +1097,27 @@ function toMyBidView(
     updatedAt: Date;
     seller: { id: string; username: string };
     bids: Array<{ amount: number }>;
-    userCard: {
-      card: {
-        id: string;
-        wikiTitle: string;
-        displayTitle: string;
-        snippet: string;
-        extract?: string;
-        imageUrl: string | null;
-        customImageUrl: string | null;
-        pageUrl: string | null;
-        rarity: RarityTier;
-        atk: number;
-        def: number;
-        pageviews: number;
-        categories: string[];
-        isSensitive: boolean;
-      };
+    card: {
+      id: string;
+      wikiTitle: string;
+      displayTitle: string;
+      snippet: string;
+      extract?: string;
+      imageUrl: string | null;
+      customImageUrl: string | null;
+      pageUrl: string | null;
+      rarity: RarityTier;
+      atk: number;
+      def: number;
+      pageviews: number;
+      categories: string[];
+      isSensitive: boolean;
     };
   },
   userId: string,
   bidsCount: number,
 ): MyBidView {
-  const card = row.userCard.card;
+  const card = row.card;
   const art = resolveCardImage({
     wikiTitle: card.wikiTitle,
     customImageUrl: card.customImageUrl,
@@ -1273,25 +1270,21 @@ function myBidSelect(userId: string) {
       take: 1,
       select: { amount: true },
     },
-    userCard: {
+    card: {
       select: {
-        card: {
-          select: {
-            id: true,
-            wikiTitle: true,
-            displayTitle: true,
-            snippet: true,
-            imageUrl: true,
-            customImageUrl: true,
-            pageUrl: true,
-            rarity: true,
-            atk: true,
-            def: true,
-            pageviews: true,
-            categories: true,
-            isSensitive: true,
-          },
-        },
+        id: true,
+        wikiTitle: true,
+        displayTitle: true,
+        snippet: true,
+        imageUrl: true,
+        customImageUrl: true,
+        pageUrl: true,
+        rarity: true,
+        atk: true,
+        def: true,
+        pageviews: true,
+        categories: true,
+        isSensitive: true,
       },
     },
   } as const satisfies Prisma.AuctionSelect;

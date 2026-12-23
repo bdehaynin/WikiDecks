@@ -55,7 +55,7 @@ function auctionBid(
       highestBidderId,
       expiresAt: new Date('2026-10-09T12:00:00Z'),
       updatedAt: new Date('2026-10-08T12:00:30Z'),
-      userCard: { card: { displayTitle: title } },
+      card: { displayTitle: title },
     },
   };
 }
@@ -220,7 +220,7 @@ describe('GET /api/notifications', () => {
         currentBid: 0,
         startingBid: 120,
         createdAt: new Date('2026-10-08T15:00:00Z'),
-        userCard: { card: { displayTitle: 'Grail Card' } },
+        card: { displayTitle: 'Grail Card' },
       },
     ] as never);
     const res = await GET();
@@ -240,7 +240,7 @@ describe('GET /api/notifications', () => {
         id: 'sale-1',
         currentBid: 245,
         updatedAt: new Date('2026-10-08T16:00:00Z'),
-        userCard: { card: { displayTitle: 'Sale card' } },
+        card: { displayTitle: 'Sale card' },
         highestBidder: { username: 'Lumen' },
       },
     ] as never);

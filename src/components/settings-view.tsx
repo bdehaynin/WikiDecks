@@ -54,6 +54,7 @@ import {
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
 import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
+import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 
 import { usePlayer } from './player-provider';
@@ -253,7 +254,7 @@ export function SettingsView() {
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <ProfileTile label="Username" value={session.user.username} />
-          <ProfileTile label="Email" value={session.user.email} />
+          <ProfileTile label="Email" value={session.user.email} wide />
           <ProfileTile
             label="Member since"
             value={
@@ -491,13 +492,21 @@ function ProfileTile({
   label,
   value,
   icon,
+  wide = false,
 }: {
   label: string;
   value: string;
   icon?: React.ReactNode;
+  /** Takes the full row on phones, first, so a long value is not cut. */
+  wide?: boolean;
 }) {
   return (
-    <div className="rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border">
+    <div
+      className={cn(
+        'rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
+        wide && 'max-sm:order-first max-sm:col-span-2',
+      )}
+    >
       <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
       <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-ink">
         {icon}

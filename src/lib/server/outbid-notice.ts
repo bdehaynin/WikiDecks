@@ -13,9 +13,9 @@ export async function notifyOutbid(
   await afterResponse('outbid-notice', async () => {
     const lot = await prisma.auction.findUnique({
       where: { id: auctionId },
-      select: { userCard: { select: { card: { select: { displayTitle: true } } } } },
+      select: { card: { select: { displayTitle: true } } },
     });
-    const cardTitle = lot?.userCard.card.displayTitle ?? null;
+    const cardTitle = lot?.card.displayTitle ?? null;
     const { card } = soldNoticeParts({ buyerName: null, cardTitle });
     await sendWebPush(userId, {
       title: 'You were outbid',

@@ -64,13 +64,11 @@ export function writtenForms(words: readonly string[]): string[] {
 
 function scopeSql(scope: PlainScope, pattern: string): Prisma.Sql | null {
   if (scope === 'auctions') {
-    return Prisma.sql`c.id IN (SELECT uc."cardId" FROM auctions a
-      JOIN user_cards uc ON uc.id = a."userCardId" WHERE a.status = 'ACTIVE')`;
+    return Prisma.sql`c.id IN (SELECT "cardId" FROM auctions WHERE status = 'ACTIVE')`;
   }
   if (typeof scope === 'object') {
     if ('soldBy' in scope) {
-      return Prisma.sql`c.id IN (SELECT uc."cardId" FROM auctions a
-        JOIN user_cards uc ON uc.id = a."userCardId" WHERE a."sellerId" = ${scope.soldBy})`;
+      return Prisma.sql`c.id IN (SELECT "cardId" FROM auctions WHERE "sellerId" = ${scope.soldBy})`;
     }
     return 'ownedBy' in scope
       ? Prisma.sql`c.id IN (SELECT "cardId" FROM user_cards WHERE "userId" = ${scope.ownedBy})`

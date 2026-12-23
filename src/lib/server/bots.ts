@@ -562,6 +562,7 @@ async function listBotCards(now: Date, botIds: readonly string[], perBot: number
         return tx.auction.create({
           data: {
             userCardId: copy.id,
+            cardId: copy.card.id,
             sellerId: botId,
             startingBid: prices.startingBid,
             currentBid: 0,

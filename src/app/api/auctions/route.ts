@@ -114,7 +114,7 @@ export async function GET(request: Request) {
             status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
             // A lot past its time is waiting to be settled: nobody can bid on it.
             ...(mine && callerId ? { sellerId: callerId } : { expiresAt: { gt: new Date() } }),
-            ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
+            ...(rarity || search ? { card: cardFilter } : {}),
           },
       select: {
         id: true,
@@ -147,7 +147,7 @@ export async function GET(request: Request) {
       ? await prisma.auction.findMany({
           where: { id: { in: pageIds } },
           include: {
-            userCard: { include: { card: true } },
+            card: true,
             seller: { select: { id: true, username: true, isHouse: true } },
             highestBidder: { select: { id: true, username: true } },
           },
@@ -174,7 +174,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       hasMore: ranked.length > offset + limit,
       auctions: ordered.map((row) => {
-        const card = row.userCard.card;
+        const card = row.card;
         const art = resolveCardImage({
           wikiTitle: card.wikiTitle,
           customImageUrl: card.customImageUrl,

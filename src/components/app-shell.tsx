@@ -202,6 +202,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
           <TopCoins />
+          {status === 'unauthenticated' ? (
+            <Link href="/login" className="btn-primary whitespace-nowrap px-3 py-1.5 text-sm">
+              Sign in
+            </Link>
+          ) : null}
         </div>
         {!desktopLayout ? <SeasonalGarland className="inset-x-0 top-[calc(100%-6px)]" /> : null}
       </div>

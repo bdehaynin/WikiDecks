@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 
 import {
+  ApiError,
   errorMessage,
   listTrades,
   respondTrade,
@@ -376,6 +377,8 @@ function TradeCard({
       const message = errorMessage(cause, 'Could not update this trade. Refresh and try again.');
       setFeedback(message);
       notify(message);
+      // Settled, cancelled or gone in the meantime: show the list as it is now.
+      if (cause instanceof ApiError && [404, 409, 410].includes(cause.status)) onChanged();
     } finally {
       setIsWorking(false);
     }

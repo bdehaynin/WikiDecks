@@ -12,5 +12,13 @@ export function LandingAuthPanel() {
   // The links under the headline pick the form through the address.
   useEffect(() => setMode(asked), [asked]);
 
-  return <AuthForm mode={mode} onModeChange={setMode} />;
+  function change(next: AuthMode) {
+    setMode(next);
+    // Keeps a reload or a shared link on the form being shown.
+    const url = new URL(window.location.href);
+    url.searchParams.set('auth', next);
+    window.history.replaceState(window.history.state, '', url);
+  }
+
+  return <AuthForm mode={mode} onModeChange={change} />;
 }

@@ -320,12 +320,16 @@ async function createDemoAuction(userId: string): Promise<void> {
   });
   if (existing) return;
 
-  const userCard = await prisma.userCard.findFirst({ where: { userId }, select: { id: true } });
+  const userCard = await prisma.userCard.findFirst({
+    where: { userId },
+    select: { id: true, cardId: true },
+  });
   if (!userCard) return;
 
   await prisma.auction.create({
     data: {
       userCardId: userCard.id,
+      cardId: userCard.cardId,
       sellerId: userId,
       currentBid: 120,
       startingBid: 100,

@@ -2,7 +2,7 @@
  * app/api/cron/auctions-settle/route.ts
  * ---------------------------------------------------------------------------
  * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions and the
- * battles whose turn clock ran out, then run the daily routine of the players
+ * battles whose turn clock ran out, catch up unpaid weekly prizes, then run the daily routine of the players
  * run by the game when BOTS_ENABLED=1 (see `lib/server/bots.ts`).
  *
  * Settlement is idempotent per auction (conditional stamps), so a retried
@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
+import { settleWeeklyPayouts } from '@/lib/server/weekly-payouts';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 
 export const runtime = 'nodejs';
@@ -71,6 +72,8 @@ async function handle(request: Request) {
         console.error('[cron/auctions-settle] closing battles failed:', error);
       }
     }
+    // Catches up last week's prizes when the Monday job failed; paid weeks are skipped.
+    if (!auctionId) await settleWeeklyPayouts();
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.
     if (!auctionId) {

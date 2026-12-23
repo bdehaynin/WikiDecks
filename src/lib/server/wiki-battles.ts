@@ -293,7 +293,8 @@ async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now
     where: {
       id: { not: battleId },
       status: 'completed',
-      createdAt: { gte: start },
+      // By finish time: battles started yesterday and won today count for today.
+      updatedAt: { gte: start },
       OR: [
         { challengerId: playerId, opponent: { isBot: true } },
         { opponentId: playerId, challenger: { isBot: true } },

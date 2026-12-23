@@ -88,20 +88,18 @@ function auctionRow(overrides: RowOverrides = {}) {
     updatedAt: new Date(now - 30_000),
     status: 'ACTIVE',
     seller: { id: 'seller-1', username: 'seller' },
-    userCard: {
-      card: {
-        id: 'card-1',
-        wikiTitle: overrides.title ?? 'Ada Lovelace',
-        displayTitle: overrides.title ?? 'Ada Lovelace',
-        snippet: 'Pioneer of computing.',
-        imageUrl: null,
-        customImageUrl: null,
-        isCustomArtwork: false,
-        rarity: overrides.rarity ?? 'COMMON',
-        atk: 60,
-        def: 55,
-        pageviews: 1000,
-      },
+    card: {
+      id: 'card-1',
+      wikiTitle: overrides.title ?? 'Ada Lovelace',
+      displayTitle: overrides.title ?? 'Ada Lovelace',
+      snippet: 'Pioneer of computing.',
+      imageUrl: null,
+      customImageUrl: null,
+      isCustomArtwork: false,
+      rarity: overrides.rarity ?? 'COMMON',
+      atk: 60,
+      def: 55,
+      pageviews: 1000,
     },
   };
 }
@@ -165,18 +163,18 @@ describe('GET /api/auctions', () => {
     mockedFindMany.mockResolvedValue([]);
     await GET(new Request('http://localhost/api/auctions?rarity=RARE&q=lovelace'));
     const where = mockedFindMany.mock.calls[0]?.[0]?.where as {
-      userCard: { card: { rarity: string; OR: unknown[] } };
+      card: { rarity: string; OR: unknown[] };
     };
-    expect(where.userCard.card.rarity).toBe('RARE');
+    expect(where.card.rarity).toBe('RARE');
     // Title, wiki title, snippet and collection name.
-    expect(where.userCard.card.OR).toHaveLength(4);
+    expect(where.card.OR).toHaveLength(4);
   });
 
   it('ignores an unknown rarity instead of filtering everything out', async () => {
     mockedFindMany.mockResolvedValue([]);
     await GET(new Request('http://localhost/api/auctions?rarity=BOGUS'));
     const where = mockedFindMany.mock.calls[0]?.[0]?.where as Record<string, unknown>;
-    expect(where).not.toHaveProperty('userCard');
+    expect(where).not.toHaveProperty('card');
   });
 
   it('says when more lots wait, and serves them from an offset', async () => {
