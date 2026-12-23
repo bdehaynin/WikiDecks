@@ -51,7 +51,7 @@ describe('friend request consent and pair serialization', () => {
     expect((await POST(request('b'))).status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith({
       where: { id: 'old', status: 'REJECTED' },
-      data: { status: 'PENDING', requesterId: 'a', addresseeId: 'b' },
+      data: { status: 'PENDING', requesterId: 'a', addresseeId: 'b', createdAt: expect.any(Date) },
     });
     expect(mocks.create).not.toHaveBeenCalled();
   });

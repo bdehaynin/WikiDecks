@@ -57,6 +57,7 @@ import { useBackToClose } from './use-back-to-close';
 const KIND_ICON = {
   outbid: Gavel,
   friend_request: UserPlus,
+  friend_accepted: UserPlus,
   trade_offer: ArrowLeftRight,
   trade_answer: ArrowLeftRight,
   duel_challenge: Zap,

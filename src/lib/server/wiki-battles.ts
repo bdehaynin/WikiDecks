@@ -24,6 +24,8 @@ import {
   TIMED_OUT,
   expireDefense,
   owesMove,
+  PARTY_HOST_SEEN_MS,
+  partyHostAway,
   playerToMove,
   resolveDefense,
   settleTurnTimeout,
@@ -1130,6 +1132,15 @@ export type PartyAction =
   | { action: 'propose'; cardId: string }
   | { action: 'answer'; index: number; answer: number };
 
+/** The host is in the waiting room, and that was last written down a while ago. */
+function hostVisitDue(state: PartyState, hostId: string, viewerId: string, now: number): boolean {
+  return (
+    state.phase === 'lobby' &&
+    viewerId === hostId &&
+    now - (state.hostSeenAt ?? 0) >= PARTY_HOST_SEEN_MS
+  );
+}
+
 export async function partyAction(
   code: string,
   viewerId: string,
@@ -1143,11 +1154,13 @@ export async function partyAction(
     const now = Date.now();
     const due = state.endsAt !== null && now >= state.endsAt;
     const expired = now >= party.expiresAt.getTime() && !terminalParty.includes(state.phase);
-    if (!due && !expired)
+    const noteHost = hostVisitDue(state, party.hostId, viewerId, now);
+    if (!due && !expired && !noteHost)
       return {
         ...(await visibleParty(prisma, state, viewerId)),
         code,
         hostId: party.hostId,
+        hostAway: partyHostAway(state, now),
         serverTime: now,
       };
   }
@@ -1165,6 +1178,10 @@ export async function partyAction(
         state.endsAt = null;
         changed = true;
       }
+      if (hostVisitDue(state, hostId, viewerId, now)) {
+        state.hostSeenAt = now;
+        changed = true;
+      }
       const me = state.players.find((p) => p.id === viewerId);
       if (input.action !== 'read') {
         if (input.action === 'join') {
@@ -1180,7 +1197,10 @@ export async function partyAction(
             requireRule(state.phase === 'lobby', 'You can leave while the group is in the lobby.');
             state.players = state.players.filter((p) => p.id !== viewerId);
             if (state.players.length === 0) state.phase = 'cancelled';
-            else if (hostId === viewerId) hostId = state.players[0]!.id;
+            else if (hostId === viewerId) {
+              hostId = state.players[0]!.id;
+              state.hostSeenAt = now;
+            }
           } else if (input.action === 'propose') {
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
@@ -1193,7 +1213,11 @@ export async function partyAction(
             // Lobby polls need metadata, not hundreds of full article extracts.
             me.card = { ...card, snippet: '' };
           } else if (input.action === 'start') {
-            requireRule(viewerId === hostId, 'Only the host can start.', 403);
+            requireRule(
+              viewerId === hostId || partyHostAway(state, now),
+              'Only the host can start.',
+              403,
+            );
             requireRule(
               state.phase === 'lobby' && state.players.length >= PARTY_MIN,
               'At least three players are needed.',
@@ -1257,6 +1281,7 @@ export async function partyAction(
             });
             requireRule(state.questions.length > 0, 'No cards available to generate questions.');
             state.index = 0;
+            hostId = viewerId;
             state.phase = 'question';
             state.endsAt = now + QUESTION_MS;
           } else if (input.action === 'answer') {
@@ -1288,7 +1313,13 @@ export async function partyAction(
             state: json(state),
           },
         });
-      return { ...(await visibleParty(tx, state, viewerId)), code, hostId, serverTime: now };
+      return {
+        ...(await visibleParty(tx, state, viewerId)),
+        code,
+        hostId,
+        hostAway: partyHostAway(state, now),
+        serverTime: now,
+      };
     },
     { timeout: 15_000 },
   );

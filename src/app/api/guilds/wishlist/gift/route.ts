@@ -63,9 +63,13 @@ export async function POST(request: Request) {
       case 'no_wishlist':
         return fail('This request is already filled or removed.', 404);
       case 'not_wanted':
-        return fail('No guild members have this card on their wishlist.', 404, {
-          code: 'NOT_WANTED',
-        });
+        return fail(
+          body.wishlistId
+            ? 'Someone already gifted this card, or the request was removed.'
+            : 'No guild members have this card on their wishlist.',
+          404,
+          { code: 'NOT_WANTED' },
+        );
       case 'self_gift':
         return fail('You cannot gift your own wishlist.', 400);
       case 'capped':

@@ -77,7 +77,7 @@ describe('guild leader and invite permissions', () => {
       .mockResolvedValueOnce({ guildId: 'g', role: 'LEADER' })
       .mockResolvedValueOnce({ guildId: 'other' });
     await expect(manageGuild('leader', { action: 'kick', userId: 'outsider' })).rejects.toThrow(
-      'another member',
+      'no longer in your guild',
     );
     expect(tx.guildMember.delete).not.toHaveBeenCalled();
     tx.guildMember.findUnique.mockResolvedValue({ guildId: 'g', role: 'LEADER' });

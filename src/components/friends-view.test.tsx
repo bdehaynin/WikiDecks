@@ -180,7 +180,7 @@ describe('FriendsView outgoing requests', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
 
     await vi.waitFor(() => {
-      expect(mockedRemoveFriend).toHaveBeenCalledWith('f-out');
+      expect(mockedRemoveFriend).toHaveBeenCalledWith('f-out', { pendingOnly: true });
       expect(mockedNotify).toHaveBeenCalledWith('Friend request withdrawn.', 'success');
     });
     expect(mockedNotify).not.toHaveBeenCalledWith('Unfriended Away.', 'success');

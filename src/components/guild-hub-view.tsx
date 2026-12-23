@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
 import {
+  ApiError,
   sendFriendRequest,
   getGuild,
   getGuildHome,
@@ -320,6 +321,13 @@ export function GuildHubDashboard({
       if (!keepOpen) setModal(null);
       setConfirm(null);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        notify(e.message);
+        setConfirm(null);
+        await load();
+        onChanged();
+        return;
+      }
       setError(errorMessage(e, 'Couldn’t update the guild.'));
     } finally {
       setBusy(false);
@@ -329,10 +337,13 @@ export function GuildHubDashboard({
     setBusy(true);
     setError('');
     try {
-      await giftWishlistCard(copyId, wishlistId);
+      const gift = await giftWishlistCard(copyId, wishlistId);
+      notify(`You gifted ${gift.displayTitle}.`, 'success');
       await load();
     } catch (e) {
-      setError(errorMessage(e, 'Couldn’t send that card.'));
+      // Said where the player is looking: the page's own error line may be off screen.
+      notify(errorMessage(e, 'Couldn’t send that card.'));
+      await load();
     } finally {
       setBusy(false);
     }

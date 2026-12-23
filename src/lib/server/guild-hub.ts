@@ -307,7 +307,9 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
               where: { userId: targetId },
               include: { user: { select: { isBot: true } } },
             });
-            if (!target || target.guildId !== guildId || targetId === userId)
+            if (!target || target.guildId !== guildId)
+              throw new GuildActionError('This player is no longer in your guild.', 404);
+            if (targetId === userId)
               throw new GuildActionError('Choose another member of your guild.');
             // Players run by the game can't lead a guild.
             if (action === 'transfer' && target.user?.isBot === true)

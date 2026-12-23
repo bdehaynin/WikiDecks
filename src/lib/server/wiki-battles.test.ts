@@ -759,6 +759,18 @@ describe('group persistence and permissions', () => {
       'Rare',
     );
   });
+  it('lets another player start once the host has been gone for two minutes', async () => {
+    party.state.players = ['a', 'b', 'c'].map((id) => ({ id, username: id, score: 0, card: null }));
+    await partyAction('ABC234', 'a', { action: 'read' });
+    expect(party.state.hostSeenAt).toBeGreaterThan(Date.now() - 5_000);
+    expect((await partyAction('ABC234', 'b', { action: 'read' })).hostAway).toBe(false);
+    await expect(partyAction('ABC234', 'b', { action: 'start' })).rejects.toThrow('Only the host');
+    party.state.hostSeenAt = Date.now() - 3 * 60_000;
+    expect((await partyAction('ABC234', 'b', { action: 'read' })).hostAway).toBe(true);
+    // Allowed now: it only fails for want of cards in this empty catalog.
+    await expect(partyAction('ABC234', 'b', { action: 'start' })).rejects.toThrow('No cards');
+    expect((await partyAction('ABC234', 'a', { action: 'read' })).hostAway).toBe(false);
+  });
   it('starts a group from cached trivia even when proposals carry no article text', async () => {
     party.state.players = ['a', 'b', 'c'].map((id) => ({
       id,
@@ -834,7 +846,7 @@ describe('group persistence and permissions', () => {
     expect(tx.user.update).not.toHaveBeenCalled();
   });
   it('reads a live group without a transaction or write lock', async () => {
-    await partyAction('ABC234', 'a', { action: 'read' });
+    await partyAction('ABC234', 'b', { action: 'read' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

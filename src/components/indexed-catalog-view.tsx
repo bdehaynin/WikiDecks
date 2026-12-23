@@ -30,7 +30,6 @@ import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-s
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
-import { useEarlyTyping } from '@/components/use-early-typing';
 import { useKeptPlace } from './use-kept-place';
 import {
   WishlistBulkTools,
@@ -93,8 +92,6 @@ export function IndexedCatalogView({
   const { isPro } = usePlayer();
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
-  const searchBox = useRef<HTMLLabelElement>(null);
-  useEarlyTyping(searchBox, { q: setSearch });
   const address = initialState?.q ?? initialQuery;
   const lastAddress = useRef(address);
   useEffect(() => {
@@ -267,12 +264,11 @@ export function IndexedCatalogView({
       />
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap gap-3">
-          <label ref={searchBox} className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
+          <label className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
             <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
             <input
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-ink"
               type="search"
-              name="q"
               aria-label="Search article titles"
               placeholder={
                 wishlistOnly ? 'Search your wishlist…' : 'Search article titles from the beginning…'

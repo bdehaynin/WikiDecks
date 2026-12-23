@@ -49,6 +49,7 @@ import { useOwnedTitles } from './use-owned-titles';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
 import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { IndexedCatalogView } from './indexed-catalog-view';
+import { useEarlyTyping } from './use-early-typing';
 import { useKeptPlace } from './use-kept-place';
 import {
   WishlistBulkTools,
@@ -108,6 +109,8 @@ export function CatalogView({
 
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
+  const searchBox = useRef<HTMLDivElement>(null);
+  useEarlyTyping(searchBox, { q: setSearch });
   const debouncedSearch = useDebouncedValue(search);
   const address = initialState?.q ?? initialQuery;
   const lastAddress = useRef(address);
@@ -250,7 +253,8 @@ export function CatalogView({
     }
   }
 
-  if (sourceIndex?.browseReady) return <IndexedCatalogView initialState={start} />;
+  if (sourceIndex?.browseReady)
+    return <IndexedCatalogView initialState={{ ...start, q: search }} />;
 
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
@@ -260,13 +264,14 @@ export function CatalogView({
 
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
+          <div ref={searchBox} className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
             />
             <input
               type="search"
+              name="q"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search title or summary…"

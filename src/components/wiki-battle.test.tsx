@@ -61,7 +61,13 @@ function matchView() {
   };
 }
 function partyView() {
-  return { ...publicParty(party, 'b'), code: 'ABC234', hostId: 'a', serverTime: Date.now() };
+  return {
+    ...publicParty(party, 'b'),
+    code: 'ABC234',
+    hostId: 'a',
+    hostAway: false,
+    serverTime: Date.now(),
+  };
 }
 
 beforeEach(() => {

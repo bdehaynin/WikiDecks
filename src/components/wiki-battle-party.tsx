@@ -129,7 +129,12 @@ export function WikiBattleParty({ code }: { code: string }) {
                           </li>
                         ))}
                       </ul>
-                      {isHost ? (
+                      {!isHost && view.hostAway ? (
+                        <p className="text-center text-sm text-ink-muted">
+                          The host has left. Any player can start the game.
+                        </p>
+                      ) : null}
+                      {isHost || view.hostAway ? (
                         <button
                           type="button"
                           className="btn-primary w-full"

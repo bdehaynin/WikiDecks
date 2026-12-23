@@ -93,7 +93,8 @@ export async function POST(request: Request) {
         const status = acceptsAtOnce ? 'ACCEPTED' : 'PENDING';
         const revived = await tx.friendship.updateMany({
           where: { id: relationship.friendshipId, status: 'REJECTED' },
-          data: { status, requesterId: userId, addresseeId: otherId },
+          // Dated today, or the bell shows it as old news.
+          data: { status, requesterId: userId, addresseeId: otherId, createdAt: new Date() },
         });
         if (revived.count > 0) {
           return NextResponse.json(

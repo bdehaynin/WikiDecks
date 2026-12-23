@@ -92,7 +92,7 @@ describe('GET /api/notifications', () => {
       auctionBid('a-mine', 200, 'u-me', 'My Card'),
       // Fixtures carry the route's selection only; the mock is model-typed.
     ] as never);
-    mockedFriendships.mockResolvedValue([
+    mockedFriendships.mockResolvedValueOnce([
       { id: 'f-1', createdAt: new Date('2026-10-08T13:00:00Z'), requester: { username: 'Pal' } },
     ] as never);
     mockedTrades.mockResolvedValueOnce([
@@ -427,27 +427,34 @@ describe('what the player missed', () => {
   it('says whose turn a battle left alone is, and that one was lost on time', async () => {
     mockedUserId.mockResolvedValue('u-me');
     const players = [
-      { id: 'u-rival', username: 'Rival', deck: [{}] },
+      { id: 'u-rival', username: 'OldName', deck: [{}] },
       { id: 'u-me', username: 'Me', deck: [{}] },
     ];
     const at = new Date('2026-10-08T12:00:00Z');
+    // The rival changed name since the battle began.
+    const names = {
+      challenger: { id: 'u-rival', username: 'Rival' },
+      opponent: { username: 'Me' },
+    };
     vi.mocked(prisma.wikiBattle.findMany).mockImplementation(((args: {
       where: { status: unknown };
     }) => {
       const { status } = args.where;
       if (status === 'completed')
         return Promise.resolve([
-          { id: 'b-lost', updatedAt: at, state: { players, winnerId: 'u-rival' } },
+          { ...names, id: 'b-lost', updatedAt: at, state: { players, winnerId: 'u-rival' } },
         ]);
       if (status === 'pending') return Promise.resolve([]);
       return Promise.resolve([
         {
+          ...names,
           id: 'b-mine',
           status: 'active',
           updatedAt: at,
           state: { players, turnUserId: 'u-rival', pending: { attackerId: 'u-rival' } },
         },
         {
+          ...names,
           id: 'b-theirs',
           status: 'active',
           updatedAt: at,
@@ -468,20 +475,22 @@ describe('what the player missed', () => {
   it('keeps an old unread message in a list full of news, and names unsold lots', async () => {
     mockedUserId.mockResolvedValue('u-me');
     vi.mocked(prisma.auction.findMany).mockImplementation(((args: {
-      where: { sellerId?: unknown };
-    }) =>
-      Promise.resolve(
-        args.where.sellerId === 'u-me'
-          ? Array.from({ length: 35 }, (_, index) => ({
-              id: `s-${index}`,
-              status: index === 0 ? 'EXPIRED' : 'COMPLETED',
-              currentBid: 5,
-              updatedAt: new Date(Date.UTC(2026, 9, 8, 12, 59 - index)),
-              card: { displayTitle: `Card ${index}` },
-              highestBidder: { username: 'Buyer' },
-            }))
-          : [],
-      )) as never);
+      where: { sellerId?: unknown; status: unknown };
+    }) => {
+      if (args.where.sellerId !== 'u-me') return Promise.resolve([]);
+      const lot = (index: number) => ({
+        id: `s-${index}`,
+        currentBid: 5,
+        updatedAt: new Date(Date.UTC(2026, 9, 8, 12, 59 - index)),
+        card: { displayTitle: `Card ${index}` },
+        highestBidder: { username: 'Buyer' },
+      });
+      return Promise.resolve(
+        args.where.status === 'EXPIRED'
+          ? [lot(0)]
+          : Array.from({ length: 34 }, (_, index) => lot(index + 1)),
+      );
+    }) as never);
     vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([
       {
         senderId: 'u-pal',

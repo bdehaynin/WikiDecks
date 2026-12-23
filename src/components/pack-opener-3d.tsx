@@ -118,8 +118,9 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PackEngine | null>(null);
   const tearAnimationFrame = useRef(0);
-  /** A tear asked for before the engine finished loading. */
+  /** A tear asked for before the pack was drawn: it waits, or it would play unseen. */
   const tearWhenLoaded = useRef<1 | -1 | null>(null);
+  const drawn = useRef(false);
   const gesture = useRef<{
     mode: 'rotate' | 'tear' | null;
     startX: number;
@@ -169,8 +170,12 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
           holo,
           frontOnly,
           onReady: () => {
+            drawn.current = true;
             setDrawnKey(skinKey);
             callbacks.current.onReady?.();
+            const early = tearWhenLoaded.current;
+            tearWhenLoaded.current = null;
+            if (early) playTearOpen(early);
           },
           onFail: (error) => callbacks.current.onFail?.(error),
           onTornComplete: () => callbacks.current.onOpened?.(),
@@ -183,9 +188,6 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
         });
         observer.observe(host);
         engine.start();
-        const early = tearWhenLoaded.current;
-        tearWhenLoaded.current = null;
-        if (early) playTearOpen(early);
       })
       .catch((error: unknown) => {
         // No WebGL, or the engine's code did not load: the caller shows a flat pack.
@@ -198,13 +200,14 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       cancelAnimationFrame(tearAnimationFrame.current);
       engineRef.current?.dispose();
       engineRef.current = null;
+      drawn.current = false;
     };
     // `skinKey` stands for every input the engine is built from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skinKey]);
 
   function playTearOpen(dir: 1 | -1 = 1) {
-    if (!engineRef.current) {
+    if (!engineRef.current || !drawn.current) {
       tearWhenLoaded.current = dir;
       return;
     }

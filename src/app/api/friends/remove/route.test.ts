@@ -14,11 +14,11 @@ vi.mock('@/lib/prisma', () => ({
 
 import { POST } from './route';
 
-const remove = () =>
+const remove = (extra: object = {}) =>
   POST(
     new Request('http://localhost/api/friends/remove', {
       method: 'POST',
-      body: JSON.stringify({ friendshipId: 'f' }),
+      body: JSON.stringify({ friendshipId: 'f', ...extra }),
     }),
   );
 
@@ -42,4 +42,16 @@ it("touches nothing for somebody else's friendship", async () => {
   tx.friendship.findFirst.mockResolvedValue(null);
   expect((await remove()).status).toBe(404);
   expect(tx.trade.updateMany).not.toHaveBeenCalled();
+});
+
+it('never ends a friendship when a request accepted meanwhile is withdrawn', async () => {
+  tx.friendship.deleteMany.mockClear();
+  tx.friendship.findFirst.mockResolvedValue({
+    requesterId: 'a',
+    addresseeId: 'b',
+    status: 'ACCEPTED',
+  });
+  expect((await remove({ pendingOnly: true })).status).toBe(409);
+  expect(tx.friendship.deleteMany).not.toHaveBeenCalled();
+  expect((await remove()).status).toBe(200);
 });

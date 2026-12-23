@@ -2380,6 +2380,7 @@ export interface FeedNotification {
   kind:
     | 'outbid'
     | 'friend_request'
+    | 'friend_accepted'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
@@ -2526,11 +2527,14 @@ export function respondFriendRequest(
 }
 
 /** End a friendship or withdraw a request (either side). */
-export function removeFriend(friendshipId: string): Promise<{ friendshipId: string }> {
+export function removeFriend(
+  friendshipId: string,
+  { pendingOnly = false } = {},
+): Promise<{ friendshipId: string }> {
   return request<{ friendshipId: string }>('/api/friends/remove', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ friendshipId }),
+    body: JSON.stringify({ friendshipId, pendingOnly }),
   });
 }
 

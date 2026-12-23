@@ -17,6 +17,7 @@ import { useSession } from 'next-auth/react';
 import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
 
 import {
+  ApiError,
   errorMessage,
   listFriends,
   removeFriend,
@@ -29,6 +30,7 @@ import {
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
@@ -64,7 +66,7 @@ export function FriendsView() {
   const loadedRef = useRef(false);
   const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     try {
       const result = await listFriends();
       const cursors = { ...(result.nextCursors ?? EMPTY_NEXT_CURSORS) };
@@ -87,14 +89,26 @@ export function FriendsView() {
       setNextCursors(cursors);
       loadedRef.current = true;
       setLoadError(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+  const refresh = useCallback(async () => {
+    try {
+      await read();
     } catch (cause) {
       const message = errorMessage(cause, 'Could not load friends.');
       if (loadedRef.current) notify(message);
       else setLoadError(message);
-    } finally {
-      setIsLoading(false);
     }
-  }, [notify]);
+  }, [read, notify]);
+  // Requests and answers arrive while the page is open. A failed read stays quiet:
+  // the next one follows.
+  const poll = useCallback(async () => {
+    if (loadedRef.current) await read();
+    else await refresh();
+  }, [read, refresh]);
+  useVisiblePolling(poll, 20_000, status === 'authenticated');
 
   async function loadMore(kind: FriendListKind) {
     const cursor = nextCursors[kind];
@@ -123,7 +137,6 @@ export function FriendsView() {
 
   useEffect(() => {
     if (status !== 'authenticated') return;
-    void refresh();
     const again = () => void refresh();
     window.addEventListener(NOTICE_OPENED_EVENT, again);
     return () => window.removeEventListener(NOTICE_OPENED_EVENT, again);
@@ -174,7 +187,13 @@ export function FriendsView() {
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
       await refresh();
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not answer the request.'));
+      const gone = cause instanceof ApiError && [404, 410].includes(cause.status);
+      notify(
+        gone
+          ? 'This request was withdrawn or already answered.'
+          : errorMessage(cause, 'Could not answer the request.'),
+      );
+      if (gone) await refresh();
     } finally {
       answering.current.delete(friendshipId);
     }
@@ -184,14 +203,23 @@ export function FriendsView() {
     friendshipId: string,
     successMessage: string,
     failureMessage: string,
+    { pendingOnly = false } = {},
   ) {
     try {
-      await removeFriend(friendshipId);
+      await removeFriend(friendshipId, { pendingOnly });
       window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
       notify(successMessage, 'success');
       await refresh();
     } catch (cause) {
-      notify(errorMessage(cause, failureMessage));
+      const gone = cause instanceof ApiError && cause.status === 404;
+      notify(
+        !gone
+          ? errorMessage(cause, failureMessage)
+          : pendingOnly
+            ? 'This request was already answered.'
+            : 'You are no longer friends.',
+      );
+      if (gone || (cause instanceof ApiError && cause.status === 409)) await refresh();
     }
   }
 
@@ -505,6 +533,7 @@ export function FriendsView() {
                             request.friendshipId,
                             'Friend request withdrawn.',
                             'Could not withdraw that request.',
+                            { pendingOnly: true },
                           )
                         }
                         className="btn-ghost w-full !px-3 !py-1.5 text-xs sm:w-auto"

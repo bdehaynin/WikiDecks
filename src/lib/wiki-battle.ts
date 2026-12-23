@@ -155,6 +155,8 @@ export interface PartyQuestion {
 }
 
 export interface PartyState {
+  /** When the host last looked at the waiting room (see `partyHostAway`). */
+  hostSeenAt?: number;
   players: PartyPlayer[];
   questions: PartyQuestion[];
   index: number;
@@ -974,6 +976,19 @@ export function publicCard({ snippet: _snippet, ...card }: BattleCard) {
   return card;
 }
 
+/** How often the host's visit to the waiting room is written down. */
+export const PARTY_HOST_SEEN_MS = 20_000;
+const PARTY_HOST_AWAY_MS = 2 * 60_000;
+
+/** Whether the host has been gone from the waiting room for two minutes. */
+export function partyHostAway(state: PartyState, now: number): boolean {
+  return (
+    state.phase === 'lobby' &&
+    state.hostSeenAt !== undefined &&
+    now - state.hostSeenAt > PARTY_HOST_AWAY_MS
+  );
+}
+
 export function publicParty(state: PartyState, viewerId: string) {
   const question = state.questions[state.index];
   const mine = state.players.find((p) => p.id === viewerId);
@@ -1025,5 +1040,7 @@ export type BattleView = ReturnType<typeof publicBattle> & {
 export type PartyView = ReturnType<typeof publicParty> & {
   code: string;
   hostId: string;
+  /** The host closed the waiting room: any player may start the game. */
+  hostAway: boolean;
   serverTime: number;
 };

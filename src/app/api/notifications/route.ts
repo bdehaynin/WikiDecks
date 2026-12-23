@@ -58,6 +58,7 @@ export interface NotificationItem {
   kind:
     | 'outbid'
     | 'friend_request'
+    | 'friend_accepted'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
@@ -78,6 +79,14 @@ export interface NotificationItem {
   detail: string;
   href: string;
   createdAt: string;
+}
+
+/** The other player's present name: the battle's own record keeps the one they had then. */
+function rivalName(
+  battle: { challenger: { id: string; username: string }; opponent: { username: string } },
+  userId: string,
+): string {
+  return battle.challenger.id === userId ? battle.opponent.username : battle.challenger.username;
 }
 
 export async function GET() {
@@ -106,6 +115,8 @@ export async function GET() {
       unreadMessages,
       liveBattles,
       timedOutBattles,
+      unsoldLots,
+      acceptedRequests,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: {
@@ -219,12 +230,11 @@ export async function GET() {
       prisma.auction.findMany({
         where: {
           sellerId: userId,
-          status: { in: ['SOLD', 'COMPLETED', 'EXPIRED'] },
+          status: { in: ['SOLD', 'COMPLETED'] },
           updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
         },
         select: {
           id: true,
-          status: true,
           currentBid: true,
           updatedAt: true,
           card: { select: { displayTitle: true } },
@@ -323,9 +333,17 @@ export async function GET() {
           expiresAt: { gt: new Date() },
           updatedAt: { lt: new Date(Date.now() - LEFT_BATTLE_MS) },
         },
-        select: { id: true, status: true, state: true, updatedAt: true },
-        orderBy: { updatedAt: 'desc' },
-        take: 10,
+        select: {
+          id: true,
+          status: true,
+          state: true,
+          updatedAt: true,
+          challenger: { select: { id: true, username: true } },
+          opponent: { select: { username: true } },
+        },
+        // The clock that runs out first comes first.
+        orderBy: { expiresAt: 'asc' },
+        take: 50,
       }),
       // Ended by the 24-hour clock, so nobody was there to see it.
       prisma.wikiBattle.findMany({
@@ -335,9 +353,37 @@ export async function GET() {
           updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
           state: { path: ['reason'], equals: 'timeout' },
         },
-        select: { id: true, state: true, updatedAt: true },
+        select: {
+          id: true,
+          state: true,
+          updatedAt: true,
+          challenger: { select: { id: true, username: true } },
+          opponent: { select: { username: true } },
+        },
         orderBy: { updatedAt: 'desc' },
         take: 5,
+      }),
+      prisma.auction.findMany({
+        where: {
+          sellerId: userId,
+          status: 'EXPIRED',
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+        },
+        select: { id: true, updatedAt: true, card: { select: { displayTitle: true } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
+      }),
+      // A player run by the game accepts at once, on the page.
+      prisma.friendship.findMany({
+        where: {
+          requesterId: userId,
+          status: 'ACCEPTED',
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+          addressee: { isBot: false },
+        },
+        select: { id: true, updatedAt: true, addressee: { select: { username: true } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
       }),
     ]);
 
@@ -380,7 +426,7 @@ export async function GET() {
     for (const battle of liveBattles) {
       const state = battle.state as unknown as BattleState;
       if (!owesMove(battle.status, state, userId)) continue;
-      const rival = state.players.find((player) => player.id !== userId)!.username;
+      const rival = rivalName(battle, userId);
       notifications.push({
         id: `battle_turn:${battle.id}`,
         kind: 'battle_turn',
@@ -397,7 +443,7 @@ export async function GET() {
     }
     for (const battle of timedOutBattles) {
       const state = battle.state as unknown as BattleState;
-      const rival = state.players.find((player) => player.id !== userId)!.username;
+      const rival = rivalName(battle, userId);
       notifications.push({
         id: `battle_over:${battle.id}`,
         kind: 'battle_over',
@@ -519,17 +565,6 @@ export async function GET() {
     }
 
     for (const sale of recentSales) {
-      if (sale.status === 'EXPIRED') {
-        notifications.push({
-          id: `unsold:${sale.id}`,
-          kind: 'unsold',
-          title: `${sale.card.displayTitle} did not sell`,
-          detail: 'Nobody bid on it. The card is back in your collection.',
-          href: '/collection',
-          createdAt: sale.updatedAt.toISOString(),
-        });
-        continue;
-      }
       const { buyer } = soldNoticeParts({
         buyerName: sale.highestBidder?.username ?? null,
         cardTitle: null,
@@ -541,6 +576,28 @@ export async function GET() {
         detail: `${buyer} bought it for ${formatWikicoins(sale.currentBid)}. Your proceeds were added to your balance.`,
         href: '/auctions?tab=sales',
         createdAt: sale.updatedAt.toISOString(),
+      });
+    }
+
+    for (const lot of unsoldLots) {
+      notifications.push({
+        id: `unsold:${lot.id}`,
+        kind: 'unsold',
+        title: `${lot.card.displayTitle} did not sell`,
+        detail: 'Nobody bid on it. The card is back in your collection.',
+        href: '/collection',
+        createdAt: lot.updatedAt.toISOString(),
+      });
+    }
+
+    for (const accepted of acceptedRequests) {
+      notifications.push({
+        id: `friend_accepted:${accepted.id}`,
+        kind: 'friend_accepted',
+        title: `${accepted.addressee.username} accepted your friend request`,
+        detail: 'You can now trade, chat and battle together.',
+        href: '/friends',
+        createdAt: accepted.updatedAt.toISOString(),
       });
     }
 
