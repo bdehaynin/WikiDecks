@@ -246,3 +246,6 @@ One line each, newest last.
   order. Put the subjects first before cutting the list, or a card loses its themes and sets.
 - 2026-12-23: on a slow phone a form shows about 10 seconds before its code runs: a tap sent the
   password in the address, and typed text was lost. Give new forms `useEarlyTyping` and `method="post"`.
+- 2026-12-23: the theme cron rebuilt four themes in one 300 s run while the catalogue import wrote
+  nonstop, and was killed after the first. In a cron, do the item that must not be missed first,
+  give each step a database `statement_timeout` inside the budget, and skip work done recently.

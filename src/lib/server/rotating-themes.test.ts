@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
+  transaction: vi.fn(),
   findUser: vi.fn(),
   findPurchase: vi.fn(),
 }));
@@ -11,12 +12,18 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: mocks.query,
+    $transaction: mocks.transaction,
     user: { findUnique: mocks.findUser },
     packPurchase: { findFirst: mocks.findPurchase },
   },
 }));
 
-import { activeRotation, nextRotatingTheme, toThemedPack } from '@/lib/packs/rotation';
+import {
+  activeRotation,
+  nextRotatingTheme,
+  rotatingThemeRuleHash,
+  toThemedPack,
+} from '@/lib/packs/rotation';
 import { openRotatingPack } from './rotating-pack-opening';
 import { refreshRotatingThemes, rotatingThemeShowcase } from './rotating-themes';
 
@@ -34,6 +41,7 @@ beforeEach(() => {
   mocks.query.mockImplementation(async (strings: readonly string[]) =>
     strings.join('?').includes('rebuild_rotating_theme_cards') ? [{ written: 12 }] : [],
   );
+  mocks.transaction.mockImplementation(async (steps: Promise<unknown>[]) => Promise.all(steps));
   mocks.findUser.mockResolvedValue({ coins: 10_000 });
   mocks.findPurchase.mockResolvedValue(null);
 });
@@ -70,19 +78,81 @@ describe('rotating theme lists are built only by the daily job', () => {
     expect(await response.json()).toMatchObject({ code: 'PRICE_CHANGED', cost: pack.cost });
   });
 
-  it('rebuilds every theme on sale and next week theme, one at a time', async () => {
+  it('rebuilds next week theme first, then every theme on sale, one at a time', async () => {
     const expected = [
-      ...activeRotation(NOW).map((item) => item.theme.slug),
       nextRotatingTheme(NOW)?.theme.slug,
+      ...activeRotation(NOW).map((item) => item.theme.slug),
     ].filter(Boolean);
     const results = await refreshRotatingThemes(NOW);
     expect(results.map((result) => result.slug)).toEqual(expected);
-    expect(results.every((result) => result.cards === 12)).toBe(true);
+    expect(results.every((result) => result.status === 'built' && result.cards === 12)).toBe(true);
     expect(rebuilds()).toHaveLength(expected.length);
   });
 
+  it('skips a theme built in the last hours with the same rules', async () => {
+    const next = nextRotatingTheme(NOW)!.theme;
+    mocks.query.mockImplementation(async (strings: readonly string[]) => {
+      const sql = strings.join('?');
+      if (sql.includes('rotating_theme_builds')) {
+        return [{ slug: next.slug, ruleHash: rotatingThemeRuleHash(next) }];
+      }
+      return sql.includes('rebuild_rotating_theme_cards') ? [{ written: 12 }] : [];
+    });
+    const results = await refreshRotatingThemes(NOW);
+    expect(results[0]).toEqual({ slug: next.slug, status: 'fresh' });
+    expect(rebuilds()).toHaveLength(activeRotation(NOW).length);
+
+    vi.clearAllMocks();
+    await refreshRotatingThemes(NOW, { force: true });
+    expect(rebuilds()).toHaveLength(activeRotation(NOW).length + 1);
+  });
+
+  it('rebuilds a theme whose rules changed since its last build', async () => {
+    const next = nextRotatingTheme(NOW)!.theme;
+    mocks.query.mockImplementation(async (strings: readonly string[]) => {
+      const sql = strings.join('?');
+      if (sql.includes('rotating_theme_builds')) return [{ slug: next.slug, ruleHash: 'old' }];
+      return sql.includes('rebuild_rotating_theme_cards') ? [{ written: 12 }] : [];
+    });
+    const results = await refreshRotatingThemes(NOW);
+    expect(results[0]).toMatchObject({ slug: next.slug, status: 'built' });
+  });
+
+  it('gives each rebuild a database time limit that ends at the deadline', async () => {
+    const results = await refreshRotatingThemes(NOW, { deadline: 200_000, clock: () => 0 });
+    expect(results.every((result) => result.status === 'built')).toBe(true);
+    const limits = mocks.query.mock.calls
+      .filter(([strings]) => (strings as readonly string[]).join('?').includes('statement_timeout'))
+      .map(([, value]) => value);
+    expect(limits).toEqual(results.map(() => '200000'));
+  });
+
+  it('starts no theme without enough time left and keeps its list', async () => {
+    let now = 0;
+    // Each rebuild takes 100 s: the first fits, the others would not.
+    mocks.query.mockImplementation(async (strings: readonly string[]) => {
+      if (!strings.join('?').includes('rebuild_rotating_theme_cards')) return [];
+      now += 100_000;
+      return [{ written: 12 }];
+    });
+    const results = await refreshRotatingThemes(NOW, { deadline: 140_000, clock: () => now });
+    expect(results.map((result) => result.status)).toEqual([
+      'built',
+      ...activeRotation(NOW).map(() => 'out-of-time'),
+    ]);
+    expect(rebuilds()).toHaveLength(1);
+  });
+
   it('still builds the other themes when one fails, and reports the failure', async () => {
-    mocks.query.mockRejectedValueOnce(new Error('one theme failed'));
+    let failed = false;
+    mocks.query.mockImplementation(async (strings: readonly string[]) => {
+      if (!strings.join('?').includes('rebuild_rotating_theme_cards')) return [];
+      if (!failed) {
+        failed = true;
+        throw new Error('one theme failed');
+      }
+      return [{ written: 12 }];
+    });
     await expect(refreshRotatingThemes(NOW)).rejects.toThrow('one theme failed');
     const themes = activeRotation(NOW).length + (nextRotatingTheme(NOW) ? 1 : 0);
     expect(rebuilds()).toHaveLength(themes);
