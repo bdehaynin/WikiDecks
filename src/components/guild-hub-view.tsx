@@ -241,6 +241,10 @@ function activityLine(event: GuildActivityEvent): string {
   return `${what} · +${formatNumber(event.amount)} pts`;
 }
 
+/** An invite list this short needs no search field. */
+const INVITES_WITHOUT_SEARCH = 10;
+const INVITES_SHOWN = 60;
+
 export function GuildHubDashboard({
   guild,
   onChanged,
@@ -256,6 +260,7 @@ export function GuildHubDashboard({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'leave' | null>(null);
+  const [inviteSearch, setInviteSearch] = useState('');
   const [confirm, setConfirm] = useState<MemberConfirm | null>(null);
   const [giftFor, setGiftFor] = useState<GuildWish | null>(null);
   const [otherInvite, setOtherInvite] = useState<string | null>(null);
@@ -372,6 +377,10 @@ export function GuildHubDashboard({
   }
   const home = data?.home;
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
+  const wantedFriend = inviteSearch.trim().toLocaleLowerCase();
+  const matchingFriends = inviteableFriends.filter((friend) =>
+    friend.username.toLocaleLowerCase().includes(wantedFriend),
+  );
   const score = data?.board.entries.find((e) => e.guildId === guild.id);
   const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - serverNow()) : 0;
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
@@ -877,7 +886,22 @@ export function GuildHubDashboard({
             >
               {copied ? 'Link copied' : 'Copy invite link'}
             </button>
-            {inviteableFriends.map((f) => (
+            {inviteableFriends.length > INVITES_WITHOUT_SEARCH ? (
+              <input
+                type="search"
+                value={inviteSearch}
+                onChange={(event) => setInviteSearch(event.target.value)}
+                placeholder="Search your friends…"
+                aria-label="Search your friends"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
+              />
+            ) : null}
+            {inviteableFriends.length > 0 && matchingFriends.length === 0 ? (
+              <p className="py-2 text-center text-xs text-ink-muted">
+                No friend matches that name.
+              </p>
+            ) : null}
+            {matchingFriends.slice(0, INVITES_SHOWN).map((f) => (
               <div key={f.id} className="flex items-center justify-between text-sm text-ink">
                 <span>{f.username}</span>
                 {f.invited ? (
@@ -896,6 +920,12 @@ export function GuildHubDashboard({
                 )}
               </div>
             ))}
+            {matchingFriends.length > INVITES_SHOWN ? (
+              <p className="text-xs text-ink-muted">
+                {formatNumber(matchingFriends.length - INVITES_SHOWN)} more. Search by name to find
+                them.
+              </p>
+            ) : null}
             {!inviteableFriends.length ? (
               <p className="text-sm text-ink-muted">
                 {home?.friends.length

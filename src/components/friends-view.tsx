@@ -183,16 +183,18 @@ export function FriendsView() {
   }
 
   const answering = useRef(new Set<string>());
-  const [answeringId, setAnsweringId] = useState<string | null>(null);
+  const [answeringIds, setAnsweringIds] = useState<ReadonlySet<string>>(new Set());
   async function answer(friendshipId: string, action: 'ACCEPT' | 'REJECT') {
-    // The request stays on screen until the list is read again: a second tap does nothing.
+    // A second tap does nothing.
     if (answering.current.has(friendshipId)) return;
     answering.current.add(friendshipId);
-    setAnsweringId(friendshipId);
+    setAnsweringIds(new Set(answering.current));
     try {
       await respondFriendRequest(friendshipId, action);
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
-      await refresh();
+      // Reading every loaded page again can take seconds: the row leaves now.
+      setIncoming((current) => current.filter((row) => row.friendshipId !== friendshipId));
+      void refresh();
     } catch (cause) {
       const gone = cause instanceof ApiError && [404, 410].includes(cause.status);
       notify(
@@ -203,7 +205,7 @@ export function FriendsView() {
       if (gone) await refresh();
     } finally {
       answering.current.delete(friendshipId);
-      setAnsweringId((current) => (current === friendshipId ? null : current));
+      setAnsweringIds(new Set(answering.current));
     }
   }
 
@@ -393,7 +395,7 @@ export function FriendsView() {
                     <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                       <button
                         type="button"
-                        disabled={answeringId === request.friendshipId}
+                        disabled={answeringIds.has(request.friendshipId)}
                         onClick={() => void answer(request.friendshipId, 'ACCEPT')}
                         className="btn-primary tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
@@ -402,7 +404,7 @@ export function FriendsView() {
                       </button>
                       <button
                         type="button"
-                        disabled={answeringId === request.friendshipId}
+                        disabled={answeringIds.has(request.friendshipId)}
                         onClick={() => void answer(request.friendshipId, 'REJECT')}
                         className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >

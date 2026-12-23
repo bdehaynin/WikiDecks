@@ -2429,8 +2429,12 @@ export interface FeedNotification {
 }
 
 /** Header bell feed: outbids, friend requests, incoming trades. */
-export function getNotifications(): Promise<{ notifications: FeedNotification[] }> {
-  return request<{ notifications: FeedNotification[] }>('/api/notifications');
+export function getNotifications(): Promise<{
+  notifications: FeedNotification[];
+  /** Conversations with an unread message, those without a line of their own included. */
+  unreadConversations?: number;
+}> {
+  return request('/api/notifications');
 }
 
 // ---------------------------------------------------------------------------

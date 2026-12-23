@@ -108,7 +108,7 @@ export async function GET(request: Request) {
               ? 'friends'
               : relation?.requesterId === userId
                 ? 'pending_out'
-                : relation
+                : relation?.status === 'PENDING'
                   ? 'pending_in'
                   : 'none',
       };
