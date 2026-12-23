@@ -146,7 +146,7 @@ export async function GET() {
           createdAt: true,
           resolvedAt: true,
           updatedAt: true,
-          receiver: { select: { username: true } },
+          receiver: { select: { username: true, isBot: true } },
         },
         orderBy: { resolvedAt: 'desc' },
         take: 20,
@@ -365,7 +365,8 @@ export async function GET() {
       if (outcome.label === 'Cancelled' && !outcome.reason) continue;
       // A bot answers inside the send request, and the page already said so.
       const answeredAt = trade.resolvedAt ?? trade.updatedAt;
-      if (answeredAt.getTime() - trade.createdAt.getTime() < INSTANT_ANSWER_MS) continue;
+      const instant = answeredAt.getTime() - trade.createdAt.getTime() < INSTANT_ANSWER_MS;
+      if (instant && trade.receiver.isBot) continue;
       const who = trade.receiver.username;
       const title =
         outcome.label === 'Completed'

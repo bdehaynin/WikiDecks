@@ -336,7 +336,7 @@ export async function POST(request: Request) {
       );
     if (checkout.kind === 'needs_reconciliation')
       return fail(
-        'Your previous checkout needs reconciliation. Please contact support before starting another.',
+        'We are still checking your last payment. Please contact support before you buy again.',
         409,
         { code: 'CHECKOUT_RECONCILIATION_REQUIRED' },
       );

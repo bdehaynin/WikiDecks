@@ -201,9 +201,9 @@ export function FameTab({
       )}
 
       {period === 'season' ? (
-        <BoardRules summary="The power of the cards you add this month. Everyone starts again on the 1st.">
+        <BoardRules summary="The power of your cards made this month. Everyone starts again on the 1st.">
           <p>
-            Each card added this month (packs, auctions, trades, crafting) scores its ATK + DEF + a
+            Each card you own that was pulled or traded up this month scores its ATK + DEF + a
             rarity bonus.
           </p>
         </BoardRules>

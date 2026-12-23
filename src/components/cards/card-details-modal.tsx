@@ -143,6 +143,7 @@ export function CardDetailsModal({
   onWishlistChange,
   notify,
   packOpening = false,
+  listed = false,
   onListOnMarket,
   onFavoriteChange,
   portal = false,
@@ -163,6 +164,8 @@ export function CardDetailsModal({
   notify?: (message: string, kind?: 'success' | 'error' | 'info') => void;
   /** Pack pulls can be listed without leaving the reveal sequence. */
   packOpening?: boolean;
+  /** This pull was already listed from the reveal. */
+  listed?: boolean;
   onListOnMarket?: () => void;
   onFavoriteChange?: (value: boolean) => void;
   /** Escape an ancestor dialog clip; places this inspector above other modals. */
@@ -843,7 +846,7 @@ export function CardDetailsModal({
 
                   <dl className="space-y-1 text-sm text-ink-muted" aria-label="Article metrics">
                     <div className="flex gap-1">
-                      <dt>Q-Score:</dt>
+                      <dt>Article quality:</dt>
                       <dd>{qScore}</dd>
                     </div>
                     <div className="flex gap-1">
@@ -851,7 +854,7 @@ export function CardDetailsModal({
                       <dd>{ownedCount ?? '-'}</dd>
                     </div>
                     <div className="flex gap-1">
-                      <dt>Views (30d):</dt>
+                      <dt>Views in 30 days:</dt>
                       <dd>{formatNumber(card.pageviews)}</dd>
                     </div>
                   </dl>
@@ -868,9 +871,14 @@ export function CardDetailsModal({
                   ) : null}
                   {/* A freshly acquired card should be listed, not wished for. */}
                   {packOpening ? (
-                    <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
+                    <button
+                      type="button"
+                      onClick={onListOnMarket}
+                      disabled={listed}
+                      className="btn-primary w-full"
+                    >
                       <Gavel className="h-4 w-4" aria-hidden />
-                      List on the market
+                      {listed ? 'Listed on the market' : 'List on the market'}
                     </button>
                   ) : wished && wishEntry ? (
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">

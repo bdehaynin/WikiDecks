@@ -80,7 +80,7 @@ export async function POST(request: Request) {
           { code: 'STALE_OWNERSHIP', userCardId: result.userCardId },
         );
       case 'locked':
-        return fail('One of those cards is on the auction block.', 409, {
+        return fail('One of these cards is in an auction.', 409, {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });

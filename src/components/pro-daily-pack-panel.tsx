@@ -46,7 +46,7 @@ export function ProDailyPackPanel({
   useEffect(() => warmPackRipSounds(), []);
   const userId = useSession().data?.user?.id;
   const { formatPrice } = usePrices();
-  const { isPro, isLoading } = usePlayer();
+  const { isPro, isLoading, refresh: refreshPlayer } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();
   const inFlight = useRef(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
@@ -113,6 +113,8 @@ export function ProDailyPackPanel({
       if (cause instanceof ApiError && typeof cause.body?.nextClaimAt === 'string') {
         setNextClaimAt(cause.body.nextClaimAt);
       }
+      // PRO ended while the page was open: the next tap shows what PRO gives.
+      if (cause instanceof ApiError && cause.status === 403) void refreshPlayer();
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -125,6 +127,7 @@ export function ProDailyPackPanel({
     requestTurnstileToken,
     userId,
     onOpeningChange,
+    refreshPlayer,
   ]);
 
   useEffect(() => {

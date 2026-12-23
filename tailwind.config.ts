@@ -287,6 +287,12 @@ const config: Config = {
           '70%': { transform: 'translate(-50%, -2px) scale(1.08)', opacity: '1' },
           '100%': { transform: 'translate(-50%, 0) scale(1)', opacity: '1' },
         },
+        // The same pop for an element that is not centered with a transform.
+        'pop-in': {
+          '0%': { transform: 'translateY(6px) scale(0.6)', opacity: '0' },
+          '70%': { transform: 'translateY(-2px) scale(1.08)', opacity: '1' },
+          '100%': { transform: 'none', opacity: '1' },
+        },
         'reward-float': {
           '0%': { transform: 'translate(-50%, 0) scale(0.8)', opacity: '0' },
           '20%': { transform: 'translate(-50%, -6px) scale(1.05)', opacity: '1' },
@@ -307,6 +313,7 @@ const config: Config = {
         'stack-in-left': 'stack-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'favorite-pop': 'favorite-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'favorite-burst': 'favorite-burst 520ms ease-out both',
+        'pop-in': 'pop-in 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards',
         'badge-pop': 'badge-pop 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'reward-float': 'reward-float 1.1s cubic-bezier(0.22, 1, 0.36, 1) both',
       },

@@ -30,6 +30,7 @@ import { useToast } from './toast-provider';
 export function ProfileActions({
   userId,
   username,
+  isBot = false,
   relationship,
   contact,
   onRelationshipChange,
@@ -37,6 +38,8 @@ export function ProfileActions({
 }: {
   userId: string;
   username: string;
+  /** Run by the game: challenges to it are free. */
+  isBot?: boolean;
   relationship: ProfileRelationship;
   contact: ProfileContact | null;
   onRelationshipChange: (next: ProfileRelationship) => void;
@@ -70,7 +73,9 @@ export function ProfileActions({
   async function challenge() {
     if (challenging) return;
     if (
-      !window.confirm(`Challenge ${username} to a battle? This uses one of your daily challenges.`)
+      !window.confirm(
+        `Challenge ${username} to a battle?${isBot ? '' : ' This uses one of your daily challenges.'}`,
+      )
     )
       return;
     setChallenging(true);

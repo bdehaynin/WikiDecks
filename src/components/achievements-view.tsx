@@ -240,6 +240,7 @@ export function AchievementsView() {
     try {
       const result = await claimWeeklyQuest(id);
       setCoins(result.balance);
+      setEntries((current) => afterClaim(current, new Set(), result.balance));
       flyCoins(origin);
       notify(`+${formatWikicoins(result.coins)} claimed.`, 'success');
       announceRewardsChanged();
@@ -276,6 +277,7 @@ export function AchievementsView() {
       for (const quest of questClaims) {
         const result = await claimWeeklyQuest(quest.id);
         setCoins(result.balance);
+        setEntries((current) => afterClaim(current, new Set(), result.balance));
         total += result.coins;
         count += 1;
       }

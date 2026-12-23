@@ -302,15 +302,16 @@ export function tradeSideTitles(status: string): { give: string; receive: string
     : { give: 'You give', receive: 'You receive' };
 }
 
-/** Copies of the same card on one side, shown once with a count. */
-export function groupCopies<T extends { card: { id: string } }>(
-  slots: readonly T[],
-): Array<{ slot: T; count: number }> {
+/** Copies of the same card on one side, shown once with a count. A shiny is not a plain copy. */
+export function groupCopies<
+  T extends { card: { id: string; variant?: { isShiny: boolean } | null } },
+>(slots: readonly T[]): Array<{ slot: T; count: number }> {
   const groups = new Map<string, { slot: T; count: number }>();
   for (const slot of slots) {
-    const group = groups.get(slot.card.id);
+    const key = `${slot.card.id}:${slot.card.variant?.isShiny ? 'shiny' : ''}`;
+    const group = groups.get(key);
     if (group) group.count += 1;
-    else groups.set(slot.card.id, { slot, count: 1 });
+    else groups.set(key, { slot, count: 1 });
   }
   return [...groups.values()];
 }

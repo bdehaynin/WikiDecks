@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     console.error('[guilds/wishlist] failed:', error);
-    return fail('Could not showcase that want.', 500);
+    return fail('Could not save your request. Try again.', 500);
   }
 }
 

@@ -48,7 +48,7 @@ import {
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
-import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
+import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
 import { useToast } from './toast-provider';
@@ -131,17 +131,20 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       const result = await getNotifications();
       let balanceChanged = false;
       let saleCompleted = false;
+      let tradeNews = false;
       for (const item of result.notifications) {
-        if (item.kind !== 'outbid' && item.kind !== 'sale') continue;
+        if (!['outbid', 'sale', 'trade_offer', 'trade_answer'].includes(item.kind)) continue;
         const eventKey = `${item.id}:${item.createdAt}`;
         if (seenActionIds.current.has(eventKey)) continue;
         seenActionIds.current.add(eventKey);
-        balanceChanged = true;
+        if (item.kind !== 'trade_offer') balanceChanged = true;
         if (item.kind === 'sale') saleCompleted = true;
+        if (item.kind.startsWith('trade')) tradeNews = true;
       }
       if (balanceChanged && !firstLoad)
         window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
       if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
+      if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
       setItems(result.notifications);
       announceUnreadMessages(result.notifications.filter((item) => item.kind === 'message').length);
       failingRef.current = false;

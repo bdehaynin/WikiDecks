@@ -51,7 +51,7 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
   bid_auctions: {
     id: 'bid_auctions',
     title: 'Bid on 2 auctions',
-    hint: 'Any two lots from other sellers.',
+    hint: 'Any two auctions from other sellers.',
     href: '/auctions',
     goal: 2,
     coins: 40,

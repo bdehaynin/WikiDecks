@@ -28,6 +28,7 @@ import { useSession } from 'next-auth/react';
 import { Gift, Gavel, Layers, Sparkles, Swords, Timer, type LucideIcon } from 'lucide-react';
 
 import {
+  ApiError,
   answerLost,
   errorMessage,
   getBoosters,
@@ -155,7 +156,8 @@ export function StandardBoostersPanel({
       const message = errorMessage(cause, 'Could not open the pack.');
       setError(message);
       notify(message);
-      if (answerLost(cause)) void load();
+      // Opened in another tab, or no answer: show the packs left as they are now.
+      if (answerLost(cause) || (cause instanceof ApiError && cause.status === 429)) void load();
     } finally {
       setIsOpening(false);
     }
@@ -191,7 +193,10 @@ export function StandardBoostersPanel({
         undefined,
         chargeFor(PACK_RECHARGE_PRICE_CENTS),
       );
-      if (!session.url) throw new Error('Checkout started but returned no URL.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       const message = errorMessage(cause, 'Checkout failed. Please try again.');
@@ -236,7 +241,7 @@ export function StandardBoostersPanel({
         </div>
       ) : isLoading || !stock ? (
         <p className="py-6 text-center text-sm text-ink-muted" aria-busy="true">
-          Checking your stockpile…
+          Checking your packs…
         </p>
       ) : (
         <>
@@ -319,7 +324,10 @@ export function ProCard() {
     setPending(true);
     try {
       const session = await startCheckout('pro', undefined, undefined, chargeFor(cents));
-      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       notify(errorMessage(cause, 'Checkout failed. Please try again.'));
@@ -376,7 +384,7 @@ export function ProCard() {
           />
           <span>
             <strong className="font-semibold text-[var(--ink)]">{price} per month</strong>, billed
-            by Stripe, cancel anytime from billing settings.
+            by Stripe, cancel anytime in Settings.
           </span>
         </li>
       </ul>

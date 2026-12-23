@@ -255,7 +255,8 @@ export function WikiBattleParty({ code }: { code: string }) {
               </ul>
               <p className="mt-2">
                 A wrong or unanswered question earns 0 points. Answer speed and card rarity do not
-                change your score. Group battles affect points and rankings only.
+                change your score. Group battles are just for fun: they pay no WikiCoins and do not
+                count in any ranking.
               </p>
             </details>
           </>

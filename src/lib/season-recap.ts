@@ -155,7 +155,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     label: plural(counts.cardsCollected, 'card collected', 'cards collected'),
     line:
       counts.uniqueOwned > 0
-        ? `${counts.uniqueOwned} different ${plural(counts.uniqueOwned, 'article', 'articles')} in your binder today.`
+        ? `${counts.uniqueOwned} different ${plural(counts.uniqueOwned, 'article', 'articles')} in your collection today.`
         : 'Every collection starts with one pack.',
   });
   if (category) {

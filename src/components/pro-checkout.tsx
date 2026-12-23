@@ -40,7 +40,7 @@ import { WikicoinIcon } from './wikicoin-icon';
  */
 function redirectToSession(url: string | null): void {
   if (!url) {
-    throw new Error('Checkout started but no redirect URL was returned.');
+    throw new Error('The payment page did not open. You have not been charged. Please try again.');
   }
   window.location.href = url;
 }
@@ -165,7 +165,7 @@ export function ProCheckout() {
             <span className="font-mono text-xl tabular-nums text-ink">
               {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
-            <span className="text-ink-muted">per month. Cancel anytime in billing settings.</span>
+            <span className="text-ink-muted">per month. Cancel anytime in Settings.</span>
           </p>
         </div>
         <div className="px-6 py-5">

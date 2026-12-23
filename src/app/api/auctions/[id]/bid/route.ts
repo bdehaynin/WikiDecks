@@ -107,13 +107,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           minimum: result.minimum,
         });
       case 'outpaced':
-        return fail(
-          'The board moved while you were bidding - review the current bid and try again.',
-          409,
-          {
-            code: 'OUTPACED',
-          },
-        );
+        return fail('Someone bid just before you. Check the new price and bid again.', 409, {
+          code: 'OUTPACED',
+        });
       case 'ok':
         if (result.outbidBidderId) {
           await notifyOutbid(result.outbidBidderId, result.auctionId, result.amount);

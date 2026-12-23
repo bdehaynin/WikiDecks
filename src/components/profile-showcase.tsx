@@ -79,10 +79,6 @@ export function ProfileShowcaseComponent({
             </button>
           ) : null}
         </div>
-        <p className="w-fit max-w-full rounded-lg bg-surface-raised/90 px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
-          Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
-          collected cards, up to ten galleries.
-        </p>
         {galleries.map((gallery) => (
           <div key={gallery.index} className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">

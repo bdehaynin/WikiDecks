@@ -106,7 +106,7 @@ export function PullShareButton({ card, className }: { card: DisplayCard; classN
         aria-controls={menuOpen ? menuId : undefined}
         aria-label={`Share ${card.displayTitle}`}
         data-testid="pull-share-button"
-        className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 p-2.5 text-sm font-bold text-amber-950 shadow-[0_0_12px_rgba(251,191,36,0.45)] ring-1 ring-inset ring-amber-500/40 transition-transform hover:scale-105 motion-safe:animate-badge-pop sm:px-3 sm:py-2"
+        className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 p-2.5 text-sm font-bold text-amber-950 shadow-[0_0_12px_rgba(251,191,36,0.45)] ring-1 ring-inset ring-amber-500/40 transition-transform hover:scale-105 motion-safe:animate-pop-in sm:px-3 sm:py-2"
       >
         <Share2 className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden />
         {/* Icon only on phones, where the arrows and dots leave little room. */}

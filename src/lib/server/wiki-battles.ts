@@ -477,21 +477,29 @@ export async function challengeFriend(
   });
 }
 
-/** Forfeit the battles a player is about to leave behind, so their opponents get the win. */
-export async function forfeitLiveBattles(userId: string): Promise<void> {
+/**
+ * Forfeit the battles a player is about to leave behind, so their opponents get the win.
+ * Returns those opponents: the battle itself goes with the account, so they need to be told.
+ */
+export async function forfeitLiveBattles(userId: string): Promise<string[]> {
   const live = await prisma.wikiBattle.findMany({
     where: {
       status: { in: ['deck_selection', 'active'] },
       OR: [{ challengerId: userId }, { opponentId: userId }],
     },
-    select: { id: true },
+    select: { id: true, challengerId: true, opponentId: true },
   });
-  for (const { id } of live) {
-    await battleAction(id, userId, { action: 'forfeit' }).catch((error: unknown) => {
+  const winners: string[] = [];
+  for (const { id, challengerId, opponentId } of live) {
+    try {
+      await battleAction(id, userId, { action: 'forfeit' });
+      winners.push(challengerId === userId ? opponentId : challengerId);
+    } catch (error) {
       // It can end by itself in the meantime.
       if (!(error instanceof BattleError)) throw error;
-    });
+    }
   }
+  return winners;
 }
 
 /** Hand a player's running group battles to someone else in them: they end with their host's account. */
@@ -499,13 +507,17 @@ export async function handOverParties(tx: Tx, userId: string): Promise<void> {
   const parties = await tx.wikiParty.findMany({
     where: {
       status: { in: ['lobby', 'question', 'reveal'] },
-      OR: [{ hostId: userId }, { creatorId: userId }],
+      OR: [{ hostId: userId }, { creatorId: userId }, { memberIds: { has: userId } }],
     },
     select: { id: true, hostId: true, creatorId: true, memberIds: true, status: true, state: true },
   });
   for (const party of parties) {
+    // Another member may have deleted their account during the game: only a player still there can host.
+    const others = party.memberIds.filter((id) => id !== userId);
     const heir =
-      party.hostId === userId ? party.memberIds.find((id) => id !== userId) : party.hostId;
+      party.hostId === userId
+        ? (await tx.user.findFirst({ where: { id: { in: others } }, select: { id: true } }))?.id
+        : party.hostId;
     if (!heir) continue;
     const state = party.state as unknown as PartyState;
     await tx.wikiParty.update({
@@ -516,7 +528,7 @@ export async function handOverParties(tx: Tx, userId: string): Promise<void> {
         ...(party.status === 'lobby'
           ? {
               state: json({ ...state, players: state.players.filter((p) => p.id !== userId) }),
-              memberIds: party.memberIds.filter((id) => id !== userId),
+              memberIds: others,
             }
           : {}),
       },
@@ -678,18 +690,23 @@ async function ownedCards(
     where: { userCardId: { in: ids }, status: 'ACTIVE' },
     select: { userCardId: true },
   });
+  const titles = (list: typeof copies) => list.map((c) => c.card.displayTitle).join(', ');
   const gone = copies.filter(
     (c) => c.userId === userId && (c.inAuction || c.id === auction?.userCardId),
   );
   requireRule(
     gone.length === 0,
-    `${gone.map((c) => c.card.displayTitle).join(', ')} is in an auction now. Choose another card.`,
+    gone.length > 1
+      ? `These cards are in an auction now: ${titles(gone)}. Choose others.`
+      : `${titles(gone)} is in an auction now. Choose another card.`,
     403,
   );
   const left = copies.filter((c) => c.userId !== userId);
   requireRule(
     left.length === 0,
-    `${left.map((c) => c.card.displayTitle).join(', ')} is no longer in your collection. Choose another card.`,
+    left.length > 1
+      ? `These cards are no longer in your collection: ${titles(left)}. Choose others.`
+      : `${titles(left)} is no longer in your collection. Choose another card.`,
     403,
   );
   requireRule(

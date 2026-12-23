@@ -34,8 +34,8 @@ afterEach(cleanup);
 
 describe('PackQuickListModal', () => {
   it('shows realised average and lists the exact fresh pull without searching for another copy', async () => {
-    const close = vi.fn();
-    render(<PackQuickListModal card={card} onClose={close} />);
+    const listed = vi.fn();
+    render(<PackQuickListModal card={card} onClose={() => {}} onListed={listed} />);
     await screen.findByText(/120 wikicoins/i);
     fireEvent.change(screen.getByLabelText('Starting price'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
@@ -47,11 +47,17 @@ describe('PackQuickListModal', () => {
       }),
     );
     expect(getCollection).not.toHaveBeenCalled();
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(listed).toHaveBeenCalledTimes(1);
   });
 
   it('never substitutes another copy for a favorite-locked pull', async () => {
-    render(<PackQuickListModal card={{ ...card, isFavorite: true }} onClose={() => {}} />);
+    render(
+      <PackQuickListModal
+        card={{ ...card, isFavorite: true }}
+        onClose={() => {}}
+        onListed={() => {}}
+      />,
+    );
     await screen.findByText('Nothing available to list.');
     expect(screen.queryByRole('button', { name: 'Start auction' })).toBeNull();
     expect(getCollection).not.toHaveBeenCalled();
@@ -60,7 +66,7 @@ describe('PackQuickListModal', () => {
 
   it('distinguishes unavailable average data from a card with no completed sales', async () => {
     vi.mocked(getAverageSalePrice).mockRejectedValueOnce(new Error('Offline'));
-    render(<PackQuickListModal card={card} onClose={() => {}} />);
+    render(<PackQuickListModal card={card} onClose={() => {}} onListed={() => {}} />);
     await screen.findByText('Unavailable');
     expect(screen.queryByText('No sales yet')).toBeNull();
   });

@@ -87,7 +87,7 @@ export function firstVisitCopy(stage: FirstVisitStage, page: FirstVisitPage): Fi
     title: page === 'auctions' ? 'This is the Auction House' : 'Find the cards you are missing',
     body:
       page === 'auctions'
-        ? 'Bid on any lot: the highest bid when the timer ends wins. To sell, use Sell a card or open a card in your Collection.'
+        ? 'Bid on any auction: the highest bid when the timer ends wins. To sell, use Sell a card or open a card in your Collection.'
         : 'Players buy and sell cards at auction.',
     action:
       page === 'auctions'

@@ -796,6 +796,8 @@ export interface RotationProgress {
   dryPacks: number;
   /** What the player pays for their next pack: half price for their first of the theme. */
   price: number;
+  /** The usual price, which `price` halves for a first pack. */
+  fullPrice?: number;
   /** Theme album steps (card counts) already claimed. */
   albumClaimed: number[];
 }

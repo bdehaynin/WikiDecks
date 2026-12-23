@@ -185,7 +185,7 @@ async function remindStreaks(
       {
         subject: `Your ${days}-day WikiDecks streak ends tonight`,
         heading: `Keep your ${days}-day streak`,
-        body: `Your daily streak breaks at midnight UTC unless you check in today. It takes one tap on the Packs page, and the reward grows every day of the week.`,
+        body: `Your daily streak ends at midnight UTC unless you check in today. It takes one tap on the Packs page, and day 7 pays the most.`,
         cta: 'Check in now',
         path: '/pack',
       },

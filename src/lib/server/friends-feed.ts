@@ -184,11 +184,12 @@ async function momentOf(kind: FeedKind, id: string) {
 /** One "Bravo" on a friend's moment from this week. A second tap changes nothing. */
 export async function cheerFeedEvent(userId: string, eventKey: unknown, now = Date.now()) {
   const parsed = parseFeedEventKey(eventKey);
-  if (!parsed) throw new FeedCheerError('Unknown moment.', 400);
+  if (!parsed) throw new FeedCheerError('This is no longer in the feed.', 400);
   const moment = await momentOf(parsed.kind, parsed.id);
   if (!moment || moment.at.getTime() < now - FEED_WINDOW_MS)
-    throw new FeedCheerError('That moment is no longer in the feed.', 404);
-  if (moment.ownerId === userId) throw new FeedCheerError('Cheer your friends, not yourself.', 400);
+    throw new FeedCheerError('This is no longer in the feed.', 404);
+  if (moment.ownerId === userId)
+    throw new FeedCheerError('You can only say bravo to friends.', 400);
   const friendship = await prisma.friendship.findFirst({
     where: {
       status: 'ACCEPTED',
@@ -199,7 +200,7 @@ export async function cheerFeedEvent(userId: string, eventKey: unknown, now = Da
     },
     select: { id: true },
   });
-  if (!friendship) throw new FeedCheerError('You can cheer friends only.', 403);
+  if (!friendship) throw new FeedCheerError('You can only say bravo to friends.', 403);
   const key = feedEventKey(parsed.kind, parsed.id);
   try {
     await prisma.feedCheer.create({ data: { userId, ownerId: moment.ownerId, eventKey: key } });

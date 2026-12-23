@@ -5,7 +5,7 @@ import { TradesView } from '@/components/trades-view';
 
 export const metadata: Metadata = {
   title: 'Trades',
-  description: 'Trade cards and WikiCoins with other players.',
+  description: 'Trade cards and WikiCoins with your friends.',
 };
 
 /**

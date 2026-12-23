@@ -134,7 +134,7 @@ const FEATURES: readonly Feature[] = [
     icon: BookOpen,
     title: 'Complete your album',
     description:
-      'Sort your collection with tags, pin your favorites, and spot what you are missing.',
+      'Sort your collection with tags, star your favorites, and spot what you are missing.',
   },
   {
     kind: 'duel',

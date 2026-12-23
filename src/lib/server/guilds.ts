@@ -687,7 +687,7 @@ export async function giftWishlistCard(
       data: {
         guildId: giverMembership.guildId,
         authorId: giverId,
-        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username} (+${points} influence).`,
+        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username} (+${points} points).`,
       },
     });
 

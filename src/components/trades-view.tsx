@@ -61,7 +61,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
-import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
+import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
@@ -142,7 +142,11 @@ export function TradesView() {
     void refresh();
     const again = () => void refresh();
     window.addEventListener(NOTICE_OPENED_EVENT, again);
-    return () => window.removeEventListener(NOTICE_OPENED_EVENT, again);
+    window.addEventListener(TRADE_NEWS_EVENT, again);
+    return () => {
+      window.removeEventListener(NOTICE_OPENED_EVENT, again);
+      window.removeEventListener(TRADE_NEWS_EVENT, again);
+    };
   }, [refresh]);
 
   // A notice about an answered offer opens the history. The address is cleared once read, so the
@@ -348,7 +352,11 @@ export function TradesView() {
         <TradeProposalModal
           receiverId={counterTarget.sender.id}
           receiverUsername={counterTarget.sender.username}
-          onClose={() => setCounterTarget(null)}
+          onClose={() => {
+            setCounterTarget(null);
+            // The offer may have been settled or cancelled meanwhile.
+            void refresh();
+          }}
           onCreated={(outcome) => {
             const username = counterTarget.sender.username;
             setCounterTarget(null);
@@ -468,7 +476,8 @@ function TradeCard({
           </Link>
         </h2>
         {pending ? null : <StatusPill label={outcome.label} tone={outcome.tone} />}
-        {gift ? (
+        {/* Only while it waits: a finished trade loses the cards recycled since. */}
+        {gift && pending ? (
           <span
             title={gift === 'to-you' ? 'Nothing asked in return' : 'Nothing asked from them'}
             className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] font-semibold text-pink-700 ring-1 ring-inset ring-pink-500/30 dark:text-pink-300"
@@ -668,8 +677,9 @@ function TradeCard({
 
 /** One side of a trade in words, for the accept dialog. */
 function sideSummary(slots: TradeView['offeredCards'], coins: number): string {
-  const parts = groupCopies(slots).map(({ slot, count }) =>
-    count > 1 ? `${slot.card.displayTitle} ×${count}` : slot.card.displayTitle,
+  const parts = groupCopies(slots).map(
+    ({ slot, count }) =>
+      `${slot.card.displayTitle}${slot.card.variant?.isShiny ? ' (shiny)' : ''}${count > 1 ? ` ×${count}` : ''}`,
   );
   if (coins > 0) parts.push(formatWikicoins(coins));
   return parts.length > 0 ? parts.join(', ') : 'nothing';

@@ -120,7 +120,7 @@ export function SettingsView() {
     setPurchaseBanner(
       params.has('cancelled')
         ? 'Checkout cancelled. No purchase was completed.'
-        : 'Checkout returned successfully. Your balance updates after payment confirmation.',
+        : 'Thank you! Your purchase will appear in a moment.',
     );
     void refresh();
     let attempts = 0;
@@ -163,7 +163,7 @@ export function SettingsView() {
             '/settings',
             chargeFor(Math.round(PRO_PRICE_USD_MONTHLY * 100)),
           );
-      if (!result.url) throw new Error('Billing returned no URL.');
+      if (!result.url) throw new Error('Could not open your subscription page. Please try again.');
       window.location.href = result.url;
     } catch (cause) {
       notify(errorMessage(cause, 'Could not open billing.'));
@@ -178,7 +178,10 @@ export function SettingsView() {
       setPendingCheckout(bundleId);
       try {
         const checkout = await startCheckout('coins', bundleId, '/settings', chargeFor(priceCents));
-        if (!checkout.url) throw new Error('Checkout started but returned no URL.');
+        if (!checkout.url)
+          throw new Error(
+            'The payment page did not open. You have not been charged. Please try again.',
+          );
         window.location.href = checkout.url;
       } catch (cause) {
         notify(errorMessage(cause, 'Checkout failed. Please try again.'));
@@ -296,7 +299,7 @@ export function SettingsView() {
         <p className="text-sm text-ink-muted">
           {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
           {currency !== 'USD' ? ' (shown in ' + currency + '; billed in USD)' : ''} · billed by
-          Stripe. Cancel in the customer portal.
+          Stripe. Cancel anytime with Manage subscription.
         </p>
         <button
           type="button"
@@ -445,8 +448,8 @@ function DangerZone({ username }: { username: string }) {
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-ink-muted">
-            This erases your collection, auctions, trades and history. Active PRO subscriptions keep
-            billing - cancel in the portal first. Type your exact username (
+            This erases your cards, WikiCoins, trades and history for good. If you pay for PRO,
+            cancel it first with Manage subscription. Type your exact username (
             <span className="font-mono text-ink-body">{username}</span>) to confirm.
           </p>
           <div className="flex flex-wrap gap-2">

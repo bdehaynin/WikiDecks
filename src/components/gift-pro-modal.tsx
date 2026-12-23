@@ -77,7 +77,10 @@ export function GiftProModal({
         chargeFor(option.priceCents),
         { recipientId: friend.userId, months: option.months, note: note.trim() || undefined },
       );
-      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       setError(errorMessage(cause, 'Checkout failed. Please try again.'));

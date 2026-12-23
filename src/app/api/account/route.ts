@@ -34,6 +34,7 @@ import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
 import { forfeitLiveBattles, handOverParties } from '@/lib/server/wiki-battles';
 import { readBody } from '@/lib/server/read-body';
+import { sendWebPush } from '@/lib/server/web-push';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -180,14 +181,24 @@ export async function DELETE(request: Request) {
       (await billsAgain(user.stripeSubscriptionId))
     ) {
       return fail(
-        'Cancel your PRO subscription in the billing portal first - deletion does not stop Stripe billing.',
+        'Cancel your PRO subscription first: open Manage subscription in Settings.',
         409,
         { code: 'ACTIVE_SUBSCRIPTION' },
       );
     }
 
     // Opponents in a running battle win by forfeit instead of losing the battle with the account.
-    if (!(await commitment(prisma, userId))) await forfeitLiveBattles(userId);
+    const winners = (await commitment(prisma, userId)) ? [] : await forfeitLiveBattles(userId);
+    await Promise.allSettled(
+      winners.map((winner) =>
+        sendWebPush(winner, {
+          title: 'You won a battle',
+          body: 'Your opponent left the game, so the win is yours.',
+          url: '/battle',
+          tag: 'battle-opponent-left',
+        }),
+      ),
+    );
 
     // One transaction from the first check to the delete: a bid landing in
     // between would otherwise be erased with the account, coins included.

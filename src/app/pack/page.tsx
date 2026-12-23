@@ -13,8 +13,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Packs',
-  description:
-    'Open Wikipedia-powered booster packs: rarity from real pageviews, ATK from article length.',
+  description: 'Open packs of cards made from Wikipedia articles.',
 };
 
 export default async function PackPage() {

@@ -251,8 +251,8 @@ export function TradeUpPanel() {
       setResultTier(tier);
       notify(
         outcome.inheritedTag
-          ? `Crafted ${outcome.reward.displayTitle} from the ${outcome.inheritedTag} collection.`
-          : `Crafted ${outcome.reward.displayTitle}.`,
+          ? `You got ${outcome.reward.displayTitle}, from the ${outcome.inheritedTag} collection.`
+          : `You got ${outcome.reward.displayTitle}.`,
         'success',
       );
       // Refresh the picker so counts and inputs drop the consumed copies.
@@ -262,7 +262,7 @@ export function TradeUpPanel() {
       void loadPanel();
       const message =
         cause instanceof ApiError && cause.status === 409
-          ? errorMessage(cause, 'Those copies cannot be crafted right now.')
+          ? errorMessage(cause, 'Those cards cannot be traded up right now.')
           : errorMessage(cause, 'Could not complete the trade-up.');
       setError(message);
       notify(message);

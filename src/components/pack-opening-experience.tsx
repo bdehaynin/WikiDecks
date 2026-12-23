@@ -154,6 +154,7 @@ export function PackOpeningExperience({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
   const [listing, setListing] = useState<number | null>(null);
+  const [listed, setListed] = useState<ReadonlySet<number>>(new Set());
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const { isPro } = usePlayer();
   const completed = useRef(false);
@@ -558,6 +559,7 @@ export function PackOpeningExperience({
           onChanged={() => undefined}
           onFavoriteChange={(value) => favoriteChanged(cardAt(details)!, value)}
           packOpening
+          listed={listed.has(details)}
           onListOnMarket={() => {
             setListing(details);
             setDetails(null);
@@ -566,7 +568,14 @@ export function PackOpeningExperience({
       ) : null}
 
       {listing !== null && opening.cards[listing] ? (
-        <PackQuickListModal card={cardAt(listing)!} onClose={() => setListing(null)} />
+        <PackQuickListModal
+          card={cardAt(listing)!}
+          onClose={() => setListing(null)}
+          onListed={() => {
+            setListed((current) => new Set(current).add(listing));
+            setListing(null);
+          }}
+        />
       ) : null}
     </div>
   );

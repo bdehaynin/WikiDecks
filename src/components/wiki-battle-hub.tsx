@@ -345,7 +345,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
                 Correct answers earn 10 points, 20 if at most half are correct, or 30 if fewer than
-                10% are correct. Groups award rank and points.
+                10% are correct. Group battles are just for fun: they pay no WikiCoins and do not
+                count in any ranking.
               </li>
             </ol>
           </ModalShell>

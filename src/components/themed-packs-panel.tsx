@@ -69,6 +69,7 @@ export function ThemedPacksPanel({
   progress = null,
   onOpened,
   onOpeningChange,
+  onOutdated,
   openRequest,
 }: {
   /** Themes this panel sells. Empty hides the panel entirely. */
@@ -80,6 +81,8 @@ export function ThemedPacksPanel({
   /** Called when an opening's reveal closes, so the progress can be refetched. */
   onOpened?: () => void;
   onOpeningChange?: (opening: boolean) => void;
+  /** The pack is off sale or costs something else now: the page should read the shop again. */
+  onOutdated?: () => void;
   openRequest?: number;
 }) {
   const { data: session, status } = useSession();
@@ -198,6 +201,7 @@ export function ThemedPacksPanel({
       notify(message);
       // A price change (first-pack half price used up elsewhere) needs the fresh price.
       if (cause instanceof ApiError && cause.status === 409) onOpened?.();
+      if (cause instanceof ApiError && [400, 404, 409].includes(cause.status)) onOutdated?.();
       if (answerLost(cause)) void refreshPlayer();
     } finally {
       setIsBuying(false);
@@ -212,6 +216,7 @@ export function ThemedPacksPanel({
     notify,
     userId,
     onOpened,
+    onOutdated,
   ]);
 
   useEffect(() => {

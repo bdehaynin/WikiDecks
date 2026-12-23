@@ -296,7 +296,7 @@ export async function POST(request: Request) {
           code: 'COPY_FAVORITED',
         });
       case 'battle_locked':
-        return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
+        return fail('This card is in a battle. You can sell it when the battle ends.', 409, {
           code: 'COPY_IN_BATTLE',
           userCardId: parsed.input.userCardId,
         });

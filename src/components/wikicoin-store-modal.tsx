@@ -37,7 +37,10 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
     setPending(bundleId);
     try {
       const session = await startCheckout('coins', bundleId, undefined, chargeFor(priceCents));
-      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       notify(errorMessage(cause, 'Checkout failed. Please try again.'));

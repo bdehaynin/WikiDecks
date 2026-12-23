@@ -18,8 +18,13 @@ import { DELETE } from './route';
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 const retrieve = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ subscriptions: { retrieve } }) }));
-const battles = vi.hoisted(() => ({ forfeitLiveBattles: vi.fn(), handOverParties: vi.fn() }));
+const battles = vi.hoisted(() => ({
+  forfeitLiveBattles: vi.fn(async () => ['rival']),
+  handOverParties: vi.fn(),
+}));
 vi.mock('@/lib/server/wiki-battles', () => battles);
+const push = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/server/web-push', () => ({ sendWebPush: push }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
@@ -69,6 +74,7 @@ describe('DELETE /api/account', () => {
     await DELETE(req({ confirm: 'tester' }));
     expect(battles.forfeitLiveBattles).toHaveBeenCalledWith('u-1');
     expect(battles.handOverParties).toHaveBeenCalledOnce();
+    expect(push).toHaveBeenCalledWith('rival', expect.objectContaining({ url: '/battle' }));
     battles.forfeitLiveBattles.mockClear();
     mockedAuction.mockResolvedValue({ id: 'a-1' } as never);
     expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);

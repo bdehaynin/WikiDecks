@@ -443,7 +443,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       setError(null);
     } catch (cause) {
       if (request === boardRequestRef.current) {
-        setError(errorMessage(cause, 'Could not load more lots.'));
+        setError(errorMessage(cause, 'Could not load more auctions.'));
       }
     } finally {
       setBoardLoadingMore(false);
@@ -1789,15 +1789,38 @@ function AuctionPage({
   // or the close then shows here without leaving the page.
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
+  const shownRef = useRef(auction);
+  shownRef.current = auction;
+  const refreshPlayerRef = useRef(refreshPlayer);
+  refreshPlayerRef.current = refreshPlayer;
+  // Overtaken by a rival: "you are the highest bidder" and the beaten maximum no longer hold.
+  const leading = Boolean(auction.isHighestBidder);
+  const wasLeading = useRef(leading);
+  useEffect(() => {
+    if (wasLeading.current && !leading) {
+      setFeedback((current) => (current?.kind === 'success' ? null : current));
+      setMaxBid('');
+    }
+    wasLeading.current = leading;
+  }, [leading]);
   useEffect(() => {
     if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
     const poll = async () => {
       if (document.hidden) return;
       try {
+        // Past its close, the lot is settled here: nothing else may do it for hours.
+        if (new Date(auction.expiresAt).getTime() <= serverNow())
+          await settleAuctions(auction.id).catch(() => undefined);
         const { auctions } = await listAuctions({ id: auction.id });
         const fresh = auctions.find((entry) => entry.id === auction.id);
-        if (!cancelled && fresh) onUpdateRef.current(fresh);
+        if (cancelled || !fresh) return;
+        const shown = shownRef.current;
+        const mine = shown.isHighestBidder || fresh.isHighestBidder || fresh.isSeller;
+        // An automatic bid moved coins, or the sale just went through.
+        if (mine && (fresh.currentBid !== shown.currentBid || fresh.status !== shown.status))
+          void refreshPlayerRef.current();
+        onUpdateRef.current(fresh);
       } catch {
         /* offline for a moment: the next tick tries again */
       }
@@ -1811,6 +1834,7 @@ function AuctionPage({
       untilClose > 0 && untilClose < 15 * 60_000
         ? window.setTimeout(() => void poll(), untilClose + 1_500)
         : undefined;
+    if (untilClose <= 0) void poll();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -1918,7 +1942,9 @@ function AuctionPage({
                 <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
                 <p className="text-xs text-ink-muted">
                   {auction.isHighestBidder
-                    ? 'You hold the winning bid. The card arrives in your collection as soon as the sale is settled.'
+                    ? auction.status === 'COMPLETED'
+                      ? 'You won. The card is in your collection.'
+                      : 'You won. The card is on its way to your collection.'
                     : 'Bidding is closed.'}
                 </p>
                 <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">

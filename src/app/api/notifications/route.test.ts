@@ -196,7 +196,16 @@ describe('GET /api/notifications', () => {
         createdAt: sent,
         resolvedAt: new Date(sent.getTime() + 1000),
         updatedAt: sent,
-        receiver: { username: 'Bot' },
+        receiver: { username: 'Bot', isBot: true },
+      },
+      {
+        id: 'a-5',
+        status: 'REJECTED',
+        receiverNote: null,
+        createdAt: sent,
+        resolvedAt: new Date(sent.getTime() + 1000),
+        updatedAt: sent,
+        receiver: { username: 'Quick', isBot: false },
       },
     ] as never);
     const res = await GET();
@@ -206,6 +215,7 @@ describe('GET /api/notifications', () => {
     expect(body.notifications.map((item) => [item.id, item.title])).toEqual([
       ['trade_answer:a-1', 'Pal accepted your trade'],
       ['trade_answer:a-2', 'Your trade offer to Quiet expired'],
+      ['trade_answer:a-5', 'Quick declined your trade'],
     ]);
     expect(mockedTrades.mock.calls[1]?.[0]).toMatchObject({
       where: { senderId: 'u-me', status: { not: 'PENDING' } },

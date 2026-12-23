@@ -546,13 +546,15 @@ function clozeQuestions(
       if (strict && containsTerm(shown, answer)) continue;
       const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random, strict);
       if (!wrong || wrong.length < 3) continue;
-      shown += ` ${sentence}`;
-      used.add(answer.toLowerCase());
-      const options = shuffled([answer, ...wrong], random) as [string, string, string, string];
       const blanked = sentence.replace(
         new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(answer)}(?![\\p{L}\\d])`, 'giu'),
         '_____',
       );
+      // Only part of a longer word, as in "Twenty20": nothing was blanked.
+      if (blanked === sentence) continue;
+      shown += ` ${sentence}`;
+      used.add(answer.toLowerCase());
+      const options = shuffled([answer, ...wrong], random) as [string, string, string, string];
       questions.push({
         id: `article-${questions.length}`,
         prompt: `Complete the Wikipedia summary of “${card.title}”: ${blanked}`,

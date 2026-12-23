@@ -73,14 +73,14 @@ export async function POST(request: Request) {
       case 'locked':
         return fail(
           result.reason === 'IN_AUCTION'
-            ? 'A copy on the auction block cannot be crafted.'
+            ? 'One of these cards is in an auction. Choose another.'
             : result.reason === 'IN_TRADE'
-              ? 'A copy pinned in a pending trade cannot be crafted.'
+              ? 'One of these cards is in a trade offer. Choose another.'
               : result.reason === 'FAVORITE'
                 ? 'Remove this card from favorites before trading it up.'
                 : result.reason === 'SHOWCASE'
                   ? 'Take this card out of your showcase before trading it up.'
-                  : 'A copy fielded in a battle cannot be crafted until the match ends.',
+                  : 'One of these cards is in a battle. Choose another.',
           409,
           {
             code:

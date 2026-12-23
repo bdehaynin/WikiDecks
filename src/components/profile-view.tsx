@@ -469,6 +469,7 @@ export function ProfileView({
         <ProfileActions
           userId={userId}
           username={profile.user.username}
+          isBot={profile.user.isBot === true}
           relationship={relationship}
           contact={contact}
           onBlockedChange={() => void load()}

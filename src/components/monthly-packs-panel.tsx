@@ -39,10 +39,13 @@ import { PackOpeningStatus } from './pack-opening-status';
 export function MonthlyPackPanel({
   edition,
   onOpeningChange,
+  onOutdated,
   openRequest,
 }: {
   edition: MonthlyEdition;
   onOpeningChange?: (opening: boolean) => void;
+  /** The pack is off sale or costs something else now: the page should read the shop again. */
+  onOutdated?: () => void;
   openRequest?: number;
 }) {
   const { data: session, status } = useSession();
@@ -104,6 +107,8 @@ export function MonthlyPackPanel({
           : errorMessage(cause, 'Could not open this monthly edition.');
       setError(message);
       notify(message);
+      // The month changed and this edition left the shop.
+      if (cause instanceof ApiError && cause.status === 404) onOutdated?.();
       if (answerLost(cause)) void refreshPlayer();
     } finally {
       setBusy(false);
@@ -112,6 +117,7 @@ export function MonthlyPackPanel({
     busy,
     edition,
     onOpeningChange,
+    onOutdated,
     requestTurnstileToken,
     setCoins,
     refreshPlayer,

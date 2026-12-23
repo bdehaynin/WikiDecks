@@ -20,6 +20,7 @@ import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
 import { backgroundById, matById } from '@/lib/cosmetics';
 import {
   ApiError,
+  answerLost,
   buyCosmetic,
   equipCosmetic,
   errorMessage,
@@ -49,7 +50,7 @@ function priceLabel(item: CosmeticStoreItem, formatPrice: (cents: number) => str
 
 export function ShopView() {
   const { data: session, status } = useSession();
-  const { setCoins, isPro } = usePlayer();
+  const { setCoins, isPro, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { chargeFor } = usePrices();
 
@@ -99,6 +100,11 @@ export function ShopView() {
       await load();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not complete the purchase.'));
+      // Bought in another tab, or no answer: show what is owned now.
+      if (answerLost(cause) || (cause instanceof ApiError && cause.status === 409)) {
+        void load();
+        void refreshPlayer();
+      }
     } finally {
       buying.current = false;
       setBusy(null);

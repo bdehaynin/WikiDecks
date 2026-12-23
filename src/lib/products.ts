@@ -60,7 +60,7 @@ export const PACK_RECHARGE_PRICE_CENTS = 199;
 export const PACK_RECHARGE_LABEL = 'Booster Recharge';
 
 export const PACK_RECHARGE_BLURB =
-  'Ten standard boosters stockpiled instantly. Overflow past the 10-pack cap is lost - spend down first.';
+  '10 packs, right away. You can hold 10 at most, so open yours first or the extra ones are lost.';
 
 /** Human price in USD, e.g. 999 -> "$9.99". */
 export function formatCents(cents: number): string {

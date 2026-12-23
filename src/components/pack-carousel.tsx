@@ -15,8 +15,9 @@
  * resets their reveal state instead of showing a stale opening.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Atom,
@@ -41,6 +42,8 @@ import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
 import { fetchRotationProgress, getCollection, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { serverNow } from '@/lib/server-clock';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { usePlayer } from './player-provider';
 
 import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
@@ -566,9 +569,12 @@ function withPlayerPrice(
   theme: ThemedPack,
   progress: readonly RotationProgress[] | null,
 ): ThemedPack {
-  const price = progress?.find((entry) => entry.slug === theme.slug)?.price;
-  if (price === undefined || price >= theme.cost) return theme;
-  return { ...theme, cost: price, fullCost: theme.cost };
+  const entry = progress?.find(({ slug }) => slug === theme.slug);
+  if (!entry) return theme;
+  // The server's usual price, not the page's: on Monday the featured theme changes.
+  const fullCost = entry.fullPrice ?? theme.cost;
+  if (entry.price >= fullCost) return { ...theme, cost: entry.price };
+  return { ...theme, cost: entry.price, fullCost };
 }
 
 /**
@@ -632,8 +638,10 @@ export function buildPackShowcaseSelections(
   ];
 }
 
-/** Time for a pack that was on its way at the reload to reach the collection. */
-const INTERRUPTED_PACK_CHECK_MS = 2_500;
+/** When to look for a pack that was on its way at the reload: a monthly one can take 15 seconds. */
+const INTERRUPTED_PACK_CHECKS_MS = [2_500, 7_000, 14_000, 25_000, 45_000];
+
+const utcDay = () => new Date(serverNow()).toISOString().slice(0, 10);
 
 /**
  * Central stage for the pack page: a three-pack cover carousel centers
@@ -647,7 +655,9 @@ export function PackShowcase({
   themes: readonly ThemedPack[];
   monthlyEditions?: readonly MonthlyEdition[];
 }) {
-  const { coins, isPro, isLoading: playerLoading } = usePlayer();
+  const { coins, isPro, isLoading: playerLoading, refresh: refreshPlayer } = usePlayer();
+  const refreshPlayerRef = useRef(refreshPlayer);
+  refreshPlayerRef.current = refreshPlayer;
   const { status: sessionStatus, data: session } = useSession();
   const userId = session?.user?.id;
   const { notify } = useToast();
@@ -661,17 +671,31 @@ export function PackShowcase({
     if (!userId) return;
     const sentAt = takeInterruptedPackRequest();
     if (!sentAt || readPendingPackOpening(userId)) return;
-    const timer = setTimeout(() => {
-      getCollection({ sort: 'date-added', limit: 1 })
-        .then(({ cards }) => {
-          // A few seconds of slack, since the two clocks can differ.
-          if (Date.parse(cards[0]?.acquiredAt ?? '') < sentAt - 10_000 || !cards[0]) return;
-          notify('Your last pack was opened. Its cards are in your collection.', 'info');
-        })
-        .catch(() => undefined);
-    }, INTERRUPTED_PACK_CHECK_MS);
-    return () => clearTimeout(timer);
+    let found = false;
+    const look = async () => {
+      if (found) return;
+      const { cards } = await getCollection({ sort: 'date-added', limit: 1 });
+      // A few seconds of slack, since the two clocks can differ.
+      if (found || !cards[0] || !(Date.parse(cards[0].acquiredAt ?? '') >= sentAt - 10_000)) return;
+      found = true;
+      notify('Your last pack was opened. Its cards are in your collection.', 'info');
+      void refreshPlayerRef.current();
+    };
+    const timers = INTERRUPTED_PACK_CHECKS_MS.map((delay) =>
+      setTimeout(() => void look().catch(() => undefined), delay),
+    );
+    return () => timers.forEach(clearTimeout);
   }, [userId, notify]);
+  // The themes, their prices and the monthly editions change at midnight UTC: read the shop again.
+  const router = useRouter();
+  const shopDay = useRef(utcDay());
+  const renewShop = useCallback(async () => {
+    if (shopDay.current === utcDay()) return;
+    shopDay.current = utcDay();
+    router.refresh();
+    setProgressVersion((version) => version + 1);
+  }, [router]);
+  useVisiblePolling(renewShop, 30_000);
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
@@ -806,6 +830,7 @@ export function PackShowcase({
               themes={[current.theme]}
               progress={progress}
               onOpened={() => setProgressVersion((version) => version + 1)}
+              onOutdated={() => router.refresh()}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
             />
@@ -842,6 +867,7 @@ export function PackShowcase({
               <MonthlyPackPanel
                 key={current.edition.month}
                 edition={current.edition}
+                onOutdated={() => router.refresh()}
                 onOpeningChange={setIsOpening}
                 openRequest={openRequest}
               />

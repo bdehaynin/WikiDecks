@@ -59,7 +59,7 @@ describe('FriendsFeed', () => {
     expect(screen.getByText('2 bravos')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Say bravo to ada' }));
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'You cheered ada' })).toBeTruthy(),
+      expect(screen.getByRole('button', { name: 'You said bravo to ada' })).toBeTruthy(),
     );
     expect(cheerFriendMoment).toHaveBeenCalledWith('pull:p1');
   });

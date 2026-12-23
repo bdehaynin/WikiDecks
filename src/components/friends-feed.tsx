@@ -155,7 +155,7 @@ export function FriendsFeed() {
                     aria-pressed={item.cheered}
                     aria-label={
                       item.cheered
-                        ? `You cheered ${item.username}`
+                        ? `You said bravo to ${item.username}`
                         : `Say bravo to ${item.username}`
                     }
                     onClick={() => void cheer(item.key)}

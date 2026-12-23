@@ -1259,7 +1259,7 @@ export function CollectionView() {
               )}
             </p>
             <p className="text-sm leading-6 text-ink-muted">
-              Favorites, shiny cards and cards in auctions, pending trades, or active battles are
+              Favorites, shiny cards, showcase cards and cards in an auction, trade or battle are
               kept.
             </p>
             <div className="flex justify-end gap-2">
