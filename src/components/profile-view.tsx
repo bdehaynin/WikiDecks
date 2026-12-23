@@ -369,8 +369,8 @@ export function ProfileView({
             </p>
           </div>
           {isSelf ? (
-            <div className="ml-auto flex items-center gap-3 max-sm:ml-[72px] max-sm:w-[calc(100%-72px)] sm:min-w-44 sm:justify-end">
-              <span className="text-right">
+            <div className="ml-auto flex items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:border-t max-sm:border-surface-border max-sm:pt-3 sm:min-w-44 sm:justify-end">
+              <span className="sm:text-right">
                 <span className="block text-sm font-medium text-ink-body">
                   {profile.public === false ? 'Private profile' : 'Public profile'}
                 </span>
@@ -527,12 +527,7 @@ export function ProfileView({
       {profileTab === 'showcase' && (
         <>
           {/* -------------------------------------------------------------- Stats */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <StatTile
-              icon={<BookMarked className="h-4 w-4 text-blue-400" aria-hidden />}
-              label="Cards"
-              value={profile.stats.cards}
-            />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatTile
               icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
               label="Battles played"
@@ -601,24 +596,6 @@ export function ProfileView({
               cards in the catalog
             </p>
           </section>
-          {isSelf ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Link
-                href="/collection"
-                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-ink-body transition-colors hover:border-emerald-500/40 hover:text-ink"
-              >
-                <BookMarked className="h-6 w-6 text-emerald-400" aria-hidden />
-                My Collection
-              </Link>
-              <Link
-                href="/friends"
-                className="panel flex min-h-24 flex-col items-center justify-center gap-2 text-sm font-medium text-ink-body transition-colors hover:border-emerald-500/40 hover:text-ink"
-              >
-                <UserRound className="h-6 w-6 text-emerald-400" aria-hidden />
-                My Friends
-              </Link>
-            </div>
-          ) : null}
         </>
       )}
 
