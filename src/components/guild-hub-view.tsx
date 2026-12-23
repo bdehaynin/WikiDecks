@@ -22,6 +22,7 @@ import {
   type PurchasedCard,
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
+import { cn } from '@/lib/cn';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
@@ -178,13 +179,13 @@ function GuildMenu({
     <div ref={root} className="relative">
       <button
         type="button"
-        className="btn-ghost"
+        className="btn-ghost max-sm:min-w-11 max-sm:px-2"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <Ellipsis className="h-4 w-4" aria-hidden />
-        Guild menu
+        <span className="max-sm:sr-only">Guild menu</span>
       </button>
       {open ? (
         <div
@@ -377,9 +378,9 @@ export function GuildHubDashboard({
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
   return (
     <div className="space-y-4">
-      <header className="panel space-y-3 p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere]">
+      <header className="panel space-y-3 p-5 max-sm:p-4">
+        <div className="flex flex-wrap items-center gap-3 max-sm:flex-nowrap max-sm:gap-2">
+          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:text-lg max-sm:leading-tight">
             {guild.name}
             {guild.tag ? (
               <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
@@ -388,7 +389,9 @@ export function GuildHubDashboard({
             ) : null}
           </h2>
           <button className="btn-primary" onClick={() => setModal('invite')}>
-            Invite friends
+            <span>
+              Invite <span className="max-sm:sr-only">friends</span>
+            </span>
           </button>
           <GuildMenu
             canEdit={guild.role === 'LEADER'}
@@ -403,8 +406,13 @@ export function GuildHubDashboard({
             }}
           />
         </div>
-        {guild.description ? <p className="text-sm text-ink-muted">{guild.description}</p> : null}
-        <p className="text-xs text-ink-muted">
+        {/* Phones say this on the first tab only, or every tab starts half a screen down. */}
+        {guild.description ? (
+          <p className={cn('text-sm text-ink-muted', tab !== 'home' && 'max-sm:hidden')}>
+            {guild.description}
+          </p>
+        ) : null}
+        <p className={cn('text-xs text-ink-muted', tab !== 'home' && 'max-sm:hidden')}>
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
@@ -417,7 +425,12 @@ export function GuildHubDashboard({
           </p>
         ) : null}
         {guild.isHouse ? (
-          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100">
+          <p
+            className={cn(
+              'flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100',
+              tab !== 'home' && 'max-sm:hidden',
+            )}
+          >
             <HouseBadge />
             <span>
               Starter guild run by the game. It is not ranked on the guild boards, but its weekly
@@ -427,18 +440,21 @@ export function GuildHubDashboard({
         ) : null}
         <nav
           aria-label="Guild sections"
-          className="flex gap-2 max-sm:-mx-1 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
+          className="flex gap-2 max-sm:-mx-1.5 max-sm:gap-1 sm:overflow-x-auto"
         >
           {TABS.map((t) => (
             <button
               key={t}
               onClick={() => selectTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:px-2.5`}
+              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:flex-auto max-sm:px-1.5 max-sm:text-xs`}
             >
-              {t === 'members'
-                ? `Members (${guild.memberCount})`
-                : t.charAt(0).toUpperCase() + t.slice(1)}
+              <span>
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+                {t === 'members' ? (
+                  <span className="max-sm:hidden"> ({guild.memberCount})</span>
+                ) : null}
+              </span>
             </button>
           ))}
         </nav>
