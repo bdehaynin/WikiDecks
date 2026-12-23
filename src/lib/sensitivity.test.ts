@@ -186,3 +186,29 @@ describe('isSensitiveArticle', () => {
     expect(isSensitiveArticle({ wikiTitle: 'Pornography', extract: undefined })).toBe(true);
   });
 });
+
+describe('explicit and gruesome pictures of neutral articles', () => {
+  const withPicture = (fileCategories: string[]) =>
+    isSensitiveArticle({ wikiTitle: 'Neutral topic', fileCategories });
+
+  it.each([
+    'Erect human penis at pre-ejaculation',
+    'Male people performing cunnilingus in art',
+    'Close-up photographs of human penises',
+    'Nude standing women',
+    'Strap-on dildo',
+    'Killing in Nanjing Massacre',
+    'Lynchings in California',
+    'Katyń mass graves',
+  ])('blurs %s', (category) => expect(withPicture([category])).toBe(true));
+
+  it.each([
+    'Flaccid human penis in art',
+    'Nude women in art',
+    'Drawings of nude standing women',
+    'Male condoms',
+    'Death penalty maps',
+    'David Lynch',
+    'Prostitution maps',
+  ])('leaves %s clear', (category) => expect(withPicture([category])).toBe(false));
+});

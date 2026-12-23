@@ -31,6 +31,9 @@
  *   the picture's own file categories.
  * - `GRAPHIC`: what the card is about (its title) or what its picture shows.
  *   A film, a novel or a person that merely deals with violence stays clear.
+ * - `ADULT_PICTURE`, `GRAPHIC_PICTURE`: what Commons calls an explicit or
+ *   gruesome photo, for articles whose own words are clinical or neutral
+ *   (Pre-ejaculate, Nanjing Massacre). File categories only.
  * - `GRAPHIC_CATEGORIES`: the few article categories that are the graphic
  *   subject itself.
  * - `LEAD`: the lead mentions far more than the card shows, so only the most
@@ -53,6 +56,12 @@ const GORE = /\b(?:gore|corpses?)\b/;
 
 const GRAPHIC_CATEGORIES =
   /^(?:corpses|bog bodies|executions|execution methods|torture|cannibalism|.*\b(?:instruments of torture|torture devices|gore films|splatter films))$/i;
+
+const ADULT_PICTURE =
+  /^(?:nude|topless|photographs of nude)\b(?!.*\b(?:in art|statues|sculptures|paintings)\b)|\b(?:erect human|(?:photographs of|male|female) human (?:penis|vulva)|human vagina|vulvas?\b|scrotums|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage)/i;
+
+const GRAPHIC_PICTURE =
+  /\b(?:lynchings|mass graves?|killing in nanjing|victims of acid|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
 
 const LEAD = /\b(?:pornograph|hentai|snuff film)/i;
 
@@ -96,7 +105,9 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
     (!benignTitle && GRAPHIC.test(title)) ||
     GORE.test(description) ||
     categories.some((category) => GRAPHIC_CATEGORIES.test(category)) ||
-    fileCategories.some((category) => GRAPHIC.test(category) || GORE.test(category)) ||
+    fileCategories.some((category) =>
+      [GRAPHIC, GORE, ADULT_PICTURE, GRAPHIC_PICTURE].some((signal) => signal.test(category)),
+    ) ||
     LEAD.test(input.extract ?? '')
   );
 }
