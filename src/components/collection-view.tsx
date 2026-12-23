@@ -244,6 +244,14 @@ export function CollectionView() {
     void load(keptPage.current * PAGE_LIMIT, true);
     keptPage.current = 0;
   }, [load]);
+
+  // The connection is back: load what the filters ask for without waiting for a tap.
+  useEffect(() => {
+    if (!error || data === null) return;
+    const again = () => void load();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [error, data, load]);
   useEffect(() => {
     keep({
       search: debouncedSearch,
@@ -918,9 +926,12 @@ export function CollectionView() {
       {error && data !== null ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
         >
           {error}
+          <button type="button" onClick={() => void load()} className="font-semibold underline">
+            Try again
+          </button>
         </p>
       ) : null}
 

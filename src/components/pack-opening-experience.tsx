@@ -60,6 +60,7 @@ import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
 import {
   readPendingPackOpening,
+  updatePendingFavorite,
   updatePendingPackOpening,
   finishPendingPackOpening,
 } from '@/lib/pack-opening-resume';
@@ -193,7 +194,10 @@ export function PackOpeningExperience({
       : card;
   }
   function favoriteChanged(card: DisplayCard, value: boolean) {
-    if (card.userCardId) setFavorites((prev) => ({ ...prev, [card.userCardId!]: value }));
+    const id = card.userCardId;
+    if (!id) return;
+    setFavorites((prev) => ({ ...prev, [id]: value }));
+    updatePendingFavorite(userId, opening.seed, id, value);
   }
   const activeCard = cardAt(active);
   const revealWidth = useRevealCardWidth(

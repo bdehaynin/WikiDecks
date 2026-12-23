@@ -23,6 +23,7 @@ import { ArrowRight, ArrowUpCircle, FlaskConical, Loader2, Package } from 'lucid
 
 import { sharedCollectionTag } from '@/lib/cards/variants';
 import {
+  answerLost,
   ApiError,
   errorMessage,
   tradeUpBulkCraft,
@@ -39,6 +40,7 @@ import { RARITY_TEXT } from '@/lib/rarity-styles';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
@@ -78,6 +80,10 @@ export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 
 /** Tiers that can be traded up, cheapest first (Legendary is the ceiling). */
 const CRAFTABLE_TIERS = RARITY_TIERS.filter((entry) => SUCCESSORS[entry]);
+
+/** Trying again would use up more cards. */
+const TRADE_UP_LOST =
+  'The connection was lost. Your trade-up may have gone through: check your newest cards before you try again.';
 
 export function TradeUpPanel() {
   const { notify } = useToast();
@@ -229,7 +235,9 @@ export function TradeUpPanel() {
       notify(`${outcome.craftCount} new card${outcome.craftCount === 1 ? '' : 's'}.`, 'success');
       await loadPanel();
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not complete the bulk trade-up.');
+      const message = answerLost(cause)
+        ? TRADE_UP_LOST
+        : errorMessage(cause, 'Could not complete the bulk trade-up.');
       setError(message);
       notify(message);
       // The copies on screen may be stale (starred, listed or crafted elsewhere).
@@ -260,8 +268,9 @@ export function TradeUpPanel() {
     } catch (cause) {
       // The copies on screen may be stale (crafted elsewhere); reload them.
       void loadPanel();
-      const message =
-        cause instanceof ApiError && cause.status === 409
+      const message = answerLost(cause)
+        ? TRADE_UP_LOST
+        : cause instanceof ApiError && cause.status === 409
           ? errorMessage(cause, 'Those cards cannot be traded up right now.')
           : errorMessage(cause, 'Could not complete the trade-up.');
       setError(message);
@@ -273,14 +282,7 @@ export function TradeUpPanel() {
 
   if (cards === null) {
     return loadFailed ? (
-      <EmptyState
-        title="Could not load your cards"
-        action={
-          <button type="button" onClick={() => void loadPanel()} className="btn-primary">
-            Try again
-          </button>
-        }
-      />
+      <LoadError message="Could not load your cards" onRetry={loadPanel} />
     ) : (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />

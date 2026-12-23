@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { Link2, Loader2, Shield, Sparkles, Trophy } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
 import { getCollection, errorMessage } from '@/lib/api-client';
@@ -133,6 +134,11 @@ export function WikiBattleMatch({ id }: { id: string }) {
   }, [view?.status]);
   const me = view?.players.find((p) => p.id === userId);
   const other = view?.players.find((p) => p.id !== userId);
+  // The guide's battle step counts once both decks are locked, not when the match is only created.
+  const played = view !== null && !['pending', 'deck_selection'].includes(view.status);
+  useEffect(() => {
+    if (played && userId) updateFirstVisitMemory(userId, { battled: true });
+  }, [played, userId]);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
   return (

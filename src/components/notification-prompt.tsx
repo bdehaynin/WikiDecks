@@ -10,7 +10,8 @@
  * It appears at one of two moments, never on a cold page load:
  * - Right after the player finishes a pack (`PACK_FINISHED_EVENT`), on any
  *   device: for a new player that is their first pack, the moment the game
- *   has just paid off. It shows on the Packs page only.
+ *   has just paid off. It shows on the Packs page only, and leaves players who
+ *   still follow the first-visit guide alone until a later pack.
  * - Once WikiDecks runs from the home screen on a phone (standalone
  *   display). iOS only allows web push for installed apps, so this is the
  *   follow-up to `MobileInstallBanner`.
@@ -22,7 +23,7 @@
  * unsupported or unconfigured, and reminder emails already on.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSession } from 'next-auth/react';
 import { Bell, X } from 'lucide-react';
 
@@ -35,6 +36,8 @@ import {
 } from '@/lib/pwa';
 import { getMobileOs, isCapacitorNative } from '@/lib/platform';
 import { enableWebPush, getWebPushState, supportsWebPush } from '@/lib/web-push';
+
+import { useDialogControls } from './use-dialog-controls';
 
 interface Offer {
   push: boolean;
@@ -90,6 +93,8 @@ export function NotificationPrompt() {
       if (!push && !(afterPack && email)) return;
       // One window at a time: wait for the install banner, the guide or a card to close.
       while (playerIsBusy(afterPack)) {
+        // A newcomer has a guide to follow: the next finished pack is soon enough.
+        if (afterPack && document.querySelector('[data-first-visit-guide]')) return;
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
       }
       if (!hasDeclinedNotifyPrompt()) setOffer({ push, email });
@@ -153,80 +158,100 @@ export function NotificationPrompt() {
   if (!offer) return null;
 
   return (
+    <PromptSheet label={offer.push ? 'Turn on notifications' : 'Email reminders'} onClose={dismiss}>
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
+        >
+          <Bell className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+            Notifications
+          </span>
+          <span className="block text-lg font-bold text-ink">Never miss a thing</span>
+        </span>
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Close"
+          className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
+        >
+          <X className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+        {offer.push
+          ? 'Get notified when someone outbids you, buys your card or challenges you, and when your free packs are ready.'
+          : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
+      </p>
+      {offer.push && offer.email ? (
+        <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-ink ring-1 ring-inset ring-[var(--border2)]">
+          <input
+            type="checkbox"
+            checked={emailChecked}
+            onChange={(event) => setEmailChecked(event.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-blue-600"
+          />
+          <span>
+            Also email me reminders
+            <span className="mt-0.5 block text-xs text-ink-muted">
+              When my streak is about to break or free packs are waiting. Unsubscribe anytime.
+            </span>
+          </span>
+        </label>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => void accept()}
+        disabled={busy}
+        className="btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3"
+      >
+        <Bell className="h-4 w-4" aria-hidden />
+        {offer.push ? 'Turn on notifications' : 'Email me reminders'}
+      </button>
+      <button
+        type="button"
+        onClick={dismiss}
+        className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+      >
+        No thanks
+      </button>
+    </PromptSheet>
+  );
+}
+
+function PromptSheet({
+  label,
+  onClose,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
+  return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
       role="presentation"
     >
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={offer.push ? 'Turn on notifications' : 'Email reminders'}
+        aria-label={label}
+        tabIndex={-1}
         className="w-full rounded-t-2xl bg-[var(--panel-solid)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-[var(--border2)] sm:max-w-md sm:rounded-2xl sm:pb-5"
       >
-        <div className="flex items-start gap-3">
-          <span
-            aria-hidden
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
-          >
-            <Bell className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-              Notifications
-            </span>
-            <span className="block text-lg font-bold text-ink">Never miss a thing</span>
-          </span>
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
-          >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
-          {offer.push
-            ? 'Get notified when someone outbids you, buys your card or challenges you, and when your free packs are ready.'
-            : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
-        </p>
-        {offer.push && offer.email ? (
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-ink ring-1 ring-inset ring-[var(--border2)]">
-            <input
-              type="checkbox"
-              checked={emailChecked}
-              onChange={(event) => setEmailChecked(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-blue-600"
-            />
-            <span>
-              Also email me reminders
-              <span className="mt-0.5 block text-xs text-ink-muted">
-                When my streak is about to break or free packs are waiting. Unsubscribe anytime.
-              </span>
-            </span>
-          </label>
-        ) : null}
-        {error ? (
-          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">
-            {error}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => void accept()}
-          disabled={busy}
-          className="btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3"
-        >
-          <Bell className="h-4 w-4" aria-hidden />
-          {offer.push ? 'Turn on notifications' : 'Email me reminders'}
-        </button>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-        >
-          No thanks
-        </button>
+        {children}
       </div>
     </div>
   );

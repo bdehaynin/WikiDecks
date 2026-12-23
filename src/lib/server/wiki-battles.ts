@@ -492,8 +492,12 @@ export async function forfeitLiveBattles(userId: string): Promise<string[]> {
   const winners: string[] = [];
   for (const { id, challengerId, opponentId } of live) {
     try {
-      await battleAction(id, userId, { action: 'forfeit' });
-      winners.push(challengerId === userId ? opponentId : challengerId);
+      // First let a clock that ran out settle the battle: that result stands.
+      let view = await battleAction(id, userId, { action: 'read' });
+      if (liveBattle.includes(view.status))
+        view = await battleAction(id, userId, { action: 'forfeit' });
+      const rival = challengerId === userId ? opponentId : challengerId;
+      if (view.winnerId === rival) winners.push(rival);
     } catch (error) {
       // It can end by itself in the meantime.
       if (!(error instanceof BattleError)) throw error;

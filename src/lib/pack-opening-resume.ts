@@ -101,6 +101,21 @@ export function updatePendingPackOpening(
   writePending(userId, { ...pending, ...progress });
 }
 
+/** Keep a star given or taken during the reveal, so a resumed reveal shows it. */
+export function updatePendingFavorite(
+  userId: string | null | undefined,
+  seed: string,
+  userCardId: string,
+  isFavorite: boolean,
+): void {
+  const pending = readPendingPackOpening(userId);
+  if (!pending || pending.opening.seed !== seed) return;
+  const cards = pending.opening.cards.map((card) =>
+    card.userCardId === userCardId ? { ...card, isFavorite } : card,
+  );
+  writePending(userId, { ...pending, opening: { ...pending.opening, cards } });
+}
+
 /** Clear only the opening being completed, so an older tab cannot erase a newer one. */
 export function finishPendingPackOpening(userId: string | null | undefined, seed: string): void {
   if (!userId) return;

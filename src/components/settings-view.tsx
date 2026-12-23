@@ -273,7 +273,9 @@ export function SettingsView() {
           />
         </dl>
         <EmailVerificationNotice verified={account?.emailVerified} />
-        <p className="text-xs text-ink-muted">Tier: {isPro ? 'PRO' : 'FREE'}</p>
+        <p className="text-xs text-ink-muted">
+          Tier: {coins === null ? '-' : isPro ? 'PRO' : 'FREE'}
+        </p>
         <UsernameEditor
           current={session.user.username}
           changedAt={account?.usernameChangedAt}

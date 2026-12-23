@@ -21,6 +21,7 @@ import { useSession } from 'next-auth/react';
 import { Loader2, LogIn, Plus, Search, Send, Users, X } from 'lucide-react';
 
 import {
+  answerLost,
   ApiError,
   createGuild,
   errorMessage,
@@ -524,6 +525,7 @@ function mergeChat(earlier: GuildChatMessage[], later: GuildChatMessage[]): Guil
 }
 
 function GuildChat({ guildId }: { guildId: string }) {
+  const myId = useSession().data?.user?.id;
   const [messages, setMessages] = useState<GuildChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -596,6 +598,22 @@ function GuildChat({ guildId }: { guildId: string }) {
         current.some((m) => m.id === result.message.id) ? current : [...current, result.message],
       );
     } catch (cause) {
+      // No answer: the message may have arrived. Show it if it did, so it is not sent twice.
+      if (answerLost(cause)) {
+        const chat = await getGuildMessages(guildId).catch(() => null);
+        if (chat) {
+          setMessages((current) => mergeChat(current, chat.messages));
+          const known = new Set(messages.map((message) => message.id));
+          const arrived = chat.messages.some(
+            (message) =>
+              message.author.id === myId && message.content === content && !known.has(message.id),
+          );
+          if (arrived) {
+            setDraft((now) => (now.trim() === content ? '' : now));
+            return;
+          }
+        }
+      }
       const message = errorMessage(cause, 'Could not send the message.');
       setFeedback(message);
       notify(message);

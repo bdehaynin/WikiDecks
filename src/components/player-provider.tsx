@@ -38,6 +38,9 @@ import { getCollection } from '@/lib/api-client';
 export const PLAYER_BALANCE_REFRESH_EVENT = 'wikidecks:refresh-player-balance';
 export const PLAYER_AUCTION_SALE_EVENT = 'wikidecks:player-auction-sale';
 
+/** Wait before reading the balance again after a failure. */
+const RETRY_MS = 5_000;
+
 interface PlayerContextValue {
   /** Live balance, or `null` while unknown / signed out. */
   coins: number | null;
@@ -99,6 +102,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     window.addEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
     return () => window.removeEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
   }, [status, refresh]);
+
+  // The first read failed: until one works, a PRO player looks like a FREE one with no balance.
+  const unread = status === 'authenticated' && coins === null && !isLoading;
+  useEffect(() => {
+    if (!unread) return;
+    const retry = () => void refresh();
+    const timer = window.setTimeout(retry, RETRY_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [unread, refresh]);
 
   const setCoins = useCallback((next: number) => setCoinsState(next), []);
 

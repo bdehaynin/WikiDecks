@@ -10,10 +10,12 @@
 
 import { NextResponse } from 'next/server';
 
+import type { Prisma } from '@/generated/prisma/client';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { TRADE_CANCELLED, TRADE_PENDING } from '@/lib/trades';
 import { readBody } from '@/lib/server/read-body';
+import { retryOnConflict } from '@/lib/server/transaction-errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
   if (!friendshipId) return fail('friendshipId is required.', 400);
 
   try {
-    const removed = await prisma.$transaction(async (tx) => {
+    const remove = async (tx: Prisma.TransactionClient) => {
       const friendship = await tx.friendship.findFirst({
         where: { id: friendshipId, OR: [{ requesterId: userId }, { addresseeId: userId }] },
         select: { requesterId: true, addresseeId: true },
@@ -58,7 +60,11 @@ export async function POST(request: Request) {
         data: { status: TRADE_CANCELLED, resolvedAt: new Date() },
       });
       return count > 0;
-    });
+    };
+    // Serializable, as creating an offer is: one sent at the same moment cannot outlive the friendship.
+    const removed = await retryOnConflict(() =>
+      prisma.$transaction(remove, { isolationLevel: 'Serializable' }),
+    );
     if (!removed) return fail('Friendship not found.', 404);
     return NextResponse.json({ friendshipId, removed: true });
   } catch (error) {

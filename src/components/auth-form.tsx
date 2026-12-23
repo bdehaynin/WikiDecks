@@ -261,7 +261,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
         {isRegister ? null : (
           <p className="-mt-2 text-right text-xs">
-            <Link href="/forgot-password" className="text-ink-accent hover:underline">
+            <Link
+              href={
+                searchParams.get('callbackUrl')
+                  ? `/forgot-password?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                  : '/forgot-password'
+              }
+              className="text-ink-accent hover:underline"
+            >
               Forgot your password?
             </Link>
           </p>
@@ -284,11 +291,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         {isRegister ? (
           <p className="text-[11px] leading-relaxed text-ink-muted">
             By creating an account you accept the{' '}
-            <Link href="/legal/terms" className="text-ink-accent hover:underline">
+            <Link href="/legal/terms" target="_blank" className="text-ink-accent hover:underline">
               Terms
             </Link>{' '}
             and acknowledge the{' '}
-            <Link href="/legal/privacy" className="text-ink-accent hover:underline">
+            <Link href="/legal/privacy" target="_blank" className="text-ink-accent hover:underline">
               Privacy Policy
             </Link>
             .

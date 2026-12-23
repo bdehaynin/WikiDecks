@@ -333,6 +333,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [listingView, setListingView] = useState<'active' | 'sales'>(kept?.listingView ?? 'active');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
+  /** Until a read works, the tab shows no count rather than a false 0. */
+  const [listingsKnown, setListingsKnown] = useState(false);
   const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
   const [salesHasMore, setSalesHasMore] = useState(false);
   const [listingsLoading, setListingsLoading] = useState(false);
@@ -509,6 +511,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       }
       const board = await listAuctions({ mine: true, sort: 'ending', limit: 60 });
       setMyListings(board.auctions);
+      setListingsKnown(true);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your listings.'));
     } finally {
@@ -623,7 +626,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     let cancelled = false;
     void listAuctions({ mine: true, sort: 'ending', limit: 60 })
       .then((board) => {
-        if (!cancelled) setMyListings(board.auctions);
+        if (cancelled) return;
+        setMyListings(board.auctions);
+        setListingsKnown(true);
       })
       .catch(() => {
         // The listings tab loads (and reports errors) on its own when opened.
@@ -753,7 +758,15 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             void cancelListing(bidTarget.id);
             setBidTarget(null);
           }}
-          onUpdate={setBidTarget}
+          onUpdate={(next) => {
+            setBidTarget(next);
+            // It just closed: the lists behind this page still show it running.
+            if (bidTarget.status === 'ACTIVE' && next.status !== 'ACTIVE') {
+              void refresh();
+              void refreshBids();
+              void refreshListings();
+            }
+          }}
         />
       ) : (
         <>
@@ -768,26 +781,30 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               onClick={() => setTab('listings')}
               label="My listings"
               shortLabel="Listings"
-              count={`${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}`}
+              count={
+                listingsKnown
+                  ? `${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}`
+                  : undefined
+              }
             />
             <SectionTab
               active={tab === 'bids'}
               onClick={() => setTab('bids')}
               label="My bids"
               shortLabel="Bids"
-              count={bids?.activeCount ?? 0}
+              count={bids?.activeCount}
             />
             <SectionTab
               active={tab === 'won'}
               onClick={() => setTab('won')}
               label="Won"
-              count={bids?.wonCount ?? 0}
+              count={bids?.wonCount}
             />
             <SectionTab
               active={tab === 'history'}
               onClick={() => setTab('history')}
               label="History"
-              count={bids?.historyCount ?? 0}
+              count={bids?.historyCount}
             />
           </div>
 
@@ -1686,6 +1703,9 @@ function AuctionPage({
     };
   }, [auction.card.id, historyRetry]);
 
+  /** Moves when a bid is sent and when it is answered: a lot read before that is out of date. */
+  const bidsSent = useRef(0);
+
   /** `onlyMaximum`: the top bidder changes their maximum and their bid stays where it is. */
   async function submit(onlyMaximum: boolean) {
     const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
@@ -1707,6 +1727,7 @@ function AuctionPage({
     }
     setIsSubmitting(true);
     setFeedback(null);
+    bidsSent.current += 1;
     try {
       const result = await placeAuctionBid(auction.id, bid, max);
       onBalance(result.coinsRemaining);
@@ -1772,6 +1793,7 @@ function AuctionPage({
       setFeedback({ kind: 'error', text: message });
       notify(message);
     } finally {
+      bidsSent.current += 1;
       setIsSubmitting(false);
     }
   }
@@ -1808,13 +1830,14 @@ function AuctionPage({
     let cancelled = false;
     const poll = async () => {
       if (document.hidden) return;
+      const sentBefore = bidsSent.current;
       try {
         // Past its close, the lot is settled here: nothing else may do it for hours.
         if (new Date(auction.expiresAt).getTime() <= serverNow())
           await settleAuctions(auction.id).catch(() => undefined);
         const { auctions } = await listAuctions({ id: auction.id });
         const fresh = auctions.find((entry) => entry.id === auction.id);
-        if (cancelled || !fresh) return;
+        if (cancelled || !fresh || bidsSent.current !== sentBefore) return;
         const shown = shownRef.current;
         const mine = shown.isHighestBidder || fresh.isHighestBidder || fresh.isSeller;
         // An automatic bid moved coins, or the sale just went through.

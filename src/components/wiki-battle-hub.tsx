@@ -15,10 +15,11 @@ import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RecentBattlesPanel } from '@/components/recent-battles';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { answerLost } from '@/lib/api-client';
 import { NEED_CARDS_MESSAGE } from '@/lib/wiki-battle';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
-import { FirstVisitGuide, updateFirstVisitMemory } from '@/components/first-visit-guide';
+import { FirstVisitGuide } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
 /** The room's stored phase, in the player's words. */
@@ -77,15 +78,22 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     };
   }, [modal, notify, status]);
 
+  /** No answer came back, but the battle may exist: show the list instead of starting a second one. */
+  async function showRunning() {
+    setModal(null);
+    await load();
+    notify('The connection was lost. If your battle started, it is in the list below.');
+  }
+
   async function quickMatch() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await battleRequest<{ id: string }>('/api/battles/quick', {}, 'POST');
-      if (session?.user?.id) updateFirstVisitMemory(session.user.id, { battled: true });
       router.push(`/battle/${result.id}`);
     } catch (cause) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) setNeedCards(true);
+      else if (answerLost(cause)) await showRunning();
       else notify(cause instanceof Error ? cause.message : 'Could not start a quick match.');
     } finally {
       setBusy(false);
@@ -107,7 +115,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) {
         setModal(null);
         setNeedCards(true);
-      } else notify(cause instanceof Error ? cause.message : 'Could not create battle.');
+      } else if (answerLost(cause)) await showRunning();
+      else notify(cause instanceof Error ? cause.message : 'Could not create battle.');
     } finally {
       setBusy(false);
     }

@@ -61,9 +61,15 @@ function SuccessLine({ children }: { children: ReactNode }) {
 }
 
 function BackToSignIn() {
+  // The page the player asked for before signing in; the sign-in form checks it.
+  const [href, setHref] = useState('/login');
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get('callbackUrl');
+    if (asked) setHref(`/login?callbackUrl=${encodeURIComponent(asked)}`);
+  }, []);
   return (
     <p className="text-center text-sm text-ink-muted">
-      <Link href="/login" className="text-ink-accent hover:underline">
+      <Link href={href} className="text-ink-accent hover:underline">
         Back to sign in
       </Link>
     </p>

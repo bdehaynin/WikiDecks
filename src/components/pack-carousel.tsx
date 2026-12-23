@@ -656,6 +656,9 @@ export function PackShowcase({
   monthlyEditions?: readonly MonthlyEdition[];
 }) {
   const { coins, isPro, isLoading: playerLoading, refresh: refreshPlayer } = usePlayer();
+  /** A pack is on its way, on screen, or being confirmed. */
+  const stageBusy = useRef(false);
+  const openingsStarted = useRef(0);
   const refreshPlayerRef = useRef(refreshPlayer);
   refreshPlayerRef.current = refreshPlayer;
   const { status: sessionStatus, data: session } = useSession();
@@ -672,11 +675,19 @@ export function PackShowcase({
     const sentAt = takeInterruptedPackRequest();
     if (!sentAt || readPendingPackOpening(userId)) return;
     let found = false;
+    const openingsBefore = openingsStarted.current;
     const look = async () => {
-      if (found) return;
+      // Another pack was opened since: its cards would be taken for the lost one's.
+      if (found || openingsStarted.current !== openingsBefore) return;
       const { cards } = await getCollection({ sort: 'date-added', limit: 1 });
       // A few seconds of slack, since the two clocks can differ.
-      if (found || !cards[0] || !(Date.parse(cards[0].acquiredAt ?? '') >= sentAt - 10_000)) return;
+      if (
+        found ||
+        openingsStarted.current !== openingsBefore ||
+        !cards[0] ||
+        !(Date.parse(cards[0].acquiredAt ?? '') >= sentAt - 10_000)
+      )
+        return;
       found = true;
       notify('Your last pack was opened. Its cards are in your collection.', 'info');
       void refreshPlayerRef.current();
@@ -690,7 +701,8 @@ export function PackShowcase({
   const router = useRouter();
   const shopDay = useRef(utcDay());
   const renewShop = useCallback(async () => {
-    if (shopDay.current === utcDay()) return;
+    // Not under a pack being opened: its panel goes away with its theme.
+    if (shopDay.current === utcDay() || stageBusy.current) return;
     shopDay.current = utcDay();
     router.refresh();
     setProgressVersion((version) => version + 1);
@@ -750,7 +762,9 @@ export function PackShowcase({
     setIsOpening(false);
     setIndex(nextIndex);
   };
+  stageBusy.current = isOpening || packOnItsWay || confirmingPack !== null;
   const requestOpen = (selection: PackShowcaseSelection) => {
+    openingsStarted.current += 1;
     if (selection.kind === 'themed' || selection.kind === 'monthly') {
       setConfirmingPack(selection);
       return;

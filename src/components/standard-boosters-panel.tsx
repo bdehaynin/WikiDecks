@@ -104,6 +104,14 @@ export function StandardBoostersPanel({
     void load();
   }, [load]);
 
+  // The connection is back: read the packs without waiting for a tap.
+  useEffect(() => {
+    if (!loadFailed) return;
+    const again = () => void load();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [loadFailed, load]);
+
   // Tick every second so the countdown visibly runs down in real time.
   useEffect(() => {
     const timer = setInterval(() => setNow(serverNow()), 1000);
