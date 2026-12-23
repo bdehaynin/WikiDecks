@@ -26,6 +26,7 @@ vi.mock('@/lib/api-client', () => ({
   tradeUpBulkCraft: vi.fn(),
   tradeUpCraft: vi.fn(),
   errorMessage: (_cause: unknown, fallback: string) => fallback,
+  answerLost: () => false,
   ApiError: class extends Error {},
 }));
 
