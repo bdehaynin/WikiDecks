@@ -15,9 +15,11 @@ vi.mock('@/lib/server/email', () => ({
   },
 }));
 vi.mock('@/lib/server/web-push', () => ({
+  PUSH_KEEP_SECONDS: 86_400,
   pushPublicKey: () => 'test-key',
   sendWebPush: async (userId: string, message: { tag: string }) => {
     sent.pushes.push({ userId, tag: message.tag });
+    return 1;
   },
 }));
 
@@ -34,7 +36,7 @@ describe.skipIf(!process.env.NOTIFICATIONS_TEST_DATABASE_URL)(
   () => {
     const prefix = `notify-${randomUUID().slice(0, 8)}`;
     const now = new Date('2026-12-17T20:00:00Z');
-    type Name = 'streaker' | 'graceful' | 'away' | 'awayNoOptIn' | 'online' | 'bot';
+    type Name = 'streaker' | 'graceful' | 'both' | 'away' | 'awayNoOptIn' | 'online' | 'bot';
     const ids = {} as Record<Name, string>;
 
     async function player(name: Name, data: Record<string, unknown> = {}) {
@@ -63,6 +65,15 @@ describe.skipIf(!process.env.NOTIFICATIONS_TEST_DATABASE_URL)(
         lastDailyClaimDate: yesterday,
         dailyStreakGraceUsed: false,
         emailStreak: true,
+      });
+      await player('both', {
+        dailyStreak: 5,
+        dailyStreakBest: 5,
+        lastDailyClaimDate: yesterday,
+        dailyStreakGraceUsed: true,
+        emailStreak: true,
+        emailFreePack: true,
+        lastSeenAt: new Date(now.getTime() - 30 * HOUR),
       });
       await player('away', {
         emailFreePack: true,
@@ -114,6 +125,18 @@ describe.skipIf(!process.env.NOTIFICATIONS_TEST_DATABASE_URL)(
         sent.emails.filter((email) => email.to.startsWith(prefix)).length +
           sent.pushes.filter((push) => Object.values(ids).includes(push.userId)).length,
       ).toBe(0);
+    });
+
+    it('sends one reminder an evening: the streak first, the free packs the next day', async () => {
+      const mine = () => sent.emails.filter((email) => email.to === `${prefix}-both@example.com`);
+      const kinds = () =>
+        prisma.emailNotice
+          .findMany({ where: { userId: ids.both }, orderBy: { createdAt: 'asc' } })
+          .then((rows) => rows.map((row) => row.kind));
+      expect(await kinds()).toEqual(['STREAK']);
+      await runReminders(new Date(now.getTime() + 24 * HOUR));
+      expect(mine()).toHaveLength(1);
+      expect(await kinds()).toEqual(['STREAK', 'FREE_PACK']);
     });
 
     it('emails an outbid player once per auction, and only while away', async () => {

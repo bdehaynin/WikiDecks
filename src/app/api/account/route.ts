@@ -31,6 +31,7 @@ import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
+import { keepReachedChests } from '@/lib/server/guild-chest';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
 import { forfeitLiveBattles, handOverParties } from '@/lib/server/wiki-battles';
 import { readBody } from '@/lib/server/read-body';
@@ -123,6 +124,13 @@ async function deleteUnlessCommitted(
     await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } });
     await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
   }
+
+  // The chests a guild already won stay won without this member's share.
+  const membership = await tx.guildMember.findUnique({
+    where: { userId },
+    select: { guildId: true },
+  });
+  if (membership) await keepReachedChests(tx, membership.guildId);
 
   await handOverParties(tx, userId);
   await tx.user.delete({ where: { id: userId } });

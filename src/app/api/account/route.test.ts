@@ -29,6 +29,8 @@ const battles = vi.hoisted(() => ({
   handOverParties: vi.fn(),
 }));
 vi.mock('@/lib/server/wiki-battles', () => battles);
+const keepReachedChests = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/server/guild-chest', () => ({ keepReachedChests }));
 const push = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/server/web-push', () => ({ sendWebPush: push }));
 vi.mock('@/lib/prisma', () => {
@@ -36,7 +38,7 @@ vi.mock('@/lib/prisma', () => {
     user: { findUnique: vi.fn(), delete: vi.fn() },
     auction: { findFirst: vi.fn() },
     guild: { findMany: vi.fn(async () => []), update: vi.fn() },
-    guildMember: { findFirst: vi.fn(), update: vi.fn() },
+    guildMember: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   };
   const $transaction = vi.fn(async (run: (client: typeof tx) => unknown) => run(tx));
   return { prisma: { ...tx, $transaction } };
@@ -74,6 +76,15 @@ describe('DELETE /api/account', () => {
     expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toMatchObject({
       isolationLevel: 'Serializable',
     });
+  });
+
+  it('writes down the chests the guild won before the member goes', async () => {
+    vi.mocked(prisma.guildMember.findUnique).mockResolvedValueOnce({ guildId: 'g' } as never);
+    await DELETE(req({ confirm: 'tester' }));
+    expect(keepReachedChests).toHaveBeenCalledWith(expect.anything(), 'g');
+    expect(keepReachedChests.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDelete.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('forfeits running battles and hands over group battles, but only when it goes through', async () => {

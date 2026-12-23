@@ -12,7 +12,8 @@
  * Each reminder goes by push to the player's devices and by email when the
  * player turned that email on. A player with neither gets nothing. Every
  * reminder is recorded in `email_notices`, so a retried tick never repeats
- * one. Bots and house accounts are never reminded.
+ * one. A player gets one reminder an evening: the streak goes first, and the
+ * free packs wait for the next day. Bots and house accounts are never reminded.
  */
 
 import 'server-only';
@@ -113,8 +114,8 @@ async function deliverReminder(
   if (!(await claimNotice(user.id, kind, refId))) return false;
   let delivered = false;
   if (hasPush) {
-    await sendWebPush(user.id, { ...push, url: content.path }, pushSeconds);
-    delivered = true;
+    // No device may be left: a removed app keeps its line until a push is refused.
+    delivered = (await sendWebPush(user.id, { ...push, url: content.path }, pushSeconds)) > 0;
   }
   if (email && (await sendNoticeEmail(user, kind, content))) delivered = true;
   if (!delivered) await releaseNotice(user.id, kind, refId);
@@ -209,10 +210,28 @@ export async function sendFreePackReminders(now: Date = new Date()): Promise<num
   let after: string | undefined;
   for (;;) {
     const candidates = await awayPlayers(now, after);
-    sent += await remindFreePacks(candidates, now);
+    const reminded = await remindedOfStreak(candidates, now);
+    sent += await remindFreePacks(
+      candidates.filter((user) => !reminded.has(user.id)),
+      now,
+    );
     if (candidates.length < BATCH) return sent;
     after = candidates.at(-1)!.id;
   }
+}
+
+/** Those among these players who already got tonight's streak reminder. */
+async function remindedOfStreak(players: { id: string }[], now: Date): Promise<Set<string>> {
+  if (players.length === 0) return new Set();
+  const rows = await prisma.emailNotice.findMany({
+    where: {
+      userId: { in: players.map((user) => user.id) },
+      kind: 'STREAK',
+      refId: utcDayStart(now).toISOString().slice(0, 10),
+    },
+    select: { userId: true },
+  });
+  return new Set(rows.map((row) => row.userId));
 }
 
 /** Players away for a while who asked for reminders, in id order, one batch after `after`. */
@@ -281,11 +300,10 @@ async function remindFreePacks(
 }
 
 export async function runReminders(now: Date = new Date()): Promise<ReminderRun> {
-  // Each on its own: free packs still go out when the streaks fail, then the run reports it.
-  const [streak, freePack] = await Promise.allSettled([
-    sendStreakReminders(now),
-    sendFreePackReminders(now),
-  ]);
+  // Streaks first, as they end tonight. Free packs still go out when the
+  // streaks fail, then the run reports it.
+  const [streak] = await Promise.allSettled([sendStreakReminders(now)]);
+  const [freePack] = await Promise.allSettled([sendFreePackReminders(now)]);
   if (streak.status === 'rejected') throw streak.reason;
   if (freePack.status === 'rejected') throw freePack.reason;
   return { streak: streak.value, freePack: freePack.value };

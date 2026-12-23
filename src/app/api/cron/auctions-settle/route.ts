@@ -9,6 +9,9 @@
  * tick settles each listing at most once. `CRON_SECRET` is required in
  * every environment: a missing secret halts with 503 instead of running
  * open, and the tick must bear it as `Authorization: Bearer <secret>`.
+ *
+ * Every step runs even when an earlier one failed; the answer is then 500, so
+ * the failure shows in the cron log instead of passing for a good run.
  */
 
 import { NextResponse } from 'next/server';
@@ -53,7 +56,10 @@ async function handle(request: Request) {
   }
 
   try {
-    const { settled } = await settleDueAuctions(new Date(), auctionId);
+    const failures: string[] = [];
+    const first = await settleDueAuctions(new Date(), auctionId);
+    const { settled } = first;
+    let failedLots = first.failed;
     // One call settles a capped batch. The daily run goes on until nothing is
     // due, so a day without visitors leaves no closed lot (and no bidder's
     // coins) waiting; a batch that settles nothing also ends it.
@@ -62,8 +68,11 @@ async function handle(request: Request) {
     while (!auctionId && batch > 0 && Date.now() < stopAt) {
       const next = await settleDueAuctions(new Date());
       batch = next.settled.length;
+      // A lot that failed is tried again with each batch: only the last count holds.
+      failedLots = next.failed;
       settled.push(...next.settled);
     }
+    if (failedLots > 0) failures.push('auctions');
     if (!auctionId) {
       try {
         // A batch that closes nothing ends it, so a battle that fails is not retried forever.
@@ -71,10 +80,11 @@ async function handle(request: Request) {
         await settleIdleParties({ take: 50 });
       } catch (error) {
         console.error('[cron/auctions-settle] closing battles failed:', error);
+        failures.push('battles');
       }
     }
     // Catches up last week's prizes when the Monday job failed; paid weeks are skipped.
-    if (!auctionId) await settleWeeklyPayouts();
+    if (!auctionId && (await settleWeeklyPayouts()).failed) failures.push('prizes');
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.
     if (!auctionId) {
@@ -82,9 +92,13 @@ async function handle(request: Request) {
         await runDailyBotTick(new Date());
       } catch (error) {
         console.error('[cron/auctions-settle] bot routine failed:', error);
+        failures.push('bots');
       }
     }
-    return NextResponse.json({ settled, count: settled.length });
+    const answer = { settled, count: settled.length };
+    return failures.length > 0
+      ? NextResponse.json({ ...answer, failures }, { status: 500 })
+      : NextResponse.json(answer);
   } catch (error) {
     console.error('[cron/auctions-settle] failed:', error);
     return NextResponse.json({ error: 'Could not settle auctions.' }, { status: 500 });

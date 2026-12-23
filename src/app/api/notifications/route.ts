@@ -197,7 +197,8 @@ export async function GET() {
         take: 20,
       }),
       prisma.roomInvite.findMany({
-        where: { inviteeId: userId, status: 'PENDING' },
+        // An invite to a room that has started or closed leads nowhere.
+        where: { inviteeId: userId, status: 'PENDING', room: { status: 'LOBBY' } },
         select: {
           id: true,
           createdAt: true,

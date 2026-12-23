@@ -49,6 +49,16 @@ export const AUCTION_EMAILS_PER_DAY = 6;
  */
 export const NOTICE_EMAILS_PER_DAY = 60;
 
+/**
+ * The part of that ceiling the daily reminders may use. They go out all at
+ * once, and would otherwise leave nothing for the auctions of the next 24
+ * hours, whose emails are about a player's own coins and cards.
+ */
+const REMINDER_SHARE = 2 / 3;
+
+/** Wait before the second and last try of an auction email. */
+const RETRY_AFTER_MS = 1500;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface NoticeContent {
@@ -248,39 +258,46 @@ export function renderNoticeEmail(
   return { subject: content.subject, text, html, headers };
 }
 
-/** Whether today's notification emails leave room for one more. */
-async function withinDailyLimit(now: Date): Promise<boolean> {
+/** Whether today's notification emails leave room for one more of this kind. */
+async function withinDailyLimit(kind: EmailNoticeKind, now: Date): Promise<boolean> {
   const configured = Number(process.env.EMAIL_NOTICES_PER_DAY);
   const limit = configured > 0 ? configured : NOTICE_EMAILS_PER_DAY;
-  const sent = await prisma.emailNotice.count({
-    where: {
-      createdAt: { gt: new Date(now.getTime() - DAY_MS) },
-      // A reminder may have gone out as a push only.
-      OR: [
-        { kind: { in: ['OUTBID', 'SOLD'] } },
-        { kind: 'STREAK', user: { emailStreak: true } },
-        { kind: 'FREE_PACK', user: { emailFreePack: true } },
-      ],
-    },
-  });
+  const createdAt = { gt: new Date(now.getTime() - DAY_MS) };
+  // A reminder may have gone out as a push only.
+  const reminders = [
+    { kind: 'STREAK' as const, user: { emailStreak: true } },
+    { kind: 'FREE_PACK' as const, user: { emailFreePack: true } },
+  ];
   // The notice being sent is already recorded, so it counts itself.
-  return sent <= limit;
+  const sent = await prisma.emailNotice.count({
+    where: { createdAt, OR: [{ kind: { in: ['OUTBID', 'SOLD'] } }, ...reminders] },
+  });
+  if (sent > limit) return false;
+  if (kind !== 'STREAK' && kind !== 'FREE_PACK') return true;
+  const reminded = await prisma.emailNotice.count({ where: { createdAt, OR: reminders } });
+  return reminded <= Math.floor(limit * REMINDER_SHARE);
 }
 
-/** Send one notice email. Does not record it: see `claimNotice`. */
+/**
+ * Send one notice email. Does not record it: see `claimNotice`. With `retry`,
+ * a send the mail service refused or did not answer is tried once more.
+ */
 export async function sendNoticeEmail(
   user: NoticeRecipient,
   kind: EmailNoticeKind,
   content: NoticeContent,
+  { retry = false }: { retry?: boolean } = {},
 ): Promise<boolean> {
   if (!wantsEmail(user, kind)) return false;
-  if (!(await withinDailyLimit(new Date()))) {
+  if (!(await withinDailyLimit(kind, new Date()))) {
     console.warn(`[email-notices] ${kind} email skipped: daily limit reached`);
     return false;
   }
   const email = renderNoticeEmail(user, kind, content, getAppUrl());
-  const result = await sendEmail({ to: user.email, ...email });
-  return result.sent;
+  if ((await sendEmail({ to: user.email, ...email })).sent) return true;
+  if (!retry) return false;
+  await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+  return (await sendEmail({ to: user.email, ...email })).sent;
 }
 
 /**
@@ -316,7 +333,8 @@ export async function emailAuctionNotice(
     });
     if (recent >= AUCTION_EMAILS_PER_DAY) return;
     if (!(await claimNotice(userId, kind, auctionId))) return;
-    if (!(await sendNoticeEmail(user, kind, content))) {
+    // Nothing sends an auction email again later, unlike the daily reminders.
+    if (!(await sendNoticeEmail(user, kind, content, { retry: true }))) {
       await releaseNotice(userId, kind, auctionId);
     }
   } catch (error) {

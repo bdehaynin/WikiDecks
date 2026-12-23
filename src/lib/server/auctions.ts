@@ -601,6 +601,8 @@ export async function settleDueAuctions(
   onlyId?: string,
 ): Promise<{
   settled: SettledAuction[];
+  /** Lots left as they were because closing them failed. */
+  failed: number;
 }> {
   const due = await prisma.auction.findMany({
     where: {
@@ -614,6 +616,7 @@ export async function settleDueAuctions(
   });
 
   const settled: SettledAuction[] = [];
+  let failed = 0;
   for (const { id } of due) {
     // One lot that fails to settle must not hold up the rest: the batch is
     // oldest first, so a throw here would block every later lot, every run.
@@ -622,6 +625,7 @@ export async function settleDueAuctions(
       result = await settleOneAuction(id, now);
     } catch (error) {
       console.error(`[auctions] could not settle ${id}:`, error);
+      failed += 1;
       continue;
     }
     if (result) {
@@ -639,7 +643,7 @@ export async function settleDueAuctions(
       }
     });
   }
-  return { settled };
+  return { settled, failed };
 }
 
 /**

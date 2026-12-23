@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
 import { readBody } from '@/lib/server/read-body';
+import { isTransactionConflict } from '@/lib/server/transaction-errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -91,6 +92,8 @@ export async function POST(request: Request) {
         });
     }
   } catch (error) {
+    if (isTransactionConflict(error))
+      return fail('These cards are busy right now. Try again in a moment.', 409, { code: 'BUSY' });
     console.error('[trades/respond] failed:', error);
     return fail('Could not answer the trade.', 500);
   }
