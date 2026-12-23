@@ -20,6 +20,7 @@ export function useBattleResource<T>(
   live: boolean,
   authenticated: boolean,
   intervalMs = 2000,
+  idleAfterMs?: number,
 ) {
   const [view, setView] = useState<T | null>(null);
   const [error, setError] = useState('');
@@ -46,7 +47,7 @@ export function useBattleResource<T>(
       }
     }
   }, [read]);
-  useVisiblePolling(load, intervalMs, live && authenticated && !missing);
+  useVisiblePolling(load, intervalMs, live && authenticated && !missing, idleAfterMs);
   const act = async (update: () => Promise<T>) => {
     if (working.current) return;
     working.current = true;

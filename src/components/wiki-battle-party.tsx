@@ -21,6 +21,12 @@ import { FactExplanation } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { useQuestionInView } from '@/components/use-question-in-view';
 
+/**
+ * Friends wait here for the host without touching the screen: polling slows
+ * down much later than on other pages, or they would miss the first question.
+ */
+const LOBBY_WAIT_MS = 20 * 60_000;
+
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
@@ -36,6 +42,8 @@ export function WikiBattleParty({ code }: { code: string }) {
     read,
     live,
     status === 'authenticated',
+    2000,
+    LOBBY_WAIT_MS,
   );
   const userId = session?.user?.id ?? '';
   const me = view?.players.find((p) => p.id === userId);
@@ -299,6 +307,8 @@ function PartyQuiz({
   onAnswer: (answer: number) => void;
 }) {
   const [seconds, setSeconds] = useState(0);
+  // Shown as chosen at once: on a slow phone the server's word takes seconds.
+  const [tapped, setTapped] = useState<{ index: number; answer: number } | null>(null);
   useEffect(() => {
     const offset = view.serverTime - Date.now();
     const tick = () =>
@@ -343,11 +353,14 @@ function PartyQuiz({
       </p>
       <QuizOptions
         options={question.quiz.options}
-        chosen={view.myAnswer}
+        chosen={view.myAnswer ?? (busy && tapped?.index === view.index ? tapped.answer : null)}
         correct={correct}
         counts={view.reveal?.counts}
         disabled={busy || reveal || view.myAnswer !== null || seconds === 0}
-        onAnswer={onAnswer}
+        onAnswer={(answer) => {
+          setTapped({ index: view.index, answer });
+          onAnswer(answer);
+        }}
       />
       {reveal ? (
         <p

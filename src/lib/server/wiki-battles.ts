@@ -1,4 +1,5 @@
 import 'server-only';
+import { retryOnConflict } from '@/lib/server/transaction-errors';
 import { randomInt, randomUUID } from 'node:crypto';
 
 import type { Prisma } from '@/generated/prisma/client';
@@ -7,6 +8,7 @@ import { isProTier, TIER_LIMITS } from '@/lib/pro';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
   advanceParty,
+  partyDeadline,
   articleQuiz,
   BATTLE_EXPIRY_MS,
   battleCoins,
@@ -170,7 +172,14 @@ async function quota(tx: Tx, id: string, kind: 'battle' | 'party', now = new Dat
       ? await tx.wikiBattle.count({
           where: { challengerId: id, createdAt: { gte: start }, opponent: { isBot: false } },
         })
-      : await tx.wikiParty.count({ where: { creatorId: id, createdAt: { gte: start } } });
+      : (await tx.wikiParty.count({ where: { creatorId: id, createdAt: { gte: start } } })) -
+        (await tx.wikiParty.count({
+          where: {
+            creatorId: id,
+            createdAt: { gte: start },
+            state: { path: ['inherited'], equals: true },
+          },
+        }));
   const limits = TIER_LIMITS[pro ? 'PRO' : 'FREE'];
   return {
     used,
@@ -529,12 +538,14 @@ export async function handOverParties(tx: Tx, userId: string): Promise<void> {
       data: {
         hostId: heir,
         ...(party.creatorId === userId ? { creatorId: heir } : {}),
-        ...(party.status === 'lobby'
-          ? {
-              state: json({ ...state, players: state.players.filter((p) => p.id !== userId) }),
-              memberIds: others,
-            }
-          : {}),
+        state: json({
+          ...state,
+          ...(party.creatorId === userId ? { inherited: true } : {}),
+          ...(party.status === 'lobby'
+            ? { players: state.players.filter((p) => p.id !== userId) }
+            : {}),
+        }),
+        ...(party.status === 'lobby' ? { memberIds: others } : {}),
       },
     });
   }
@@ -765,326 +776,337 @@ export async function battleAction(
   const [trending, linked] = locksDeck
     ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
     : [new Set<string>(), new Set<string>()];
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
-      const battle = await tx.wikiBattle.findUnique({ where: { id } });
-      requireRule(battle, 'Battle not found.', 404);
-      requireRule(
-        [battle.challengerId, battle.opponentId].includes(viewerId),
-        'This battle is private.',
-        403,
-      );
-      const state = battle.state as unknown as BattleState;
-      await currentNames(tx, state.players);
-      let status = battle.status;
-      let changed = false;
-      let pay = false;
-      let rating = (battle.rating ?? null) as BattleRatingResult | null;
-      const now = Date.now();
-      let deadline = battle.expiresAt;
-      const moveBefore = moveKey(status, state);
-      const expired = battle.expiresAt.getTime() <= now && liveBattle.includes(status);
-      if (!expired && status === 'active') {
-        // A question left open past its clock counts as a wrong answer.
-        const timeout = expireDefense(state, now);
-        changed ||= timeout.changed;
-        if (timeout.ended) {
-          status = 'completed';
-          pay = true;
+  // Two battles between the same players can end together and lock both in opposite order.
+  return retryOnConflict(() =>
+    prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
+        const battle = await tx.wikiBattle.findUnique({ where: { id } });
+        requireRule(battle, 'Battle not found.', 404);
+        requireRule(
+          [battle.challengerId, battle.opponentId].includes(viewerId),
+          'This battle is private.',
+          403,
+        );
+        const state = battle.state as unknown as BattleState;
+        await currentNames(tx, state.players);
+        let status = battle.status;
+        let changed = false;
+        let pay = false;
+        let rating = (battle.rating ?? null) as BattleRatingResult | null;
+        const now = Date.now();
+        let deadline = battle.expiresAt;
+        const moveBefore = moveKey(status, state);
+        const expired = battle.expiresAt.getTime() <= now && liveBattle.includes(status);
+        if (!expired && status === 'active') {
+          // A question left open past its clock counts as a wrong answer.
+          const timeout = expireDefense(state, now);
+          changed ||= timeout.changed;
+          if (timeout.ended) {
+            status = 'completed';
+            pay = true;
+          }
         }
-      }
-      if (expired) {
-        // The player who owed the move let their 24 hours run out.
-        const timeout = settleTurnTimeout(state, status);
-        status = timeout.status;
-        pay = timeout.pay;
-        changed = true;
-      } else if (input.action !== 'read') {
-        const me = state.players.find((p) => p.id === viewerId)!;
-        const other = state.players.find((p) => p.id !== viewerId)!;
-        if (input.action === 'accept') {
-          requireRule(
-            status === 'pending' && viewerId === battle.opponentId,
-            'Only the invited player can accept a pending challenge.',
-          );
-          // The challenge waits while they open a pack.
-          requireRule(await canBuildBattleDeck(tx, viewerId), NEED_CARDS_MESSAGE);
-          status = 'deck_selection';
-        } else if (input.action === 'withdraw_invite' || input.action === 'decline') {
-          requireRule(status === 'pending', 'The challenge is no longer pending.');
-          requireRule(
-            input.action === 'decline'
-              ? viewerId === battle.opponentId
-              : viewerId === battle.challengerId,
-            'You cannot cancel this invitation.',
-            403,
-          );
-          status = 'cancelled';
-        } else if (input.action === 'forfeit') {
-          requireRule(
-            ['deck_selection', 'active'].includes(status),
-            'This battle has already ended.',
-          );
-          state.winnerId = other.id;
-          state.reason = 'forfeit';
-          state.pending = null;
-          state.quizzes = {};
-          state.turnUserId = null;
-          status = 'completed';
-          pay = true;
-        } else if (input.action === 'submit_deck') {
-          requireRule(
-            status === 'deck_selection' && me.deck.length === 0,
-            'Your deck is already locked or selection is closed.',
-          );
-          requireRule(
-            input.cardIds.length === 3 && new Set(input.cardIds).size === 3,
-            'Choose exactly three distinct card copies.',
-            400,
-          );
-          const owned = await ownedCards(tx, viewerId, input.cardIds, id);
-          requireRule(
-            new Set(owned.map((card) => card.id)).size === owned.length,
-            'A deck needs three different articles: two copies of one card cannot both play.',
-            400,
-          );
-          const deck = owned.map((card) => {
-            const title = card.wikiTitle ?? card.title;
-            return {
-              ...card,
-              snippet: longer.get(card.id) || card.snippet,
-              ...(!card.isSensitive && trending.has(trendingKey(title)) ? { trending: true } : {}),
-              ...(linked.has(title.replace(/_/g, ' ')) ? { linked: true } : {}),
-            };
-          });
-          const deckTrivia = await loadTriviaQuizzes(
-            deck.map((card) => card.id),
-            MAX_DUEL_QUESTIONS,
-            random,
-          );
-          for (const card of deck) {
-            const count = tacticalQuestionsForRarity(card.rarity);
-            const quiz = withTrivia(
-              deckTrivia.get(card.id),
-              articleQuiz(card, random, count, otherTexts(deck, card)),
-              count,
-            );
-            // One question per article sentence keeps answers from leaking,
-            // so a very short summary can give none. Its trivia is written
-            // from the full article in the background, so it can be tried
-            // again shortly.
-            if (!quiz.length) requestTriviaFor([card.id]);
+        if (expired) {
+          // The player who owed the move let their 24 hours run out.
+          const timeout = settleTurnTimeout(state, status);
+          status = timeout.status;
+          pay = timeout.pay;
+          changed = true;
+        } else if (input.action !== 'read') {
+          const me = state.players.find((p) => p.id === viewerId)!;
+          const other = state.players.find((p) => p.id !== viewerId)!;
+          if (input.action === 'accept') {
             requireRule(
-              quiz.length >= 1,
-              process.env.ANTHROPIC_API_KEY
-                ? `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`
-                : `“${card.title}” is too short to make a question from. Choose another card.`,
+              status === 'pending' && viewerId === battle.opponentId,
+              'Only the invited player can accept a pending challenge.',
             );
-          }
-          me.deck = deck;
-          me.maxHp = deck.reduce((sum, c) => sum + c.def, 0);
-          me.hp = me.maxHp;
-          requireRule(me.maxHp > 0, 'Your deck must have some defense.', 400);
-          if (other.deck.length === 3) {
-            // A deck's questions are answered by the other player, so each
-            // deck is picked against its opponent's history: unseen first.
-            await Promise.all(
-              state.players.map(async (player) => {
-                const opponent = state.players.find((p) => p.id !== player.id);
-                const counts = new Map(
-                  player.deck.map((card) => [card.id, tacticalQuestionsForRarity(card.rarity)]),
-                );
-                const trivia = await loadTriviaQuizzes(
-                  player.deck.map((card) => card.id),
-                  (cardId) => counts.get(cardId) ?? 0,
-                  random,
-                  opponent?.id,
-                );
-                for (const card of player.deck) {
-                  const count = tacticalQuestionsForRarity(card.rarity);
-                  state.quizzes[card.copyId] = withTrivia(
-                    trivia.get(card.id),
-                    articleQuiz(card, random, count, otherTexts(player.deck, card)),
-                    count,
-                  );
-                }
-              }),
-            );
-            for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
-            status = 'active';
-            state.turnUserId = state.players[randomInt(2)]!.id;
-          }
-        } else if (input.action === 'submit_attack') {
-          requireRule(
-            status === 'active' && state.turnUserId === viewerId && !state.pending,
-            'It is not your attack turn.',
-          );
-          requireRule(
-            me.deck.some((c) => c.copyId === input.cardId) && !me.used.includes(input.cardId),
-            'Choose an unused card in your deck.',
-          );
-          state.pending = {
-            cardId: input.cardId,
-            attackerId: viewerId,
-            answers: [],
-            openedAt: null,
-          };
-          state.quizzes[input.cardId] = await refreshQuizForAttack(
-            me.deck.find((c) => c.copyId === input.cardId)!,
-            state.quizzes[input.cardId] ?? [],
-            other.id,
-            random,
-          );
-          await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
-        } else if (input.action === 'open_question') {
-          const pending = state.pending;
-          requireRule(
-            status === 'active' && pending && pending.attackerId !== viewerId,
-            'There is no attack for you to defend.',
-          );
-          requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
-          // Opening twice keeps the first clock: reloading never buys time.
-          pending.openedAt ??= now;
-        } else if (input.action === 'submit_single_answer') {
-          const pending = state.pending;
-          requireRule(
-            status === 'active' && pending && pending.attackerId !== viewerId,
-            'There is no attack for you to defend.',
-          );
-          requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
-          const quiz = state.quizzes[pending.cardId]!;
-          const existing = pending.answers.find((a) => a.questionId === input.questionId);
-          if (!existing) {
-            const q = quiz[pending.answers.length];
-            requireRule(q && q.id === input.questionId, 'Answer the current question.');
-            requireRule(pending.openedAt, 'Open the question first.');
+            // The challenge waits while they open a pack.
+            requireRule(await canBuildBattleDeck(tx, viewerId), NEED_CARDS_MESSAGE);
+            status = 'deck_selection';
+          } else if (input.action === 'withdraw_invite' || input.action === 'decline') {
+            requireRule(status === 'pending', 'The challenge is no longer pending.');
             requireRule(
-              Number.isInteger(input.answer) &&
-                input.answer >= TIMED_OUT &&
-                input.answer < q.options.length,
-              'Invalid answer.',
+              input.action === 'decline'
+                ? viewerId === battle.opponentId
+                : viewerId === battle.challengerId,
+              'You cannot cancel this invitation.',
+              403,
+            );
+            status = 'cancelled';
+          } else if (input.action === 'forfeit') {
+            requireRule(
+              ['deck_selection', 'active'].includes(status),
+              'This battle has already ended.',
+            );
+            state.winnerId = other.id;
+            state.reason = 'forfeit';
+            state.pending = null;
+            state.quizzes = {};
+            state.turnUserId = null;
+            status = 'completed';
+            pay = true;
+          } else if (input.action === 'submit_deck') {
+            requireRule(
+              status === 'deck_selection' && me.deck.length === 0,
+              'Your deck is already locked or selection is closed.',
+            );
+            requireRule(
+              input.cardIds.length === 3 && new Set(input.cardIds).size === 3,
+              'Choose exactly three distinct card copies.',
               400,
             );
-            pending.answers.push({
-              questionId: q.id,
-              submitted: input.answer,
-              correctOption: q.answerIndex,
+            const owned = await ownedCards(tx, viewerId, input.cardIds, id);
+            requireRule(
+              new Set(owned.map((card) => card.id)).size === owned.length,
+              'A deck needs three different articles: two copies of one card cannot both play.',
+              400,
+            );
+            const deck = owned.map((card) => {
+              const title = card.wikiTitle ?? card.title;
+              return {
+                ...card,
+                snippet: longer.get(card.id) || card.snippet,
+                ...(!card.isSensitive && trending.has(trendingKey(title))
+                  ? { trending: true }
+                  : {}),
+                ...(linked.has(title.replace(/_/g, ' ')) ? { linked: true } : {}),
+              };
             });
-            pending.openedAt = null;
-            if (resolveDefense(state)) {
-              status = 'completed';
-              pay = true;
+            const deckTrivia = await loadTriviaQuizzes(
+              deck.map((card) => card.id),
+              MAX_DUEL_QUESTIONS,
+              random,
+            );
+            for (const card of deck) {
+              const count = tacticalQuestionsForRarity(card.rarity);
+              const quiz = withTrivia(
+                deckTrivia.get(card.id),
+                articleQuiz(card, random, count, otherTexts(deck, card)),
+                count,
+              );
+              // One question per article sentence keeps answers from leaking,
+              // so a very short summary can give none. Its trivia is written
+              // from the full article in the background, so it can be tried
+              // again shortly.
+              if (!quiz.length) requestTriviaFor([card.id]);
+              requireRule(
+                quiz.length >= 1,
+                process.env.ANTHROPIC_API_KEY
+                  ? `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`
+                  : `“${card.title}” is too short to make a question from. Choose another card.`,
+              );
+            }
+            me.deck = deck;
+            me.maxHp = deck.reduce((sum, c) => sum + c.def, 0);
+            me.hp = me.maxHp;
+            requireRule(me.maxHp > 0, 'Your deck must have some defense.', 400);
+            if (other.deck.length === 3) {
+              // A deck's questions are answered by the other player, so each
+              // deck is picked against its opponent's history: unseen first.
+              await Promise.all(
+                state.players.map(async (player) => {
+                  const opponent = state.players.find((p) => p.id !== player.id);
+                  const counts = new Map(
+                    player.deck.map((card) => [card.id, tacticalQuestionsForRarity(card.rarity)]),
+                  );
+                  const trivia = await loadTriviaQuizzes(
+                    player.deck.map((card) => card.id),
+                    (cardId) => counts.get(cardId) ?? 0,
+                    random,
+                    opponent?.id,
+                  );
+                  for (const card of player.deck) {
+                    const count = tacticalQuestionsForRarity(card.rarity);
+                    state.quizzes[card.copyId] = withTrivia(
+                      trivia.get(card.id),
+                      articleQuiz(card, random, count, otherTexts(player.deck, card)),
+                      count,
+                    );
+                  }
+                }),
+              );
+              for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
+              status = 'active';
+              state.turnUserId = state.players[randomInt(2)]!.id;
+            }
+          } else if (input.action === 'submit_attack') {
+            requireRule(
+              status === 'active' && state.turnUserId === viewerId && !state.pending,
+              'It is not your attack turn.',
+            );
+            requireRule(
+              me.deck.some((c) => c.copyId === input.cardId) && !me.used.includes(input.cardId),
+              'Choose an unused card in your deck.',
+            );
+            state.pending = {
+              cardId: input.cardId,
+              attackerId: viewerId,
+              answers: [],
+              openedAt: null,
+            };
+            state.quizzes[input.cardId] = await refreshQuizForAttack(
+              me.deck.find((c) => c.copyId === input.cardId)!,
+              state.quizzes[input.cardId] ?? [],
+              other.id,
+              random,
+            );
+            await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
+          } else if (input.action === 'open_question') {
+            const pending = state.pending;
+            requireRule(
+              status === 'active' && pending && pending.attackerId !== viewerId,
+              'There is no attack for you to defend.',
+            );
+            requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
+            // Opening twice keeps the first clock: reloading never buys time.
+            pending.openedAt ??= now;
+          } else if (input.action === 'submit_single_answer') {
+            const pending = state.pending;
+            requireRule(
+              status === 'active' && pending && pending.attackerId !== viewerId,
+              'There is no attack for you to defend.',
+            );
+            requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
+            const quiz = state.quizzes[pending.cardId]!;
+            const existing = pending.answers.find((a) => a.questionId === input.questionId);
+            if (!existing) {
+              const q = quiz[pending.answers.length];
+              requireRule(q && q.id === input.questionId, 'Answer the current question.');
+              requireRule(pending.openedAt, 'Open the question first.');
+              requireRule(
+                Number.isInteger(input.answer) &&
+                  input.answer >= TIMED_OUT &&
+                  input.answer < q.options.length,
+                'Invalid answer.',
+                400,
+              );
+              pending.answers.push({
+                questionId: q.id,
+                submitted: input.answer,
+                correctOption: q.answerIndex,
+              });
+              pending.openedAt = null;
+              if (resolveDefense(state)) {
+                status = 'completed';
+                pay = true;
+              }
             }
           }
+          changed = true;
         }
-        changed = true;
-      }
-      if (!expired && liveBattle.includes(status) && moveKey(status, state) !== moveBefore)
-        deadline = new Date(now + TURN_MS);
-      if (pay) {
-        // Players run by the game earn no coins: their rewards would only
-        // mint coins nobody plays with (see lib/bots.ts).
-        const bots = new Set(
-          (
-            await tx.user.findMany({
-              where: { id: { in: state.players.map((p) => p.id) }, isBot: true },
-              select: { id: true },
-            })
-          ).map((row) => row.id),
-        );
-        // Against a player run by the game, a player's battles past their
-        // daily rewarded ones are practice: no coins and no guild points.
-        if (bots.size === 1) {
-          const player = state.players.find((p) => !bots.has(p.id))!;
-          if (!(await botBattleRewarded(tx, player.id, id, new Date(now))))
-            state.practice = [player.id];
-        }
-        const practice = new Set(state.practice ?? []);
-        // The match row lock and balance updates make settlement exactly once.
-        for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
-          const coins = bots.has(p.id) || practice.has(p.id) ? 0 : battleCoins(state, p.id);
-          if (coins === 0) continue;
-          await tx.user.update({
-            where: { id: p.id },
-            select: { id: true },
-            data: { coins: { increment: coins } },
-          });
-        }
-        // The winner's guild and the weekly players board score the win, on
-        // the same terms as its coins: no points for a forfeit before the
-        // first attack, and none for players run by the game.
-        const winnerId = state.winnerId;
-        if (
-          winnerId &&
-          !bots.has(winnerId) &&
-          !practice.has(winnerId) &&
-          battleCoins(state, winnerId) > 0
-        )
-          await recordGuildActivity(
-            tx,
-            winnerId,
-            `wikibattle:${id}`,
-            'BATTLE',
-            state.players.some((p) => p.id !== winnerId && bots.has(p.id))
-              ? BOT_WIN_GUILD_POINTS
-              : WIKI_BATTLE_GUILD_POINTS,
+        if (!expired && liveBattle.includes(status) && moveKey(status, state) !== moveBefore)
+          deadline = new Date(now + TURN_MS);
+        if (pay) {
+          // Players run by the game earn no coins: their rewards would only
+          // mint coins nobody plays with (see lib/bots.ts).
+          const bots = new Set(
+            (
+              await tx.user.findMany({
+                where: { id: { in: state.players.map((p) => p.id) }, isBot: true },
+                select: { id: true },
+              })
+            ).map((row) => row.id),
           );
-        // A battle whose clock ran out counts for the season it ran out in, however late the
-        // daily job closes it.
-        rating = await applyBattleRating(tx, id, state, expired ? battle.expiresAt : new Date(now));
-      }
-      if (changed)
-        await tx.wikiBattle.update({
-          where: { id },
-          data: {
-            status,
-            state: json(state),
-            expiresAt: deadline,
-            cardIds: ['deck_selection', 'active'].includes(status)
-              ? state.players.flatMap((p) => p.deck.map((c) => c.copyId))
-              : [],
-            ...(pay && rating
-              ? { rating: json(rating), ratingSeason: rating.rated ? rating.season : null }
-              : {}),
-          },
-        });
-      const past =
-        status === 'completed'
-          ? await tx.wikiBattle.findMany({
-              where: {
-                status: 'completed',
-                OR: [
-                  { challengerId: battle.challengerId, opponentId: battle.opponentId },
-                  { challengerId: battle.opponentId, opponentId: battle.challengerId },
-                ],
-              },
-              select: { state: true },
-            })
-          : [];
-      const wins = state.players.map(
-        (p) => past.filter((row) => (row.state as unknown as BattleState).winnerId === p.id).length,
-      );
-      const publicState = publicBattle(
-        state,
-        status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
-      );
-      await applyContentPreferences(
-        tx,
-        viewerId,
-        publicState.players.flatMap((p) => p.deck),
-      );
-      return {
-        ...publicState,
-        id,
-        status,
-        expiresAt: deadline.toISOString(),
-        headToHead: wins as [number, number],
-        serverTime: now,
-        rating,
-      };
-    },
-    { timeout: 15_000 },
+          // Against a player run by the game, a player's battles past their
+          // daily rewarded ones are practice: no coins and no guild points.
+          if (bots.size === 1) {
+            const player = state.players.find((p) => !bots.has(p.id))!;
+            if (!(await botBattleRewarded(tx, player.id, id, new Date(now))))
+              state.practice = [player.id];
+          }
+          const practice = new Set(state.practice ?? []);
+          // The match row lock and balance updates make settlement exactly once.
+          for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
+            const coins = bots.has(p.id) || practice.has(p.id) ? 0 : battleCoins(state, p.id);
+            if (coins === 0) continue;
+            await tx.user.update({
+              where: { id: p.id },
+              select: { id: true },
+              data: { coins: { increment: coins } },
+            });
+          }
+          // The winner's guild and the weekly players board score the win, on
+          // the same terms as its coins: no points for a forfeit before the
+          // first attack, and none for players run by the game.
+          const winnerId = state.winnerId;
+          if (
+            winnerId &&
+            !bots.has(winnerId) &&
+            !practice.has(winnerId) &&
+            battleCoins(state, winnerId) > 0
+          )
+            await recordGuildActivity(
+              tx,
+              winnerId,
+              `wikibattle:${id}`,
+              'BATTLE',
+              state.players.some((p) => p.id !== winnerId && bots.has(p.id))
+                ? BOT_WIN_GUILD_POINTS
+                : WIKI_BATTLE_GUILD_POINTS,
+            );
+          // A battle whose clock ran out counts for the season it ran out in, however late the
+          // daily job closes it.
+          rating = await applyBattleRating(
+            tx,
+            id,
+            state,
+            expired ? battle.expiresAt : new Date(now),
+          );
+        }
+        if (changed)
+          await tx.wikiBattle.update({
+            where: { id },
+            data: {
+              status,
+              state: json(state),
+              expiresAt: deadline,
+              cardIds: ['deck_selection', 'active'].includes(status)
+                ? state.players.flatMap((p) => p.deck.map((c) => c.copyId))
+                : [],
+              ...(pay && rating
+                ? { rating: json(rating), ratingSeason: rating.rated ? rating.season : null }
+                : {}),
+            },
+          });
+        const past =
+          status === 'completed'
+            ? await tx.wikiBattle.findMany({
+                where: {
+                  status: 'completed',
+                  OR: [
+                    { challengerId: battle.challengerId, opponentId: battle.opponentId },
+                    { challengerId: battle.opponentId, opponentId: battle.challengerId },
+                  ],
+                },
+                select: { state: true },
+              })
+            : [];
+        const wins = state.players.map(
+          (p) =>
+            past.filter((row) => (row.state as unknown as BattleState).winnerId === p.id).length,
+        );
+        const publicState = publicBattle(
+          state,
+          status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
+        );
+        await applyContentPreferences(
+          tx,
+          viewerId,
+          publicState.players.flatMap((p) => p.deck),
+        );
+        return {
+          ...publicState,
+          id,
+          status,
+          expiresAt: deadline.toISOString(),
+          headToHead: wins as [number, number],
+          serverTime: now,
+          rating,
+        };
+      },
+      { timeout: 15_000 },
+    ),
   );
 }
 
@@ -1152,7 +1174,8 @@ export async function partyAction(
     requireRule(party, 'No group with that code.', 404);
     const state = party.state as unknown as PartyState;
     const now = Date.now();
-    const due = state.endsAt !== null && now >= state.endsAt;
+    const deadline = partyDeadline(state);
+    const due = deadline !== null && now >= deadline;
     const expired = now >= party.expiresAt.getTime() && !terminalParty.includes(state.phase);
     const noteHost = hostVisitDue(state, party.hostId, viewerId, now);
     if (!due && !expired && !noteHost)
@@ -1212,6 +1235,8 @@ export async function partyAction(
             );
             // Lobby polls need metadata, not hundreds of full article extracts.
             me.card = { ...card, snippet: '' };
+          } else if (input.action === 'start' && ['question', 'reveal'].includes(state.phase)) {
+            // Someone else pressed Start a moment earlier: the game is on, as asked.
           } else if (input.action === 'start') {
             requireRule(
               viewerId === hostId || partyHostAway(state, now),

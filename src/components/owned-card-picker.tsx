@@ -18,6 +18,12 @@ import { SelectMenu, type SelectMenuOption } from './select-menu';
 import { WikiCard } from './wiki-card';
 
 const PAGE_SIZE = 60;
+/** Copies per request where copies of one card share a tile. */
+const STACKED_PAGE_SIZE = 200;
+/** One "Load more" brings at least this many new tiles, while there are any. */
+const MIN_NEW_TILES = 12;
+/** Requests one "Load more" may take to find them. */
+const MAX_PAGES_PER_LOAD = 10;
 const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
@@ -115,6 +121,8 @@ export function OwnedCardPicker({
   const [error, setError] = useState<string | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
   const generation = useRef(0);
+  const stacked = forSale || battle;
+  const pageSize = stacked ? STACKED_PAGE_SIZE : PAGE_SIZE;
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -130,7 +138,7 @@ export function OwnedCardPicker({
       favoritesOnly: filter === 'favorites',
       tag: filter.startsWith('tag:') ? filter.slice(4) : null,
       sort,
-      limit: PAGE_SIZE,
+      limit: pageSize,
       offset: 0,
     })
       .then((result) => {
@@ -149,7 +157,17 @@ export function OwnedCardPicker({
     return () => {
       generation.current = id + 1;
     };
-  }, [query, rarity, filter, sort, retry, rareOrHigher]);
+  }, [query, rarity, filter, sort, retry, rareOrHigher, pageSize]);
+
+  function offered(card: CollectionCard): boolean {
+    return (
+      !excludedIds.has(card.userCardId) &&
+      (!battle || !card.inAuction) &&
+      (!rareOrHigher || RARE_OR_HIGHER.includes(card.rarity)) &&
+      (!rarity || card.rarity === rarity) &&
+      (!forSale || (!card.inAuction && !card.isFavorite))
+    );
+  }
 
   async function loadMore() {
     if (loading) return;
@@ -157,22 +175,34 @@ export function OwnedCardPicker({
     setLoading(true);
     setError(null);
     try {
-      const result = await getCollection({
-        q: query,
-        ...rarityQuery(rarity, rareOrHigher),
-        favoritesOnly: filter === 'favorites',
-        tag: filter.startsWith('tag:') ? filter.slice(4) : null,
-        sort,
-        limit: PAGE_SIZE,
-        offset,
-      });
-      if (generation.current !== id) return;
-      setCards((current) => [...current, ...result.cards]);
-      setOffset(offset + result.cards.length);
-      setHasMore(
-        result.cards.length > 0 &&
-          offset + result.cards.length < (result.filteredCount ?? result.totalCount),
-      );
+      const tiles = new Set(cards.filter(offered).map((card) => card.id));
+      const before = tiles.size;
+      const added: CollectionCard[] = [];
+      let more = true;
+      // Hundreds of copies of one card fill whole pages: read on until new tiles show.
+      for (let page = 0; more && page < MAX_PAGES_PER_LOAD; page += 1) {
+        const from = offset + added.length;
+        const result = await getCollection({
+          q: query,
+          ...rarityQuery(rarity, rareOrHigher),
+          favoritesOnly: filter === 'favorites',
+          tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+          sort,
+          limit: page === 0 ? pageSize : 500,
+          offset: from,
+          facets: false,
+        });
+        if (generation.current !== id) return;
+        added.push(...result.cards);
+        more =
+          result.cards.length > 0 &&
+          from + result.cards.length < (result.filteredCount ?? result.totalCount);
+        for (const card of result.cards) if (offered(card)) tiles.add(card.id);
+        if (!stacked || tiles.size - before >= MIN_NEW_TILES) break;
+      }
+      setCards((current) => [...current, ...added]);
+      setOffset(offset + added.length);
+      setHasMore(more);
     } catch (cause) {
       if (generation.current === id) setError(errorMessage(cause, 'Could not load more cards.'));
     } finally {
@@ -180,21 +210,13 @@ export function OwnedCardPicker({
     }
   }
 
-  const visible = cards.filter(
-    (card) =>
-      !excludedIds.has(card.userCardId) &&
-      (!battle || !card.inAuction) &&
-      (!rareOrHigher || RARE_OR_HIGHER.includes(card.rarity)) &&
-      (!rarity || card.rarity === rarity) &&
-      (!forSale || (!card.inAuction && !card.isFavorite)),
-  );
+  const visible = cards.filter(offered);
   // Selling and battles: identical copies collapse into one tile with a
   // count. Selling lists the first free copy; a battle deck plays one copy of
   // an article, the chosen one if any, else a free one.
   const rank = (card: CollectionCard) =>
     selectedIds?.has(card.userCardId) ? 2 : unavailableReason?.(card) ? 0 : 1;
-  const stacks =
-    forSale || battle ? stackCopies(visible, rank) : visible.map((card) => ({ card, count: 1 }));
+  const stacks = stacked ? stackCopies(visible, rank) : visible.map((card) => ({ card, count: 1 }));
   const filtered = Boolean(query || rarity || filter);
   return (
     <ModalShell
@@ -272,7 +294,9 @@ export function OwnedCardPicker({
         aria-busy={loading || busy}
       >
         <ul className={cardGridClassName(gridSize)}>
-          {stacks.map(({ card, count }) => {
+          {stacks.map(({ card, count: loaded }) => {
+            // The pile may go on past the pages read so far.
+            const count = loaded > 1 ? Math.max(loaded, card.ownedCopyCount ?? 0) : loaded;
             const selected = selectedIds?.has(card.userCardId) ?? false;
             const reason = unavailableReason?.(card) ?? null;
             const faded = Boolean(reason) || (selectionFull && !selected);

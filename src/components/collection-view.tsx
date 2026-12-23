@@ -58,6 +58,7 @@ import {
   discardCommonCards,
   type CommonDiscardPreview,
   setFavorite,
+  setPileFavorite,
   type CollectionCard,
   type CollectionResponse,
 } from '@/lib/api-client';
@@ -390,9 +391,13 @@ export function CollectionView() {
    * The grid star stands for the whole stack: it is filled only when every
    * copy that can be one is a favorite, and a tap protects (or releases) them.
    */
+  // With a tag or favorites filter the star is about the copies shown. Without
+  // one, a pile can go on past this page, and the star covers it all.
+  const wholePiles = !favoritesOnly && tagFilter.length === 0;
   const starQueue = useRef<Promise<unknown>>(Promise.resolve());
   async function toggleFavorite(copies: CollectionCard[]) {
-    const next = !isStackFavorite(copies);
+    const pile = wholePiles && hiddenCopies(copies) > 0 ? copies[0] : undefined;
+    const next = !isStackFavorite(copies, wholePiles);
     const targets = next ? starrable(copies) : copies;
     const ids = new Set(targets.map((copy) => copy.userCardId));
     // Optimistic: flip the stars now, reconcile on the next load.
@@ -405,6 +410,7 @@ export function CollectionView() {
                 ? {
                     ...entry,
                     isFavorite: next,
+                    ...(pile ? { pileProtected: next ? entry.pileCount : 0 } : {}),
                     lockReason: next
                       ? (entry.lockReason ?? 'Favorite')
                       : entry.lockReason === 'Favorite'
@@ -419,12 +425,16 @@ export function CollectionView() {
     try {
       // One at a time: two quick taps sent together could arrive in the wrong order.
       const save = starQueue.current.then((): Promise<unknown> =>
-        targets.length === 1
-          ? setFavorite(targets[0]!.userCardId, next)
-          : manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] }),
+        pile
+          ? setPileFavorite(pile.id, pile.variant.isShiny, next)
+          : targets.length === 1
+            ? setFavorite(targets[0]!.userCardId, next)
+            : manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] }),
       );
       starQueue.current = save.catch(() => {});
       await save;
+      // The copies further down changed too: read their stars and counts again.
+      if (pile) void reload();
     } catch (cause) {
       const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);
@@ -1018,7 +1028,8 @@ export function CollectionView() {
           >
             {stacks.map((stack) => {
               const card = stack.representative;
-              const stackFavorite = isStackFavorite(stack.copies);
+              const stackFavorite = isStackFavorite(stack.copies, wholePiles);
+              const pileSize = stack.copies.length + (wholePiles ? hiddenCopies(stack.copies) : 0);
               const selectedCount = multiSelect
                 ? stack.copies.filter((copy) => selectedIds.has(copy.userCardId)).length
                 : 0;
@@ -1074,10 +1085,10 @@ export function CollectionView() {
                                 : `Favorite ${card.displayTitle}`
                             }
                             title={
-                              stack.copies.length > 1
+                              pileSize > 1
                                 ? stackFavorite
-                                  ? `Remove favorite from all ${stack.copies.length} copies`
-                                  : `Mark all ${stack.copies.length} copies as favorite`
+                                  ? `Remove favorite from all ${pileSize} copies`
+                                  : `Mark all ${pileSize} copies as favorite`
                                 : stackFavorite
                                   ? 'Remove favorite'
                                   : 'Mark as favorite'
@@ -1533,8 +1544,20 @@ function starrable(copies: CollectionCard[]): CollectionCard[] {
   return free.length > 0 ? free : copies;
 }
 
-function isStackFavorite(copies: CollectionCard[]): boolean {
-  return starrable(copies).every((copy) => copy.isFavorite);
+/** Copies of this pile that further pages hold. */
+function hiddenCopies(copies: CollectionCard[]): number {
+  return Math.max(0, (copies[0]?.pileCount ?? 0) - copies.length);
+}
+
+/**
+ * Filled only when no copy is left without a star. With `wholePile` that
+ * includes the copies further pages hold.
+ */
+function isStackFavorite(copies: CollectionCard[], wholePile: boolean): boolean {
+  if (!starrable(copies).every((copy) => copy.isFavorite)) return false;
+  if (!wholePile || hiddenCopies(copies) === 0) return true;
+  const here = copies.filter((copy) => copy.isFavorite || copy.inAuction).length;
+  return (copies[0]?.pileProtected ?? 0) - here >= hiddenCopies(copies);
 }
 
 /** One request takes 500 copies at most; a larger selection goes in several. */

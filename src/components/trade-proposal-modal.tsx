@@ -29,7 +29,6 @@ import {
   type PublicInventoryCard,
   type TradeOutcome,
 } from '@/lib/api-client';
-import { plainText } from '@/lib/search-text';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
@@ -166,8 +165,12 @@ export function TradeProposalModal({
   const isCounter = counter !== undefined;
   const debouncedSearch = useDebouncedValue(search, 250);
 
+  // Counts the lists asked for: an older "Load more" must not add to a newer search.
+  const listVersion = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
+    listVersion.current += 1;
     void Promise.all([
       getCollection({
         q: debouncedSearch,
@@ -225,6 +228,7 @@ export function TradeProposalModal({
   async function loadMore() {
     const current = tab === 'mine' ? mine : theirs;
     if (!current || isLoadingMore) return;
+    const version = listVersion.current;
     setIsLoadingMore(true);
     try {
       if (tab === 'mine') {
@@ -235,7 +239,9 @@ export function TradeProposalModal({
           sort: 'date-added',
           limit: 200,
           offset: current.length,
+          facets: false,
         });
+        if (version !== listVersion.current) return;
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
         );
@@ -253,6 +259,7 @@ export function TradeProposalModal({
           limit: 200,
           offset: current.length,
         });
+        if (version !== listVersion.current) return;
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
         );
@@ -279,12 +286,12 @@ export function TradeProposalModal({
   }
 
   const visibleMine = useMemo(
-    () => filterEntries(mine ?? [], search, rarity),
-    [mine, search, rarity],
+    () => (mine ?? []).filter((entry) => rarity === null || entry.rarity === rarity),
+    [mine, rarity],
   );
   const visibleTheirs = useMemo(
-    () => filterEntries(theirs ?? [], search, rarity),
-    [theirs, search, rarity],
+    () => (theirs ?? []).filter((entry) => rarity === null || entry.rarity === rarity),
+    [theirs, rarity],
   );
 
   const myCoinsValue = parseCoins(myCoins);
@@ -623,10 +630,12 @@ export function TradeProposalModal({
                   }
                   size={cardSize}
                   emptyHint={
-                    tab === 'mine'
-                      ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
-                      : search.trim() || rarity !== null || filter
-                        ? 'Nothing of theirs matches those filters.'
+                    search.trim() || rarity !== null || filter
+                      ? tab === 'mine'
+                        ? 'None of your cards match those filters.'
+                        : 'Nothing of theirs matches those filters.'
+                      : tab === 'mine'
+                        ? 'You own no cards yet.'
                         : 'They own no cards yet.'
                   }
                 />
@@ -743,13 +752,4 @@ export function TradeProposalModal({
       </div>
     </div>
   );
-}
-
-function filterEntries(entries: Entry[], search: string, rarity: RarityTier | null): Entry[] {
-  const needle = plainText(search);
-  return entries.filter((entry) => {
-    if (rarity !== null && entry.rarity !== rarity) return false;
-    if (needle && !plainText(entry.displayTitle).includes(needle)) return false;
-    return true;
-  });
 }

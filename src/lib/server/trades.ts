@@ -13,10 +13,9 @@
 import type { CardVariant } from '@/lib/cards/variants';
 import 'server-only';
 
-import { isTopicalCategory } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { tagCasings } from '@/lib/server/tag-casings';
-import { uniqueTags } from '@/lib/tags';
+import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
 import { prisma } from '@/lib/prisma';
 import { plainMatches } from './plain-search';
 import { retryOnConflict } from './transaction-errors';
@@ -902,7 +901,7 @@ export async function getPublicInventory(
       userCollectionCounts: {},
     };
 
-  const [rows, totalCount, tagRows] = await Promise.all([
+  const [rows, totalCount, facets] = await Promise.all([
     prisma.userCard.findMany({
       where,
       select: {
@@ -939,22 +938,9 @@ export async function getPublicInventory(
       take: limit,
     }),
     prisma.userCard.count({ where }),
-    prisma.userCard.findMany({
-      where: { userId },
-      select: { tags: true, card: { select: { primaryCategory: true } } },
-    }),
+    // The filter menus come with the first page only.
+    offset === 0 ? collectionFacets(userId) : NO_FACETS,
   ]);
-
-  const userTags = uniqueTags(
-    tagRows.flatMap((row) => row.tags).sort((a, b) => a.localeCompare(b)),
-  );
-  const categoryCounts = new Map<string, number>();
-  for (const { card } of tagRows) {
-    const name = card.primaryCategory;
-    if (name === null || !isTopicalCategory(name)) continue;
-    categoryCounts.set(name, (categoryCounts.get(name) ?? 0) + 1);
-  }
-  const userCollections = [...categoryCounts.keys()].sort((a, b) => a.localeCompare(b));
 
   return {
     user: { id: user.id, username: user.username },
@@ -993,8 +979,6 @@ export async function getPublicInventory(
     }),
     totalCount,
     returnedCount: rows.length,
-    userTags,
-    userCollections,
-    userCollectionCounts: Object.fromEntries(categoryCounts),
+    ...facets,
   };
 }

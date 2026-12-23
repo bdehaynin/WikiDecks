@@ -96,6 +96,9 @@ export interface CollectionResponse {
 export interface CollectionCard extends DisplayCard {
   lockReason?: string | null;
   ownedCopyCount?: number;
+  /** Copies with this copy's treatment (shiny or not), and how many need no star. */
+  pileCount?: number;
+  pileProtected?: number;
   userCardId: string;
   tags: string[];
   /** True while the copy backs an ACTIVE auction (escrow lock). */
@@ -128,6 +131,8 @@ export interface CollectionQuery {
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
   sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
+  /** False leaves out the tags and sets of the filter menus, for later pages. */
+  facets?: boolean;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -288,6 +293,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.facets === false) params.set('facets', '0');
 
   const qs = params.toString();
   return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
@@ -1057,6 +1063,19 @@ export function openContestPrizePack(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ resultId, ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
+}
+
+/** Star or unstar every copy of a card, including those not on screen. */
+export function setPileFavorite(
+  cardId: string,
+  isShiny: boolean,
+  isFavorite: boolean,
+): Promise<{ updated: number; skipped: number }> {
+  return request<{ updated: number; skipped: number }>('/api/collection/manage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: 'pile', cardId, isShiny, isFavorite }),
   });
 }
 

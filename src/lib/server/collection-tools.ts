@@ -76,6 +76,34 @@ export async function favoriteCollectionCopy(userId: string, id: string, isFavor
   });
 }
 
+/** Copies one transaction changes. */
+const PILE_BATCH = 500;
+
+/** Every copy of a card, however many: the page only knows the ones it has loaded. */
+export async function favoriteCollectionPile(
+  userId: string,
+  cardId: string,
+  isShiny: boolean,
+  isFavorite: boolean,
+) {
+  const copies = await prisma.userCard.findMany({
+    where: { userId, cardId, isShiny, isFavorite: !isFavorite },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  });
+  const total = { updated: 0, skipped: 0 };
+  for (let start = 0; start < copies.length; start += PILE_BATCH) {
+    const part = await bulkCollectionAction(
+      userId,
+      copies.slice(start, start + PILE_BATCH).map((copy) => copy.id),
+      isFavorite ? 'favorite' : 'unfavorite',
+    );
+    total.updated += part.updated;
+    total.skipped += part.skipped;
+  }
+  return total;
+}
+
 export async function bulkCollectionAction(
   userId: string,
   ids: string[],

@@ -43,6 +43,11 @@ beforeEach(() => {
 });
 
 describe('GET /api/collection rarity filter', () => {
+  it('leaves the tags and sets out of later pages', async () => {
+    const response = await GET(new Request('http://localhost/api/collection?offset=60&facets=0'));
+    expect(await response.json()).toMatchObject({ userTags: [], userCollections: [] });
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
   it('separates matching copies from the total binder size for pagination', async () => {
     mockedUser.mockResolvedValue({
       coins: 0,

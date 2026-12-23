@@ -11,6 +11,8 @@ export const PARTY_QUESTIONS = 15;
 export const QUESTION_MS = 15_000;
 /** Long enough to read the answer's explanation before the next question. */
 export const REVEAL_MS = 6_000;
+/** An answer tapped on the last second still arrives: the clock shows 0 meanwhile. */
+export const PARTY_GRACE_MS = 1_500;
 export const BATTLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 /**
  * Time a player has for each move in a 1v1 battle: accepting, locking a
@@ -163,6 +165,8 @@ export interface PartyState {
   phase: 'lobby' | 'question' | 'reveal' | 'finished' | 'cancelled';
   endsAt: number | null;
   answers: Record<string, number>;
+  /** Its host deleted their account: it does not count as a group its new owner created. */
+  inherited?: boolean;
   reveal: {
     correctOption: number;
     counts: number[];
@@ -892,12 +896,21 @@ export function expireDefense(
   return { changed: true, ended: resolveDefense(state) };
 }
 
+/** When the phase now running ends for good; a question waits a little for late answers. */
+export function partyDeadline(state: PartyState): number | null {
+  if (state.endsAt === null) return null;
+  return state.phase === 'question' ? state.endsAt + PARTY_GRACE_MS : state.endsAt;
+}
+
 /** Advance by server deadlines, including absent players and disconnected hosts. */
 export function advanceParty(state: PartyState, now: number): boolean {
   let changed = false;
-  while (state.endsAt !== null && now >= state.endsAt) {
+  for (
+    let deadline = partyDeadline(state);
+    deadline !== null && now >= deadline;
+    deadline = partyDeadline(state)
+  ) {
     changed = true;
-    const deadline = state.endsAt;
     if (state.phase === 'question') {
       const question = state.questions[state.index]!;
       const counts = [0, 0, 0, 0];

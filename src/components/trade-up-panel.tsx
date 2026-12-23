@@ -81,6 +81,11 @@ export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 /** Tiers that can be traded up, cheapest first (Legendary is the ceiling). */
 const CRAFTABLE_TIERS = RARITY_TIERS.filter((entry) => SUCCESSORS[entry]);
 
+/** Copies sent at a time, rounded to whole trade-ups: thousands at once would run out of time. */
+const BULK_COPIES = 800;
+/** New cards drawn at first after a bulk trade-up; a button shows more. */
+const REWARDS_SHOWN = 60;
+
 /** Trying again would use up more cards. */
 const TRADE_UP_LOST =
   'The connection was lost. Your trade-up may have gone through: check your newest cards before you try again.';
@@ -93,6 +98,7 @@ export function TradeUpPanel() {
   // Tier the last single craft consumed; the picker may move on afterwards.
   const [resultTier, setResultTier] = useState<RarityTier>('COMMON');
   const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
+  const [rewardsShown, setRewardsShown] = useState(REWARDS_SHOWN);
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -231,9 +237,24 @@ export function TradeUpPanel() {
     setResult(null);
     setBulkResult(null);
     try {
-      const outcome = await tradeUpBulkCraft(ids);
-      setBulkResult(outcome);
-      notify(`${outcome.craftCount} new card${outcome.craftCount === 1 ? '' : 's'}.`, 'success');
+      const size = Math.max(1, Math.floor(BULK_COPIES / required)) * required;
+      setRewardsShown(REWARDS_SHOWN);
+      let done: TradeUpBulkResult | null = null;
+      for (let start = 0; start < ids.length; start += size) {
+        const part = await tradeUpBulkCraft(ids.slice(start, start + size));
+        done = done
+          ? {
+              ...part,
+              crafts: [...done.crafts, ...part.crafts],
+              craftCount: done.craftCount + part.craftCount,
+              consumedCount: done.consumedCount + part.consumedCount,
+            }
+          : part;
+        // Shown as they come, so a later failure hides nothing already won.
+        setBulkResult(done);
+      }
+      if (done)
+        notify(`${done.craftCount} new card${done.craftCount === 1 ? '' : 's'}.`, 'success');
       await loadPanel();
     } catch (cause) {
       const message = answerLost(cause)
@@ -415,11 +436,11 @@ export function TradeUpPanel() {
         {bulkResult ? (
           <div className="space-y-2">
             <p role="status" className="text-center text-sm text-ink-secondary">
-              {bulkResult.craftCount} new card{bulkResult.craftCount === 1 ? '' : 's'} from{' '}
-              {bulkResult.consumedCount} copies
+              {formatNumber(bulkResult.craftCount)} new card{bulkResult.craftCount === 1 ? '' : 's'}{' '}
+              from {formatNumber(bulkResult.consumedCount)} copies
             </p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {bulkResult.crafts.map((craft, index) => (
+              {bulkResult.crafts.slice(0, rewardsShown).map((craft, index) => (
                 <li key={`${craft.reward.id}-${index}`}>
                   <WikiCard
                     card={{
@@ -432,6 +453,15 @@ export function TradeUpPanel() {
                 </li>
               ))}
             </ul>
+            {bulkResult.crafts.length > rewardsShown ? (
+              <button
+                type="button"
+                className="btn-ghost w-full"
+                onClick={() => setRewardsShown(rewardsShown + REWARDS_SHOWN)}
+              >
+                Show more ({formatNumber(bulkResult.crafts.length - rewardsShown)})
+              </button>
+            ) : null}
           </div>
         ) : null}
         {result ? (

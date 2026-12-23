@@ -3,6 +3,7 @@ import {
   articleQuiz,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
+  PARTY_GRACE_MS,
   TIMED_OUT,
   type BattleCard,
   type BattleState,
@@ -724,10 +725,11 @@ describe('battle persistence and permissions', () => {
 describe('group persistence and permissions', () => {
   it('charges only group creation, never joining', async () => {
     await createParty('a');
-    expect(tx.wikiParty.count).toHaveBeenCalledOnce();
+    // The groups made today, less those handed over by a leaving host.
+    expect(tx.wikiParty.count).toHaveBeenCalledTimes(2);
     await partyAction('ABC234', 'b', { action: 'join' });
     expect(party.state.players).toHaveLength(2);
-    expect(tx.wikiParty.count).toHaveBeenCalledOnce();
+    expect(tx.wikiParty.count).toHaveBeenCalledTimes(2);
     expect(tx.user.update).not.toHaveBeenCalled();
   });
   it('checks host authority, minimum size, membership, and rarity', async () => {
@@ -837,13 +839,21 @@ describe('group persistence and permissions', () => {
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 });
     expect(party.state.answers.a).toBe(1);
-    party.state.endsAt = Date.now() - 1;
+    party.state.endsAt = Date.now() - PARTY_GRACE_MS - 1;
     await expect(
       partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 }),
     ).rejects.toThrow('closed');
     await partyAction('ABC234', 'a', { action: 'read' });
     expect(party.state.phase).toBe('reveal');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('answers a second Start with the running group', async () => {
+    party.state.phase = 'question';
+    party.state.endsAt = Date.now() + 15000;
+    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    const view = await partyAction('ABC234', 'a', { action: 'start' });
+    expect(view.phase).toBe('question');
+    expect(party.state.questions).toHaveLength(1);
   });
   it('reads a live group without a transaction or write lock', async () => {
     await partyAction('ABC234', 'b', { action: 'read' });
