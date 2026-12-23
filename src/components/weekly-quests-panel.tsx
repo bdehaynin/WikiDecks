@@ -52,7 +52,10 @@ export function WeeklyQuestsPanel({
           </span>
         </h2>
         <span className="text-xs text-ink-muted">
-          New quests in {formatQuestReset(board.resetInMs)}
+          {board.quests.some((quest) => quest.done && !quest.claimed)
+            ? 'Claim within'
+            : 'New quests in'}{' '}
+          {formatQuestReset(board.resetInMs)}
         </span>
       </div>
       <ul className="grid gap-3 md:grid-cols-3">

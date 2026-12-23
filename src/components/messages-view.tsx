@@ -346,11 +346,17 @@ function Conversation({
     }
   }
 
-  const latestId = messages.at(-1)?.id;
+  // Follow new messages, but not while the player reads older ones.
+  const atEndRef = useRef(true);
   useEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [latestId]);
+    if (log && atEndRef.current) log.scrollTop = log.scrollHeight;
+  }, [messages, closedReason]);
+
+  function onLogScroll(event: React.UIEvent<HTMLElement>) {
+    const log = event.currentTarget;
+    atEndRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  }
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
@@ -361,6 +367,7 @@ function Conversation({
       const result = await sendDirectMessage(userId, content);
       // The next message may already be half typed.
       setDraft((now) => (now.trim() === content ? '' : now));
+      atEndRef.current = true;
       setMessages((current) => mergeMessages(current, [result.message]));
       onSent();
     } catch (cause) {
@@ -415,6 +422,7 @@ function Conversation({
       </div>
       <div
         ref={logRef}
+        onScroll={onLogScroll}
         className="mb-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
         role="log"
         aria-live="polite"

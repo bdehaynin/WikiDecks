@@ -93,6 +93,17 @@ export function WikiBattleMatch({ id }: { id: string }) {
     setSignature(nextSignature);
   }, [nextSignature]);
   const defenseHeld = useDefenseHold(view, userId);
+  // The turn history grows above the result, which can end up off screen.
+  const result = useRef<HTMLElement>(null);
+  const lastStatus = useRef(view?.status);
+  useEffect(() => {
+    const ended = lastStatus.current === 'active' && view?.status === 'completed';
+    lastStatus.current = view?.status;
+    if (!ended) return;
+    // After the browser has kept its own place in the page.
+    const frame = requestAnimationFrame(() => result.current?.scrollIntoView?.({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [view?.status]);
   const openPicker = () => {
     setDraft(deck);
     setDraftNote(null);
@@ -336,7 +347,8 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 </div>
                 {view.status === 'completed' ? (
                   <section
-                    className={`panel space-y-4 p-8 text-center ${
+                    ref={result}
+                    className={`panel scroll-mt-24 space-y-4 p-8 text-center ${
                       view.winnerId === userId
                         ? 'bg-gradient-to-b from-amber-500/10 to-transparent'
                         : ''

@@ -25,6 +25,7 @@
  */
 
 import { formatCount, formatWikicoins } from './format';
+import { activeSeason } from './seasons';
 
 export const TRADE_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'] as const;
 
@@ -337,12 +338,18 @@ export const TRADE_PENDING_PER_PLAYER = 3;
 export const TRADE_PENDING_TOTAL = 20;
 
 /** One-tap starters for the offer message. */
-export const TRADE_NOTE_PRESETS: readonly string[] = [
-  'Merry Christmas!',
+const TRADE_NOTE_PRESETS: readonly string[] = [
   'For your set',
   'Fair swap?',
   'Thanks for the last trade!',
 ];
+
+/** The starters on `date`: a greeting comes first while the holiday season runs. */
+export function tradeNotePresets(date: Date): readonly string[] {
+  return activeSeason(date)?.id === 'holidays'
+    ? [date.getMonth() === 0 ? 'Happy New Year!' : 'Merry Christmas!', ...TRADE_NOTE_PRESETS]
+    : TRADE_NOTE_PRESETS;
+}
 
 /**
  * An offer with nothing on one side is a gift. From the viewer's side:
