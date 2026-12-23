@@ -772,6 +772,15 @@ export function playerToMove(state: Pick<BattleState, 'players' | 'pending' | 't
   return state.turnUserId;
 }
 
+/** Whether a live battle waits for this player: to answer, lock a deck, attack or defend. */
+export function owesMove(status: string, state: BattleState, userId: string): boolean {
+  if (status === 'pending') return state.players[1].id === userId;
+  if (status === 'deck_selection') {
+    return state.players.some((player) => player.id === userId && player.deck.length === 0);
+  }
+  return status === 'active' && playerToMove(state) === userId;
+}
+
 /**
  * Ends a battle whose turn clock ran out. An invitation nobody accepted is
  * cancelled. If nobody has attacked yet (decks still being chosen, or the

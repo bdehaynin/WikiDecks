@@ -244,3 +244,5 @@ One line each, newest last.
   writing. Create the trigger that fills a new column before filling the old rows.
 - 2026-12-23: Wikipedia lists a page's hidden housekeeping categories among its subjects, in alphabetical
   order. Put the subjects first before cutting the list, or a card loses its themes and sets.
+- 2026-12-23: on a slow phone a form shows about 10 seconds before its code runs: a tap sent the
+  password in the address, and typed text was lost. Give new forms `useEarlyTyping` and `method="post"`.

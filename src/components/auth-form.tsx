@@ -14,7 +14,7 @@
 
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
@@ -27,6 +27,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import { registerErrors, type RegisterField } from '@/lib/register-input';
 
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
+import { useEarlyTyping } from './use-early-typing';
 
 export type AuthMode = 'login' | 'register';
 
@@ -66,6 +67,12 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const ready = useEarlyTyping(formRef, {
+    email: setEmail,
+    username: setUsername,
+    password: setPassword,
+  });
   const [error, setError] = useState<string | null>(
     searchParams.get('error') === 'google'
       ? 'Google sign-in did not finish. Try again, or use an email and password.'
@@ -221,7 +228,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+      <form
+        ref={formRef}
+        method="post"
+        onSubmit={handleSubmit}
+        className="mt-6 space-y-4"
+        noValidate
+      >
         <Field
           id="email"
           label="Email"
@@ -304,7 +317,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
         <button
           type="submit"
-          disabled={pending || !botCheckPassed}
+          disabled={!ready || pending || !botCheckPassed}
           className="btn-primary w-full"
           title={botCheckPassed ? undefined : 'Complete the security check to continue'}
         >

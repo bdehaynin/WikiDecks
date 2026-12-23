@@ -111,6 +111,18 @@ function scoresSql(week: Week, theme: ContestTheme) {
         SELECT 1 FROM moved b
         WHERE b.copy = m.copy AND b.taker = m.giver AND b.at < m.at
       )
+      UNION
+      -- Nor is a copy new to someone who traded or sold it in an earlier week.
+      SELECT r."userId", r."cardId" FROM received r
+      WHERE EXISTS (
+          SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc."tradeId"
+          WHERE tc."userCardId" = r.id AND t.status = 'ACCEPTED' AND t."resolvedAt" < ${week.start}
+            AND CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END = r."userId"
+        ) OR EXISTS (
+          SELECT 1 FROM auctions a
+          WHERE a."userCardId" = r.id AND a."sellerId" = r."userId"
+            AND a.status = 'COMPLETED' AND a."updatedAt" < ${week.start}
+        )
     ), joined AS (
       SELECT "userId", "cardId" FROM user_cards
       WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}

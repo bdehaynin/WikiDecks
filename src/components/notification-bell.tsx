@@ -66,23 +66,32 @@ const KIND_ICON = {
   wishlist: Heart,
   sale: Coins,
   won: Gavel,
+  unsold: Gavel,
+  battle_turn: Zap,
+  battle_over: Zap,
   contest_prize: Trophy,
   achievement_ready: Award,
   message: MessageCircle,
 } as const;
 
-function readWatermark(): number {
+/** One mark per player: two people sharing a browser each have their own unread count. */
+const seenKey = (userId: string) => `${NOTIFICATION_SEEN_KEY}:${userId}`;
+
+function readWatermark(userId: string): number {
   try {
-    return parseWatermark(window.localStorage.getItem(NOTIFICATION_SEEN_KEY));
+    return parseWatermark(
+      window.localStorage.getItem(seenKey(userId)) ??
+        window.localStorage.getItem(NOTIFICATION_SEEN_KEY),
+    );
   } catch {
     return 0;
   }
 }
 
-function writeWatermarkNow(): number {
+function writeWatermarkNow(userId: string): number {
   const now = Date.now();
   try {
-    window.localStorage.setItem(NOTIFICATION_SEEN_KEY, new Date(now).toISOString());
+    window.localStorage.setItem(seenKey(userId), new Date(now).toISOString());
   } catch {
     // Private mode: the badge simply recomputes next mount.
   }
@@ -91,6 +100,7 @@ function writeWatermarkNow(): number {
 
 export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' }) {
   const { data: session, status } = useSession();
+  const userId = session?.user?.id ?? '';
   const pathname = usePathname();
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
@@ -159,8 +169,8 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   }, []);
 
   useEffect(() => {
-    if (status === 'authenticated') setSeen(readWatermark());
-  }, [status]);
+    if (status === 'authenticated') setSeen(readWatermark(userId));
+  }, [status, userId]);
   useVisiblePolling(
     load,
     live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
@@ -233,7 +243,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     }
     setOpen(true);
     setSeenBefore(seen);
-    setSeen(writeWatermarkNow());
+    setSeen(writeWatermarkNow(userId));
     void load();
   }
 
@@ -297,7 +307,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                   <button
                     type="button"
                     onClick={() => {
-                      const now = writeWatermarkNow();
+                      const now = writeWatermarkNow(userId);
                       setSeen(now);
                       setSeenBefore(now);
                     }}

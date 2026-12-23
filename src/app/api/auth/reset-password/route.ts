@@ -80,6 +80,8 @@ export async function POST(request: Request) {
       where: { userId: claim.userId, purpose: 'RESET_PASSWORD', usedAt: null },
       data: { usedAt: now },
     }),
+    // A signed-out device stops getting the player's alerts too.
+    prisma.webPushSubscription.deleteMany({ where: { userId: claim.userId } }),
   ]);
 
   // Wrong guesses usually come before a reset: the new password works at once.

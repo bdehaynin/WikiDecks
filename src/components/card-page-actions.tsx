@@ -39,7 +39,10 @@ export function CardPageActions({ cardId, pageUrl }: { cardId: string; pageUrl: 
         </Link>
       ) : (
         <>
-          <Link className="btn-primary" href="/register">
+          <Link
+            className="btn-primary"
+            href={`/register?callbackUrl=${encodeURIComponent(`/card/${cardId}`)}`}
+          >
             Start collecting
           </Link>
           <Link className="btn-ghost" href="/catalog">

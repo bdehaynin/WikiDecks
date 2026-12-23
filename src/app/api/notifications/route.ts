@@ -26,6 +26,7 @@ import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { rarityRank } from '@/lib/scoring';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { owesMove, type BattleState } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -33,6 +34,24 @@ export const dynamic = 'force-dynamic';
 
 /** Answers this close to the send came back on screen right away. */
 const INSTANT_ANSWER_MS = 10_000;
+
+/** A battle being played has no need of a notice: it comes once the player has left it. */
+const LEFT_BATTLE_MS = 2 * 60_000;
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const FEED_SIZE = 30;
+
+/** Notices that wait for an answer: plain news never pushes them out of a full list. */
+const NEEDS_ANSWER: ReadonlySet<NotificationItem['kind']> = new Set<NotificationItem['kind']>([
+  'friend_request',
+  'trade_offer',
+  'duel_challenge',
+  'battle_turn',
+  'room_invite',
+  'guild_invite',
+  'contest_prize',
+  'message',
+]);
 
 export interface NotificationItem {
   id: string;
@@ -46,6 +65,9 @@ export interface NotificationItem {
     | 'wishlist'
     | 'sale'
     | 'won'
+    | 'unsold'
+    | 'battle_turn'
+    | 'battle_over'
     | 'guild_invite'
     | 'guild_gift'
     | 'pro_gift'
@@ -82,6 +104,8 @@ export async function GET() {
       guildGifts,
       readyAchievements,
       unreadMessages,
+      liveBattles,
+      timedOutBattles,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: {
@@ -136,7 +160,7 @@ export async function GET() {
         where: {
           senderId: userId,
           status: { not: 'PENDING' },
-          resolvedAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+          resolvedAt: { gt: new Date(Date.now() - WEEK_MS) },
           OR: [{ receiverNote: null }, { receiverNote: { not: COUNTER_NOTE } }],
         },
         select: {
@@ -178,6 +202,8 @@ export async function GET() {
           status: 'ACTIVE',
           expiresAt: { gt: new Date() },
           sellerId: { not: userId },
+          // Once the player has bid, the lot has its own notices.
+          bids: { none: { bidderId: userId } },
           card: { profileWantedBy: { some: { userId, notify: true } } },
         },
         select: {
@@ -191,9 +217,14 @@ export async function GET() {
         take: 10,
       }),
       prisma.auction.findMany({
-        where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
+        where: {
+          sellerId: userId,
+          status: { in: ['SOLD', 'COMPLETED', 'EXPIRED'] },
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+        },
         select: {
           id: true,
+          status: true,
           currentBid: true,
           updatedAt: true,
           card: { select: { displayTitle: true } },
@@ -207,7 +238,7 @@ export async function GET() {
         where: {
           highestBidderId: userId,
           status: { in: ['SOLD', 'COMPLETED'] },
-          updatedAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
         },
         select: {
           id: true,
@@ -247,7 +278,7 @@ export async function GET() {
           OR: [
             {
               coins: { gt: 0 },
-              createdAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+              createdAt: { gt: new Date(Date.now() - WEEK_MS) },
             },
             { proPack: true, proPackOpenedAt: null },
           ],
@@ -266,7 +297,7 @@ export async function GET() {
       }),
       // A guildmate gifted me a card I asked for (one receipt per day at most).
       prisma.guildGiftReceipt.findMany({
-        where: { userId, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+        where: { userId, createdAt: { gte: new Date(Date.now() - WEEK_MS) } },
         orderBy: { createdAt: 'desc' },
         take: 7,
       }),
@@ -284,6 +315,29 @@ export async function GET() {
         _max: { createdAt: true },
         orderBy: { _max: { createdAt: 'desc' } },
         take: 10,
+      }),
+      prisma.wikiBattle.findMany({
+        where: {
+          OR: [{ challengerId: userId }, { opponentId: userId }],
+          status: { in: ['deck_selection', 'active'] },
+          expiresAt: { gt: new Date() },
+          updatedAt: { lt: new Date(Date.now() - LEFT_BATTLE_MS) },
+        },
+        select: { id: true, status: true, state: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+      }),
+      // Ended by the 24-hour clock, so nobody was there to see it.
+      prisma.wikiBattle.findMany({
+        where: {
+          OR: [{ challengerId: userId }, { opponentId: userId }],
+          status: 'completed',
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+          state: { path: ['reason'], equals: 'timeout' },
+        },
+        select: { id: true, state: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
       }),
     ]);
 
@@ -320,6 +374,45 @@ export async function GET() {
         detail: 'Accept the challenge, then choose your three-card deck.',
         href: `/battle/${challenge.id}`,
         createdAt: challenge.createdAt.toISOString(),
+      });
+    }
+
+    for (const battle of liveBattles) {
+      const state = battle.state as unknown as BattleState;
+      if (!owesMove(battle.status, state, userId)) continue;
+      const rival = state.players.find((player) => player.id !== userId)!.username;
+      notifications.push({
+        id: `battle_turn:${battle.id}`,
+        kind: 'battle_turn',
+        title: `Your turn against ${rival}`,
+        detail:
+          battle.status === 'deck_selection'
+            ? 'Choose your deck to start the battle.'
+            : state.pending
+              ? 'You were attacked. Answer the quiz to defend.'
+              : 'Pick a card to attack with.',
+        href: `/battle/${battle.id}`,
+        createdAt: new Date(battle.updatedAt.getTime() + LEFT_BATTLE_MS).toISOString(),
+      });
+    }
+    for (const battle of timedOutBattles) {
+      const state = battle.state as unknown as BattleState;
+      const rival = state.players.find((player) => player.id !== userId)!.username;
+      notifications.push({
+        id: `battle_over:${battle.id}`,
+        kind: 'battle_over',
+        title: !state.winnerId
+          ? `Your battle against ${rival} ended in a draw`
+          : state.winnerId === userId
+            ? `You won against ${rival}`
+            : `You lost against ${rival}`,
+        detail: !state.winnerId
+          ? 'Nobody attacked within 24 hours.'
+          : state.winnerId === userId
+            ? `${rival} did not play within 24 hours.`
+            : 'You did not play within 24 hours.',
+        href: `/battle/${battle.id}`,
+        createdAt: battle.updatedAt.toISOString(),
       });
     }
 
@@ -426,6 +519,17 @@ export async function GET() {
     }
 
     for (const sale of recentSales) {
+      if (sale.status === 'EXPIRED') {
+        notifications.push({
+          id: `unsold:${sale.id}`,
+          kind: 'unsold',
+          title: `${sale.card.displayTitle} did not sell`,
+          detail: 'Nobody bid on it. The card is back in your collection.',
+          href: '/collection',
+          createdAt: sale.updatedAt.toISOString(),
+        });
+        continue;
+      }
       const { buyer } = soldNoticeParts({
         buyerName: sale.highestBidder?.username ?? null,
         cardTitle: null,
@@ -543,9 +647,14 @@ export async function GET() {
       });
     }
 
-    notifications.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const newestFirst = (a: NotificationItem, b: NotificationItem) =>
+      a.createdAt < b.createdAt ? 1 : -1;
+    notifications.sort(newestFirst);
+    const waiting = notifications.filter((item) => NEEDS_ANSWER.has(item.kind));
+    const news = notifications.filter((item) => !NEEDS_ANSWER.has(item.kind));
+    const feed = [...waiting, ...news].slice(0, FEED_SIZE).sort(newestFirst);
 
-    return NextResponse.json({ notifications: notifications.slice(0, 30) });
+    return NextResponse.json({ notifications: feed });
   } catch (error) {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });

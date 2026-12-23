@@ -108,8 +108,8 @@ export function soldEmail(notice: SoldNotice): NoticeContent {
     subject: `${buyer} bought your card on WikiDecks`,
     heading: 'Your auction sold',
     body: `${buyer} won your auction for ${card}. ${formatWikicoins(notice.price)} ${notice.price === 1 ? 'was' : 'were'} added to your balance.`,
-    cta: 'Open the Auction House',
-    path: '/auctions',
+    cta: 'See your sales',
+    path: '/auctions?tab=sales',
   };
 }
 

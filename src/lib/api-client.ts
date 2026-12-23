@@ -1826,17 +1826,6 @@ export function cancelBattleRoom(roomId: string): Promise<{ roomId: string; stat
   });
 }
 
-/** Public QCM preview for one card (no answer keys). */
-export function getBattleQuestions(cardId: string): Promise<{
-  cardId: string;
-  displayTitle: string;
-  rarity: string;
-  questions: BattleQuestion[];
-  questionCount: number;
-}> {
-  return request(`/api/battles/questions?cardId=${encodeURIComponent(cardId)}`);
-}
-
 // ---------------------------------------------------------------------------
 // Guilds, chat, achievements, leaderboards
 // ---------------------------------------------------------------------------
@@ -2398,6 +2387,9 @@ export interface FeedNotification {
     | 'wishlist'
     | 'sale'
     | 'won'
+    | 'unsold'
+    | 'battle_turn'
+    | 'battle_over'
     | 'achievement_ready'
     | 'message';
   title: string;

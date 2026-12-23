@@ -119,7 +119,7 @@ export function buildContractEmail(input: ContractEmailInput): ContractEmail {
   if (input.kind === 'pro') {
     order.push([
       'Renewal',
-      `Renews every month at ${price} until you cancel in Settings (Manage billing).`,
+      `Renews every month at ${price} until you cancel in Settings (Manage subscription).`,
     ]);
   }
 

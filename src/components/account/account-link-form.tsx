@@ -19,6 +19,7 @@ import {
   resetPassword,
   verifyEmail,
 } from '@/lib/api-client';
+import { useEarlyTyping } from '@/components/use-early-typing';
 
 /** Mirrors PASSWORD_MIN_LENGTH in lib/auth/password.ts (server-only: node:crypto). */
 const PASSWORD_MIN_LENGTH = 8;
@@ -78,6 +79,8 @@ function BackToSignIn() {
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  useEarlyTyping(formRef, { email: setEmail });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -104,7 +107,7 @@ export function ForgotPasswordForm() {
           in 1 hour. Check your spam folder if it does not arrive.
         </SuccessLine>
       ) : (
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form ref={formRef} method="post" onSubmit={submit} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="email"
@@ -139,6 +142,8 @@ export function ResetPasswordForm({ expired = false }: { expired?: boolean }) {
   const token = useSearchParams().get('token') ?? '';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  useEarlyTyping(formRef, { password: setPassword, confirm: setConfirm });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -188,7 +193,7 @@ export function ResetPasswordForm({ expired = false }: { expired?: boolean }) {
           <BackToSignIn />
         </>
       ) : (
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form ref={formRef} method="post" onSubmit={submit} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="password"

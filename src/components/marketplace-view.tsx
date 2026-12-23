@@ -283,6 +283,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
+    // A rarity picked earlier would hide the card the notice is about.
+    setRarity(null);
     setTab('market');
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');

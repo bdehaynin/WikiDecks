@@ -23,6 +23,7 @@ import {
   QUESTION_MS,
   TIMED_OUT,
   expireDefense,
+  owesMove,
   playerToMove,
   resolveDefense,
   settleTurnTimeout,
@@ -264,15 +265,6 @@ export async function settleIdleParties({
 
 /** The newest battles the hub lists. */
 const HUB_BATTLES = 100;
-
-/** Whether a live battle waits for this player: to answer, lock a deck, attack or defend. */
-export function owesMove(status: string, state: BattleState, userId: string): boolean {
-  if (status === 'pending') return state.players[1].id === userId;
-  if (status === 'deck_selection') {
-    return state.players.some((player) => player.id === userId && player.deck.length === 0);
-  }
-  return status === 'active' && playerToMove(state) === userId;
-}
 
 export async function battleHub(userId: string) {
   const now = new Date();

@@ -582,7 +582,7 @@ async function notifySale(result: SettledAuction): Promise<void> {
     await sendWebPush(listing.sellerId, {
       title: 'Your card sold',
       body: `${buyer} bought ${card} for ${formatWikicoins(sale.price)}.`,
-      url: '/auctions',
+      url: '/auctions?tab=sales',
       tag: `sold:${id}`,
     });
     await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(sale));

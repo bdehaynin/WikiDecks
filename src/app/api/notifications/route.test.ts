@@ -422,3 +422,79 @@ it('has one line per player who wrote something still unread', async () => {
     }),
   ]);
 });
+
+describe('what the player missed', () => {
+  it('says whose turn a battle left alone is, and that one was lost on time', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    const players = [
+      { id: 'u-rival', username: 'Rival', deck: [{}] },
+      { id: 'u-me', username: 'Me', deck: [{}] },
+    ];
+    const at = new Date('2026-10-08T12:00:00Z');
+    vi.mocked(prisma.wikiBattle.findMany).mockImplementation(((args: {
+      where: { status: unknown };
+    }) => {
+      const { status } = args.where;
+      if (status === 'completed')
+        return Promise.resolve([
+          { id: 'b-lost', updatedAt: at, state: { players, winnerId: 'u-rival' } },
+        ]);
+      if (status === 'pending') return Promise.resolve([]);
+      return Promise.resolve([
+        {
+          id: 'b-mine',
+          status: 'active',
+          updatedAt: at,
+          state: { players, turnUserId: 'u-rival', pending: { attackerId: 'u-rival' } },
+        },
+        {
+          id: 'b-theirs',
+          status: 'active',
+          updatedAt: at,
+          state: { players, turnUserId: 'u-rival', pending: null },
+        },
+      ]);
+    }) as never);
+    const body = (await (await GET()).json()) as {
+      notifications: Array<{ id: string; title: string; detail: string }>;
+    };
+    expect(body.notifications.map(({ id, title }) => [id, title])).toEqual([
+      ['battle_turn:b-mine', 'Your turn against Rival'],
+      ['battle_over:b-lost', 'You lost against Rival'],
+    ]);
+    expect(body.notifications[0]!.detail).toContain('Answer the quiz');
+  });
+
+  it('keeps an old unread message in a list full of news, and names unsold lots', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    vi.mocked(prisma.auction.findMany).mockImplementation(((args: {
+      where: { sellerId?: unknown };
+    }) =>
+      Promise.resolve(
+        args.where.sellerId === 'u-me'
+          ? Array.from({ length: 35 }, (_, index) => ({
+              id: `s-${index}`,
+              status: index === 0 ? 'EXPIRED' : 'COMPLETED',
+              currentBid: 5,
+              updatedAt: new Date(Date.UTC(2026, 9, 8, 12, 59 - index)),
+              card: { displayTitle: `Card ${index}` },
+              highestBidder: { username: 'Buyer' },
+            }))
+          : [],
+      )) as never);
+    vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([
+      {
+        senderId: 'u-pal',
+        _count: { _all: 1 },
+        _max: { createdAt: new Date('2026-10-01T00:00:00Z') },
+      },
+    ] as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: 'u-pal', username: 'Pal' }] as never);
+    const body = (await (await GET()).json()) as {
+      notifications: Array<{ id: string; title: string }>;
+    };
+    expect(body.notifications).toHaveLength(30);
+    expect(body.notifications[0]!.title).toBe('Card 0 did not sell');
+    expect(body.notifications.at(-1)!.id).toBe('message:u-pal');
+  });
+});

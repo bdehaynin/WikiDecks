@@ -16,7 +16,7 @@
  * `PackOpeningExperience` keeps `BoosterReveal` presentational.
  */
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import type { PackEngine } from '@/lib/packs3d/engine';
 import { packCanvasStyle } from '@/lib/packs3d/canvas-style';
@@ -138,6 +138,18 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
 
   // New art rebuilds the engine rather than trying to hot-swap textures.
   const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}|${frontOnly}`;
+  // three.js takes seconds on a slow phone: the same art stands in, flat, until the pack is drawn.
+  const [drawnKey, setDrawnKey] = useState<string | null>(null);
+  const standIn =
+    drawnKey === skinKey ? null : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={frontSrc}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+      />
+    );
   useEffect(() => {
     const host = hostRef.current;
     const canvas = canvasRef.current;
@@ -156,7 +168,10 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
           cardCount,
           holo,
           frontOnly,
-          onReady: () => callbacks.current.onReady?.(),
+          onReady: () => {
+            setDrawnKey(skinKey);
+            callbacks.current.onReady?.();
+          },
           onFail: (error) => callbacks.current.onFail?.(error),
           onTornComplete: () => callbacks.current.onOpened?.(),
         });
@@ -287,6 +302,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   if (!interactive) {
     return (
       <div ref={hostRef} aria-hidden className={cn('relative', className)}>
+        {standIn}
         <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
       </div>
     );
@@ -310,6 +326,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       onClick={gestureMode === 'tap' ? tapOpen : undefined}
       onKeyDown={gestureMode === 'tap' ? tapKeyDown : undefined}
     >
+      {standIn}
       <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
     </div>
   );

@@ -1,11 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { BattleState } from '@/lib/wiki-battle';
-
-vi.mock('server-only', () => ({}));
-vi.mock('@/lib/prisma', () => ({ prisma: {} }));
-
-import { owesMove } from './wiki-battles';
+import { owesMove, type BattleState } from './wiki-battle';
 
 function state(change: object = {}): BattleState {
   return {

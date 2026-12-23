@@ -57,7 +57,13 @@ export async function PATCH(request: Request, context: Context) {
             ? 'Open the battle to see the result and rewards.'
             : input.action === 'submit_attack'
               ? 'Your opponent attacked. Answer the quiz to defend.'
-              : 'Open the battle to choose your deck or play your turn.',
+              : view.status === 'deck_selection'
+                ? 'Open the battle to choose your deck.'
+                : view.turnUserId === other.id
+                  ? 'It is your turn to attack.'
+                  : input.action === 'submit_deck'
+                    ? 'Both decks are ready. Your opponent attacks first.'
+                    : 'Your attack was answered. It is their turn now.',
         url: `/battle/${view.id}`,
         tag: `battle:${view.id}:${view.history.length}:${input.action}`,
       });

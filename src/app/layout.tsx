@@ -12,6 +12,7 @@ import { ToastProvider } from '@/components/toast-provider';
 
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { siteOrigin } from '@/lib/site';
+import { THEME_SCRIPT } from '@/lib/theme-script';
 
 import { PriceProvider } from '@/components/price-provider';
 import { PullToRefresh } from '@/components/pull-to-refresh';
@@ -98,7 +99,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     preload(href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
   }
   return (
-    <html lang="en">
+    // The script below sets the theme on <html> before React runs.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-screen font-sans">
         {/*
           AuthProvider must wrap PlayerProvider: the latter reads the session to

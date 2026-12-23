@@ -25,10 +25,9 @@ import {
 import { Moon, Sun } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { THEME_STORAGE_KEY as STORAGE_KEY } from '@/lib/theme-script';
 
 export type ThemePreference = 'light' | 'dark';
-
-const STORAGE_KEY = 'wikidex-theme';
 
 interface ThemeContextValue {
   preference: ThemePreference;
@@ -57,28 +56,33 @@ function readStored(): ThemePreference {
   }
 }
 
+/** The single class switch the whole theme hangs on: present for Dark, absent for Light. */
+function applyTheme(theme: ThemePreference) {
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  document.documentElement.style.colorScheme = theme;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>('dark');
 
   // Read the persisted choice after mount (never during SSR: localStorage
   // does not exist on the server and the first paint must match it).
   useEffect(() => {
-    setPreferenceState(readStored());
+    const read = () => {
+      const stored = readStored();
+      applyTheme(stored);
+      setPreferenceState(stored);
+    };
+    read();
     const sync = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY || event.key === null) setPreferenceState(readStored());
+      if (event.key === STORAGE_KEY || event.key === null) read();
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  useEffect(() => {
-    // The single class switch the whole theme hangs on: present for Dark,
-    // absent for Light (whose chrome lives in `globals.css`).
-    document.documentElement.classList.toggle('dark', preference === 'dark');
-    document.documentElement.style.colorScheme = preference;
-  }, [preference]);
-
   const setPreference = useCallback((next: ThemePreference) => {
+    applyTheme(next);
     setPreferenceState(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
