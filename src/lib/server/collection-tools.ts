@@ -205,7 +205,7 @@ export async function manageCollectionTag(
     if (action === 'create' || (action === 'rename' && nextKey !== key)) {
       const existing = await tx.$queryRaw<Array<{ found: boolean }>>(Prisma.sql`
         SELECT true AS found FROM user_tag_colors WHERE "userId" = ${userId} AND name = ${nextKey ?? key}
-        UNION SELECT true FROM user_cards WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM unnest(tags) t WHERE lower(t) = ${nextKey ?? key}) LIMIT 1
+        UNION SELECT true FROM user_cards WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM unnest(tags) t WHERE lower(t) = lower(${next && action === 'rename' ? next : name}::text)) LIMIT 1
       `);
       if (existing.length) throw new TagActionError('A tag with that name already exists.');
     }
@@ -216,10 +216,11 @@ export async function manageCollectionTag(
         update: { label: name, color: String(color).toLowerCase() },
       });
     } else {
+      // Postgres lowercases both sides: JavaScript writes the Turkish İ as two letters.
       await tx.$executeRaw(Prisma.sql`
-        UPDATE user_cards SET tags = ARRAY(SELECT DISTINCT CASE WHEN lower(t) = ${key} THEN ${action === 'delete' ? null : next} ELSE t END
-          FROM unnest(tags) t WHERE ${action !== 'delete'} OR lower(t) <> ${key})
-        WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM unnest(tags) t WHERE lower(t) = ${key})
+        UPDATE user_cards SET tags = ARRAY(SELECT DISTINCT CASE WHEN lower(t) = lower(${name}::text) THEN ${action === 'delete' ? null : next} ELSE t END
+          FROM unnest(tags) t WHERE ${action !== 'delete'} OR lower(t) <> lower(${name}::text))
+        WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM unnest(tags) t WHERE lower(t) = lower(${name}::text))
       `);
       if (action === 'rename') {
         const old = await tx.userTagColor.findUnique({

@@ -22,6 +22,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
 import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
+import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { rarityRank } from '@/lib/scoring';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
@@ -44,6 +45,7 @@ export interface NotificationItem {
     | 'room_invite'
     | 'wishlist'
     | 'sale'
+    | 'won'
     | 'guild_invite'
     | 'guild_gift'
     | 'pro_gift'
@@ -72,6 +74,7 @@ export async function GET() {
       invites,
       wishlistLots,
       recentSales,
+      recentWins,
       wikiChallenges,
       guildInvites,
       proGifts,
@@ -81,7 +84,12 @@ export async function GET() {
       unreadMessages,
     ] = await Promise.all([
       prisma.bid.findMany({
-        where: { bidderId: userId, auction: { status: 'ACTIVE' } },
+        where: {
+          bidderId: userId,
+          auction: { status: 'ACTIVE', expiresAt: { gt: new Date() } },
+        },
+        // The latest bid on each lot, or a long fight over one would hide the others.
+        distinct: ['auctionId'],
         select: {
           amount: true,
           createdAt: true,
@@ -168,6 +176,7 @@ export async function GET() {
       prisma.auction.findMany({
         where: {
           status: 'ACTIVE',
+          expiresAt: { gt: new Date() },
           sellerId: { not: userId },
           card: { profileWantedBy: { some: { userId, notify: true } } },
         },
@@ -190,6 +199,21 @@ export async function GET() {
           card: { select: { displayTitle: true } },
           // Only the buyer's public username, to name them in the notice.
           highestBidder: { select: { username: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 20,
+      }),
+      prisma.auction.findMany({
+        where: {
+          highestBidderId: userId,
+          status: { in: ['SOLD', 'COMPLETED'] },
+          updatedAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+        },
+        select: {
+          id: true,
+          currentBid: true,
+          updatedAt: true,
+          card: { select: { displayTitle: true } },
         },
         orderBy: { updatedAt: 'desc' },
         take: 20,
@@ -305,7 +329,7 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.card.displayTitle}`,
-        detail: `Current bid: ${bid.auction.currentBid.toLocaleString('en-US')} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
+        detail: `Current bid: ${formatWikicoins(bid.auction.currentBid)}. Any WikiCoins you had held for this bid were refunded automatically.`,
         href: auctionSearchPath(bid.auction.card.displayTitle),
         createdAt: bid.auction.updatedAt.toISOString(),
       });
@@ -387,12 +411,14 @@ export async function GET() {
     }
 
     for (const lot of wishlistLots) {
-      const standing = lot.currentBid > 0 ? lot.currentBid : lot.startingBid;
       notifications.push({
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
         title: `Wishlist card listed: ${lot.card.displayTitle}`,
-        detail: `Current bid: ${standing.toLocaleString('en-US')} WikiCoins.`,
+        detail:
+          lot.currentBid > 0
+            ? `Current bid: ${formatWikicoins(lot.currentBid)}.`
+            : `Bids start at ${formatWikicoins(lot.startingBid)}.`,
         href: auctionSearchPath(lot.card.displayTitle),
         createdAt: lot.createdAt.toISOString(),
       });
@@ -407,9 +433,20 @@ export async function GET() {
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.card.displayTitle} sold`,
-        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString('en-US')} WikiCoins. Your proceeds were added to your balance.`,
+        detail: `${buyer} bought it for ${formatWikicoins(sale.currentBid)}. Your proceeds were added to your balance.`,
         href: '/auctions?tab=sales',
         createdAt: sale.updatedAt.toISOString(),
+      });
+    }
+
+    for (const win of recentWins) {
+      notifications.push({
+        id: `won:${win.id}`,
+        kind: 'won',
+        title: `You won ${win.card.displayTitle}`,
+        detail: `It is in your collection, for ${formatWikicoins(win.currentBid)}.`,
+        href: '/auctions?tab=won',
+        createdAt: win.updatedAt.toISOString(),
       });
     }
 

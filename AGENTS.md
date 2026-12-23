@@ -240,3 +240,5 @@ One line each, newest last.
   the day its present owner got it (see `scoresSql` in `contests.ts`).
 - 2026-12-23: no lookbehind (`(?<=`, `(?<!`) in code the browser loads: Safari before 16.4 cannot
   read it and every page stays blank. Match what to keep first, in a group (see `visible-text.ts`).
+- 2026-12-23: `prisma migrate deploy` commits each statement on its own, with the old code still
+  writing. Create the trigger that fills a new column before filling the old rows.

@@ -268,13 +268,17 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const query = useSearchParams();
   const askedSearch = query?.get('q') ?? null;
   const askedSales = query?.get('tab') === 'sales';
+  const askedWon = query?.get('tab') === 'won';
   useEffect(() => {
-    if (!askedSales) return;
-    setTab('listings');
-    setListingView('sales');
+    if (!askedSales && !askedWon) return;
+    if (askedWon) setTab('won');
+    else {
+      setTab('listings');
+      setListingView('sales');
+    }
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
-  }, [askedSales]);
+  }, [askedSales, askedWon]);
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
@@ -911,7 +915,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   <button
                     type="button"
                     className="btn-ghost"
-                    disabled={boardLoadingMore}
+                    disabled={boardLoadingMore || isLoading}
                     onClick={() => void loadMoreLots()}
                   >
                     {boardLoadingMore ? (

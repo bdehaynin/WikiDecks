@@ -79,7 +79,7 @@ export function WikiBattleParty({ code }: { code: string }) {
         {view ? (
           <>
             {view.phase === 'lobby' ? (
-              <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
                 <section className="panel space-y-4 p-6">
                   <div className="flex justify-between gap-3">
                     <h2 className="text-xl font-semibold text-ink">Waiting room</h2>

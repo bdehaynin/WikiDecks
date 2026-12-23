@@ -2379,6 +2379,7 @@ export interface FeedNotification {
     | 'room_invite'
     | 'wishlist'
     | 'sale'
+    | 'won'
     | 'achievement_ready'
     | 'message';
   title: string;

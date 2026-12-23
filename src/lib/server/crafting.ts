@@ -126,7 +126,7 @@ export type TradeUpResult =
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
   | { kind: 'wrong_count'; expected: number; actual: number }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' }
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' | 'SHOWCASE' }
   | { kind: 'exhausted' };
 
 export type TradeUpBulkResult =
@@ -140,7 +140,7 @@ export type TradeUpBulkResult =
   | { kind: 'mixed_rarity' }
   | { kind: 'no_higher_tier' }
   | { kind: 'wrong_count'; expected: number; actual: number }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' }
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' | 'SHOWCASE' }
   | { kind: 'exhausted' };
 
 /**
@@ -165,6 +165,7 @@ export function validateBulkTradeUpInput(
 // importing generated internals.
 type Tx = Pick<
   typeof prisma,
+  | 'user'
   | 'userCard'
   | 'auction'
   | 'tradeCard'
@@ -335,6 +336,9 @@ async function craftGroupReward(
   };
 }
 
+/** Hundreds of crafts go one after the other: the default 5 seconds are too short. */
+const TRADE_UP_TIME = { timeout: 30_000 };
+
 async function loadAndGuard(
   tx: Tx,
   userId: string,
@@ -359,6 +363,14 @@ async function loadAndGuard(
     return { ok: false, result: { kind: 'not_owned' } as const };
   if (copies.some((copy) => copy.isFavorite)) {
     return { ok: false, result: { kind: 'locked', reason: 'FAVORITE' } as const };
+  }
+  const owner = await tx.user.findUnique({
+    where: { id: userId },
+    select: { showcaseCards: true },
+  });
+  // It would leave a hole in the profile's showcase.
+  if (owner?.showcaseCards.some((id) => userCardIds.includes(id))) {
+    return { ok: false, result: { kind: 'locked', reason: 'SHOWCASE' } as const };
   }
   if (await hasBattleLockedCopy(tx, userCardIds)) {
     return { ok: false, result: { kind: 'locked', reason: 'IN_BATTLE' } as const };
@@ -473,7 +485,7 @@ export async function tradeUpBulk(
       }
 
       return { kind: 'ok', crafts, consumedCount: userCardIds.length } as const;
-    });
+    }, TRADE_UP_TIME);
   } catch (error) {
     if (error instanceof CraftExhausted) return { kind: 'exhausted' } as const;
     throw error;

@@ -280,7 +280,12 @@ function clozeNames(sentence: string, titleWords: ReadonlySet<string>): string[]
     if (at === 0 || quoted.some(([from, to]) => at > from! && at < to!)) continue;
     const words = match[0].split(/\s+/).filter((word) => !NAME_STOPWORDS.has(word));
     const name = words.join(' ');
-    if (name.length < 4 || words.some((word) => titleWords.has(word.toLowerCase()))) continue;
+    if (
+      name.length < 4 ||
+      name.endsWith('-') ||
+      words.some((word) => titleWords.has(word.toLowerCase()))
+    )
+      continue;
     if (!names.includes(name)) names.push(name);
   }
   return names;
@@ -325,6 +330,35 @@ function hintedByTitle(answer: string, titleWords: ReadonlySet<string>): boolean
     );
 }
 
+/** Words for the same people: offered together, two answers could be right. */
+const SAME_PEOPLE = [
+  ['British', 'English', 'Scottish', 'Welsh'],
+  ['Iranian', 'Persian'],
+  ['German', 'Prussian'],
+];
+
+function samePeople(a: string, b: string): boolean {
+  return SAME_PEOPLE.some((group) => group.includes(a) && group.includes(b));
+}
+
+/** A hyphen, "-ly", "-est" or a possessive shows: alone among other words it is the answer. */
+function wordShape(word: string): string {
+  return word.includes('-') ? '-' : (/(?:ly|est|['’]s)$/.exec(word)?.[0].slice(-2) ?? '');
+}
+
+/** The years a blank can hold when the sentence gives the other end of a range, or null for none. */
+function yearBounds(sentence: string, answer: string): { from: number; to: number } | null {
+  const at = sentence.indexOf(answer);
+  const after = sentence.slice(at + answer.length);
+  // "_____-16 season": only one year fits.
+  if (new RegExp(`${answer}[–-]\\d{2}(?!\\d)`).test(sentence)) return null;
+  const day = String.raw`(?:(?:h(?:is|er) death )?in |\d{1,2} \p{L}+ |\p{L}+ \d{1,2}, )?`;
+  const link = String.raw`\s*(?:[–-]|to|until|till|and)\s*${day}`;
+  const end = new RegExp(`^${link}(\\d{4})(?!\\d)`, 'u').exec(after)?.[1];
+  const start = new RegExp(`(\\d{4})${link}$`, 'u').exec(sentence.slice(0, at))?.[1];
+  return { from: start ? Number(start) : 0, to: end ? Number(end) : new Date().getUTCFullYear() };
+}
+
 /** Picks the three wrong options that look most like the answer. */
 function clozeDistractors(
   kind: ClozeKind,
@@ -332,6 +366,7 @@ function clozeDistractors(
   sentence: string,
   pool: readonly string[],
   random: () => number,
+  strict: boolean,
 ): string[] | null {
   // "an _____" only fits a vowel sound: every option must match the article.
   const before = new RegExp(
@@ -347,14 +382,17 @@ function clozeDistractors(
     // A country among nationalities, or the reverse, answers itself.
     !(COUNTRY_NAMES.has(answer) && isDemonym(option)) &&
     !(isDemonym(answer) && COUNTRY_NAMES.has(option)) &&
+    !samePeople(answer, option) &&
     (!before || vowel(option) === vowel(answer));
   if (kind === 'year') {
     // Years named elsewhere in the article are the strongest wrong answers.
     const year = Number(answer);
-    const nearby = shuffled(YEAR_OFFSETS, random)
-      .map((offset) => String(year + offset))
-      .filter((option) => Number(option) <= new Date().getUTCFullYear());
-    const options = [...shuffled(pool, random), ...nearby].filter(usable);
+    const bounds = yearBounds(sentence, answer);
+    if (!bounds) return null;
+    const nearby = shuffled(YEAR_OFFSETS, random).map((offset) => String(year + offset));
+    const options = [...shuffled(pool, random), ...nearby].filter(
+      (option) => Number(option) >= bounds.from && Number(option) <= bounds.to && usable(option),
+    );
     return [...new Set(options)].slice(0, 3);
   }
   const words = answer.split(/\s+/).length;
@@ -392,7 +430,10 @@ function clozeDistractors(
     .sort((a, b) => a.rank - b.rank)
     .map(({ option }) => option);
   const options = [...new Set(ranked)].slice(0, 3);
-  return options.length === 3 ? options : null;
+  if (options.length < 3) return null;
+  const shape = wordShape(answer);
+  if (strict && shape && !options.some((option) => wordShape(option) === shape)) return null;
+  return options;
 }
 
 const ABBREVIATIONS = new Set(
@@ -476,6 +517,8 @@ function clozeQuestions(
   };
   const questions: BattleQuizQuestion[] = [];
   const used = new Set<string>();
+  // Sentences already asked, which the player has read whole.
+  let shown = '';
   // One blank per sentence: a second blank in the same sentence would show
   // the first question's answer.
   for (const sentence of sentences) {
@@ -494,14 +537,20 @@ function clozeQuestions(
       candidates.filter(([, answer]) => hintedByTitle(answer, titleWords)).map(([, a]) => a),
     );
     candidates.sort(([, a], [, b]) => Number(hinted.has(a)) - Number(hinted.has(b)));
-    for (const [kind, answer] of candidates) {
+    // First the blanks nothing gives away, then any that works.
+    const attempts = [true, false].flatMap((strict) =>
+      candidates.map(([kind, answer]) => ({ strict, kind, answer })),
+    );
+    for (const { strict, kind, answer } of attempts) {
       if (used.has(answer.toLowerCase())) continue;
-      const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random);
+      if (strict && containsTerm(shown, answer)) continue;
+      const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random, strict);
       if (!wrong || wrong.length < 3) continue;
+      shown += ` ${sentence}`;
       used.add(answer.toLowerCase());
       const options = shuffled([answer, ...wrong], random) as [string, string, string, string];
       const blanked = sentence.replace(
-        new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(answer)}(?![\\p{L}\\d])`, 'gu'),
+        new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(answer)}(?![\\p{L}\\d])`, 'giu'),
         '_____',
       );
       questions.push({

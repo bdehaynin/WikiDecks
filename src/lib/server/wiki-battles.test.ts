@@ -139,6 +139,7 @@ function fakeTx() {
     wikiBattle: {
       findUnique: vi.fn(async () => structuredClone(battle)),
       count: vi.fn(async () => 0),
+      findFirst: vi.fn(async (): Promise<{ id: string } | null> => null),
       create: vi.fn(async () => ({ id: 'new' })),
       update: vi.fn(async ({ data }: { data: Partial<typeof battle> }) => {
         Object.assign(battle, data);
@@ -224,6 +225,12 @@ beforeEach(() => {
 });
 
 describe('battle persistence and permissions', () => {
+  it('opens the challenge already waiting between two players instead of stacking another', async () => {
+    tx.wikiBattle.findFirst.mockResolvedValueOnce({ id: 'open' });
+    await expect(challengeFriend('b', 'a')).resolves.toEqual({ id: 'open', waiting: true });
+    expect(tx.wikiBattle.create).not.toHaveBeenCalled();
+  });
+
   it('follows the receiver privacy setting and serializes the daily quota by user', async () => {
     await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
     expect(tx.$queryRaw).toHaveBeenCalled();

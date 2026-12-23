@@ -28,6 +28,7 @@ import {
   EMAIL_PREFERENCE_LABELS,
   type EmailNoticeKind,
 } from '@/lib/email-preferences';
+import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/stripe';
 import { sendEmail } from '@/lib/server/email';
@@ -91,7 +92,7 @@ export function outbidEmail(lot: { cardTitle: string | null; amount: number }): 
   return {
     subject: `You were outbid on ${name}`,
     heading: 'Someone outbid you',
-    body: `The bid on ${name} is now ${lot.amount.toLocaleString('en-US')} WikiCoins. Your WikiCoins are back in your balance, so you can bid again before the auction ends.`,
+    body: `The bid on ${name} is now ${formatWikicoins(lot.amount)}. Your WikiCoins are back in your balance, so you can bid again before the auction ends.`,
     cta: 'Bid again',
     path: auctionSearchPath(lot.cardTitle),
   };
@@ -103,11 +104,10 @@ export interface SoldNotice extends SaleNoticeParties {
 
 export function soldEmail(notice: SoldNotice): NoticeContent {
   const { buyer, card } = soldNoticeParts(notice);
-  const coins = notice.price.toLocaleString('en-US');
   return {
     subject: `${buyer} bought your card on WikiDecks`,
     heading: 'Your auction sold',
-    body: `${buyer} won your auction for ${card}. ${coins} WikiCoins were added to your balance.`,
+    body: `${buyer} won your auction for ${card}. ${formatWikicoins(notice.price)} ${notice.price === 1 ? 'was' : 'were'} added to your balance.`,
     cta: 'Open the Auction House',
     path: '/auctions',
   };

@@ -271,7 +271,9 @@ function mergeMessages(
   earlier: DirectMessageView[],
   later: DirectMessageView[],
 ): DirectMessageView[] {
-  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()];
+  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 function Conversation({

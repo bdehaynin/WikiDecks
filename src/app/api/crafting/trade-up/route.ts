@@ -78,7 +78,9 @@ export async function POST(request: Request) {
               ? 'A copy pinned in a pending trade cannot be crafted.'
               : result.reason === 'FAVORITE'
                 ? 'Remove this card from favorites before trading it up.'
-                : 'A copy fielded in a battle cannot be crafted until the match ends.',
+                : result.reason === 'SHOWCASE'
+                  ? 'Take this card out of your showcase before trading it up.'
+                  : 'A copy fielded in a battle cannot be crafted until the match ends.',
           409,
           {
             code:

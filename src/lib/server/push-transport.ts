@@ -81,6 +81,8 @@ export function vapidAuthorization(
 export async function deliverPush(
   subscription: { endpoint: string; p256dh: string; auth: string },
   payload: string,
+  /** Seconds the push service keeps it for a device that is off. */
+  keepSeconds: number,
 ): Promise<number> {
   const body = encryptPush(payload, subscription.p256dh, subscription.auth);
   const authorization = vapidAuthorization(
@@ -95,7 +97,7 @@ export async function deliverPush(
     signal: AbortSignal.timeout(3000),
     headers: {
       Authorization: authorization,
-      TTL: '300',
+      TTL: String(keepSeconds),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
     },

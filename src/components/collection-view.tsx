@@ -400,13 +400,19 @@ export function CollectionView() {
 
   /**
    * What "Select page" and "Select all" pick. With the Duplicates filter that is the extra copies:
-   * one of each card stays out, so cleaning up never takes the last one.
+   * one of each card stays out, so cleaning up never takes the last one. A shiny copy is never an
+   * extra.
    */
   function selectable(found: CollectionCard[]): string[] {
     if (!duplicatesOnly) return found.map((card) => card.userCardId);
     const piles = new Map<string, CollectionCard[]>();
     for (const card of found) piles.set(card.id, [...(piles.get(card.id) ?? []), card]);
-    return [...piles.values()].flatMap((pile) => pickCopies(pile, pile.length - 1));
+    const shiny = new Set(
+      found.filter((card) => card.variant?.isShiny).map((card) => card.userCardId),
+    );
+    return [...piles.values()]
+      .flatMap((pile) => pickCopies(pile, pile.length - 1))
+      .filter((id) => !shiny.has(id));
   }
 
   /** Select every copy matching the filters, up to one bulk request (500). */
@@ -580,6 +586,7 @@ export function CollectionView() {
     (copy) => !copy.isFavorite && !copy.inAuction && !copy.lockReason && !copy.inShowcase,
   );
   const discardable = discardableCopies.length;
+  const discardedShinies = discardableCopies.filter((copy) => copy.variant?.isShiny).length;
   const discardedOf = new Map<string, number>();
   for (const copy of discardableCopies) {
     discardedOf.set(copy.id, (discardedOf.get(copy.id) ?? 0) + 1);
@@ -1293,7 +1300,7 @@ export function CollectionView() {
           <strong className="text-ink">
             {formatNumber(discardCoins)} WikiCoin{discardCoins === 1 ? '' : 's'}
           </strong>
-          .
+          .{discardedShinies > 0 ? ` ${formatCount(discardedShinies, 'shiny card')} included.` : ''}
           {lastCopies > 0
             ? ` You own no other copy of ${formatNumber(lastCopies)} of these cards.`
             : ''}

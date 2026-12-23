@@ -13,6 +13,7 @@
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { after } from 'next/server';
 
+import { formatWikicoins } from '@/lib/format';
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { afterResponse } from '@/lib/server/after-response';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
@@ -201,7 +202,7 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
     take: WISHLIST_ALERT_CAP,
   });
   const title = auction.card.displayTitle;
-  const price = `Bids start at ${auction.startingBid.toLocaleString('en-US')} WikiCoins.`;
+  const price = `Bids start at ${formatWikicoins(auction.startingBid)}.`;
   for (let i = 0; i < wanters.length; i += 20) {
     await Promise.all(
       wanters.slice(i, i + 20).map((wanter) =>
@@ -580,7 +581,7 @@ async function notifySale(result: SettledAuction): Promise<void> {
     const { buyer, card } = soldNoticeParts(sale);
     await sendWebPush(listing.sellerId, {
       title: 'Your card sold',
-      body: `${buyer} bought ${card} for ${sale.price.toLocaleString('en-US')} WikiCoins.`,
+      body: `${buyer} bought ${card} for ${formatWikicoins(sale.price)}.`,
       url: '/auctions',
       tag: `sold:${id}`,
     });

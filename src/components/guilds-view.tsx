@@ -518,7 +518,9 @@ const CHAT_PAGE = 50;
 
 /** Messages by id, oldest first: a poll and a page of history can overlap. */
 function mergeChat(earlier: GuildChatMessage[], later: GuildChatMessage[]): GuildChatMessage[] {
-  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()];
+  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 function GuildChat({ guildId }: { guildId: string }) {

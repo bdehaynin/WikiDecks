@@ -65,6 +65,7 @@ const KIND_ICON = {
   guild_gift: Heart,
   wishlist: Heart,
   sale: Coins,
+  won: Gavel,
   contest_prize: Trophy,
   achievement_ready: Award,
   message: MessageCircle,

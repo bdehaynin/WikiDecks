@@ -22,6 +22,8 @@ export async function POST(request: Request) {
       await runBotTurns(result.id);
       return result;
     }
+    // The opponent already heard about a challenge that was still waiting, or sent it.
+    if (result.waiting) return { id: result.id };
     await sendWebPush(body.opponentId, {
       title: 'Battle challenge',
       body: 'You have a new battle challenge. Accept, then choose your deck.',

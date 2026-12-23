@@ -37,6 +37,7 @@ vi.mock('@/lib/prisma', () => {
     $queryRaw: vi.fn(),
     tacticalDuel: { findFirst: vi.fn() },
     roomMember: { findFirst: vi.fn() },
+    user: { findUnique: vi.fn(async () => ({ showcaseCards: [] })) },
     userCard: { findMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     auction: { findFirst: vi.fn() },
     tradeCard: { findFirst: vi.fn() },

@@ -31,7 +31,7 @@ import {
   sendNoticeEmail,
   wantsEmail,
 } from '@/lib/server/email-notices';
-import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
+import { PUSH_KEEP_SECONDS, pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -45,7 +45,7 @@ export const STREAK_REMINDER_FROM_UTC_HOUR = 18;
 export const FREE_PACK_AWAY_MS = 20 * HOUR_MS;
 /** Players away longer than this are no longer reminded. */
 export const FREE_PACK_MAX_AWAY_MS = 30 * DAY_MS;
-/** Players read at a time; free-pack reminders send one batch per tick. */
+/** Players read at a time. */
 const BATCH = 200;
 
 export interface ReminderRun {
@@ -87,13 +87,33 @@ async function remind(
   hasPush: boolean,
   content: NoticeContent,
   push: { title: string; body: string; tag: string },
+  /** How long a phone that is off may still get the push. */
+  pushSeconds = PUSH_KEEP_SECONDS,
+): Promise<boolean> {
+  try {
+    return await deliverReminder(user, kind, refId, hasPush, content, push, pushSeconds);
+  } catch (error) {
+    // One player's failure (an account deleted meanwhile) must not cost the others theirs.
+    console.error('[reminders] one reminder failed', error);
+    return false;
+  }
+}
+
+async function deliverReminder(
+  user: NoticeRecipient,
+  kind: EmailNoticeKind,
+  refId: string,
+  hasPush: boolean,
+  content: NoticeContent,
+  push: { title: string; body: string; tag: string },
+  pushSeconds: number,
 ): Promise<boolean> {
   const email = wantsEmail(user, kind);
   if (!hasPush && !email) return false;
   if (!(await claimNotice(user.id, kind, refId))) return false;
   let delivered = false;
   if (hasPush) {
-    await sendWebPush(user.id, { ...push, url: content.path });
+    await sendWebPush(user.id, { ...push, url: content.path }, pushSeconds);
     delivered = true;
   }
   if (email && (await sendNoticeEmail(user, kind, content))) delivered = true;
@@ -174,6 +194,7 @@ async function remindStreaks(
         body: 'Check in before midnight UTC to keep it.',
         tag: `streak:${dayKey}`,
       },
+      Math.max(60, Math.floor((today.getTime() + DAY_MS - now.getTime()) / 1000)),
     );
     if (ok) sent += 1;
   }
@@ -181,10 +202,23 @@ async function remindStreaks(
 }
 
 export async function sendFreePackReminders(now: Date = new Date()): Promise<number> {
-  const candidates = await prisma.user.findMany({
+  let sent = 0;
+  let after: string | undefined;
+  for (;;) {
+    const candidates = await awayPlayers(now, after);
+    sent += await remindFreePacks(candidates, now);
+    if (candidates.length < BATCH) return sent;
+    after = candidates.at(-1)!.id;
+  }
+}
+
+/** Players away for a while who asked for reminders, in id order, one batch after `after`. */
+function awayPlayers(now: Date, after?: string) {
+  return prisma.user.findMany({
     where: {
       isBot: false,
       isHouse: false,
+      OR: [{ emailFreePack: true }, { webPushSubscriptions: { some: {} } }],
       lastSeenAt: {
         lte: new Date(now.getTime() - FREE_PACK_AWAY_MS),
         gte: new Date(now.getTime() - FREE_PACK_MAX_AWAY_MS),
@@ -197,9 +231,16 @@ export async function sendFreePackReminders(now: Date = new Date()): Promise<num
       subscriptionTier: true,
       subscriptionExpiresAt: true,
     },
-    orderBy: { lastSeenAt: 'desc' },
+    orderBy: { id: 'asc' },
+    ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     take: BATCH,
   });
+}
+
+async function remindFreePacks(
+  candidates: Awaited<ReturnType<typeof awayPlayers>>,
+  now: Date,
+): Promise<number> {
   const devices = await pushDevices(candidates.map((user) => user.id));
   let sent = 0;
   for (const user of candidates) {
@@ -237,7 +278,12 @@ export async function sendFreePackReminders(now: Date = new Date()): Promise<num
 }
 
 export async function runReminders(now: Date = new Date()): Promise<ReminderRun> {
-  const streak = await sendStreakReminders(now);
-  const freePack = await sendFreePackReminders(now);
-  return { streak, freePack };
+  // Each on its own: free packs still go out when the streaks fail, then the run reports it.
+  const [streak, freePack] = await Promise.allSettled([
+    sendStreakReminders(now),
+    sendFreePackReminders(now),
+  ]);
+  if (streak.status === 'rejected') throw streak.reason;
+  if (freePack.status === 'rejected') throw freePack.reason;
+  return { streak: streak.value, freePack: freePack.value };
 }

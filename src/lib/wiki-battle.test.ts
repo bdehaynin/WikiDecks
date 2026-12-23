@@ -132,6 +132,31 @@ describe('a missing country', () => {
   });
 });
 
+describe('blanks the sentence itself would answer', () => {
+  const ask = (snippet: string) =>
+    articleQuiz({ title: 'Someone', snippet } as BattleCard, () => 0.4);
+
+  it('keeps every year option inside a range, and skips a season', () => {
+    const [range] = ask('From 1957 to 1962, he published poems in a small local journal.');
+    const years = range!.options.map(Number);
+    if (range!.options[range!.answerIndex] === '1957') {
+      expect(Math.max(...years)).toBeLessThanOrEqual(1962);
+    } else expect(Math.min(...years)).toBeGreaterThanOrEqual(1957);
+    const [season] = ask(
+      'He was the leading scorer of the 2015–16 season in Portugal and Tanzania.',
+    );
+    expect(season?.options[season.answerIndex]).not.toBe('2015');
+  });
+
+  it('never offers two names for the same people', () => {
+    const [question] = ask(
+      'It is a song by English band Kaiser Chiefs. The British and Scottish charts listed it. Swedish and Finnish radio played it.',
+    );
+    const uk = question!.options.filter((o) => ['British', 'English', 'Scottish'].includes(o));
+    expect(uk.length).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('questions whose answer is nearly in the title', () => {
   it('blanks another word first, and still falls back to it', () => {
     const fish = {

@@ -450,15 +450,78 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
   return { id: battle.id };
 }
 
-export async function challengeFriend(challengerId: string, opponentId: string) {
+export async function challengeFriend(
+  challengerId: string,
+  opponentId: string,
+): Promise<{ id: string; waiting?: true }> {
   requireRule(challengerId !== opponentId, 'You cannot challenge yourself.', 400);
   return prisma.$transaction(async (tx) => {
     // The lock a block takes: a challenge sent at the same moment cannot survive it.
     await lockPlayerPair(tx, challengerId, opponentId);
     const allowed = await contactAllowed(challengerId, opponentId, 'challenge', tx);
     if (!allowed.ok) throw new BattleError(allowed.message, allowed.status);
+    // Either one's unanswered challenge is the same battle: open it instead of stacking another.
+    const waiting = await tx.wikiBattle.findFirst({
+      where: {
+        status: 'pending',
+        expiresAt: { gt: new Date() },
+        OR: [
+          { challengerId, opponentId },
+          { challengerId: opponentId, opponentId: challengerId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (waiting) return { id: waiting.id, waiting: true };
     return createPendingBattle(tx, challengerId, opponentId);
   });
+}
+
+/** Forfeit the battles a player is about to leave behind, so their opponents get the win. */
+export async function forfeitLiveBattles(userId: string): Promise<void> {
+  const live = await prisma.wikiBattle.findMany({
+    where: {
+      status: { in: ['deck_selection', 'active'] },
+      OR: [{ challengerId: userId }, { opponentId: userId }],
+    },
+    select: { id: true },
+  });
+  for (const { id } of live) {
+    await battleAction(id, userId, { action: 'forfeit' }).catch((error: unknown) => {
+      // It can end by itself in the meantime.
+      if (!(error instanceof BattleError)) throw error;
+    });
+  }
+}
+
+/** Hand a player's running group battles to someone else in them: they end with their host's account. */
+export async function handOverParties(tx: Tx, userId: string): Promise<void> {
+  const parties = await tx.wikiParty.findMany({
+    where: {
+      status: { in: ['lobby', 'question', 'reveal'] },
+      OR: [{ hostId: userId }, { creatorId: userId }],
+    },
+    select: { id: true, hostId: true, creatorId: true, memberIds: true, status: true, state: true },
+  });
+  for (const party of parties) {
+    const heir =
+      party.hostId === userId ? party.memberIds.find((id) => id !== userId) : party.hostId;
+    if (!heir) continue;
+    const state = party.state as unknown as PartyState;
+    await tx.wikiParty.update({
+      where: { id: party.id },
+      data: {
+        hostId: heir,
+        ...(party.creatorId === userId ? { creatorId: heir } : {}),
+        ...(party.status === 'lobby'
+          ? {
+              state: json({ ...state, players: state.players.filter((p) => p.id !== userId) }),
+              memberIds: party.memberIds.filter((id) => id !== userId),
+            }
+          : {}),
+      },
+    });
+  }
 }
 
 const cardSelect = {
@@ -623,8 +686,14 @@ async function ownedCards(
     `${gone.map((c) => c.card.displayTitle).join(', ')} is in an auction now. Choose another card.`,
     403,
   );
+  const left = copies.filter((c) => c.userId !== userId);
   requireRule(
-    !auction && copies.length === ids.length && copies.every((c) => c.userId === userId),
+    left.length === 0,
+    `${left.map((c) => c.card.displayTitle).join(', ')} is no longer in your collection. Choose another card.`,
+    403,
+  );
+  requireRule(
+    !auction && copies.length === ids.length,
     'Choose available cards from your own collection.',
     403,
   );
@@ -718,6 +787,8 @@ export async function battleAction(
             status === 'pending' && viewerId === battle.opponentId,
             'Only the invited player can accept a pending challenge.',
           );
+          // The challenge waits while they open a pack.
+          requireRule(await canBuildBattleDeck(tx, viewerId), NEED_CARDS_MESSAGE);
           status = 'deck_selection';
         } else if (input.action === 'withdraw_invite' || input.action === 'decline') {
           requireRule(status === 'pending', 'The challenge is no longer pending.');
@@ -1114,7 +1185,10 @@ export async function partyAction(
               const j = randomInt(i + 1);
               [proposals[i], proposals[j]] = [proposals[j]!, proposals[i]!];
             }
-            const pool = proposals.slice(0, PARTY_QUESTIONS);
+            // One question per article: the first reveal would answer the next ones.
+            const pool = proposals
+              .filter((p, i) => proposals.findIndex((q) => q.card.id === p.card.id) === i)
+              .slice(0, PARTY_QUESTIONS);
             const proposedArticles = await tx.card.findMany({
               where: { id: { in: pool.map((entry) => entry.card.id) } },
               select: { id: true, snippet: true, extract: true },

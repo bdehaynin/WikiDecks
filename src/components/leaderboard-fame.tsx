@@ -43,6 +43,7 @@ function achievementsBadge(player: HallOfFamePlayer): ReactNode {
 }
 
 function fameDetail(player: HallOfFamePlayer, period: FamePeriod): string {
+  if (player.hidden) return 'Private profile';
   const cards =
     period === 'season'
       ? `${formatCount(player.cardCount, 'card')} added`

@@ -978,6 +978,8 @@ export type FamePeriod = 'season' | 'all';
 export interface HallOfFamePlayer extends LeaderboardPlayer {
   /** Rank among active players; null for Legends. */
   rank: number | null;
+  /** A private profile, to anyone but the player and their friends: the counts stay blank. */
+  hidden?: true;
 }
 
 export interface HallOfFame {
@@ -1134,6 +1136,7 @@ export async function getHallOfFame(
     where: { id: { in: [...shown.map(({ row }) => row.id), ...legends.map((row) => row.id)] } },
     select: {
       id: true,
+      profilePublic: true,
       avatar: true,
       avatarCardId: true,
       avatarFocalX: true,
@@ -1145,16 +1148,20 @@ export async function getHallOfFame(
   const byId = new Map(details.map((row) => [row.id, row]));
   const toPlayer = (row: RankedPlayerRow, rank: number | null): HallOfFamePlayer => {
     const detail = byId.get(row.id);
+    const hidden = detail?.profilePublic === false && !wanted.has(row.id);
     return {
+      ...(hidden ? { hidden: true as const } : {}),
       rank,
       userId: row.id,
       username: row.username,
-      cardCount: Number(row.cardCount),
-      duelsWon: Number(row.duelsWon),
+      cardCount: hidden ? 0 : Number(row.cardCount),
+      duelsWon: hidden ? 0 : Number(row.duelsWon),
       score: Number(row.score),
       avatar: detail?.avatar ?? null,
       avatarCard: detail ? toAvatarCardView(detail) : null,
-      achievements: detail?.achievements.map((entry) => entry.achievement.code) ?? [],
+      achievements: hidden
+        ? []
+        : (detail?.achievements.map((entry) => entry.achievement.code) ?? []),
       active: rank !== null,
     };
   };

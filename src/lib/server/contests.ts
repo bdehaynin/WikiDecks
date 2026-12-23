@@ -78,22 +78,31 @@ const pointsCase = Prisma.raw(
  */
 function scoresSql(week: Week, theme: ContestTheme) {
   return Prisma.sql`
-    WITH moved AS (
+    WITH moves AS (
       SELECT a."sellerId" AS giver, a."highestBidderId" AS taker, a."userCardId" AS copy,
         a."updatedAt" AS at
       FROM auctions a
       WHERE a.status = 'COMPLETED' AND a."highestBidderId" IS NOT NULL
-        AND a."updatedAt" >= ${week.start} AND a."updatedAt" < ${week.end}
+        AND a."updatedAt" >= ${week.start}
       UNION ALL
       SELECT CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END,
         CASE tc.side WHEN 'RECEIVER' THEN t."senderId" ELSE t."receiverId" END,
         tc."userCardId", t."resolvedAt"
       FROM trades t JOIN trade_cards tc ON tc."tradeId" = t.id
       WHERE t.status = 'ACCEPTED'
-        AND t."resolvedAt" >= ${week.start} AND t."resolvedAt" < ${week.end}
+        AND t."resolvedAt" >= ${week.start}
+    ), moved AS (
+      SELECT * FROM moves WHERE at < ${week.end}
+    ), late AS (
+      -- Copies that changed hands between the end of the week and the payout: they count for
+      -- the player who held them when the week ended.
+      SELECT DISTINCT ON (m.copy) uc.id, m.giver AS "userId", uc."cardId", uc."acquiredAt"
+      FROM moves m JOIN user_cards uc ON uc.id = m.copy
+      WHERE m.at >= ${week.end} ORDER BY m.copy, m.at
     ), received AS (
-      SELECT DISTINCT uc.id, uc."userId", uc."cardId"
-      FROM moved m JOIN user_cards uc ON uc.id = m.copy AND uc."userId" = m.taker
+      SELECT DISTINCT uc.id, m.taker AS "userId", uc."cardId"
+      FROM moved m JOIN user_cards uc ON uc.id = m.copy LEFT JOIN late l ON l.id = m.copy
+      WHERE COALESCE(l."userId", uc."userId") = m.taker
     ), given AS (
       SELECT DISTINCT m.giver AS "userId", uc."cardId"
       FROM moved m JOIN user_cards uc ON uc.id = m.copy AND uc."acquiredAt" < ${week.start}
@@ -105,6 +114,10 @@ function scoresSql(week: Week, theme: ContestTheme) {
     ), joined AS (
       SELECT "userId", "cardId" FROM user_cards
       WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}
+        AND id NOT IN (SELECT id FROM late)
+      UNION
+      SELECT "userId", "cardId" FROM late
+      WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}
       UNION
       SELECT "userId", "cardId" FROM received
     ), fresh AS (
@@ -114,6 +127,13 @@ function scoresSql(week: Week, theme: ContestTheme) {
         AND NOT u."isBot" AND NOT u."isHouse" AND NOT u."guildScoringDisabled"
       WHERE NOT EXISTS (
           SELECT 1 FROM user_cards e
+          WHERE e."userId" = j."userId" AND e."cardId" = j."cardId"
+            AND e."acquiredAt" < ${week.start}
+            AND NOT EXISTS (SELECT 1 FROM received r WHERE r.id = e.id)
+            AND NOT EXISTS (SELECT 1 FROM late l WHERE l.id = e.id)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM late e
           WHERE e."userId" = j."userId" AND e."cardId" = j."cardId"
             AND e."acquiredAt" < ${week.start}
             AND NOT EXISTS (SELECT 1 FROM received r WHERE r.id = e.id)

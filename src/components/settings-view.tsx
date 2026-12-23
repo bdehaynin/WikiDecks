@@ -72,7 +72,7 @@ export function SettingsView() {
   const { formatPrice, chargeFor, currency } = usePrices();
   const purchaseLock = usePurchaseLock();
   const { data: session, status, update } = useSession();
-  const { coins, tier, isPro, refresh } = usePlayer();
+  const { coins, isPro, refresh } = usePlayer();
   const { notify } = useToast();
   const [soundOn, setSoundOn] = useSoundEnabled();
   const [soundSaving, setSoundSaving] = useState(false);
@@ -270,7 +270,7 @@ export function SettingsView() {
           />
         </dl>
         <EmailVerificationNotice verified={account?.emailVerified} />
-        <p className="text-xs text-ink-muted">Tier: {isPro ? 'PRO' : tier}</p>
+        <p className="text-xs text-ink-muted">Tier: {isPro ? 'PRO' : 'FREE'}</p>
         <UsernameEditor
           current={session.user.username}
           changedAt={account?.usernameChangedAt}

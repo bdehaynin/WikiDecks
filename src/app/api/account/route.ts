@@ -32,6 +32,7 @@ import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
+import { forfeitLiveBattles, handOverParties } from '@/lib/server/wiki-battles';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -76,10 +77,11 @@ export async function GET() {
   }
 }
 
-async function deleteUnlessCommitted(
+/** What keeps a player from deleting their account, if anything. */
+async function commitment(
   tx: Prisma.TransactionClient,
   userId: string,
-): Promise<'deleted' | 'selling_with_bids' | 'highest_bidder'> {
+): Promise<'selling_with_bids' | 'highest_bidder' | null> {
   const sellingWithBids = await tx.auction.findFirst({
     where: { sellerId: userId, status: 'ACTIVE', currentBid: { gt: 0 } },
     select: { id: true },
@@ -90,7 +92,15 @@ async function deleteUnlessCommitted(
     where: { highestBidderId: userId, status: 'ACTIVE' },
     select: { id: true },
   });
-  if (biddingElsewhere) return 'highest_bidder';
+  return biddingElsewhere ? 'highest_bidder' : null;
+}
+
+async function deleteUnlessCommitted(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<'deleted' | 'selling_with_bids' | 'highest_bidder'> {
+  const blocked = await commitment(tx, userId);
+  if (blocked) return blocked;
 
   // A guild belongs to its leader's account row, so deleting the leader
   // would delete the guild for everyone in it. Hand it to the player who
@@ -111,6 +121,7 @@ async function deleteUnlessCommitted(
     await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
   }
 
+  await handOverParties(tx, userId);
   await tx.user.delete({ where: { id: userId } });
   return 'deleted';
 }
@@ -174,6 +185,9 @@ export async function DELETE(request: Request) {
         { code: 'ACTIVE_SUBSCRIPTION' },
       );
     }
+
+    // Opponents in a running battle win by forfeit instead of losing the battle with the account.
+    if (!(await commitment(prisma, userId))) await forfeitLiveBattles(userId);
 
     // One transaction from the first check to the delete: a bid landing in
     // between would otherwise be erased with the account, coins included.

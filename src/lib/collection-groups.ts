@@ -52,17 +52,26 @@ interface PickableCopy {
   isFavorite: boolean;
   inAuction: boolean;
   lockReason?: string | null;
+  inShowcase?: boolean;
+  variant?: { isShiny: boolean };
   tags?: readonly string[];
 }
 
 /**
  * The ids of `count` copies to select from a pile. Copies are otherwise
  * interchangeable on screen, so the ones a player would miss least go first:
- * plain copies, then tagged ones, then favorites and copies held elsewhere.
+ * plain copies, then tagged ones, then shiny ones, then favorites, showcase
+ * cards and copies held elsewhere.
  */
 export function pickCopies(copies: readonly PickableCopy[], count: number): string[] {
   const rank = (copy: PickableCopy) =>
-    copy.isFavorite || copy.inAuction || copy.lockReason ? 2 : copy.tags?.length ? 1 : 0;
+    copy.isFavorite || copy.inAuction || copy.lockReason || copy.inShowcase
+      ? 3
+      : copy.variant?.isShiny
+        ? 2
+        : copy.tags?.length
+          ? 1
+          : 0;
   return [...copies]
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, Math.max(0, count))

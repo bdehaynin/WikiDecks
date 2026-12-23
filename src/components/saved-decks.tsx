@@ -32,7 +32,6 @@ export function SavedDecks({
   onLoad: (cards: DeckCard[], note: string | null) => void;
 }) {
   const [decks, setDecks] = useState<SavedDeck[] | null>(null);
-  const [limit, setLimit] = useState(10);
   const [name, setName] = useState('');
   const [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +41,6 @@ export function SavedDecks({
     try {
       const result = await listBattleDecks();
       setDecks(result.decks);
-      setLimit(result.limit);
     } catch (cause) {
       setDecks([]);
       setMessage(errorMessage(cause, 'Could not load your saved decks.'));
@@ -118,7 +116,7 @@ export function SavedDecks({
           <button
             type="button"
             className="btn-ghost text-sm"
-            disabled={busy || (decks?.length ?? 0) >= limit}
+            disabled={busy}
             onClick={() => {
               const names = new Set(decks?.map((saved) => saved.name));
               let number = 1;

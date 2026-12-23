@@ -18,6 +18,8 @@ import { DELETE } from './route';
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 const retrieve = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ subscriptions: { retrieve } }) }));
+const battles = vi.hoisted(() => ({ forfeitLiveBattles: vi.fn(), handOverParties: vi.fn() }));
+vi.mock('@/lib/server/wiki-battles', () => battles);
 vi.mock('@/lib/prisma', () => {
   const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
@@ -61,6 +63,16 @@ describe('DELETE /api/account', () => {
     expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toMatchObject({
       isolationLevel: 'Serializable',
     });
+  });
+
+  it('forfeits running battles and hands over group battles, but only when it goes through', async () => {
+    await DELETE(req({ confirm: 'tester' }));
+    expect(battles.forfeitLiveBattles).toHaveBeenCalledWith('u-1');
+    expect(battles.handOverParties).toHaveBeenCalledOnce();
+    battles.forfeitLiveBattles.mockClear();
+    mockedAuction.mockResolvedValue({ id: 'a-1' } as never);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
+    expect(battles.forfeitLiveBattles).not.toHaveBeenCalled();
   });
 
   it('requires sign-in', async () => {
@@ -114,7 +126,7 @@ describe('DELETE /api/account', () => {
   // coins were escrowed - a side door around the rule that an auction with
   // bids can't even be cancelled normally.
   it('blocks deletion while selling an auction that has bids', async () => {
-    mockedAuction.mockResolvedValueOnce({ id: 'a-1' } as never);
+    mockedAuction.mockResolvedValue({ id: 'a-1' } as never);
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_AUCTION_WITH_BIDS' });
@@ -129,7 +141,8 @@ describe('DELETE /api/account', () => {
   // row on someone else's auction with no refund, leaving the auction's
   // cached currentBid pointing at coins nobody can be charged any more.
   it('blocks deletion while the standing highest bidder on an active auction', async () => {
-    mockedAuction.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'a-2' } as never);
+    mockedAuction.mockImplementation((async ({ where }: { where: { sellerId?: string } }) =>
+      where.sellerId ? null : { id: 'a-2' }) as never);
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_BID' });
