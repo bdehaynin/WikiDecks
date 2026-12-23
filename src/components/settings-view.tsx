@@ -36,6 +36,7 @@ import {
   deleteAccount,
   errorMessage,
   getAccount,
+  requestPasswordReset,
   setUserSettings,
   signOutEverywhere,
   startCheckout,
@@ -219,6 +220,10 @@ export function SettingsView() {
     );
   }
 
+  // The account's own name: the session keeps an old one for minutes after a
+  // rename on another device, and deleting asks for the exact name.
+  const username = account?.username ?? session.user.username;
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {purchaseBanner ? (
@@ -257,7 +262,7 @@ export function SettingsView() {
           Account info
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <ProfileTile label="Username" value={session.user.username} />
+          <ProfileTile label="Username" value={username} />
           <ProfileTile label="Email" value={session.user.email} wide />
           <ProfileTile
             label="Member since"
@@ -278,13 +283,14 @@ export function SettingsView() {
           Tier: {coins === null ? '-' : isPro ? 'PRO' : 'FREE'}
         </p>
         <UsernameEditor
-          current={session.user.username}
+          current={username}
           changedAt={account?.usernameChangedAt}
           onRenamed={() => {
             void update();
             void getAccount().then(setAccount);
           }}
         />
+        <ChangePassword email={session.user.email} />
       </section>
 
       {/* ------------------------------------------------------------ PRO hub */}
@@ -423,7 +429,40 @@ export function SettingsView() {
         <SignOutEverywhere />
       </section>
 
-      <DangerZone username={session.user.username} />
+      <DangerZone username={username} />
+    </div>
+  );
+}
+
+/** By email, like a forgotten one, so an account made with Google can add a password too. */
+function ChangePassword({ email }: { email: string }) {
+  const { notify } = useToast();
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  async function send() {
+    setState('sending');
+    try {
+      await requestPasswordReset(email);
+      setState('sent');
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not send the email. Please try again.'));
+      setState('idle');
+    }
+  }
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => void send()}
+        disabled={state !== 'idle'}
+        className="btn-ghost w-full sm:w-auto"
+      >
+        {state === 'sending' ? 'Sending…' : 'Change password'}
+      </button>
+      <p role="status" className="text-xs text-ink-muted">
+        {state === 'sent' ? (
+          <span className="mt-2 block">We sent a link to {email}. It works for 1 hour.</span>
+        ) : null}
+      </p>
     </div>
   );
 }

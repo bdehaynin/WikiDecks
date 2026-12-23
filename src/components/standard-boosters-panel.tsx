@@ -24,6 +24,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Gift, Gavel, Layers, Sparkles, Swords, Timer, type LucideIcon } from 'lucide-react';
 
@@ -69,7 +70,7 @@ export function StandardBoostersPanel({
   const { formatPrice, chargeFor } = usePrices();
   const purchaseLock = usePurchaseLock();
   const { refresh: refreshPlayer } = usePlayer();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const userId = session?.user?.id;
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
@@ -233,7 +234,15 @@ export function StandardBoostersPanel({
       aria-label="Standard booster"
       className="mx-auto flex w-full max-w-md flex-col items-center gap-2"
     >
-      {!isLoading && !stock && loadFailed ? (
+      {!stock && loadFailed && status === 'unauthenticated' ? (
+        // Signed out from another device: trying again can never work here.
+        <div className="flex flex-col items-center gap-3 py-6 text-center text-sm text-ink-muted">
+          <p>You are signed out.</p>
+          <Link href="/login?callbackUrl=/pack" className="btn-primary">
+            Sign in
+          </Link>
+        </div>
+      ) : !isLoading && !stock && loadFailed ? (
         <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-ink-muted">
           <p>Couldn’t check your packs right now.</p>
           <button

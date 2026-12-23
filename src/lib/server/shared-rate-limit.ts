@@ -5,8 +5,8 @@
  *
  * `SlidingWindowLimiter` (lib/rate-limit.ts) keeps its log in process memory,
  * so on Vercel every instance has its own budget. `SharedRateLimiter` keeps
- * that limiter as a free first check, then records each allowed attempt in
- * Postgres (`rate_limit_hits`) and counts the window there.
+ * that limiter for when the database does not answer, records each allowed
+ * attempt in Postgres (`rate_limit_hits`) and counts the window there.
  *
  * - **One round trip:** counting and recording are one statement. Two
  *   requests racing for the last slot can both pass, so a burst may overshoot
@@ -82,8 +82,9 @@ export class SharedRateLimiter {
   }
 
   async attempt(key: string, nowMs: number = Date.now()): Promise<RateLimitDecision> {
+    // Asked even when this instance would refuse: a password reset handled by
+    // another one may have cleared the count.
     const local = this.local.attempt(key, nowMs);
-    if (!local.allowed) return local;
     const bucket = this.bucket(key);
     try {
       return await this.store.hit(bucket, this.limit, this.windowMs, new Date(nowMs));

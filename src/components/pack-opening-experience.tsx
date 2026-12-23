@@ -547,6 +547,10 @@ export function PackOpeningExperience({
                 ref={nextRef}
                 type="button"
                 onClick={next}
+                // One press, one card: a held Enter would skip the whole pack.
+                onKeyDown={(event) => {
+                  if (event.repeat && event.key === 'Enter') event.preventDefault();
+                }}
                 disabled={pendingPosition !== null}
                 aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
                 className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"

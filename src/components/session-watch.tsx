@@ -11,6 +11,7 @@
 import { useSession } from 'next-auth/react';
 import { useEffect } from 'react';
 
+import { rememberPlayer } from '@/lib/known-player';
 import { SESSION_REFUSED_EVENT } from '@/lib/session-refused-event';
 
 /** Only an answer that says "nobody" counts: a failed check proves nothing. */
@@ -29,6 +30,9 @@ const reloadPage = () => window.location.reload();
 
 export function SessionWatch({ reload = reloadPage }: { reload?: () => void }) {
   const { status } = useSession();
+  useEffect(() => {
+    if (status !== 'loading') rememberPlayer(status === 'authenticated');
+  }, [status]);
   useEffect(() => {
     if (status !== 'authenticated') return;
     let checking = false;

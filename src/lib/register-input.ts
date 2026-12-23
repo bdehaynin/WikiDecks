@@ -23,7 +23,8 @@ export type RegisterField = 'email' | 'username' | 'password';
 
 /** Validate a candidate password's shape. Returns an error message or null. */
 export function validatePasswordStrength(password: string): string | null {
-  if (password.length < PASSWORD_MIN_LENGTH) {
+  // Spaces around it are dropped before it is saved, so they do not count.
+  if (password.trim().length < PASSWORD_MIN_LENGTH) {
     return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
   if (password.length > PASSWORD_MAX_LENGTH) {

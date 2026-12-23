@@ -37,6 +37,7 @@ export function useBattleResource<T>(
       if (current === version.current) {
         setView(next);
         setError('');
+        setMissing(false);
       }
     } catch (cause) {
       if (current === version.current) {
@@ -45,7 +46,7 @@ export function useBattleResource<T>(
       }
     }
   }, [read]);
-  useVisiblePolling(load, intervalMs, live && authenticated);
+  useVisiblePolling(load, intervalMs, live && authenticated && !missing);
   const act = async (update: () => Promise<T>) => {
     if (working.current) return;
     working.current = true;

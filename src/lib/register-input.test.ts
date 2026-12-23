@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { registerErrors } from './register-input';
+import { registerErrors, validatePasswordStrength } from './register-input';
 
 const good = { email: 'ada@example.com', username: 'Ada_1815', password: 'long enough' };
 
@@ -23,5 +23,11 @@ describe('registerErrors', () => {
     expect(registerErrors({ ...good, username: 'Bad_Word' }, 'badword').username).toMatch(
       /not allowed/,
     );
+  });
+
+  it('does not count the spaces around a password, which are not saved', () => {
+    expect(validatePasswordStrength('         ')).not.toBeNull();
+    expect(validatePasswordStrength('ab      ')).not.toBeNull();
+    expect(validatePasswordStrength(' longenough ')).toBeNull();
   });
 });

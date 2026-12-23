@@ -20,10 +20,17 @@ import {
   SESSION_RECHECK_MS,
 } from './auth';
 
+/** Stands in for the shared attempts table: one more hit per bucket and call. */
+const attempts = vi.hoisted(() => new Map<unknown, number>());
+
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
-    $queryRaw: vi.fn().mockResolvedValue([{ hits: 0, oldest: null }]),
+    $queryRaw: vi.fn(async (_sql: unknown, bucket: unknown) => {
+      const hits = attempts.get(bucket) ?? 0;
+      attempts.set(bucket, hits + 1);
+      return [{ hits, oldest: null }];
+    }),
     $executeRaw: vi.fn(),
   },
 }));
