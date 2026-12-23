@@ -8,7 +8,7 @@
  *
  * Holidays: a string of lights along the top edge (under the top bar on
  * phones, see `SeasonalGarland`), snow falling
- * over the page, and a snowbank along the bottom edge (desktop only: on
+ * behind the page, and a snowbank along the bottom edge (desktop only: on
  * phones the bottom tab bar sits there).
  *
  * Kept light on purpose:
@@ -83,22 +83,29 @@ export function SeasonalDecorations({ layout = 'full' }: { layout?: 'full' | 'sh
   if (season?.id !== 'holidays') return null;
   const shell = layout === 'shell';
   return (
-    <div
-      aria-hidden
-      data-testid="holiday-decorations"
-      className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
-    >
-      {twinkle ? <Snowfall /> : null}
-      <HolidayLights
-        twinkle={twinkle}
-        className={
-          shell
-            ? 'right-0 top-0 hidden xl:left-[16.5rem] xl:block'
-            : 'inset-x-0 top-[env(safe-area-inset-top,0px)]'
-        }
-      />
-      <Snowbank className={shell ? 'right-0 xl:left-[16.5rem]' : 'inset-x-0'} />
-    </div>
+    <>
+      {/* Behind the page: flakes crossing the text read as dust on the screen. */}
+      {twinkle ? (
+        <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+          <Snowfall />
+        </div>
+      ) : null}
+      <div
+        aria-hidden
+        data-testid="holiday-decorations"
+        className="pointer-events-none fixed inset-0 z-30 overflow-hidden"
+      >
+        <HolidayLights
+          twinkle={twinkle}
+          className={
+            shell
+              ? 'right-0 top-0 hidden xl:left-[16.5rem] xl:block'
+              : 'inset-x-0 top-[env(safe-area-inset-top,0px)]'
+          }
+        />
+        <Snowbank className={shell ? 'right-0 xl:left-[16.5rem]' : 'inset-x-0'} />
+      </div>
+    </>
   );
 }
 
