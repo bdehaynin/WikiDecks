@@ -21,6 +21,7 @@ import {
   shareLink,
   touchShareSheet,
 } from '@/lib/share';
+import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useToast } from './toast-provider';
 
 /** Pulls worth bragging about: Ultra Rare and up (the owner's call; Super Rares are too common). */
@@ -115,7 +116,9 @@ export function PullShareButton({ card, className }: { card: DisplayCard; classN
       {menuOpen ? (
         <div
           id={menuId}
+          ref={focusFirstItem}
           role="menu"
+          onKeyDown={moveInMenu}
           aria-label="Share this pull"
           className="absolute bottom-full right-0 z-40 mb-2 min-w-[10rem] rounded-xl border border-[var(--border2)] bg-[var(--surface)] p-1 shadow-xl sm:left-0 sm:right-auto"
         >

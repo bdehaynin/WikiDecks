@@ -49,6 +49,7 @@ import { cn } from '@/lib/cn';
 import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
+import { KeepFocus } from '@/components/keep-focus';
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
@@ -179,6 +180,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      <KeepFocus />
+      <a
+        href="#content"
+        onClick={(event) => {
+          // Not a real jump: pages read the address's # for their own tabs.
+          event.preventDefault();
+          document.getElementById('content')?.focus();
+        }}
+        className="btn-primary sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]"
+      >
+        Skip to content
+      </a>
       <SeasonalDecorations layout="shell" />
 
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
@@ -241,7 +254,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <TopCoins />
           </div>
 
-          <main className="pb-16 pt-4 lg:pt-2">{children}</main>
+          <main id="content" tabIndex={-1} className="pb-16 pt-4 outline-none lg:pt-2">
+            {children}
+          </main>
 
           <footer className="app-footer border-t border-[var(--border)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-8 xl:pb-8">
             <p className="text-xs text-[var(--muted)]">

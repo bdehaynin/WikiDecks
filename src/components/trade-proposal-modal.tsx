@@ -36,6 +36,7 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { TRADE_NOTE_MAX_LENGTH, TRADE_NOTE_PRESETS } from '@/lib/trades';
 import { cn } from '@/lib/cn';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -430,6 +431,7 @@ export function TradeProposalModal({
               className="grid grid-cols-2 border-b border-surface-border"
               role="tablist"
               aria-label="Trade sides"
+              onKeyDown={moveWithArrows}
             >
               {(
                 [
@@ -446,6 +448,7 @@ export function TradeProposalModal({
                   type="button"
                   role="tab"
                   aria-selected={tab === entry.id}
+                  tabIndex={tab === entry.id ? 0 : -1}
                   onClick={() => {
                     setTab(entry.id);
                     setSearch('');

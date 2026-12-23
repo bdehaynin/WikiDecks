@@ -23,6 +23,7 @@ import {
 import { serverNow } from '@/lib/server-clock';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
+import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useToast } from './toast-provider';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -186,9 +187,11 @@ function GuildMenu({
       </button>
       {open ? (
         <div
+          ref={focusFirstItem}
           role="menu"
+          onKeyDown={moveInMenu}
           aria-label="Guild menu"
-          className="absolute left-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
+          className="absolute left-0 z-20 mt-1 w-48 max-w-[calc(100vw-2rem)] rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
         >
           {canEdit ? (
             <button
@@ -673,7 +676,7 @@ export function GuildHubDashboard({
                 key={e.guildId}
                 className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-700 dark:text-blue-200' : 'text-ink-secondary'}`}
               >
-                <span>
+                <span className="min-w-0 break-words">
                   {index + 1}. {e.name}
                   {e.playerCount < WEEKLY_REWARD_MIN_PLAYERS ? (
                     <span className="block text-xs text-ink-muted">
@@ -681,7 +684,7 @@ export function GuildHubDashboard({
                     </span>
                   ) : null}
                 </span>
-                <strong>{formatNumber(e.score)} pts</strong>
+                <strong className="shrink-0">{formatNumber(e.score)} pts</strong>
               </li>
             ))}
           </ol>

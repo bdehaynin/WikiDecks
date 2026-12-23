@@ -20,7 +20,7 @@ import { cn } from '@/lib/cn';
 import type { CardGridSize } from './card-grid-size';
 import { cardContentSize } from './card-grid-size';
 
-import { WikiCard } from './wiki-card';
+import { cardFacts, WikiCard } from './wiki-card';
 
 export interface CardPickEntry {
   userCardId: string;
@@ -78,6 +78,7 @@ export function CardPickGrid({
               aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}${
                 lockLabel ? ` (${lockLabel}, can't be traded)` : ''
               }`}
+              aria-description={cardFacts(entry.face)}
               title={lockLabel ? `${lockLabel}: can't be traded` : undefined}
               className={cn(
                 'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition',

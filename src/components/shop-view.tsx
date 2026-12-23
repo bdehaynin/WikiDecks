@@ -207,7 +207,7 @@ function ShopSection({
   return (
     <section aria-label={title} className="space-y-3">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">{title}</h2>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((item) => {
           const equipped = equippedId === item.id;
           const busyBuy = busy === `buy:${item.id}`;

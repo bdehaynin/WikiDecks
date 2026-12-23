@@ -223,7 +223,7 @@ export function OwnedCardPicker({
             tiers={rareOrHigher ? RARE_OR_HIGHER : RARITY_TIERS}
           />
         </div>
-        <div className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-none">
+        <div className="flex min-w-[6rem] flex-1 flex-wrap gap-2 sm:flex-none">
           {!forSale ? (
             <SelectMenu
               label="Filter cards"

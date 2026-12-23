@@ -48,6 +48,7 @@ import {
   TurnBanner,
   TurnClock,
   TurnImpact,
+  turnResult,
   useBattlePollInterval,
 } from '@/components/battle-turn';
 
@@ -317,6 +318,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
             {['active', 'completed'].includes(view.status) ? (
               <>
                 {view.status === 'active' ? <TurnBanner view={view} userId={userId} /> : null}
+                {/* Always here, so a screen reader hears each result as it lands. */}
+                <p role="status" className="sr-only">
+                  {turnResult(view, userId)}
+                </p>
                 <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   {[...view.players]
                     .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
@@ -662,6 +667,9 @@ function DefenseQuiz({
             >
               {seconds ?? limit}s
             </div>
+            <span role="status" className="sr-only">
+              {seconds !== null && seconds > 0 && seconds <= 10 ? '10 seconds left' : ''}
+            </span>
           </div>
         </div>
       ) : null}
@@ -698,7 +706,7 @@ function DefenseQuiz({
       ) : null}
       {question ? (
         <>
-          <p ref={promptRef} className="text-lg text-ink">
+          <p ref={promptRef} tabIndex={-1} className="text-lg text-ink outline-none">
             {question.prompt}
           </p>
           <QuizOptions

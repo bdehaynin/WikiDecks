@@ -44,6 +44,7 @@ import { fetchRotationProgress, getCollection, type RotationProgress } from '@/l
 import { cn } from '@/lib/cn';
 import { serverNow } from '@/lib/server-clock';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { usePlayer } from './player-provider';
 
 import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
@@ -854,6 +855,7 @@ export function PackShowcase({
                 <div
                   role="radiogroup"
                   aria-label="Monthly edition"
+                  onKeyDown={moveWithArrows}
                   className="mx-auto flex w-fit gap-1 rounded-full border border-[var(--border)] bg-[var(--well)] p-1"
                 >
                   {current.editions.map((edition) => {

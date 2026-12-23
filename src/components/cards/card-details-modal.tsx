@@ -84,6 +84,7 @@ import { cardSummary } from '@/lib/card-summary';
 import { useTagColors } from '../tag-color-provider';
 import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { MarketInsights } from '@/components/cards/market-insights';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
@@ -662,6 +663,7 @@ export function CardDetailsModal({
                   className="inline-flex gap-1 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-surface-border"
                   role="tablist"
                   aria-label="Card panels"
+                  onKeyDown={moveWithArrows}
                 >
                   <PanelTab
                     active={tab === 'details'}
@@ -1150,6 +1152,7 @@ function PanelTab({
       type="button"
       role="tab"
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={cn(
         'tap-area relative flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',

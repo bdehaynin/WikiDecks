@@ -228,8 +228,8 @@ export function FriendsView() {
           void search(event);
         }}
       >
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative min-w-[min(10rem,100%)] flex-1">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
@@ -426,7 +426,7 @@ export function FriendsView() {
                         {friend.username}
                       </span>
                     </Link>
-                    <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
                       <Link
                         prefetch={false}
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}

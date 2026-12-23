@@ -70,7 +70,7 @@ export function ProfileShowcaseComponent({
         className={cn('space-y-5 bg-zinc-950 bg-gradient-to-br p-4', theme.frameClass)}
         style={showcaseFrameStyle(theme)}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold text-white">Card showcase</h3>
           {isSelf && onEdit ? (
             <button type="button" className="btn-ghost" onClick={onEdit}>

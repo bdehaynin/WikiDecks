@@ -40,5 +40,8 @@ export function useQuestionInView(
       { width: window.innerWidth, height: window.innerHeight },
     );
     if (by) window.scrollBy(0, by);
+    // The button that opened it is gone: a screen reader reads the question
+    // out, and the next Tab reaches the first answer.
+    question.current.focus({ preventScroll: true });
   }, [panel, question, openId]);
 }

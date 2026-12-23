@@ -64,7 +64,7 @@ export function PackOddsModal() {
               Determined by the number of <strong className="text-ink">monthly views</strong> of the
               article on Wikipedia.
             </p>
-            <ul className="grid grid-cols-2 gap-2">
+            <ul className="grid grid-cols-[repeat(auto-fit,minmax(max(40%,min(9rem,100%)),1fr))] gap-2">
               {ladder.map((entry, index) => {
                 const next = ladder[index + 1];
                 return (

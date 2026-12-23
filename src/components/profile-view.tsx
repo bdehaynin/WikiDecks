@@ -46,6 +46,7 @@ import { cn } from '@/lib/cn';
 import { type ProfileTab } from '@/lib/profile-tabs';
 import { showcaseThemeById } from '@/lib/showcase';
 
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
@@ -489,6 +490,7 @@ export function ProfileView({
           className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
           role="tablist"
           aria-label="Profile sections"
+          onKeyDown={moveWithArrows}
         >
           {(
             [
@@ -502,6 +504,7 @@ export function ProfileView({
               type="button"
               role="tab"
               aria-selected={profileTab === entry.id}
+              tabIndex={profileTab === entry.id ? 0 : -1}
               onClick={() => selectTab(entry.id)}
               className={cn(
                 'min-w-0 flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',

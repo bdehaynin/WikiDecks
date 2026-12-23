@@ -309,7 +309,7 @@ export function TradeUpPanel() {
   const busy = isCrafting || isBulking;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start">
       <section aria-label="Trade up" className="panel space-y-4 p-4 sm:p-5">
         <div>
           <p className="mb-1.5 pr-3 text-right text-xs text-ink-muted" aria-hidden>
@@ -328,7 +328,7 @@ export function TradeUpPanel() {
                   aria-pressed={active}
                   aria-label={`${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} for 1 ${RARITY_LABELS[next]}, ${count} available`}
                   className={cn(
-                    'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm ring-1 ring-inset transition-colors',
+                    'flex min-h-11 w-full flex-wrap items-center gap-2 rounded-xl px-3 text-left text-sm ring-1 ring-inset transition-colors',
                     active
                       ? 'bg-surface-sunken ring-2 ring-blue-500'
                       : 'ring-surface-border hover:bg-surface-sunken',

@@ -12,6 +12,7 @@
  * both modes.
  */
 
+import { moveWithArrows } from '@/components/keyboard-groups';
 import {
   createContext,
   useCallback,
@@ -131,7 +132,7 @@ export function ThemeIconButton({ className }: { className?: string }) {
 export function ThemeSelector() {
   const { preference, setPreference } = useTheme();
   return (
-    <div className="flex gap-2" role="radiogroup" aria-label="Theme">
+    <div className="flex gap-2" role="radiogroup" aria-label="Theme" onKeyDown={moveWithArrows}>
       <ThemeOption
         value="light"
         current={preference}

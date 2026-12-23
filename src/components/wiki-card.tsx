@@ -297,6 +297,12 @@ interface WikiCardProps {
  */
 export const FIT_TITLE_LONG_CHARS = 32;
 
+/** What a card shows as a coloured letter and two bare numbers, in words for screen readers. */
+export function cardFacts(card: DisplayCard): string {
+  const defense = card.indexedOnly ? '' : `, defense ${card.def}`;
+  return `${card.rarityLabel}, attack ${card.atk}${defense}`;
+}
+
 /**
  * A single playable card, styled like the physical collectible: a hard
  * 45/55 split between the photo band and the text plate over a full-bleed
@@ -466,6 +472,7 @@ export function WikiCard({
       role={selectable ? 'button' : undefined}
       tabIndex={selectable ? 0 : undefined}
       aria-label={selectable ? (selectLabel ?? `View details for ${card.displayTitle}`) : undefined}
+      aria-description={selectable ? cardFacts(card) : undefined}
       title={selectable ? 'View details' : undefined}
       data-wiki-card=""
       onContextMenu={blockTouchMenu}
@@ -540,6 +547,7 @@ export function WikiCard({
             type="button"
             onClick={() => setRevealed((value) => !value)}
             aria-pressed={revealed}
+            aria-label={`${revealed ? 'Blur' : 'Reveal'} the artwork of ${card.displayTitle}`}
             title={revealed ? 'Blur this artwork again' : 'Reveal this artwork'}
             className="absolute bottom-2 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white ring-1 ring-white/30 transition-colors hover:bg-black/85"
           >

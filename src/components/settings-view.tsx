@@ -457,11 +457,12 @@ function DangerZone({ username }: { username: string }) {
           <div className="flex flex-wrap gap-2">
             <input
               type="text"
+              autoFocus
               value={confirm}
               onChange={(event) => setConfirm(event.target.value)}
               placeholder={username}
               aria-label="Type your username to confirm"
-              className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-ink-muted focus:border-red-500 focus:outline-none"
+              className="min-w-[min(12rem,100%)] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-ink-muted focus:border-red-500 focus:outline-none"
             />
             <button
               type="button"

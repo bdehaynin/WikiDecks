@@ -329,7 +329,7 @@ function PartyQuiz({
           </p>
         </div>
       </div>
-      <p ref={promptRef} className="text-xl text-ink">
+      <p ref={promptRef} tabIndex={-1} className="text-xl text-ink outline-none">
         {question.quiz.prompt}
       </p>
       <QuizOptions

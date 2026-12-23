@@ -600,7 +600,7 @@ export function AppearanceSwitch() {
   const dark = preference === 'dark';
   return (
     <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
         {dark ? (
           <Moon className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
         ) : (

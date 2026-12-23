@@ -147,6 +147,8 @@ describe('isSensitiveArticle', () => {
         categories: ['Al Gore'],
       },
       { wikiTitle: 'Fried noodles', extract: 'Known as mie goreng.' },
+      { wikiTitle: 'List of African films of 2014', extract: 'Lists all non-pornographic films.' },
+      { wikiTitle: 'René Moncada', extract: 'A target of anti-pornographic groups.' },
       { wikiTitle: 'To Kill a Mockingbird (film)', categories: ['Films about rape'] },
       { wikiTitle: 'East of Eden (novel)', categories: ['Fiction about incest'] },
       { wikiTitle: 'To Serve Man', description: 'Album by Cattle Decapitation' },

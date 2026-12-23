@@ -163,6 +163,8 @@ export function CategoryFilter({
           // Keeps focus in the field, so its blur does not close the list first.
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
+          // Chrome makes a scrolling list a Tab stop of its own.
+          tabIndex={-1}
           className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-surface-border bg-surface-raised p-1.5 shadow-xl"
         >
           {choices.length > 0 ? (

@@ -24,6 +24,7 @@
  * is debounced so typing does not fire a request per keystroke.
  */
 
+import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useTagColors } from './tag-color-provider';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -699,7 +700,9 @@ export function CollectionView() {
             {cleanupOpen ? (
               // Opens to the right of its button, so it never runs off a phone screen.
               <div
+                ref={focusFirstItem}
                 role="menu"
+                onKeyDown={moveInMenu}
                 aria-label="Clean up"
                 className="absolute left-0 top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] space-y-1 rounded-xl border border-surface-border bg-surface-raised p-1.5 shadow-xl"
               >
@@ -829,7 +832,12 @@ export function CollectionView() {
             align="right"
           >
             {(close) => (
-              <div role="radiogroup" aria-label="Sort" className="space-y-0.5">
+              <div
+                role="radiogroup"
+                aria-label="Sort"
+                onKeyDown={moveInMenu}
+                className="space-y-0.5"
+              >
                 {SORT_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -1065,7 +1073,10 @@ export function CollectionView() {
             {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
             {formatNumber(ownedCount)} collected.
           </p>
-          <nav aria-label="Collection pages" className="flex items-center justify-center gap-3">
+          <nav
+            aria-label="Collection pages"
+            className="flex flex-wrap items-center justify-center gap-3"
+          >
             <button
               className="btn-ghost"
               disabled={isLoading || pageIndex === 0}
@@ -1094,10 +1105,10 @@ export function CollectionView() {
             <div
               role="region"
               aria-label="Selection actions"
-              className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-2xl rounded-2xl border border-white/10 bg-zinc-950/95 p-2 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:w-[min(42rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:p-3 xl:bottom-4 [@media(max-height:500px)]:bottom-[calc(2.75rem+env(safe-area-inset-bottom))] [@media(max-height:500px)]:p-1.5"
+              className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-h-[45dvh] max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 p-2 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:w-[min(42rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:p-3 xl:bottom-4 [@media(max-height:500px)]:bottom-[calc(2.75rem+env(safe-area-inset-bottom))] [@media(max-height:500px)]:p-1.5"
             >
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <p className="mr-auto flex min-w-0 items-center gap-1.5 pl-1 text-xs text-slate-300 sm:text-sm">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <p className="mr-auto flex shrink-0 items-center gap-1.5 pl-1 text-xs text-slate-300 sm:text-sm">
                   <strong className="font-mono text-base tabular-nums text-emerald-300">
                     {formatNumber(selectedIds.size)}
                   </strong>
@@ -1147,7 +1158,7 @@ export function CollectionView() {
                   </button>
                 ) : null}
               </div>
-              <div className="mt-2 flex gap-1.5 sm:gap-2 [@media(max-height:500px)]:mt-1">
+              <div className="mt-2 flex flex-wrap gap-1.5 sm:gap-2 [@media(max-height:500px)]:mt-1">
                 <SelectionAction
                   icon={<TagPlus className="h-4 w-4" aria-hidden />}
                   label="Add tag"
@@ -1181,7 +1192,7 @@ export function CollectionView() {
                 <button
                   type="button"
                   aria-label={`Discard (${formatNumber(discardable)}) for +${formatNumber(discardCoins)} WikiCoins`}
-                  className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-red-600 px-1.5 text-xs font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-fit flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-red-600 px-1.5 text-xs font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
                   onClick={() => setConfirmBulkDust(true)}
                   disabled={discardable === 0 || bulkBusy}
                 >

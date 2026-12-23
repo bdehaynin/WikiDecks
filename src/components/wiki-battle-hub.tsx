@@ -134,7 +134,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             <Link
               prefetch={false}
               href={`/battle/${b.id}`}
-              className="flex items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
               <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
               <span className="min-w-0 flex-1 items-center gap-3 sm:flex">

@@ -60,6 +60,7 @@ import { serverNow } from '@/lib/server-clock';
 import { minNextBid } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import type { DisplayCard } from '@/lib/card-types';
@@ -774,6 +775,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
             role="tablist"
             aria-label="Auction sections"
+            onKeyDown={moveWithArrows}
           >
             <SectionTab active={tab === 'market'} onClick={() => setTab('market')} label="Market" />
             <SectionTab
@@ -1083,6 +1085,7 @@ function SectionTab({
       type="button"
       role="tab"
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       aria-label={count === undefined ? label : `${label} (${count})`}
       onClick={onClick}
       className={cn(
@@ -1282,7 +1285,12 @@ function MyListingsPanel({
   const refresh = showingSales ? onRefreshSales : onRefresh;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Your listings">
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Your listings"
+        onKeyDown={moveWithArrows}
+      >
         <SectionTab
           active={!showingSales}
           onClick={() => onViewChange('active')}

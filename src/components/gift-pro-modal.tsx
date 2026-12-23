@@ -23,6 +23,7 @@ import {
   PRO_GIFT_OPTIONS,
 } from '@/lib/pro-gifts';
 
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { PRO_CTA, PRO_PILL } from './gift-art';
 import { ModalShell } from './modal-shell';
 import { usePrices, usePurchaseLock } from './price-provider';
@@ -104,6 +105,7 @@ export function GiftProModal({
       <div
         role="radiogroup"
         aria-label="Gift length"
+        onKeyDown={moveWithArrows}
         className="grid grid-cols-[repeat(auto-fit,minmax(min(4.25rem,45%),1fr))] gap-2"
       >
         {PRO_GIFT_OPTIONS.map((entry) => {
@@ -175,6 +177,7 @@ export function GiftProModal({
             <ul
               role="radiogroup"
               aria-label="Friend"
+              onKeyDown={moveWithArrows}
               className="max-h-44 space-y-1 overflow-y-auto pr-1"
             >
               {shown.map((entry) => {

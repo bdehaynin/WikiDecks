@@ -1,5 +1,6 @@
 'use client';
 
+import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useEffect, useRef, useState } from 'react';
 import { Clock, MoreHorizontal, Shield, Swords } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -81,7 +82,6 @@ export function TurnBanner({ view, userId }: { view: BattleView; userId: string 
   const Icon = tone === 'defend' ? Shield : Swords;
   return (
     <div
-      role="status"
       className={cn(
         'flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 ring-1 ring-inset',
         tone === 'act' &&
@@ -91,7 +91,10 @@ export function TurnBanner({ view, userId }: { view: BattleView; userId: string 
       )}
     >
       <Icon className="h-5 w-5 shrink-0" aria-hidden />
-      <p className="flex-1 font-semibold">{text}</p>
+      {/* Without the clock, which would repeat the line every time it changes. */}
+      <p role="status" className="flex-1 font-semibold">
+        {text}
+      </p>
       <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />
     </div>
   );
@@ -170,6 +173,21 @@ export function HpPanel({
       ) : null}
     </section>
   );
+}
+
+/** The latest turn in one sentence, for screen readers. */
+export function turnResult(view: BattleView, userId: string): string {
+  const last = view.history.at(-1);
+  if (!last) return '';
+  const name = (id: string) =>
+    id === userId ? 'You' : (view.players.find((p) => p.id === id)?.username ?? 'Your opponent');
+  const question = last.attackerId === userId ? undefined : last.review?.at(-1);
+  const answer = question
+    ? `${question.correct ? 'Right' : question.chosen ? 'Wrong' : 'Out of time'}: the answer was ${question.answer}. `
+    : '';
+  const damage =
+    last.damage > 0 ? `${last.damage.toLocaleString('en-US')} HP lost` : 'attack blocked';
+  return `${answer}${name(last.defenderId)} defended ${last.correct} of ${last.total}, ${damage}.`;
 }
 
 /**
@@ -261,7 +279,9 @@ export function BattleMenu({ onForfeit }: { onForfeit: () => void }) {
       </button>
       {open ? (
         <div
+          ref={focusFirstItem}
           role="menu"
+          onKeyDown={moveInMenu}
           className="absolute right-0 top-full z-30 mt-1 min-w-[11rem] rounded-xl border border-surface-border bg-surface-raised p-1 shadow-lg"
         >
           <button

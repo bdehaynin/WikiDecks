@@ -444,7 +444,7 @@ export function AchievementsView() {
               />
               Done ({done.length})
             </summary>
-            <ul className="mt-3 grid gap-3 md:grid-cols-2">
+            <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {done.map((card) => (
                 <AchievementCard
                   key={card.entry.code}
@@ -549,7 +549,7 @@ function CardGroup({
       <h2 className="text-sm font-semibold text-ink-muted">
         {title} <span className="font-normal tabular-nums">({cards.length})</span>
       </h2>
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {cards.map((card) => (
           <AchievementCard
             key={card.entry.code}
@@ -662,7 +662,7 @@ function AchievementCard({
         <p className="text-xs text-ink-muted">{entry.detail}</p>
       ) : null}
 
-      <div className="relative mt-auto flex items-center justify-between gap-2">
+      <div className="relative mt-auto flex flex-wrap items-center justify-between gap-2">
         {status === 'ready' ? (
           <>
             <span className="text-xs font-medium text-amber-800 dark:text-amber-200">
