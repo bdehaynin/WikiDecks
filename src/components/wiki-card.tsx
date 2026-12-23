@@ -74,7 +74,13 @@ const CARD_SKIN: Record<RarityTier, CardSkin> = {
  */
 const CARD_TYPE: Record<
   'small' | 'medium' | 'large',
-  { title: string; summary: string; excerpt: string; summaryLines: [number, number] }
+  {
+    title: string;
+    summary: string;
+    excerpt: string;
+    summaryLines: [number, number];
+    summaryTight?: [string, string];
+  }
 > = {
   small: {
     title: 'text-[clamp(6px,8cqw,12px)] sm:text-xs',
@@ -87,6 +93,11 @@ const CARD_TYPE: Record<
     summary: 'text-[clamp(5px,6cqw,12px)] leading-snug sm:text-xs',
     excerpt: 'text-xs leading-[1.4] sm:text-[13px]',
     summaryLines: [3, 2],
+    // The narrowest desktop cards (Auctions) have room for one line less.
+    summaryTight: [
+      'sm:[@container(max-width:160px)]:line-clamp-2',
+      'sm:[@container(max-width:160px)]:line-clamp-1',
+    ],
   },
   large: {
     title: 'text-[clamp(6px,8cqw,16px)] sm:text-base',
@@ -297,6 +308,12 @@ interface WikiCardProps {
  */
 export const FIT_TITLE_LONG_CHARS = 32;
 
+/** What a card shows as a coloured letter and two bare numbers, in words for screen readers. */
+export function cardFacts(card: DisplayCard): string {
+  const defense = card.indexedOnly ? '' : `, defense ${card.def}`;
+  return `${card.rarityLabel}, attack ${card.atk}${defense}`;
+}
+
 /**
  * A single playable card, styled like the physical collectible: a hard
  * 45/55 split between the photo band and the text plate over a full-bleed
@@ -466,6 +483,7 @@ export function WikiCard({
       role={selectable ? 'button' : undefined}
       tabIndex={selectable ? 0 : undefined}
       aria-label={selectable ? (selectLabel ?? `View details for ${card.displayTitle}`) : undefined}
+      aria-description={selectable ? cardFacts(card) : undefined}
       title={selectable ? 'View details' : undefined}
       data-wiki-card=""
       onContextMenu={blockTouchMenu}
@@ -520,7 +538,7 @@ export function WikiCard({
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
               'object-cover',
-              shiny && '[filter:invert(1)_hue-rotate(180deg)]',
+              shiny && 'hue-rotate-180 invert',
               blurred && 'scale-110 blur-md',
             )}
           />
@@ -540,6 +558,7 @@ export function WikiCard({
             type="button"
             onClick={() => setRevealed((value) => !value)}
             aria-pressed={revealed}
+            aria-label={`${revealed ? 'Blur' : 'Reveal'} the artwork of ${card.displayTitle}`}
             title={revealed ? 'Blur this artwork again' : 'Reveal this artwork'}
             className="absolute bottom-2 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white ring-1 ring-white/30 transition-colors hover:bg-black/85"
           >
@@ -630,6 +649,7 @@ export function WikiCard({
                 'mt-0.5 min-h-0 overflow-hidden px-0.5 text-center text-slate-800',
                 CARD_TYPE[gridDensity].summary,
                 summaryClamp,
+                CARD_TYPE[gridDensity].summaryTight?.[titleTall ? 1 : 0],
               )}
             >
               {bodyText}

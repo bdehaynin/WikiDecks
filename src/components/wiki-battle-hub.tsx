@@ -15,10 +15,11 @@ import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RecentBattlesPanel } from '@/components/recent-battles';
 import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { answerLost } from '@/lib/api-client';
 import { NEED_CARDS_MESSAGE } from '@/lib/wiki-battle';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
-import { FirstVisitGuide, updateFirstVisitMemory } from '@/components/first-visit-guide';
+import { FirstVisitGuide } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
 /** The room's stored phase, in the player's words. */
@@ -77,15 +78,22 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     };
   }, [modal, notify, status]);
 
+  /** No answer came back, but the battle may exist: show the list instead of starting a second one. */
+  async function showRunning() {
+    setModal(null);
+    await load();
+    notify('The connection was lost. If your battle started, it is in the list below.');
+  }
+
   async function quickMatch() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await battleRequest<{ id: string }>('/api/battles/quick', {}, 'POST');
-      if (session?.user?.id) updateFirstVisitMemory(session.user.id, { battled: true });
       router.push(`/battle/${result.id}`);
     } catch (cause) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) setNeedCards(true);
+      else if (answerLost(cause)) await showRunning();
       else notify(cause instanceof Error ? cause.message : 'Could not start a quick match.');
     } finally {
       setBusy(false);
@@ -107,12 +115,16 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) {
         setModal(null);
         setNeedCards(true);
-      } else notify(cause instanceof Error ? cause.message : 'Could not create battle.');
+      } else if (answerLost(cause)) await showRunning();
+      else notify(cause instanceof Error ? cause.message : 'Could not create battle.');
     } finally {
       setBusy(false);
     }
   }
-  const live = hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? [];
+  // The battles waiting for this player come first.
+  const live = (
+    hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? []
+  ).sort((a, b) => Number(b.yourMove) - Number(a.yourMove));
   const history = hub?.battles.filter((b) => ['completed', 'cancelled'].includes(b.status)) ?? [];
   function rows(battles: BattleHub['battles']) {
     return battles.length ? (
@@ -122,7 +134,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             <Link
               prefetch={false}
               href={`/battle/${b.id}`}
-              className="flex items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
               <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
               <span className="min-w-0 flex-1 items-center gap-3 sm:flex">
@@ -134,16 +146,20 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 </time>
               </span>
               <span
-                className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : b.yourMove ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200' : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
               >
                 {b.status === 'pending'
                   ? b.incoming
                     ? 'Challenge received'
                     : 'Awaiting acceptance'
                   : b.status === 'deck_selection'
-                    ? 'Choose decks'
+                    ? b.yourMove
+                      ? 'Choose your deck'
+                      : 'Waiting for their deck'
                     : b.status === 'active'
-                      ? 'In progress'
+                      ? b.yourMove
+                        ? 'Your turn'
+                        : 'Their turn'
                       : b.status === 'completed'
                         ? b.winnerId === null
                           ? 'Draw'
@@ -269,7 +285,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                       className="btn-ghost ring-1 ring-surface-border"
                     >
                       <span className="font-mono tracking-widest">{p.code}</span>
-                      <span className="text-xs text-ink-muted">
+                      <span className="text-xs text-ink-secondary">
                         {formatCount(p.players, 'player')} · {PARTY_STATUS[p.status] ?? p.status}
                       </span>
                     </Link>
@@ -278,7 +294,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </section>
             ) : null}
             <section className="panel p-5">
-              <h2 className="text-lg font-semibold text-ink">Battle history</h2>
+              <h2 className="text-lg font-semibold text-ink">
+                {hub.battles.length >= 100 ? 'Battle history (latest 100)' : 'Battle history'}
+              </h2>
               {rows(history)}
             </section>
             <RecentBattlesPanel selfId={session?.user?.id ?? null} />
@@ -311,15 +329,16 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </li>
               <li>
                 The winner earns 50 WikiCoins; the loser earns 10. A player who forfeits earns
-                nothing, and a forfeit before the first attack pays no one. Each move has 24 hours:
-                a player who lets the clock run out loses as if they had forfeited, and if nobody
-                has attacked yet the battle is a draw with no reward. An invitation not accepted
-                within 24 hours is cancelled.
+                nothing, and a forfeit before the first attack is answered pays no one. Each move
+                has 24 hours: a player who lets the clock run out loses as if they had forfeited,
+                and if nobody has attacked yet the battle is a draw with no reward. An invitation
+                not accepted within 24 hours is cancelled.
               </li>
               <li>
                 Finished battles also count on the monthly ranked ladder: beating a higher-rated
                 player gains more rating. The same two players count up to {RATED_GAMES_PER_PAIR}{' '}
-                times a month, and a battle forfeited before the first attack is unrated.
+                times a month, and a battle forfeited before the first attack is answered is
+                unrated.
               </li>
               <li>
                 Quick match pairs you at once with a player run by the game. It uses none of your
@@ -335,7 +354,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               <li>
                 Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
                 Correct answers earn 10 points, 20 if at most half are correct, or 30 if fewer than
-                10% are correct. Groups award rank and points.
+                10% are correct. Group battles are just for fun: they pay no WikiCoins and do not
+                count in any ranking.
               </li>
             </ol>
           </ModalShell>
@@ -370,6 +390,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   </li>
                 ))}
             </ul>
+            {friends.length && hub && hub.challengeQuota.used >= hub.challengeQuota.limit ? (
+              <p className="text-center text-xs text-ink-muted">
+                {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets
+                at midnight UTC
+              </p>
+            ) : null}
             {!friends.length ? (
               <p className="text-sm text-ink-muted">
                 <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">

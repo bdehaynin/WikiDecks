@@ -49,6 +49,7 @@ import { cn } from '@/lib/cn';
 import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
+import { KeepFocus } from '@/components/keep-focus';
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
@@ -179,6 +180,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      <KeepFocus />
+      <a
+        href="#content"
+        onClick={(event) => {
+          // Not a real jump: pages read the address's # for their own tabs.
+          event.preventDefault();
+          document.getElementById('content')?.focus();
+        }}
+        className="btn-primary sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]"
+      >
+        Skip to content
+      </a>
       <SeasonalDecorations layout="shell" />
 
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
@@ -195,13 +208,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
-      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
-        <Logo size={32} markOnly href={homeHref} />
-        <ThemeIconButton />
+      <div className="phone-top-bar sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
+        <Logo size={32} markOnly href={homeHref} className="phone-top-bar-logo" />
+        <ThemeIconButton className="phone-top-bar-theme" />
         {!desktopLayout ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
           <TopCoins />
+          {status === 'unauthenticated' ? (
+            <Link href="/login" className="btn-primary whitespace-nowrap px-3 py-1.5 text-sm">
+              Sign in
+            </Link>
+          ) : null}
         </div>
         {!desktopLayout ? <SeasonalGarland className="inset-x-0 top-[calc(100%-6px)]" /> : null}
       </div>
@@ -236,7 +254,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <TopCoins />
           </div>
 
-          <main className="pb-16 pt-4 lg:pt-2">{children}</main>
+          <main id="content" tabIndex={-1} className="pb-16 pt-4 outline-none lg:pt-2">
+            {children}
+          </main>
 
           <footer className="app-footer border-t border-[var(--border)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-8 xl:pb-8">
             <p className="text-xs text-[var(--muted)]">
@@ -255,18 +275,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <Link
                 href="/legal/terms"
+                prefetch={false}
                 className="text-[var(--text2)] hover:text-[var(--accent-text)]"
               >
                 Terms
               </Link>
               <Link
                 href="/legal/privacy"
+                prefetch={false}
                 className="text-[var(--text2)] hover:text-[var(--accent-text)]"
               >
                 Privacy
               </Link>
               <Link
                 href="/legal/notice"
+                prefetch={false}
                 className="text-[var(--text2)] hover:text-[var(--accent-text)]"
               >
                 Legal notice
@@ -328,7 +351,7 @@ function BottomNav({
         ref={navRef}
         aria-label="Primary"
         data-bottom-nav=""
-        className="fixed inset-x-0 bottom-0 z-40 origin-bottom-left border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 origin-bottom-left border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden [@media(max-height:500px)]:[body:has([data-pack-reveal])_&]:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="grid grid-cols-5">
@@ -341,7 +364,7 @@ function BottomNav({
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
                   isActive
                     ? 'text-[var(--accent-text)]'
                     : 'text-[var(--muted)] hover:text-[var(--text2)]',
@@ -358,7 +381,7 @@ function BottomNav({
             aria-label="More navigation"
             data-active={moreActive ? 'true' : undefined}
             className={cn(
-              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
               moreActive
                 ? 'text-[var(--accent-text)]'
                 : 'text-[var(--muted)] hover:text-[var(--text2)]',

@@ -19,6 +19,7 @@ import {
   resetPassword,
   verifyEmail,
 } from '@/lib/api-client';
+import { useEarlyTyping } from '@/components/use-early-typing';
 
 /** Mirrors PASSWORD_MIN_LENGTH in lib/auth/password.ts (server-only: node:crypto). */
 const PASSWORD_MIN_LENGTH = 8;
@@ -61,9 +62,15 @@ function SuccessLine({ children }: { children: ReactNode }) {
 }
 
 function BackToSignIn() {
+  // The page the player asked for before signing in; the sign-in form checks it.
+  const [href, setHref] = useState('/login');
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get('callbackUrl');
+    if (asked) setHref(`/login?callbackUrl=${encodeURIComponent(asked)}`);
+  }, []);
   return (
     <p className="text-center text-sm text-ink-muted">
-      <Link href="/login" className="text-ink-accent hover:underline">
+      <Link href={href} className="text-ink-accent hover:underline">
         Back to sign in
       </Link>
     </p>
@@ -72,6 +79,8 @@ function BackToSignIn() {
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  useEarlyTyping(formRef, { email: setEmail });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -98,7 +107,7 @@ export function ForgotPasswordForm() {
           in 1 hour. Check your spam folder if it does not arrive.
         </SuccessLine>
       ) : (
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form ref={formRef} method="post" onSubmit={submit} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="email"
@@ -129,10 +138,12 @@ export function ForgotPasswordForm() {
   );
 }
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ expired = false }: { expired?: boolean }) {
   const token = useSearchParams().get('token') ?? '';
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  useEarlyTyping(formRef, { password: setPassword, confirm: setConfirm });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -155,10 +166,16 @@ export function ResetPasswordForm() {
     }
   }
 
-  if (!token) {
+  if (!token || expired) {
     return (
       <Frame title="Reset your password">
-        <ErrorLine message="This page needs the link from your reset email." />
+        <ErrorLine
+          message={
+            token
+              ? 'This reset link is invalid or has expired.'
+              : 'This page needs the link from your reset email.'
+          }
+        />
         <p className="text-center text-sm text-ink-muted">
           <Link href="/forgot-password" className="text-ink-accent hover:underline">
             Ask for a new link
@@ -176,7 +193,7 @@ export function ResetPasswordForm() {
           <BackToSignIn />
         </>
       ) : (
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <form ref={formRef} method="post" onSubmit={submit} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="password"

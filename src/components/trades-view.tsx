@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeftRight,
   Check,
@@ -32,7 +33,9 @@ import {
 } from 'lucide-react';
 
 import {
+  ApiError,
   errorMessage,
+  listTradeHistory,
   listTrades,
   respondTrade,
   toDisplayCardFromTrade,
@@ -58,6 +61,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
+import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
@@ -65,6 +69,9 @@ import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import type { RarityTier } from '@/lib/scoring';
+
+/** Offers drawn at a time: a popular player can have over a hundred waiting. */
+const TRADES_PAGE = 20;
 
 type Tab = 'incoming' | 'outgoing' | 'history';
 
@@ -78,7 +85,14 @@ export function TradesView() {
   const { data: session, status } = useSession();
 
   const [loaded, setLoaded] = useState(false);
-  const [buckets, setBuckets] = useState<TradeBuckets>({ incoming: [], outgoing: [], history: [] });
+  const [buckets, setBuckets] = useState<TradeBuckets>({
+    incoming: [],
+    outgoing: [],
+    history: [],
+    historyHasMore: false,
+  });
+  const [shownCount, setShownCount] = useState(TRADES_PAGE);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('incoming');
@@ -126,7 +140,49 @@ export function TradesView() {
 
   useEffect(() => {
     void refresh();
+    const again = () => void refresh();
+    window.addEventListener(NOTICE_OPENED_EVENT, again);
+    window.addEventListener(TRADE_NEWS_EVENT, again);
+    return () => {
+      window.removeEventListener(NOTICE_OPENED_EVENT, again);
+      window.removeEventListener(TRADE_NEWS_EVENT, again);
+    };
   }, [refresh]);
+
+  // A notice about an answered offer opens the history. The address is cleared once read, so the
+  // same link works again.
+  const askedHistory = useSearchParams()?.get('tab') === 'history';
+  useEffect(() => {
+    if (!askedHistory) return;
+    pickedFirstTab.current = true;
+    setTab('history');
+    window.history.replaceState(window.history.state, '', '/trades');
+  }, [askedHistory]);
+
+  useEffect(() => setShownCount(TRADES_PAGE), [tab]);
+
+  async function showMore() {
+    if (shownCount < buckets[tab].length) {
+      setShownCount((count) => count + TRADES_PAGE);
+      return;
+    }
+    setLoadingHistory(true);
+    try {
+      const page = await listTradeHistory(buckets.history.length);
+      setBuckets((current) => ({
+        ...current,
+        history: [
+          ...new Map([...current.history, ...page.history].map((row) => [row.id, row])).values(),
+        ],
+        historyHasMore: page.historyHasMore,
+      }));
+      setShownCount((count) => count + TRADES_PAGE);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load older trades.'));
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
 
   if (status === 'loading') {
     return (
@@ -157,7 +213,9 @@ export function TradesView() {
     );
   }
 
-  const visible = buckets[tab];
+  const visible = buckets[tab].slice(0, shownCount);
+  const hasMore =
+    buckets[tab].length > visible.length || (tab === 'history' && buckets.historyHasMore);
 
   return (
     <div className="space-y-4">
@@ -189,6 +247,7 @@ export function TradesView() {
             {buckets[entry.id].length > 0 ? (
               <span className="font-mono text-xs tabular-nums opacity-70">
                 {buckets[entry.id].length}
+                {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
               </span>
             ) : null}
           </button>
@@ -232,6 +291,18 @@ export function TradesView() {
               />
             </li>
           ))}
+          {hasMore ? (
+            <li className="flex justify-center">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void showMore()}
+                disabled={loadingHistory}
+              >
+                Load more
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : (
         <EmptyState
@@ -281,7 +352,11 @@ export function TradesView() {
         <TradeProposalModal
           receiverId={counterTarget.sender.id}
           receiverUsername={counterTarget.sender.username}
-          onClose={() => setCounterTarget(null)}
+          onClose={() => {
+            setCounterTarget(null);
+            // The offer may have been settled or cancelled meanwhile.
+            void refresh();
+          }}
           onCreated={(outcome) => {
             const username = counterTarget.sender.username;
             setCounterTarget(null);
@@ -376,6 +451,12 @@ function TradeCard({
       const message = errorMessage(cause, 'Could not update this trade. Refresh and try again.');
       setFeedback(message);
       notify(message);
+      // Settled, cancelled or gone in the meantime: show the list as it is now.
+      // The same goes for a lost answer: the trade may have gone through.
+      if (cause instanceof ApiError && [0, 404, 409, 410].includes(cause.status)) {
+        onChanged();
+        void refreshPlayer();
+      }
     } finally {
       setIsWorking(false);
     }
@@ -395,7 +476,8 @@ function TradeCard({
           </Link>
         </h2>
         {pending ? null : <StatusPill label={outcome.label} tone={outcome.tone} />}
-        {gift ? (
+        {/* Only while it waits: a finished trade loses the cards recycled since. */}
+        {gift && pending ? (
           <span
             title={gift === 'to-you' ? 'Nothing asked in return' : 'Nothing asked from them'}
             className="inline-flex items-center gap-1 rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] font-semibold text-pink-700 ring-1 ring-inset ring-pink-500/30 dark:text-pink-300"
@@ -595,8 +677,9 @@ function TradeCard({
 
 /** One side of a trade in words, for the accept dialog. */
 function sideSummary(slots: TradeView['offeredCards'], coins: number): string {
-  const parts = groupCopies(slots).map(({ slot, count }) =>
-    count > 1 ? `${slot.card.displayTitle} ×${count}` : slot.card.displayTitle,
+  const parts = groupCopies(slots).map(
+    ({ slot, count }) =>
+      `${slot.card.displayTitle}${slot.card.variant?.isShiny ? ' (shiny)' : ''}${count > 1 ? ` ×${count}` : ''}`,
   );
   if (coins > 0) parts.push(formatWikicoins(coins));
   return parts.length > 0 ? parts.join(', ') : 'nothing';

@@ -159,8 +159,8 @@ export function CollectionWishlistView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
           <span className="font-mono tabular-nums text-ink">{formatNumber(total)}</span>{' '}
-          {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Other players see
-          your wishlist on your profile.
+          {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Anyone who can see
+          your profile sees your wishlist.
         </p>
         {total > 0 || selecting ? (
           <div className="flex flex-wrap gap-2">
@@ -246,7 +246,7 @@ export function CollectionWishlistView() {
                 </Link>{' '}
                 or a whole set from{' '}
                 <Link href="/collection/sets" className="text-ink-accent hover:underline">
-                  Sets & rewards
+                  Sets
                 </Link>
                 .
               </>

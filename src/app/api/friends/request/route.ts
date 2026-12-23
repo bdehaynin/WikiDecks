@@ -16,6 +16,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { relationshipWith, validateFriendRequest } from '@/lib/social';
 import { blockBetween, lockPlayerPair, UNBLOCK_FIRST_MESSAGE } from '@/lib/server/blocks';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
 
   let body: { userId?: unknown };
   try {
-    body = (await request.json()) as { userId?: unknown };
+    body = (await readBody(request)) as { userId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -92,7 +93,8 @@ export async function POST(request: Request) {
         const status = acceptsAtOnce ? 'ACCEPTED' : 'PENDING';
         const revived = await tx.friendship.updateMany({
           where: { id: relationship.friendshipId, status: 'REJECTED' },
-          data: { status, requesterId: userId, addresseeId: otherId },
+          // Dated today, or the bell shows it as old news.
+          data: { status, requesterId: userId, addresseeId: otherId, createdAt: new Date() },
         });
         if (revived.count > 0) {
           return NextResponse.json(

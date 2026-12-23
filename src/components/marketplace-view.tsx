@@ -39,6 +39,7 @@ import {
 
 import {
   ApiError,
+  answerLost,
   cancelAuction,
   errorMessage,
   getCollection,
@@ -59,6 +60,7 @@ import { serverNow } from '@/lib/server-clock';
 import { minNextBid } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import type { DisplayCard } from '@/lib/card-types';
@@ -95,10 +97,39 @@ import { MarketInsights } from '@/components/cards/market-insights';
 const COUNTDOWN_TICK_MS = 20_000;
 
 const BOARD_PAGE = 60;
+/** Bids younger than this are shown as they are; older ones are read again. */
+const BIDS_FRESH_MS = 10_000;
 
 /** Pages are read by offset, so a lot that moved between two reads can repeat. */
 function uniqueLots(lots: AuctionListing[]): AuctionListing[] {
   return [...new Map(lots.map((lot) => [lot.id, lot])).values()];
+}
+
+/**
+ * The first page read again, in front of the older pages already on screen, so
+ * coming back to a long list neither shortens it nor loses the player's place.
+ */
+export function mergeFreshBids(current: MyBidsResult | null, fresh: MyBidsResult): MyBidsResult {
+  if (!current) return fresh;
+  const seen = new Set([...fresh.active, ...fresh.history].map((bid) => bid.auctionId));
+  const older = (rows: MyBid[]) => rows.filter((bid) => !seen.has(bid.auctionId));
+  const moreActive = fresh.activeCursor !== null && current.active.length > fresh.active.length;
+  const moreHistory = fresh.historyCursor !== null && current.history.length > fresh.history.length;
+  return {
+    ...fresh,
+    ...(moreActive
+      ? {
+          active: [...fresh.active, ...older(current.active)],
+          activeCursor: current.activeCursor,
+        }
+      : {}),
+    ...(moreHistory
+      ? {
+          history: [...fresh.history, ...older(current.history)],
+          historyCursor: current.historyCursor,
+        }
+      : {}),
+  };
 }
 
 function timeLeft(expiresAt: string, now: number): string {
@@ -151,6 +182,7 @@ function myBidFace(bid: MyBid): DisplayCard {
     acquiredAt: null,
     degraded: [],
     isSensitive: card.isSensitive,
+    variant: card.variant,
   };
 }
 
@@ -192,6 +224,8 @@ function myBidToListing(bid: MyBid): AuctionListing {
       def: bid.card.def,
       power: bid.card.power,
       pageviews: 0,
+      isSensitive: bid.card.isSensitive,
+      variant: bid.card.variant,
     },
   };
 }
@@ -232,10 +266,25 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const debouncedSearch = useDebouncedValue(search);
   // A notice links to its card with `?q=`. The address is cleared once read, so
   // the same link works again after the player has moved on.
-  const askedSearch = useSearchParams()?.get('q') ?? null;
+  const query = useSearchParams();
+  const askedSearch = query?.get('q') ?? null;
+  const askedSales = query?.get('tab') === 'sales';
+  const askedWon = query?.get('tab') === 'won';
+  useEffect(() => {
+    if (!askedSales && !askedWon) return;
+    if (askedWon) setTab('won');
+    else {
+      setTab('listings');
+      setListingView('sales');
+    }
+    setBidTarget(null);
+    window.history.replaceState(window.history.state, '', '/auctions');
+  }, [askedSales, askedWon]);
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
+    // A rarity picked earlier would hide the card the notice is about.
+    setRarity(null);
     setTab('market');
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
@@ -287,11 +336,15 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [listingView, setListingView] = useState<'active' | 'sales'>(kept?.listingView ?? 'active');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
+  /** Until a read works, the tab shows no count rather than a false 0. */
+  const [listingsKnown, setListingsKnown] = useState(false);
   const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
+  const [salesHasMore, setSalesHasMore] = useState(false);
   const [listingsLoading, setListingsLoading] = useState(false);
   const [salesLoading, setSalesLoading] = useState(false);
   const [bids, setBids] = useState<MyBidsResult | null>(null);
   const [bidsLoading, setBidsLoading] = useState(false);
+  const bidsLoadedAt = useRef(0);
   const [activeBidsLoadingMore, setActiveBidsLoadingMore] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [marketStats, setMarketStats] = useState<MarketStats | null>(null);
@@ -379,10 +432,28 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const loadMoreLots = useCallback(async () => {
     setBoardLoadingMore(true);
-    boardPagesRef.current += 1;
-    await refresh();
-    setBoardLoadingMore(false);
-  }, [refresh]);
+    const request = ++boardRequestRef.current;
+    try {
+      const page = await listAuctions({
+        rarity,
+        sort,
+        q: debouncedSearch,
+        limit: BOARD_PAGE,
+        offset: boardPagesRef.current * BOARD_PAGE,
+      });
+      if (request !== boardRequestRef.current) return;
+      boardPagesRef.current += 1;
+      setAuctions((current) => uniqueLots([...current, ...page.auctions]));
+      setBoardHasMore(page.hasMore ?? false);
+      setError(null);
+    } catch (cause) {
+      if (request === boardRequestRef.current) {
+        setError(errorMessage(cause, 'Could not load more auctions.'));
+      }
+    } finally {
+      setBoardLoadingMore(false);
+    }
+  }, [rarity, sort, debouncedSearch]);
 
   // Countdowns under an hour show seconds, so they must tick every second;
   // longer ones only show minutes and can refresh on the slow tick.
@@ -443,6 +514,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       }
       const board = await listAuctions({ mine: true, sort: 'ending', limit: 60 });
       setMyListings(board.auctions);
+      setListingsKnown(true);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your listings.'));
     } finally {
@@ -455,10 +527,42 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     try {
       const board = await listAuctions({ mine: true, pastSales: true, limit: 60 });
       setPastSales(board.auctions);
+      setSalesHasMore(board.hasMore ?? false);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your past sales.'));
     } finally {
       setSalesLoading(false);
+    }
+  }, [notify]);
+
+  const loadMoreSales = useCallback(async () => {
+    setSalesLoading(true);
+    try {
+      const page = await listAuctions({
+        mine: true,
+        pastSales: true,
+        limit: 60,
+        offset: pastSales?.length ?? 0,
+      });
+      setPastSales((current) => uniqueLots([...(current ?? []), ...page.auctions]));
+      setSalesHasMore(page.hasMore ?? false);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load older sales.'));
+    } finally {
+      setSalesLoading(false);
+    }
+  }, [pastSales?.length, notify]);
+
+  const refreshBids = useCallback(async () => {
+    setBidsLoading(true);
+    try {
+      const fresh = await getMyBids();
+      setBids((current) => mergeFreshBids(current, fresh));
+      bidsLoadedAt.current = Date.now();
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load your bids.'));
+    } finally {
+      setBidsLoading(false);
     }
   }, [notify]);
 
@@ -467,21 +571,11 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       void refresh();
       void refreshPastSales();
       void refreshListings();
+      void refreshBids();
     };
     window.addEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
     return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
-  }, [refresh, refreshPastSales, refreshListings]);
-
-  const refreshBids = useCallback(async () => {
-    setBidsLoading(true);
-    try {
-      setBids(await getMyBids());
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not load your bids.'));
-    } finally {
-      setBidsLoading(false);
-    }
-  }, [notify]);
+  }, [refresh, refreshPastSales, refreshListings, refreshBids]);
 
   const loadMoreHistory = useCallback(async () => {
     if (!bids?.historyCursor || historyLoadingMore) return;
@@ -535,14 +629,18 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     let cancelled = false;
     void listAuctions({ mine: true, sort: 'ending', limit: 60 })
       .then((board) => {
-        if (!cancelled) setMyListings(board.auctions);
+        if (cancelled) return;
+        setMyListings(board.auctions);
+        setListingsKnown(true);
       })
       .catch(() => {
         // The listings tab loads (and reports errors) on its own when opened.
       });
     void getMyBids()
       .then((result) => {
-        if (!cancelled) setBids((current) => current ?? result);
+        if (cancelled) return;
+        setBids((current) => current ?? result);
+        bidsLoadedAt.current = Date.now();
       })
       .catch(() => {
         // The bids tabs load (and report errors) on their own when opened.
@@ -558,10 +656,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   useEffect(() => {
     if (tab === 'listings' && listingView === 'active') void refreshListings();
     if (tab === 'listings' && listingView === 'sales') void refreshPastSales();
-    if ((tab === 'bids' || tab === 'won' || tab === 'history') && bids === null && !bidsLoading)
-      void refreshBids();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, listingView]);
+
+  // Again on a later visit to a bids tab, or on coming back to the browser tab:
+  // somebody may have outbid the player since.
+  useEffect(() => {
+    if (tab !== 'bids' && tab !== 'won' && tab !== 'history') return;
+    const freshen = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - bidsLoadedAt.current > BIDS_FRESH_MS) void refreshBids();
+    };
+    freshen();
+    document.addEventListener('visibilitychange', freshen);
+    return () => document.removeEventListener('visibilitychange', freshen);
+  }, [tab, refreshBids]);
 
   const cancelListing = useCallback(
     async (auctionId: string) => {
@@ -652,7 +761,15 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             void cancelListing(bidTarget.id);
             setBidTarget(null);
           }}
-          onUpdate={setBidTarget}
+          onUpdate={(next) => {
+            setBidTarget(next);
+            // It just closed: the lists behind this page still show it running.
+            if (bidTarget.status === 'ACTIVE' && next.status !== 'ACTIVE') {
+              void refresh();
+              void refreshBids();
+              void refreshListings();
+            }
+          }}
         />
       ) : (
         <>
@@ -660,6 +777,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
             role="tablist"
             aria-label="Auction sections"
+            onKeyDown={moveWithArrows}
           >
             <SectionTab active={tab === 'market'} onClick={() => setTab('market')} label="Market" />
             <SectionTab
@@ -667,26 +785,30 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               onClick={() => setTab('listings')}
               label="My listings"
               shortLabel="Listings"
-              count={`${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}`}
+              count={
+                listingsKnown
+                  ? `${myListings.length}/${isPro ? TIER_LIMITS.PRO.maxActiveAuctions : TIER_LIMITS.FREE.maxActiveAuctions}`
+                  : undefined
+              }
             />
             <SectionTab
               active={tab === 'bids'}
               onClick={() => setTab('bids')}
               label="My bids"
               shortLabel="Bids"
-              count={bids?.activeCount ?? 0}
+              count={bids?.activeCount}
             />
             <SectionTab
               active={tab === 'won'}
               onClick={() => setTab('won')}
               label="Won"
-              count={bids?.wonCount ?? 0}
+              count={bids?.wonCount}
             />
             <SectionTab
               active={tab === 'history'}
               onClick={() => setTab('history')}
               label="History"
-              count={bids?.historyCount ?? 0}
+              count={bids?.historyCount}
             />
           </div>
 
@@ -814,7 +936,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   <button
                     type="button"
                     className="btn-ghost"
-                    disabled={boardLoadingMore}
+                    disabled={boardLoadingMore || isLoading}
                     onClick={() => void loadMoreLots()}
                   >
                     {boardLoadingMore ? (
@@ -832,6 +954,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               gridSize={gridSize}
               listings={myListings}
               pastSales={pastSales ?? []}
+              salesKnown={pastSales !== null}
+              salesHasMore={salesHasMore}
+              onMoreSales={() => void loadMoreSales()}
               view={listingView}
               onViewChange={setListingView}
               salesLoading={salesLoading}
@@ -963,6 +1088,7 @@ function SectionTab({
       type="button"
       role="tab"
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       aria-label={count === undefined ? label : `${label} (${count})`}
       onClick={onClick}
       className={cn(
@@ -1049,7 +1175,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="shrink-0 sm:text-right">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Time left
@@ -1105,10 +1231,10 @@ function EndedMeta({
             {formatNumber(amount)}
           </p>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="shrink-0 sm:text-right">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
-            Duration
+            Status
           </p>
           <p className="mt-0.5 text-sm font-medium text-ink-secondary">Ended</p>
         </div>
@@ -1130,6 +1256,9 @@ function MyListingsPanel({
   gridSize,
   listings,
   pastSales,
+  salesKnown,
+  salesHasMore,
+  onMoreSales,
   view,
   onViewChange,
   salesLoading,
@@ -1143,6 +1272,9 @@ function MyListingsPanel({
   gridSize: CardGridSize;
   listings: AuctionListing[];
   pastSales: AuctionListing[];
+  salesKnown: boolean;
+  salesHasMore: boolean;
+  onMoreSales: () => void;
   view: 'active' | 'sales';
   onViewChange: (view: 'active' | 'sales') => void;
   salesLoading: boolean;
@@ -1158,7 +1290,12 @@ function MyListingsPanel({
   const refresh = showingSales ? onRefreshSales : onRefresh;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Your listings">
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Your listings"
+        onKeyDown={moveWithArrows}
+      >
         <SectionTab
           active={!showingSales}
           onClick={() => onViewChange('active')}
@@ -1167,7 +1304,9 @@ function MyListingsPanel({
         <SectionTab
           active={showingSales}
           onClick={() => onViewChange('sales')}
-          label={`Past sales (${pastSales.length})`}
+          label={
+            salesKnown ? `Past sales (${pastSales.length}${salesHasMore ? '+' : ''})` : 'Past sales'
+          }
         />
       </div>
       <div className="panel flex flex-wrap items-center gap-3 p-4">
@@ -1212,6 +1351,18 @@ function MyListingsPanel({
               />
             </li>
           ))}
+          {salesHasMore ? (
+            <li className="col-span-full flex justify-center">
+              <button
+                type="button"
+                onClick={onMoreSales}
+                disabled={salesLoading}
+                className="btn-ghost"
+              >
+                Load more
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : !showingSales && listings.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>
@@ -1301,7 +1452,7 @@ function LiveBidsSection({
                       {formatNumber(bid.currentBid)}
                     </p>
                   </div>
-                  <div className="shrink-0 text-right">
+                  <div className="shrink-0 sm:text-right">
                     <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
                       <Timer className="h-3 w-3" aria-hidden />
                       Time left
@@ -1518,7 +1669,7 @@ function AuctionPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const { isPro } = usePlayer();
+  const { isPro, refresh: refreshPlayer } = usePlayer();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
@@ -1567,6 +1718,9 @@ function AuctionPage({
     };
   }, [auction.card.id, historyRetry]);
 
+  /** Moves when a bid is sent and when it is answered: a lot read before that is out of date. */
+  const bidsSent = useRef(0);
+
   /** `onlyMaximum`: the top bidder changes their maximum and their bid stays where it is. */
   async function submit(onlyMaximum: boolean) {
     const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
@@ -1588,6 +1742,7 @@ function AuctionPage({
     }
     setIsSubmitting(true);
     setFeedback(null);
+    bidsSent.current += 1;
     try {
       const result = await placeAuctionBid(auction.id, bid, max);
       onBalance(result.coinsRemaining);
@@ -1622,6 +1777,28 @@ function AuctionPage({
         notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
       }
     } catch (cause) {
+      // Refused because the lot moved on, or the answer never came back: the lot
+      // and the balance as they are now say whether the bid counts.
+      const moved =
+        cause instanceof ApiError &&
+        (cause.status === 0 || cause.status === 409 || cause.status === 410);
+      if (moved) {
+        void refreshPlayer();
+        const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+        const fresh = board.auctions.find((entry) => entry.id === auction.id);
+        if (fresh) onUpdate(fresh);
+        if (
+          answerLost(cause) &&
+          !onlyMaximum &&
+          fresh?.isHighestBidder &&
+          fresh.currentBid >= bid
+        ) {
+          const text = `Bid of ${formatWikicoins(fresh.currentBid)} placed.`;
+          setFeedback({ kind: 'success', text });
+          notify(text, 'success');
+          return;
+        }
+      }
       const message =
         cause instanceof ApiError && cause.status === 402
           ? 'Not enough WikiCoins for that bid. Lower the amount or buy more WikiCoins.'
@@ -1630,13 +1807,8 @@ function AuctionPage({
             : errorMessage(cause, 'Could not place the bid.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
-      // Refused because the lot moved on: show its new price or its end now.
-      if (cause instanceof ApiError && (cause.status === 409 || cause.status === 410)) {
-        const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
-        const fresh = board.auctions.find((entry) => entry.id === auction.id);
-        if (fresh) onUpdate(fresh);
-      }
     } finally {
+      bidsSent.current += 1;
       setIsSubmitting(false);
     }
   }
@@ -1654,15 +1826,39 @@ function AuctionPage({
   // or the close then shows here without leaving the page.
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
+  const shownRef = useRef(auction);
+  shownRef.current = auction;
+  const refreshPlayerRef = useRef(refreshPlayer);
+  refreshPlayerRef.current = refreshPlayer;
+  // Overtaken by a rival: "you are the highest bidder" and the beaten maximum no longer hold.
+  const leading = Boolean(auction.isHighestBidder);
+  const wasLeading = useRef(leading);
+  useEffect(() => {
+    if (wasLeading.current && !leading) {
+      setFeedback((current) => (current?.kind === 'success' ? null : current));
+      setMaxBid('');
+    }
+    wasLeading.current = leading;
+  }, [leading]);
   useEffect(() => {
     if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
     const poll = async () => {
       if (document.hidden) return;
+      const sentBefore = bidsSent.current;
       try {
+        // Past its close, the lot is settled here: nothing else may do it for hours.
+        if (new Date(auction.expiresAt).getTime() <= serverNow())
+          await settleAuctions(auction.id).catch(() => undefined);
         const { auctions } = await listAuctions({ id: auction.id });
         const fresh = auctions.find((entry) => entry.id === auction.id);
-        if (!cancelled && fresh) onUpdateRef.current(fresh);
+        if (cancelled || !fresh || bidsSent.current !== sentBefore) return;
+        const shown = shownRef.current;
+        const mine = shown.isHighestBidder || fresh.isHighestBidder || fresh.isSeller;
+        // An automatic bid moved coins, or the sale just went through.
+        if (mine && (fresh.currentBid !== shown.currentBid || fresh.status !== shown.status))
+          void refreshPlayerRef.current();
+        onUpdateRef.current(fresh);
       } catch {
         /* offline for a moment: the next tick tries again */
       }
@@ -1676,6 +1872,7 @@ function AuctionPage({
       untilClose > 0 && untilClose < 15 * 60_000
         ? window.setTimeout(() => void poll(), untilClose + 1_500)
         : undefined;
+    if (untilClose <= 0) void poll();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -1684,17 +1881,25 @@ function AuctionPage({
     };
   }, [auction.id, auction.status, auction.expiresAt]);
   const parsedAmount = Number.parseInt(amount, 10);
+  // The top bidder already paid their bid: a raise only costs the difference.
+  const missing =
+    balance === null ? 0 : minimum - (auction.isHighestBidder ? auction.currentBid : 0) - balance;
   const step = (delta: number) =>
     setAmount(
       String(Math.max(minimum, (Number.isFinite(parsedAmount) ? parsedAmount : minimum) + delta)),
     );
 
+  // The tile that was pressed is gone: keyboard focus starts at the lot's top.
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
+
   return (
     <div className="touch-pan-y space-y-4 [overscroll-behavior-y:contain]">
       <button
+        ref={backRef}
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink-body"
+        className="tap-area relative inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink-body"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Back to the market
@@ -1778,7 +1983,9 @@ function AuctionPage({
                 <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
                 <p className="text-xs text-ink-muted">
                   {auction.isHighestBidder
-                    ? 'You hold the winning bid. The card arrives in your collection as soon as the sale is settled.'
+                    ? auction.status === 'COMPLETED'
+                      ? 'You won. The card is in your collection.'
+                      : 'You won. The card is on its way to your collection.'
                     : 'Bidding is closed.'}
                 </p>
                 <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">
@@ -1804,6 +2011,11 @@ function AuctionPage({
                 </span>
                 <span>Minimum bid: {formatNumber(minimum)}</span>
               </div>
+              {missing > 0 ? (
+                <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                  You need {formatNumber(missing)} more WikiCoins to bid.
+                </p>
+              ) : null}
 
               <div className="flex flex-wrap items-stretch gap-2">
                 <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
@@ -2050,7 +2262,7 @@ function MarketAnalyticsBody({
       </dl>
 
       <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-surface-border">
-        <table className="w-full min-w-[28rem] text-left text-xs">
+        <table className="w-full text-left text-xs [&_:is(td,th)]:max-sm:px-2">
           <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-ink-muted">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">

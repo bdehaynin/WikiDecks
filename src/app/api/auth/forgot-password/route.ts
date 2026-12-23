@@ -14,6 +14,7 @@ import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { sendPasswordResetEmail } from '@/lib/server/account-emails';
 import { passwordResetEmailLimiter, passwordResetIpLimiter } from '@/lib/server/shared-rate-limit';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { email?: unknown };
   try {
-    body = (await request.json()) as { email?: unknown };
+    body = (await readBody(request)) as { email?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

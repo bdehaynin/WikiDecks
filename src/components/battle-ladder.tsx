@@ -61,7 +61,7 @@ export function UnratedNote({
   } else if (result && !result.rated) {
     text = `Unrated: these two players have already played ${RATED_GAMES_PER_PAIR} ranked battles in ${seasonLabel(result.season)}.`;
   } else if (!result && attacks === 0) {
-    text = 'Unrated: the battle ended before the first attack.';
+    text = 'Unrated: the battle ended before the first attack was answered.';
   }
   return text ? <p className="text-xs text-ink-muted">{text}</p> : null;
 }
@@ -80,7 +80,7 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
     <p className="mt-2 flex items-start gap-2 text-xs text-ink-secondary">
       <Trophy className="mt-px h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
       <span>
-        Ranked ladder, {standing.label}:{' '}
+        Battle ladder, {standing.label}:{' '}
         {standing.rank !== null ? (
           <>
             <span className="font-semibold tabular-nums text-ink">
@@ -94,7 +94,7 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
             <span className="font-semibold tabular-nums text-ink">
               {formatNumber(standing.rating)}
             </span>
-            . Finish a battle to join.
+            . Finish a battle against another player to join.
           </>
         )}{' '}
         <Link
@@ -144,18 +144,18 @@ export function BattleLadderBoard({
 }) {
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[2fr_1fr]">
-      <section className="panel space-y-3 p-4" aria-label="Wiki Battle ladder">
+      <section className="panel space-y-3 p-4" aria-label="Battle ladder">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
             <Swords className="h-4 w-4 text-amber-400" aria-hidden />
-            Wiki Battle ladder · {ladder.label}
+            Battle ladder · {ladder.label}
           </h2>
           <span className="text-xs text-ink-muted">
             Season ends in {formatTimeLeft(Date.parse(ladder.endsAt) - now)}
           </span>
         </div>
         <RankedBoard
-          label="Wiki Battle ladder"
+          label="Battle ladder"
           entries={ladderEntries(ladder)}
           selfId={selfId}
           scope={scope}

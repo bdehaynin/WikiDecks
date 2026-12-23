@@ -16,6 +16,7 @@ import { useSession } from 'next-auth/react';
 import { CalendarCheck, Check, Flame, Gift, Loader2, ShieldCheck } from 'lucide-react';
 
 import {
+  ApiError,
   claimDailyCheckIn,
   discoverCard,
   errorMessage,
@@ -24,6 +25,7 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
+import { serverNow } from '@/lib/server-clock';
 import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
@@ -58,6 +60,22 @@ export function DailyCheckInChip() {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
+  // A page left open overnight (the installed app) offers the new day's check-in.
+  const day = view?.day;
+  useEffect(() => {
+    if (!day) return;
+    const freshen = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (new Date(serverNow()).toISOString().slice(0, 10) !== day) void refresh();
+    };
+    document.addEventListener('visibilitychange', freshen);
+    const timer = setInterval(freshen, 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', freshen);
+      clearInterval(timer);
+    };
+  }, [day, refresh]);
+
   if (status !== 'authenticated' || !view) return null;
   const { claimedToday, streak, nextDay } = view.status;
 
@@ -88,7 +106,7 @@ export function DailyCheckInChip() {
       </button>
       {open ? (
         <ModalShell title="Today on WikiDecks" onClose={() => setOpen(false)}>
-          <DailyCheckInPanel view={view} onChange={setView} />
+          <DailyCheckInPanel view={view} onChange={setView} onStale={() => void refresh()} />
         </ModalShell>
       ) : null}
     </>
@@ -98,11 +116,14 @@ export function DailyCheckInChip() {
 export function DailyCheckInPanel({
   view,
   onChange,
+  onStale,
 }: {
   view: DailyCheckInView;
   onChange: (next: DailyCheckInView) => void;
+  /** Today's check-in was already done, in another tab or on another device. */
+  onStale?: () => void;
 }) {
-  const { setCoins } = usePlayer();
+  const { setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const [claiming, setClaiming] = useState(false);
   const { status, cardOfTheDay } = view;
@@ -123,6 +144,11 @@ export function DailyCheckInPanel({
       );
     } catch (cause) {
       notify(errorMessage(cause, 'Could not check in. Please try again.'), 'error');
+      // Already done, or the answer was lost and it may well be done.
+      if (cause instanceof ApiError && (cause.status === 409 || cause.status === 0)) {
+        onStale?.();
+        void refreshPlayer();
+      }
     } finally {
       setClaiming(false);
     }

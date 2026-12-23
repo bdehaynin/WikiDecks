@@ -24,7 +24,7 @@ export function CollectionTabs() {
   return (
     <nav
       aria-label="Collection sections"
-      className="flex w-full gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border sm:w-fit"
+      className="flex w-full flex-wrap gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border sm:w-fit"
     >
       {TABS.map((tab) => {
         const active = pathname === tab.href;

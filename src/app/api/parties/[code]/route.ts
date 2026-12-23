@@ -1,6 +1,7 @@
 import { battleHttp, partyActionSchema } from '@/lib/server/wiki-battle-http';
 import { partyAction, BattleError } from '@/lib/server/wiki-battles';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import { readBody } from '@/lib/server/read-body';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -19,7 +20,7 @@ export async function GET(_request: Request, context: Context) {
 }
 export async function PATCH(request: Request, context: Context) {
   return battleHttp(async (userId) => {
-    const input = partyActionSchema.parse(await request.json());
+    const input = partyActionSchema.parse(await readBody(request));
     const view = await partyAction(await codeFrom(context), userId, input);
     // A proposed card gets its trivia written while the lobby fills.
     const proposed = view.players.find((p) => p.id === userId)?.card;

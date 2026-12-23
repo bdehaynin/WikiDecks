@@ -84,14 +84,17 @@ describe('listBattleDecks', () => {
     );
   });
 
-  it('reports trade and battle locks', async () => {
+  it('reports battle locks, and lets a card offered in a trade battle', async () => {
     db.battleDeck.findMany.mockResolvedValue([
       { id: 'd1', name: 'Main', userCardIds: ['a'], updatedAt: new Date(0) },
     ]);
     db.userCard.findMany.mockResolvedValue([copy('a')]);
-    db.$queryRaw.mockResolvedValue([{ userCardId: 'a', reason: 'Pending trade' }]);
+    db.$queryRaw.mockResolvedValue([{ userCardId: 'a', reason: 'Active battle' }]);
     const [deck] = await listBattleDecks('u1');
-    expect(deck!.cards[0]!.unavailable).toBe('Pending trade');
+    expect(deck!.cards[0]!.unavailable).toBe('Active battle');
+    db.$queryRaw.mockResolvedValue([{ userCardId: 'a', reason: 'Pending trade' }]);
+    const [offered] = await listBattleDecks('u1');
+    expect(offered!.cards[0]!.unavailable).toBeNull();
   });
 });
 

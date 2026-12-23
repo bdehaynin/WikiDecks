@@ -25,6 +25,7 @@ import {
   USERNAME_MIN_LENGTH,
   sameUsername,
 } from '@/lib/username';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
 
   let body: { username?: unknown };
   try {
-    body = (await request.json()) as { username?: unknown };
+    body = (await readBody(request)) as { username?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

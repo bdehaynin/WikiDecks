@@ -25,7 +25,11 @@ export async function readFirstStepsProgress(db: Db, userId: string): Promise<Fi
     db.userCard.findFirst({ where: { userId }, select: { id: true } }),
     db.userCard.findFirst({ where: { userId, isFavorite: true }, select: { id: true } }),
     db.guildMember.findUnique({ where: { userId }, select: { id: true } }),
-    db.playerActivity.findFirst({ where: { userId, kind: 'BATTLE' }, select: { id: true } }),
+    // Old group battles left a row for everyone who took part, and they do not count.
+    db.playerActivity.findFirst({
+      where: { userId, kind: 'BATTLE', NOT: { sourceKey: { startsWith: 'group:' } } },
+      select: { id: true },
+    }),
   ]);
   return {
     open_pack: card !== null,

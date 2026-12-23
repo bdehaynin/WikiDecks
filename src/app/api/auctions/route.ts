@@ -39,6 +39,7 @@ import { bidCounts } from '@/lib/server/page-counts';
 import { cardSearch } from '@/lib/search-text';
 import type { Prisma } from '@/generated/prisma/client';
 import { plainMatches } from '@/lib/server/plain-search';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -80,7 +81,8 @@ export async function GET(request: Request) {
     LIST_LIMIT,
   );
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
-  const offset = Number.isFinite(offsetParam) && offsetParam > 0 ? Math.floor(offsetParam) : 0;
+  const offset =
+    Number.isFinite(offsetParam) && offsetParam > 0 ? Math.min(offsetParam, 1_000_000) : 0;
 
   if (mine && !callerId) {
     return fail('You must be signed in to view your listings.', 401);
@@ -114,7 +116,7 @@ export async function GET(request: Request) {
             status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
             // A lot past its time is waiting to be settled: nobody can bid on it.
             ...(mine && callerId ? { sellerId: callerId } : { expiresAt: { gt: new Date() } }),
-            ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
+            ...(rarity || search ? { card: cardFilter } : {}),
           },
       select: {
         id: true,
@@ -147,7 +149,8 @@ export async function GET(request: Request) {
       ? await prisma.auction.findMany({
           where: { id: { in: pageIds } },
           include: {
-            userCard: { include: { card: true } },
+            card: true,
+            userCard: { select: { isShiny: true } },
             seller: { select: { id: true, username: true, isHouse: true } },
             highestBidder: { select: { id: true, username: true } },
           },
@@ -174,7 +177,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       hasMore: ranked.length > offset + limit,
       auctions: ordered.map((row) => {
-        const card = row.userCard.card;
+        const card = row.card;
         const art = resolveCardImage({
           wikiTitle: card.wikiTitle,
           customImageUrl: card.customImageUrl,
@@ -213,6 +216,8 @@ export async function GET(request: Request) {
             def: card.def,
             power: computePower(card.atk, card.def, card.rarity),
             pageviews: card.pageviews,
+            isSensitive: card.isSensitive,
+            variant: { isFullArt: false, isShiny: row.userCard?.isShiny ?? false },
           },
         };
       }),
@@ -234,7 +239,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -291,7 +296,7 @@ export async function POST(request: Request) {
           code: 'COPY_FAVORITED',
         });
       case 'battle_locked':
-        return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
+        return fail('This card is in a battle. You can sell it when the battle ends.', 409, {
           code: 'COPY_IN_BATTLE',
           userCardId: parsed.input.userCardId,
         });

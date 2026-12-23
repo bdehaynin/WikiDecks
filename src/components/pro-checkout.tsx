@@ -40,7 +40,7 @@ import { WikicoinIcon } from './wikicoin-icon';
  */
 function redirectToSession(url: string | null): void {
   if (!url) {
-    throw new Error('Checkout started but no redirect URL was returned.');
+    throw new Error('The payment page did not open. You have not been charged. Please try again.');
   }
   window.location.href = url;
 }
@@ -165,7 +165,7 @@ export function ProCheckout() {
             <span className="font-mono text-xl tabular-nums text-ink">
               {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
             </span>{' '}
-            <span className="text-ink-muted">per month. Cancel anytime in billing settings.</span>
+            <span className="text-ink-muted">per month. Cancel anytime in Settings.</span>
           </p>
         </div>
         <div className="px-6 py-5">
@@ -173,6 +173,7 @@ export function ProCheckout() {
             <li>3-minute free-pack cooldown (vs 10 minutes)</li>
             <li>One 15-card PRO pack every 24 hours</li>
             <li>Send 20 battle challenges a day (vs 3); accepting is unlimited</li>
+            <li>Host 10 group battles a day (vs 3)</li>
             <li>10 active auction listings (vs 5)</li>
           </ul>
           {isPro ? (

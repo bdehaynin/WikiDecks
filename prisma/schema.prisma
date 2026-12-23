@@ -330,6 +330,7 @@ model Card {
   purchases       PackPurchaseCard[]
   rotatingThemes  RotatingThemeCard[]
   sales           MarketSale[]
+  auctions        Auction[]
   avatarUsers     User[]             @relation("UserAvatarCard")
   firstPulledBy   User?              @relation("CardFirstPuller", fields: [firstPulledByUserId], references: [id], onDelete: SetNull)
   firstPulledByUserId String?
@@ -749,7 +750,10 @@ model Auction {
   id              String        @id @default(cuid())
   /// The exact copy being sold. Points at `UserCard` rather than `Card` so a
   /// player cannot list the same copy twice.
-  userCardId      String
+  userCardId      String?
+  /// The article of that copy, kept once a buyer recycled the copy itself: the sale stays in
+  /// both players' history, quests and achievements. A trigger fills it when an insert omits it.
+  cardId          String
   sellerId        String
   /// Reserve price set by the seller at listing time.
   startingBid     Int
@@ -771,15 +775,18 @@ model Auction {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  userCard      UserCard @relation(fields: [userCardId], references: [id], onDelete: Cascade)
-  seller        User     @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
-  highestBidder User?    @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: SetNull)
+  /// To become SetNull once the version before `cardId` can no longer be rolled back to.
+  userCard      UserCard? @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+  card          Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  seller        User      @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  highestBidder User?     @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: SetNull)
   bids          Bid[]
 
   @@index([status, expiresAt])
   @@index([sellerId, status])
   @@index([currentBid])
   @@index([userCardId])
+  @@index([cardId])
   @@index([highestBidderId])
   @@map("auctions")
 }
@@ -861,6 +868,7 @@ model Trade {
 
   @@index([receiverId, status])
   @@index([senderId, status])
+  @@index([status, resolvedAt])
   @@map("trades")
 }
 
@@ -1279,6 +1287,11 @@ model WikiBattle {
   ratingSeason String?  @db.VarChar(7)
   /// What the battle did to the ladder (`BattleRatingResult`), set on completion.
   rating       Json?
+  /// Worked out by Postgres from `state` on every save (generated columns, see
+  /// `battle-record.ts`): never write them. The winner of a finished battle that scored.
+  scoredWinnerId String?
+  /// A finished battle, not practice, in which someone attacked.
+  counted      Boolean?
   createdAt    DateTime @default(now())
   expiresAt    DateTime
   updatedAt    DateTime @updatedAt
@@ -1289,6 +1302,8 @@ model WikiBattle {
   @@index([opponentId, status])
   @@index([cardIds], type: Gin)
   @@index([challengerId, opponentId, ratingSeason])
+  @@index([status, updatedAt])
+  @@index([scoredWinnerId])
   @@map("wiki_battles")
 }
 

@@ -21,6 +21,7 @@ import {
   shareLink,
   touchShareSheet,
 } from '@/lib/share';
+import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useToast } from './toast-provider';
 
 /** Pulls worth bragging about: Ultra Rare and up (the owner's call; Super Rares are too common). */
@@ -106,7 +107,7 @@ export function PullShareButton({ card, className }: { card: DisplayCard; classN
         aria-controls={menuOpen ? menuId : undefined}
         aria-label={`Share ${card.displayTitle}`}
         data-testid="pull-share-button"
-        className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 p-2.5 text-sm font-bold text-amber-950 shadow-[0_0_12px_rgba(251,191,36,0.45)] ring-1 ring-inset ring-amber-500/40 transition-transform hover:scale-105 motion-safe:animate-badge-pop sm:px-3 sm:py-2"
+        className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 p-2.5 text-sm font-bold text-amber-950 shadow-[0_0_12px_rgba(251,191,36,0.45)] ring-1 ring-inset ring-amber-500/40 transition-transform hover:scale-105 motion-safe:animate-pop-in sm:px-3 sm:py-2"
       >
         <Share2 className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden />
         {/* Icon only on phones, where the arrows and dots leave little room. */}
@@ -115,7 +116,9 @@ export function PullShareButton({ card, className }: { card: DisplayCard; classN
       {menuOpen ? (
         <div
           id={menuId}
+          ref={focusFirstItem}
           role="menu"
+          onKeyDown={moveInMenu}
           aria-label="Share this pull"
           className="absolute bottom-full right-0 z-40 mb-2 min-w-[10rem] rounded-xl border border-[var(--border2)] bg-[var(--surface)] p-1 shadow-xl sm:left-0 sm:right-auto"
         >

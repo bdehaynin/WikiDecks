@@ -123,6 +123,7 @@ let tx: ReturnType<typeof fakeTx>;
 function fakeTx() {
   return {
     $queryRaw: vi.fn(async () => []),
+    $executeRaw: vi.fn(async () => 1),
     friendship: { findFirst: vi.fn(async () => ({ id: 'friend' })) },
     userBlock: { findMany: vi.fn(async () => []) },
     user: {
@@ -138,6 +139,7 @@ function fakeTx() {
     wikiBattle: {
       findUnique: vi.fn(async () => structuredClone(battle)),
       count: vi.fn(async () => 0),
+      findFirst: vi.fn(async (): Promise<{ id: string } | null> => null),
       create: vi.fn(async () => ({ id: 'new' })),
       update: vi.fn(async ({ data }: { data: Partial<typeof battle> }) => {
         Object.assign(battle, data);
@@ -158,6 +160,7 @@ function fakeTx() {
     roomMember: { findFirst: vi.fn(async () => null) },
     auction: { findFirst: vi.fn(async () => null) },
     userCard: {
+      updateMany: vi.fn(async () => ({ count: 3 })),
       findMany: vi.fn(async ({ where }: { where: { id?: { in: string[] } } }) =>
         (where.id?.in ?? ['a1', 'a2', 'a3']).map((id) => ({
           id,
@@ -222,6 +225,12 @@ beforeEach(() => {
 });
 
 describe('battle persistence and permissions', () => {
+  it('opens the challenge already waiting between two players instead of stacking another', async () => {
+    tx.wikiBattle.findFirst.mockResolvedValueOnce({ id: 'open' });
+    await expect(challengeFriend('b', 'a')).resolves.toEqual({ id: 'open', waiting: true });
+    expect(tx.wikiBattle.create).not.toHaveBeenCalled();
+  });
+
   it('follows the receiver privacy setting and serializes the daily quota by user', async () => {
     await expect(challengeFriend('a', 'b')).resolves.toEqual({ id: 'new' });
     expect(tx.$queryRaw).toHaveBeenCalled();
@@ -395,9 +404,13 @@ describe('battle persistence and permissions', () => {
           extract: '',
         },
       }))) as never);
-    await expect(
-      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
-    ).rejects.toThrow('no quiz questions yet');
+    const lock = () =>
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await expect(lock()).rejects.toThrow('too short to make a question');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+    await expect(lock()).rejects.toThrow('no quiz questions yet');
+    vi.unstubAllEnvs();
     // The rejected cards get their trivia written for the next try.
     expect(requestTriviaFor).toHaveBeenCalledWith(['a1']);
     mockTrivia(
@@ -746,6 +759,18 @@ describe('group persistence and permissions', () => {
       'Rare',
     );
   });
+  it('lets another player start once the host has been gone for two minutes', async () => {
+    party.state.players = ['a', 'b', 'c'].map((id) => ({ id, username: id, score: 0, card: null }));
+    await partyAction('ABC234', 'a', { action: 'read' });
+    expect(party.state.hostSeenAt).toBeGreaterThan(Date.now() - 5_000);
+    expect((await partyAction('ABC234', 'b', { action: 'read' })).hostAway).toBe(false);
+    await expect(partyAction('ABC234', 'b', { action: 'start' })).rejects.toThrow('Only the host');
+    party.state.hostSeenAt = Date.now() - 3 * 60_000;
+    expect((await partyAction('ABC234', 'b', { action: 'read' })).hostAway).toBe(true);
+    // Allowed now: it only fails for want of cards in this empty catalog.
+    await expect(partyAction('ABC234', 'b', { action: 'start' })).rejects.toThrow('No cards');
+    expect((await partyAction('ABC234', 'a', { action: 'read' })).hostAway).toBe(false);
+  });
   it('starts a group from cached trivia even when proposals carry no article text', async () => {
     party.state.players = ['a', 'b', 'c'].map((id) => ({
       id,
@@ -821,7 +846,7 @@ describe('group persistence and permissions', () => {
     expect(tx.user.update).not.toHaveBeenCalled();
   });
   it('reads a live group without a transaction or write lock', async () => {
-    await partyAction('ABC234', 'a', { action: 'read' });
+    await partyAction('ABC234', 'b', { action: 'read' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

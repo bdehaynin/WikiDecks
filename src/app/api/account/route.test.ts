@@ -17,7 +17,20 @@ import { DELETE } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 const retrieve = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ subscriptions: { retrieve } }) }));
+const sessions = vi.hoisted(() => ({
+  list: vi.fn(async () => ({ data: [{ id: 'cs_open' }] })),
+  expire: vi.fn(),
+}));
+vi.mock('@/lib/stripe', () => ({
+  getStripe: () => ({ subscriptions: { retrieve }, checkout: { sessions } }),
+}));
+const battles = vi.hoisted(() => ({
+  forfeitLiveBattles: vi.fn(async () => ['rival']),
+  handOverParties: vi.fn(),
+}));
+vi.mock('@/lib/server/wiki-battles', () => battles);
+const push = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/server/web-push', () => ({ sendWebPush: push }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
@@ -63,6 +76,17 @@ describe('DELETE /api/account', () => {
     });
   });
 
+  it('forfeits running battles and hands over group battles, but only when it goes through', async () => {
+    await DELETE(req({ confirm: 'tester' }));
+    expect(battles.forfeitLiveBattles).toHaveBeenCalledWith('u-1');
+    expect(battles.handOverParties).toHaveBeenCalledOnce();
+    expect(push).toHaveBeenCalledWith('rival', expect.objectContaining({ url: '/battle' }));
+    battles.forfeitLiveBattles.mockClear();
+    mockedAuction.mockResolvedValue({ id: 'a-1' } as never);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
+    expect(battles.forfeitLiveBattles).not.toHaveBeenCalled();
+  });
+
   it('requires sign-in', async () => {
     mockedUserId.mockResolvedValue(null);
     expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(401);
@@ -86,11 +110,27 @@ describe('DELETE /api/account', () => {
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_SUBSCRIPTION' });
-    // Stripe not answering counts as still billing.
+    // Without an answer from Stripe the account stays, with the real reason.
     vi.spyOn(console, 'error').mockImplementationOnce(() => {});
     retrieve.mockRejectedValueOnce(new Error('down'));
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(503);
+    expect(mockedDelete).not.toHaveBeenCalled();
+    // A subscription Stripe never had cannot charge anyone.
+    retrieve.mockRejectedValueOnce({ code: 'resource_missing' });
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
+  });
+
+  it('blocks deletion while Stripe retries a refused card, though the player is FREE', async () => {
+    mockedUser.mockResolvedValue({ username: 'tester', stripeSubscriptionId: 'sub_1' } as never);
+    retrieve.mockResolvedValueOnce({ status: 'past_due', cancel_at_period_end: false });
     expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
     expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('closes payment pages left open', async () => {
+    mockedUser.mockResolvedValue({ username: 'tester', stripeCustomerId: 'cus_1' } as never);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
+    expect(sessions.expire).toHaveBeenCalledWith('cs_open');
   });
 
   it.each([
@@ -114,7 +154,7 @@ describe('DELETE /api/account', () => {
   // coins were escrowed - a side door around the rule that an auction with
   // bids can't even be cancelled normally.
   it('blocks deletion while selling an auction that has bids', async () => {
-    mockedAuction.mockResolvedValueOnce({ id: 'a-1' } as never);
+    mockedAuction.mockResolvedValue({ id: 'a-1' } as never);
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_AUCTION_WITH_BIDS' });
@@ -129,7 +169,8 @@ describe('DELETE /api/account', () => {
   // row on someone else's auction with no refund, leaving the auction's
   // cached currentBid pointing at coins nobody can be charged any more.
   it('blocks deletion while the standing highest bidder on an active auction', async () => {
-    mockedAuction.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'a-2' } as never);
+    mockedAuction.mockImplementation((async ({ where }: { where: { sellerId?: string } }) =>
+      where.sellerId ? null : { id: 'a-2' }) as never);
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_BID' });

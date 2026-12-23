@@ -36,6 +36,7 @@ beforeEach(() => {
     userId: 'player',
     inAuction: false,
     isFavorite: false,
+    user: { showcaseCards: [] },
   });
   mocks.auction.mockResolvedValue(null);
   mocks.trade.mockResolvedValue(null);
@@ -48,12 +49,25 @@ describe('dustUserCard battle lock', () => {
       userId: 'player',
       inAuction: false,
       isFavorite: true,
+      user: { showcaseCards: [] },
     });
     mocks.tactical.mockResolvedValue(null);
     mocks.update.mockResolvedValue({ coins: 101 });
     expect(await dustUserCard('player', 'copy-1')).toEqual({ kind: 'locked', reason: 'FAVORITE' });
     expect(mocks.delete).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a copy shown in the profile showcase', async () => {
+    mocks.copy.mockResolvedValue({
+      id: 'copy-1',
+      userId: 'player',
+      inAuction: false,
+      isFavorite: false,
+      user: { showcaseCards: ['copy-1'] },
+    });
+    expect(await dustUserCard('player', 'copy-1')).toEqual({ kind: 'locked', reason: 'SHOWCASE' });
+    expect(mocks.delete).not.toHaveBeenCalled();
   });
 
   it('does not delete or credit a copy fielded in an active battle', async () => {
@@ -73,6 +87,7 @@ describe('dustUserCard payout', () => {
       userId: 'player',
       inAuction: false,
       isFavorite: false,
+      user: { showcaseCards: [] },
       card: { rarity: 'LEGENDARY' },
     });
     mocks.tactical.mockResolvedValue(null);

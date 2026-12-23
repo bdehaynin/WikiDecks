@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { tradeId?: unknown; action?: unknown };
   try {
-    body = (await request.json()) as { tradeId?: unknown; action?: unknown };
+    body = (await readBody(request)) as { tradeId?: unknown; action?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -56,12 +57,12 @@ export async function POST(request: Request) {
           userCardId: result.userCardId,
         });
       case 'locked':
-        return fail('One of the cards is on the auction block.', 409, {
+        return fail('One of these cards is in an auction.', 409, {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });
       case 'battle_locked':
-        return fail('A fielded card cannot change hands until its battle ends.', 409, {
+        return fail('One of these cards is in a battle. Try again when it ends.', 409, {
           code: 'COPY_IN_BATTLE',
           userCardId: result.userCardId,
         });

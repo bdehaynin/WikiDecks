@@ -10,7 +10,12 @@ export default function robots(): MetadataRoute.Robots {
   if (!isIndexable()) return { rules: { userAgent: '*', disallow: '/' } };
   const origin = siteOrigin();
   return {
-    rules: { userAgent: '*', allow: '/', disallow: ['/api/'] },
+    // The catalog and set pages fill in from these reads; without them they index empty.
+    rules: {
+      userAgent: '*',
+      allow: ['/', '/api/catalog$', '/api/catalog?', '/api/collections/sets'],
+      disallow: ['/api/'],
+    },
     sitemap: `${origin}/sitemap.xml`,
     host: origin,
   };

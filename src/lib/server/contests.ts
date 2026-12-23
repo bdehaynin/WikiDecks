@@ -70,19 +70,89 @@ const pointsCase = Prisma.raw(
  * the theme that the player first owned during the week (no copy acquired
  * before the week starts). Game-run players and accounts kept off the
  * boards never rank.
+ *
+ * `acquiredAt` is when a copy was minted, and it stays with the copy: one bought or
+ * traded this week joins its new owner's collection on the day it changed hands
+ * (`moved`). A card the player already had and gave away during the week is not
+ * new when it, or another copy, comes back: two friends swapping old cards score nothing.
  */
 function scoresSql(week: Week, theme: ContestTheme) {
   return Prisma.sql`
-    WITH fresh AS (
-      SELECT DISTINCT uc."userId", uc."cardId"
-      FROM user_cards uc
-      JOIN users u ON u.id = uc."userId"
+    WITH moves AS (
+      SELECT a."sellerId" AS giver, a."highestBidderId" AS taker, a."userCardId" AS copy,
+        a."updatedAt" AS at
+      FROM auctions a
+      WHERE a.status = 'COMPLETED' AND a."highestBidderId" IS NOT NULL
+        AND a."updatedAt" >= ${week.start}
+      UNION ALL
+      SELECT CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END,
+        CASE tc.side WHEN 'RECEIVER' THEN t."senderId" ELSE t."receiverId" END,
+        tc."userCardId", t."resolvedAt"
+      FROM trades t JOIN trade_cards tc ON tc."tradeId" = t.id
+      WHERE t.status = 'ACCEPTED'
+        AND t."resolvedAt" >= ${week.start}
+    ), moved AS (
+      SELECT * FROM moves WHERE at < ${week.end}
+    ), late AS (
+      -- Copies that changed hands between the end of the week and the payout: they count for
+      -- the player who held them when the week ended.
+      SELECT DISTINCT ON (m.copy) uc.id, m.giver AS "userId", uc."cardId", uc."acquiredAt"
+      FROM moves m JOIN user_cards uc ON uc.id = m.copy
+      WHERE m.at >= ${week.end} ORDER BY m.copy, m.at
+    ), received AS (
+      SELECT DISTINCT uc.id, m.taker AS "userId", uc."cardId"
+      FROM moved m JOIN user_cards uc ON uc.id = m.copy LEFT JOIN late l ON l.id = m.copy
+      WHERE COALESCE(l."userId", uc."userId") = m.taker
+    ), given AS (
+      SELECT DISTINCT m.giver AS "userId", uc."cardId"
+      FROM moved m JOIN user_cards uc ON uc.id = m.copy AND uc."acquiredAt" < ${week.start}
+      -- A copy that only passed through this week was never the giver's before it.
+      WHERE NOT EXISTS (
+        SELECT 1 FROM moved b
+        WHERE b.copy = m.copy AND b.taker = m.giver AND b.at < m.at
+      )
+      UNION
+      -- Nor is a copy new to someone who traded or sold it in an earlier week.
+      SELECT r."userId", r."cardId" FROM received r
+      WHERE EXISTS (
+          SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc."tradeId"
+          WHERE tc."userCardId" = r.id AND t.status = 'ACCEPTED' AND t."resolvedAt" < ${week.start}
+            AND CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END = r."userId"
+        ) OR EXISTS (
+          SELECT 1 FROM auctions a
+          WHERE a."userCardId" = r.id AND a."sellerId" = r."userId"
+            AND a.status = 'COMPLETED' AND a."updatedAt" < ${week.start}
+        )
+    ), joined AS (
+      SELECT "userId", "cardId" FROM user_cards
+      WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}
+        AND id NOT IN (SELECT id FROM late)
+      UNION
+      SELECT "userId", "cardId" FROM late
+      WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}
+      UNION
+      SELECT "userId", "cardId" FROM received
+    ), fresh AS (
+      SELECT j."userId", j."cardId"
+      FROM joined j
+      JOIN users u ON u.id = j."userId"
         AND NOT u."isBot" AND NOT u."isHouse" AND NOT u."guildScoringDisabled"
-      WHERE uc."acquiredAt" >= ${week.start} AND uc."acquiredAt" < ${week.end}
-        AND NOT EXISTS (
+      WHERE NOT EXISTS (
           SELECT 1 FROM user_cards e
-          WHERE e."userId" = uc."userId" AND e."cardId" = uc."cardId"
+          WHERE e."userId" = j."userId" AND e."cardId" = j."cardId"
             AND e."acquiredAt" < ${week.start}
+            AND NOT EXISTS (SELECT 1 FROM received r WHERE r.id = e.id)
+            AND NOT EXISTS (SELECT 1 FROM late l WHERE l.id = e.id)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM late e
+          WHERE e."userId" = j."userId" AND e."cardId" = j."cardId"
+            AND e."acquiredAt" < ${week.start}
+            AND NOT EXISTS (SELECT 1 FROM received r WHERE r.id = e.id)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM given g
+          WHERE g."userId" = j."userId" AND g."cardId" = j."cardId"
         )
     ), scored AS (
       SELECT f."userId", SUM(${pointsCase})::int AS score, COUNT(*)::int AS cards

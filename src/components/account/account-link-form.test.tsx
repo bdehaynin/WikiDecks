@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as apiClient from '@/lib/api-client';
 import { ApiError, verifyEmail } from '@/lib/api-client';
-import { VerifyEmailPanel } from './account-link-form';
+import { ResetPasswordForm, VerifyEmailPanel } from './account-link-form';
 
 const search = vi.hoisted(() => ({ token: 'a'.repeat(43) as string | null }));
 
@@ -25,6 +25,20 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe('ResetPasswordForm', () => {
+  it('says a dead link is dead before asking for a password', () => {
+    render(<ResetPasswordForm expired />);
+    expect(screen.getByText(/invalid or has expired/)).toBeTruthy();
+    expect(screen.queryByLabelText('New password')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ask for a new link' })).toBeTruthy();
+  });
+
+  it('shows the form for a live link', () => {
+    render(<ResetPasswordForm />);
+    expect(screen.getByLabelText('New password')).toBeTruthy();
+  });
+});
 
 describe('VerifyEmailPanel', () => {
   it('confirms as soon as the page opens, once, with no button to press', async () => {

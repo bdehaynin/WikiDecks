@@ -13,6 +13,8 @@
  * Query parameters:
  *   rarity=RARE          exact rarity match
  *   favoritesOnly=1      favourites only
+ *   duplicatesOnly=1     cards owned in two copies or more
+ *   shinyOnly=1          shiny copies only
  *   tags=<text>          player-tag filter, repeatable: a copy matches when it
  *                        carries any of them (OR). Exact, case-sensitive; the
  *                        UI sends values verbatim from the `userTags` list.
@@ -60,6 +62,8 @@ const MAX_LIMIT = 500;
 const DEFAULT_LIMIT = 50;
 /** Most tags one filter can name. */
 const MAX_FILTER_TAGS = 50;
+/** The most duplicated cards the Duplicates filter lists: Postgres caps a query's values. */
+const MAX_DUPLICATE_CARDS = 10_000;
 /**
  * A multi-tag filter ranks copies by how many of the chosen tags they carry,
  * which the database order cannot express. Up to this many matches are ranked
@@ -127,7 +131,7 @@ export async function GET(request: Request) {
   // Paging cursor for deep binders: `offset` skips the first N copies of
   // the *same* filter (callers reset it whenever filters change).
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
-  const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
+  const offset = Number.isFinite(offsetParam) ? Math.min(Math.max(offsetParam, 0), 1_000_000) : 0;
 
   const cardFilter: {
     rarity?: { in: RarityTier[] };
@@ -147,9 +151,19 @@ export async function GET(request: Request) {
   ];
   const plain =
     limitParam === 0 ? [] : await plainMatches(searchParams.get('q'), { ownedBy: userId });
+  const duplicates =
+    limitParam !== 0 && searchParams.get('duplicatesOnly') === '1'
+      ? await prisma.$queryRaw<Array<{ cardId: string }>>(Prisma.sql`
+          SELECT "cardId" FROM "user_cards" WHERE "userId" = ${userId}
+          GROUP BY "cardId" HAVING COUNT(*) > 1
+          ORDER BY COUNT(*) DESC LIMIT ${MAX_DUPLICATE_CARDS}
+        `)
+      : null;
   const where = {
     userId,
+    ...(duplicates ? { cardId: { in: duplicates.map((row) => row.cardId) } } : {}),
     ...(favoritesOnly ? { isFavorite: true } : {}),
+    ...(searchParams.get('shinyOnly') === '1' ? { isShiny: true } : {}),
     ...(tagMatches.length === 1
       ? tagMatches[0]
       : tagMatches.length > 1
@@ -184,6 +198,7 @@ export async function GET(request: Request) {
         username: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
+        showcaseCards: true,
         _count: { select: { collection: true } },
       },
     });
@@ -324,6 +339,7 @@ export async function GET(request: Request) {
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.
           inAuction: row.inAuction,
+          inShowcase: owner.showcaseCards?.includes(row.id) ?? false,
           lockReason: copyLockReason(
             row,
             locks.find((lock) => lock.userCardId === row.id)?.reason ?? null,

@@ -32,6 +32,9 @@ import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
+import { forfeitLiveBattles, handOverParties } from '@/lib/server/wiki-battles';
+import { readBody } from '@/lib/server/read-body';
+import { sendWebPush } from '@/lib/server/web-push';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -57,6 +60,7 @@ export async function GET() {
         subscriptionTier: true,
         subscriptionExpiresAt: true,
         emailVerifiedAt: true,
+        stripeSubscriptionId: true,
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
@@ -68,6 +72,7 @@ export async function GET() {
       memberSince: user.createdAt.toISOString(),
       tier: user.subscriptionTier,
       isPro: isProTier(user.subscriptionTier, user.subscriptionExpiresAt),
+      hasSubscription: user.stripeSubscriptionId !== null,
     });
   } catch (error) {
     console.error('[account] read failed:', error);
@@ -75,10 +80,11 @@ export async function GET() {
   }
 }
 
-async function deleteUnlessCommitted(
+/** What keeps a player from deleting their account, if anything. */
+async function commitment(
   tx: Prisma.TransactionClient,
   userId: string,
-): Promise<'deleted' | 'selling_with_bids' | 'highest_bidder'> {
+): Promise<'selling_with_bids' | 'highest_bidder' | null> {
   const sellingWithBids = await tx.auction.findFirst({
     where: { sellerId: userId, status: 'ACTIVE', currentBid: { gt: 0 } },
     select: { id: true },
@@ -89,7 +95,15 @@ async function deleteUnlessCommitted(
     where: { highestBidderId: userId, status: 'ACTIVE' },
     select: { id: true },
   });
-  if (biddingElsewhere) return 'highest_bidder';
+  return biddingElsewhere ? 'highest_bidder' : null;
+}
+
+async function deleteUnlessCommitted(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<'deleted' | 'selling_with_bids' | 'highest_bidder'> {
+  const blocked = await commitment(tx, userId);
+  if (blocked) return blocked;
 
   // A guild belongs to its leader's account row, so deleting the leader
   // would delete the guild for everyone in it. Hand it to the player who
@@ -110,6 +124,7 @@ async function deleteUnlessCommitted(
     await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
   }
 
+  await handOverParties(tx, userId);
   await tx.user.delete({ where: { id: userId } });
   return 'deleted';
 }
@@ -119,16 +134,33 @@ async function deleteUnlessCommitted(
  * ever a gift has none, and a cancelled one just runs to the end of its paid
  * period: neither may keep a player from deleting their account.
  */
-async function billsAgain(subscriptionId: string | null): Promise<boolean> {
+async function billsAgain(subscriptionId: string | null): Promise<boolean | 'unknown'> {
   if (!subscriptionId) return false;
   try {
     const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
     const ended = ['canceled', 'incomplete_expired'].includes(subscription.status);
     return !ended && !subscription.cancel_at_period_end && !subscription.cancel_at;
   } catch (error) {
-    // Unknown is treated as billing: the player can cancel and try again.
+    // Stripe does not know it (made with test keys, for example): nothing will be charged.
+    if ((error as { code?: unknown } | null)?.code === 'resource_missing') return false;
     console.error('[account] subscription check failed:', stripeErrorSummary(error));
-    return true;
+    return 'unknown';
+  }
+}
+
+/** Closes payment pages left open in another tab: paid later, they would buy nothing. */
+async function expireOpenCheckouts(customerId: string | null): Promise<void> {
+  if (!customerId) return;
+  try {
+    const stripe = getStripe();
+    const open = await stripe.checkout.sessions.list({
+      customer: customerId,
+      status: 'open',
+      limit: 100,
+    });
+    await Promise.allSettled(open.data.map(({ id }) => stripe.checkout.sessions.expire(id)));
+  } catch (error) {
+    console.error('[account] open checkouts not closed:', stripeErrorSummary(error));
   }
 }
 
@@ -140,7 +172,7 @@ export async function DELETE(request: Request) {
 
   let body: { confirm?: unknown };
   try {
-    body = (await request.json()) as { confirm?: unknown };
+    body = (await readBody(request)) as { confirm?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -150,9 +182,8 @@ export async function DELETE(request: Request) {
       where: { id: userId },
       select: {
         username: true,
-        subscriptionTier: true,
-        subscriptionExpiresAt: true,
         stripeSubscriptionId: true,
+        stripeCustomerId: true,
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
@@ -163,16 +194,31 @@ export async function DELETE(request: Request) {
       });
     }
 
-    if (
-      isProTier(user.subscriptionTier, user.subscriptionExpiresAt) &&
-      (await billsAgain(user.stripeSubscriptionId))
-    ) {
+    // Whatever the tier: after a failed renewal the player is FREE while Stripe retries the card.
+    const billing = await billsAgain(user.stripeSubscriptionId);
+    if (billing === 'unknown') {
+      return fail('We could not check your subscription. Try again in a few minutes.', 503);
+    }
+    if (billing) {
       return fail(
-        'Cancel your PRO subscription in the billing portal first - deletion does not stop Stripe billing.',
+        'Cancel your PRO subscription first: open Manage subscription in Settings.',
         409,
         { code: 'ACTIVE_SUBSCRIPTION' },
       );
     }
+
+    // Opponents in a running battle win by forfeit instead of losing the battle with the account.
+    const winners = (await commitment(prisma, userId)) ? [] : await forfeitLiveBattles(userId);
+    await Promise.allSettled(
+      winners.map((winner) =>
+        sendWebPush(winner, {
+          title: 'You won a battle',
+          body: 'Your opponent left the game, so the win is yours.',
+          url: '/battle',
+          tag: 'battle-opponent-left',
+        }),
+      ),
+    );
 
     // One transaction from the first check to the delete: a bid landing in
     // between would otherwise be erased with the account, coins included.
@@ -197,6 +243,7 @@ export async function DELETE(request: Request) {
         { code: 'ACTIVE_BID' },
       );
     }
+    await expireOpenCheckouts(user.stripeCustomerId);
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error('[account] delete failed:', error);

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
 import {
+  ApiError,
+  sendFriendRequest,
   getGuild,
   getGuildHome,
   manageGuild,
@@ -22,6 +24,8 @@ import {
 import { serverNow } from '@/lib/server-clock';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
+import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
+import { useToast } from './toast-provider';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
@@ -157,7 +161,9 @@ function GuildMenu({
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      root.current?.querySelector('button')?.focus();
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -182,9 +188,11 @@ function GuildMenu({
       </button>
       {open ? (
         <div
+          ref={focusFirstItem}
           role="menu"
+          onKeyDown={moveInMenu}
           aria-label="Guild menu"
-          className="absolute left-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
+          className="absolute left-0 z-20 mt-1 w-48 max-w-[calc(100vw-2rem)] rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
         >
           {canEdit ? (
             <button
@@ -254,16 +262,23 @@ export function GuildHubDashboard({
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
   const [copied, setCopied] = useState(false);
+  const [asked, setAsked] = useState<string[]>([]);
+  const { notify } = useToast();
+  const leaving = useRef(false);
   const load = useCallback(async () => {
     try {
       const next = await getGuildHome();
       setData(next);
       setError('');
-      if (!next.home) onChanged();
+      if (!next.home) {
+        // Removed by the leader while the page was open: say so.
+        if (!leaving.current) notify(`You are no longer in ${guild.name}.`, 'info');
+        onChanged();
+      }
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t load guild activity.'));
     }
-  }, [onChanged]);
+  }, [onChanged, notify, guild.name]);
   useVisiblePolling(load, 15_000);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -282,6 +297,20 @@ export function GuildHubDashboard({
       active = false;
     };
   }, [guild.id]);
+  async function befriend(id: string, username: string) {
+    setBusy(true);
+    try {
+      const result = await sendFriendRequest(id);
+      if (result.status === 'ACCEPTED') {
+        notify(`You and ${username} are now friends.`, 'success');
+        await load();
+      } else setAsked((previous) => [...previous, id]);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not send the request.'));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function act(input: Record<string, unknown>, { keepOpen = false } = {}) {
     setBusy(true);
     setError('');
@@ -292,6 +321,13 @@ export function GuildHubDashboard({
       if (!keepOpen) setModal(null);
       setConfirm(null);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        notify(e.message);
+        setConfirm(null);
+        await load();
+        onChanged();
+        return;
+      }
       setError(errorMessage(e, 'Couldn’t update the guild.'));
     } finally {
       setBusy(false);
@@ -301,10 +337,13 @@ export function GuildHubDashboard({
     setBusy(true);
     setError('');
     try {
-      await giftWishlistCard(copyId, wishlistId);
+      const gift = await giftWishlistCard(copyId, wishlistId);
+      notify(`You gifted ${gift.displayTitle}.`, 'success');
       await load();
     } catch (e) {
-      setError(errorMessage(e, 'Couldn’t send that card.'));
+      // Said where the player is looking: the page's own error line may be off screen.
+      notify(errorMessage(e, 'Couldn’t send that card.'));
+      await load();
     } finally {
       setBusy(false);
     }
@@ -313,10 +352,12 @@ export function GuildHubDashboard({
     setBusy(true);
     setError('');
     try {
+      leaving.current = true;
       await leaveGuild();
       setModal(null);
       onChanged();
     } catch (e) {
+      leaving.current = false;
       setError(errorMessage(e, 'Couldn’t leave the guild.'));
     } finally {
       setBusy(false);
@@ -408,11 +449,12 @@ export function GuildHubDashboard({
         </p>
       ) : null}
       {!data ? (
-        <p role="status" className="text-ink-muted">
+        // Tall enough that the page below does not jump up and down.
+        <p role="status" className="min-h-dvh text-ink-muted">
           Loading guild activity…
         </p>
       ) : null}
-      {tab === 'home' ? (
+      {tab === 'home' && data ? (
         <>
           {home?.chest ? <GuildChestPanel chest={home.chest} onOpened={() => void load()} /> : null}
           <section className="panel space-y-3 p-5" aria-label="This week">
@@ -576,9 +618,18 @@ export function GuildHubDashboard({
                       >
                         Message
                       </Link>
-                      <Link href="/friends" className="btn-ghost">
-                        Friends
-                      </Link>
+                      {home?.friends.some((friend) => friend.id === m.userId) ? (
+                        <span className="px-2 text-xs text-ink-muted">Friends</span>
+                      ) : home ? (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={busy || asked.includes(m.userId)}
+                          onClick={() => void befriend(m.userId, m.username)}
+                        >
+                          {asked.includes(m.userId) ? 'Request sent' : 'Add friend'}
+                        </button>
+                      ) : null}
                     </>
                   )}
                   {guild.role === 'LEADER' ? (
@@ -636,7 +687,7 @@ export function GuildHubDashboard({
                 key={e.guildId}
                 className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-700 dark:text-blue-200' : 'text-ink-secondary'}`}
               >
-                <span>
+                <span className="min-w-0 break-words">
                   {index + 1}. {e.name}
                   {e.playerCount < WEEKLY_REWARD_MIN_PLAYERS ? (
                     <span className="block text-xs text-ink-muted">
@@ -644,7 +695,7 @@ export function GuildHubDashboard({
                     </span>
                   ) : null}
                 </span>
-                <strong>{formatNumber(e.score)} pts</strong>
+                <strong className="shrink-0">{formatNumber(e.score)} pts</strong>
               </li>
             ))}
           </ol>
@@ -847,7 +898,9 @@ export function GuildHubDashboard({
             ))}
             {!inviteableFriends.length ? (
               <p className="text-sm text-ink-muted">
-                You have no friends to invite yet.{' '}
+                {home?.friends.length
+                  ? 'All your friends are already in a guild.'
+                  : 'You have no friends to invite yet.'}{' '}
                 <Link href="/friends" className="text-blue-700 dark:text-blue-300">
                   Add friends
                 </Link>
@@ -952,7 +1005,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       title="Choose a card"
       onClose={onClose}
       wide
-      sheet
+      sheet="themed"
       className="h-[min(92dvh,900px)] max-h-[92dvh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
@@ -1018,7 +1071,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
                       selectLabel={`${isSelected ? 'Selected' : 'Select'} ${card.displayTitle}`}
                       className={
                         isSelected
-                          ? 'ring-2 ring-emerald-300 ring-offset-2 ring-offset-zinc-950'
+                          ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-[var(--panel-solid)] dark:ring-emerald-300'
                           : ''
                       }
                       action={

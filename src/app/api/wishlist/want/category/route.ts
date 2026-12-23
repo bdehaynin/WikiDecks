@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { isCollectionSetCategory } from '@/lib/categories/popular';
 import { prisma } from '@/lib/prisma';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
 
   let body: { category?: unknown };
   try {
-    body = (await request.json()) as { category?: unknown };
+    body = (await readBody(request)) as { category?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

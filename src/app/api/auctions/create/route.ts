@@ -14,6 +14,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
           code: 'COPY_FAVORITED',
         });
       case 'battle_locked':
-        return fail('A card fielded in a battle cannot be auctioned until the match ends.', 409, {
+        return fail('This card is in a battle. You can sell it when the battle ends.', 409, {
           code: 'COPY_IN_BATTLE',
           userCardId: parsed.input.userCardId,
         });

@@ -2,7 +2,13 @@
 
 import { useState } from 'react';
 import { Gift, Lock, Sparkles } from 'lucide-react';
-import { errorMessage, openGuildChest, type GuildHome } from '@/lib/api-client';
+import {
+  answerLost,
+  ApiError,
+  errorMessage,
+  openGuildChest,
+  type GuildHome,
+} from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { usePlayer } from './player-provider';
 
@@ -23,7 +29,7 @@ function unit(chest: Chest, amount: number) {
  * member who helped opens each chest the guild reaches, once.
  */
 export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: () => void }) {
-  const { setCoins } = usePlayer();
+  const { setCoins, refresh: refreshPlayer } = usePlayer();
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [opened, setOpened] = useState<{ name: string; coins: number } | null>(null);
@@ -41,6 +47,11 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
       onOpened();
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t open that chest.'));
+      // Opened in another tab, or no answer: show the chest as it is now.
+      if (answerLost(e) || (e instanceof ApiError && e.status === 409)) {
+        onOpened();
+        void refreshPlayer();
+      }
     } finally {
       setBusy(null);
     }

@@ -324,4 +324,16 @@ describe('trade display helpers', () => {
       ['copy-1', 1],
     ]);
   });
+
+  it('never counts a shiny with the plain copies of the same card', () => {
+    const copy = (userCardId: string, isShiny: boolean) => ({
+      userCardId,
+      card: { id: 'c', variant: { isShiny } },
+    });
+    const slots = [copy('plain', false), copy('shiny', true), copy('plain-2', false)];
+    expect(groupCopies(slots).map((g) => [g.slot.userCardId, g.count])).toEqual([
+      ['plain', 2],
+      ['shiny', 1],
+    ]);
+  });
 });

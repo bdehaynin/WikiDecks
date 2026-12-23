@@ -39,9 +39,13 @@ export function validPushEndpoint(endpoint: string): boolean {
   }
 }
 
+/** A phone that was off all night still hears about it. */
+export const PUSH_KEEP_SECONDS = 24 * 60 * 60;
+
 export async function sendWebPush(
   userId: string,
   message: { title: string; body: string; url: string; tag: string },
+  keepSeconds = PUSH_KEEP_SECONDS,
 ): Promise<void> {
   if (!pushPublicKey()) return;
   try {
@@ -52,7 +56,7 @@ export async function sendWebPush(
     await Promise.all(
       subscriptions.map(async (sub) => {
         try {
-          const status = await deliverPush(sub, JSON.stringify(message));
+          const status = await deliverPush(sub, JSON.stringify(message), keepSeconds);
           if ([404, 410].includes(status)) {
             await prisma.webPushSubscription.deleteMany({ where: { id: sub.id, userId } });
           }

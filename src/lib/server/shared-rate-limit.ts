@@ -136,3 +136,18 @@ export const passwordResetEmailLimiter = new SharedRateLimiter(
 export const authTokenIpLimiter = new SharedRateLimiter('auth-token-ip', 30, 15 * 60 * 1000);
 /** "Send the verification email again", per account. */
 export const verificationResendLimiter = new SharedRateLimiter('verify-resend', 3, 15 * 60 * 1000);
+
+/** Private messages: roomy for a real conversation, not for flooding someone. */
+export const messageLimiter = new SharedRateLimiter('direct-message', 20, 60 * 1000);
+/** At most one alert an hour for the same guild invitation. */
+export const inviteAlertLimiter = new SharedRateLimiter('invite-alert', 1, 60 * 60 * 1000);
+/** At most one wishlist alert an hour per seller and card, however often it is relisted. */
+export const wishlistAlertLimiter = new SharedRateLimiter('wishlist-alert', 1, 60 * 60 * 1000);
+/** New cards made from an article on request; each one costs several Wikimedia calls. */
+export const discoverLimiter = new SharedRateLimiter('discover', 40, 60 * 60 * 1000);
+
+/**
+ * Pages that ask Wikimedia on behalf of a visitor, per address. In memory only:
+ * a database write for every card opened would cost more than it protects.
+ */
+export const articleReadLimiter = new SlidingWindowLimiter(90, 60 * 1000);

@@ -13,6 +13,7 @@ import { settleContestWeek } from '@/lib/server/contests';
 import { settlePlayerWeek } from '@/lib/server/player-weekly';
 import { GET, POST } from './route';
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/guild-weekly', () => ({ settleGuildWeek: vi.fn() }));
 vi.mock('@/lib/server/player-weekly', () => ({ settlePlayerWeek: vi.fn() }));
 vi.mock('@/lib/server/contests', () => ({ settleContestWeek: vi.fn() }));
@@ -97,10 +98,11 @@ describe('GET /api/cron/guild-monthly-reset', () => {
     mockedReset.mockResolvedValue(SETTLED);
     mockedContest.mockRejectedValue(new Error('boom'));
     const res = await GET(tick('GET', 's3cret'));
-    expect(res.status).toBe(200);
+    // 500, so the failed run shows in the logs; the daily job retries it.
+    expect(res.status).toBe(500);
     const body = (await res.json()) as { players: unknown; contest: { error: string } };
     expect(body.players).toBeTruthy();
-    expect(body.contest.error).toMatch(/contest/);
+    expect(body.contest.error).toBeTruthy();
   });
 
   it('replays settled months instead of paying twice', async () => {

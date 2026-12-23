@@ -104,7 +104,12 @@ export function SearchPalette() {
       setActive(0);
       return;
     }
+    const opener = document.activeElement;
     inputRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   useEffect(() => {
@@ -150,7 +155,7 @@ export function SearchPalette() {
         kind: 'person',
         id: `person:${match.id}`,
         label: match.username,
-        detail: formatCount(match.cards, 'card'),
+        detail: match.cards === null ? 'Private profile' : formatCount(match.cards, 'card'),
         match,
       })),
       ...cards.map((card): Suggestion => ({
@@ -205,8 +210,15 @@ export function SearchPalette() {
       return;
     }
     if (event.key === 'Enter') {
+      // Closing gives the focus back to the search button, which this same key would press.
+      event.preventDefault();
       const current = suggestions[active];
       if (current) go(current);
+      else if (query.trim().length >= 2) {
+        // Pressed before the suggestions came: the catalog answers instead.
+        setOpen(false);
+        router.push(`/catalog?q=${encodeURIComponent(query.trim())}`);
+      }
     }
   }
 

@@ -7,6 +7,7 @@
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { DisplayCard } from '@/lib/card-types';
+import { BATTLE_VICTORY_POINTS } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { buildSeasonRecap, isShareableRecapYear, type SeasonRecap } from '@/lib/season-recap';
@@ -73,6 +74,11 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     select: { username: true, createdAt: true },
   });
   if (!user) return null;
+  // A copy keeps the date its first owner got it: one older than the account came by trade.
+  const sinceJoining = {
+    ...inYear,
+    gte: user.createdAt > inYear.gte ? user.createdAt : inYear.gte,
+  };
 
   const [
     cardsCollected,
@@ -94,16 +100,24 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
       select: { card: { select: { categories: true } } },
     }),
     prisma.userCard.findFirst({
-      where: { userId, acquiredAt: inYear },
+      where: { userId, acquiredAt: sinceJoining },
       orderBy: { acquiredAt: 'asc' },
       select: { acquiredAt: true, card: { select: CARD_FACE_SELECT } },
     }),
     prisma.userCard.findFirst({
-      where: { userId, acquiredAt: inYear },
+      where: { userId, acquiredAt: sinceJoining },
       orderBy: [{ card: { rarity: 'desc' } }, { card: { pageviews: 'desc' } }],
       select: { acquiredAt: true, card: { select: CARD_FACE_SELECT } },
     }),
-    prisma.playerActivity.count({ where: { userId, kind: 'BATTLE', createdAt: inYear } }),
+    prisma.playerActivity.count({
+      where: {
+        userId,
+        kind: 'BATTLE',
+        createdAt: inYear,
+        // Old group battles left a row for every player, with full points for the winner only.
+        NOT: { sourceKey: { startsWith: 'group:' }, points: { lt: BATTLE_VICTORY_POINTS } },
+      },
+    }),
     prisma.trade.count({
       where: {
         status: TRADE_ACCEPTED,

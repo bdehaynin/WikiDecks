@@ -301,6 +301,21 @@ describe('MarketplaceView bid sections', () => {
     expect(screen.getByRole('tab', { name: /history \(2\)/i })).toBeTruthy();
   });
 
+  it('reads the bids again on a later visit, so an outbid player sees it', async () => {
+    mockedBids.mockResolvedValue(dashboard() as never);
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('tab', { name: /my bids \(1\)/i }));
+    await screen.findByText(/winning/i);
+    fireEvent.click(screen.getByRole('tab', { name: 'Market' }));
+
+    mockedBids.mockResolvedValue({ ...dashboard(), active: [bid({ winning: false })] } as never);
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    fireEvent.click(screen.getByRole('tab', { name: /my bids/i }));
+    await screen.findByText(/outbid/i);
+    later.mockRestore();
+    expect(screen.queryByText(/winning/i)).toBeNull();
+  });
+
   it('splits won cards from the rest of history', async () => {
     mockedBids.mockResolvedValue(dashboard() as never);
     render(<MarketplaceView />);

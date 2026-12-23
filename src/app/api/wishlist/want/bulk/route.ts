@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
 
   let body: { cardIds?: unknown };
   try {
-    body = (await request.json()) as { cardIds?: unknown };
+    body = (await readBody(request)) as { cardIds?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

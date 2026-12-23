@@ -41,6 +41,7 @@ export async function GET() {
           dryPacks,
           // The player's first pack of each theme costs half.
           price: opened ? cost : firstPackCost(cost),
+          fullPrice: cost,
           // Album steps (card counts) already paid.
           albumClaimed,
         };

@@ -1,4 +1,5 @@
 import 'server-only';
+import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import {
   giftDayKey,
@@ -13,6 +14,7 @@ import { retryOnConflict } from './transaction-errors';
 import { guildChest } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
 import { hasOffensiveWord } from '@/lib/offensive-words';
+import { visibleText } from '@/lib/visible-text';
 
 export class GuildActionError extends Error {
   constructor(
@@ -122,7 +124,13 @@ export async function guildHub(userId: string) {
     prisma.guildActivity.aggregate({ where: { guildId, kind: 'GIFT' }, _sum: { points: true } }),
     weeklyGuildContributions(guildId),
     prisma.friendship.findMany({
-      where: { status: 'ACCEPTED', OR: [{ requesterId: userId }, { addresseeId: userId }] },
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ requesterId: userId }, { addresseeId: userId }],
+        // Players run by the game never answer an invitation.
+        requester: { isBot: false },
+        addressee: { isBot: false },
+      },
       include: {
         requester: { select: { id: true, username: true } },
         addressee: { select: { id: true, username: true } },
@@ -245,6 +253,12 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
           });
           if (!friend || targetId === userId)
             throw new GuildActionError('Choose a friend to invite.');
+          const invitee = await tx.user.findUnique({
+            where: { id: targetId },
+            select: { isBot: true },
+          });
+          if (invitee?.isBot)
+            throw new GuildActionError('This player does not take guild invitations.');
           if (await tx.guildMember.findUnique({ where: { userId: targetId } }))
             throw new GuildActionError('That friend is already in a guild.');
           await tx.guildInvitation.upsert({
@@ -256,8 +270,10 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
           if (member.role !== 'LEADER')
             throw new GuildActionError('Only the guild leader can do that.', 403);
           if (action === 'edit') {
-            const name = typeof body.name === 'string' ? body.name.trim() : '';
-            const description = typeof body.description === 'string' ? body.description.trim() : '';
+            const name =
+              typeof body.name === 'string' ? visibleText(body.name).replace(/\s+/g, ' ') : '';
+            const description =
+              typeof body.description === 'string' ? visibleText(body.description) : '';
             if (
               name.length < 3 ||
               name.length > 30 ||
@@ -269,6 +285,19 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
             if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
             if (hasOffensiveWord(name) || hasOffensiveWord(description))
               throw new GuildActionError(GUILD_OFFENSIVE_MESSAGE);
+            // Two older guilds may share a name in different cases: each can still
+            // edit its description, and only a new name is checked.
+            const current = await tx.guild.findUnique({
+              where: { id: guildId },
+              select: { name: true },
+            });
+            const taken =
+              name !== current?.name &&
+              (await tx.guild.findFirst({
+                where: { id: { not: guildId }, name: sameUsername(name) },
+                select: { id: true },
+              }));
+            if (taken) throw new GuildActionError('That guild name is taken.', 409);
             await tx.guild.update({
               where: { id: guildId },
               data: { name, description: description || null },
@@ -278,7 +307,9 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
               where: { userId: targetId },
               include: { user: { select: { isBot: true } } },
             });
-            if (!target || target.guildId !== guildId || targetId === userId)
+            if (!target || target.guildId !== guildId)
+              throw new GuildActionError('This player is no longer in your guild.', 404);
+            if (targetId === userId)
               throw new GuildActionError('Choose another member of your guild.');
             // Players run by the game can't lead a guild.
             if (action === 'transfer' && target.user?.isBot === true)

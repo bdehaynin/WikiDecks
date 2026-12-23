@@ -190,3 +190,11 @@ describe('GET /api/collection rarity filter', () => {
     expect(where.OR?.some((clause) => clause.card && 'primaryCategory' in clause.card)).toBe(true);
   });
 });
+
+it('lists only cards owned more than once with duplicatesOnly=1', async () => {
+  vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ cardId: 'c-1' }] as never);
+  await GET(new Request('http://localhost/api/collection?duplicatesOnly=1'));
+  expect(mockedCards).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { userId: 'u-1', cardId: { in: ['c-1'] } } }),
+  );
+});

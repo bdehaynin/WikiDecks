@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { launchRoom } from '@/lib/server/battles';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 /** Room for on-demand trivia generation, which runs after the response. */
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
 
   let body: { roomId?: unknown };
   try {
-    body = (await request.json()) as { roomId?: unknown };
+    body = (await readBody(request)) as { roomId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

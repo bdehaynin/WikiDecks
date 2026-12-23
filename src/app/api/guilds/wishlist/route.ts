@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { GuildActionError, manageGuild } from '@/lib/server/guild-hub';
 import { setWishlist } from '@/lib/server/guilds';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
 
   let body: { cardId?: unknown };
   try {
-    body = (await request.json()) as { cardId?: unknown };
+    body = (await readBody(request)) as { cardId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     console.error('[guilds/wishlist] failed:', error);
-    return fail('Could not showcase that want.', 500);
+    return fail('Could not save your request. Try again.', 500);
   }
 }
 

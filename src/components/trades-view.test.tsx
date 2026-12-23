@@ -56,7 +56,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   getCollection: vi.fn(),
 }));
 
-import { getCollection, listTrades, respondTrade } from '@/lib/api-client';
+import { ApiError, getCollection, listTrades, respondTrade } from '@/lib/api-client';
 
 const mockedList = vi.mocked(listTrades);
 const mockedRespond = vi.mocked(respondTrade);
@@ -205,6 +205,17 @@ describe('TradesView incoming offers', () => {
     await act(async () => {});
     expect(mockedRespond).toHaveBeenCalledWith('t-1', 'ACCEPT');
     expect(mocks.notify).toHaveBeenCalledWith('Trade completed.', 'success');
+  });
+
+  it('reloads the list when the offer was settled in the meantime', async () => {
+    render(<TradesView />);
+    await act(async () => {});
+    mockedRespond.mockRejectedValueOnce(new ApiError(409, 'This offer is closed.', null));
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [] });
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^accept trade$/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^accept$/i })).toBeNull());
+    expect(mocks.notify).toHaveBeenCalledWith('This offer is closed.');
   });
 
   it('keeps the offer when the accept dialog is cancelled', async () => {

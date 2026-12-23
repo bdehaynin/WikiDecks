@@ -313,14 +313,14 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       where: {
         sellerId: userId,
         status: { in: ['SOLD', 'COMPLETED'] },
-        userCard: { card: { rarity: 'LEGENDARY' } },
+        card: { rarity: 'LEGENDARY' },
       },
     }),
     prisma.auction.count({
       where: {
         highestBidderId: userId,
         status: { in: ['SOLD', 'COMPLETED'] },
-        userCard: { card: { rarity: 'LEGENDARY' } },
+        card: { rarity: 'LEGENDARY' },
       },
     }),
     prisma.auction.findMany({

@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { notifyOutbid } from '@/lib/server/outbid-notice';
 import { placeBid } from '@/lib/auctions/engine';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   let body: { amount?: unknown; buyout?: unknown; auctionId?: unknown; maxBid?: unknown };
   try {
-    body = (await request.json()) as {
+    body = (await readBody(request)) as {
       amount?: unknown;
       buyout?: unknown;
       auctionId?: unknown;
@@ -106,13 +107,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           minimum: result.minimum,
         });
       case 'outpaced':
-        return fail(
-          'The board moved while you were bidding - review the current bid and try again.',
-          409,
-          {
-            code: 'OUTPACED',
-          },
-        );
+        return fail('Someone bid just before you. Check the new price and bid again.', 409, {
+          code: 'OUTPACED',
+        });
       case 'ok':
         if (result.outbidBidderId) {
           await notifyOutbid(result.outbidBidderId, result.auctionId, result.amount);

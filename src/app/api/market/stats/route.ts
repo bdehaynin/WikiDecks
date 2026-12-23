@@ -54,8 +54,7 @@ export async function GET(request: Request) {
         MIN(a."startingBid")::int AS floor,
         COUNT(*) FILTER (WHERE a."expiresAt" <= ${soonCutoff})::int AS "endingSoon"
       FROM auctions a
-      JOIN user_cards uc ON uc.id = a."userCardId"
-      JOIN cards c ON c.id = uc."cardId"
+      JOIN cards c ON c.id = a."cardId"
       WHERE a.status = 'ACTIVE'
       GROUP BY c.rarity
     `;

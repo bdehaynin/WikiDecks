@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { favoriteCollectionCopy } from '@/lib/server/collection-tools';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
 
   let body: { userCardId?: unknown; isFavorite?: unknown };
   try {
-    body = (await request.json()) as { userCardId?: unknown; isFavorite?: unknown };
+    body = (await readBody(request)) as { userCardId?: unknown; isFavorite?: unknown };
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return fail('Request body must be a JSON object.', 400);
     }

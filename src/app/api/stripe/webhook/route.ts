@@ -25,6 +25,7 @@
  *   - coin credit: `CoinPurchase.stripeSessionId` is unique; the second
  *     delivery hits the constraint and becomes a no-op inside one transaction.
  *   - pack recharge: same pattern on `PackRecharge.stripeSessionId`.
+ *   - a session refunded or disputed before its grant is never granted.
  *   - cosmetic grant: `UserCosmetic` unique pair absorbs the redelivery.
  *   - PRO gift: `ProGift.stripeSessionId` is unique, same pattern.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
@@ -96,6 +97,18 @@ function periodEnd(subscription: Stripe.Subscription): Date | null {
 /** What a completed session granted (now or on an earlier delivery), or null. */
 type Granted = { userId: string; kind: PurchaseKind } | null;
 
+/** The charge that paid a one-time session, in its present state. Null when nothing was charged. */
+async function sessionCharge(session: Stripe.Checkout.Session): Promise<Stripe.Charge | null> {
+  const paymentIntentId = idOf(session.payment_intent);
+  if (!paymentIntentId) return null;
+  const intent = await getStripe().paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge'],
+  });
+  return intent.latest_charge && typeof intent.latest_charge === 'object'
+    ? intent.latest_charge
+    : null;
+}
+
 async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise<Granted> {
   // Delayed payment methods send `checkout.session.completed` before funds
   // settle. Wait for `checkout.session.async_payment_succeeded` before granting
@@ -159,25 +172,26 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
     // from session metadata - a forged `packs` value buys nothing extra.
     try {
       await prisma.$transaction(async (tx) => {
+        // Only what fits under the cap is recorded, so that a refund takes back what the
+        // purchase added and none of the packs the player already had.
+        const [account] = await tx.$queryRaw<Array<{ boosters: number }>>`
+          SELECT "freeBoosters" AS boosters FROM "users" WHERE "id" = ${userId} FOR UPDATE
+        `;
+        if (!account) throw new Error('Recharge account no longer exists.');
+        const packs = Math.max(0, Math.min(PACK_RECHARGE_PACKS, BOOSTER_CAP - account.boosters));
         await tx.packRecharge.create({
           data: {
             userId,
             stripeSessionId: session.id,
-            packs: PACK_RECHARGE_PACKS,
+            packs,
             amountCents: session.amount_total ?? 0,
             currency: (session.currency ?? 'usd').toLowerCase(),
           },
         });
-        // Add against the current locked row in one statement. Reading first
-        // and setting an absolute count could overwrite a simultaneous pack
-        // opening or another paid recharge.
-        const credited = await tx.$executeRaw`
-          UPDATE "users"
-          SET "freeBoosters" = LEAST(${BOOSTER_CAP}, "freeBoosters" + ${PACK_RECHARGE_PACKS}),
-              "updatedAt" = CURRENT_TIMESTAMP
-          WHERE "id" = ${userId}
-        `;
-        if (credited !== 1) throw new Error('Recharge account no longer exists.');
+        await tx.user.update({
+          where: { id: userId },
+          data: { freeBoosters: { increment: packs } },
+        });
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -239,8 +253,17 @@ async function completeSession(
   event: Stripe.Event,
   requestUrl: string,
 ) {
+  // A refund or dispute can arrive before the grant, when an earlier delivery failed. It found
+  // nothing to take back then: hand out nothing now, or only the share still paid for.
+  const paid = session.payment_status === 'paid' && session.metadata?.kind !== 'pro';
+  const charge = paid ? await sessionCharge(session) : null;
+  if (charge && (charge.disputed || (charge.amount > 0 && charge.refunded))) {
+    console.warn('[stripe/webhook] session already refunded or disputed:', session.id);
+    return;
+  }
   const granted = await handleSessionCompleted(session);
   if (!granted) return;
+  if (charge && charge.amount_refunded > 0) await handleReversal(getStripe(), charge, 'refund');
   await sendPurchaseReceipt({
     session,
     userId: granted.userId,
@@ -272,7 +295,15 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
       where: { id: userId },
       select: { stripeSubscriptionId: true, stripeCustomerId: true, giftedProUntil: true },
     });
-    if (!user) return;
+    if (!user) {
+      // Paid from a checkout left open while the account was deleted: nobody is left to use it
+      // or to cancel it, so it must not renew.
+      if (subscription.livemode && isLiveSubscription(subscription)) {
+        await stripe.subscriptions.cancel(subscription.id);
+        console.error('[stripe/webhook] cancelled PRO of a deleted account:', subscription.id);
+      }
+      return;
+    }
     if (customerId && user.stripeCustomerId && customerId !== user.stripeCustomerId) {
       console.warn('[stripe/webhook] subscription customer mismatch:', subscription.id);
       return;
@@ -438,9 +469,13 @@ export async function POST(request: Request) {
       case 'charge.refunded':
         await handleReversal(stripe, event.data.object as Stripe.Charge, 'refund');
         break;
-      case 'charge.dispute.created': {
+      case 'charge.dispute.created':
+      case 'charge.dispute.funds_withdrawn': {
         // A dispute carries the charge id only; fetch it for the amounts and customer.
         const dispute = event.data.object as Stripe.Dispute;
+        // An inquiry: the bank only asks a question, and no money has moved. If it becomes a
+        // dispute, the withdrawal has its own event.
+        if (dispute.status.startsWith('warning_')) break;
         const chargeId = idOf(dispute.charge);
         if (chargeId)
           await handleReversal(stripe, await stripe.charges.retrieve(chargeId), 'dispute');

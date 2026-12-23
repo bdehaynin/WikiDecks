@@ -15,10 +15,12 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { messageLimiter } from '@/lib/server/shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
 import { blockBetween } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -110,7 +112,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -130,6 +132,9 @@ export async function POST(request: Request) {
   if (!allowed.ok) return fail(allowed.message, allowed.status);
   const permitted = await contactAllowed(userId, receiverId, 'message');
   if (!permitted.ok) return fail(permitted.message, permitted.status);
+
+  const pace = await messageLimiter.attempt(userId);
+  if (!pace.allowed) return fail('You are sending messages too fast. Wait a moment.', 429);
 
   try {
     const message = await prisma.directMessage.create({

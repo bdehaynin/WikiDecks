@@ -47,6 +47,8 @@ import {
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
 import { useToast } from './toast-provider';
@@ -55,6 +57,7 @@ import { useBackToClose } from './use-back-to-close';
 const KIND_ICON = {
   outbid: Gavel,
   friend_request: UserPlus,
+  friend_accepted: UserPlus,
   trade_offer: ArrowLeftRight,
   trade_answer: ArrowLeftRight,
   duel_challenge: Zap,
@@ -63,23 +66,33 @@ const KIND_ICON = {
   guild_gift: Heart,
   wishlist: Heart,
   sale: Coins,
+  won: Gavel,
+  unsold: Gavel,
+  battle_turn: Zap,
+  battle_over: Zap,
   contest_prize: Trophy,
   achievement_ready: Award,
   message: MessageCircle,
 } as const;
 
-function readWatermark(): number {
+/** One mark per player: two people sharing a browser each have their own unread count. */
+const seenKey = (userId: string) => `${NOTIFICATION_SEEN_KEY}:${userId}`;
+
+function readWatermark(userId: string): number {
   try {
-    return parseWatermark(window.localStorage.getItem(NOTIFICATION_SEEN_KEY));
+    return parseWatermark(
+      window.localStorage.getItem(seenKey(userId)) ??
+        window.localStorage.getItem(NOTIFICATION_SEEN_KEY),
+    );
   } catch {
     return 0;
   }
 }
 
-function writeWatermarkNow(): number {
+function writeWatermarkNow(userId: string): number {
   const now = Date.now();
   try {
-    window.localStorage.setItem(NOTIFICATION_SEEN_KEY, new Date(now).toISOString());
+    window.localStorage.setItem(seenKey(userId), new Date(now).toISOString());
   } catch {
     // Private mode: the badge simply recomputes next mount.
   }
@@ -88,13 +101,22 @@ function writeWatermarkNow(): number {
 
 export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' }) {
   const { data: session, status } = useSession();
+  const userId = session?.user?.id ?? '';
   const pathname = usePathname();
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
   const [seen, setSeen] = useState(0);
+  // What was seen before the panel opened: opening it clears the count, but the rows still show
+  // which notices are new.
+  const [seenBefore, setSeenBefore] = useState(0);
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // The panel sits at the end of the page: without this, Tab goes through the menu first.
+  useEffect(() => {
+    if (open) panelRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const live = isLiveAuctionRoute(pathname);
 
@@ -120,17 +142,20 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       const result = await getNotifications();
       let balanceChanged = false;
       let saleCompleted = false;
+      let tradeNews = false;
       for (const item of result.notifications) {
-        if (item.kind !== 'outbid' && item.kind !== 'sale') continue;
+        if (!['outbid', 'sale', 'trade_offer', 'trade_answer'].includes(item.kind)) continue;
         const eventKey = `${item.id}:${item.createdAt}`;
         if (seenActionIds.current.has(eventKey)) continue;
         seenActionIds.current.add(eventKey);
-        balanceChanged = true;
+        if (item.kind !== 'trade_offer') balanceChanged = true;
         if (item.kind === 'sale') saleCompleted = true;
+        if (item.kind.startsWith('trade')) tradeNews = true;
       }
       if (balanceChanged && !firstLoad)
         window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
       if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
+      if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
       setItems(result.notifications);
       announceUnreadMessages(result.notifications.filter((item) => item.kind === 'message').length);
       failingRef.current = false;
@@ -145,28 +170,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   }, []);
 
   useEffect(() => {
-    if (status !== 'authenticated') return;
-    setSeen(readWatermark());
-    void load();
-    // A background tab skips ticks (no wasted fetches); returning to it
-    // resumes on the same cadence. Route changes rebuild the timer, so
-    // leaving the floor restores the standard interval immediately.
-    const timer = setInterval(
-      () => {
-        if (typeof document !== 'undefined' && document.hidden) return;
-        void load();
-      },
-      live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
-    );
-    const resume = () => void load();
-    document.addEventListener('visibilitychange', resume);
-    window.addEventListener('online', resume);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', resume);
-      window.removeEventListener('online', resume);
-    };
-  }, [status, load, live]);
+    if (status === 'authenticated') setSeen(readWatermark(userId));
+  }, [status, userId]);
+  useVisiblePolling(
+    load,
+    live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
+    status === 'authenticated',
+  );
 
   const unread = countUnread(items, seen);
 
@@ -233,7 +243,8 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       return;
     }
     setOpen(true);
-    setSeen(writeWatermarkNow());
+    setSeenBefore(seen);
+    setSeen(writeWatermarkNow(userId));
     void load();
   }
 
@@ -285,17 +296,23 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
             <>
               <div className="fixed inset-0 z-40" aria-hidden onClick={() => setOpen(false)} />
               <div
+                ref={panelRef}
+                tabIndex={-1}
                 role="dialog"
                 aria-label="Notifications"
                 style={panelStyle}
-                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)]"
+                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)] outline-none"
               >
                 <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
                   <h2 className="text-sm font-semibold text-ink">Notifications</h2>
                   <button
                     type="button"
-                    onClick={() => setSeen(writeWatermarkNow())}
-                    className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                    onClick={() => {
+                      const now = writeWatermarkNow(userId);
+                      setSeen(now);
+                      setSeenBefore(now);
+                    }}
+                    className="tap-area relative text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
                   >
                     Mark all read
                   </button>
@@ -308,12 +325,15 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                   <ul className="min-h-0 overflow-y-auto">
                     {items.map((item) => {
                       const Icon = KIND_ICON[item.kind] ?? Bell;
-                      const fresh = seen === 0 || Date.parse(item.createdAt) > seen;
+                      const fresh = Date.parse(item.createdAt) > seenBefore;
                       return (
                         <li key={item.id}>
                           <Link
                             href={item.href}
-                            onClick={() => setOpen(false)}
+                            onClick={() => {
+                              setOpen(false);
+                              window.dispatchEvent(new Event(NOTICE_OPENED_EVENT));
+                            }}
                             className={cn(
                               'flex items-start gap-2.5 border-b border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5',
                               fresh && 'bg-blue-500/5',

@@ -32,12 +32,16 @@ export function useDialogControls(panel: RefObject<HTMLElement | null>, onClose:
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
         ) ?? [],
       );
-    (focusable()[0] ?? panel.current)?.focus();
+    // A field that took the focus by itself (autoFocus) keeps it.
+    if (!panel.current?.contains(document.activeElement))
+      (focusable()[0] ?? panel.current)?.focus();
     const keydown = (event: KeyboardEvent) => {
       if (!isTopDialog(panel.current)) return;
       if (event.key === 'Escape') {
         // An open list closes itself first.
-        if (document.activeElement?.getAttribute('aria-expanded') === 'true') return;
+        const field = document.activeElement;
+        if (field?.matches('[aria-haspopup][aria-expanded="true"], input[aria-expanded="true"]'))
+          return;
         event.preventDefault();
         event.stopImmediatePropagation();
         close.current();

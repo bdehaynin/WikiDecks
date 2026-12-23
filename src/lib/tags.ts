@@ -17,6 +17,8 @@
  * over-long text and oversized sets are rejected.
  */
 
+import { visibleText } from '@/lib/visible-text';
+
 export const TAG_MAX_LENGTH = 48;
 export const MAX_TAGS_PER_CARD = 10;
 
@@ -28,7 +30,7 @@ export function stripTagHashes(tag: string): string {
 /** Clean one tag, or null when it carries no content or is too long. */
 export function normalizeTag(tag: unknown): string | null {
   if (typeof tag !== 'string') return null;
-  const clean = stripTagHashes(tag.trim()).trim().replace(/\s+/g, ' ');
+  const clean = stripTagHashes(visibleText(tag)).trim().replace(/\s+/g, ' ');
   if (clean.length === 0 || clean.length > TAG_MAX_LENGTH) return null;
   return clean;
 }
@@ -51,7 +53,7 @@ export function parseTagList(tags: unknown): { ok: true; tags: string[] } | TagL
   const seen = new Set<string>();
   for (const entry of tags) {
     if (typeof entry !== 'string') continue;
-    const trimmed = stripTagHashes(entry.trim()).trim().replace(/\s+/g, ' ');
+    const trimmed = stripTagHashes(visibleText(entry)).trim().replace(/\s+/g, ' ');
     if (trimmed.length === 0) continue;
     if (trimmed.length > TAG_MAX_LENGTH) return { ok: false, reason: 'TAG_TOO_LONG', tag: trimmed };
     const lower = trimmed.toLowerCase();

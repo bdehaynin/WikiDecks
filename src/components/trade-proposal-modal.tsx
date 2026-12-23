@@ -18,6 +18,7 @@ import { Loader2, Search, X } from 'lucide-react';
 
 import {
   ApiError,
+  answerLost,
   counterTrade,
   createTrade,
   errorMessage,
@@ -35,6 +36,7 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { TRADE_NOTE_MAX_LENGTH, TRADE_NOTE_PRESETS } from '@/lib/trades';
 import { cn } from '@/lib/cn';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -348,12 +350,16 @@ export function TradeProposalModal({
       );
       const message = refused
         ? `${refused.displayTitle} is now a favorite and can’t be traded.`
-        : cause instanceof ApiError && cause.status === 409
-          ? `${cause.message} Their inventory may have changed - re-pick and retry.`
-          : errorMessage(
-              cause,
-              isCounter ? 'Could not send the counter-offer.' : 'Could not propose the trade.',
-            );
+        : answerLost(cause)
+          ? 'The connection was lost. Check your Sent offers before trying again.'
+          : cause instanceof ApiError && cause.body?.code === 'ALREADY_OFFERED'
+            ? cause.message
+            : cause instanceof ApiError && cause.status === 409
+              ? `${cause.message} Their inventory may have changed - re-pick and retry.`
+              : errorMessage(
+                  cause,
+                  isCounter ? 'Could not send the counter-offer.' : 'Could not propose the trade.',
+                );
       setFeedback(message);
       notify(message);
     } finally {
@@ -379,7 +385,7 @@ export function TradeProposalModal({
             ? `Counter ${receiverUsername}'s offer`
             : `Propose a trade to ${receiverUsername}`
         }
-        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5 [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:500px)]:overflow-y-auto"
+        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-y-auto p-3 sm:max-h-[90dvh] sm:p-5 [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -425,6 +431,7 @@ export function TradeProposalModal({
               className="grid grid-cols-2 border-b border-surface-border"
               role="tablist"
               aria-label="Trade sides"
+              onKeyDown={moveWithArrows}
             >
               {(
                 [
@@ -441,6 +448,7 @@ export function TradeProposalModal({
                   type="button"
                   role="tab"
                   aria-selected={tab === entry.id}
+                  tabIndex={tab === entry.id ? 0 : -1}
                   onClick={() => {
                     setTab(entry.id);
                     setSearch('');
@@ -475,6 +483,10 @@ export function TradeProposalModal({
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
+                  // Enter in a form field would send the offer.
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.preventDefault();
+                  }}
                   placeholder="Search…"
                   aria-label={`Search ${tab === 'mine' ? 'my cards' : `${receiverUsername}'s cards`}`}
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -530,6 +542,11 @@ export function TradeProposalModal({
                           ? setMyCoins(event.target.value)
                           : setTheirCoins(event.target.value)
                       }
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return;
+                        event.preventDefault();
+                        setIsCoinEditorOpen(false);
+                      }}
                       placeholder="0"
                       className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
@@ -583,7 +600,7 @@ export function TradeProposalModal({
               </div>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-[11rem] flex-1 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto rounded-lg [@media(max-height:500px)]:max-h-[60dvh] [@media(max-height:500px)]:flex-none">
                 <CardPickGrid
                   entries={tab === 'mine' ? visibleMine : visibleTheirs}

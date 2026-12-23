@@ -35,7 +35,7 @@ import GoogleProvider from 'next-auth/providers/google';
 
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
-import { SIGN_IN_THROTTLED } from '@/lib/auth-entry';
+import { SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { usernameBlocked, sameUsername } from '@/lib/username';
@@ -327,10 +327,16 @@ export const authOptions: NextAuthOptions = {
 
         // `passwordHash` is selected explicitly so no other column can leak
         // into the session by accident later.
-        const user = await prisma.user.findUnique({
-          where: { email },
-          select: { id: true, username: true, email: true, avatar: true, passwordHash: true },
-        });
+        const user = await prisma.user
+          .findUnique({
+            where: { email },
+            select: { id: true, username: true, email: true, avatar: true, passwordHash: true },
+          })
+          .catch((error: unknown) => {
+            // NextAuth sends the text of a thrown error to the browser: say only this.
+            console.error('[auth] sign-in could not read the account', error);
+            throw new Error(SIGN_IN_UNAVAILABLE);
+          });
 
         // Distinguish "no such user" from "wrong password" in timing but
         // not in response: unknown accounts burn a dummy scrypt first, so

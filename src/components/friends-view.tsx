@@ -17,6 +17,7 @@ import { useSession } from 'next-auth/react';
 import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
 
 import {
+  ApiError,
   errorMessage,
   listFriends,
   removeFriend,
@@ -29,11 +30,13 @@ import {
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { LoadError } from './load-error';
+import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -61,24 +64,51 @@ export function FriendsView() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadedRef = useRef(false);
+  const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     try {
       const result = await listFriends();
-      setFriends(result.friends);
-      setIncoming(result.incoming);
-      setOutgoing(result.outgoing);
-      setNextCursors(result.nextCursors ?? EMPTY_NEXT_CURSORS);
+      const cursors = { ...(result.nextCursors ?? EMPTY_NEXT_CURSORS) };
+      const rows = {
+        friends: result.friends,
+        incoming: result.incoming,
+        outgoing: result.outgoing,
+      };
+      // Pages opened with "Load more" are read again too, so the lists keep their length.
+      for (const kind of ['friends', 'incoming', 'outgoing'] as const) {
+        for (let page = 1; page < pagesRef.current[kind] && cursors[kind]; page += 1) {
+          const more = await listFriends({ [kind]: cursors[kind] });
+          Object.assign(rows, { [kind]: [...rows[kind], ...more[kind]] });
+          cursors[kind] = more.nextCursors?.[kind] ?? null;
+        }
+      }
+      setFriends(rows.friends);
+      setIncoming(rows.incoming);
+      setOutgoing(rows.outgoing);
+      setNextCursors(cursors);
       loadedRef.current = true;
       setLoadError(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+  const refresh = useCallback(async () => {
+    try {
+      await read();
     } catch (cause) {
       const message = errorMessage(cause, 'Could not load friends.');
       if (loadedRef.current) notify(message);
       else setLoadError(message);
-    } finally {
-      setIsLoading(false);
     }
-  }, [notify]);
+  }, [read, notify]);
+  // Requests and answers arrive while the page is open. A failed read stays quiet:
+  // the next one follows.
+  const poll = useCallback(async () => {
+    if (loadedRef.current) await read();
+    else await refresh();
+  }, [read, refresh]);
+  useVisiblePolling(poll, 20_000, status === 'authenticated');
 
   async function loadMore(kind: FriendListKind) {
     const cursor = nextCursors[kind];
@@ -93,6 +123,7 @@ export function FriendsView() {
       } else {
         setOutgoing((current) => appendUnique(current, result.outgoing, (row) => row.friendshipId));
       }
+      pagesRef.current[kind] += 1;
       setNextCursors((current) => ({
         ...current,
         [kind]: result.nextCursors?.[kind] ?? null,
@@ -105,7 +136,10 @@ export function FriendsView() {
   }
 
   useEffect(() => {
-    if (status === 'authenticated') void refresh();
+    if (status !== 'authenticated') return;
+    const again = () => void refresh();
+    window.addEventListener(NOTICE_OPENED_EVENT, again);
+    return () => window.removeEventListener(NOTICE_OPENED_EVENT, again);
   }, [status, refresh]);
 
   async function search(event?: React.FormEvent) {
@@ -153,7 +187,13 @@ export function FriendsView() {
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
       await refresh();
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not answer the request.'));
+      const gone = cause instanceof ApiError && [404, 410].includes(cause.status);
+      notify(
+        gone
+          ? 'This request was withdrawn or already answered.'
+          : errorMessage(cause, 'Could not answer the request.'),
+      );
+      if (gone) await refresh();
     } finally {
       answering.current.delete(friendshipId);
     }
@@ -163,14 +203,23 @@ export function FriendsView() {
     friendshipId: string,
     successMessage: string,
     failureMessage: string,
+    { pendingOnly = false } = {},
   ) {
     try {
-      await removeFriend(friendshipId);
+      await removeFriend(friendshipId, { pendingOnly });
       window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
       notify(successMessage, 'success');
       await refresh();
     } catch (cause) {
-      notify(errorMessage(cause, failureMessage));
+      const gone = cause instanceof ApiError && cause.status === 404;
+      notify(
+        !gone
+          ? errorMessage(cause, failureMessage)
+          : pendingOnly
+            ? 'This request was already answered.'
+            : 'You are no longer friends.',
+      );
+      if (gone || (cause instanceof ApiError && cause.status === 409)) await refresh();
     }
   }
 
@@ -207,8 +256,8 @@ export function FriendsView() {
           void search(event);
         }}
       >
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative min-w-[min(10rem,100%)] flex-1">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
@@ -261,14 +310,16 @@ export function FriendsView() {
                     <span className="block truncate text-sm font-medium text-ink-body">
                       {player.username}
                     </span>
-                    <span className="block text-xs tabular-nums text-ink-muted">
-                      {player.cards} card{player.cards === 1 ? '' : 's'}
+                    <span className="block truncate text-xs tabular-nums text-ink-muted">
+                      {player.cards === null
+                        ? 'Private profile'
+                        : `${player.cards} card${player.cards === 1 ? '' : 's'}`}
                     </span>
                   </span>
                   <Link
                     prefetch={false}
                     href={`/profile?userId=${player.id}`}
-                    className="btn-ghost !px-3 !py-1.5 text-xs"
+                    className="btn-ghost !hidden !px-3 !py-1.5 text-xs sm:!inline-flex"
                   >
                     View Profile
                   </Link>
@@ -403,7 +454,7 @@ export function FriendsView() {
                         {friend.username}
                       </span>
                     </Link>
-                    <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
                       <Link
                         prefetch={false}
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
@@ -482,6 +533,7 @@ export function FriendsView() {
                             request.friendshipId,
                             'Friend request withdrawn.',
                             'Could not withdraw that request.',
+                            { pendingOnly: true },
                           )
                         }
                         className="btn-ghost w-full !px-3 !py-1.5 text-xs sm:w-auto"

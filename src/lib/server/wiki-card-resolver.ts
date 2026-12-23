@@ -69,6 +69,7 @@ export interface ResolvedWikiCard {
 export type ResolveWikiCardResult =
   | { kind: 'ok'; card: ResolvedWikiCard; created: boolean }
   | { kind: 'bad_title' }
+  | { kind: 'limited' }
   | { kind: 'not_found'; title: string }
   | { kind: 'ineligible'; title: string; reason: string };
 
@@ -192,14 +193,19 @@ export async function persistProfile(
       defAt: new Date(),
     },
     update: {
-      displayTitle: profile.displayTitle,
-      snippet,
-      extract: profile.extract,
-      imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      // Without a summary (Wikipedia did not answer), the text and picture already stored stay, blurred or not.
+      ...(profile.degraded?.includes('summary')
+        ? {}
+        : {
+            displayTitle: profile.displayTitle,
+            snippet,
+            extract: profile.extract,
+            imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+            isSensitive,
+          }),
       ...(profile.customImageUrl
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
         : {}),
-      isSensitive,
       rarity: profile.rarity,
       articleBytes: profile.metrics?.sizeBytes,
       qScore: profile.qScore ?? 25,
@@ -262,7 +268,11 @@ export async function persistProfile(
  * except genuine upstream/network errors, which propagate to the route's
  * 500 like every other server failure.
  */
-export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveWikiCardResult> {
+export async function getOrCreateWikiCard(
+  titleOrSlug: string,
+  /** Asked only before a new card is made; false stops there with `limited`. */
+  mayCreate: () => Promise<boolean> = async () => true,
+): Promise<ResolveWikiCardResult> {
   const normalized = normalizeTitle(titleOrSlug);
   if (
     !normalized ||
@@ -277,6 +287,8 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
   if (existing && (!sourceIndex || existing.statsSourceIndexId === sourceIndex.id)) {
     return { kind: 'ok', card: toResolvedCard(existing), created: false };
   }
+
+  if (!existing && !(await mayCreate())) return { kind: 'limited' };
 
   let profile: CardProfile | null = null;
   try {
@@ -307,6 +319,10 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
   if (stored && (!sourceIndex || stored.statsSourceIndexId === sourceIndex.id)) {
     return { kind: 'ok', card: toResolvedCard(stored), created: false };
   }
+
+  // A card never starts out blank: the player can ask again in a moment.
+  if (!stored && profile.degraded?.includes('summary'))
+    throw new Error('Wikipedia returned no summary for this article.');
 
   const created = await persistProfile(profile);
   return { kind: 'ok', card: toResolvedCard(created), created: !stored };
@@ -393,6 +409,9 @@ export async function getOrCreateWikiCards(
           undefined));
     if (row && isCurrent(row))
       return settle(entry.position, { kind: 'ok', card: toResolvedCard(row), created: false });
+    // A pack draws a replacement rather than hand out a card with no text.
+    if (!row && profile.degraded?.includes('summary'))
+      return settle(entry.position, { kind: 'not_found', title: entry.title });
     const created = await persistProfile(profile);
     settle(entry.position, { kind: 'ok', card: toResolvedCard(created), created: !row });
   }

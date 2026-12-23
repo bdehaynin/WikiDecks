@@ -35,7 +35,7 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
   win_battles: {
     id: 'win_battles',
     title: 'Win 2 battles',
-    hint: 'Quick match finds an opponent in seconds.',
+    hint: 'Quick match finds an opponent in seconds. Only wins that pay WikiCoins count.',
     href: '/battle',
     goal: 2,
     coins: 40,
@@ -51,7 +51,7 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
   bid_auctions: {
     id: 'bid_auctions',
     title: 'Bid on 2 auctions',
-    hint: 'Any two lots from other sellers.',
+    hint: 'Any two auctions from other sellers.',
     href: '/auctions',
     goal: 2,
     coins: 40,
@@ -133,7 +133,9 @@ export function canClaimQuest(input: {
 }): 'ok' | 'unknown' | 'not_done' | 'already_claimed' {
   if (input.claimed.includes(input.claimId)) return 'already_claimed';
   if (input.claimId === QUEST_BONUS_ID) {
-    const allDone = input.quests.every((q) => questDone(q, input.progress[q.id] ?? 0));
+    const allDone = input.quests.every(
+      (q) => input.claimed.includes(q.id) || questDone(q, input.progress[q.id] ?? 0),
+    );
     return allDone ? 'ok' : 'not_done';
   }
   const quest = input.quests.find((q) => q.id === input.claimId);

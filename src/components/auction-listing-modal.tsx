@@ -82,6 +82,7 @@ export function AuctionListingModal({
       cancelled = true;
     };
   }, [activeCount, listingLimit]);
+  const listingsFull = (activeCount ?? contextActiveCount ?? 0) >= listingLimit;
 
   useEffect(() => {
     let cancelled = false;
@@ -253,11 +254,11 @@ export function AuctionListingModal({
                     </p>
                   ) : null}
                 </div>
-                <div className="text-right">
+                <div className="text-left sm:text-right">
                   <p className="text-[11px] uppercase tracking-wider text-ink-muted">
                     Average sale
                   </p>
-                  <p className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                  <p className="mt-0.5 flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 sm:justify-end">
                     {averageLoading
                       ? 'Loading…'
                       : averageFailed
@@ -406,7 +407,7 @@ export function AuctionListingModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !selectedCard}
+              disabled={isSubmitting || !selectedCard || listingsFull}
               className="btn-primary w-full justify-center"
             >
               {isSubmitting ? (

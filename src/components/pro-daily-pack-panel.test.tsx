@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   token: vi.fn(),
   status: vi.fn(),
 }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null }) }));
 vi.mock('./player-provider', () => ({ usePlayer: mock.player }));
 vi.mock('./turnstile-widget', () => ({
   useTurnstileChallenge: () => ({ requestTurnstileToken: mock.token }),

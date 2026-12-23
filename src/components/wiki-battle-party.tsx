@@ -32,7 +32,7 @@ export function WikiBattleParty({ code }: { code: string }) {
     if (['finished', 'cancelled'].includes(view.phase)) setLive(false);
     return view;
   }, [code]);
-  const { view, busy, error, act, load } = useBattleResource(
+  const { view, busy, error, missing, act, load } = useBattleResource(
     read,
     live,
     status === 'authenticated',
@@ -62,24 +62,28 @@ export function WikiBattleParty({ code }: { code: string }) {
             </p>
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
-          <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
-            <Copy className="h-4 w-4" aria-hidden />
-            Copy code
-          </button>
+          {missing ? null : (
+            <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
+              <Copy className="h-4 w-4" aria-hidden />
+              Copy code
+            </button>
+          )}
         </header>
         {error ? (
           <p role="alert" className="panel p-5 text-red-700 dark:text-red-300">
             {error}{' '}
-            <button type="button" className="underline" onClick={() => void load()}>
-              Retry
-            </button>
+            {missing ? null : (
+              <button type="button" className="underline" onClick={() => void load()}>
+                Retry
+              </button>
+            )}
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}
         {view ? (
           <>
             {view.phase === 'lobby' ? (
-              <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
                 <section className="panel space-y-4 p-6">
                   <div className="flex justify-between gap-3">
                     <h2 className="text-xl font-semibold text-ink">Waiting room</h2>
@@ -129,7 +133,12 @@ export function WikiBattleParty({ code }: { code: string }) {
                           </li>
                         ))}
                       </ul>
-                      {isHost ? (
+                      {!isHost && view.hostAway ? (
+                        <p className="text-center text-sm text-ink-muted">
+                          The host has left. Any player can start the game.
+                        </p>
+                      ) : null}
+                      {isHost || view.hostAway ? (
                         <button
                           type="button"
                           className="btn-primary w-full"
@@ -255,7 +264,8 @@ export function WikiBattleParty({ code }: { code: string }) {
               </ul>
               <p className="mt-2">
                 A wrong or unanswered question earns 0 points. Answer speed and card rarity do not
-                change your score. Group battles affect points and rankings only.
+                change your score. Group battles are just for fun: they pay no WikiCoins and do not
+                count in any ranking.
               </p>
             </details>
           </>
@@ -328,7 +338,7 @@ function PartyQuiz({
           </p>
         </div>
       </div>
-      <p ref={promptRef} className="text-xl text-ink">
+      <p ref={promptRef} tabIndex={-1} className="text-xl text-ink outline-none">
         {question.quiz.prompt}
       </p>
       <QuizOptions

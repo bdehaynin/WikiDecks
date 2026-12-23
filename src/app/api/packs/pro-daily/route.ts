@@ -33,6 +33,7 @@ import { getPack, type PackOpening } from '@/lib/packs';
 import { openPackFromDefinition } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -107,7 +108,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
 
     let body: { turnstileToken?: unknown } = {};
     try {
-      body = await request.json();
+      body = await readBody(request);
     } catch {
       return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
     }

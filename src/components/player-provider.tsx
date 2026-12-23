@@ -28,6 +28,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -37,6 +38,10 @@ import { getCollection } from '@/lib/api-client';
 
 export const PLAYER_BALANCE_REFRESH_EVENT = 'wikidecks:refresh-player-balance';
 export const PLAYER_AUCTION_SALE_EVENT = 'wikidecks:player-auction-sale';
+
+/** Wait before reading the balance again after a failure. */
+const RETRY_MS = 5_000;
+const RETRY_MAX_MS = 60_000;
 
 interface PlayerContextValue {
   /** Live balance, or `null` while unknown / signed out. */
@@ -99,6 +104,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     window.addEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
     return () => window.removeEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
   }, [status, refresh]);
+
+  // The first read failed: until one works, a PRO player looks like a FREE one with no balance.
+  const tries = useRef(0);
+  const unread = status === 'authenticated' && coins === null && !isLoading;
+  useEffect(() => {
+    if (!unread) return;
+    const retry = () => void refresh();
+    // Later each time, so an outage is not met with a wave of requests.
+    const wait = Math.min(RETRY_MS * 2 ** tries.current, RETRY_MAX_MS);
+    const timer = window.setTimeout(() => {
+      tries.current += 1;
+      retry();
+    }, wait);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [unread, refresh]);
 
   const setCoins = useCallback((next: number) => setCoinsState(next), []);
 

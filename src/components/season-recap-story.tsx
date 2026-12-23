@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ChevronLeft, ChevronRight, Loader2, RotateCcw, Share2, Sparkles } from 'lucide-react';
 
-import { ApiError, getSeasonRecap } from '@/lib/api-client';
+import { ApiError, getSeasonRecap, hasSeasonRecap } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import {
   isRecapSeason,
@@ -408,7 +408,11 @@ export function RecapChip() {
   const [inSeason, setInSeason] = useState(false);
   useEffect(() => {
     // Decided on the client so a cached page never shows it out of season.
-    setInSeason(isRecapSeason(new Date()));
+    if (!isRecapSeason(new Date())) return;
+    hasSeasonRecap().then(
+      ({ available }) => setInSeason(available),
+      () => undefined,
+    );
   }, []);
   if (!inSeason) return null;
   return (

@@ -130,9 +130,14 @@ function readyQuestClaims(board: WeeklyQuestBoard | null): { id: string; coins: 
   return claims;
 }
 
+/** The reward was already paid, or may have been: the page shows an old state. */
+function maybePaid(cause: unknown): boolean {
+  return cause instanceof ApiError && (cause.status === 0 || cause.status === 409);
+}
+
 export function AchievementsView() {
   const { data: session, status } = useSession();
-  const { setCoins } = usePlayer();
+  const { setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
 
   const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
@@ -219,6 +224,10 @@ export function AchievementsView() {
           ? errorMessage(cause, 'Already claimed or not earned yet.')
           : errorMessage(cause, 'Could not claim the reward.');
       notify(message);
+      if (maybePaid(cause)) {
+        void load();
+        void refreshPlayer();
+      }
     } finally {
       setClaiming(null);
     }
@@ -231,12 +240,17 @@ export function AchievementsView() {
     try {
       const result = await claimWeeklyQuest(id);
       setCoins(result.balance);
+      setEntries((current) => afterClaim(current, new Set(), result.balance));
       flyCoins(origin);
       notify(`+${formatWikicoins(result.coins)} claimed.`, 'success');
       announceRewardsChanged();
       await loadQuests();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not claim that reward.'));
+      if (maybePaid(cause)) {
+        void loadQuests();
+        void refreshPlayer();
+      }
     } finally {
       setQuestClaiming(null);
     }
@@ -263,6 +277,7 @@ export function AchievementsView() {
       for (const quest of questClaims) {
         const result = await claimWeeklyQuest(quest.id);
         setCoins(result.balance);
+        setEntries((current) => afterClaim(current, new Set(), result.balance));
         total += result.coins;
         count += 1;
       }
@@ -277,7 +292,7 @@ export function AchievementsView() {
       }
     } catch (cause) {
       notify(errorMessage(cause, 'Could not claim every reward. Try again.'));
-      await Promise.all([load(), loadQuests()]);
+      await Promise.all([load(), loadQuests(), refreshPlayer()]);
     } finally {
       setIsClaimingAll(false);
       announceRewardsChanged();
@@ -429,7 +444,7 @@ export function AchievementsView() {
               />
               Done ({done.length})
             </summary>
-            <ul className="mt-3 grid gap-3 md:grid-cols-2">
+            <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {done.map((card) => (
                 <AchievementCard
                   key={card.entry.code}
@@ -534,7 +549,7 @@ function CardGroup({
       <h2 className="text-sm font-semibold text-ink-muted">
         {title} <span className="font-normal tabular-nums">({cards.length})</span>
       </h2>
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {cards.map((card) => (
           <AchievementCard
             key={card.entry.code}
@@ -577,7 +592,13 @@ function AchievementCard({
   const { entry, status, tier, moreReady } = card;
   const CategoryIcon = CATEGORY_ICON[entry.category as AchievementCategory] ?? Award;
   const showBar = entry.target !== null && entry.target > 1 && status !== 'done';
-  const shownProgress = entry.target === null ? 0 : Math.min(entry.progress, entry.target);
+  // Once reached, a goal stays reached: cards sold since then don't count down.
+  const shownProgress =
+    entry.target === null
+      ? 0
+      : status === 'ready'
+        ? entry.target
+        : Math.min(entry.progress, entry.target);
 
   return (
     <li
@@ -647,7 +668,7 @@ function AchievementCard({
         <p className="text-xs text-ink-muted">{entry.detail}</p>
       ) : null}
 
-      <div className="relative mt-auto flex items-center justify-between gap-2">
+      <div className="relative mt-auto flex flex-wrap items-center justify-between gap-2">
         {status === 'ready' ? (
           <>
             <span className="text-xs font-medium text-amber-800 dark:text-amber-200">

@@ -381,7 +381,7 @@ describe('LeaderboardView', () => {
     await screen.findByRole('region', { name: 'Your week' });
     expect(mocks.getLadderBoard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('tab', { name: 'Battle ladder' }));
-    const board = await screen.findByRole('region', { name: 'Wiki Battle ladder' });
+    const board = await screen.findByRole('region', { name: 'Battle ladder' });
     expect(board.textContent).toContain('December 2026');
     expect(board.textContent).toContain('1,104');
     expect(board.textContent).toContain('Me');

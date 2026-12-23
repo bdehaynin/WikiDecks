@@ -36,6 +36,7 @@ import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts
 import { GiftArt, PRO_CTA, PRO_FOIL, PRO_HOLO_SURFACE, PRO_PILL } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
+import { useFirstVisitMemory } from './first-visit-guide';
 import { usePurchaseLock } from './price-provider';
 import type { PurchaseLock } from '@/lib/purchases';
 
@@ -90,6 +91,9 @@ export function SeasonalCampaignPopup() {
   const [shown, setShown] = useState<{ campaign: SeasonalCampaign; key: string } | null>(null);
   const [gifting, setGifting] = useState(false);
   const [handled, setHandled] = useState(false);
+  // The guide's strip shows on three pages only, but the newcomer follows it everywhere.
+  const { memory } = useFirstVisitMemory();
+  const inGuide = Boolean(memory?.started && !memory.done);
 
   useEffect(() => {
     if (status !== 'authenticated' || shown || handled) return;
@@ -99,7 +103,7 @@ export function SeasonalCampaignPopup() {
       setShown({ campaign: preview, key: `preview:${preview.id}` });
       return;
     }
-    if (purchaseLock || !campaignPopupAllowedOn(pathname)) return;
+    if (purchaseLock || inGuide || !campaignPopupAllowedOn(pathname)) return;
     const active = activeCampaign();
     if (!active) return;
     const key = campaignSeenKey(active.instanceKey);
@@ -119,7 +123,7 @@ export function SeasonalCampaignPopup() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [status, pathname, purchaseLock, shown, handled]);
+  }, [status, pathname, purchaseLock, inGuide, shown, handled]);
 
   if (gifting) return <GiftProModal onClose={() => setGifting(false)} />;
   if (!shown) return null;

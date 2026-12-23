@@ -10,3 +10,6 @@ export const SEARCH_COUNT_CAP = 2_000;
  * so shorter queries match titles that start with them instead.
  */
 export const MIN_CONTAINS_LENGTH = 3;
+
+/** Skipping rows costs as much as reading them, so nobody pages past this many cards. */
+export const MAX_CATALOGUE_OFFSET = 10_000;

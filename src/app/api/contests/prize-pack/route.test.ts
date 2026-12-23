@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   guard: vi.fn(),
   claim: vi.fn(),
   grant: vi.fn(),
+  activity: vi.fn(),
   transaction: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mock.userId }));
@@ -52,6 +53,7 @@ beforeEach(() => {
   mock.transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
     fn({
       contestResult: { updateMany: mock.claim },
+      playerActivity: { create: mock.activity },
       card: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       userCard: { createMany: mock.grant },
     }),

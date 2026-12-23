@@ -43,6 +43,7 @@ function achievementsBadge(player: HallOfFamePlayer): ReactNode {
 }
 
 function fameDetail(player: HallOfFamePlayer, period: FamePeriod): string {
+  if (player.hidden) return 'Private profile';
   const cards =
     period === 'season'
       ? `${formatCount(player.cardCount, 'card')} added`
@@ -200,9 +201,9 @@ export function FameTab({
       )}
 
       {period === 'season' ? (
-        <BoardRules summary="The power of the cards you add this month. Everyone starts again on the 1st.">
+        <BoardRules summary="The power of your cards made this month. Everyone starts again on the 1st.">
           <p>
-            Each card added this month (packs, auctions, trades, crafting) scores its ATK + DEF + a
+            Each card you own that was pulled or traded up this month scores its ATK + DEF + a
             rarity bonus.
           </p>
         </BoardRules>

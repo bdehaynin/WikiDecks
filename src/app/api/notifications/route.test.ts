@@ -55,7 +55,7 @@ function auctionBid(
       highestBidderId,
       expiresAt: new Date('2026-10-09T12:00:00Z'),
       updatedAt: new Date('2026-10-08T12:00:30Z'),
-      userCard: { card: { displayTitle: title } },
+      card: { displayTitle: title },
     },
   };
 }
@@ -92,7 +92,7 @@ describe('GET /api/notifications', () => {
       auctionBid('a-mine', 200, 'u-me', 'My Card'),
       // Fixtures carry the route's selection only; the mock is model-typed.
     ] as never);
-    mockedFriendships.mockResolvedValue([
+    mockedFriendships.mockResolvedValueOnce([
       { id: 'f-1', createdAt: new Date('2026-10-08T13:00:00Z'), requester: { username: 'Pal' } },
     ] as never);
     mockedTrades.mockResolvedValueOnce([
@@ -196,7 +196,16 @@ describe('GET /api/notifications', () => {
         createdAt: sent,
         resolvedAt: new Date(sent.getTime() + 1000),
         updatedAt: sent,
-        receiver: { username: 'Bot' },
+        receiver: { username: 'Bot', isBot: true },
+      },
+      {
+        id: 'a-5',
+        status: 'REJECTED',
+        receiverNote: null,
+        createdAt: sent,
+        resolvedAt: new Date(sent.getTime() + 1000),
+        updatedAt: sent,
+        receiver: { username: 'Quick', isBot: false },
       },
     ] as never);
     const res = await GET();
@@ -206,6 +215,7 @@ describe('GET /api/notifications', () => {
     expect(body.notifications.map((item) => [item.id, item.title])).toEqual([
       ['trade_answer:a-1', 'Pal accepted your trade'],
       ['trade_answer:a-2', 'Your trade offer to Quiet expired'],
+      ['trade_answer:a-5', 'Quick declined your trade'],
     ]);
     expect(mockedTrades.mock.calls[1]?.[0]).toMatchObject({
       where: { senderId: 'u-me', status: { not: 'PENDING' } },
@@ -220,7 +230,7 @@ describe('GET /api/notifications', () => {
         currentBid: 0,
         startingBid: 120,
         createdAt: new Date('2026-10-08T15:00:00Z'),
-        userCard: { card: { displayTitle: 'Grail Card' } },
+        card: { displayTitle: 'Grail Card' },
       },
     ] as never);
     const res = await GET();
@@ -240,7 +250,7 @@ describe('GET /api/notifications', () => {
         id: 'sale-1',
         currentBid: 245,
         updatedAt: new Date('2026-10-08T16:00:00Z'),
-        userCard: { card: { displayTitle: 'Sale card' } },
+        card: { displayTitle: 'Sale card' },
         highestBidder: { username: 'Lumen' },
       },
     ] as never);
@@ -411,4 +421,89 @@ it('has one line per player who wrote something still unread', async () => {
       href: '/messages?with=u-bob',
     }),
   ]);
+});
+
+describe('what the player missed', () => {
+  it('says whose turn a battle left alone is, and that one was lost on time', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    const players = [
+      { id: 'u-rival', username: 'OldName', deck: [{}] },
+      { id: 'u-me', username: 'Me', deck: [{}] },
+    ];
+    const at = new Date('2026-10-08T12:00:00Z');
+    // The rival changed name since the battle began.
+    const names = {
+      challenger: { id: 'u-rival', username: 'Rival' },
+      opponent: { username: 'Me' },
+    };
+    vi.mocked(prisma.wikiBattle.findMany).mockImplementation(((args: {
+      where: { status: unknown };
+    }) => {
+      const { status } = args.where;
+      if (status === 'completed')
+        return Promise.resolve([
+          { ...names, id: 'b-lost', updatedAt: at, state: { players, winnerId: 'u-rival' } },
+        ]);
+      if (status === 'pending') return Promise.resolve([]);
+      return Promise.resolve([
+        {
+          ...names,
+          id: 'b-mine',
+          status: 'active',
+          updatedAt: at,
+          state: { players, turnUserId: 'u-rival', pending: { attackerId: 'u-rival' } },
+        },
+        {
+          ...names,
+          id: 'b-theirs',
+          status: 'active',
+          updatedAt: at,
+          state: { players, turnUserId: 'u-rival', pending: null },
+        },
+      ]);
+    }) as never);
+    const body = (await (await GET()).json()) as {
+      notifications: Array<{ id: string; title: string; detail: string }>;
+    };
+    expect(body.notifications.map(({ id, title }) => [id, title])).toEqual([
+      ['battle_turn:b-mine', 'Your turn against Rival'],
+      ['battle_over:b-lost', 'You lost against Rival'],
+    ]);
+    expect(body.notifications[0]!.detail).toContain('Answer the quiz');
+  });
+
+  it('keeps an old unread message in a list full of news, and names unsold lots', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    vi.mocked(prisma.auction.findMany).mockImplementation(((args: {
+      where: { sellerId?: unknown; status: unknown };
+    }) => {
+      if (args.where.sellerId !== 'u-me') return Promise.resolve([]);
+      const lot = (index: number) => ({
+        id: `s-${index}`,
+        currentBid: 5,
+        updatedAt: new Date(Date.UTC(2026, 9, 8, 12, 59 - index)),
+        card: { displayTitle: `Card ${index}` },
+        highestBidder: { username: 'Buyer' },
+      });
+      return Promise.resolve(
+        args.where.status === 'EXPIRED'
+          ? [lot(0)]
+          : Array.from({ length: 34 }, (_, index) => lot(index + 1)),
+      );
+    }) as never);
+    vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([
+      {
+        senderId: 'u-pal',
+        _count: { _all: 1 },
+        _max: { createdAt: new Date('2026-10-01T00:00:00Z') },
+      },
+    ] as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: 'u-pal', username: 'Pal' }] as never);
+    const body = (await (await GET()).json()) as {
+      notifications: Array<{ id: string; title: string }>;
+    };
+    expect(body.notifications).toHaveLength(30);
+    expect(body.notifications[0]!.title).toBe('Card 0 did not sell');
+    expect(body.notifications.at(-1)!.id).toBe('message:u-pal');
+  });
 });

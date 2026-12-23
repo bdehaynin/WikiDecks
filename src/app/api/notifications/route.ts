@@ -22,9 +22,11 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
 import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
+import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { rarityRank } from '@/lib/scoring';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { owesMove, type BattleState } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -33,17 +35,40 @@ export const dynamic = 'force-dynamic';
 /** Answers this close to the send came back on screen right away. */
 const INSTANT_ANSWER_MS = 10_000;
 
+/** A battle being played has no need of a notice: it comes once the player has left it. */
+const LEFT_BATTLE_MS = 2 * 60_000;
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const FEED_SIZE = 30;
+
+/** Notices that wait for an answer: plain news never pushes them out of a full list. */
+const NEEDS_ANSWER: ReadonlySet<NotificationItem['kind']> = new Set<NotificationItem['kind']>([
+  'friend_request',
+  'trade_offer',
+  'duel_challenge',
+  'battle_turn',
+  'room_invite',
+  'guild_invite',
+  'contest_prize',
+  'message',
+]);
+
 export interface NotificationItem {
   id: string;
   kind:
     | 'outbid'
     | 'friend_request'
+    | 'friend_accepted'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
     | 'room_invite'
     | 'wishlist'
     | 'sale'
+    | 'won'
+    | 'unsold'
+    | 'battle_turn'
+    | 'battle_over'
     | 'guild_invite'
     | 'guild_gift'
     | 'pro_gift'
@@ -54,6 +79,14 @@ export interface NotificationItem {
   detail: string;
   href: string;
   createdAt: string;
+}
+
+/** The other player's present name: the battle's own record keeps the one they had then. */
+function rivalName(
+  battle: { challenger: { id: string; username: string }; opponent: { username: string } },
+  userId: string,
+): string {
+  return battle.challenger.id === userId ? battle.opponent.username : battle.challenger.username;
 }
 
 export async function GET() {
@@ -72,6 +105,7 @@ export async function GET() {
       invites,
       wishlistLots,
       recentSales,
+      recentWins,
       wikiChallenges,
       guildInvites,
       proGifts,
@@ -79,9 +113,18 @@ export async function GET() {
       guildGifts,
       readyAchievements,
       unreadMessages,
+      liveBattles,
+      timedOutBattles,
+      unsoldLots,
+      acceptedRequests,
     ] = await Promise.all([
       prisma.bid.findMany({
-        where: { bidderId: userId, auction: { status: 'ACTIVE' } },
+        where: {
+          bidderId: userId,
+          auction: { status: 'ACTIVE', expiresAt: { gt: new Date() } },
+        },
+        // The latest bid on each lot, or a long fight over one would hide the others.
+        distinct: ['auctionId'],
         select: {
           amount: true,
           createdAt: true,
@@ -92,7 +135,7 @@ export async function GET() {
               highestBidderId: true,
               expiresAt: true,
               updatedAt: true,
-              userCard: { select: { card: { select: { displayTitle: true } } } },
+              card: { select: { displayTitle: true } },
             },
           },
         },
@@ -128,7 +171,7 @@ export async function GET() {
         where: {
           senderId: userId,
           status: { not: 'PENDING' },
-          resolvedAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+          resolvedAt: { gt: new Date(Date.now() - WEEK_MS) },
           OR: [{ receiverNote: null }, { receiverNote: { not: COUNTER_NOTE } }],
         },
         select: {
@@ -138,7 +181,7 @@ export async function GET() {
           createdAt: true,
           resolvedAt: true,
           updatedAt: true,
-          receiver: { select: { username: true } },
+          receiver: { select: { username: true, isBot: true } },
         },
         orderBy: { resolvedAt: 'desc' },
         take: 20,
@@ -168,30 +211,50 @@ export async function GET() {
       prisma.auction.findMany({
         where: {
           status: 'ACTIVE',
+          expiresAt: { gt: new Date() },
           sellerId: { not: userId },
-          userCard: {
-            card: { profileWantedBy: { some: { userId, notify: true } } },
-          },
+          // Once the player has bid, the lot has its own notices.
+          bids: { none: { bidderId: userId } },
+          card: { profileWantedBy: { some: { userId, notify: true } } },
         },
         select: {
           id: true,
           currentBid: true,
           startingBid: true,
           createdAt: true,
-          userCard: { select: { card: { select: { displayTitle: true } } } },
+          card: { select: { displayTitle: true } },
         },
         orderBy: { createdAt: 'desc' },
         take: 10,
       }),
       prisma.auction.findMany({
-        where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
+        where: {
+          sellerId: userId,
+          status: { in: ['SOLD', 'COMPLETED'] },
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+        },
         select: {
           id: true,
           currentBid: true,
           updatedAt: true,
-          userCard: { select: { card: { select: { displayTitle: true } } } },
+          card: { select: { displayTitle: true } },
           // Only the buyer's public username, to name them in the notice.
           highestBidder: { select: { username: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 20,
+      }),
+      prisma.auction.findMany({
+        where: {
+          highestBidderId: userId,
+          status: { in: ['SOLD', 'COMPLETED'] },
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+        },
+        select: {
+          id: true,
+          currentBid: true,
+          updatedAt: true,
+          card: { select: { displayTitle: true } },
         },
         orderBy: { updatedAt: 'desc' },
         take: 20,
@@ -225,7 +288,7 @@ export async function GET() {
           OR: [
             {
               coins: { gt: 0 },
-              createdAt: { gt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+              createdAt: { gt: new Date(Date.now() - WEEK_MS) },
             },
             { proPack: true, proPackOpenedAt: null },
           ],
@@ -244,7 +307,7 @@ export async function GET() {
       }),
       // A guildmate gifted me a card I asked for (one receipt per day at most).
       prisma.guildGiftReceipt.findMany({
-        where: { userId, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+        where: { userId, createdAt: { gte: new Date(Date.now() - WEEK_MS) } },
         orderBy: { createdAt: 'desc' },
         take: 7,
       }),
@@ -261,6 +324,65 @@ export async function GET() {
         _count: { _all: true },
         _max: { createdAt: true },
         orderBy: { _max: { createdAt: 'desc' } },
+        take: 10,
+      }),
+      prisma.wikiBattle.findMany({
+        where: {
+          OR: [{ challengerId: userId }, { opponentId: userId }],
+          status: { in: ['deck_selection', 'active'] },
+          expiresAt: { gt: new Date() },
+          updatedAt: { lt: new Date(Date.now() - LEFT_BATTLE_MS) },
+        },
+        select: {
+          id: true,
+          status: true,
+          state: true,
+          updatedAt: true,
+          challenger: { select: { id: true, username: true } },
+          opponent: { select: { username: true } },
+        },
+        // The clock that runs out first comes first.
+        orderBy: { expiresAt: 'asc' },
+        take: 50,
+      }),
+      // Ended by the 24-hour clock, so nobody was there to see it.
+      prisma.wikiBattle.findMany({
+        where: {
+          OR: [{ challengerId: userId }, { opponentId: userId }],
+          status: 'completed',
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+          state: { path: ['reason'], equals: 'timeout' },
+        },
+        select: {
+          id: true,
+          state: true,
+          updatedAt: true,
+          challenger: { select: { id: true, username: true } },
+          opponent: { select: { username: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
+      }),
+      prisma.auction.findMany({
+        where: {
+          sellerId: userId,
+          status: 'EXPIRED',
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+        },
+        select: { id: true, updatedAt: true, card: { select: { displayTitle: true } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
+      }),
+      // A player run by the game accepts at once, on the page.
+      prisma.friendship.findMany({
+        where: {
+          requesterId: userId,
+          status: 'ACCEPTED',
+          updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
+          addressee: { isBot: false },
+        },
+        select: { id: true, updatedAt: true, addressee: { select: { username: true } } },
+        orderBy: { updatedAt: 'desc' },
         take: 10,
       }),
     ]);
@@ -301,14 +423,53 @@ export async function GET() {
       });
     }
 
+    for (const battle of liveBattles) {
+      const state = battle.state as unknown as BattleState;
+      if (!owesMove(battle.status, state, userId)) continue;
+      const rival = rivalName(battle, userId);
+      notifications.push({
+        id: `battle_turn:${battle.id}`,
+        kind: 'battle_turn',
+        title: `Your turn against ${rival}`,
+        detail:
+          battle.status === 'deck_selection'
+            ? 'Choose your deck to start the battle.'
+            : state.pending
+              ? 'You were attacked. Answer the quiz to defend.'
+              : 'Pick a card to attack with.',
+        href: `/battle/${battle.id}`,
+        createdAt: new Date(battle.updatedAt.getTime() + LEFT_BATTLE_MS).toISOString(),
+      });
+    }
+    for (const battle of timedOutBattles) {
+      const state = battle.state as unknown as BattleState;
+      const rival = rivalName(battle, userId);
+      notifications.push({
+        id: `battle_over:${battle.id}`,
+        kind: 'battle_over',
+        title: !state.winnerId
+          ? `Your battle against ${rival} ended in a draw`
+          : state.winnerId === userId
+            ? `You won against ${rival}`
+            : `You lost against ${rival}`,
+        detail: !state.winnerId
+          ? 'Nobody attacked within 24 hours.'
+          : state.winnerId === userId
+            ? `${rival} did not play within 24 hours.`
+            : 'You did not play within 24 hours.',
+        href: `/battle/${battle.id}`,
+        createdAt: battle.updatedAt.toISOString(),
+      });
+    }
+
     for (const bid of latestByAuction.values()) {
       if (bid.auction.highestBidderId === userId) continue;
       notifications.push({
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
-        title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Current bid: ${bid.auction.currentBid.toLocaleString('en-US')} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
-        href: auctionSearchPath(bid.auction.userCard.card.displayTitle),
+        title: `Outbid on ${bid.auction.card.displayTitle}`,
+        detail: `Current bid: ${formatWikicoins(bid.auction.currentBid)}. Any WikiCoins you had held for this bid were refunded automatically.`,
+        href: auctionSearchPath(bid.auction.card.displayTitle),
         createdAt: bid.auction.updatedAt.toISOString(),
       });
     }
@@ -343,7 +504,8 @@ export async function GET() {
       if (outcome.label === 'Cancelled' && !outcome.reason) continue;
       // A bot answers inside the send request, and the page already said so.
       const answeredAt = trade.resolvedAt ?? trade.updatedAt;
-      if (answeredAt.getTime() - trade.createdAt.getTime() < INSTANT_ANSWER_MS) continue;
+      const instant = answeredAt.getTime() - trade.createdAt.getTime() < INSTANT_ANSWER_MS;
+      if (instant && trade.receiver.isBot) continue;
       const who = trade.receiver.username;
       const title =
         outcome.label === 'Completed'
@@ -361,7 +523,7 @@ export async function GET() {
           outcome.label === 'Completed'
             ? 'The cards and WikiCoins have moved. See them in your collection.'
             : (outcome.reason ?? 'See it in your trade history.'),
-        href: '/trades',
+        href: '/trades?tab=history',
         createdAt: answeredAt.toISOString(),
       });
     }
@@ -389,13 +551,15 @@ export async function GET() {
     }
 
     for (const lot of wishlistLots) {
-      const standing = lot.currentBid > 0 ? lot.currentBid : lot.startingBid;
       notifications.push({
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
-        title: `Wishlist card listed: ${lot.userCard.card.displayTitle}`,
-        detail: `Current bid: ${standing.toLocaleString('en-US')} WikiCoins.`,
-        href: auctionSearchPath(lot.userCard.card.displayTitle),
+        title: `Wishlist card listed: ${lot.card.displayTitle}`,
+        detail:
+          lot.currentBid > 0
+            ? `Current bid: ${formatWikicoins(lot.currentBid)}.`
+            : `Bids start at ${formatWikicoins(lot.startingBid)}.`,
+        href: auctionSearchPath(lot.card.displayTitle),
         createdAt: lot.createdAt.toISOString(),
       });
     }
@@ -408,10 +572,43 @@ export async function GET() {
       notifications.push({
         id: `sale:${sale.id}`,
         kind: 'sale',
-        title: `${sale.userCard.card.displayTitle} sold`,
-        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString('en-US')} WikiCoins. Your proceeds were added to your balance.`,
-        href: '/auctions',
+        title: `${sale.card.displayTitle} sold`,
+        detail: `${buyer} bought it for ${formatWikicoins(sale.currentBid)}. Your proceeds were added to your balance.`,
+        href: '/auctions?tab=sales',
         createdAt: sale.updatedAt.toISOString(),
+      });
+    }
+
+    for (const lot of unsoldLots) {
+      notifications.push({
+        id: `unsold:${lot.id}`,
+        kind: 'unsold',
+        title: `${lot.card.displayTitle} did not sell`,
+        detail: 'Nobody bid on it. The card is back in your collection.',
+        href: '/collection',
+        createdAt: lot.updatedAt.toISOString(),
+      });
+    }
+
+    for (const accepted of acceptedRequests) {
+      notifications.push({
+        id: `friend_accepted:${accepted.id}`,
+        kind: 'friend_accepted',
+        title: `${accepted.addressee.username} accepted your friend request`,
+        detail: 'You can now trade, chat and battle together.',
+        href: '/friends',
+        createdAt: accepted.updatedAt.toISOString(),
+      });
+    }
+
+    for (const win of recentWins) {
+      notifications.push({
+        id: `won:${win.id}`,
+        kind: 'won',
+        title: `You won ${win.card.displayTitle}`,
+        detail: `It is in your collection, for ${formatWikicoins(win.currentBid)}.`,
+        href: '/auctions?tab=won',
+        createdAt: win.updatedAt.toISOString(),
       });
     }
 
@@ -507,9 +704,14 @@ export async function GET() {
       });
     }
 
-    notifications.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const newestFirst = (a: NotificationItem, b: NotificationItem) =>
+      a.createdAt < b.createdAt ? 1 : -1;
+    notifications.sort(newestFirst);
+    const waiting = notifications.filter((item) => NEEDS_ANSWER.has(item.kind));
+    const news = notifications.filter((item) => !NEEDS_ANSWER.has(item.kind));
+    const feed = [...waiting, ...news].slice(0, FEED_SIZE).sort(newestFirst);
 
-    return NextResponse.json({ notifications: notifications.slice(0, 30) });
+    return NextResponse.json({ notifications: feed });
   } catch (error) {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });

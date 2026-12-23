@@ -31,6 +31,7 @@ export function ModalShell({
   sheet = false,
   inContent = false,
   bare = false,
+  above = false,
   className,
 }: {
   title: string;
@@ -38,8 +39,11 @@ export function ModalShell({
   children: ReactNode;
   /** Roomier panel for wide content. */
   wide?: boolean;
-  /** Bottom-sheet on mobile instead of a centered panel. */
-  sheet?: boolean;
+  /**
+   * Bottom-sheet on mobile instead of a centered panel: always dark, or
+   * `themed` to follow the site's theme.
+   */
+  sheet?: boolean | 'themed';
   /**
    * Center on the page content column instead of the whole viewport: on
    * wide desktop the app shell reserves a 15rem sidebar (`xl:pl-[16.5rem]`), so the
@@ -53,14 +57,18 @@ export function ModalShell({
    * the dialog for screen readers.
    */
   bare?: boolean;
+  /** Opened from the card window, which itself can sit above other windows. */
+  above?: boolean;
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const darkSheet = sheet === true;
   useDialogControls(panel, onClose);
   return createPortal(
     <div
       className={cn(
-        'fixed inset-0 z-[60] flex bg-black/70',
+        'fixed inset-0 flex bg-black/70',
+        above ? 'z-[80]' : 'z-[60]',
         sheet
           ? 'items-end justify-center sm:items-center sm:p-4'
           : 'items-center justify-center p-4',
@@ -79,7 +87,12 @@ export function ModalShell({
         className={cn(
           'max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full overscroll-y-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[90dvh]',
           sheet
-            ? 'flex flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl'
+            ? cn(
+                'flex flex-col overflow-hidden rounded-t-2xl ring-1 sm:rounded-2xl',
+                darkSheet
+                  ? 'always-dark bg-zinc-950 ring-white/10'
+                  : 'bg-[var(--panel-solid)] ring-surface-border',
+              )
             : 'panel space-y-4 overflow-y-auto p-5',
           wide ? 'max-w-lg' : 'max-w-md',
           bare && 'relative',
@@ -108,7 +121,9 @@ export function ModalShell({
                 // The sheet's dark chrome (bg-zinc-950) doesn't follow the site
                 // theme, so its title can't use the theme-reactive `text-ink`
                 // token either - that flips to near-black in light mode.
-                sheet ? 'font-bold text-white' : 'truncate font-semibold text-ink',
+                sheet
+                  ? cn('font-bold', darkSheet ? 'text-white' : 'text-ink')
+                  : 'min-w-0 font-semibold text-ink [overflow-wrap:anywhere]',
               )}
             >
               {title}
@@ -119,7 +134,7 @@ export function ModalShell({
               aria-label="Close"
               className={cn(
                 'rounded-lg p-1.5 transition-colors',
-                sheet
+                darkSheet
                   ? 'text-slate-400 hover:bg-white/10 hover:text-white'
                   : 'text-ink-muted hover:bg-surface-raised hover:text-ink-body',
               )}

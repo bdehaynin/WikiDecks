@@ -84,6 +84,7 @@ import { cardSummary } from '@/lib/card-summary';
 import { useTagColors } from '../tag-color-provider';
 import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { MarketInsights } from '@/components/cards/market-insights';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
@@ -95,7 +96,8 @@ import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
-import { useBackToClose } from '../use-back-to-close';
+import { ConfirmDialog } from '../confirm-dialog';
+import { useDialogControls } from '../use-dialog-controls';
 import { LinkedCardsSection } from './linked-cards';
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
@@ -142,6 +144,7 @@ export function CardDetailsModal({
   onWishlistChange,
   notify,
   packOpening = false,
+  listed = false,
   onListOnMarket,
   onFavoriteChange,
   portal = false,
@@ -162,6 +165,8 @@ export function CardDetailsModal({
   notify?: (message: string, kind?: 'success' | 'error' | 'info') => void;
   /** Pack pulls can be listed without leaving the reveal sequence. */
   packOpening?: boolean;
+  /** This pull was already listed from the reveal. */
+  listed?: boolean;
   onListOnMarket?: () => void;
   onFavoriteChange?: (value: boolean) => void;
   /** Escape an ancestor dialog clip; places this inspector above other modals. */
@@ -169,7 +174,7 @@ export function CardDetailsModal({
   /** Optional market search link, supplied by contexts such as collection sets. */
   marketSearchHref?: string | null;
 }) {
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
   const [wishlist, setWishlist] = useState<WishlistEntry[]>(() =>
     typeof window === 'undefined'
@@ -367,24 +372,8 @@ export function CardDetailsModal({
     [notify],
   );
 
-  useBackToClose(true, onClose);
-  useBackToClose(confirmingDust, () => {
-    if (!isDusting) setConfirmingDust(false);
-  });
-
-  // Backdrop Escape closes; body scroll locks while open.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose]);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
 
   // Market data loads lazily on first tab open. Keep the result keyed to
   // the card so a reused modal never shows a previous card's prices.
@@ -452,6 +441,12 @@ export function CardDetailsModal({
   // Optimistic cache updates roll back when persistence fails.
   async function toggleWish() {
     if (wishPending) return;
+    // The list belongs to an account: a visitor signs in first, then comes back here.
+    if (sessionStatus === 'unauthenticated') {
+      const here = window.location.pathname + window.location.search;
+      window.location.assign(`/login?callbackUrl=${encodeURIComponent(here)}`);
+      return;
+    }
     const previous = wishlist;
     const next = toggleWishlist(wishlist, card.id);
     persist(next);
@@ -564,17 +559,31 @@ export function CardDetailsModal({
         role="presentation"
       >
         <div
+          ref={panel}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
           className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[92dvh] sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden"
           onClick={(event) => event.stopPropagation()}
         >
+          {/* Stays in the corner while a phone scrolls the window. It spans
+              both rows because a sticky grid item only travels in its own. */}
+          <div className="pointer-events-none sticky top-0 z-40 col-start-1 row-span-2 row-start-1 h-0 self-start text-right md:absolute md:right-5 md:top-5 md:col-auto md:row-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="tap-area pointer-events-auto rounded-full bg-[var(--panel-solid)] p-2 text-ink-secondary shadow-[var(--shadow-raised)] ring-1 ring-surface-border transition-colors hover:text-ink-body"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
           {/* -------------------------------------------------- Left: preview */}
           {/* Centred both ways in its column. On desktop the card is capped
               to the height the dialog can give it (5:7 face), so it never
               overflows the row and never forces a scrollbar. */}
-          <div className="flex min-w-0 items-center justify-center md:min-h-0">
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center justify-center md:min-h-0">
             <div className="w-full max-w-[18rem] md:max-w-[min(100%,calc((92dvh-2.5rem-4px)*5/7))]">
               <CardTilt>
                 <WikiCard
@@ -598,7 +607,7 @@ export function CardDetailsModal({
           {/* On desktop this column is the only thing that can scroll (and
               only on short windows); its scrollbar is hidden so the dialog
               shows none. Phones scroll the dialog itself, once. */}
-          <div className="flex min-w-0 flex-col gap-3 md:min-h-0">
+          <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -606,7 +615,7 @@ export function CardDetailsModal({
                     {card.displayTitle}
                   </h2>
                 </div>
-                <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
+                <div className="flex shrink-0 items-center gap-2 md:pr-10">
                   {owner || card.userCardId ? (
                     <CardFavoriteButton
                       userCardId={owner?.userCardId ?? card.userCardId!}
@@ -637,14 +646,6 @@ export function CardDetailsModal({
                       />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close details"
-                    className="tap-area absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:relative md:right-auto md:top-auto"
-                  >
-                    <X className="h-4 w-4" aria-hidden />
-                  </button>
                 </div>
               </div>
 
@@ -662,6 +663,7 @@ export function CardDetailsModal({
                   className="inline-flex gap-1 rounded-lg bg-surface-sunken p-0.5 ring-1 ring-surface-border"
                   role="tablist"
                   aria-label="Card panels"
+                  onKeyDown={moveWithArrows}
                 >
                   <PanelTab
                     active={tab === 'details'}
@@ -846,7 +848,7 @@ export function CardDetailsModal({
 
                   <dl className="space-y-1 text-sm text-ink-muted" aria-label="Article metrics">
                     <div className="flex gap-1">
-                      <dt>Q-Score:</dt>
+                      <dt>Article quality:</dt>
                       <dd>{qScore}</dd>
                     </div>
                     <div className="flex gap-1">
@@ -854,7 +856,7 @@ export function CardDetailsModal({
                       <dd>{ownedCount ?? '-'}</dd>
                     </div>
                     <div className="flex gap-1">
-                      <dt>Views (30d):</dt>
+                      <dt>Views in 30 days:</dt>
                       <dd>{formatNumber(card.pageviews)}</dd>
                     </div>
                   </dl>
@@ -871,9 +873,14 @@ export function CardDetailsModal({
                   ) : null}
                   {/* A freshly acquired card should be listed, not wished for. */}
                   {packOpening ? (
-                    <button type="button" onClick={onListOnMarket} className="btn-primary w-full">
+                    <button
+                      type="button"
+                      onClick={onListOnMarket}
+                      disabled={listed}
+                      className="btn-primary w-full"
+                    >
                       <Gavel className="h-4 w-4" aria-hidden />
-                      List on the market
+                      {listed ? 'Listed on the market' : 'List on the market'}
                     </button>
                   ) : wished && wishEntry ? (
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
@@ -1018,6 +1025,9 @@ export function CardDetailsModal({
                       <Recycle className="h-4 w-4" aria-hidden />
                       Discard (+{dustValue(card.rarity)})
                     </button>
+                    {favoriteHint ? (
+                      <p className="w-full text-center text-xs text-ink-muted">{favoriteHint}</p>
+                    ) : null}
                   </>
                 )}
               </div>
@@ -1026,59 +1036,19 @@ export function CardDetailsModal({
         </div>
       </div>
       {confirmingDust ? (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4"
-          role="presentation"
-          onClick={() => {
-            if (!isDusting) setConfirmingDust(false);
-          }}
+        <ConfirmDialog
+          title="Discard this copy?"
+          confirmLabel={isDusting ? 'Discarding…' : 'Discard card'}
+          danger
+          above
+          busy={isDusting}
+          onCancel={() => setConfirmingDust(false)}
+          onConfirm={() => void dust()}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="discard-copy-title"
-            className="panel w-full max-w-md space-y-4 p-5"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
-              event.stopPropagation();
-              if (!isDusting) setConfirmingDust(false);
-            }}
-          >
-            <h2 id="discard-copy-title" className="text-lg font-semibold text-ink">
-              Discard this copy?
-            </h2>
-            <p className="text-sm leading-6 text-ink-secondary">
-              You own {ownedCount ?? '…'}. This permanently removes one copy of{' '}
-              <span className="font-medium text-ink">{card.displayTitle}</span> and credits{' '}
-              {formatWikicoins(dustValue(card.rarity))}.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                autoFocus
-                className="btn-ghost"
-                disabled={isDusting}
-                onClick={() => setConfirmingDust(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                disabled={isDusting}
-                onClick={() => void dust()}
-              >
-                {isDusting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Recycle className="h-4 w-4" aria-hidden />
-                )}
-                {isDusting ? 'Discarding…' : 'Discard card'}
-              </button>
-            </div>
-          </div>
-        </div>
+          You own {ownedCount ?? '…'}. This permanently removes one copy of{' '}
+          <span className="font-medium text-ink">{card.displayTitle}</span> and credits{' '}
+          {formatWikicoins(dustValue(card.rarity))}.
+        </ConfirmDialog>
       ) : null}
       {listingCard ? (
         <AuctionListingModal
@@ -1182,6 +1152,7 @@ function PanelTab({
       type="button"
       role="tab"
       aria-selected={active}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={cn(
         'tap-area relative flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',

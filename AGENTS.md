@@ -225,6 +225,27 @@ One line each, newest last.
   1.8 million rows (43 s on the live site). Check its plan on the live-size table first.
 - 2026-12-23: size windows with `dvh`, not `vh`: on a real phone `vh` ignores the address bar, so
   the title and the X end up off screen. Desktop emulators do not show it.
+- 2026-12-23: the trigram index only narrows a `contains` search that has three letters or digits
+  in a row. Check `searchesInside()` first, or "C++" and "a-ha" read the whole cards table.
+- 2026-12-23: reloading a page cancels its requests, and the catch block still runs. Do not treat
+  a lost answer (`answerLost()`) as proof that nothing happened.
+- 2026-12-23: in a Serializable transaction, a row lock that waits still reads the database as it was
+  before the wait. Code that only locks copies must also write to them, or a card can be sold while
+  it is being locked into a battle (see `ownedCards` in `wiki-battles.ts`).
+- 2026-12-23: a daily cap that counts rows needs the player's row locked first (`FOR UPDATE`), or
+  requests finishing together all count zero.
+- 2026-12-23: read a request's JSON with `readBody()`, never `request.json()`: a body of `null` or a
+  null character answered 500 on 85 routes. Clean text players write with `visibleText()`.
+- 2026-12-23: a copy keeps its first owner's `acquiredAt` when it is sold or traded. Do not read it as
+  the day its present owner got it (see `scoresSql` in `contests.ts`).
+- 2026-12-23: no lookbehind (`(?<=`, `(?<!`) in code the browser loads: Safari before 16.4 cannot
+  read it and every page stays blank. Match what to keep first, in a group (see `visible-text.ts`).
+- 2026-12-23: `prisma migrate deploy` commits each statement on its own, with the old code still
+  writing. Create the trigger that fills a new column before filling the old rows.
+- 2026-12-23: Wikipedia lists a page's hidden housekeeping categories among its subjects, in alphabetical
+  order. Put the subjects first before cutting the list, or a card loses its themes and sets.
+- 2026-12-23: on a slow phone a form shows about 10 seconds before its code runs: a tap sent the
+  password in the address, and typed text was lost. Give new forms `useEarlyTyping` and `method="post"`.
 - 2026-12-23: the theme cron rebuilt four themes in one 300 s run while the catalogue import wrote
   nonstop, and was killed after the first. In a cron, do the item that must not be missed first,
   give each step a database `statement_timeout` inside the budget, and skip work done recently.

@@ -20,7 +20,6 @@ import {
   collectBattleTotals,
   mergeRecentOutcomes,
   SCORED_GROUP_ROOMS_SQL,
-  SCORED_WIKI_BATTLE_SQL,
 } from './battle-record';
 
 const at = (iso: string) => new Date(iso);
@@ -49,20 +48,6 @@ describe('mergeRecentOutcomes', () => {
         [{ at: at('2026-12-15T00:00:00Z'), won: true }],
       ]),
     ).toEqual([true, false]);
-  });
-});
-
-describe('SCORED_WIKI_BATTLE_SQL', () => {
-  it('leaves out forfeits before the first attack, as the battle points do', () => {
-    const sql = SCORED_WIKI_BATTLE_SQL.sql;
-    expect(sql).toMatch(/status = 'completed'/);
-    expect(sql).toMatch(/state->>'winnerId' IS NOT NULL/);
-    expect(sql).toMatch(/state->>'reason' = 'forfeit'/);
-    expect(sql).toMatch(/jsonb_array_length/);
-  });
-
-  it('leaves out practice battles against players run by the game', () => {
-    expect(SCORED_WIKI_BATTLE_SQL.sql).toMatch(/state->'practice'\), 0\) = 0/);
   });
 });
 
@@ -144,6 +129,8 @@ describe('collectBattleTotals', () => {
     await collectBattleTotals('me');
 
     const wikiQuery = prismaMock.$queryRaw.mock.calls[0]?.[0] as { sql: string };
-    expect(wikiQuery.sql).toContain(SCORED_WIKI_BATTLE_SQL.sql);
+    expect(wikiQuery.sql).toContain('"scoredWinnerId"');
+    // Reading each battle's state is what made this slow.
+    expect(wikiQuery.sql).not.toContain('state');
   });
 });

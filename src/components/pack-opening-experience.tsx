@@ -35,7 +35,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import { packArtFor, type PackArt } from '@/lib/packs/pack-art';
@@ -60,6 +60,7 @@ import { prefetchPackArtwork } from '@/lib/prefetch-pack-artwork';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
 import {
   readPendingPackOpening,
+  updatePendingFavorite,
   updatePendingPackOpening,
   finishPendingPackOpening,
 } from '@/lib/pack-opening-resume';
@@ -154,6 +155,7 @@ export function PackOpeningExperience({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [details, setDetails] = useState<number | null>(null);
   const [listing, setListing] = useState<number | null>(null);
+  const [listed, setListed] = useState<ReadonlySet<number>>(new Set());
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const { isPro } = usePlayer();
   const completed = useRef(false);
@@ -192,7 +194,10 @@ export function PackOpeningExperience({
       : card;
   }
   function favoriteChanged(card: DisplayCard, value: boolean) {
-    if (card.userCardId) setFavorites((prev) => ({ ...prev, [card.userCardId!]: value }));
+    const id = card.userCardId;
+    if (!id) return;
+    setFavorites((prev) => ({ ...prev, [id]: value }));
+    updatePendingFavorite(userId, opening.seed, id, value);
   }
   const activeCard = cardAt(active);
   const revealWidth = useRevealCardWidth(
@@ -406,8 +411,13 @@ export function PackOpeningExperience({
         <div
           className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9"
           onKeyDown={(event) => {
-            if (event.key === 'ArrowRight') step(1);
-            else if (event.key === 'ArrowLeft') step(-1);
+            // The Share menu above the card uses the arrows itself.
+            if (event.defaultPrevented) return;
+            // A key held down stops at the last card; a new press finishes.
+            if (event.key === 'ArrowRight') {
+              if (event.repeat) step(1);
+              else next();
+            } else if (event.key === 'ArrowLeft') step(-1);
           }}
         >
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
@@ -529,7 +539,11 @@ export function PackOpeningExperience({
                 aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
                 className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
               >
-                <ChevronRight className="h-5 w-5" aria-hidden />
+                {active >= total - 1 ? (
+                  <Check className="h-5 w-5" aria-hidden />
+                ) : (
+                  <ChevronRight className="h-5 w-5" aria-hidden />
+                )}
               </button>
             </div>
             <div className="flex min-w-0 justify-start">
@@ -551,6 +565,7 @@ export function PackOpeningExperience({
           onChanged={() => undefined}
           onFavoriteChange={(value) => favoriteChanged(cardAt(details)!, value)}
           packOpening
+          listed={listed.has(details)}
           onListOnMarket={() => {
             setListing(details);
             setDetails(null);
@@ -559,7 +574,14 @@ export function PackOpeningExperience({
       ) : null}
 
       {listing !== null && opening.cards[listing] ? (
-        <PackQuickListModal card={cardAt(listing)!} onClose={() => setListing(null)} />
+        <PackQuickListModal
+          card={cardAt(listing)!}
+          onClose={() => setListing(null)}
+          onListed={() => {
+            setListed((current) => new Set(current).add(listing));
+            setListing(null);
+          }}
+        />
       ) : null}
     </div>
   );
@@ -569,6 +591,8 @@ export function PackOpeningExperience({
 const REVEAL_CARD_BASE_PX = 208;
 /** Never shrink the revealed card below this, even on a very short screen. */
 const REVEAL_CARD_MIN_PX = 176;
+/** On a phone held sideways, a small card in full beats a large one cut in half. */
+const REVEAL_CARD_MIN_SIDEWAYS_PX = 118;
 /**
  * Past this the card stops growing: the size of the competitor reveal the owner
  * compared against (~260px wide on a 1509px-wide desktop). 300px (PR #154)
@@ -628,7 +652,8 @@ function useRevealCardWidth(
         stageInner * REVEAL_CARD_MAX_STAGE_SHARE,
         REVEAL_CARD_MAX_PX,
       );
-      const next = Math.round(Math.max(Math.min(REVEAL_CARD_MIN_PX, stageInner), fit));
+      const smallest = viewportHeight <= 500 ? REVEAL_CARD_MIN_SIDEWAYS_PX : REVEAL_CARD_MIN_PX;
+      const next = Math.round(Math.max(Math.min(smallest, stageInner), fit));
       setWidth((previous) => (previous === next ? previous : next));
     };
     measure();

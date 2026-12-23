@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { dustUserCard } from '@/lib/server/dusting';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
 
   let body: { userCardId?: unknown };
   try {
-    body = (await request.json()) as { userCardId?: unknown };
+    body = (await readBody(request)) as { userCardId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -46,6 +47,11 @@ export async function POST(request: Request) {
         if (result.reason === 'FAVORITE') {
           return fail('Remove this card from favorites before discarding it.', 409, {
             code: 'COPY_FAVORITED',
+          });
+        }
+        if (result.reason === 'SHOWCASE') {
+          return fail('Take this card out of your showcase before discarding it.', 409, {
+            code: 'COPY_IN_SHOWCASE',
           });
         }
         return fail(

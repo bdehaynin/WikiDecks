@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { guildHub, GuildActionError, manageGuild } from '@/lib/server/guild-hub';
+import { inviteAlertLimiter } from '@/lib/server/shared-rate-limit';
 import { sendWebPush } from '@/lib/server/web-push';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Sign in to manage your guild.' }, { status: 401 });
   let body;
   try {
-    body = await request.json();
+    body = await readBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
   } catch {
     return NextResponse.json({ error: 'A JSON object is required.' }, { status: 400 });
@@ -31,7 +33,11 @@ export async function POST(request: Request) {
   try {
     const result = await manageGuild(userId, body);
     // The invite names its friend as `userId`, the same field manageGuild reads.
-    if (body.action === 'invite' && typeof body.userId === 'string')
+    if (
+      body.action === 'invite' &&
+      typeof body.userId === 'string' &&
+      (await inviteAlertLimiter.attempt(`${userId}:${body.userId}`)).allowed
+    )
       await sendWebPush(body.userId, {
         title: 'Guild invitation',
         body: 'A friend invited you to join their guild.',

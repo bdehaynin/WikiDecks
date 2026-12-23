@@ -79,7 +79,8 @@ export function dailyStreakStatus(state: DailyStreakState, now: Date): DailyStre
     nextDay,
     nextReward: rewardForDay(nextDay),
     usesGrace,
-    graceAvailable: !state.graceUsed,
+    // A streak that ended starts over with its grace day.
+    graceAvailable: !alive || !state.graceUsed,
   };
 }
 

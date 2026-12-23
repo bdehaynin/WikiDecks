@@ -100,6 +100,8 @@ export interface CollectionCard extends DisplayCard {
   tags: string[];
   /** True while the copy backs an ACTIVE auction (escrow lock). */
   inAuction: boolean;
+  /** Pinned to the owner's profile showcase. */
+  inShowcase?: boolean;
   /** Pull treatment of this copy (rolled at open time). */
   variant: CardVariant;
   editionMonth?: string | null;
@@ -113,6 +115,9 @@ export interface CollectionQuery {
   /** Inclusive-OR tier filter. */
   rarities?: RarityTier[];
   favoritesOnly?: boolean;
+  /** Only cards owned in two copies or more. */
+  duplicatesOnly?: boolean;
+  shinyOnly?: boolean;
   tag?: string | null;
   /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
   tags?: string[];
@@ -198,6 +203,11 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The server's own words for a refusal. A crash page can answer with anything else. */
+function refusalText(body: ApiErrorBody | null): string {
+  return typeof body?.error === 'string' && body.error ? body.error : SERVER_TROUBLE;
+}
+
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
 
@@ -234,7 +244,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
     if (response.status === 401 && typeof window !== 'undefined')
       window.dispatchEvent(new Event(SESSION_REFUSED_EVENT));
     const body = (payload ?? null) as ApiErrorBody | null;
-    throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
+    throw new ApiError(response.status, refusalText(body), body);
   }
 
   return (payload ?? {}) as T;
@@ -258,6 +268,8 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
+  if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
+  if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   for (const tag of query.tags ?? []) if (tag.trim()) params.append('tags', tag.trim());
@@ -333,6 +345,7 @@ export function toDisplayCardFromTrade(row: TradeCardView): DisplayCard {
     acquiredAt: null,
     degraded: [],
     isSensitive: card.isSensitive,
+    variant: card.variant,
   };
 }
 
@@ -455,6 +468,8 @@ export interface AuctionListingCard {
   def: number;
   power: number;
   pageviews: number;
+  isSensitive: boolean;
+  variant?: CardVariant;
 }
 
 export interface AuctionListing {
@@ -571,6 +586,11 @@ export async function startCheckout(
           : {}),
       }),
     });
+  return withSalesTerms(attempt);
+}
+
+/** Runs a purchase, and asks for the Terms of Sale first when the server wants them accepted. */
+async function withSalesTerms<T>(attempt: () => Promise<T>): Promise<T> {
   try {
     return await attempt();
   } catch (error) {
@@ -597,6 +617,11 @@ export function acceptSalesTerms(version: string): Promise<{ ok: boolean; versio
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version }),
   });
+}
+
+/** End every session of the signed-in player, on this device too. */
+export function signOutEverywhere(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/account/sign-out-everywhere', { method: 'POST' });
 }
 
 /** Ask for a password reset link (always answers ok for a valid address). */
@@ -783,6 +808,8 @@ export interface RotationProgress {
   dryPacks: number;
   /** What the player pays for their next pack: half price for their first of the theme. */
   price: number;
+  /** The usual price, which `price` halves for a first pack. */
+  fullPrice?: number;
   /** Theme album steps (card counts) already claimed. */
   albumClaimed: number[];
 }
@@ -890,7 +917,7 @@ export async function openThemedPackProgressive(
     }
     if (!response.ok) {
       const body = (payload ?? null) as ApiErrorBody | null;
-      throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
+      throw new ApiError(response.status, refusalText(body), body);
     }
     const result = (payload ?? {}) as ThemedPackResult;
     handlers.onLineup?.(
@@ -1195,6 +1222,7 @@ export interface MyBid {
     pageviews: number;
     categories: string[];
     isSensitive: boolean;
+    variant?: CardVariant;
   };
 }
 
@@ -1293,6 +1321,8 @@ export interface AccountInfo {
   memberSince: string;
   tier: string;
   isPro: boolean;
+  /** Has, or had, a paid subscription: its card and invoices are on the billing page. */
+  hasSubscription?: boolean;
 }
 
 /** Settings profile for the signed-in player. */
@@ -1475,7 +1505,8 @@ export interface PlayerSearchMatch {
   avatar: string | null;
   /** Card photo with its saved frame (null when never set). */
   avatarCard: AvatarCardView | null;
-  cards: number;
+  /** Null when the player keeps their profile private. */
+  cards: number | null;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
 }
 
@@ -1793,17 +1824,6 @@ export function cancelBattleRoom(roomId: string): Promise<{ roomId: string; stat
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ roomId }),
   });
-}
-
-/** Public QCM preview for one card (no answer keys). */
-export function getBattleQuestions(cardId: string): Promise<{
-  cardId: string;
-  displayTitle: string;
-  rarity: string;
-  questions: BattleQuestion[];
-  questionCount: number;
-}> {
-  return request(`/api/battles/questions?cardId=${encodeURIComponent(cardId)}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2330,11 +2350,13 @@ export function buyCosmetic(
   sessionId?: string;
   url?: string | null;
 }> {
-  return request('/api/cosmetics/buy', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
-  });
+  return withSalesTerms(() =>
+    request('/api/cosmetics/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
+    }),
+  );
 }
 
 /** Equip an owned cosmetic into a slot. */
@@ -2358,12 +2380,17 @@ export interface FeedNotification {
   kind:
     | 'outbid'
     | 'friend_request'
+    | 'friend_accepted'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
     | 'room_invite'
     | 'wishlist'
     | 'sale'
+    | 'won'
+    | 'unsold'
+    | 'battle_turn'
+    | 'battle_over'
     | 'achievement_ready'
     | 'message';
   title: string;
@@ -2457,6 +2484,22 @@ export function listFriends(cursors: FriendListCursors = {}): Promise<{
   }>(`/api/friends${query ? `?${query}` : ''}`);
 }
 
+/** Friends load 50 at a time; this many pages covers any real friend list. */
+const MAX_FRIEND_PAGES = 40;
+
+/** Every friend, for pickers that search the whole list. */
+export async function listAllFriends(): Promise<FriendView[]> {
+  const all: FriendView[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_FRIEND_PAGES; page += 1) {
+    const result = await listFriends(cursor ? { friends: cursor } : {});
+    all.push(...result.friends);
+    cursor = result.nextCursors?.friends ?? null;
+    if (!cursor) break;
+  }
+  return all;
+}
+
 /** Ask another player to be friends (reverse pending auto-accepts). */
 export function sendFriendRequest(
   userId: string,
@@ -2484,11 +2527,14 @@ export function respondFriendRequest(
 }
 
 /** End a friendship or withdraw a request (either side). */
-export function removeFriend(friendshipId: string): Promise<{ friendshipId: string }> {
+export function removeFriend(
+  friendshipId: string,
+  { pendingOnly = false } = {},
+): Promise<{ friendshipId: string }> {
   return request<{ friendshipId: string }>('/api/friends/remove', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ friendshipId }),
+    body: JSON.stringify({ friendshipId, pendingOnly }),
   });
 }
 
@@ -2985,6 +3031,7 @@ export interface TradeCardView {
     power: number;
     pageviews: number;
     isSensitive: boolean;
+    variant?: CardVariant;
   };
   /**
    * Only on cards the viewer would receive in a pending offer: how many
@@ -3013,6 +3060,7 @@ export interface TradeBuckets {
   incoming: TradeView[];
   outgoing: TradeView[];
   history: TradeView[];
+  historyHasMore?: boolean;
 }
 
 export interface PublicInventoryCard extends TradeCardView {
@@ -3041,6 +3089,13 @@ export interface PublicInventoryQuery {
 /** The caller's trades: incoming, outgoing and settled history. */
 export function listTrades(): Promise<TradeBuckets> {
   return request<TradeBuckets>('/api/trades');
+}
+
+/** Settled trades older than the first `offset`. */
+export function listTradeHistory(
+  offset: number,
+): Promise<Pick<TradeBuckets, 'history' | 'historyHasMore'>> {
+  return request(`/api/trades?historyOffset=${offset}`);
 }
 
 /** Where a sent offer stands right after sending. */
@@ -3303,6 +3358,11 @@ export function getTrendingCards(): Promise<{ bonus: number; articles: TrendingC
 export async function getSeasonRecap(): Promise<{ recap: SeasonRecap; shareCode: string | null }> {
   const body = await request<{ recap: SeasonRecap; shareCode?: string | null }>('/api/recap');
   return { recap: body.recap, shareCode: body.shareCode ?? null };
+}
+
+/** Whether the player was here in the year the current recap covers. */
+export function hasSeasonRecap(): Promise<{ available: boolean }> {
+  return request<{ available: boolean }>('/api/recap?check=1');
 }
 
 /** The signed-in player's guided first steps. */

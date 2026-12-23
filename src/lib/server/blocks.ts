@@ -4,7 +4,8 @@
  * Blocking another player. While either one has blocked the other, no message,
  * challenge or friend request passes between them; blocking also ends their
  * friendship and the trade offers and guild invitations waiting between them
- * (these are for friends only), and hides the blocked player's guild chat from
+ * (these are for friends only), withdraws their unanswered battle challenges,
+ * marks the blocked player's unread messages as read, and hides the blocked player's guild chat from
  * the one who blocked. The blocked player is never told.
  */
 
@@ -76,6 +77,21 @@ export async function blockPlayer(
         ],
       },
       data: { status: TRADE_CANCELLED, resolvedAt: new Date() },
+    });
+    // An unanswered challenge goes; a battle under way is played out.
+    await tx.wikiBattle.updateMany({
+      where: {
+        status: 'pending',
+        OR: [
+          { challengerId: blockerId, opponentId: blockedId },
+          { challengerId: blockedId, opponentId: blockerId },
+        ],
+      },
+      data: { status: 'cancelled' },
+    });
+    await tx.directMessage.updateMany({
+      where: { senderId: blockedId, receiverId: blockerId, readAt: null },
+      data: { readAt: new Date() },
     });
     await tx.guildInvitation.deleteMany({
       where: {

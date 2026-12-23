@@ -5,10 +5,8 @@
  * from an emailed link.
  *
  * The link proves the player reads that inbox, so the address is marked
- * verified too. Every other unused reset link for the account is voided.
- *
- * Known limit: sessions are JWTs (see README "Known gaps"), so devices that
- * were already signed in stay signed in until their cookie expires.
+ * verified too. Every other unused reset link for the account is voided, and
+ * every device is signed out within five minutes (`sessionsValidFrom`).
  */
 
 import { NextResponse } from 'next/server';
@@ -18,6 +16,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 import { consumeAuthToken, isWellFormedToken } from '@/lib/server/auth-tokens';
 import { authTokenIpLimiter, loginEmailLimiter } from '@/lib/server/shared-rate-limit';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,7 +34,7 @@ export async function POST(request: Request) {
 
   let body: { token?: unknown; password?: unknown };
   try {
-    body = (await request.json()) as { token?: unknown; password?: unknown };
+    body = (await readBody(request)) as { token?: unknown; password?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }
@@ -81,6 +80,8 @@ export async function POST(request: Request) {
       where: { userId: claim.userId, purpose: 'RESET_PASSWORD', usedAt: null },
       data: { usedAt: now },
     }),
+    // A signed-out device stops getting the player's alerts too.
+    prisma.webPushSubscription.deleteMany({ where: { userId: claim.userId } }),
   ]);
 
   // Wrong guesses usually come before a reset: the new password works at once.

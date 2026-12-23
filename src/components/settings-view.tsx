@@ -37,6 +37,7 @@ import {
   errorMessage,
   getAccount,
   setUserSettings,
+  signOutEverywhere,
   startCheckout,
   openBillingPortal,
   type AccountInfo,
@@ -54,8 +55,10 @@ import {
 } from '@/components/settings-account-controls';
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
 import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
+import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 
+import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
 import { Switch } from './switch';
 import { useToast } from './toast-provider';
@@ -68,10 +71,10 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const { formatPrice, chargeFor, currency } = usePrices();
+  const { formatPrice, chargeFor } = usePrices();
   const purchaseLock = usePurchaseLock();
   const { data: session, status, update } = useSession();
-  const { coins, tier, isPro, refresh } = usePlayer();
+  const { coins, isPro, refresh } = usePlayer();
   const { notify } = useToast();
   const [soundOn, setSoundOn] = useSoundEnabled();
   const [soundSaving, setSoundSaving] = useState(false);
@@ -119,7 +122,7 @@ export function SettingsView() {
     setPurchaseBanner(
       params.has('cancelled')
         ? 'Checkout cancelled. No purchase was completed.'
-        : 'Checkout returned successfully. Your balance updates after payment confirmation.',
+        : 'Thank you! Your purchase will appear in a moment.',
     );
     void refresh();
     let attempts = 0;
@@ -150,11 +153,12 @@ export function SettingsView() {
     };
   }, [refresh]);
 
-  async function managePro() {
+  /** `billing` opens the billing page even without PRO, to replace a card that was refused. */
+  async function managePro(billing = isPro) {
     if (pendingCheckout) return;
     setPendingCheckout('pro');
     try {
-      const result = isPro
+      const result = billing
         ? await openBillingPortal('/settings')
         : await startCheckout(
             'pro',
@@ -162,7 +166,7 @@ export function SettingsView() {
             '/settings',
             chargeFor(Math.round(PRO_PRICE_USD_MONTHLY * 100)),
           );
-      if (!result.url) throw new Error('Billing returned no URL.');
+      if (!result.url) throw new Error('Could not open your subscription page. Please try again.');
       window.location.href = result.url;
     } catch (cause) {
       notify(errorMessage(cause, 'Could not open billing.'));
@@ -177,7 +181,10 @@ export function SettingsView() {
       setPendingCheckout(bundleId);
       try {
         const checkout = await startCheckout('coins', bundleId, '/settings', chargeFor(priceCents));
-        if (!checkout.url) throw new Error('Checkout started but returned no URL.');
+        if (!checkout.url)
+          throw new Error(
+            'The payment page did not open. You have not been charged. Please try again.',
+          );
         window.location.href = checkout.url;
       } catch (cause) {
         notify(errorMessage(cause, 'Checkout failed. Please try again.'));
@@ -233,9 +240,7 @@ export function SettingsView() {
           Audio
         </h2>
         <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
-          <span className="text-sm text-ink-body">
-            {soundOn ? 'Sounds enabled' : 'Sounds disabled'}
-          </span>
+          <span className="text-sm text-ink-body">Sounds</span>
           <Switch
             label="Sound effects"
             checked={soundOn}
@@ -253,7 +258,7 @@ export function SettingsView() {
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <ProfileTile label="Username" value={session.user.username} />
-          <ProfileTile label="Email" value={session.user.email} />
+          <ProfileTile label="Email" value={session.user.email} wide />
           <ProfileTile
             label="Member since"
             value={
@@ -269,7 +274,9 @@ export function SettingsView() {
           />
         </dl>
         <EmailVerificationNotice verified={account?.emailVerified} />
-        <p className="text-xs text-ink-muted">Tier: {isPro ? 'PRO' : tier}</p>
+        <p className="text-xs text-ink-muted">
+          Tier: {coins === null ? '-' : isPro ? 'PRO' : 'FREE'}
+        </p>
         <UsernameEditor
           current={session.user.username}
           changedAt={account?.usernameChangedAt}
@@ -290,28 +297,40 @@ export function SettingsView() {
           <li>Free pack every 3 minutes instead of 10</li>
           <li>One 15-card PRO pack every 24 hours</li>
           <li>Send 20 battle challenges a day instead of 3 (accepting is unlimited)</li>
+          <li>Host 10 group battles a day instead of 3</li>
           <li>10 active auction listings instead of 5</li>
         </ul>
         <p className="text-sm text-ink-muted">
           {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
-          {currency !== 'USD' ? ' (shown in ' + currency + '; billed in USD)' : ''} · billed by
-          Stripe. Cancel in the customer portal.
+          {' · '}billed by Stripe. Cancel anytime with Manage subscription.
         </p>
-        <button
-          type="button"
-          disabled={pendingCheckout !== null || (!isPro && purchaseLock !== null)}
-          onClick={() => void managePro()}
-          className="btn-primary w-full sm:w-auto"
-        >
-          <Crown className="h-4 w-4" aria-hidden />
-          {pendingCheckout === 'pro'
-            ? 'Opening…'
-            : isPro
-              ? 'Manage subscription'
-              : purchaseLock
-                ? purchaseLock.label
-                : 'Subscribe to PRO'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={pendingCheckout !== null || (!isPro && purchaseLock !== null)}
+            onClick={() => void managePro()}
+            className="btn-primary w-full sm:w-auto"
+          >
+            <Crown className="h-4 w-4" aria-hidden />
+            {pendingCheckout === 'pro'
+              ? 'Opening…'
+              : isPro
+                ? 'Manage subscription'
+                : purchaseLock
+                  ? purchaseLock.label
+                  : 'Subscribe to PRO'}
+          </button>
+          {!isPro && account?.hasSubscription ? (
+            <button
+              type="button"
+              disabled={pendingCheckout !== null}
+              onClick={() => void managePro(true)}
+              className="btn-ghost w-full sm:w-auto"
+            >
+              Manage subscription
+            </button>
+          ) : null}
+        </div>
         {isPro ? <ProDailyPackPanel /> : null}
       </section>
 
@@ -401,10 +420,46 @@ export function SettingsView() {
           <LogOut className="h-4 w-4" aria-hidden />
           Sign out
         </button>
+        <SignOutEverywhere />
       </section>
 
       <DangerZone username={session.user.username} />
     </div>
+  );
+}
+
+/** For a lost phone or a shared computer: ends every session, this one too. */
+function SignOutEverywhere() {
+  const { notify } = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      await signOutEverywhere();
+      await signOut({ callbackUrl: '/login' });
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not sign out your other devices.'));
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setAsking(true)} className="btn-ghost w-full">
+        Sign out on all devices
+      </button>
+      {asking ? (
+        <ConfirmDialog
+          title="Sign out on all devices?"
+          confirmLabel="Sign out everywhere"
+          busy={busy}
+          onConfirm={() => void run()}
+          onCancel={() => setAsking(false)}
+        >
+          You will need to sign in again here too. Other devices follow within 5 minutes.
+        </ConfirmDialog>
+      ) : null}
+    </>
   );
 }
 
@@ -444,18 +499,19 @@ function DangerZone({ username }: { username: string }) {
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-ink-muted">
-            This erases your collection, auctions, trades and history. Active PRO subscriptions keep
-            billing - cancel in the portal first. Type your exact username (
+            This erases your cards, WikiCoins, trades and history for good. If you pay for PRO,
+            cancel it first with Manage subscription. Type your exact username (
             <span className="font-mono text-ink-body">{username}</span>) to confirm.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
               type="text"
+              autoFocus
               value={confirm}
               onChange={(event) => setConfirm(event.target.value)}
               placeholder={username}
               aria-label="Type your username to confirm"
-              className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-ink-muted focus:border-red-500 focus:outline-none"
+              className="min-w-[min(12rem,100%)] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-ink-muted focus:border-red-500 focus:outline-none"
             />
             <button
               type="button"
@@ -491,13 +547,21 @@ function ProfileTile({
   label,
   value,
   icon,
+  wide = false,
 }: {
   label: string;
   value: string;
   icon?: React.ReactNode;
+  /** Takes the full row on phones, first, so a long value is not cut. */
+  wide?: boolean;
 }) {
   return (
-    <div className="rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border">
+    <div
+      className={cn(
+        'rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
+        wide && 'max-sm:order-first max-sm:col-span-2',
+      )}
+    >
       <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
       <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-ink">
         {icon}

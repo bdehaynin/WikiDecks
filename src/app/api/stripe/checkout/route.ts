@@ -54,6 +54,7 @@ import {
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/stripe';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
 
   let body: CheckoutBody;
   try {
-    body = (await request.json()) as CheckoutBody;
+    body = (await readBody(request)) as CheckoutBody;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -335,7 +336,7 @@ export async function POST(request: Request) {
       );
     if (checkout.kind === 'needs_reconciliation')
       return fail(
-        'Your previous checkout needs reconciliation. Please contact support before starting another.',
+        'We are still checking your last payment. Please contact support before you buy again.',
         409,
         { code: 'CHECKOUT_RECONCILIATION_REQUIRED' },
       );

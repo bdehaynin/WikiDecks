@@ -265,7 +265,8 @@ export function ProfileAvatarCropModal({
             type="button"
             onClick={onBack}
             className={cn(
-              'rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-body ring-1 ring-inset ring-white/15',
+              // Fixed colours: this window is dark in both themes.
+              'rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15',
               'transition-colors hover:bg-white/5',
             )}
           >

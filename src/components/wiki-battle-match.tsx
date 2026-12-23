@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { Link2, Loader2, Shield, Sparkles, Trophy } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
 import { getCollection, errorMessage } from '@/lib/api-client';
@@ -47,6 +48,7 @@ import {
   TurnBanner,
   TurnClock,
   TurnImpact,
+  turnResult,
   useBattlePollInterval,
 } from '@/components/battle-turn';
 
@@ -133,6 +135,11 @@ export function WikiBattleMatch({ id }: { id: string }) {
   }, [view?.status]);
   const me = view?.players.find((p) => p.id === userId);
   const other = view?.players.find((p) => p.id !== userId);
+  // The guide's battle step counts once both decks are locked, not when the match is only created.
+  const played = view !== null && !['pending', 'deck_selection'].includes(view.status);
+  useEffect(() => {
+    if (played && userId) updateFirstVisitMemory(userId, { battled: true });
+  }, [played, userId]);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
   return (
@@ -311,6 +318,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
             {['active', 'completed'].includes(view.status) ? (
               <>
                 {view.status === 'active' ? <TurnBanner view={view} userId={userId} /> : null}
+                {/* Always here, so a screen reader hears each result as it lands. */}
+                <p role="status" className="sr-only">
+                  {turnResult(view, userId)}
+                </p>
                 <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   {[...view.players]
                     .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
@@ -352,7 +363,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             : 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.'
                           : view.reason === 'ko'
                             ? 'Knockout.'
-                            : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
+                            : `All cards played. HP left: ${view.players.map((p) => `${p.id === userId ? 'you' : p.username} ${Math.round((p.hp / p.maxHp) * 100)}%`).join(', ')}.`}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {view.players.map((p, i) => (
@@ -379,7 +390,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <UnratedNote result={view.rating} attacks={view.history.length} />
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
-                      <Link className="btn-primary" href="/battle">
+                      <Link className="btn-ghost" href="/battle">
                         New battle
                       </Link>
                     </div>
@@ -532,7 +543,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             <p className="text-sm text-ink-secondary">
               {view && view.history.length > 0
                 ? `Your opponent wins and receives ${WIKI_BATTLE_WIN_COINS} WikiCoins. You receive nothing.`
-                : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack.'}
+                : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack was answered.'}
             </p>
             <button
               type="button"
@@ -656,6 +667,9 @@ function DefenseQuiz({
             >
               {seconds ?? limit}s
             </div>
+            <span role="status" className="sr-only">
+              {seconds !== null && seconds > 0 && seconds <= 10 ? '10 seconds left' : ''}
+            </span>
           </div>
         </div>
       ) : null}
@@ -692,7 +706,7 @@ function DefenseQuiz({
       ) : null}
       {question ? (
         <>
-          <p ref={promptRef} className="text-lg text-ink">
+          <p ref={promptRef} tabIndex={-1} className="text-lg text-ink outline-none">
             {question.prompt}
           </p>
           <QuizOptions

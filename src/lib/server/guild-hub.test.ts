@@ -5,6 +5,7 @@ const tx = vi.hoisted(() => ({
   guildWishlist: { deleteMany: vi.fn() },
   guildInvitation: { upsert: vi.fn(), deleteMany: vi.fn() },
   friendship: { findFirst: vi.fn() },
+  user: { findUnique: vi.fn() },
 }));
 vi.mock('server-only', () => ({}));
 const db = vi.hoisted(() => ({
@@ -23,6 +24,15 @@ describe('guild leader and invite permissions', () => {
       .mockResolvedValueOnce({ guildId: 'g', role: 'MEMBER' })
       .mockResolvedValueOnce(null);
     tx.friendship.findFirst.mockResolvedValue({ id: 'friend' });
+    tx.user.findUnique.mockResolvedValueOnce({ isBot: true });
+    await expect(manageGuild('member', { action: 'invite', userId: 'bot' })).rejects.toThrow(
+      'does not take guild invitations',
+    );
+    tx.guildMember.findUnique
+      .mockReset()
+      .mockResolvedValueOnce({ guildId: 'g', role: 'MEMBER' })
+      .mockResolvedValueOnce(null);
+    tx.user.findUnique.mockResolvedValueOnce({ isBot: false });
     await manageGuild('member', { action: 'invite', userId: 'friend' });
     expect(tx.guildInvitation.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -67,7 +77,7 @@ describe('guild leader and invite permissions', () => {
       .mockResolvedValueOnce({ guildId: 'g', role: 'LEADER' })
       .mockResolvedValueOnce({ guildId: 'other' });
     await expect(manageGuild('leader', { action: 'kick', userId: 'outsider' })).rejects.toThrow(
-      'another member',
+      'no longer in your guild',
     );
     expect(tx.guildMember.delete).not.toHaveBeenCalled();
     tx.guildMember.findUnique.mockResolvedValue({ guildId: 'g', role: 'LEADER' });

@@ -107,7 +107,8 @@ export function RankRow({
           <UserAvatar username={name} src={avatar.src} avatarCard={avatar.avatarCard} />
         ) : null}
         <div className="min-w-0 flex-1">
-          <p className="flex min-w-0 items-center gap-1.5 text-sm text-ink-body">
+          {/* On a phone the badges go under a long name instead of cutting it. */}
+          <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-ink-body sm:flex-nowrap">
             {href ? (
               <Link
                 prefetch={false}

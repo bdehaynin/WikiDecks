@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { claimAchievement } from '@/lib/server/achievements';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 
   let body: { code?: unknown };
   try {
-    body = (await request.json()) as { code?: unknown };
+    body = (await readBody(request)) as { code?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

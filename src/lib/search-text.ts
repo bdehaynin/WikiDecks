@@ -24,6 +24,20 @@ export function cardSearch(value: string | null | undefined): string {
   return /[\p{L}\p{N}]/u.test(text) ? text.replace(/[-\u2010-\u2015\u2212]/g, '_') : text;
 }
 
+/**
+ * Whether the trigram indexes can narrow a search anywhere in the text: they
+ * need three letters or digits in a row. "A-ha", "C++" or "!!!" have none, and
+ * a `contains` on them reads every card.
+ */
+export function searchesInside(search: string): boolean {
+  return /[\p{L}\p{N}]{3}/u.test(search);
+}
+
+/** The text itself in an `ILIKE`, where `_`, `%` and `\\` are otherwise special. */
+export function likeLiteral(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 /*
  * The plain form of a title: lower case, no accents or punctuation, and dashes
  * as spaces. "Pokémon", "Spider-Man" and "McDonald's" are "pokemon",

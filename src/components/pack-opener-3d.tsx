@@ -16,7 +16,7 @@
  * `PackOpeningExperience` keeps `BoosterReveal` presentational.
  */
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import type { PackEngine } from '@/lib/packs3d/engine';
 import { packCanvasStyle } from '@/lib/packs3d/canvas-style';
@@ -118,8 +118,9 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<PackEngine | null>(null);
   const tearAnimationFrame = useRef(0);
-  /** A tear asked for before the engine finished loading. */
+  /** A tear asked for before the pack was drawn: it waits, or it would play unseen. */
   const tearWhenLoaded = useRef<1 | -1 | null>(null);
+  const drawn = useRef(false);
   const gesture = useRef<{
     mode: 'rotate' | 'tear' | null;
     startX: number;
@@ -138,6 +139,18 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
 
   // New art rebuilds the engine rather than trying to hot-swap textures.
   const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}|${frontOnly}`;
+  // three.js takes seconds on a slow phone: the same art stands in, flat, until the pack is drawn.
+  const [drawnKey, setDrawnKey] = useState<string | null>(null);
+  const standIn =
+    drawnKey === skinKey ? null : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={frontSrc}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+      />
+    );
   useEffect(() => {
     const host = hostRef.current;
     const canvas = canvasRef.current;
@@ -156,7 +169,14 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
           cardCount,
           holo,
           frontOnly,
-          onReady: () => callbacks.current.onReady?.(),
+          onReady: () => {
+            drawn.current = true;
+            setDrawnKey(skinKey);
+            callbacks.current.onReady?.();
+            const early = tearWhenLoaded.current;
+            tearWhenLoaded.current = null;
+            if (early) playTearOpen(early);
+          },
           onFail: (error) => callbacks.current.onFail?.(error),
           onTornComplete: () => callbacks.current.onOpened?.(),
         });
@@ -168,9 +188,6 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
         });
         observer.observe(host);
         engine.start();
-        const early = tearWhenLoaded.current;
-        tearWhenLoaded.current = null;
-        if (early) playTearOpen(early);
       })
       .catch((error: unknown) => {
         // No WebGL, or the engine's code did not load: the caller shows a flat pack.
@@ -183,13 +200,14 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       cancelAnimationFrame(tearAnimationFrame.current);
       engineRef.current?.dispose();
       engineRef.current = null;
+      drawn.current = false;
     };
     // `skinKey` stands for every input the engine is built from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skinKey]);
 
   function playTearOpen(dir: 1 | -1 = 1) {
-    if (!engineRef.current) {
+    if (!engineRef.current || !drawn.current) {
       tearWhenLoaded.current = dir;
       return;
     }
@@ -287,6 +305,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   if (!interactive) {
     return (
       <div ref={hostRef} aria-hidden className={cn('relative', className)}>
+        {standIn}
         <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
       </div>
     );
@@ -310,6 +329,7 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       onClick={gestureMode === 'tap' ? tapOpen : undefined}
       onKeyDown={gestureMode === 'tap' ? tapKeyDown : undefined}
     >
+      {standIn}
       <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
     </div>
   );

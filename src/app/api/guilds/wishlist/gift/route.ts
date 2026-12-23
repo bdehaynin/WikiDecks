@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { giftWishlistCard } from '@/lib/server/guilds';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { userCardId?: unknown; wishlistId?: unknown };
   try {
-    body = (await request.json()) as { userCardId?: unknown; wishlistId?: unknown };
+    body = (await readBody(request)) as { userCardId?: unknown; wishlistId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -52,23 +53,23 @@ export async function POST(request: Request) {
       case 'not_owned':
         return fail('You can only gift copies you own.', 403);
       case 'not_duplicate':
-        return fail(
-          'You need a spare copy - gifting your last one would empty that binder slot.',
-          400,
-          {
-            code: 'NOT_DUPLICATE',
-          },
-        );
+        return fail('This is your only copy. You need a second one to gift it.', 400, {
+          code: 'NOT_DUPLICATE',
+        });
       case 'locked':
-        return fail('That copy is tied up (favorite, auction, trade, or active battle).', 409, {
+        return fail('This card is a favorite, or it is in an auction, trade or battle.', 409, {
           code: 'COPY_LOCKED',
         });
       case 'no_wishlist':
-        return fail('That wishlist want is gone.', 404);
+        return fail('This request is already filled or removed.', 404);
       case 'not_wanted':
-        return fail('No guild members have this card on their wishlist.', 404, {
-          code: 'NOT_WANTED',
-        });
+        return fail(
+          body.wishlistId
+            ? 'Someone already gifted this card, or the request was removed.'
+            : 'No guild members have this card on their wishlist.',
+          404,
+          { code: 'NOT_WANTED' },
+        );
       case 'self_gift':
         return fail('You cannot gift your own wishlist.', 400);
       case 'capped':

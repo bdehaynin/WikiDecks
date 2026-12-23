@@ -6,8 +6,8 @@
  * Copies sharing a card *and* a treatment stack into one grid cell with a
  * quantity badge; distinct treatments (standard / shiny) stay
  * separate cells so variants remain visible at a glance. Favourites, tags
- * and escrow stay per-copy - the representative (first unlocked copy, else
- * the first copy) is what grid actions and the details modal operate on.
+ * and escrow stay per-copy - the representative (first free copy, else
+ * the first one not in an auction, else the first) is what grid actions and the details modal operate on.
  */
 
 export interface CopyStack<T> {
@@ -23,6 +23,8 @@ export interface CopyKeys<T> {
   cardId: (copy: T) => string;
   variant: (copy: T) => { isFullArt: boolean; isShiny: boolean };
   inAuction: (copy: T) => boolean;
+  /** A copy its owner can sell or discard right away. */
+  isFree?: (copy: T) => boolean;
 }
 
 /** Stack copies by card + treatment, preserving first-seen order. */
@@ -37,7 +39,10 @@ export function groupCopies<T>(copies: readonly T[], keys: CopyKeys<T>): CopySta
   }
   return [...groups.entries()].map(([key, group]) => {
     const ordered = [...group];
-    const representative = ordered.find((copy) => !keys.inAuction(copy)) ?? ordered[0]!;
+    const representative =
+      ordered.find((copy) => keys.isFree?.(copy)) ??
+      ordered.find((copy) => !keys.inAuction(copy)) ??
+      ordered[0]!;
     return { key, cardId: keys.cardId(ordered[0] as T), copies: ordered, representative };
   });
 }
@@ -47,17 +52,26 @@ interface PickableCopy {
   isFavorite: boolean;
   inAuction: boolean;
   lockReason?: string | null;
+  inShowcase?: boolean;
+  variant?: { isShiny: boolean };
   tags?: readonly string[];
 }
 
 /**
  * The ids of `count` copies to select from a pile. Copies are otherwise
  * interchangeable on screen, so the ones a player would miss least go first:
- * plain copies, then tagged ones, then favorites and copies held elsewhere.
+ * plain copies, then tagged ones, then shiny ones, then favorites, showcase
+ * cards and copies held elsewhere.
  */
 export function pickCopies(copies: readonly PickableCopy[], count: number): string[] {
   const rank = (copy: PickableCopy) =>
-    copy.isFavorite || copy.inAuction || copy.lockReason ? 2 : copy.tags?.length ? 1 : 0;
+    copy.isFavorite || copy.inAuction || copy.lockReason || copy.inShowcase
+      ? 3
+      : copy.variant?.isShiny
+        ? 2
+        : copy.tags?.length
+          ? 1
+          : 0;
   return [...copies]
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, Math.max(0, count))

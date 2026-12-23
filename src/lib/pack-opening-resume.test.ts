@@ -8,6 +8,8 @@ import {
   PENDING_PACK_OPENING_MAX_AGE_MS,
   pendingPackStageId,
   readPendingPackOpening,
+  takeInterruptedPackRequest,
+  trackPackRequest,
   updatePendingPackOpening,
 } from './pack-opening-resume';
 
@@ -78,5 +80,20 @@ describe('pending pack opening persistence', () => {
     );
     expect(readPendingPackOpening('player-1')).toBeNull();
     expect(window.localStorage.getItem('wikidecks:pending-pack-opening:player-1')).toBeNull();
+  });
+});
+
+describe('interrupted pack requests', () => {
+  it('leaves a mark only while the answer is on its way, and reads it once', async () => {
+    let answer: (value: string) => void = () => undefined;
+    void trackPackRequest(() => new Promise<string>((resolve) => (answer = resolve)));
+    expect(takeInterruptedPackRequest()).toBeGreaterThan(0);
+    expect(takeInterruptedPackRequest()).toBeNull();
+    answer('done');
+
+    expect(await trackPackRequest(async () => 'cards')).toBe('cards');
+    expect(takeInterruptedPackRequest()).toBeNull();
+    await expect(trackPackRequest(() => Promise.reject(new Error('no')))).rejects.toThrow('no');
+    expect(takeInterruptedPackRequest()).toBeNull();
   });
 });

@@ -25,6 +25,9 @@ export function authLandingUrl(
 /** Error code the credentials sign-in returns when it refuses to try again yet. */
 export const SIGN_IN_THROTTLED = 'TOO_MANY_ATTEMPTS';
 
+/** The sign-in could not be checked (database trouble): not a wrong password. */
+export const SIGN_IN_UNAVAILABLE = 'SIGN_IN_UNAVAILABLE';
+
 const INVITE_LINES = {
   guild: 'You are invited to a guild on WikiDecks',
   battle: 'You are invited to a group battle on WikiDecks',

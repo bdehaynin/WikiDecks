@@ -66,19 +66,10 @@ export async function issueAuthToken(
   return token;
 }
 
-/**
- * Marks the token used and returns its owner, or `null` when the token is
- * unknown, spent, expired, of another purpose, or was sent to an address the
- * account no longer has.
- */
-export async function consumeAuthToken(
-  token: string,
-  purpose: AuthTokenPurpose,
-  now: Date = new Date(),
-): Promise<{ userId: string; email: string } | null> {
-  const tokenHash = hashToken(token);
+/** The row behind a link that can still be used, or `null`. */
+async function findLiveToken(token: string, purpose: AuthTokenPurpose, now: Date) {
   const row = await prisma.authToken.findUnique({
-    where: { tokenHash },
+    where: { tokenHash: hashToken(token) },
     select: {
       id: true,
       userId: true,
@@ -90,7 +81,30 @@ export async function consumeAuthToken(
     },
   });
   if (!row || row.purpose !== purpose || row.usedAt || row.expiresAt <= now) return null;
-  if (row.user.email !== row.email) return null;
+  return row.user.email === row.email ? row : null;
+}
+
+/** Whether a link would still work, without spending it. */
+export async function isLiveAuthToken(
+  token: string,
+  purpose: AuthTokenPurpose,
+  now: Date = new Date(),
+): Promise<boolean> {
+  return isWellFormedToken(token) && (await findLiveToken(token, purpose, now)) !== null;
+}
+
+/**
+ * Marks the token used and returns its owner, or `null` when the token is
+ * unknown, spent, expired, of another purpose, or was sent to an address the
+ * account no longer has.
+ */
+export async function consumeAuthToken(
+  token: string,
+  purpose: AuthTokenPurpose,
+  now: Date = new Date(),
+): Promise<{ userId: string; email: string } | null> {
+  const row = await findLiveToken(token, purpose, now);
+  if (!row) return null;
 
   const claimed = await prisma.authToken.updateMany({
     where: { id: row.id, usedAt: null, expiresAt: { gt: now } },

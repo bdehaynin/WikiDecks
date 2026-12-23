@@ -16,6 +16,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { createTrade } from '@/lib/server/trades';
 import { botRespondToTrade } from '@/lib/server/bots';
 import { parseTradeProposal, TRADE_PENDING_PER_PLAYER, TRADE_PENDING_TOTAL } from '@/lib/trades';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
           { code: 'STALE_OWNERSHIP', userCardId: result.userCardId },
         );
       case 'locked':
-        return fail('One of those cards is on the auction block.', 409, {
+        return fail('One of these cards is in an auction.', 409, {
           code: 'LOCKED_IN_AUCTION',
           userCardId: result.userCardId,
         });
@@ -99,6 +100,10 @@ export async function POST(request: Request) {
           429,
           { code: 'TOO_MANY_PENDING' },
         );
+      case 'already_offered':
+        return fail(`This offer is already waiting for ${result.username}’s answer.`, 409, {
+          code: 'ALREADY_OFFERED',
+        });
       case 'insufficient_funds':
         return fail('You cannot cover the WikiCoin stake on your side.', 409, {
           code: 'INSUFFICIENT_FUNDS',

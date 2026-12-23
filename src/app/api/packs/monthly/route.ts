@@ -25,6 +25,7 @@ import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
 import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
 import { normalizeTitle } from '@/lib/wikipedia';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,7 +54,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
   const userId = await getCurrentUserId();
   if (!userId) return fail('Sign in to open a monthly booster.', 401);
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = bodySchema.safeParse(await readBody(request).catch(() => null));
   if (!parsed.success) return fail('Choose a valid monthly edition.', 400);
   const edition = getMonthlyEdition(parsed.data.month);
   if (!edition) return fail('That monthly edition is no longer available.', 404, 'EDITION_EXPIRED');

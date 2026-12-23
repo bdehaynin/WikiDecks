@@ -97,8 +97,10 @@ export interface WeeklyQuestView extends QuestDefinition {
 export async function weeklyQuestBoard(userId: string, now = Date.now()) {
   const state = await questState(prisma, userId, now);
   const quests: WeeklyQuestView[] = state.quests.map((q) => {
-    const progress = Math.min(q.goal, state.progress[q.id] ?? 0);
-    return { ...q, progress, done: progress >= q.goal, claimed: state.claimed.includes(q.id) };
+    const claimed = state.claimed.includes(q.id);
+    // A paid quest stays done, even if the new friend leaves the next day.
+    const progress = claimed ? q.goal : Math.min(q.goal, state.progress[q.id] ?? 0);
+    return { ...q, progress, done: progress >= q.goal, claimed };
   });
   return {
     weekKey: state.week.key,

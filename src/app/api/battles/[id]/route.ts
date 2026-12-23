@@ -3,6 +3,7 @@ import { battleAction } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import { isBotUser, runBotTurns } from '@/lib/server/bots';
+import { readBody } from '@/lib/server/read-body';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -22,7 +23,7 @@ export async function GET(_request: Request, context: Context) {
 }
 export async function PATCH(request: Request, context: Context) {
   return battleHttp(async (userId) => {
-    const input = battleActionSchema.parse(await request.json());
+    const input = battleActionSchema.parse(await readBody(request));
     const id = (await context.params).id;
     let view = await battleAction(id, userId, input);
     const other = view.players.find((p) => p.id !== userId)!;
@@ -56,7 +57,13 @@ export async function PATCH(request: Request, context: Context) {
             ? 'Open the battle to see the result and rewards.'
             : input.action === 'submit_attack'
               ? 'Your opponent attacked. Answer the quiz to defend.'
-              : 'Open the battle to choose your deck or play your turn.',
+              : view.status === 'deck_selection'
+                ? 'Open the battle to choose your deck.'
+                : view.turnUserId === other.id
+                  ? 'It is your turn to attack.'
+                  : input.action === 'submit_deck'
+                    ? 'Both decks are ready. Your opponent attacks first.'
+                    : 'Your attack was answered. It is their turn now.',
         url: `/battle/${view.id}`,
         tag: `battle:${view.id}:${view.history.length}:${input.action}`,
       });

@@ -13,7 +13,8 @@ vi.mock('@/lib/prisma', () => {
     friendship: { findFirst: vi.fn(), deleteMany: vi.fn() },
     trade: { updateMany: vi.fn() },
     guildInvitation: { deleteMany: vi.fn() },
-    directMessage: { findFirst: vi.fn() },
+    directMessage: { findFirst: vi.fn(), updateMany: vi.fn() },
+    wikiBattle: { updateMany: vi.fn() },
   };
   return {
     prisma: {
@@ -68,6 +69,18 @@ describe('blocking a player', () => {
     expect(vi.mocked(prisma.trade.updateMany).mock.calls[0]![0]).toMatchObject({
       where: { status: 'PENDING' },
       data: { status: 'CANCELLED' },
+    });
+  });
+
+  it('withdraws unanswered challenges and clears unread messages from them', async () => {
+    await blockPlayer('me', 'them');
+    expect(vi.mocked(prisma.wikiBattle.updateMany).mock.calls[0]![0]).toMatchObject({
+      where: { status: 'pending' },
+      data: { status: 'cancelled' },
+    });
+    expect(prisma.directMessage.updateMany).toHaveBeenCalledWith({
+      where: { senderId: 'them', receiverId: 'me', readAt: null },
+      data: { readAt: expect.any(Date) },
     });
   });
 

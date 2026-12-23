@@ -1,3 +1,4 @@
+import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { afterResponse } from './after-response';
@@ -13,16 +14,21 @@ export async function notifyOutbid(
   await afterResponse('outbid-notice', async () => {
     const lot = await prisma.auction.findUnique({
       where: { id: auctionId },
-      select: { userCard: { select: { card: { select: { displayTitle: true } } } } },
+      select: { card: { select: { displayTitle: true } } },
     });
-    const cardTitle = lot?.userCard.card.displayTitle ?? null;
+    const cardTitle = lot?.card.displayTitle ?? null;
     const { card } = soldNoticeParts({ buyerName: null, cardTitle });
-    await sendWebPush(userId, {
-      title: 'You were outbid',
-      body: `The bid on ${cardTitle ? card : 'a card you wanted'} is now ${amount.toLocaleString('en-US')} WikiCoins.`,
-      url: auctionSearchPath(cardTitle),
-      tag: `outbid:${auctionId}:${amount}`,
-    });
+    await sendWebPush(
+      userId,
+      {
+        title: 'You were outbid',
+        body: `The bid on ${cardTitle ? card : 'a card you wanted'} is now ${formatWikicoins(amount)}.`,
+        url: auctionSearchPath(cardTitle),
+        tag: `outbid:${auctionId}:${amount}`,
+      },
+      // The price moves on: an old one is no news.
+      300,
+    );
     await emailAuctionNotice(userId, 'OUTBID', auctionId, outbidEmail({ cardTitle, amount }));
   });
 }

@@ -15,11 +15,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Loader2, LogIn, Plus, Search, Send, Users, X } from 'lucide-react';
 
 import {
+  answerLost,
   ApiError,
   createGuild,
   errorMessage,
@@ -512,19 +514,41 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 // Chat room
 // ---------------------------------------------------------------------------
 
+/** Messages per read (`getGuildMessages`): a full page may hide earlier ones. */
+const CHAT_PAGE = 50;
+
+/** Messages by id, oldest first: a poll and a page of history can overlap. */
+function mergeChat(earlier: GuildChatMessage[], later: GuildChatMessage[]): GuildChatMessage[] {
+  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt),
+  );
+}
+
 function GuildChat({ guildId }: { guildId: string }) {
+  const myId = useSession().data?.user?.id;
   const [messages, setMessages] = useState<GuildChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const { notify } = useToast();
+  const [opened, setOpened] = useState<'loading' | 'failed' | 'yes'>('loading');
+  const [hasEarlier, setHasEarlier] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const openedRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
       const result = await getGuildMessages(guildId);
-      setMessages(result.messages);
+      // Polls read the latest page only: keep the earlier ones already loaded.
+      setMessages((current) => mergeChat(current, result.messages));
+      if (!openedRef.current) {
+        openedRef.current = true;
+        setOpened('yes');
+        setHasEarlier(result.messages.length >= CHAT_PAGE);
+      }
     } catch {
+      setOpened((now) => (now === 'yes' ? now : 'failed'));
       // A failed poll keeps the last messages on screen; the next tick
       // retries. Chat must degrade to stale, never to empty.
     }
@@ -532,12 +556,32 @@ function GuildChat({ guildId }: { guildId: string }) {
 
   useVisiblePolling(load, CHAT_POLL_MS);
 
+  async function loadEarlier() {
+    const first = messages[0];
+    if (!first || loadingEarlier) return;
+    setLoadingEarlier(true);
+    try {
+      const earlier = await getGuildMessages(guildId, first.createdAt);
+      const log = logRef.current;
+      const fromBottom = log ? log.scrollHeight - log.scrollTop : 0;
+      flushSync(() => setMessages((current) => mergeChat(earlier.messages, current)));
+      // Stay on the message the player was reading.
+      if (log) log.scrollTop = log.scrollHeight - fromBottom;
+      setHasEarlier(earlier.messages.length >= CHAT_PAGE);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load earlier messages.'));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
+
+  const latestId = messages.at(-1)?.id;
   // Scroll the message box only: scrollIntoView would also move the whole
   // page to the chat on every new message, even while reading the hub.
   useEffect(() => {
     const log = logRef.current;
     if (log) log.scrollTop = log.scrollHeight;
-  }, [messages.length]);
+  }, [latestId]);
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
@@ -547,12 +591,29 @@ function GuildChat({ guildId }: { guildId: string }) {
     setFeedback(null);
     try {
       const result = await postGuildMessage(guildId, content);
-      setDraft('');
+      // The next message may already be half typed.
+      setDraft((now) => (now.trim() === content ? '' : now));
       // Append locally for instant feedback, then reconcile on next poll.
       setMessages((current) =>
         current.some((m) => m.id === result.message.id) ? current : [...current, result.message],
       );
     } catch (cause) {
+      // No answer: the message may have arrived. Show it if it did, so it is not sent twice.
+      if (answerLost(cause)) {
+        const chat = await getGuildMessages(guildId).catch(() => null);
+        if (chat) {
+          setMessages((current) => mergeChat(current, chat.messages));
+          const known = new Set(messages.map((message) => message.id));
+          const arrived = chat.messages.some(
+            (message) =>
+              message.author.id === myId && message.content === content && !known.has(message.id),
+          );
+          if (arrived) {
+            setDraft((now) => (now.trim() === content ? '' : now));
+            return;
+          }
+        }
+      }
       const message = errorMessage(cause, 'Could not send the message.');
       setFeedback(message);
       notify(message);
@@ -571,6 +632,16 @@ function GuildChat({ guildId }: { guildId: string }) {
         aria-live="polite"
         aria-label="Recent messages"
       >
+        {hasEarlier ? (
+          <button
+            type="button"
+            onClick={() => void loadEarlier()}
+            disabled={loadingEarlier}
+            className="btn-ghost shrink-0 self-center text-xs"
+          >
+            Load earlier
+          </button>
+        ) : null}
         {messages.length > 0 ? (
           messages.map((message, index) => (
             <div key={message.id} className="text-sm">
@@ -586,7 +657,13 @@ function GuildChat({ guildId }: { guildId: string }) {
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-ink-muted">Be the first to say hello.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">
+            {opened === 'yes'
+              ? 'Be the first to say hello.'
+              : opened === 'failed'
+                ? 'Could not load the messages. Trying again…'
+                : 'Loading…'}
+          </p>
         )}
       </div>
 

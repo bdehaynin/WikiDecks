@@ -562,6 +562,7 @@ async function listBotCards(now: Date, botIds: readonly string[], perBot: number
         return tx.auction.create({
           data: {
             userCardId: copy.id,
+            cardId: copy.card.id,
             sellerId: botId,
             startingBid: prices.startingBid,
             currentBid: 0,
@@ -700,7 +701,16 @@ export async function startQuickMatch(playerId: string): Promise<{ id: string }>
       _count: { select: { wikiBattlesAgainst: { where: { status: { in: LIVE_BATTLE } } } } },
     },
   });
+  const blocked = new Set(
+    (
+      await prisma.userBlock.findMany({
+        where: { blockerId: playerId },
+        select: { blockedId: true },
+      })
+    ).map((row) => row.blockedId),
+  );
   const order = bots
+    .filter((bot) => !blocked.has(bot.id))
     .sort(() => Math.random() - 0.5)
     .sort((a, b) => a._count.wikiBattlesAgainst - b._count.wikiBattlesAgainst);
   // The bot's deck is picked near the player's best deck, so a strong

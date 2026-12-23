@@ -20,6 +20,7 @@
 
 import { computePower, type RarityTier } from './scoring';
 import { hasOffensiveWord } from '@/lib/offensive-words';
+import { visibleText } from '@/lib/visible-text';
 
 export const GUILD_ROLES = ['LEADER', 'MEMBER'] as const;
 
@@ -136,8 +137,8 @@ export function guildNameReserved(name: string): boolean {
  * Parse and normalise a create-guild body.
  *
  * Names are trimmed and must be 3-30 chars; descriptions are optional
- * taglines capped at 200 chars; icon URLs must be http(s) so a
- * `javascript:` avatar can never be stored. Tags normalise to uppercase
+ * taglines capped at 200 chars; icon URLs must be pictures on
+ * Wikimedia Commons, so nobody can show others any picture from any server. Tags normalise to uppercase
  * and must be 3-4 alphanumerics; access defaults to OPEN; emblems must be
  * plain JSON objects when present.
  */
@@ -149,7 +150,7 @@ export function parseGuildInput(body: {
   emblemConfig?: unknown;
   accessType?: unknown;
 }): { ok: true; input: GuildInput } | GuildInputError {
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const name = typeof body.name === 'string' ? visibleText(body.name).replace(/\s+/g, ' ') : '';
   if (!name) return { ok: false, reason: 'NAME_REQUIRED' };
   if (name.length < GUILD_NAME_MIN_LENGTH) return { ok: false, reason: 'NAME_TOO_SHORT' };
   if (name.length > GUILD_NAME_MAX_LENGTH) return { ok: false, reason: 'NAME_TOO_LONG' };
@@ -158,7 +159,7 @@ export function parseGuildInput(body: {
   let description: string | null = null;
   if (body.description !== undefined && body.description !== null) {
     if (typeof body.description !== 'string') return { ok: false, reason: 'DESCRIPTION_TOO_LONG' };
-    description = body.description.trim() || null;
+    description = visibleText(body.description) || null;
     if (description !== null && description.length > GUILD_DESCRIPTION_MAX_LENGTH) {
       return { ok: false, reason: 'DESCRIPTION_TOO_LONG' };
     }
@@ -168,7 +169,8 @@ export function parseGuildInput(body: {
   if (body.iconUrl !== undefined && body.iconUrl !== null && body.iconUrl !== '') {
     if (typeof body.iconUrl !== 'string') return { ok: false, reason: 'BAD_ICON_URL' };
     const candidate = body.iconUrl.trim();
-    if (!/^https?:\/\/.+/i.test(candidate)) return { ok: false, reason: 'BAD_ICON_URL' };
+    if (!/^https:\/\/upload\.wikimedia\.org\/.+/i.test(candidate))
+      return { ok: false, reason: 'BAD_ICON_URL' };
     iconUrl = candidate;
   }
 
@@ -217,7 +219,7 @@ export type MessageInputError =
 export function parseMessageInput(body: {
   content?: unknown;
 }): { ok: true; content: string } | MessageInputError {
-  const content = typeof body.content === 'string' ? body.content.trim() : '';
+  const content = typeof body.content === 'string' ? visibleText(body.content) : '';
   if (!content) return { ok: false, reason: 'CONTENT_REQUIRED' };
   if (content.length > GUILD_MESSAGE_MAX_LENGTH) {
     return { ok: false, reason: 'CONTENT_TOO_LONG' };

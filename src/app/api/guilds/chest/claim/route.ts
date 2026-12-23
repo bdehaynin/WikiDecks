@@ -10,6 +10,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { claimGuildChest, GuildChestError } from '@/lib/server/guild-chest';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'You must be signed in to open a chest.' }, { status: 401 });
   let tier: unknown;
   try {
-    tier = ((await request.json()) as { tier?: unknown }).tier;
+    tier = ((await readBody(request)) as { tier?: unknown }).tier;
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

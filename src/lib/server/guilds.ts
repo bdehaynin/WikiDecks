@@ -30,6 +30,7 @@ import {
   type GuildInput,
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
+import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { ownedCardCounts } from './page-counts';
 import { retryOnConflict } from './transaction-errors';
@@ -41,7 +42,7 @@ import { seasonBounds, seasonKey, seasonLabel } from '@/lib/battle-rating';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { keepReachedChests } from './guild-chest';
-import { SCORED_GROUP_ROOMS_SQL, SCORED_WIKI_BATTLE_SQL } from './battle-record';
+import { SCORED_GROUP_ROOMS_SQL } from './battle-record';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -125,8 +126,9 @@ export async function createGuild(userId: string, input: GuildInput): Promise<Cr
     });
     if (existing) return { kind: 'already_in_guild' } as const;
 
-    const taken = await tx.guild.findUnique({
-      where: { name: input.name },
+    // "KNOWLEDGE SEEKERS" must not pass for "Knowledge Seekers".
+    const taken = await tx.guild.findFirst({
+      where: { name: sameUsername(input.name) },
       select: { id: true },
     });
     if (taken) return { kind: 'name_taken' } as const;
@@ -352,7 +354,7 @@ async function queryRankedGuilds(
       FROM guilds g LEFT JOIN weekly w ON w."guildId" = g.id
       WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
         AND (${includeStarter} OR NOT g."isHouse")
-      ORDER BY score DESC, g.id ASC LIMIT ${take}
+      ORDER BY (g."isHouse" AND ${search} = '') DESC, score DESC, g.id ASC LIMIT ${take}
     )
     -- Members and their cards are counted for the guilds shown, not for every guild.
     SELECT g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
@@ -368,7 +370,8 @@ async function queryRankedGuilds(
       FROM guild_members gm JOIN users u ON u.id = gm."userId"
       WHERE gm."guildId" = g.id
     ) r
-    ORDER BY top.score DESC, g.id ASC
+    -- Browsing opens on the starter guild: anyone can join it and it is never empty.
+    ORDER BY (g."isHouse" AND ${search} = '') DESC, top.score DESC, g.id ASC
   `;
 }
 
@@ -441,10 +444,8 @@ async function duelWins(userIds: string[]): Promise<Map<string, number>> {
       UNION ALL
       SELECT "winnerId" FROM tactical_duels WHERE "winnerId" = ANY(${userIds})
       UNION ALL
-      SELECT state->>'winnerId' FROM wiki_battles
-      -- The players' columns are indexed; the winner alone would read every battle.
-      WHERE ("challengerId" = ANY(${userIds}) OR "opponentId" = ANY(${userIds}))
-        AND ${SCORED_WIKI_BATTLE_SQL} AND state->>'winnerId' = ANY(${userIds})
+      SELECT "scoredWinnerId" FROM wiki_battles
+      WHERE "scoredWinnerId" = ANY(${userIds})
     ) AS won
     GROUP BY won."userId"
   `;
@@ -686,7 +687,7 @@ export async function giftWishlistCard(
       data: {
         guildId: giverMembership.guildId,
         authorId: giverId,
-        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username} (+${points} influence).`,
+        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username} (+${points} points).`,
       },
     });
 
@@ -768,7 +769,7 @@ export async function getGuildDetail(
         select: {
           userId: true,
           updatedAt: true,
-          user: { select: { username: true } },
+          user: { select: { username: true, profilePublic: true } },
           card: {
             select: {
               id: true,
@@ -785,6 +786,11 @@ export async function getGuildDetail(
     },
   });
   if (!guild) return { error: 'not_found' };
+  const myRole = viewerId
+    ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
+    : null;
+  // Outside the guild, a private player's wanted card stays as private as their wishlist.
+  const wishes = guild.wishlist.filter((entry) => myRole !== null || entry.user.profilePublic);
 
   return {
     guild: {
@@ -801,16 +807,14 @@ export async function getGuildDetail(
       coinsVault: guild.coinsVault,
       leaderId: guild.leaderId,
       isHouse: guild.isHouse === true,
-      myRole: viewerId
-        ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
-        : null,
+      myRole,
       roster: guild.members.map((entry) => ({
         userId: entry.userId,
         username: entry.user.username,
         role: entry.role,
         monthlyPointsContributed: entry.monthlyPointsContributed,
       })),
-      wishlist: guild.wishlist.map((entry) => ({
+      wishlist: wishes.map((entry) => ({
         userId: entry.userId,
         username: entry.user.username,
         cardId: entry.card.id,
@@ -974,6 +978,8 @@ export type FamePeriod = 'season' | 'all';
 export interface HallOfFamePlayer extends LeaderboardPlayer {
   /** Rank among active players; null for Legends. */
   rank: number | null;
+  /** A private profile, to anyone but the player and their friends: the counts stay blank. */
+  hidden?: true;
 }
 
 export interface HallOfFame {
@@ -1032,7 +1038,7 @@ async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
         UNION ALL
         SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" IS NOT NULL
         UNION ALL
-        SELECT state->>'winnerId' AS "userId" FROM wiki_battles WHERE ${SCORED_WIKI_BATTLE_SQL}
+        SELECT "scoredWinnerId" AS "userId" FROM wiki_battles WHERE "scoredWinnerId" IS NOT NULL
         UNION ALL
         SELECT m."userId" FROM room_members m
         JOIN (${SCORED_GROUP_ROOMS_SQL}) rooms ON rooms."roomId" = m."roomId"
@@ -1130,6 +1136,7 @@ export async function getHallOfFame(
     where: { id: { in: [...shown.map(({ row }) => row.id), ...legends.map((row) => row.id)] } },
     select: {
       id: true,
+      profilePublic: true,
       avatar: true,
       avatarCardId: true,
       avatarFocalX: true,
@@ -1141,16 +1148,20 @@ export async function getHallOfFame(
   const byId = new Map(details.map((row) => [row.id, row]));
   const toPlayer = (row: RankedPlayerRow, rank: number | null): HallOfFamePlayer => {
     const detail = byId.get(row.id);
+    const hidden = detail?.profilePublic === false && !wanted.has(row.id);
     return {
+      ...(hidden ? { hidden: true as const } : {}),
       rank,
       userId: row.id,
       username: row.username,
-      cardCount: Number(row.cardCount),
-      duelsWon: Number(row.duelsWon),
+      cardCount: hidden ? 0 : Number(row.cardCount),
+      duelsWon: hidden ? 0 : Number(row.duelsWon),
       score: Number(row.score),
       avatar: detail?.avatar ?? null,
       avatarCard: detail ? toAvatarCardView(detail) : null,
-      achievements: detail?.achievements.map((entry) => entry.achievement.code) ?? [],
+      achievements: hidden
+        ? []
+        : (detail?.achievements.map((entry) => entry.achievement.code) ?? []),
       active: rank !== null,
     };
   };

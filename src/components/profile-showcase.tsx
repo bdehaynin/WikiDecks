@@ -50,7 +50,7 @@ export function ProfileShowcaseComponent({
   isSelf: boolean;
   onPickSlot?: (slot: number) => void;
   onRemoveSlot?: (slot: number) => void;
-  onRename?: (index: number, name: string) => Promise<void>;
+  onRename?: (index: number, name: string) => Promise<boolean>;
   /** Opens the background themes. */
   onEdit?: () => void;
 }) {
@@ -70,7 +70,7 @@ export function ProfileShowcaseComponent({
         className={cn('space-y-5 bg-zinc-950 bg-gradient-to-br p-4', theme.frameClass)}
         style={showcaseFrameStyle(theme)}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold text-white">Card showcase</h3>
           {isSelf && onEdit ? (
             <button type="button" className="btn-ghost" onClick={onEdit}>
@@ -79,10 +79,6 @@ export function ProfileShowcaseComponent({
             </button>
           ) : null}
         </div>
-        <p className="w-fit max-w-full rounded-lg bg-surface-raised/90 px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
-          Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
-          collected cards, up to ten galleries.
-        </p>
         {galleries.map((gallery) => (
           <div key={gallery.index} className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -94,8 +90,7 @@ export function ProfileShowcaseComponent({
                     if (!onRename || saving) return;
                     setSaving(true);
                     try {
-                      await onRename(gallery.index, name);
-                      setEditing(null);
+                      if (await onRename(gallery.index, name)) setEditing(null);
                     } finally {
                       setSaving(false);
                     }
@@ -109,7 +104,7 @@ export function ProfileShowcaseComponent({
                     onChange={(e) => setName(e.target.value)}
                     className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink"
                   />
-                  <button className="btn-primary" disabled={saving}>
+                  <button className="btn-primary" disabled={saving || !name.trim()}>
                     Save name
                   </button>
                   <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>

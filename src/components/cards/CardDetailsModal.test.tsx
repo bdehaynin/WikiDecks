@@ -616,22 +616,9 @@ describe('CardDetailsModal wishlist', () => {
     expect(star.className).not.toMatch(/bg-|backdrop-blur/);
     expect(screen.queryByText('Add to wishlist')).toBeNull();
   });
-  it('toggles and persists across mounts, with a notify preference', () => {
-    const first = render(
-      <CardDetailsModal
-        card={testCard()}
-        owner={null}
-        isPro={false}
-        onClose={() => {}}
-        onChanged={() => {}}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /add to wishlist/i }));
-    expect(JSON.parse(window.localStorage.getItem('wikidecks:wishlist') ?? '[]')).toEqual([
-      { cardId: 'card-1', notify: true },
-    ]);
-    first.unmount();
-
+  it('sends a visitor to sign in instead of keeping a list nobody will see', () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { pathname: '/catalog', search: '?q=moon', assign });
     render(
       <CardDetailsModal
         card={testCard()}
@@ -641,13 +628,10 @@ describe('CardDetailsModal wishlist', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.getByRole('button', { name: /remove from wishlist/i })).toBeDefined();
-    const notify = screen.getByRole('checkbox', { name: /notify me/i });
-    expect((notify as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(notify);
-    expect(JSON.parse(window.localStorage.getItem('wikidecks:wishlist') ?? '[]')).toEqual([
-      { cardId: 'card-1', notify: false },
-    ]);
+    fireEvent.click(screen.getByRole('button', { name: /add to wishlist/i }));
+    expect(assign).toHaveBeenCalledWith('/login?callbackUrl=%2Fcatalog%3Fq%3Dmoon');
+    expect(screen.getByRole('button', { name: /add to wishlist/i })).toBeDefined();
+    vi.unstubAllGlobals();
   });
 
   it('offers market listing instead of wishlist controls for a fresh pack pull', () => {

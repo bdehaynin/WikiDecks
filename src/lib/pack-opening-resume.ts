@@ -1,3 +1,4 @@
+import { answerLost } from './api-client';
 import type { PackOpening } from './packs';
 
 const STORAGE_PREFIX = 'wikidecks:pending-pack-opening:';
@@ -100,6 +101,21 @@ export function updatePendingPackOpening(
   writePending(userId, { ...pending, ...progress });
 }
 
+/** Keep a star given or taken during the reveal, so a resumed reveal shows it. */
+export function updatePendingFavorite(
+  userId: string | null | undefined,
+  seed: string,
+  userCardId: string,
+  isFavorite: boolean,
+): void {
+  const pending = readPendingPackOpening(userId);
+  if (!pending || pending.opening.seed !== seed) return;
+  const cards = pending.opening.cards.map((card) =>
+    card.userCardId === userCardId ? { ...card, isFavorite } : card,
+  );
+  writePending(userId, { ...pending, opening: { ...pending.opening, cards } });
+}
+
 /** Clear only the opening being completed, so an older tab cannot erase a newer one. */
 export function finishPendingPackOpening(userId: string | null | undefined, seed: string): void {
   if (!userId) return;
@@ -120,6 +136,44 @@ export function pendingPackStageId(opening: PackOpening): string {
     return `theme:${opening.pack.id.slice('themed:'.length)}`;
   }
   return `pack:${opening.pack.id}`;
+}
+
+const REQUEST_KEY = 'wikidecks:pack-request';
+/** Longer ago than this, a newer card in the collection proves nothing about that pack. */
+const REQUEST_MAX_AGE_MS = 2 * 60_000;
+
+/**
+ * Remembers in this tab that a pack is on its way, until its answer arrives. A
+ * page reloaded in between never sees the cards, though the pack may be spent.
+ */
+export async function trackPackRequest<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    if (navigator.onLine !== false) window.sessionStorage.setItem(REQUEST_KEY, String(Date.now()));
+  } catch {
+    // Only the notice after a reload is lost.
+  }
+  try {
+    const answer = await run();
+    takeInterruptedPackRequest();
+    return answer;
+  } catch (cause) {
+    // Reloading cancels the request, which ends up here as a lost answer.
+    // A page still here a moment later was not reloaded, and shows the error itself.
+    if (answerLost(cause)) setTimeout(takeInterruptedPackRequest, 3_000);
+    else takeInterruptedPackRequest();
+    throw cause;
+  }
+}
+
+/** When the pack request cut off by a reload was sent, once; otherwise null. */
+export function takeInterruptedPackRequest(): number | null {
+  try {
+    const sentAt = Number(window.sessionStorage.getItem(REQUEST_KEY));
+    window.sessionStorage.removeItem(REQUEST_KEY);
+    return Date.now() - sentAt < REQUEST_MAX_AGE_MS ? sentAt : null;
+  } catch {
+    return null;
+  }
 }
 
 function writePending(userId: string | null | undefined, pending: PendingPackOpening): void {

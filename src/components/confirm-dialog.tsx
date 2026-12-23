@@ -19,6 +19,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   danger = false,
   busy = false,
+  above,
   onConfirm,
   onCancel,
 }: {
@@ -30,11 +31,13 @@ export function ConfirmDialog({
   /** Red confirm button for actions that delete something. */
   danger?: boolean;
   busy?: boolean;
+  /** See `ModalShell`. */
+  above?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   return (
-    <ModalShell title={title} onClose={() => (busy ? undefined : onCancel())}>
+    <ModalShell title={title} above={above} onClose={() => (busy ? undefined : onCancel())}>
       {children ? <div className="text-sm leading-6 text-ink-secondary">{children}</div> : null}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>

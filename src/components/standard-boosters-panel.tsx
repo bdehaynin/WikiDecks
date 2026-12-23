@@ -24,9 +24,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { Gift, Gavel, Layers, Sparkles, Swords, Timer, type LucideIcon } from 'lucide-react';
 
 import {
+  ApiError,
   answerLost,
   errorMessage,
   getBoosters,
@@ -48,6 +50,7 @@ import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { PackOpeningStatus } from './pack-opening-status';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
+import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 
 /** Past this wait, a card is almost certainly being freshly minted from a
  * live Wikipedia article rather than served from the local cache. */
@@ -66,6 +69,8 @@ export function StandardBoostersPanel({
   const { formatPrice, chargeFor } = usePrices();
   const purchaseLock = usePurchaseLock();
   const { refresh: refreshPlayer } = usePlayer();
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
 
@@ -99,6 +104,14 @@ export function StandardBoostersPanel({
     void load();
   }, [load]);
 
+  // The connection is back: read the packs without waiting for a tap.
+  useEffect(() => {
+    if (!loadFailed) return;
+    const again = () => void load();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [loadFailed, load]);
+
   // Tick every second so the countdown visibly runs down in real time.
   useEffect(() => {
     const timer = setInterval(() => setNow(serverNow()), 1000);
@@ -131,7 +144,11 @@ export function StandardBoostersPanel({
     setIsOpening(true);
     setError(null);
     try {
-      const result = await withTurnstileStepUp(openStandardBooster, requestTurnstileToken);
+      const result = await trackPackRequest(() =>
+        withTurnstileStepUp(openStandardBooster, requestTurnstileToken),
+      );
+      // Saved here too: the player may have left the page before the answer came.
+      beginPendingPackOpening(userId, result.opening);
       setOpening(result.opening);
       onOpeningChange?.(true);
       setStock({
@@ -147,7 +164,8 @@ export function StandardBoostersPanel({
       const message = errorMessage(cause, 'Could not open the pack.');
       setError(message);
       notify(message);
-      if (answerLost(cause)) void load();
+      // Opened in another tab, or no answer: show the packs left as they are now.
+      if (answerLost(cause) || (cause instanceof ApiError && cause.status === 429)) void load();
     } finally {
       setIsOpening(false);
     }
@@ -155,6 +173,7 @@ export function StandardBoostersPanel({
     canOpen,
     onOpeningChange,
     requestTurnstileToken,
+    userId,
     setStock,
     refreshPlayer,
     notify,
@@ -182,7 +201,10 @@ export function StandardBoostersPanel({
         undefined,
         chargeFor(PACK_RECHARGE_PRICE_CENTS),
       );
-      if (!session.url) throw new Error('Checkout started but returned no URL.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       const message = errorMessage(cause, 'Checkout failed. Please try again.');
@@ -227,7 +249,7 @@ export function StandardBoostersPanel({
         </div>
       ) : isLoading || !stock ? (
         <p className="py-6 text-center text-sm text-ink-muted" aria-busy="true">
-          Checking your stockpile…
+          Checking your packs…
         </p>
       ) : (
         <>
@@ -310,7 +332,10 @@ export function ProCard() {
     setPending(true);
     try {
       const session = await startCheckout('pro', undefined, undefined, chargeFor(cents));
-      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       notify(errorMessage(cause, 'Checkout failed. Please try again.'));
@@ -367,7 +392,7 @@ export function ProCard() {
           />
           <span>
             <strong className="font-semibold text-[var(--ink)]">{price} per month</strong>, billed
-            by Stripe, cancel anytime from billing settings.
+            by Stripe, cancel anytime in Settings.
           </span>
         </li>
       </ul>

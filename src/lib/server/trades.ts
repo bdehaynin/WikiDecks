@@ -10,6 +10,7 @@
  * copies dies in the same commit rather than dangling.
  */
 
+import type { CardVariant } from '@/lib/cards/variants';
 import 'server-only';
 
 import { isTopicalCategory } from '@/lib/categories/popular';
@@ -51,7 +52,8 @@ export type CreateTradeResult =
   | { kind: 'locked'; userCardId: string }
   | { kind: 'favorite'; userCardId: string; side: TradeSide }
   | { kind: 'insufficient_funds'; side: TradeSide }
-  | { kind: 'too_many_pending'; scope: 'player' | 'total'; username: string };
+  | { kind: 'too_many_pending'; scope: 'player' | 'total'; username: string }
+  | { kind: 'already_offered'; username: string };
 
 /** Thrown inside a trade transaction when a guarded debit finds no funds. */
 class FundsShortfall extends Error {
@@ -102,6 +104,20 @@ async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promis
 // core inside one transaction instead of duplicating its guards.
 type TradeTx = Pick<typeof prisma, 'user' | 'userCard' | 'auction' | 'trade' | 'friendship'>;
 
+async function areFriends(tx: Pick<TradeTx, 'friendship'>, a: string, b: string) {
+  const friendship = await tx.friendship.findFirst({
+    where: {
+      status: 'ACCEPTED',
+      OR: [
+        { requesterId: a, addresseeId: b },
+        { requesterId: b, addresseeId: a },
+      ],
+    },
+    select: { id: true },
+  });
+  return friendship !== null;
+}
+
 async function createTradeInTx(
   tx: TradeTx,
   senderId: string,
@@ -118,17 +134,8 @@ async function createTradeInTx(
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
   // Trades only go between friends (owner's rule, 2026-12-19). A counter
   // is a new offer too, so it needs the friendship to still stand.
-  const friendship = await tx.friendship.findFirst({
-    where: {
-      status: 'ACCEPTED',
-      OR: [
-        { requesterId: senderId, addresseeId: input.receiverId },
-        { requesterId: input.receiverId, addresseeId: senderId },
-      ],
-    },
-    select: { id: true },
-  });
-  if (!friendship) return { kind: 'not_friends', username: receiver.username } as const;
+  if (!(await areFriends(tx, senderId, input.receiverId)))
+    return { kind: 'not_friends', username: receiver.username } as const;
   // A player run by the game answers at once (`botRespondToTrade`).
 
   // Anti-spam: cap the offers left waiting, per partner and overall. A
@@ -145,6 +152,28 @@ async function createTradeInTx(
     }
     if (total >= TRADE_PENDING_TOTAL) {
       return { kind: 'too_many_pending', scope: 'total', username: receiver.username } as const;
+    }
+    // Sent twice after a lost answer, the same coins could be paid twice.
+    if (toPlayer > 0) {
+      const waiting = await tx.trade.findMany({
+        where: {
+          senderId,
+          receiverId: input.receiverId,
+          status: TRADE_PENDING,
+          senderCoins: input.senderCoins,
+          receiverCoins: input.receiverCoins,
+        },
+        select: { offeredCards: { select: { userCardId: true } } },
+      });
+      const asked = [...input.senderCardIds, ...input.receiverCardIds].sort().join();
+      const same = waiting.some(
+        (trade) =>
+          trade.offeredCards
+            .map((slot) => slot.userCardId)
+            .sort()
+            .join() === asked,
+      );
+      if (same) return { kind: 'already_offered', username: receiver.username } as const;
     }
   }
 
@@ -259,6 +288,7 @@ export interface TradeCardView {
     power: number;
     pageviews: number;
     isSensitive: boolean;
+    variant: CardVariant;
   };
   /**
    * Only on cards the viewer would receive in a pending offer: how many
@@ -319,6 +349,7 @@ function toTradeView(row: TradeRow): TradeView {
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
+          variant: { isFullArt: false, isShiny: slot.userCard.isShiny },
         },
       };
     }),
@@ -332,6 +363,7 @@ const TRADE_INCLUDE = {
     include: {
       userCard: {
         select: {
+          isShiny: true,
           card: {
             select: {
               id: true,
@@ -364,6 +396,7 @@ export async function listTrades(userId: string): Promise<{
   incoming: TradeView[];
   outgoing: TradeView[];
   history: TradeView[];
+  historyHasMore: boolean;
 }> {
   const [incomingRows, outgoingRows, historyRows] = await Promise.all([
     prisma.trade.findMany({
@@ -376,15 +409,7 @@ export async function listTrades(userId: string): Promise<{
       include: TRADE_INCLUDE,
       orderBy: { createdAt: 'desc' },
     }),
-    prisma.trade.findMany({
-      where: {
-        OR: [{ senderId: userId }, { receiverId: userId }],
-        status: { not: TRADE_PENDING },
-      },
-      include: TRADE_INCLUDE,
-      orderBy: { updatedAt: 'desc' },
-      take: 30,
-    }),
+    listTradeHistory(userId),
   ]);
   const incoming = incomingRows.map(toTradeView);
   const outgoing = outgoingRows.map(toTradeView);
@@ -392,7 +417,30 @@ export async function listTrades(userId: string): Promise<{
     ...incoming.flatMap((trade) => trade.offeredCards.filter((slot) => slot.side === 'SENDER')),
     ...outgoing.flatMap((trade) => trade.offeredCards.filter((slot) => slot.side === 'RECEIVER')),
   ]);
-  return { incoming, outgoing, history: historyRows.map(toTradeView) };
+  return { incoming, outgoing, ...historyRows };
+}
+
+const HISTORY_PAGE = 30;
+
+/** Settled trades, newest first, one page from `offset`. */
+export async function listTradeHistory(
+  userId: string,
+  offset = 0,
+): Promise<{ history: TradeView[]; historyHasMore: boolean }> {
+  const rows = await prisma.trade.findMany({
+    where: {
+      OR: [{ senderId: userId }, { receiverId: userId }],
+      status: { not: TRADE_PENDING },
+    },
+    include: TRADE_INCLUDE,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    skip: offset,
+    take: HISTORY_PAGE + 1,
+  });
+  return {
+    history: rows.slice(0, HISTORY_PAGE).map(toTradeView),
+    historyHasMore: rows.length > HISTORY_PAGE,
+  };
 }
 
 /**
@@ -539,6 +587,10 @@ export async function respondTrade(
         } as const;
       }
 
+      if (callerId === trade.receiverId && !(await areFriends(tx, trade.senderId, callerId))) {
+        return { kind: 'forbidden', detail: 'You can only trade with friends.' } as const;
+      }
+
       // Lock all copies before the final ownership and battle checks. Battle
       // activation takes the same row locks, so either the swap wins first
       // and the battle sees new ownership, or the battle wins and this swap
@@ -578,7 +630,7 @@ export async function respondTrade(
         where: { userCardId: { in: slots.map((slot) => slot.userCardId) }, status: 'ACTIVE' },
         select: { userCardId: true },
       });
-      const locked = new Set(lockedRows.map((row) => row.userCardId));
+      const locked = new Set(lockedRows.flatMap((row) => row.userCardId ?? []));
 
       const check = validateAccept({
         status: trade.status,
@@ -858,6 +910,7 @@ export async function getPublicInventory(
         acquiredAt: true,
         tags: true,
         isFavorite: true,
+        isShiny: true,
         inAuction: true,
         card: {
           select: {
@@ -934,6 +987,7 @@ export async function getPublicInventory(
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
+          variant: { isFullArt: false, isShiny: row.isShiny },
         },
       };
     }),

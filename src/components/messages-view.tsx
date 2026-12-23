@@ -22,6 +22,7 @@ import { ArrowLeft, Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucid
 
 import {
   ApiError,
+  answerLost,
   errorMessage,
   getPublicProfile,
   getThread,
@@ -45,10 +46,14 @@ const OPEN_POLL_MS = 4_000;
 /** Messages per read (`MESSAGE_LIMIT` in app/api/messages): a full page may hide earlier ones. */
 const THREAD_PAGE = 50;
 
+/** A list this short needs no search field. */
+const THREADS_WITHOUT_SEARCH = 10;
+
 export function MessagesView({ initialWith }: { initialWith: string | null }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
 
+  const [nameFilter, setNameFilter] = useState('');
   const [threads, setThreads] = useState<MessageThreadView[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialWith);
   // The address always names the open conversation: a link to another one (the
@@ -100,6 +105,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   useVisiblePolling(loadThreads, THREAD_POLL_MS, status === 'authenticated');
 
+  const wantedName = nameFilter.trim().toLocaleLowerCase();
+  const listed = threads.filter((thread) =>
+    thread.username.toLocaleLowerCase().includes(wantedName),
+  );
   const active = threads.find((thread) => thread.userId === activeId) ?? null;
 
   // Deep-linked threads may have no messages yet (no thread row exists):
@@ -158,7 +167,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   if (loadError && !activeName) return <LoadError message={loadError} onRetry={retry} />;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,min(16rem,35%))_minmax(0,1fr)]">
       {/* -------------------------------------------------------- Threads */}
       <section
         className={cn('panel space-y-2 p-3', activeId && 'max-lg:hidden')}
@@ -172,7 +181,19 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           </p>
         ) : threads.length > 0 ? (
           <ul className="space-y-1.5">
-            {threads.map((thread) => (
+            {threads.length > THREADS_WITHOUT_SEARCH ? (
+              <li>
+                <input
+                  type="search"
+                  value={nameFilter}
+                  onChange={(event) => setNameFilter(event.target.value)}
+                  placeholder="Search a player…"
+                  aria-label="Search conversations by player"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
+                />
+              </li>
+            ) : null}
+            {listed.map((thread) => (
               <li key={thread.userId}>
                 <button
                   type="button"
@@ -250,7 +271,9 @@ function mergeMessages(
   earlier: DirectMessageView[],
   later: DirectMessageView[],
 ): DirectMessageView[] {
-  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()];
+  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 function Conversation({
@@ -273,6 +296,7 @@ function Conversation({
   // panel says why instead of showing an empty thread with a dead composer.
   const [blocked, setBlocked] = useState(false);
   const [closedReason, setClosedReason] = useState<string | null>(null);
+  const [opened, setOpened] = useState<'loading' | 'failed' | 'yes'>('loading');
   const [hasEarlier, setHasEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
@@ -285,6 +309,7 @@ function Conversation({
       setMessages((current) => mergeMessages(current, thread.messages));
       if (!openedRef.current) {
         openedRef.current = true;
+        setOpened('yes');
         setHasEarlier(thread.messages.length >= THREAD_PAGE);
       }
       setBlocked(thread.blocked === true);
@@ -295,6 +320,7 @@ function Conversation({
       if (cause instanceof ApiError && cause.status === 403) {
         setClosedReason(cause.message);
       }
+      setOpened((now) => (now === 'yes' ? now : 'failed'));
       // Any other failed poll keeps the last messages; the next tick retries.
     }
   }, [userId]);
@@ -333,11 +359,24 @@ function Conversation({
     setIsSending(true);
     try {
       const result = await sendDirectMessage(userId, content);
-      setDraft('');
+      // The next message may already be half typed.
+      setDraft((now) => (now.trim() === content ? '' : now));
       setMessages((current) => mergeMessages(current, [result.message]));
       onSent();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not send the message.'));
+      // No answer: the message may have arrived. Show it if it did.
+      if (answerLost(cause)) {
+        const thread = await getThread(userId).catch(() => null);
+        if (thread) {
+          setMessages((current) => mergeMessages(current, thread.messages));
+          const known = new Set(messages.map((message) => message.id));
+          const arrived = thread.messages.some(
+            (message) => message.isMine && message.content === content && !known.has(message.id),
+          );
+          if (arrived) setDraft((now) => (now.trim() === content ? '' : now));
+        }
+      }
     } finally {
       setIsSending(false);
     }
@@ -415,7 +454,13 @@ function Conversation({
             </Fragment>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-ink-muted">No messages yet.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">
+            {opened === 'yes'
+              ? 'No messages yet.'
+              : opened === 'failed'
+                ? closedReason === null && 'Could not load the messages. Trying again…'
+                : 'Loading…'}
+          </p>
         )}
       </div>
 

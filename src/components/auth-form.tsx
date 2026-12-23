@@ -14,12 +14,12 @@
 
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
-import { inviteLine, SIGN_IN_THROTTLED } from '@/lib/auth-entry';
+import { inviteLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
@@ -27,6 +27,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import { registerErrors, type RegisterField } from '@/lib/register-input';
 
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
+import { useEarlyTyping } from './use-early-typing';
 
 export type AuthMode = 'login' | 'register';
 
@@ -66,6 +67,12 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const ready = useEarlyTyping(formRef, {
+    email: setEmail,
+    username: setUsername,
+    password: setPassword,
+  });
   const [error, setError] = useState<string | null>(
     searchParams.get('error') === 'google'
       ? 'Google sign-in did not finish. Try again, or use an email and password.'
@@ -188,7 +195,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         setError(
           result.error === SIGN_IN_THROTTLED
             ? 'Too many attempts. Wait 15 minutes and try again.'
-            : isRegister
+            : isRegister || result.error === SIGN_IN_UNAVAILABLE
               ? 'Could not sign you in. Please try again.'
               : 'Invalid email or password.',
         );
@@ -221,7 +228,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+      <form
+        ref={formRef}
+        method="post"
+        onSubmit={handleSubmit}
+        className="mt-6 space-y-4"
+        noValidate
+      >
         <Field
           id="email"
           label="Email"
@@ -261,7 +274,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
         {isRegister ? null : (
           <p className="-mt-2 text-right text-xs">
-            <Link href="/forgot-password" className="text-ink-accent hover:underline">
+            <Link
+              href={
+                searchParams.get('callbackUrl')
+                  ? `/forgot-password?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                  : '/forgot-password'
+              }
+              className="text-ink-accent hover:underline"
+            >
               Forgot your password?
             </Link>
           </p>
@@ -284,11 +304,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         {isRegister ? (
           <p className="text-[11px] leading-relaxed text-ink-muted">
             By creating an account you accept the{' '}
-            <Link href="/legal/terms" className="text-ink-accent hover:underline">
+            <Link href="/legal/terms" target="_blank" className="text-ink-accent hover:underline">
               Terms
             </Link>{' '}
             and acknowledge the{' '}
-            <Link href="/legal/privacy" className="text-ink-accent hover:underline">
+            <Link href="/legal/privacy" target="_blank" className="text-ink-accent hover:underline">
               Privacy Policy
             </Link>
             .
@@ -297,7 +317,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
         <button
           type="submit"
-          disabled={pending || !botCheckPassed}
+          disabled={!ready || pending || !botCheckPassed}
           className="btn-primary w-full"
           title={botCheckPassed ? undefined : 'Complete the security check to continue'}
         >

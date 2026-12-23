@@ -28,7 +28,7 @@ import {
   type MonthlyEdition,
 } from '@/lib/packs/monthly';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
-import { beginPendingPackOpening } from '@/lib/pack-opening-resume';
+import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 import { completedOpening, startProgressiveOpening } from '@/lib/progressive-pack-opening';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -39,10 +39,13 @@ import { PackOpeningStatus } from './pack-opening-status';
 export function MonthlyPackPanel({
   edition,
   onOpeningChange,
+  onOutdated,
   openRequest,
 }: {
   edition: MonthlyEdition;
   onOpeningChange?: (opening: boolean) => void;
+  /** The pack is off sale or costs something else now: the page should read the shop again. */
+  onOutdated?: () => void;
   openRequest?: number;
 }) {
   const { data: session, status } = useSession();
@@ -74,9 +77,11 @@ export function MonthlyPackPanel({
     setOpening({ opening: provisional, feed: controller.feed });
     onOpeningChange?.(true);
     try {
-      const result = await withTurnstileStepUp(
-        (token) => openMonthlyPack(edition.month, token),
-        requestTurnstileToken,
+      const result = await trackPackRequest(() =>
+        withTurnstileStepUp(
+          (token) => openMonthlyPack(edition.month, token),
+          requestTurnstileToken,
+        ),
       );
       setCoins(result.coinsRemaining);
       controller.setLineup({
@@ -102,6 +107,8 @@ export function MonthlyPackPanel({
           : errorMessage(cause, 'Could not open this monthly edition.');
       setError(message);
       notify(message);
+      // The month changed and this edition left the shop.
+      if (cause instanceof ApiError && cause.status === 404) onOutdated?.();
       if (answerLost(cause)) void refreshPlayer();
     } finally {
       setBusy(false);
@@ -110,6 +117,7 @@ export function MonthlyPackPanel({
     busy,
     edition,
     onOpeningChange,
+    onOutdated,
     requestTurnstileToken,
     setCoins,
     refreshPlayer,

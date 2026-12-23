@@ -172,7 +172,7 @@ export function ContentPreferences() {
       const result = await setUserSettings(next);
       setBlur(result.settings.blurArtwork);
       setWords(result.settings.blockedWords);
-      setDraft('');
+      if (next.blockedWords) setDraft('');
     } catch (cause) {
       setBlur(previousBlur);
       setWords(previousWords);
@@ -204,7 +204,7 @@ export function ContentPreferences() {
       </h2>
       <div className="flex items-center justify-between gap-4">
         <span className="text-sm text-ink-body">
-          {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
+          Blur sensitive images
           <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
             Blur flagged card artwork and images matching your blocked words.
           </span>
@@ -600,13 +600,13 @@ export function AppearanceSwitch() {
   const dark = preference === 'dark';
   return (
     <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
         {dark ? (
           <Moon className="h-4 w-4 text-[var(--violet-text)]" aria-hidden />
         ) : (
           <Sun className="h-4 w-4 text-[var(--pro-text)]" aria-hidden />
         )}
-        {dark ? 'Dark mode' : 'Light mode'}
+        Dark mode
         <span className="text-xs text-ink-muted">Saved on this device</span>
       </span>
       <Switch

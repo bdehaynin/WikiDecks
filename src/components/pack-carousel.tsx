@@ -15,8 +15,9 @@
  * resets their reveal state instead of showing a stale opening.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Atom,
@@ -35,12 +36,15 @@ import {
 } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
-import { readPendingPackOpening } from '@/lib/pack-opening-resume';
+import { readPendingPackOpening, takeInterruptedPackRequest } from '@/lib/pack-opening-resume';
 import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
-import { fetchRotationProgress, type RotationProgress } from '@/lib/api-client';
+import { fetchRotationProgress, getCollection, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { serverNow } from '@/lib/server-clock';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { usePlayer } from './player-provider';
 
 import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
@@ -60,6 +64,8 @@ import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
+import { useToast } from './toast-provider';
+import { ModalShell } from './modal-shell';
 import { useBackToClose } from './use-back-to-close';
 import {
   MONTHLY_PACK_CARD_COUNT,
@@ -564,9 +570,12 @@ function withPlayerPrice(
   theme: ThemedPack,
   progress: readonly RotationProgress[] | null,
 ): ThemedPack {
-  const price = progress?.find((entry) => entry.slug === theme.slug)?.price;
-  if (price === undefined || price >= theme.cost) return theme;
-  return { ...theme, cost: price, fullCost: theme.cost };
+  const entry = progress?.find(({ slug }) => slug === theme.slug);
+  if (!entry) return theme;
+  // The server's usual price, not the page's: on Monday the featured theme changes.
+  const fullCost = entry.fullPrice ?? theme.cost;
+  if (entry.price >= fullCost) return { ...theme, cost: entry.price };
+  return { ...theme, cost: entry.price, fullCost };
 }
 
 /**
@@ -630,6 +639,11 @@ export function buildPackShowcaseSelections(
   ];
 }
 
+/** When to look for a pack that was on its way at the reload: a monthly one can take 15 seconds. */
+const INTERRUPTED_PACK_CHECKS_MS = [2_500, 7_000, 14_000, 25_000, 45_000];
+
+const utcDay = () => new Date(serverNow()).toISOString().slice(0, 10);
+
 /**
  * Central stage for the pack page: a three-pack cover carousel centers
  * the active pack, with its neighbors faded behind it, over the selected
@@ -642,14 +656,59 @@ export function PackShowcase({
   themes: readonly ThemedPack[];
   monthlyEditions?: readonly MonthlyEdition[];
 }) {
-  const { coins, isPro, isLoading: playerLoading } = usePlayer();
+  const { coins, isPro, isLoading: playerLoading, refresh: refreshPlayer } = usePlayer();
+  /** A pack is on its way, on screen, or being confirmed. */
+  const stageBusy = useRef(false);
+  const openingsStarted = useRef(0);
+  const refreshPlayerRef = useRef(refreshPlayer);
+  refreshPlayerRef.current = refreshPlayer;
   const { status: sessionStatus, data: session } = useSession();
   const userId = session?.user?.id;
+  const { notify } = useToast();
   const [resumed, setResumed] = useState<{ userId: string; opening: PackOpening } | null>(null);
   useEffect(() => {
     const pending = readPendingPackOpening(userId);
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
+  // Reloaded while a pack was on its way: if it was opened, say where its cards are.
+  useEffect(() => {
+    if (!userId) return;
+    const sentAt = takeInterruptedPackRequest();
+    if (!sentAt || readPendingPackOpening(userId)) return;
+    let found = false;
+    const openingsBefore = openingsStarted.current;
+    const look = async () => {
+      // Another pack was opened since: its cards would be taken for the lost one's.
+      if (found || openingsStarted.current !== openingsBefore) return;
+      const { cards } = await getCollection({ sort: 'date-added', limit: 1 });
+      // A few seconds of slack, since the two clocks can differ.
+      if (
+        found ||
+        openingsStarted.current !== openingsBefore ||
+        !cards[0] ||
+        !(Date.parse(cards[0].acquiredAt ?? '') >= sentAt - 10_000)
+      )
+        return;
+      found = true;
+      notify('Your last pack was opened. Its cards are in your collection.', 'info');
+      void refreshPlayerRef.current();
+    };
+    const timers = INTERRUPTED_PACK_CHECKS_MS.map((delay) =>
+      setTimeout(() => void look().catch(() => undefined), delay),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [userId, notify]);
+  // The themes, their prices and the monthly editions change at midnight UTC: read the shop again.
+  const router = useRouter();
+  const shopDay = useRef(utcDay());
+  const renewShop = useCallback(async () => {
+    // Not under a pack being opened: its panel goes away with its theme.
+    if (shopDay.current === utcDay() || stageBusy.current) return;
+    shopDay.current = utcDay();
+    router.refresh();
+    setProgressVersion((version) => version + 1);
+  }, [router]);
+  useVisiblePolling(renewShop, 30_000);
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
@@ -704,7 +763,9 @@ export function PackShowcase({
     setIsOpening(false);
     setIndex(nextIndex);
   };
+  stageBusy.current = isOpening || packOnItsWay || confirmingPack !== null;
   const requestOpen = (selection: PackShowcaseSelection) => {
+    openingsStarted.current += 1;
     if (selection.kind === 'themed' || selection.kind === 'monthly') {
       setConfirmingPack(selection);
       return;
@@ -784,6 +845,7 @@ export function PackShowcase({
               themes={[current.theme]}
               progress={progress}
               onOpened={() => setProgressVersion((version) => version + 1)}
+              onOutdated={() => router.refresh()}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
             />
@@ -793,6 +855,7 @@ export function PackShowcase({
                 <div
                   role="radiogroup"
                   aria-label="Monthly edition"
+                  onKeyDown={moveWithArrows}
                   className="mx-auto flex w-fit gap-1 rounded-full border border-[var(--border)] bg-[var(--well)] p-1"
                 >
                   {current.editions.map((edition) => {
@@ -820,6 +883,7 @@ export function PackShowcase({
               <MonthlyPackPanel
                 key={current.edition.month}
                 edition={current.edition}
+                onOutdated={() => router.refresh()}
                 onOpeningChange={setIsOpening}
                 openRequest={openRequest}
               />
@@ -841,25 +905,9 @@ export function PackShowcase({
         />
       ) : null}
       {confirmingPack ? (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setConfirmingPack(null);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pack-purchase-confirm-title"
-            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-surface-raised p-6 shadow-2xl"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setConfirmingPack(null);
-            }}
-          >
-            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-ink">
-              Confirm pack purchase
-            </h2>
-            <p className="mt-2 text-sm text-ink-secondary">
+        <ModalShell title="Confirm pack purchase" onClose={() => setConfirmingPack(null)}>
+          <div>
+            <p className="text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
               {confirmingPack.kind === 'themed' && confirmingPack.theme.fullCost ? (
                 <>
@@ -907,8 +955,8 @@ export function PackShowcase({
                 </button>
               )}
             </div>
-          </section>
-        </div>
+          </div>
+        </ModalShell>
       ) : null}
     </div>
   );

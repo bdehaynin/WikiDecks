@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { declineChallenge } from '@/lib/server/battles';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
 
   let body: { duelId?: unknown };
   try {
-    body = (await request.json()) as { duelId?: unknown };
+    body = (await readBody(request)) as { duelId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

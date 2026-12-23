@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   holdCustomer: vi.fn(),
   receipt: vi.fn(),
   cosmetic: vi.fn(),
+  intent: vi.fn(),
+  cancel: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -23,7 +25,8 @@ vi.mock('@/lib/stripe', () => ({
   getWebhookSecret: () => 'test-signing-secret',
   getStripe: () => ({
     webhooks: { constructEvent: mocks.constructEvent },
-    subscriptions: { retrieve: mocks.retrieve, list: mocks.list },
+    subscriptions: { retrieve: mocks.retrieve, list: mocks.list, cancel: mocks.cancel },
+    paymentIntents: { retrieve: mocks.intent },
     checkout: { sessions: { list: mocks.sessions } },
     charges: { retrieve: mocks.charge },
   }),
@@ -42,6 +45,7 @@ vi.mock('@/lib/prisma', () => ({
   },
 }));
 
+import { BOOSTER_CAP } from '@/lib/boosters';
 import { POST } from './route';
 
 const end = 1800000000;
@@ -160,9 +164,13 @@ describe('Stripe webhook', () => {
     'credits a localized %s recharge using the USD integration amount',
     async (presentmentCurrency) => {
       const create = vi.fn().mockResolvedValue({});
-      const execute = vi.fn().mockResolvedValue(1);
+      const credit = vi.fn().mockResolvedValue({});
       mocks.transaction.mockImplementation((run) =>
-        run({ packRecharge: { create }, $executeRaw: execute }),
+        run({
+          packRecharge: { create },
+          $queryRaw: vi.fn().mockResolvedValue([{ boosters: 0 }]),
+          user: { update: credit },
+        }),
       );
       mocks.constructEvent.mockReturnValue({
         type: 'checkout.session.async_payment_succeeded',
@@ -191,13 +199,10 @@ describe('Stripe webhook', () => {
           currency: 'usd',
         },
       });
-      const [query, cap, packs, userId] = execute.mock.calls[0]!;
-      expect(query.join('?')).toContain('"freeBoosters" + ?');
-      expect(query.join('?')).toContain('LEAST(');
-      expect([cap, packs, userId]).toEqual([10, 10, 'user_test']);
-      expect(create.mock.invocationCallOrder[0]!).toBeLessThan(
-        execute.mock.invocationCallOrder[0]!,
-      );
+      expect(credit).toHaveBeenCalledWith({
+        where: { id: 'user_test' },
+        data: { freeBoosters: { increment: 10 } },
+      });
     },
   );
 
@@ -234,11 +239,50 @@ describe('Stripe webhook', () => {
     mocks.transaction.mockImplementation((run) =>
       run({
         packRecharge: { create: vi.fn().mockResolvedValue({}) },
-        $executeRaw: vi.fn().mockResolvedValue(0),
+        $queryRaw: vi.fn().mockResolvedValue([]),
       }),
     );
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await POST(request())).status).toBe(500);
+    log.mockRestore();
+  });
+
+  it('records only the packs that fit under the cap, for an exact refund', async () => {
+    const create = vi.fn().mockResolvedValue({});
+    const credit = vi.fn().mockResolvedValue({});
+    mocks.transaction.mockImplementation((run) =>
+      run({
+        packRecharge: { create },
+        $queryRaw: vi.fn().mockResolvedValue([{ boosters: BOOSTER_CAP - 2 }]),
+        user: { update: credit },
+      }),
+    );
+    mocks.constructEvent.mockReturnValue({
+      type: 'checkout.session.completed',
+      created: 1,
+      data: {
+        object: {
+          id: 'cs_cap',
+          payment_status: 'paid',
+          metadata: { kind: 'packs', userId: 'user_test' },
+        },
+      },
+    });
+    expect((await POST(request())).status).toBe(200);
+    expect(create.mock.calls[0]![0].data.packs).toBe(2);
+    expect(credit.mock.calls[0]![0].data).toEqual({ freeBoosters: { increment: 2 } });
+  });
+
+  it('cancels PRO paid for after the account was deleted', async () => {
+    mocks.user.mockResolvedValue(null);
+    mocks.retrieve.mockResolvedValue({ ...subscription, livemode: true });
+    mocks.constructEvent.mockReturnValue({
+      type: 'customer.subscription.created',
+      data: { object: subscription },
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.cancel).toHaveBeenCalledWith('sub_test');
     log.mockRestore();
   });
 
@@ -375,7 +419,7 @@ describe('Stripe webhook', () => {
       mocks.charge.mockResolvedValue(charge);
       mocks.constructEvent.mockReturnValue({
         type: 'charge.dispute.created',
-        data: { object: { id: 'dp_1', charge: 'ch_1' } },
+        data: { object: { id: 'dp_1', status: 'needs_response', charge: 'ch_1' } },
       });
       expect((await POST(request())).status).toBe(200);
       expect(mocks.charge).toHaveBeenCalledWith('ch_1');
@@ -388,13 +432,70 @@ describe('Stripe webhook', () => {
       mocks.holdCustomer.mockResolvedValue('user_test');
       mocks.constructEvent.mockReturnValue({
         type: 'charge.dispute.created',
-        data: { object: { id: 'dp_2', charge: 'ch_1' } },
+        data: { object: { id: 'dp_2', status: 'needs_response', charge: 'ch_1' } },
       });
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       expect((await POST(request())).status).toBe(200);
       expect(mocks.holdCustomer).toHaveBeenCalledWith('cus_test');
       expect(mocks.reverse).not.toHaveBeenCalled();
       warn.mockRestore();
+    });
+
+    it('leaves an inquiry alone until money is withdrawn', async () => {
+      mocks.sessions.mockResolvedValue({ data: [session] });
+      mocks.charge.mockResolvedValue(charge);
+      const dispute = { id: 'dp_3', status: 'warning_needs_response', charge: 'ch_1' };
+      mocks.constructEvent.mockReturnValue({
+        type: 'charge.dispute.created',
+        data: { object: dispute },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.reverse).not.toHaveBeenCalled();
+      mocks.constructEvent.mockReturnValue({
+        type: 'charge.dispute.funds_withdrawn',
+        data: { object: { ...dispute, status: 'needs_response' } },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.reverse).toHaveBeenCalledWith(session, 1, 'dispute');
+    });
+
+    it.each([
+      { refunded: true, disputed: false },
+      { refunded: false, disputed: true },
+    ])('grants nothing for a payment already given back: %o', async (state) => {
+      mocks.intent.mockResolvedValue({ latest_charge: { ...charge, ...state } });
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        data: {
+          object: { ...session, payment_status: 'paid', payment_intent: 'pi_1' },
+        },
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.transaction).not.toHaveBeenCalled();
+      expect(mocks.receipt).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('takes back the share refunded before a late grant', async () => {
+      mocks.sessions.mockResolvedValue({ data: [session] });
+      mocks.intent.mockResolvedValue({ latest_charge: charge });
+      mocks.transaction.mockResolvedValue(undefined);
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1,
+        data: {
+          object: {
+            ...session,
+            metadata: { ...session.metadata, coins: '2500' },
+            payment_status: 'paid',
+            payment_intent: 'pi_1',
+          },
+        },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.transaction).toHaveBeenCalledOnce();
+      expect(mocks.reverse).toHaveBeenCalledWith(session, 0.5, 'refund');
     });
 
     it('ignores refunds of charges it never sold through Checkout', async () => {

@@ -18,7 +18,9 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { discoverLimiter } from '@/lib/server/shared-rate-limit';
 import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,7 +37,7 @@ export async function POST(request: Request) {
 
   let body: { title?: unknown };
   try {
-    body = (await request.json()) as { title?: unknown };
+    body = (await readBody(request)) as { title?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }
@@ -45,8 +47,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await getOrCreateWikiCard(body.title);
+    const result = await getOrCreateWikiCard(
+      body.title,
+      async () => (await discoverLimiter.attempt(userId)).allowed,
+    );
     switch (result.kind) {
+      case 'limited':
+        return fail('Too many new cards at once. Try again later.', 429);
       case 'bad_title':
         return fail('That title cannot become a card.', 400);
       case 'not_found':

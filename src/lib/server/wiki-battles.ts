@@ -23,6 +23,9 @@ import {
   QUESTION_MS,
   TIMED_OUT,
   expireDefense,
+  owesMove,
+  PARTY_HOST_SEEN_MS,
+  partyHostAway,
   playerToMove,
   resolveDefense,
   settleTurnTimeout,
@@ -52,6 +55,7 @@ import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
+import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
@@ -225,22 +229,60 @@ export async function settleExpiredBattles({
   return closed;
 }
 
+/** A running quiz moves every few seconds; after this long, everyone has left. */
+const PARTY_IDLE_MS = 2 * 60_000;
+
+/**
+ * Moves on the group battles nobody has open. They only advance when someone
+ * looks at them, and until they end, the cards proposed in them stay locked.
+ */
+export async function settleIdleParties({
+  userId,
+  take = 20,
+}: { userId?: string; take?: number } = {}): Promise<void> {
+  const now = new Date();
+  const idle = await prisma.wikiParty.findMany({
+    where: {
+      ...(userId ? { memberIds: { has: userId } } : {}),
+      OR: [
+        { status: { notIn: terminalParty }, expiresAt: { lte: now } },
+        {
+          status: { in: ['question', 'reveal'] },
+          updatedAt: { lte: new Date(now.getTime() - PARTY_IDLE_MS) },
+        },
+      ],
+    },
+    select: { code: true, hostId: true },
+    orderBy: { updatedAt: 'asc' },
+    take,
+  });
+  for (const { code, hostId } of idle) {
+    try {
+      await partyAction(code, userId ?? hostId, { action: 'read' });
+    } catch (error) {
+      console.error('[battles] settling an idle group battle failed:', error);
+    }
+  }
+}
+
+/** The newest battles the hub lists. */
+const HUB_BATTLES = 100;
+
 export async function battleHub(userId: string) {
   const now = new Date();
-  await settleExpiredBattles({ userId });
+  await Promise.all([settleExpiredBattles({ userId }), settleIdleParties({ userId })]);
   const [battles, parties, challengeQuota, partyQuota, ladder] = await Promise.all([
     prisma.wikiBattle.findMany({
       where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
       select: {
         id: true,
         status: true,
-        state: true,
         createdAt: true,
         challenger: { select: { id: true, username: true } },
         opponent: { select: { id: true, username: true } },
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: HUB_BATTLES,
     }),
     prisma.wikiParty.findMany({
       where: {
@@ -259,15 +301,36 @@ export async function battleHub(userId: string) {
       return null;
     }),
   ]);
+  // A battle's full record is about 10 kB and the hub reads this every few seconds, so finished
+  // battles send only their winner.
+  const live = battles.filter((b) => liveBattle.includes(b.status)).map((b) => b.id);
+  const done = battles.filter((b) => b.status === 'completed').map((b) => b.id);
+  const [states, winners] = await Promise.all([
+    live.length
+      ? prisma.wikiBattle.findMany({
+          where: { id: { in: live } },
+          select: { id: true, state: true },
+        })
+      : [],
+    done.length
+      ? prisma.$queryRaw<Array<{ id: string; winnerId: string | null }>>`
+          SELECT "id", "state"->>'winnerId' AS "winnerId" FROM "wiki_battles"
+          WHERE "id" = ANY(${done})
+        `
+      : [],
+  ]);
+  const stateOf = new Map(states.map((row) => [row.id, row.state as unknown as BattleState]));
+  const winnerOf = new Map(winners.map((row) => [row.id, row.winnerId]));
   return {
     battles: battles.map((b) => {
-      const state = b.state as unknown as BattleState;
+      const state = stateOf.get(b.id);
       return {
         id: b.id,
         status: b.status,
         opponent: b.challenger.id === userId ? b.opponent.username : b.challenger.username,
-        incoming: state.players[1].id === userId,
-        winnerId: state.winnerId,
+        incoming: b.opponent.id === userId,
+        yourMove: state ? owesMove(b.status, state, userId) : false,
+        winnerId: winnerOf.get(b.id) ?? null,
         createdAt: b.createdAt.toISOString(),
       };
     }),
@@ -286,6 +349,8 @@ export async function battleHub(userId: string) {
  * use no daily challenge, so this keeps them from becoming a coin farm.
  */
 async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now: Date) {
+  // Battles finishing at the same moment are counted one after the other.
+  await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${playerId} FOR UPDATE`;
   const player = await user(tx, playerId);
   const { start } = quotaWindow(now);
   const pro = isProTier(player.subscriptionTier, player.subscriptionExpiresAt);
@@ -293,7 +358,10 @@ async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now
     where: {
       id: { not: battleId },
       status: 'completed',
-      createdAt: { gte: start },
+      // By finish time: battles started yesterday and won today count for today.
+      updatedAt: { gte: start },
+      // A battle that ended before any attack paid nothing, so it uses nothing up.
+      NOT: { state: { path: ['history'], equals: [] } },
       OR: [
         { challengerId: playerId, opponent: { isBot: true } },
         { opponentId: playerId, challenger: { isBot: true } },
@@ -346,7 +414,13 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
   requireRule(await canBuildBattleDeck(tx, challengerId), NEED_CARDS_MESSAGE);
   const against = await tx.user.findUnique({ where: { id: opponentId }, select: { isBot: true } });
-  if (!against?.isBot) {
+  if (against?.isBot) {
+    // It answers at once or never: without a deck, the challenge would wait a day for nothing.
+    requireRule(
+      await canBuildBattleDeck(tx, opponentId),
+      'This player has no cards free for a battle right now. Try another one.',
+    );
+  } else {
     const allowance = await quota(tx, challengerId, 'battle');
     requireRule(
       allowance.used < allowance.limit,
@@ -376,13 +450,94 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
   return { id: battle.id };
 }
 
-export async function challengeFriend(challengerId: string, opponentId: string) {
+export async function challengeFriend(
+  challengerId: string,
+  opponentId: string,
+): Promise<{ id: string; waiting?: true }> {
   requireRule(challengerId !== opponentId, 'You cannot challenge yourself.', 400);
   return prisma.$transaction(async (tx) => {
+    // The lock a block takes: a challenge sent at the same moment cannot survive it.
+    await lockPlayerPair(tx, challengerId, opponentId);
     const allowed = await contactAllowed(challengerId, opponentId, 'challenge', tx);
     if (!allowed.ok) throw new BattleError(allowed.message, allowed.status);
+    // Either one's unanswered challenge is the same battle: open it instead of stacking another.
+    const waiting = await tx.wikiBattle.findFirst({
+      where: {
+        status: 'pending',
+        expiresAt: { gt: new Date() },
+        OR: [
+          { challengerId, opponentId },
+          { challengerId: opponentId, opponentId: challengerId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (waiting) return { id: waiting.id, waiting: true };
     return createPendingBattle(tx, challengerId, opponentId);
   });
+}
+
+/**
+ * Forfeit the battles a player is about to leave behind, so their opponents get the win.
+ * Returns those opponents: the battle itself goes with the account, so they need to be told.
+ */
+export async function forfeitLiveBattles(userId: string): Promise<string[]> {
+  const live = await prisma.wikiBattle.findMany({
+    where: {
+      status: { in: ['deck_selection', 'active'] },
+      OR: [{ challengerId: userId }, { opponentId: userId }],
+    },
+    select: { id: true, challengerId: true, opponentId: true },
+  });
+  const winners: string[] = [];
+  for (const { id, challengerId, opponentId } of live) {
+    try {
+      // First let a clock that ran out settle the battle: that result stands.
+      let view = await battleAction(id, userId, { action: 'read' });
+      if (liveBattle.includes(view.status))
+        view = await battleAction(id, userId, { action: 'forfeit' });
+      const rival = challengerId === userId ? opponentId : challengerId;
+      if (view.winnerId === rival) winners.push(rival);
+    } catch (error) {
+      // It can end by itself in the meantime.
+      if (!(error instanceof BattleError)) throw error;
+    }
+  }
+  return winners;
+}
+
+/** Hand a player's running group battles to someone else in them: they end with their host's account. */
+export async function handOverParties(tx: Tx, userId: string): Promise<void> {
+  const parties = await tx.wikiParty.findMany({
+    where: {
+      status: { in: ['lobby', 'question', 'reveal'] },
+      OR: [{ hostId: userId }, { creatorId: userId }, { memberIds: { has: userId } }],
+    },
+    select: { id: true, hostId: true, creatorId: true, memberIds: true, status: true, state: true },
+  });
+  for (const party of parties) {
+    // Another member may have deleted their account during the game: only a player still there can host.
+    const others = party.memberIds.filter((id) => id !== userId);
+    const heir =
+      party.hostId === userId
+        ? (await tx.user.findFirst({ where: { id: { in: others } }, select: { id: true } }))?.id
+        : party.hostId;
+    if (!heir) continue;
+    const state = party.state as unknown as PartyState;
+    await tx.wikiParty.update({
+      where: { id: party.id },
+      data: {
+        hostId: heir,
+        ...(party.creatorId === userId ? { creatorId: heir } : {}),
+        ...(party.status === 'lobby'
+          ? {
+              state: json({ ...state, players: state.players.filter((p) => p.id !== userId) }),
+              memberIds: others,
+            }
+          : {}),
+      },
+    });
+  }
 }
 
 const cardSelect = {
@@ -537,15 +692,35 @@ async function ownedCards(
   });
   const auction = await tx.auction.findFirst({
     where: { userCardId: { in: ids }, status: 'ACTIVE' },
-    select: { id: true },
+    select: { userCardId: true },
   });
+  const titles = (list: typeof copies) => list.map((c) => c.card.displayTitle).join(', ');
+  const gone = copies.filter(
+    (c) => c.userId === userId && (c.inAuction || c.id === auction?.userCardId),
+  );
   requireRule(
-    !auction &&
-      copies.length === ids.length &&
-      copies.every((c) => c.userId === userId && !c.inAuction),
+    gone.length === 0,
+    gone.length > 1
+      ? `These cards are in an auction now: ${titles(gone)}. Choose others.`
+      : `${titles(gone)} is in an auction now. Choose another card.`,
+    403,
+  );
+  const left = copies.filter((c) => c.userId !== userId);
+  requireRule(
+    left.length === 0,
+    left.length > 1
+      ? `These cards are no longer in your collection: ${titles(left)}. Choose others.`
+      : `${titles(left)} is no longer in your collection. Choose another card.`,
+    403,
+  );
+  requireRule(
+    !auction && copies.length === ids.length,
     'Choose available cards from your own collection.',
     403,
   );
+  // Changes nothing, on purpose: a sale, trade or discard waiting for these copies then starts
+  // again and sees the battle, instead of going by what it read before the wait.
+  await tx.userCard.updateMany({ where: { id: { in: ids } }, data: { inAuction: false } });
   return ids.map((id) => {
     const copy = copies.find((c) => c.id === id)!;
     return cardFace(copy.card, id);
@@ -633,6 +808,8 @@ export async function battleAction(
             status === 'pending' && viewerId === battle.opponentId,
             'Only the invited player can accept a pending challenge.',
           );
+          // The challenge waits while they open a pack.
+          requireRule(await canBuildBattleDeck(tx, viewerId), NEED_CARDS_MESSAGE);
           status = 'deck_selection';
         } else if (input.action === 'withdraw_invite' || input.action === 'decline') {
           requireRule(status === 'pending', 'The challenge is no longer pending.');
@@ -700,7 +877,9 @@ export async function battleAction(
             if (!quiz.length) requestTriviaFor([card.id]);
             requireRule(
               quiz.length >= 1,
-              `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`,
+              process.env.ANTHROPIC_API_KEY
+                ? `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`
+                : `“${card.title}” is too short to make a question from. Choose another card.`,
             );
           }
           me.deck = deck;
@@ -851,7 +1030,9 @@ export async function battleAction(
               ? BOT_WIN_GUILD_POINTS
               : WIKI_BATTLE_GUILD_POINTS,
           );
-        rating = await applyBattleRating(tx, id, state, new Date(now));
+        // A battle whose clock ran out counts for the season it ran out in, however late the
+        // daily job closes it.
+        rating = await applyBattleRating(tx, id, state, expired ? battle.expiresAt : new Date(now));
       }
       if (changed)
         await tx.wikiBattle.update({
@@ -951,6 +1132,15 @@ export type PartyAction =
   | { action: 'propose'; cardId: string }
   | { action: 'answer'; index: number; answer: number };
 
+/** The host is in the waiting room, and that was last written down a while ago. */
+function hostVisitDue(state: PartyState, hostId: string, viewerId: string, now: number): boolean {
+  return (
+    state.phase === 'lobby' &&
+    viewerId === hostId &&
+    now - (state.hostSeenAt ?? 0) >= PARTY_HOST_SEEN_MS
+  );
+}
+
 export async function partyAction(
   code: string,
   viewerId: string,
@@ -964,11 +1154,13 @@ export async function partyAction(
     const now = Date.now();
     const due = state.endsAt !== null && now >= state.endsAt;
     const expired = now >= party.expiresAt.getTime() && !terminalParty.includes(state.phase);
-    if (!due && !expired)
+    const noteHost = hostVisitDue(state, party.hostId, viewerId, now);
+    if (!due && !expired && !noteHost)
       return {
         ...(await visibleParty(prisma, state, viewerId)),
         code,
         hostId: party.hostId,
+        hostAway: partyHostAway(state, now),
         serverTime: now,
       };
   }
@@ -986,6 +1178,10 @@ export async function partyAction(
         state.endsAt = null;
         changed = true;
       }
+      if (hostVisitDue(state, hostId, viewerId, now)) {
+        state.hostSeenAt = now;
+        changed = true;
+      }
       const me = state.players.find((p) => p.id === viewerId);
       if (input.action !== 'read') {
         if (input.action === 'join') {
@@ -1001,7 +1197,10 @@ export async function partyAction(
             requireRule(state.phase === 'lobby', 'You can leave while the group is in the lobby.');
             state.players = state.players.filter((p) => p.id !== viewerId);
             if (state.players.length === 0) state.phase = 'cancelled';
-            else if (hostId === viewerId) hostId = state.players[0]!.id;
+            else if (hostId === viewerId) {
+              hostId = state.players[0]!.id;
+              state.hostSeenAt = now;
+            }
           } else if (input.action === 'propose') {
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
@@ -1009,12 +1208,16 @@ export async function partyAction(
             const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random);
             requireRule(
               proposedTrivia.has(card.id) || articleQuiz(card, random).length > 0,
-              'This card needs article text for a quiz.',
+              'This card is too short to make a question from. Propose another one.',
             );
             // Lobby polls need metadata, not hundreds of full article extracts.
             me.card = { ...card, snippet: '' };
           } else if (input.action === 'start') {
-            requireRule(viewerId === hostId, 'Only the host can start.', 403);
+            requireRule(
+              viewerId === hostId || partyHostAway(state, now),
+              'Only the host can start.',
+              403,
+            );
             requireRule(
               state.phase === 'lobby' && state.players.length >= PARTY_MIN,
               'At least three players are needed.',
@@ -1027,7 +1230,10 @@ export async function partyAction(
               const j = randomInt(i + 1);
               [proposals[i], proposals[j]] = [proposals[j]!, proposals[i]!];
             }
-            const pool = proposals.slice(0, PARTY_QUESTIONS);
+            // One question per article: the first reveal would answer the next ones.
+            const pool = proposals
+              .filter((p, i) => proposals.findIndex((q) => q.card.id === p.card.id) === i)
+              .slice(0, PARTY_QUESTIONS);
             const proposedArticles = await tx.card.findMany({
               where: { id: { in: pool.map((entry) => entry.card.id) } },
               select: { id: true, snippet: true, extract: true },
@@ -1075,6 +1281,7 @@ export async function partyAction(
             });
             requireRule(state.questions.length > 0, 'No cards available to generate questions.');
             state.index = 0;
+            hostId = viewerId;
             state.phase = 'question';
             state.endsAt = now + QUESTION_MS;
           } else if (input.action === 'answer') {
@@ -1106,7 +1313,13 @@ export async function partyAction(
             state: json(state),
           },
         });
-      return { ...(await visibleParty(tx, state, viewerId)), code, hostId, serverTime: now };
+      return {
+        ...(await visibleParty(tx, state, viewerId)),
+        code,
+        hostId,
+        hostAway: partyHostAway(state, now),
+        serverTime: now,
+      };
     },
     { timeout: 15_000 },
   );

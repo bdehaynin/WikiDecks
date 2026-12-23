@@ -129,8 +129,27 @@ describe('pickCopies', () => {
     expect(pickCopies(pile, 5)).toHaveLength(5);
   });
 
+  it('gives up a shiny copy after the tagged ones', () => {
+    const shiny = copy('a-shiny', { variant: { isShiny: true } });
+    expect(pickCopies([shiny, ...pile], 4)).toEqual(['plain-1', 'plain-2', 'tagged', 'a-shiny']);
+  });
+
   it('picks nothing at zero and never more than the pile', () => {
     expect(pickCopies(pile, 0)).toEqual([]);
     expect(pickCopies(pile, 9)).toHaveLength(5);
   });
+});
+
+it('represents a pile by a copy that can be sold, not by the favorite', () => {
+  const pile = [
+    { id: 'star', free: false },
+    { id: 'spare', free: true },
+  ];
+  const [stack] = groupCopies(pile, {
+    cardId: () => 'card',
+    variant: () => ({ isFullArt: false, isShiny: false }),
+    inAuction: () => false,
+    isFree: (copy) => copy.free,
+  });
+  expect(stack!.representative.id).toBe('spare');
 });

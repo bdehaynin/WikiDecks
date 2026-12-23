@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Flame, Link2, Loader2 } from 'lucide-react';
@@ -8,6 +8,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
 import { useToast } from '@/components/toast-provider';
 import type { BattleCard } from '@/lib/wiki-battle';
+import { ApiError } from '@/lib/api-client';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
@@ -22,6 +23,8 @@ export function useBattleResource<T>(
 ) {
   const [view, setView] = useState<T | null>(null);
   const [error, setError] = useState('');
+  // Nothing at this address: asking again cannot help.
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
   const working = useRef(false);
@@ -36,8 +39,10 @@ export function useBattleResource<T>(
         setError('');
       }
     } catch (cause) {
-      if (current === version.current)
+      if (current === version.current) {
         setError(cause instanceof Error ? cause.message : 'Could not load battle.');
+        setMissing(cause instanceof ApiError && cause.status === 404);
+      }
     }
   }, [read]);
   useVisiblePolling(load, intervalMs, live && authenticated);
@@ -61,7 +66,7 @@ export function useBattleResource<T>(
       setBusy(false);
     }
   };
-  return { view, error, busy, act, load };
+  return { view, error, missing, busy, act, load };
 }
 
 export function BattleGate({ children }: { children: React.ReactNode }) {
@@ -192,6 +197,26 @@ export function QuizOptions({
   onAnswer: (index: number) => void;
   counts?: number[];
 }) {
+  // The letter shown on each answer, or its number, picks it from the keyboard.
+  const pick = useRef(onAnswer);
+  pick.current = onAnswer;
+  const count = options.length;
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select'))
+        return;
+      // A window open over the question, such as Forfeit, keeps its keys.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const key = event.key.toLowerCase();
+      if (key.length !== 1) return;
+      const index = key >= '1' && key <= '9' ? Number(key) - 1 : key.charCodeAt(0) - 97;
+      if (index >= 0 && index < count) pick.current(index);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [disabled, count]);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {options.map((option, i) => (

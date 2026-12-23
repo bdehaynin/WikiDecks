@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Gift, Loader2, Search } from 'lucide-react';
 
-import { errorMessage, listFriends, startCheckout, type FriendView } from '@/lib/api-client';
+import { errorMessage, listAllFriends, startCheckout, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import {
   getProGiftOption,
@@ -23,6 +23,7 @@ import {
   PRO_GIFT_OPTIONS,
 } from '@/lib/pro-gifts';
 
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { PRO_CTA, PRO_PILL } from './gift-art';
 import { ModalShell } from './modal-shell';
 import { usePrices, usePurchaseLock } from './price-provider';
@@ -47,9 +48,9 @@ export function GiftProModal({
 
   useEffect(() => {
     let cancelled = false;
-    void listFriends()
-      .then((result) => {
-        if (!cancelled) setFriends(result.friends);
+    void listAllFriends()
+      .then((all) => {
+        if (!cancelled) setFriends(all);
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -77,7 +78,10 @@ export function GiftProModal({
         chargeFor(option.priceCents),
         { recipientId: friend.userId, months: option.months, note: note.trim() || undefined },
       );
-      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       setError(errorMessage(cause, 'Checkout failed. Please try again.'));
@@ -98,7 +102,12 @@ export function GiftProModal({
         One-time payment, no subscription. Your friend&apos;s PRO starts right away.
       </p>
 
-      <div role="radiogroup" aria-label="Gift length" className="grid grid-cols-4 gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Gift length"
+        onKeyDown={moveWithArrows}
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(4.25rem,45%),1fr))] gap-2"
+      >
         {PRO_GIFT_OPTIONS.map((entry) => {
           const selected = entry.months === months;
           const discount = giftDiscountPercent(entry);
@@ -168,6 +177,7 @@ export function GiftProModal({
             <ul
               role="radiogroup"
               aria-label="Friend"
+              onKeyDown={moveWithArrows}
               className="max-h-44 space-y-1 overflow-y-auto pr-1"
             >
               {shown.map((entry) => {

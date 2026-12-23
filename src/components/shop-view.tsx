@@ -17,9 +17,17 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
 
-import { backgroundById, matById } from '@/lib/cosmetics';
+import {
+  backgroundById,
+  DEFAULT_BACKGROUND_ID,
+  DEFAULT_MAT_ID,
+  matById,
+  serverMatId,
+  serverRoomId,
+} from '@/lib/cosmetics';
 import {
   ApiError,
+  answerLost,
   buyCosmetic,
   equipCosmetic,
   errorMessage,
@@ -49,7 +57,7 @@ function priceLabel(item: CosmeticStoreItem, formatPrice: (cents: number) => str
 
 export function ShopView() {
   const { data: session, status } = useSession();
-  const { setCoins, isPro } = usePlayer();
+  const { setCoins, isPro, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { chargeFor } = usePrices();
 
@@ -99,6 +107,11 @@ export function ShopView() {
       await load();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not complete the purchase.'));
+      // Bought in another tab, or no answer: show what is owned now.
+      if (answerLost(cause) || (cause instanceof ApiError && cause.status === 409)) {
+        void load();
+        void refreshPlayer();
+      }
     } finally {
       buying.current = false;
       setBusy(null);
@@ -156,7 +169,7 @@ export function ShopView() {
       <ShopSection
         title="Play mats"
         items={mats}
-        equippedId={equipped.matId}
+        equippedId={equipped.matId ?? serverMatId(DEFAULT_MAT_ID)}
         isPro={isPro}
         busy={busy}
         signedIn={isSignedIn}
@@ -166,7 +179,7 @@ export function ShopView() {
       <ShopSection
         title="Room backgrounds"
         items={rooms}
-        equippedId={equipped.roomBgId}
+        equippedId={equipped.roomBgId ?? serverRoomId(DEFAULT_BACKGROUND_ID)}
         isPro={isPro}
         busy={busy}
         signedIn={isSignedIn}
@@ -201,7 +214,7 @@ function ShopSection({
   return (
     <section aria-label={title} className="space-y-3">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">{title}</h2>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((item) => {
           const equipped = equippedId === item.id;
           const busyBuy = busy === `buy:${item.id}`;

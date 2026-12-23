@@ -16,7 +16,7 @@ export const APP_NAME = 'WikiDecks';
 export const PRO_NAME = 'WikiDecks PRO';
 
 export const APP_TAGLINE =
-  'A collectible trading card game generated from English Wikipedia. Rarity comes from real pageviews, ATK from article length, DEF from sourcing.';
+  'Collect Wikipedia articles as trading cards. The more an article is read, the rarer its card. Longer articles attack harder, better ones defend better.';
 
 export const APP_SHORT_TAGLINE =
   'Collect, trade and battle with cards made from Wikipedia articles.';

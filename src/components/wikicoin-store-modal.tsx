@@ -5,7 +5,7 @@
  * ---------------------------------------------------------------------------
  * The store popup opened from the balance chip at the top right: buy
  * WikiCoins, or subscribe to PRO. Prices are the exact amounts charged (see
- * `lib/local-prices.ts`); PRO is billed in USD. Purchases hand off to Stripe
+ * `lib/local-prices.ts`), PRO included. Purchases hand off to Stripe
  * Checkout exactly like the settings page does.
  */
 
@@ -37,7 +37,10 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
     setPending(bundleId);
     try {
       const session = await startCheckout('coins', bundleId, undefined, chargeFor(priceCents));
-      if (!session.url) throw new Error('Checkout started but no redirect URL was returned.');
+      if (!session.url)
+        throw new Error(
+          'The payment page did not open. You have not been charged. Please try again.',
+        );
       window.location.href = session.url;
     } catch (cause) {
       notify(errorMessage(cause, 'Checkout failed. Please try again.'));
@@ -63,16 +66,18 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
           {bundles.map((bundle) => (
             <li
               key={bundle.id}
-              className="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3"
+              className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3 sm:gap-3"
             >
               <span
                 aria-hidden
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30 max-[350px]:hidden"
               >
                 <WikicoinIcon />
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-lg font-bold text-[var(--pro-text)]">{bundle.label}</p>
+              <div className="min-w-[6rem] flex-1">
+                <p className="text-base font-bold text-[var(--pro-text)] sm:text-lg">
+                  {bundle.label}
+                </p>
               </div>
               <button
                 type="button"

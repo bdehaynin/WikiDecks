@@ -68,6 +68,9 @@ const BAND = /cannibal corpse/gi;
 
 const LEAD = /\b(?:pornograph|hentai|snuff film)/i;
 
+/** "All non-pornographic films", "anti-pornography groups": the opposite of an adult card. */
+const OPPOSED = /\b(?:non|anti)[- ]?pornograph/gi;
+
 /** Known-benign technical phrases, checked before the title is judged. */
 const BENIGN_PHRASES = [
   'execution unit',
@@ -97,7 +100,7 @@ export interface SensitivityInput {
 /** True when the card is adult or shows very graphic violence. */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
   const title = input.wikiTitle;
-  const description = input.description ?? '';
+  const description = (input.description ?? '').replace(OPPOSED, '');
   const categories = input.categories ?? [];
   const fileCategories = input.fileCategories ?? [];
   if ([title, description, ...categories, ...fileCategories].some((text) => ADULT.test(text))) {
@@ -113,6 +116,6 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
         signal.test(category.replace(BAND, '')),
       ),
     ) ||
-    LEAD.test(input.extract ?? '')
+    LEAD.test((input.extract ?? '').replace(OPPOSED, ''))
   );
 }
