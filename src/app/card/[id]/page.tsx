@@ -104,7 +104,7 @@ export default async function CardSharePage({ params }: Props) {
       />
 
       <section className="flex flex-col items-center gap-5 pt-4 md:min-h-[32rem] md:flex-row md:justify-center md:gap-16">
-        <div className="relative isolate w-52 shrink-0 md:w-80">
+        <div className="relative isolate w-60 shrink-0 md:w-80">
           <div
             aria-hidden
             className="share-card-glow"
@@ -112,7 +112,15 @@ export default async function CardSharePage({ params }: Props) {
           />
           <div className="motion-safe:animate-float-slow">
             <CardTilt>
-              <WikiCard card={card} interactive={false} action={null} priority skipArticleFetch />
+              <WikiCard
+                card={card}
+                size="lg"
+                gridDensity="large"
+                interactive={false}
+                action={null}
+                priority
+                skipArticleFetch
+              />
             </CardTilt>
           </div>
         </div>
@@ -141,7 +149,7 @@ export default async function CardSharePage({ params }: Props) {
               {APP_NAME} turns Wikipedia into trading cards. Can you pull this one?
             </p>
           </NewcomerOnly>
-          <CardPageActions cardId={card.id} />
+          <CardPageActions card={card} />
         </div>
       </section>
 
