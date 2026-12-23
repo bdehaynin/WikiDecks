@@ -41,7 +41,9 @@ beforeEach(() => {
   mocks.query.mockImplementation(async (strings: readonly string[]) =>
     strings.join('?').includes('rebuild_rotating_theme_cards') ? [{ written: 12 }] : [],
   );
-  mocks.transaction.mockImplementation(async (steps: Promise<unknown>[]) => Promise.all(steps));
+  mocks.transaction.mockImplementation(async (run: (tx: unknown) => Promise<unknown>) =>
+    run({ $queryRaw: mocks.query }),
+  );
   mocks.findUser.mockResolvedValue({ coins: 10_000 });
   mocks.findPurchase.mockResolvedValue(null);
 });
@@ -125,6 +127,9 @@ describe('rotating theme lists are built only by the daily job', () => {
       .filter(([strings]) => (strings as readonly string[]).join('?').includes('statement_timeout'))
       .map(([, value]) => value);
     expect(limits).toEqual(results.map(() => '200000'));
+    // Prisma's own limit (5 s by default) must not end before the database's.
+    for (const [, options] of mocks.transaction.mock.calls)
+      expect(options.timeout).toBeGreaterThan(200_000);
   });
 
   it('starts no theme without enough time left and keeps its list', async () => {

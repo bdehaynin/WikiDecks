@@ -210,20 +210,22 @@ function myBidToListing(bid: MyBid): AuctionListing {
     seller: bid.seller,
     isSeller: false,
     isHighestBidder: bid.winning,
+    hasBid: true,
     myMaxBid: bid.myMaxBid ?? null,
     card: {
       id: bid.card.id,
-      wikiTitle: bid.card.displayTitle,
+      wikiTitle: bid.card.wikiTitle,
       displayTitle: bid.card.displayTitle,
-      snippet: '',
+      snippet: bid.card.snippet,
+      extract: bid.card.extract,
       imageUrl: bid.card.imageUrl,
       rarity: bid.card.rarity as RarityTier,
       rarityLabel: bid.card.rarityLabel,
-      raritySlug: '',
+      raritySlug: RARITY_SLUGS[bid.card.rarity as RarityTier],
       atk: bid.card.atk,
       def: bid.card.def,
       power: bid.card.power,
-      pageviews: 0,
+      pageviews: bid.card.pageviews,
       isSensitive: bid.card.isSensitive,
       variant: bid.card.variant,
     },
@@ -381,6 +383,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   });
   const [boardHasMore, setBoardHasMore] = useState(false);
   const [boardLoadingMore, setBoardLoadingMore] = useState(false);
+  // Counts the reads of the board that closed at least one lot.
+  const [settledRound, setSettledRound] = useState(0);
   const boardRequestRef = useRef(0);
   const lastSettleRef = useRef(0);
   const refresh = useCallback(async () => {
@@ -393,6 +397,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         try {
           const settled = await settleAuctions();
           if (settled.count > 0 && isSignedInRef.current) {
+            setSettledRound((round) => round + 1);
             const balance = await getCollection({ limit: 0 });
             setCoinsRef.current(balance.coins);
           }
@@ -576,6 +581,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     window.addEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
     return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, refreshSalesOnNotification);
   }, [refresh, refreshPastSales, refreshListings, refreshBids]);
+
+  // Lots just closed: the bids read at the same moment still show them as running.
+  useEffect(() => {
+    if (settledRound === 0) return;
+    void refreshBids();
+    void refreshListings();
+  }, [settledRound, refreshBids, refreshListings]);
 
   const loadMoreHistory = useCallback(async () => {
     if (!bids?.historyCursor || historyLoadingMore) return;
@@ -1872,7 +1884,9 @@ function AuctionPage({
       untilClose > 0 && untilClose < 15 * 60_000
         ? window.setTimeout(() => void poll(), untilClose + 1_500)
         : undefined;
-    if (untilClose <= 0) void poll();
+    // My bids does not know who leads: a lot opened from there asks at once.
+    const leaderUnknown = shownRef.current.highestBidderId && !shownRef.current.highestBidder;
+    if (untilClose <= 0 || leaderUnknown) void poll();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
