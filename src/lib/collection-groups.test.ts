@@ -134,3 +134,17 @@ describe('pickCopies', () => {
     expect(pickCopies(pile, 9)).toHaveLength(5);
   });
 });
+
+it('represents a pile by a copy that can be sold, not by the favorite', () => {
+  const pile = [
+    { id: 'star', free: false },
+    { id: 'spare', free: true },
+  ];
+  const [stack] = groupCopies(pile, {
+    cardId: () => 'card',
+    variant: () => ({ isFullArt: false, isShiny: false }),
+    inAuction: () => false,
+    isFree: (copy) => copy.free,
+  });
+  expect(stack!.representative.id).toBe('spare');
+});

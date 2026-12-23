@@ -1707,9 +1707,14 @@ function AuctionPage({
       String(Math.max(minimum, (Number.isFinite(parsedAmount) ? parsedAmount : minimum) + delta)),
     );
 
+  // The tile that was pressed is gone: keyboard focus starts at the lot's top.
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
+
   return (
     <div className="touch-pan-y space-y-4 [overscroll-behavior-y:contain]">
       <button
+        ref={backRef}
         type="button"
         onClick={onBack}
         className="inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink-body"

@@ -6,7 +6,7 @@
  *
  * A deck stores copy ids only. Listing resolves them against the player's
  * collection: copies that are gone (traded, sold, dusted) drop out, and
- * copies that are busy (auction, trade, another battle) are flagged with the
+ * copies that are busy (auction, another battle) are flagged with the
  * reason. Locking a deck in a battle re-checks everything on the server, so
  * these flags are guidance, not authorization.
  */
@@ -16,6 +16,7 @@ import 'server-only';
 import { prisma } from '@/lib/prisma';
 import type { RarityTier } from '@/lib/scoring';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { BATTLE_UNAVAILABLE_LOCKS } from '@/lib/wiki-battle';
 import { collectionLocks } from './collection-tools';
 
 export const BATTLE_DECK_LIMIT = 10;
@@ -94,7 +95,12 @@ export async function listBattleDecks(userId: string): Promise<SavedDeck[]> {
     collectionLocks(prisma, ids),
   ]);
   const byId = new Map(copies.map((copy) => [copy.id, copy]));
-  const lockById = new Map(locks.map((lock) => [lock.userCardId, lock.reason]));
+  // A card offered in a trade can still battle.
+  const lockById = new Map(
+    locks
+      .filter((lock) => BATTLE_UNAVAILABLE_LOCKS.includes(lock.reason))
+      .map((lock) => [lock.userCardId, lock.reason]),
+  );
 
   return decks.map((deck) => {
     const cards = deck.userCardIds.flatMap((id): SavedDeckCard[] => {

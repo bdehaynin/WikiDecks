@@ -262,8 +262,31 @@ describe('TradeUpPanel non-favorites sweep', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Trade up' }));
     });
-    // Three spare copies of z, then the first only copy fills the price.
+    // Three spare copies of z, then the first only copy fills the price: ask first.
+    expect(tradeUpCraft).not.toHaveBeenCalled();
+    expect(screen.getByText(/your only copy, so it will leave your collection: /)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up 4 cards' }));
+    });
     expect(tradeUpCraft).toHaveBeenCalledWith(['z-2', 'z-3', 'z-4', 'copy-a']);
+  });
+
+  it('keeps shiny and showcase copies out of the duplicates', async () => {
+    const twin = card('z', 'COMMON');
+    mockedCollection.mockResolvedValue(
+      shelf([
+        ...['z-1', 'z-2', 'z-3', 'z-4'].map((id) => copy(twin, id)),
+        { ...copy(twin, 'z-shiny'), variant: { isFullArt: false, isShiny: true } },
+        { ...copy(twin, 'z-pinned'), inShowcase: true },
+      ]),
+    );
+    mockedBulkCraft.mockResolvedValue({ craftCount: 1, consumedCount: 4, crafts: [] } as never);
+    render(<TradeUpPanel />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up all duplicates (4)' }));
+    });
+    expect(mockedBulkCraft).toHaveBeenCalledWith(['z-1', 'z-2', 'z-3', 'z-4']);
   });
 
   it('asks before trading away cards the player owns only once', async () => {

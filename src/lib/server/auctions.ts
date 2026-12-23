@@ -17,6 +17,7 @@ import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { afterResponse } from '@/lib/server/after-response';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { wishlistAlertLimiter } from './shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
 import { bidCounts } from './page-counts';
@@ -185,6 +186,9 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
     },
   });
   if (!auction || auction.status !== 'ACTIVE') return 0;
+  // Listing, cancelling and listing again must not ring the same phones each time.
+  const pace = await wishlistAlertLimiter.attempt(`${auction.sellerId}:${auction.cardId}`);
+  if (!pace.allowed) return 0;
   // A set's bulk add stores wishes by title; link them to this card first so
   // players who wished for it before it was minted hear about it too.
   await linkWishlistCards({ wikiTitle: auction.card.wikiTitle }).catch((error: unknown) => {

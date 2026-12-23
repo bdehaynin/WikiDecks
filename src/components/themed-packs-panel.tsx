@@ -48,7 +48,7 @@ import { themedPackArt } from '@/lib/packs/pack-art';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
-import { beginPendingPackOpening } from '@/lib/pack-opening-resume';
+import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 import { completedOpening, startProgressiveOpening } from '@/lib/progressive-pack-opening';
 
 import { usePlayer } from './player-provider';
@@ -148,24 +148,31 @@ export function ThemedPacksPanel({
     setOpening({ opening: provisional, feed: controller.feed });
     onOpeningChange?.(true);
     try {
-      const result = await withTurnstileStepUp(
-        (token) =>
-          openThemedPackProgressive(
-            theme.slug,
-            token,
-            {
-              onLineup: (slots) =>
-                controller.setLineup({
-                  rarities: slots.map((slot) => slot.rarity),
-                  variants: slots.map((slot) => slot.variant),
-                }),
-              onArtwork: (slot, imageUrl) => controller.hintArtwork(slot, imageUrl),
-              onSlot: (slot) =>
-                controller.setCard(slot.slot, toDisplayCard(slot.card), slot.rarity, slot.variant),
-            },
-            theme.kind === 'rotating' ? theme.cost : undefined,
-          ),
-        requestTurnstileToken,
+      const result = await trackPackRequest(() =>
+        withTurnstileStepUp(
+          (token) =>
+            openThemedPackProgressive(
+              theme.slug,
+              token,
+              {
+                onLineup: (slots) =>
+                  controller.setLineup({
+                    rarities: slots.map((slot) => slot.rarity),
+                    variants: slots.map((slot) => slot.variant),
+                  }),
+                onArtwork: (slot, imageUrl) => controller.hintArtwork(slot, imageUrl),
+                onSlot: (slot) =>
+                  controller.setCard(
+                    slot.slot,
+                    toDisplayCard(slot.card),
+                    slot.rarity,
+                    slot.variant,
+                  ),
+              },
+              theme.kind === 'rotating' ? theme.cost : undefined,
+            ),
+          requestTurnstileToken,
+        ),
       );
       // The purchase is committed: the cards are owned, and the opening can be resumed.
       controller.commit(result.slots.map((slot) => slot.card.userCardId));

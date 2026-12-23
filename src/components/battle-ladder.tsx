@@ -61,7 +61,7 @@ export function UnratedNote({
   } else if (result && !result.rated) {
     text = `Unrated: these two players have already played ${RATED_GAMES_PER_PAIR} ranked battles in ${seasonLabel(result.season)}.`;
   } else if (!result && attacks === 0) {
-    text = 'Unrated: the battle ended before the first attack.';
+    text = 'Unrated: the battle ended before the first attack was answered.';
   }
   return text ? <p className="text-xs text-ink-muted">{text}</p> : null;
 }

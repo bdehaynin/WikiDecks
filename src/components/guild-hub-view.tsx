@@ -22,6 +22,7 @@ import {
 import { serverNow } from '@/lib/server-clock';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
+import { useToast } from './toast-provider';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
@@ -157,7 +158,9 @@ function GuildMenu({
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      root.current?.querySelector('button')?.focus();
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -254,16 +257,22 @@ export function GuildHubDashboard({
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
   const [copied, setCopied] = useState(false);
+  const { notify } = useToast();
+  const leaving = useRef(false);
   const load = useCallback(async () => {
     try {
       const next = await getGuildHome();
       setData(next);
       setError('');
-      if (!next.home) onChanged();
+      if (!next.home) {
+        // Removed by the leader while the page was open: say so.
+        if (!leaving.current) notify(`You are no longer in ${guild.name}.`, 'info');
+        onChanged();
+      }
     } catch (e) {
       setError(errorMessage(e, 'Couldn’t load guild activity.'));
     }
-  }, [onChanged]);
+  }, [onChanged, notify, guild.name]);
   useVisiblePolling(load, 15_000);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -313,10 +322,12 @@ export function GuildHubDashboard({
     setBusy(true);
     setError('');
     try {
+      leaving.current = true;
       await leaveGuild();
       setModal(null);
       onChanged();
     } catch (e) {
+      leaving.current = false;
       setError(errorMessage(e, 'Couldn’t leave the guild.'));
     } finally {
       setBusy(false);

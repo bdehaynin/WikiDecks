@@ -104,7 +104,12 @@ export function SearchPalette() {
       setActive(0);
       return;
     }
+    const opener = document.activeElement;
     inputRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   useEffect(() => {

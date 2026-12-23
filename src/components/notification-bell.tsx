@@ -95,6 +95,11 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // The panel sits at the end of the page: without this, Tab goes through the menu first.
+  useEffect(() => {
+    if (open) panelRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   const live = isLiveAuctionRoute(pathname);
 
@@ -285,10 +290,12 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
             <>
               <div className="fixed inset-0 z-40" aria-hidden onClick={() => setOpen(false)} />
               <div
+                ref={panelRef}
+                tabIndex={-1}
                 role="dialog"
                 aria-label="Notifications"
                 style={panelStyle}
-                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)]"
+                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)] outline-none"
               >
                 <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
                   <h2 className="text-sm font-semibold text-ink">Notifications</h2>

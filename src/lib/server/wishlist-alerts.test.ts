@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   linkWishlistCards: vi.fn(),
 }));
 
+const pace = vi.hoisted(() => ({ attempt: vi.fn(async () => ({ allowed: true })) }));
+vi.mock('./shared-rate-limit', () => ({ wishlistAlertLimiter: pace }));
 vi.mock('@/lib/server/wishlist-links', () => ({ linkWishlistCards: mocks.linkWishlistCards }));
 
 vi.mock('@/lib/server/email-notices', () => ({
@@ -74,6 +76,12 @@ describe('notifyWishlisters', () => {
     expect(mocks.linkWishlistCards.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.profileWishlist.findMany.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it('does not ring again when the same card is relisted within the hour', async () => {
+    pace.attempt.mockResolvedValueOnce({ allowed: false });
+    expect(await notifyWishlisters('auction-1')).toBe(0);
+    expect(pace.attempt).toHaveBeenCalledWith(expect.stringMatching(/:moon$/));
   });
 
   it('still alerts linked wishes when linking fails', async () => {

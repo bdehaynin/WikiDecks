@@ -1,4 +1,5 @@
 import 'server-only';
+import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import {
   giftDayKey,
@@ -256,7 +257,7 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
           if (member.role !== 'LEADER')
             throw new GuildActionError('Only the guild leader can do that.', 403);
           if (action === 'edit') {
-            const name = typeof body.name === 'string' ? body.name.trim() : '';
+            const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
             const description = typeof body.description === 'string' ? body.description.trim() : '';
             if (
               name.length < 3 ||
@@ -269,6 +270,11 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
             if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
             if (hasOffensiveWord(name) || hasOffensiveWord(description))
               throw new GuildActionError(GUILD_OFFENSIVE_MESSAGE);
+            const taken = await tx.guild.findFirst({
+              where: { id: { not: guildId }, name: sameUsername(name) },
+              select: { id: true },
+            });
+            if (taken) throw new GuildActionError('That guild name is taken.', 409);
             await tx.guild.update({
               where: { id: guildId },
               data: { name, description: description || null },

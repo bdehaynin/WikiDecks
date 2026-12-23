@@ -95,7 +95,8 @@ import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
-import { useBackToClose } from '../use-back-to-close';
+import { ConfirmDialog } from '../confirm-dialog';
+import { useDialogControls } from '../use-dialog-controls';
 import { LinkedCardsSection } from './linked-cards';
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
@@ -367,24 +368,8 @@ export function CardDetailsModal({
     [notify],
   );
 
-  useBackToClose(true, onClose);
-  useBackToClose(confirmingDust, () => {
-    if (!isDusting) setConfirmingDust(false);
-  });
-
-  // Backdrop Escape closes; body scroll locks while open.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose]);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
 
   // Market data loads lazily on first tab open. Keep the result keyed to
   // the card so a reused modal never shows a previous card's prices.
@@ -564,6 +549,8 @@ export function CardDetailsModal({
         role="presentation"
       >
         <div
+          ref={panel}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
@@ -610,7 +597,7 @@ export function CardDetailsModal({
           {/* On desktop this column is the only thing that can scroll (and
               only on short windows); its scrollbar is hidden so the dialog
               shows none. Phones scroll the dialog itself, once. */}
-          <div className="row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
+          <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -1033,59 +1020,19 @@ export function CardDetailsModal({
         </div>
       </div>
       {confirmingDust ? (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4"
-          role="presentation"
-          onClick={() => {
-            if (!isDusting) setConfirmingDust(false);
-          }}
+        <ConfirmDialog
+          title="Discard this copy?"
+          confirmLabel={isDusting ? 'Discarding…' : 'Discard card'}
+          danger
+          above
+          busy={isDusting}
+          onCancel={() => setConfirmingDust(false)}
+          onConfirm={() => void dust()}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="discard-copy-title"
-            className="panel w-full max-w-md space-y-4 p-5"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
-              event.stopPropagation();
-              if (!isDusting) setConfirmingDust(false);
-            }}
-          >
-            <h2 id="discard-copy-title" className="text-lg font-semibold text-ink">
-              Discard this copy?
-            </h2>
-            <p className="text-sm leading-6 text-ink-secondary">
-              You own {ownedCount ?? '…'}. This permanently removes one copy of{' '}
-              <span className="font-medium text-ink">{card.displayTitle}</span> and credits{' '}
-              {formatWikicoins(dustValue(card.rarity))}.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                autoFocus
-                className="btn-ghost"
-                disabled={isDusting}
-                onClick={() => setConfirmingDust(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                disabled={isDusting}
-                onClick={() => void dust()}
-              >
-                {isDusting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Recycle className="h-4 w-4" aria-hidden />
-                )}
-                {isDusting ? 'Discarding…' : 'Discard card'}
-              </button>
-            </div>
-          </div>
-        </div>
+          You own {ownedCount ?? '…'}. This permanently removes one copy of{' '}
+          <span className="font-medium text-ink">{card.displayTitle}</span> and credits{' '}
+          {formatWikicoins(dustValue(card.rarity))}.
+        </ConfirmDialog>
       ) : null}
       {listingCard ? (
         <AuctionListingModal

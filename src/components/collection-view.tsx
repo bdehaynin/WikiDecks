@@ -92,7 +92,9 @@ import {
   cardGridClassName,
   useCardGridSize,
 } from './card-grid-size';
+import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
+import { useDialogControls } from './use-dialog-controls';
 import { useKeptPlace } from './use-kept-place';
 
 const PAGE_LIMIT = 50;
@@ -255,7 +257,6 @@ export function CollectionView() {
   useBackToClose(commonDiscard !== null, () => {
     if (!commonBusy) setCommonDiscard(null);
   });
-  useBackToClose(confirmBulkDust, () => setConfirmBulkDust(false));
 
   // The Clean up menu closes on an outside click or Escape, like other menus.
   useEffect(() => {
@@ -338,11 +339,12 @@ export function CollectionView() {
 
   /**
    * The grid star stands for the whole stack: it is filled only when every
-   * copy shown is a favorite, and a tap protects (or releases) all of them.
+   * copy that can be one is a favorite, and a tap protects (or releases) them.
    */
   async function toggleFavorite(copies: CollectionCard[]) {
-    const next = !copies.every((copy) => copy.isFavorite);
-    const ids = new Set(copies.map((copy) => copy.userCardId));
+    const next = !isStackFavorite(copies);
+    const targets = next ? starrable(copies) : copies;
+    const ids = new Set(targets.map((copy) => copy.userCardId));
     // Optimistic: flip the stars now, reconcile on the next load.
     setData((current) =>
       current
@@ -365,7 +367,7 @@ export function CollectionView() {
         : current,
     );
     try {
-      if (copies.length === 1) await setFavorite(copies[0]!.userCardId, next);
+      if (targets.length === 1) await setFavorite(targets[0]!.userCardId, next);
       else await manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] });
     } catch (cause) {
       const message = errorMessage(cause, 'Could not update this favorite.');
@@ -416,12 +418,12 @@ export function CollectionView() {
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      await manageCollection({
+      const result = await manageInBatches({
         action: isFavorite ? 'favorite' : 'unfavorite',
         ids: selected,
       });
       notify(
-        `${formatNumber(selected.length)} card${selected.length === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites.`,
+        `${formatNumber(result.updated)} card${result.updated === 1 ? '' : 's'} ${isFavorite ? 'added to' : 'removed from'} favorites${result.skipped ? `, skipped ${formatNumber(result.skipped)}` : ''}.`,
         'success',
       );
       setSelectedIds(new Set());
@@ -440,7 +442,7 @@ export function CollectionView() {
     if (!normalized || selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      const result = await manageCollection({
+      const result = await manageInBatches({
         action: mode === 'add' ? 'add-tag' : 'remove-tag',
         ids: selected,
         tag: normalized,
@@ -510,7 +512,7 @@ export function CollectionView() {
     if (selected.length === 0 || bulkBusy) return;
     setBulkBusy(true);
     try {
-      const result = await manageCollection({
+      const result = await manageInBatches({
         action: 'discard',
         ids: selected,
       });
@@ -539,10 +541,10 @@ export function CollectionView() {
   const toFavorite = selectedCopies.filter((copy) => !copy.isFavorite).length;
   const toUnfavorite = selectedCopies.filter((copy) => copy.isFavorite).length;
   const withTags = selectedCopies.filter((copy) => (copy.tags ?? []).length > 0).length;
-  // Favorites and copies held by an auction, trade or battle are skipped; each
+  // Favorites, showcase cards and copies held by an auction, trade or battle are skipped; each
   // discarded copy pays by its rarity (1 for a Common up to 100 for a Legendary).
   const discardableCopies = selectedCopies.filter(
-    (copy) => !copy.isFavorite && !copy.inAuction && !copy.lockReason,
+    (copy) => !copy.isFavorite && !copy.inAuction && !copy.lockReason && !copy.inShowcase,
   );
   const discardable = discardableCopies.length;
   const discardCoins = discardableCopies.reduce((sum, copy) => sum + dustValue(copy.rarity), 0);
@@ -558,6 +560,7 @@ export function CollectionView() {
     cardId: (card) => card.id,
     variant: (card) => card.variant,
     inAuction: (card) => card.inAuction,
+    isFree: (card) => !card.isFavorite && !card.lockReason && !card.inAuction,
   });
   const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
@@ -884,7 +887,7 @@ export function CollectionView() {
           >
             {stacks.map((stack) => {
               const card = stack.representative;
-              const stackFavorite = stack.copies.every((copy) => copy.isFavorite);
+              const stackFavorite = isStackFavorite(stack.copies);
               const selectedCount = multiSelect
                 ? stack.copies.filter((copy) => selectedIds.has(copy.userCardId)).length
                 : 0;
@@ -1120,7 +1123,11 @@ export function CollectionView() {
       {bulkTagMode ? (
         <BulkTagModal
           mode={bulkTagMode}
-          tags={[...userTags].sort((a, b) => a.localeCompare(b))}
+          tags={[
+            ...(bulkTagMode === 'add'
+              ? userTags
+              : uniqueTags(selectedCopies.flatMap((copy) => copy.tags ?? []))),
+          ].sort((a, b) => a.localeCompare(b))}
           onClose={() => setBulkTagMode(null)}
           onSave={(value) => void applyBulkTag(value, bulkTagMode)}
           isSaving={bulkBusy}
@@ -1209,60 +1216,25 @@ export function CollectionView() {
       ) : null}
 
       {confirmBulkDust ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-          onClick={() => setConfirmBulkDust(false)}
-          role="presentation"
+        <ConfirmDialog
+          title="Discard selected cards?"
+          cancelLabel="Keep cards"
+          confirmLabel={bulkBusy ? 'Discarding…' : 'Discard cards'}
+          danger
+          busy={bulkBusy}
+          onCancel={() => setConfirmBulkDust(false)}
+          onConfirm={() => void applyBulkDust()}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Discard selected cards"
-            className="panel w-full max-w-md space-y-4 p-5"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-ink">Discard selected cards?</h2>
-              <button
-                type="button"
-                onClick={() => setConfirmBulkDust(false)}
-                aria-label="Close"
-                className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-raised hover:text-ink-body"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
-            <p className="text-sm leading-6 text-ink-muted">
-              This permanently removes {formatNumber(discardable)} card{' '}
-              {discardable === 1 ? 'copy' : 'copies'} and gives you{' '}
-              <strong className="text-ink">
-                {formatNumber(discardCoins)} WikiCoin{discardCoins === 1 ? '' : 's'}
-              </strong>
-              .
-              {selectedIds.size > discardable
-                ? ` ${formatNumber(selectedIds.size - discardable)} selected ${selectedIds.size - discardable === 1 ? 'copy is' : 'copies are'} kept: favorites and cards held by an auction, trade or battle.`
-                : ''}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setConfirmBulkDust(false)}
-                disabled={bulkBusy}
-              >
-                Keep cards
-              </button>
-              <button
-                type="button"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => void applyBulkDust()}
-                disabled={bulkBusy}
-              >
-                {bulkBusy ? 'Discarding…' : 'Discard cards'}
-              </button>
-            </div>
-          </div>
-        </div>
+          This permanently removes {formatNumber(discardable)} card{' '}
+          {discardable === 1 ? 'copy' : 'copies'} and gives you{' '}
+          <strong className="text-ink">
+            {formatNumber(discardCoins)} WikiCoin{discardCoins === 1 ? '' : 's'}
+          </strong>
+          .
+          {selectedIds.size > discardable
+            ? ` ${formatNumber(selectedIds.size - discardable)} selected ${selectedIds.size - discardable === 1 ? 'copy is' : 'copies are'} kept: favorites, showcase cards and cards held by an auction, trade or battle.`
+            : ''}
+        </ConfirmDialog>
       ) : null}
 
       {details ? (
@@ -1411,6 +1383,34 @@ function CollectionEmptyState({
   );
 }
 
+/** The copies a star can protect: not the ones an auction, trade or battle holds. */
+function starrable(copies: CollectionCard[]): CollectionCard[] {
+  const free = copies.filter(
+    (copy) => !copy.inAuction && (!copy.lockReason || copy.lockReason === 'Favorite'),
+  );
+  return free.length > 0 ? free : copies;
+}
+
+function isStackFavorite(copies: CollectionCard[]): boolean {
+  return starrable(copies).every((copy) => copy.isFavorite);
+}
+
+/** One request takes 500 copies at most; a larger selection goes in several. */
+async function manageInBatches(input: { action: string; ids: string[]; tag?: string }) {
+  const total = { updated: 0, skipped: 0, coins: 0, coinsCredited: 0 };
+  for (let start = 0; start < input.ids.length; start += BULK_LIMIT) {
+    const part = await manageCollection({
+      ...input,
+      ids: input.ids.slice(start, start + BULK_LIMIT),
+    });
+    total.updated += part.updated;
+    total.skipped += part.skipped;
+    total.coinsCredited += part.coinsCredited;
+    total.coins = part.coins;
+  }
+  return total;
+}
+
 function BulkTagModal({
   mode,
   tags,
@@ -1424,7 +1424,8 @@ function BulkTagModal({
   onSave: (tag: string) => void;
   isSaving: boolean;
 }) {
-  useBackToClose(true, onClose);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [value, setValue] = useState(mode === 'add' ? '' : (tags[0] ?? ''));
   const ready = value.trim().length > 0 && (mode === 'add' || tags.includes(value));
   return (
@@ -1436,6 +1437,8 @@ function BulkTagModal({
       <div
         role="dialog"
         aria-modal="true"
+        ref={panel}
+        tabIndex={-1}
         aria-label={mode === 'add' ? 'Add tag to selected cards' : 'Remove tag from selected cards'}
         className="panel w-full max-w-md space-y-4 p-5"
         onClick={(event) => event.stopPropagation()}
@@ -1572,7 +1575,9 @@ function FilterMenu({
     if (!open) return;
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent) {
-        if (event.key === 'Escape') setOpen(false);
+        if (event.key !== 'Escape') return;
+        setOpen(false);
+        ref.current?.querySelector('button')?.focus();
         return;
       }
       if (event.target instanceof Node && ref.current?.contains(event.target)) return;

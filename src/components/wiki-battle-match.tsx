@@ -532,7 +532,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
             <p className="text-sm text-ink-secondary">
               {view && view.history.length > 0
                 ? `Your opponent wins and receives ${WIKI_BATTLE_WIN_COINS} WikiCoins. You receive nothing.`
-                : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack.'}
+                : 'Your opponent wins. No WikiCoins are paid for a battle forfeited before the first attack was answered.'}
             </p>
             <button
               type="button"

@@ -144,8 +144,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** One object, so effects that depend on `notify` do not run again each render. */
+const NO_TOASTS = { notify: () => undefined, dismiss: () => undefined };
+
 export function useToast(): ToastContextValue {
   const context = useContext(ToastContext);
   if (context) return context;
-  return { notify: () => undefined, dismiss: () => undefined };
+  return NO_TOASTS;
 }

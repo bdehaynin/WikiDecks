@@ -19,7 +19,7 @@ import { cardSummary } from '@/lib/card-summary';
 
 import { prisma } from '@/lib/prisma';
 import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
-import { MIN_CONTAINS_LENGTH, SEARCH_COUNT_CAP } from '@/lib/catalogue-search';
+import { SEARCH_COUNT_CAP } from '@/lib/catalogue-search';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { searchWikipediaTitles, type WikipediaSuggestion } from '@/lib/wikipedia';
 import {
@@ -29,7 +29,7 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
-import { cardSearch, typedText } from '@/lib/search-text';
+import { cardSearch, likeLiteral, searchesInside, typedText } from '@/lib/search-text';
 import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
@@ -37,6 +37,8 @@ export const dynamic = 'force-dynamic';
 
 const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 100;
+/** Skipping rows costs as much as reading them, so nobody pages past this. */
+const MAX_OFFSET = 10_000;
 
 // Six counter rows, not a count of every card (see catalogue-counts.ts).
 const catalogueCounts = unstable_cache(
@@ -109,6 +111,11 @@ async function countMatches(
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = cardSearch(searchParams.get('q')).slice(0, 200);
+  const typed = typedText(searchParams.get('q')).slice(0, 200);
+  // Punctuation alone ("!!!") gives the indexes nothing: only the exact title.
+  const titleStart = /[\p{L}\p{N}]/u.test(typed)
+    ? { startsWith: likeLiteral(typed), mode: 'insensitive' as const }
+    : { equals: typed };
   const rarities = [
     ...new Set(
       [...(searchParams.get('rarities')?.split(',') ?? []), searchParams.get('rarity') ?? '']
@@ -154,30 +161,32 @@ export async function GET(request: Request) {
       ...(wishlistOnly && userId ? { profileWantedBy: { some: { userId } } } : {}),
       ...(search
         ? {
-            OR:
-              search.length < MIN_CONTAINS_LENGTH
-                ? [
-                    { displayTitle: { startsWith: search, mode: 'insensitive' as const } },
-                    { wikiTitle: { startsWith: search, mode: 'insensitive' as const } },
-                  ]
-                : [
-                    { displayTitle: { contains: search, mode: 'insensitive' as const } },
-                    { wikiTitle: { contains: search, mode: 'insensitive' as const } },
-                    { snippet: { contains: search, mode: 'insensitive' as const } },
-                    ...(plain.length ? [{ id: { in: plain } }] : []),
-                  ],
+            OR: !searchesInside(search)
+              ? [
+                  { displayTitle: titleStart },
+                  { wikiTitle: titleStart },
+                  ...(plain.length ? [{ id: { in: plain } }] : []),
+                ]
+              : [
+                  { displayTitle: { contains: search, mode: 'insensitive' as const } },
+                  { wikiTitle: { contains: search, mode: 'insensitive' as const } },
+                  { snippet: { contains: search, mode: 'insensitive' as const } },
+                  ...(plain.length ? [{ id: { in: plain } }] : []),
+                ],
           }
         : {}),
     };
 
     const [rows, tally] = await Promise.all([
-      prisma.card.findMany({
-        where,
-        orderBy,
-        skip: offset,
-        take: limit,
-        select: CARD_FACE_SELECT,
-      }),
+      offset > MAX_OFFSET
+        ? []
+        : prisma.card.findMany({
+            where,
+            orderBy,
+            skip: offset,
+            take: limit,
+            select: CARD_FACE_SELECT,
+          }),
       countMatches(where, { search, wishlistOnly, rarities }),
     ]);
     const { counts, capped } = tally;
@@ -189,7 +198,7 @@ export async function GET(request: Request) {
     if (!wishlistOnly && search.trim().length >= 2 && offset === 0 && rows.length < 5) {
       try {
         const known = new Set(rows.map((row) => row.wikiTitle.toLowerCase()));
-        const live = await searchWikipediaTitles(typedText(searchParams.get('q')).slice(0, 200), 5);
+        const live = await searchWikipediaTitles(typed, 5);
         suggestions = live.filter((hit) => !known.has(hit.title.toLowerCase())).slice(0, 5);
       } catch (error) {
         console.warn('[catalog] live suggestions failed:', error);

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { Crown, Loader2, PackageOpen } from 'lucide-react';
 import {
   ApiError,
@@ -20,6 +21,7 @@ import { warmPackRipSounds } from '@/lib/audio';
 import { usePlayer } from './player-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
+import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 
 const SLOW_OPEN_MS = 1800;
 
@@ -42,6 +44,7 @@ export function ProDailyPackPanel({
 }) {
   // Same rip-sound warmup as the pack page: the panel also lives in Settings.
   useEffect(() => warmPackRipSounds(), []);
+  const userId = useSession().data?.user?.id;
   const { formatPrice } = usePrices();
   const { isPro, isLoading } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();
@@ -97,7 +100,11 @@ export function ProDailyPackPanel({
     setPending(true);
     setError(null);
     try {
-      const result = await withTurnstileStepUp(claimProDailyPack, requestTurnstileToken);
+      const result = await trackPackRequest(() =>
+        withTurnstileStepUp(claimProDailyPack, requestTurnstileToken),
+      );
+      // Saved here too: the player may have left the page before the answer came.
+      beginPendingPackOpening(userId, result.opening);
       setOpening(result.opening);
       setNextClaimAt(result.nextClaimAt);
       onOpeningChange?.(true);
@@ -110,7 +117,15 @@ export function ProDailyPackPanel({
       inFlight.current = false;
       setPending(false);
     }
-  }, [isLoading, isPro, checkingClaim, nextClaimAt, requestTurnstileToken, onOpeningChange]);
+  }, [
+    isLoading,
+    isPro,
+    checkingClaim,
+    nextClaimAt,
+    requestTurnstileToken,
+    userId,
+    onOpeningChange,
+  ]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;

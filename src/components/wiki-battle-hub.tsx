@@ -311,15 +311,16 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </li>
               <li>
                 The winner earns 50 WikiCoins; the loser earns 10. A player who forfeits earns
-                nothing, and a forfeit before the first attack pays no one. Each move has 24 hours:
-                a player who lets the clock run out loses as if they had forfeited, and if nobody
-                has attacked yet the battle is a draw with no reward. An invitation not accepted
-                within 24 hours is cancelled.
+                nothing, and a forfeit before the first attack is answered pays no one. Each move
+                has 24 hours: a player who lets the clock run out loses as if they had forfeited,
+                and if nobody has attacked yet the battle is a draw with no reward. An invitation
+                not accepted within 24 hours is cancelled.
               </li>
               <li>
                 Finished battles also count on the monthly ranked ladder: beating a higher-rated
                 player gains more rating. The same two players count up to {RATED_GAMES_PER_PAIR}{' '}
-                times a month, and a battle forfeited before the first attack is unrated.
+                times a month, and a battle forfeited before the first attack is answered is
+                unrated.
               </li>
               <li>
                 Quick match pairs you at once with a player run by the game. It uses none of your
@@ -370,6 +371,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   </li>
                 ))}
             </ul>
+            {friends.length && hub && hub.challengeQuota.used >= hub.challengeQuota.limit ? (
+              <p className="text-center text-xs text-ink-muted">
+                {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets
+                at midnight UTC
+              </p>
+            ) : null}
             {!friends.length ? (
               <p className="text-sm text-ink-muted">
                 <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">

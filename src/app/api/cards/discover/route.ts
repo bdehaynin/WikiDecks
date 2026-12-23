@@ -18,6 +18,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { discoverLimiter } from '@/lib/server/shared-rate-limit';
 import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
 
 export const runtime = 'nodejs';
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
   if (typeof body.title !== 'string' || body.title.trim() === '') {
     return fail('title is required.', 400);
   }
+
+  const pace = await discoverLimiter.attempt(userId);
+  if (!pace.allowed) return fail('Too many new cards at once. Try again later.', 429);
 
   try {
     const result = await getOrCreateWikiCard(body.title);

@@ -4,7 +4,7 @@ import { Check, Plus } from 'lucide-react';
 import { manageCollection, errorMessage, type CollectionStats } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { PALETTE } from '@/lib/tag-colors';
-import { stripTagHashes } from '@/lib/tags';
+import { normalizeTag, stripTagHashes } from '@/lib/tags';
 import { cn } from '@/lib/cn';
 import { ModalShell } from './modal-shell';
 import { ConfirmDialog } from './confirm-dialog';
@@ -40,7 +40,10 @@ export function CollectionOrganizer({
       await manageCollection({ scope: 'tag', action, name: target, nextName: name, color });
       if (action === 'delete') pick();
       else {
-        setSelected(name);
+        // Saved without its # and extra spaces: show it the way it was kept.
+        const saved = normalizeTag(name) ?? name;
+        setSelected(saved);
+        setName(saved);
       }
       onChanged();
       window.dispatchEvent(new Event('wikidecks:tags-changed'));

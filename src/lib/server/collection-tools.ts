@@ -97,6 +97,12 @@ export async function bulkCollectionAction(
     let updated = 0;
     let coinsCredited = 0;
     if (action === 'discard') {
+      // Discarding a pinned copy would silently leave a hole in the showcase.
+      const owner = await tx.user.findUnique({
+        where: { id: userId },
+        select: { showcaseCards: true },
+      });
+      const pinned = new Set(owner?.showcaseCards ?? []);
       const locked = new Set(
         (
           await collectionLocks(
@@ -105,7 +111,9 @@ export async function bulkCollectionAction(
           )
         ).map((c) => c.userCardId),
       );
-      const eligible = copies.filter((c) => !c.isFavorite && !c.inAuction && !locked.has(c.id));
+      const eligible = copies.filter(
+        (c) => !c.isFavorite && !c.inAuction && !locked.has(c.id) && !pinned.has(c.id),
+      );
       const removed = await tx.userCard.deleteMany({
         where: {
           userId,

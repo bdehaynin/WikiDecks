@@ -30,6 +30,7 @@ import {
   type GuildInput,
 } from '@/lib/guilds';
 import type { Prisma } from '@/generated/prisma/client';
+import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { ownedCardCounts } from './page-counts';
 import { retryOnConflict } from './transaction-errors';
@@ -125,8 +126,9 @@ export async function createGuild(userId: string, input: GuildInput): Promise<Cr
     });
     if (existing) return { kind: 'already_in_guild' } as const;
 
-    const taken = await tx.guild.findUnique({
-      where: { name: input.name },
+    // "KNOWLEDGE SEEKERS" must not pass for "Knowledge Seekers".
+    const taken = await tx.guild.findFirst({
+      where: { name: sameUsername(input.name) },
       select: { id: true },
     });
     if (taken) return { kind: 'name_taken' } as const;

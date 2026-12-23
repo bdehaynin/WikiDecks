@@ -20,5 +20,17 @@ export function LandingAuthPanel() {
     window.history.replaceState(window.history.state, '', url);
   }
 
-  return <AuthForm mode={mode} onModeChange={change} />;
+  return (
+    <>
+      {params.get('deleted') === '1' ? (
+        <p
+          role="status"
+          className="mx-auto mb-4 max-w-md rounded-xl bg-emerald-500/10 px-4 py-3 text-center text-sm font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300"
+        >
+          Your account has been deleted.
+        </p>
+      ) : null}
+      <AuthForm mode={mode} onModeChange={change} />
+    </>
+  );
 }

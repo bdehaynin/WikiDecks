@@ -122,6 +122,36 @@ export function pendingPackStageId(opening: PackOpening): string {
   return `pack:${opening.pack.id}`;
 }
 
+const REQUEST_KEY = 'wikidecks:pack-request';
+
+/**
+ * Remembers in this tab that a pack is on its way, until its answer arrives. A
+ * page reloaded in between never sees the cards, though the pack may be spent.
+ */
+export async function trackPackRequest<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    window.sessionStorage.setItem(REQUEST_KEY, String(Date.now()));
+  } catch {
+    // Only the notice after a reload is lost.
+  }
+  try {
+    return await run();
+  } finally {
+    takeInterruptedPackRequest();
+  }
+}
+
+/** When the pack request cut off by a reload was sent, once; otherwise null. */
+export function takeInterruptedPackRequest(): number | null {
+  try {
+    const sentAt = Number(window.sessionStorage.getItem(REQUEST_KEY));
+    window.sessionStorage.removeItem(REQUEST_KEY);
+    return sentAt > 0 ? sentAt : null;
+  } catch {
+    return null;
+  }
+}
+
 function writePending(userId: string | null | undefined, pending: PendingPackOpening): void {
   if (!userId) return;
   const storage = getStorage();

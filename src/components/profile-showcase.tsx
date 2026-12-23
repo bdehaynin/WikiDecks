@@ -50,7 +50,7 @@ export function ProfileShowcaseComponent({
   isSelf: boolean;
   onPickSlot?: (slot: number) => void;
   onRemoveSlot?: (slot: number) => void;
-  onRename?: (index: number, name: string) => Promise<void>;
+  onRename?: (index: number, name: string) => Promise<boolean>;
   /** Opens the background themes. */
   onEdit?: () => void;
 }) {
@@ -94,8 +94,7 @@ export function ProfileShowcaseComponent({
                     if (!onRename || saving) return;
                     setSaving(true);
                     try {
-                      await onRename(gallery.index, name);
-                      setEditing(null);
+                      if (await onRename(gallery.index, name)) setEditing(null);
                     } finally {
                       setSaving(false);
                     }
@@ -109,7 +108,7 @@ export function ProfileShowcaseComponent({
                     onChange={(e) => setName(e.target.value)}
                     className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink"
                   />
-                  <button className="btn-primary" disabled={saving}>
+                  <button className="btn-primary" disabled={saving || !name.trim()}>
                     Save name
                   </button>
                   <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>

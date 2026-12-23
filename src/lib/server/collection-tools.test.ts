@@ -12,7 +12,11 @@ vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: m.raw,
     userCard: { findMany: m.rows, deleteMany: m.remove, updateMany: m.updateCopies },
-    user: { update: m.update, findUniqueOrThrow: m.owner },
+    user: {
+      findUnique: vi.fn(async () => ({ showcaseCards: ['pinned'] })),
+      update: m.update,
+      findUniqueOrThrow: m.owner,
+    },
   };
   return { prisma: { $transaction: vi.fn((run) => run(tx)) } };
 });

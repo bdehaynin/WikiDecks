@@ -24,6 +24,7 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
+import { serverNow } from '@/lib/server-clock';
 import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
@@ -57,6 +58,18 @@ export function DailyCheckInChip() {
   useEffect(() => {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
+
+  // A page left open overnight (the installed app) offers the new day's check-in.
+  const day = view?.day;
+  useEffect(() => {
+    if (!day) return;
+    const freshen = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (new Date(serverNow()).toISOString().slice(0, 10) !== day) void refresh();
+    };
+    document.addEventListener('visibilitychange', freshen);
+    return () => document.removeEventListener('visibilitychange', freshen);
+  }, [day, refresh]);
 
   if (status !== 'authenticated' || !view) return null;
   const { claimedToday, streak, nextDay } = view.status;

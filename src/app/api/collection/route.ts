@@ -184,6 +184,7 @@ export async function GET(request: Request) {
         username: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
+        showcaseCards: true,
         _count: { select: { collection: true } },
       },
     });
@@ -324,6 +325,7 @@ export async function GET(request: Request) {
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.
           inAuction: row.inAuction,
+          inShowcase: owner.showcaseCards?.includes(row.id) ?? false,
           lockReason: copyLockReason(
             row,
             locks.find((lock) => lock.userCardId === row.id)?.reason ?? null,

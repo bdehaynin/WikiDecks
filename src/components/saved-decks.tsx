@@ -66,6 +66,15 @@ export function SavedDecks({
 
   const [deleting, setDeleting] = useState<SavedDeck | null>(null);
 
+  const [replacing, setReplacing] = useState<SavedDeck | null>(null);
+
+  // Saving under a name in use replaces that deck, so ask first.
+  const saveOrAsk = () => {
+    const taken = decks?.find((saved) => saved.name === name.trim().replace(/\s+/g, ' '));
+    if (taken) setReplacing(taken);
+    else void save();
+  };
+
   const save = async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -111,7 +120,10 @@ export function SavedDecks({
             className="btn-ghost text-sm"
             disabled={busy || (decks?.length ?? 0) >= limit}
             onClick={() => {
-              setName(`Deck ${(decks?.length ?? 0) + 1}`);
+              const names = new Set(decks?.map((saved) => saved.name));
+              let number = 1;
+              while (names.has(`Deck ${number}`)) number += 1;
+              setName(`Deck ${number}`);
               setNaming(true);
             }}
           >
@@ -124,7 +136,7 @@ export function SavedDecks({
           className="flex flex-wrap gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            saveOrAsk();
           }}
         >
           <label className="sr-only" htmlFor="deck-name">
@@ -202,6 +214,18 @@ export function SavedDecks({
           onConfirm={() => void remove(deleting)}
           onCancel={() => setDeleting(null)}
         />
+      ) : null}
+      {replacing ? (
+        <ConfirmDialog
+          title={`Replace “${replacing.name}”?`}
+          confirmLabel="Replace"
+          danger
+          busy={busy}
+          onConfirm={() => void save().then(() => setReplacing(null))}
+          onCancel={() => setReplacing(null)}
+        >
+          Its cards will be replaced with the three you chose.
+        </ConfirmDialog>
       ) : null}
       {message ? (
         <p role="status" className="text-sm text-ink-secondary">

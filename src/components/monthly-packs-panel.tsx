@@ -28,7 +28,7 @@ import {
   type MonthlyEdition,
 } from '@/lib/packs/monthly';
 import type { PackCardFeed } from '@/lib/pack-card-feed';
-import { beginPendingPackOpening } from '@/lib/pack-opening-resume';
+import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 import { completedOpening, startProgressiveOpening } from '@/lib/progressive-pack-opening';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -74,9 +74,11 @@ export function MonthlyPackPanel({
     setOpening({ opening: provisional, feed: controller.feed });
     onOpeningChange?.(true);
     try {
-      const result = await withTurnstileStepUp(
-        (token) => openMonthlyPack(edition.month, token),
-        requestTurnstileToken,
+      const result = await trackPackRequest(() =>
+        withTurnstileStepUp(
+          (token) => openMonthlyPack(edition.month, token),
+          requestTurnstileToken,
+        ),
       );
       setCoins(result.coinsRemaining);
       controller.setLineup({

@@ -571,8 +571,10 @@ export function ProfileView({
               try {
                 await renameGallery(index, name);
                 await load();
+                return true;
               } catch (e) {
                 notify(errorMessage(e, 'Could not rename the gallery.'));
+                return false;
               }
             }}
           />

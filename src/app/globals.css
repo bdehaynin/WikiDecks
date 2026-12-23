@@ -140,6 +140,8 @@
        and the fixed bottom bar then sits below the visible area. `clip`
        (not `hidden`) keeps sticky headers working. */
     overflow-x: clip;
+    /* Tabbing to a control never leaves it behind the phone's bottom bar. */
+    scroll-padding-bottom: 5.5rem;
   }
 
   /* The page canvas: a soft diagonal wash plus a top-left glow, per theme. */

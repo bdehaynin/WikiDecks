@@ -100,6 +100,8 @@ export interface CollectionCard extends DisplayCard {
   tags: string[];
   /** True while the copy backs an ACTIVE auction (escrow lock). */
   inAuction: boolean;
+  /** Pinned to the owner's profile showcase. */
+  inShowcase?: boolean;
   /** Pull treatment of this copy (rolled at open time). */
   variant: CardVariant;
   editionMonth?: string | null;

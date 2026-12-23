@@ -24,6 +24,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { Gift, Gavel, Layers, Sparkles, Swords, Timer, type LucideIcon } from 'lucide-react';
 
 import {
@@ -48,6 +49,7 @@ import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { PackOpeningStatus } from './pack-opening-status';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
+import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 
 /** Past this wait, a card is almost certainly being freshly minted from a
  * live Wikipedia article rather than served from the local cache. */
@@ -66,6 +68,8 @@ export function StandardBoostersPanel({
   const { formatPrice, chargeFor } = usePrices();
   const purchaseLock = usePurchaseLock();
   const { refresh: refreshPlayer } = usePlayer();
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
 
@@ -131,7 +135,11 @@ export function StandardBoostersPanel({
     setIsOpening(true);
     setError(null);
     try {
-      const result = await withTurnstileStepUp(openStandardBooster, requestTurnstileToken);
+      const result = await trackPackRequest(() =>
+        withTurnstileStepUp(openStandardBooster, requestTurnstileToken),
+      );
+      // Saved here too: the player may have left the page before the answer came.
+      beginPendingPackOpening(userId, result.opening);
       setOpening(result.opening);
       onOpeningChange?.(true);
       setStock({
@@ -155,6 +163,7 @@ export function StandardBoostersPanel({
     canOpen,
     onOpeningChange,
     requestTurnstileToken,
+    userId,
     setStock,
     refreshPlayer,
     notify,

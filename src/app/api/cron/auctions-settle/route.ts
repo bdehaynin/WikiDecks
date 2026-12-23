@@ -16,7 +16,7 @@ import { NextResponse } from 'next/server';
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
 import { settleWeeklyPayouts } from '@/lib/server/weekly-payouts';
-import { settleExpiredBattles } from '@/lib/server/wiki-battles';
+import { settleExpiredBattles, settleIdleParties } from '@/lib/server/wiki-battles';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -68,6 +68,7 @@ async function handle(request: Request) {
       try {
         // A batch that closes nothing ends it, so a battle that fails is not retried forever.
         while (Date.now() < stopAt && (await settleExpiredBattles({ take: 50 })) > 0);
+        await settleIdleParties({ take: 50 });
       } catch (error) {
         console.error('[cron/auctions-settle] closing battles failed:', error);
       }

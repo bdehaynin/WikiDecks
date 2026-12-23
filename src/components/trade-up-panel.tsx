@@ -68,6 +68,11 @@ function craftCountFor(tier: string): number {
   return CRAFT_COUNTS[tier] ?? 0;
 }
 
+/** Shiny copies go last, so they are used only when nothing else is left. */
+function shinyLast(a: CollectionCard, b: CollectionCard): number {
+  return Number(a.variant.isShiny) - Number(b.variant.isShiny);
+}
+
 /** Exported for the drift test in `lib/server/crafting.test.ts`. */
 export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 
@@ -85,7 +90,7 @@ export function TradeUpPanel() {
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmSweep, setConfirmSweep] = useState(false);
+  const [confirming, setConfirming] = useState<'one' | 'sweep' | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const rewardRef = useRef<HTMLDivElement>(null);
 
@@ -109,11 +114,11 @@ export function TradeUpPanel() {
     }
   }, [result, bulkResult]);
 
-  // Favorites and copies held by an auction, trade or battle never craft.
+  // Favorites, showcase cards and copies held by an auction, trade or battle never craft.
   const groups = useMemo(() => {
     const map = new Map<RarityTier, CollectionCard[]>();
     for (const card of cards ?? []) {
-      if (card.inAuction || card.isFavorite || card.lockReason) continue;
+      if (card.inAuction || card.isFavorite || card.lockReason || card.inShowcase) continue;
       const list = map.get(card.rarity) ?? [];
       list.push(card);
       map.set(card.rarity, list);
@@ -131,7 +136,10 @@ export function TradeUpPanel() {
     const seen = new Set(
       (cards ?? []).filter((card) => !available.has(card.userCardId)).map((card) => card.id),
     );
+    // A shiny copy is never a spare: it is the one that stays.
+    for (const card of eligible) if (card.variant.isShiny) seen.add(card.id);
     return eligible.filter((card) => {
+      if (card.variant.isShiny) return false;
       if (seen.has(card.id)) return true;
       seen.add(card.id);
       return false;
@@ -142,7 +150,10 @@ export function TradeUpPanel() {
   // there are not enough of them.
   const inputs = useMemo(() => {
     const spare = new Set(extras);
-    return [...extras, ...eligible.filter((card) => !spare.has(card))].slice(0, required);
+    return [...extras, ...eligible.filter((card) => !spare.has(card)).sort(shinyLast)].slice(
+      0,
+      required,
+    );
   }, [eligible, extras, required]);
   const canCraft = required > 0 && inputs.length === required;
   const successor = SUCCESSORS[tier] ?? null;
@@ -165,30 +176,45 @@ export function TradeUpPanel() {
   );
 
   const nonFavorites = useMemo(
-    () => floored(eligible.map((card) => card.userCardId)),
+    () => floored([...eligible].sort(shinyLast).map((card) => card.userCardId)),
     [eligible, floored],
   );
 
-  // Cards the non-favorites sweep would take out of the collection for good:
-  // every copy the player owns is in the sweep. Counted against the whole
-  // collection so a copy locked in an auction or trade still counts as kept.
-  const sweepLastCopies = useMemo(() => {
-    if (nonFavorites.length === 0) return 0;
-    const owned = new Map<string, number>();
-    for (const card of cards ?? []) owned.set(card.id, (owned.get(card.id) ?? 0) + 1);
-    const swept = new Set(nonFavorites);
-    const taken = new Map<string, number>();
-    for (const card of eligible) {
-      if (swept.has(card.userCardId)) taken.set(card.id, (taken.get(card.id) ?? 0) + 1);
-    }
-    let lost = 0;
-    for (const [id, count] of taken) if ((owned.get(id) ?? 0) <= count) lost += 1;
-    return lost;
-  }, [cards, eligible, nonFavorites]);
+  // What a trade-up would take that the player may miss: shiny copies, and cards
+  // whose every copy goes. Counted against the whole collection, so a copy
+  // locked in an auction or trade still counts as kept.
+  const costOf = useCallback(
+    (ids: string[]) => {
+      const taken = new Set(ids);
+      const going = eligible.filter((card) => taken.has(card.userCardId));
+      const kept = new Set(
+        (cards ?? []).filter((card) => !taken.has(card.userCardId)).map((card) => card.id),
+      );
+      const lost = new Map(
+        going.filter((card) => !kept.has(card.id)).map((card) => [card.id, card.displayTitle]),
+      );
+      return {
+        lost: [...lost.values()],
+        shiny: going.filter((card) => card.variant.isShiny).length,
+      };
+    },
+    [cards, eligible],
+  );
+  const inputIds = useMemo(() => inputs.map((card) => card.userCardId), [inputs]);
+  const confirmIds = confirming === 'sweep' ? nonFavorites : inputIds;
+  const cost = useMemo(() => costOf(confirmIds), [confirmIds, costOf]);
 
   function sweepNonFavorites() {
-    if (sweepLastCopies > 0) setConfirmSweep(true);
+    const { lost, shiny } = costOf(nonFavorites);
+    if (lost.length > 0 || shiny > 0) setConfirming('sweep');
     else void bulkCraft(nonFavorites);
+  }
+
+  function craftOrAsk() {
+    if (!canCraft || isCrafting) return;
+    const { lost, shiny } = costOf(inputIds);
+    if (lost.length > 0 || shiny > 0) setConfirming('one');
+    else void craft();
   }
 
   async function bulkCraft(ids: string[]) {
@@ -206,6 +232,8 @@ export function TradeUpPanel() {
       const message = errorMessage(cause, 'Could not complete the bulk trade-up.');
       setError(message);
       notify(message);
+      // The copies on screen may be stale (starred, listed or crafted elsewhere).
+      void loadPanel();
     } finally {
       setIsBulking(false);
     }
@@ -334,7 +362,7 @@ export function TradeUpPanel() {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => void craft()}
+            onClick={craftOrAsk}
             disabled={!canCraft || busy}
             className="btn-primary col-span-2 min-h-11"
           >
@@ -418,29 +446,40 @@ export function TradeUpPanel() {
         ) : null}
       </div>
 
-      {confirmSweep ? (
+      {confirming ? (
         <ConfirmDialog
-          title="Trade up your non-favorites?"
-          confirmLabel={`Trade up ${formatNumber(nonFavorites.length)} cards`}
+          title={confirming === 'sweep' ? 'Trade up your non-favorites?' : 'Trade up these cards?'}
+          confirmLabel={`Trade up ${formatNumber(confirmIds.length)} cards`}
           danger
-          onCancel={() => setConfirmSweep(false)}
+          onCancel={() => setConfirming(null)}
           onConfirm={() => {
-            setConfirmSweep(false);
-            void bulkCraft(nonFavorites);
+            setConfirming(null);
+            if (confirming === 'sweep') void bulkCraft(nonFavorites);
+            else void craft();
           }}
         >
           <p>
-            This trades {formatNumber(nonFavorites.length)} {RARITY_LABELS[tier]} copies for{' '}
-            {formatNumber(nonFavorites.length / required)}{' '}
+            This trades {formatNumber(confirmIds.length)} {RARITY_LABELS[tier]} copies for{' '}
+            {formatNumber(confirmIds.length / required)}{' '}
             {successor ? RARITY_LABELS[successor as RarityTier] : 'new'}{' '}
-            {nonFavorites.length / required === 1 ? 'card' : 'cards'}.
+            {confirmIds.length / required === 1 ? 'card' : 'cards'}.
           </p>
-          <p className="mt-2">
-            {sweepLastCopies === 1
-              ? '1 of these cards is your only copy, so it will leave your collection.'
-              : `${formatNumber(sweepLastCopies)} of these cards are your only copy, so they will leave your collection.`}{' '}
-            Favorite a card to keep it out of trade-ups.
-          </p>
+          {cost.lost.length > 0 ? (
+            <p className="mt-2">
+              {cost.lost.length === 1
+                ? '1 of these cards is your only copy, so it will leave your collection'
+                : `${formatNumber(cost.lost.length)} of these cards are your only copy, so they will leave your collection`}
+              {confirming === 'one' ? `: ${cost.lost.join(', ')}` : ''}.
+            </p>
+          ) : null}
+          {cost.shiny > 0 ? (
+            <p className="mt-2">
+              {cost.shiny === 1
+                ? '1 copy is shiny.'
+                : `${formatNumber(cost.shiny)} copies are shiny.`}
+            </p>
+          ) : null}
+          <p className="mt-2">Favorite a card to keep it out of trade-ups.</p>
         </ConfirmDialog>
       ) : null}
     </div>

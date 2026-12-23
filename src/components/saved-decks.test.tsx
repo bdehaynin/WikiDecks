@@ -67,6 +67,24 @@ describe('SavedDecks', () => {
     expect(await screen.findByText('Saved “History”.')).toBeTruthy();
   });
 
+  it('suggests an unused name and asks before replacing a deck', async () => {
+    api.listBattleDecks.mockResolvedValue({
+      limit: 10,
+      decks: [{ id: 'd2', name: 'Deck 2', cards: [card('x')], missing: 0, updatedAt: '' }],
+    });
+    api.saveBattleDeck.mockResolvedValue({ deck: { id: 'd2', name: 'Deck 2' } });
+    render(<SavedDecks deck={[card('a'), card('b'), card('c')]} onLoad={vi.fn()} />);
+    await screen.findByText('Deck 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Save these three' }));
+    const field = screen.getByLabelText<HTMLInputElement>('Deck name');
+    expect(field.value).toBe('Deck 1');
+    fireEvent.change(field, { target: { value: 'Deck 2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.saveBattleDeck).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(api.saveBattleDeck).toHaveBeenCalledWith('Deck 2', ['a', 'b', 'c']));
+  });
+
   it('deletes a deck', async () => {
     api.listBattleDecks.mockResolvedValue({
       limit: 10,

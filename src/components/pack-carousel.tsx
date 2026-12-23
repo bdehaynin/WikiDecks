@@ -35,11 +35,11 @@ import {
 } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
-import { readPendingPackOpening } from '@/lib/pack-opening-resume';
+import { readPendingPackOpening, takeInterruptedPackRequest } from '@/lib/pack-opening-resume';
 import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
 import { formatWikicoins } from '@/lib/format';
-import { fetchRotationProgress, type RotationProgress } from '@/lib/api-client';
+import { fetchRotationProgress, getCollection, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
@@ -60,6 +60,8 @@ import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
+import { useToast } from './toast-provider';
+import { ModalShell } from './modal-shell';
 import { useBackToClose } from './use-back-to-close';
 import {
   MONTHLY_PACK_CARD_COUNT,
@@ -630,6 +632,9 @@ export function buildPackShowcaseSelections(
   ];
 }
 
+/** Time for a pack that was on its way at the reload to reach the collection. */
+const INTERRUPTED_PACK_CHECK_MS = 2_500;
+
 /**
  * Central stage for the pack page: a three-pack cover carousel centers
  * the active pack, with its neighbors faded behind it, over the selected
@@ -645,11 +650,28 @@ export function PackShowcase({
   const { coins, isPro, isLoading: playerLoading } = usePlayer();
   const { status: sessionStatus, data: session } = useSession();
   const userId = session?.user?.id;
+  const { notify } = useToast();
   const [resumed, setResumed] = useState<{ userId: string; opening: PackOpening } | null>(null);
   useEffect(() => {
     const pending = readPendingPackOpening(userId);
     setResumed(userId && pending ? { userId, opening: pending.opening } : null);
   }, [userId]);
+  // Reloaded while a pack was on its way: if it was opened, say where its cards are.
+  useEffect(() => {
+    if (!userId) return;
+    const sentAt = takeInterruptedPackRequest();
+    if (!sentAt || readPendingPackOpening(userId)) return;
+    const timer = setTimeout(() => {
+      getCollection({ sort: 'date-added', limit: 1 })
+        .then(({ cards }) => {
+          // A few seconds of slack, since the two clocks can differ.
+          if (Date.parse(cards[0]?.acquiredAt ?? '') < sentAt - 10_000 || !cards[0]) return;
+          notify('Your last pack was opened. Its cards are in your collection.', 'info');
+        })
+        .catch(() => undefined);
+    }, INTERRUPTED_PACK_CHECK_MS);
+    return () => clearTimeout(timer);
+  }, [userId, notify]);
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   useEffect(() => warmPackRipSounds(), []);
@@ -841,25 +863,9 @@ export function PackShowcase({
         />
       ) : null}
       {confirmingPack ? (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setConfirmingPack(null);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pack-purchase-confirm-title"
-            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-surface-raised p-6 shadow-2xl"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setConfirmingPack(null);
-            }}
-          >
-            <h2 id="pack-purchase-confirm-title" className="text-lg font-bold text-ink">
-              Confirm pack purchase
-            </h2>
-            <p className="mt-2 text-sm text-ink-secondary">
+        <ModalShell title="Confirm pack purchase" onClose={() => setConfirmingPack(null)}>
+          <div>
+            <p className="text-sm text-ink-secondary">
               Open <span className="font-semibold text-ink">{confirmingPack.name}</span> for{' '}
               {confirmingPack.kind === 'themed' && confirmingPack.theme.fullCost ? (
                 <>
@@ -907,8 +913,8 @@ export function PackShowcase({
                 </button>
               )}
             </div>
-          </section>
-        </div>
+          </div>
+        </ModalShell>
       ) : null}
     </div>
   );

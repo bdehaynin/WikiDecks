@@ -225,9 +225,45 @@ export async function settleExpiredBattles({
   return closed;
 }
 
+/** A running quiz moves every few seconds; after this long, everyone has left. */
+const PARTY_IDLE_MS = 2 * 60_000;
+
+/**
+ * Moves on the group battles nobody has open. They only advance when someone
+ * looks at them, and until they end, the cards proposed in them stay locked.
+ */
+export async function settleIdleParties({
+  userId,
+  take = 20,
+}: { userId?: string; take?: number } = {}): Promise<void> {
+  const now = new Date();
+  const idle = await prisma.wikiParty.findMany({
+    where: {
+      ...(userId ? { memberIds: { has: userId } } : {}),
+      OR: [
+        { status: { notIn: terminalParty }, expiresAt: { lte: now } },
+        {
+          status: { in: ['question', 'reveal'] },
+          updatedAt: { lte: new Date(now.getTime() - PARTY_IDLE_MS) },
+        },
+      ],
+    },
+    select: { code: true, hostId: true },
+    orderBy: { updatedAt: 'asc' },
+    take,
+  });
+  for (const { code, hostId } of idle) {
+    try {
+      await partyAction(code, userId ?? hostId, { action: 'read' });
+    } catch (error) {
+      console.error('[battles] settling an idle group battle failed:', error);
+    }
+  }
+}
+
 export async function battleHub(userId: string) {
   const now = new Date();
-  await settleExpiredBattles({ userId });
+  await Promise.all([settleExpiredBattles({ userId }), settleIdleParties({ userId })]);
   const [battles, parties, challengeQuota, partyQuota, ladder] = await Promise.all([
     prisma.wikiBattle.findMany({
       where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
@@ -295,6 +331,8 @@ async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now
       status: 'completed',
       // By finish time: battles started yesterday and won today count for today.
       updatedAt: { gte: start },
+      // A battle that ended before any attack paid nothing, so it uses nothing up.
+      NOT: { state: { path: ['history'], equals: [] } },
       OR: [
         { challengerId: playerId, opponent: { isBot: true } },
         { opponentId: playerId, challenger: { isBot: true } },
@@ -538,12 +576,18 @@ async function ownedCards(
   });
   const auction = await tx.auction.findFirst({
     where: { userCardId: { in: ids }, status: 'ACTIVE' },
-    select: { id: true },
+    select: { userCardId: true },
   });
+  const gone = copies.filter(
+    (c) => c.userId === userId && (c.inAuction || c.id === auction?.userCardId),
+  );
   requireRule(
-    !auction &&
-      copies.length === ids.length &&
-      copies.every((c) => c.userId === userId && !c.inAuction),
+    gone.length === 0,
+    `${gone.map((c) => c.card.displayTitle).join(', ')} is in an auction now. Choose another card.`,
+    403,
+  );
+  requireRule(
+    !auction && copies.length === ids.length && copies.every((c) => c.userId === userId),
     'Choose available cards from your own collection.',
     403,
   );

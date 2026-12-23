@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardSearch, PLAIN_TRANSLATE, plainText, titleSpellings, typedText } from './search-text';
+import {
+  cardSearch,
+  likeLiteral,
+  searchesInside,
+  PLAIN_TRANSLATE,
+  plainText,
+  titleSpellings,
+  typedText,
+} from './search-text';
 
 it('reads phone quotes and spaces as Wikipedia writes them', () => {
   expect(typedText('  Schindler\u2019s   List ')).toBe("Schindler's List");
@@ -42,4 +50,14 @@ describe('plain titles', () => {
     expect(titleSpellings('levis')).toContain("levi's");
     expect(titleSpellings('mbt')).toEqual([]);
   });
+});
+
+it('knows which searches the trigram indexes can narrow', () => {
+  for (const text of ['war', 'Spider_Man', 'C++ language', 'été']) {
+    expect(searchesInside(text), text).toBe(true);
+  }
+  for (const text of ['a_ha', 'C++', '!!!', 'a b c', '']) {
+    expect(searchesInside(text), text).toBe(false);
+  }
+  expect(likeLiteral('a_b 100%')).toBe('a\\_b 100\\%');
 });

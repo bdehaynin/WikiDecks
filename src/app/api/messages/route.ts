@@ -15,6 +15,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { messageLimiter } from '@/lib/server/shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
 import { blockBetween } from '@/lib/server/blocks';
@@ -130,6 +131,9 @@ export async function POST(request: Request) {
   if (!allowed.ok) return fail(allowed.message, allowed.status);
   const permitted = await contactAllowed(userId, receiverId, 'message');
   if (!permitted.ok) return fail(permitted.message, permitted.status);
+
+  const pace = await messageLimiter.attempt(userId);
+  if (!pace.allowed) return fail('You are sending messages too fast. Wait a moment.', 429);
 
   try {
     const message = await prisma.directMessage.create({

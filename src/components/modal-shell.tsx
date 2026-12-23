@@ -31,6 +31,7 @@ export function ModalShell({
   sheet = false,
   inContent = false,
   bare = false,
+  above = false,
   className,
 }: {
   title: string;
@@ -53,6 +54,8 @@ export function ModalShell({
    * the dialog for screen readers.
    */
   bare?: boolean;
+  /** Opened from the card window, which itself can sit above other windows. */
+  above?: boolean;
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -60,7 +63,8 @@ export function ModalShell({
   return createPortal(
     <div
       className={cn(
-        'fixed inset-0 z-[60] flex bg-black/70',
+        'fixed inset-0 flex bg-black/70',
+        above ? 'z-[80]' : 'z-[60]',
         sheet
           ? 'items-end justify-center sm:items-center sm:p-4'
           : 'items-center justify-center p-4',
