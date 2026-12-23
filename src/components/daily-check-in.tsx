@@ -31,10 +31,14 @@ import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
 import { formatClock } from '@/lib/format';
 import { CardDetailsModal } from './cards/card-details-modal';
+import { claimOrigin, flyCoins } from './coin-flight';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
+
+/** Marks the button the coins fly from (see `coin-flight.ts`). */
+const CLAIM_ID = 'daily-check-in';
 
 /** Local time of the next UTC midnight, when a new check-in opens. */
 export function nextCheckInTime(now: Date = new Date()): string {
@@ -126,22 +130,20 @@ export function DailyCheckInPanel({
   const { setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const [claiming, setClaiming] = useState(false);
+  const [earned, setEarned] = useState<{ day: number; coins: number } | null>(null);
   const { status, cardOfTheDay } = view;
   const bonus = cardOfTheDay?.owned ? view.ownedBonus : 0;
 
   async function checkIn() {
     setClaiming(true);
+    const origin = claimOrigin(CLAIM_ID);
     try {
       const result = await claimDailyCheckIn();
       setCoins(result.coins);
       onChange({ ...view, status: result.status });
-      const total = result.reward + result.bonus;
-      notify(
-        result.day === 7
-          ? `Week complete! +${total} WikiCoins.`
-          : `Day ${result.day} done: +${total} WikiCoins.`,
-        'success',
-      );
+      // Said in the window itself: a toast would sit dimmed behind it.
+      setEarned({ day: result.day, coins: result.reward + result.bonus });
+      flyCoins(origin);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not check in. Please try again.'), 'error');
       // Already done, or the answer was lost and it may well be done.
@@ -178,13 +180,27 @@ export function DailyCheckInPanel({
       </section>
 
       {status.claimedToday ? (
-        <p className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-300">
-          <Check className="h-4 w-4" aria-hidden />
-          Checked in. Day {status.nextDay} opens at {nextCheckInTime()}.
-        </p>
+        <div
+          role="status"
+          className={cn(
+            'rounded-xl bg-emerald-500/10 px-3 py-2.5 text-center text-sm font-medium text-emerald-700 dark:text-emerald-300',
+            earned && 'motion-safe:animate-answer-pop',
+          )}
+        >
+          {earned ? (
+            <p className="text-base font-bold">
+              {earned.day === 7 ? 'Week complete! ' : ''}+{earned.coins} WikiCoins
+            </p>
+          ) : null}
+          <p className="flex items-center justify-center gap-1.5">
+            <Check className="h-4 w-4" aria-hidden />
+            Checked in. Day {status.nextDay} opens at {nextCheckInTime()}.
+          </p>
+        </div>
       ) : (
         <button
           type="button"
+          data-claim-origin={CLAIM_ID}
           onClick={() => void checkIn()}
           disabled={claiming}
           className="btn-primary w-full justify-center"
