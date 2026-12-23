@@ -257,3 +257,6 @@ One line each, newest last.
   covered the top strip of the card and touching there closed the window. Position every `tap-area`.
 - 2026-12-23: a lot or battle can be closed long after its clock ran out. Date its points by `expiresAt`,
   not by the moment of closing, and call `closeEverythingDue()` before paying a week's prizes.
+- 2026-12-24: given an array of thousands of values, PostgreSQL chose to read every card instead of the
+  index, and the theme job timed out. Run such a query with `plan_cache_mode = force_generic_plan`
+  and check the plan with the real values (see `rebuildRotatingTheme`).

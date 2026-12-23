@@ -37,6 +37,9 @@ export function themedPackId(slug: string): string {
   return `themed:${slug}`;
 }
 
+/** Longest rebuild when the caller sets no limit. */
+const REBUILD_TIMEOUT_MS = 240_000;
+
 /**
  * Rebuild one theme's card list now. Returns the number of cards in it.
  *
@@ -47,22 +50,24 @@ export function themedPackId(slug: string): string {
  */
 export async function rebuildRotatingTheme(
   theme: RotatingThemeDefinition,
-  timeoutMs?: number,
+  timeoutMs = REBUILD_TIMEOUT_MS,
 ): Promise<number> {
-  const rebuild = async (db: Pick<typeof prisma, '$queryRaw'>) => {
-    const rows = await db.$queryRaw<Array<{ written: number }>>`
-      SELECT rebuild_rotating_theme_cards(
-        ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
-      ) AS written
-    `;
-    return Number(rows[0]?.written ?? 0);
-  };
-  if (timeoutMs === undefined) return rebuild(prisma);
   const limit = Math.max(1, Math.floor(timeoutMs));
   return prisma.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(limit)}, true)`;
-      return rebuild(tx);
+      // Shown thousands of category names (3,091 for Video Games), PostgreSQL expects most cards to
+      // match and compares each of the 2.3 million with every name: over 4 minutes. Planned without
+      // them it uses the category index: 7 seconds.
+      await tx.$queryRaw`
+        SELECT set_config('statement_timeout', ${String(limit)}, true),
+          set_config('plan_cache_mode', 'force_generic_plan', true)
+      `;
+      const rows = await tx.$queryRaw<Array<{ written: number }>>`
+        SELECT rebuild_rotating_theme_cards(
+          ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
+        ) AS written
+      `;
+      return Number(rows[0]?.written ?? 0);
     },
     // Prisma gives up on a transaction after 5 s by default, and then undoes a finished rebuild.
     { timeout: limit + 5_000, maxWait: 10_000 },
