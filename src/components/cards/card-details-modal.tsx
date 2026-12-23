@@ -549,6 +549,17 @@ export function CardDetailsModal({
     }
   }
 
+  const findOnMarket =
+    marketSearchHref && !owner ? (
+      <Link
+        href={marketSearchHref}
+        className="btn-ghost tap-area relative w-fit shrink-0 gap-1.5 px-3 text-xs"
+      >
+        <Store className="h-4 w-4" aria-hidden />
+        Find on market
+      </Link>
+    ) : null;
+
   const modal = (
     <>
       <div
@@ -680,12 +691,7 @@ export function CardDetailsModal({
               <p className="text-base leading-relaxed text-ink-body">
                 {cardSummary(card.snippet, card.extract)}
               </p>
-              {marketSearchHref && !owner ? (
-                <Link href={marketSearchHref} className="btn-ghost w-fit">
-                  <Store className="h-4 w-4" aria-hidden />
-                  Find on market
-                </Link>
-              ) : null}
+              {tab === 'market' ? findOnMarket : null}
               {tab === 'details' ? (
                 <>
                   {tagCopyId ? (
@@ -837,29 +843,35 @@ export function CardDetailsModal({
                     <StatTile
                       label="Attack"
                       value={formatNumber(card.atk)}
-                      icon={<Swords className="h-6 w-6" aria-hidden fill="currentColor" />}
+                      icon={<Swords className="h-4 w-4" aria-hidden fill="currentColor" />}
                     />
                     <StatTile
                       label="Defense"
                       value={formatNumber(card.def)}
-                      icon={<Shield className="h-6 w-6" aria-hidden fill="currentColor" />}
+                      icon={<Shield className="h-4 w-4" aria-hidden fill="currentColor" />}
                     />
                   </dl>
 
-                  <dl className="space-y-1 text-sm text-ink-muted" aria-label="Article metrics">
-                    <div className="flex gap-1">
-                      <dt>Article quality:</dt>
-                      <dd>{qScore}</dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>Copies owned:</dt>
-                      <dd>{ownedCount ?? '-'}</dd>
-                    </div>
-                    <div className="flex gap-1">
-                      <dt>Views in 30 days:</dt>
-                      <dd>{formatNumber(card.pageviews)}</dd>
-                    </div>
-                  </dl>
+                  <div className="flex items-center justify-between gap-3">
+                    <dl
+                      className="min-w-0 space-y-1 text-sm text-ink-muted"
+                      aria-label="Article metrics"
+                    >
+                      <div>
+                        <dt className="inline">Article quality:</dt>{' '}
+                        <dd className="inline">{qScore}</dd>
+                      </div>
+                      <div>
+                        <dt className="inline">Copies owned:</dt>{' '}
+                        <dd className="inline">{ownedCount ?? '-'}</dd>
+                      </div>
+                      <div>
+                        <dt className="inline">Views in 30 days:</dt>{' '}
+                        <dd className="inline">{formatNumber(card.pageviews)}</dd>
+                      </div>
+                    </dl>
+                    {findOnMarket}
+                  </div>
                   {card.firstPulledByUsername ? (
                     <p className="text-xs text-ink-muted">
                       First pulled by{' '}
@@ -1164,34 +1176,24 @@ function PanelTab({
   );
 }
 
-function StatTile({
-  label,
-  value,
-  hint,
-  icon,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  icon: React.ReactNode;
-}) {
+function StatTile({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   const isAttack = label === 'Attack';
   return (
-    <div className="flex flex-col-reverse items-center gap-1.5 rounded-2xl bg-surface-sunken px-4 py-4 ring-1 ring-surface-border">
-      {hint ? <dd className="text-xs text-ink-muted">{hint}</dd> : null}
-      <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</dt>
-      <dd className="font-mono text-2xl font-bold tabular-nums text-ink">{value}</dd>
-      <span
-        aria-hidden
-        className={cn(
-          'flex h-12 w-12 items-center justify-center rounded-full',
-          isAttack
-            ? 'bg-red-500/15 text-red-500 dark:bg-red-400/10 dark:text-red-400'
-            : 'bg-blue-500/15 text-blue-500 dark:bg-blue-400/10 dark:text-blue-400',
-        )}
-      >
-        {icon}
-      </span>
+    <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-surface-sunken px-2 py-1.5 ring-1 ring-surface-border sm:px-3">
+      <dt className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
+        <span
+          aria-hidden
+          className={cn(
+            'shrink-0',
+            isAttack ? 'text-red-500 dark:text-red-400' : 'text-blue-500 dark:text-blue-400',
+          )}
+        >
+          {icon}
+        </span>
+        {/* The narrowest phones have room for the icon and the number only. */}
+        <span className="truncate max-[359px]:sr-only">{label}</span>
+      </dt>
+      <dd className="ml-auto font-mono text-sm font-bold tabular-nums text-ink">{value}</dd>
     </div>
   );
 }
