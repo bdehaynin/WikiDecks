@@ -248,7 +248,7 @@ interface KeptBoard {
   listingView: 'active' | 'sales';
   /** The open lot, and where its list was. */
   lot: AuctionListing | null;
-  listScroll: { box: number; page: number };
+  listScroll: number;
 }
 
 export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
@@ -297,34 +297,18 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [bidTarget, setBidTarget] = useState<AuctionListing | null>(kept?.lot ?? null);
   useBackToClose(bidTarget !== null, () => setBidTarget(null));
   // A lot replaces the list: leaving it returns to the same place in the list.
-  // On phones the list scrolls inside its own box, on wider screens the page does.
-  const scroller = useRef<HTMLDivElement>(null);
-  const listScroll = useRef(kept?.listScroll ?? { box: 0, page: 0 });
+  const listScroll = useRef(kept?.listScroll ?? 0);
   const lotOpen = bidTarget !== null;
   const openLot = useCallback((lot: AuctionListing) => {
-    listScroll.current = { box: scroller.current?.scrollTop ?? 0, page: window.scrollY };
+    listScroll.current = window.scrollY;
     setBidTarget(lot);
   }, []);
   const lotWasOpen = useRef(lotOpen);
-  // Going to another page: note where the phone's box was, and put it back on return.
-  useLayoutEffect(() => {
-    const box = scroller.current;
-    if (box && !lotWasOpen.current) box.scrollTop = listScroll.current.box;
-    // The box may appear after this effect (session check first), so it is
-    // looked up when leaving.
-    const boxScroll = () => scroller.current?.scrollTop ?? 0;
-    return () => {
-      if (!lotWasOpen.current) listScroll.current.box = boxScroll();
-    };
-  }, []);
   useLayoutEffect(() => {
     if (lotOpen === lotWasOpen.current) return;
     lotWasOpen.current = lotOpen;
-    const target = lotOpen ? { box: 0, page: 0 } : listScroll.current;
-    const apply = () => {
-      if (scroller.current) scroller.current.scrollTop = target.box;
-      window.scrollTo(0, target.page);
-    };
+    const target = lotOpen ? 0 : listScroll.current;
+    const apply = () => window.scrollTo(0, target);
     apply();
     // After Back the browser puts its own remembered position on the next
     // frame, which is the top of the lot: ours has to come last.
@@ -783,10 +767,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   );
 
   return (
-    <div
-      ref={scroller}
-      className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:px-0"
-    >
+    <div className="space-y-6">
       {bidTarget ? (
         <AuctionPage
           key={bidTarget.id}
