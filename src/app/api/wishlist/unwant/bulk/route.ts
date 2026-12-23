@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { isCollectionSetCategory } from '@/lib/categories/popular';
 import { removeWishlistBulk, WISHLIST_BULK_MAX } from '@/lib/server/wishlist';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { wikiTitles?: unknown; category?: unknown; all?: unknown };
   try {
-    body = (await request.json()) as typeof body;
+    body = (await readBody(request)) as typeof body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return fail('Request body must be a JSON object.', 400);
     }

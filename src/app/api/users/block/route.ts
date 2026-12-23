@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { blockedPlayers, blockPlayer, unblockPlayer } from '@/lib/server/blocks';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
 
   let body: { userId?: unknown; blocked?: unknown } | null;
   try {
-    body = (await request.json()) as typeof body;
+    body = (await readBody(request)) as typeof body;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

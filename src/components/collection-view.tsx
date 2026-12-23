@@ -1076,7 +1076,7 @@ export function CollectionView() {
             <div
               role="region"
               aria-label="Selection actions"
-              className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-2xl rounded-2xl border border-white/10 bg-zinc-950/95 p-2 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:w-[min(42rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:p-3 xl:bottom-4"
+              className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-2xl rounded-2xl border border-white/10 bg-zinc-950/95 p-2 text-slate-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:w-[min(42rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:p-3 xl:bottom-4 [@media(max-height:500px)]:bottom-[calc(2.75rem+env(safe-area-inset-bottom))] [@media(max-height:500px)]:p-1.5"
             >
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <p className="mr-auto flex min-w-0 items-center gap-1.5 pl-1 text-xs text-slate-300 sm:text-sm">
@@ -1129,7 +1129,7 @@ export function CollectionView() {
                   </button>
                 ) : null}
               </div>
-              <div className="mt-2 flex gap-1.5 sm:gap-2">
+              <div className="mt-2 flex gap-1.5 sm:gap-2 [@media(max-height:500px)]:mt-1">
                 <SelectionAction
                   icon={<TagPlus className="h-4 w-4" aria-hidden />}
                   label="Add tag"

@@ -65,7 +65,7 @@ export async function GET(request: Request) {
       ...(rarity ? { rarity } : {}),
       sort,
       ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
-      ...(Number.isFinite(offsetParam) ? { offset: offsetParam } : {}),
+      ...(Number.isFinite(offsetParam) ? { offset: Math.min(offsetParam, 1_000_000) } : {}),
     });
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });

@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { notifyOutbid } from '@/lib/server/outbid-notice';
 import { placeBid } from '@/lib/auctions/engine';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   let body: { amount?: unknown; buyout?: unknown; auctionId?: unknown; maxBid?: unknown };
   try {
-    body = (await request.json()) as {
+    body = (await readBody(request)) as {
       amount?: unknown;
       buyout?: unknown;
       auctionId?: unknown;

@@ -311,7 +311,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                       setSeen(now);
                       setSeenBefore(now);
                     }}
-                    className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                    className="tap-area relative text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
                   >
                     Mark all read
                   </button>

@@ -98,8 +98,7 @@ Next.js App Router (React Server Components)
    ├── Server Components ──► src/lib/server/cards.ts      (catalogue + collection queries)
    │                     └─► src/lib/server/pack-opener.ts (deterministic pack opening)
    │
-   ├── Route handlers ───► /api/cards/[title]     ──► getCardProfile()      (any article -> card)
-   │                     ├► /api/packs/open-free ──► stockpiled booster     (authenticated)
+   ├── Route handlers ───► /api/packs/open-free ──► stockpiled booster     (authenticated)
    │                     ├► /api/packs/purchase  ──► coins -> UserCard     (paid, transactional)
    │                     ├► /api/collection      ──► the player's inventory
    │                     └► /api/auth/*          ──► NextAuth + /api/auth/register
@@ -371,7 +370,6 @@ wiki-masters-english/
 │   │   └── api/
 │   │       ├── auth/[...nextauth]/  NextAuth handler
 │   │       ├── auth/register/      POST: create an account
-│   │       ├── cards/[title]/      Any article -> a playable card
 │   │       ├── packs/open/         Deterministic pack preview (free)
 │   │       ├── packs/purchase/     Buy a pack with coins (transactional)
 │   │       ├── packs/free/         Free pack claim (cooldown enforced)
@@ -595,38 +593,6 @@ A few deliberate decisions:
 ---
 
 ## API routes
-
-### `GET /api/cards/[title]`
-
-Turns any article into a playable card. The quickest way to inspect the scoring
-engine from a browser.
-
-```bash
-curl localhost:3000/api/cards/Ada_Lovelace
-curl localhost:3000/api/cards/Taylor_Swift
-```
-
-| Status | Meaning                                                |
-| ------ | ------------------------------------------------------ |
-| `200`  | Card returned                                          |
-| `400`  | Title cannot be a card (namespace, e.g. `Special:`)    |
-| `404`  | No such article                                        |
-| `422`  | Exists but ineligible (disambiguation, stub, redirect) |
-
-```jsonc
-{
-  "wikiTitle": "Ada Lovelace",
-  "displayTitle": "Ada Lovelace",
-  "description": "English mathematician and writer (1815-1852)",
-  "atk": 139,
-  "def": 103,
-  "rarity": "SUPER_RARE",
-  "power": 292,
-  "pageviews": 99039,
-  "degraded": [],
-  "stats": { "breakdown": {/* every intermediate value */} },
-}
-```
 
 ### `GET /api/packs/open?packId=<id>[&seed=<seed>]` (retired)
 

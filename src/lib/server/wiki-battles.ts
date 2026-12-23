@@ -936,7 +936,9 @@ export async function battleAction(
               ? BOT_WIN_GUILD_POINTS
               : WIKI_BATTLE_GUILD_POINTS,
           );
-        rating = await applyBattleRating(tx, id, state, new Date(now));
+        // A battle whose clock ran out counts for the season it ran out in, however late the
+        // daily job closes it.
+        rating = await applyBattleRating(tx, id, state, expired ? battle.expiresAt : new Date(now));
       }
       if (changed)
         await tx.wikiBattle.update({

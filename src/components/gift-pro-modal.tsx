@@ -98,7 +98,11 @@ export function GiftProModal({
         One-time payment, no subscription. Your friend&apos;s PRO starts right away.
       </p>
 
-      <div role="radiogroup" aria-label="Gift length" className="grid grid-cols-4 gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Gift length"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(4.25rem,45%),1fr))] gap-2"
+      >
         {PRO_GIFT_OPTIONS.map((entry) => {
           const selected = entry.months === months;
           const discount = giftDiscountPercent(entry);

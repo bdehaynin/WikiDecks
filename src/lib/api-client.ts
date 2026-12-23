@@ -202,6 +202,11 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The server's own words for a refusal. A crash page can answer with anything else. */
+function refusalText(body: ApiErrorBody | null): string {
+  return typeof body?.error === 'string' && body.error ? body.error : SERVER_TROUBLE;
+}
+
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
 
@@ -238,7 +243,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
     if (response.status === 401 && typeof window !== 'undefined')
       window.dispatchEvent(new Event(SESSION_REFUSED_EVENT));
     const body = (payload ?? null) as ApiErrorBody | null;
-    throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
+    throw new ApiError(response.status, refusalText(body), body);
   }
 
   return (payload ?? {}) as T;
@@ -895,7 +900,7 @@ export async function openThemedPackProgressive(
     }
     if (!response.ok) {
       const body = (payload ?? null) as ApiErrorBody | null;
-      throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
+      throw new ApiError(response.status, refusalText(body), body);
     }
     const result = (payload ?? {}) as ThemedPackResult;
     handlers.onLineup?.(
@@ -1480,7 +1485,8 @@ export interface PlayerSearchMatch {
   avatar: string | null;
   /** Card photo with its saved frame (null when never set). */
   avatarCard: AvatarCardView | null;
-  cards: number;
+  /** Null when the player keeps their profile private. */
+  cards: number | null;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
 }
 
@@ -3332,6 +3338,11 @@ export function getTrendingCards(): Promise<{ bonus: number; articles: TrendingC
 export async function getSeasonRecap(): Promise<{ recap: SeasonRecap; shareCode: string | null }> {
   const body = await request<{ recap: SeasonRecap; shareCode?: string | null }>('/api/recap');
   return { recap: body.recap, shareCode: body.shareCode ?? null };
+}
+
+/** Whether the player was here in the year the current recap covers. */
+export function hasSeasonRecap(): Promise<{ available: boolean }> {
+  return request<{ available: boolean }>('/api/recap?check=1');
 }
 
 /** The signed-in player's guided first steps. */

@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { giftWishlistCard } from '@/lib/server/guilds';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { userCardId?: unknown; wishlistId?: unknown };
   try {
-    body = (await request.json()) as { userCardId?: unknown; wishlistId?: unknown };
+    body = (await readBody(request)) as { userCardId?: unknown; wishlistId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

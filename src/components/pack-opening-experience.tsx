@@ -569,6 +569,8 @@ export function PackOpeningExperience({
 const REVEAL_CARD_BASE_PX = 208;
 /** Never shrink the revealed card below this, even on a very short screen. */
 const REVEAL_CARD_MIN_PX = 176;
+/** On a phone held sideways, a small card in full beats a large one cut in half. */
+const REVEAL_CARD_MIN_SIDEWAYS_PX = 118;
 /**
  * Past this the card stops growing: the size of the competitor reveal the owner
  * compared against (~260px wide on a 1509px-wide desktop). 300px (PR #154)
@@ -628,7 +630,8 @@ function useRevealCardWidth(
         stageInner * REVEAL_CARD_MAX_STAGE_SHARE,
         REVEAL_CARD_MAX_PX,
       );
-      const next = Math.round(Math.max(Math.min(REVEAL_CARD_MIN_PX, stageInner), fit));
+      const smallest = viewportHeight <= 500 ? REVEAL_CARD_MIN_SIDEWAYS_PX : REVEAL_CARD_MIN_PX;
+      const next = Math.round(Math.max(Math.min(smallest, stageInner), fit));
       setWidth((previous) => (previous === next ? previous : next));
     };
     measure();

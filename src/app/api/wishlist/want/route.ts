@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { addWishlist } from '@/lib/server/wishlist';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
 
   let body: { cardId?: unknown };
   try {
-    body = (await request.json()) as { cardId?: unknown };
+    body = (await readBody(request)) as { cardId?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

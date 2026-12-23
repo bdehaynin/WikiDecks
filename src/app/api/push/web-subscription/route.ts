@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { pushPublicKey, validPushEndpoint } from '@/lib/server/web-push';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) return reply({ error: 'Your session has expired. Sign in again.' }, 401);
   try {
-    const body = await request.json();
+    const body = await readBody(request);
     if (body?.action === 'state') {
       const parsed = endpoint.parse(body.endpoint);
       const sub = await prisma.webPushSubscription.findFirst({
@@ -75,7 +76,7 @@ export async function DELETE(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) return reply({ error: 'Your session has expired. Sign in again.' }, 401);
   try {
-    const body = z.object({ endpoint }).parse(await request.json());
+    const body = z.object({ endpoint }).parse(await readBody(request));
     await prisma.webPushSubscription.deleteMany({ where: { userId, endpoint: body.endpoint } });
     return reply({ registered: false });
   } catch {

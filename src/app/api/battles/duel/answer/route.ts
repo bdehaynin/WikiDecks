@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { answerTurn } from '@/lib/server/battles';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
 
   let body: { duelId?: unknown; answers?: unknown; attackUserCardId?: unknown };
   try {
-    body = (await request.json()) as typeof body;
+    body = (await readBody(request)) as typeof body;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

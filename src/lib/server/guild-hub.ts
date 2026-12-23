@@ -14,6 +14,7 @@ import { retryOnConflict } from './transaction-errors';
 import { guildChest } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
 import { hasOffensiveWord } from '@/lib/offensive-words';
+import { visibleText } from '@/lib/visible-text';
 
 export class GuildActionError extends Error {
   constructor(
@@ -257,8 +258,10 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
           if (member.role !== 'LEADER')
             throw new GuildActionError('Only the guild leader can do that.', 403);
           if (action === 'edit') {
-            const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
-            const description = typeof body.description === 'string' ? body.description.trim() : '';
+            const name =
+              typeof body.name === 'string' ? visibleText(body.name).replace(/\s+/g, ' ') : '';
+            const description =
+              typeof body.description === 'string' ? visibleText(body.description) : '';
             if (
               name.length < 3 ||
               name.length > 30 ||

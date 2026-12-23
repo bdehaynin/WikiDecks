@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { MAX_TAGS_PER_CARD, parseTagList, TAG_MAX_LENGTH } from '@/lib/tags';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
 
   let body: { userCardId?: unknown; tags?: unknown };
   try {
-    body = (await request.json()) as { userCardId?: unknown; tags?: unknown };
+    body = (await readBody(request)) as { userCardId?: unknown; tags?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

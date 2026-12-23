@@ -123,7 +123,7 @@ export function DailyCheckInPanel({
   /** Today's check-in was already done, in another tab or on another device. */
   onStale?: () => void;
 }) {
-  const { setCoins } = usePlayer();
+  const { setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const [claiming, setClaiming] = useState(false);
   const { status, cardOfTheDay } = view;
@@ -144,7 +144,11 @@ export function DailyCheckInPanel({
       );
     } catch (cause) {
       notify(errorMessage(cause, 'Could not check in. Please try again.'), 'error');
-      if (cause instanceof ApiError && cause.status === 409) onStale?.();
+      // Already done, or the answer was lost and it may well be done.
+      if (cause instanceof ApiError && (cause.status === 409 || cause.status === 0)) {
+        onStale?.();
+        void refreshPlayer();
+      }
     } finally {
       setClaiming(false);
     }

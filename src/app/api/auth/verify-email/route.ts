@@ -18,6 +18,7 @@ import {
   isWellFormedToken,
 } from '@/lib/server/auth-tokens';
 import { authTokenIpLimiter } from '@/lib/server/shared-rate-limit';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
 
   let body: { token?: unknown };
   try {
-    body = (await request.json()) as { token?: unknown };
+    body = (await readBody(request)) as { token?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

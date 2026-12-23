@@ -35,6 +35,7 @@ import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openStandardBooster } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
 
   let body: { turnstileToken?: unknown };
   try {
-    body = (await request.json()) as { turnstileToken?: unknown };
+    body = (await readBody(request)) as { turnstileToken?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

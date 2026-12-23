@@ -130,7 +130,7 @@ export async function GET(request: Request) {
   // Paging cursor for deep binders: `offset` skips the first N copies of
   // the *same* filter (callers reset it whenever filters change).
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
-  const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
+  const offset = Number.isFinite(offsetParam) ? Math.min(Math.max(offsetParam, 0), 1_000_000) : 0;
 
   const cardFilter: {
     rarity?: { in: RarityTier[] };

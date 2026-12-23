@@ -3,6 +3,7 @@ import { battleHttp } from '@/lib/server/wiki-battle-http';
 import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
 import { isBotUser, runBotTurns, scheduleBotTick } from '@/lib/server/bots';
+import { readBody } from '@/lib/server/read-body';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -12,7 +13,9 @@ export async function GET() {
 }
 export async function POST(request: Request) {
   return battleHttp(async (userId) => {
-    const body = z.object({ opponentId: z.string().min(1).max(128) }).parse(await request.json());
+    const body = z
+      .object({ opponentId: z.string().min(1).max(128) })
+      .parse(await readBody(request));
     const result = await challengeFriend(userId, body.opponentId);
     if (await isBotUser(body.opponentId)) {
       // A player run by the game accepts and locks its deck at once.

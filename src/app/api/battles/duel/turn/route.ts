@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { playTurn } from '@/lib/server/battles';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 /** Room for on-demand trivia generation, which runs after the response. */
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 
   let body: { duelId?: unknown; userCardId?: unknown };
   try {
-    body = (await request.json()) as { duelId?: unknown; userCardId?: unknown };
+    body = (await readBody(request)) as { duelId?: unknown; userCardId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

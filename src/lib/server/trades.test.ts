@@ -364,7 +364,23 @@ describe('pending offer limits', () => {
     });
   });
 
+  it('refuses the very same offer sent twice', async () => {
+    const waiting = (ids: string[]) =>
+      ({ offeredCards: ids.map((userCardId) => ({ userCardId })) }) as never;
+    vi.mocked(prisma.trade.count).mockResolvedValue(1);
+    vi.mocked(prisma.trade.findMany).mockResolvedValueOnce([waiting(['uc-1']), waiting([])]);
+    expect(await createTrade('u-me', offer())).toEqual({
+      kind: 'already_offered',
+      username: 'Pal',
+    });
+    expect(mockedCreate).not.toHaveBeenCalled();
+
+    vi.mocked(prisma.trade.findMany).mockResolvedValueOnce([waiting(['uc-1'])]);
+    expect(await createTrade('u-me', offer())).toEqual({ kind: 'ok', trade: { id: 't-new' } });
+  });
+
   it('lets an offer through under both limits', async () => {
+    vi.mocked(prisma.trade.findMany).mockResolvedValueOnce([]);
     vi.mocked(prisma.trade.count).mockResolvedValueOnce(2).mockResolvedValueOnce(19);
     expect(await createTrade('u-me', offer())).toEqual({ kind: 'ok', trade: { id: 't-new' } });
   });

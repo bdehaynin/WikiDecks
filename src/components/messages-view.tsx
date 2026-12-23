@@ -22,6 +22,7 @@ import { ArrowLeft, Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucid
 
 import {
   ApiError,
+  answerLost,
   errorMessage,
   getPublicProfile,
   getThread,
@@ -166,7 +167,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   if (loadError && !activeName) return <LoadError message={loadError} onRetry={retry} />;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,min(16rem,35%))_minmax(0,1fr)]">
       {/* -------------------------------------------------------- Threads */}
       <section
         className={cn('panel space-y-2 p-3', activeId && 'max-lg:hidden')}
@@ -293,6 +294,7 @@ function Conversation({
   // panel says why instead of showing an empty thread with a dead composer.
   const [blocked, setBlocked] = useState(false);
   const [closedReason, setClosedReason] = useState<string | null>(null);
+  const [opened, setOpened] = useState<'loading' | 'failed' | 'yes'>('loading');
   const [hasEarlier, setHasEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
@@ -305,6 +307,7 @@ function Conversation({
       setMessages((current) => mergeMessages(current, thread.messages));
       if (!openedRef.current) {
         openedRef.current = true;
+        setOpened('yes');
         setHasEarlier(thread.messages.length >= THREAD_PAGE);
       }
       setBlocked(thread.blocked === true);
@@ -315,6 +318,7 @@ function Conversation({
       if (cause instanceof ApiError && cause.status === 403) {
         setClosedReason(cause.message);
       }
+      setOpened((now) => (now === 'yes' ? now : 'failed'));
       // Any other failed poll keeps the last messages; the next tick retries.
     }
   }, [userId]);
@@ -353,11 +357,24 @@ function Conversation({
     setIsSending(true);
     try {
       const result = await sendDirectMessage(userId, content);
-      setDraft('');
+      // The next message may already be half typed.
+      setDraft((now) => (now.trim() === content ? '' : now));
       setMessages((current) => mergeMessages(current, [result.message]));
       onSent();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not send the message.'));
+      // No answer: the message may have arrived. Show it if it did.
+      if (answerLost(cause)) {
+        const thread = await getThread(userId).catch(() => null);
+        if (thread) {
+          setMessages((current) => mergeMessages(current, thread.messages));
+          const known = new Set(messages.map((message) => message.id));
+          const arrived = thread.messages.some(
+            (message) => message.isMine && message.content === content && !known.has(message.id),
+          );
+          if (arrived) setDraft((now) => (now.trim() === content ? '' : now));
+        }
+      }
     } finally {
       setIsSending(false);
     }
@@ -435,7 +452,13 @@ function Conversation({
             </Fragment>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-ink-muted">No messages yet.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">
+            {opened === 'yes'
+              ? 'No messages yet.'
+              : opened === 'failed'
+                ? closedReason === null && 'Could not load the messages. Trying again…'
+                : 'Loading…'}
+          </p>
         )}
       </div>
 

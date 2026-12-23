@@ -20,6 +20,7 @@
 
 import { computePower, type RarityTier } from './scoring';
 import { hasOffensiveWord } from '@/lib/offensive-words';
+import { visibleText } from '@/lib/visible-text';
 
 export const GUILD_ROLES = ['LEADER', 'MEMBER'] as const;
 
@@ -149,7 +150,7 @@ export function parseGuildInput(body: {
   emblemConfig?: unknown;
   accessType?: unknown;
 }): { ok: true; input: GuildInput } | GuildInputError {
-  const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
+  const name = typeof body.name === 'string' ? visibleText(body.name).replace(/\s+/g, ' ') : '';
   if (!name) return { ok: false, reason: 'NAME_REQUIRED' };
   if (name.length < GUILD_NAME_MIN_LENGTH) return { ok: false, reason: 'NAME_TOO_SHORT' };
   if (name.length > GUILD_NAME_MAX_LENGTH) return { ok: false, reason: 'NAME_TOO_LONG' };
@@ -158,7 +159,7 @@ export function parseGuildInput(body: {
   let description: string | null = null;
   if (body.description !== undefined && body.description !== null) {
     if (typeof body.description !== 'string') return { ok: false, reason: 'DESCRIPTION_TOO_LONG' };
-    description = body.description.trim() || null;
+    description = visibleText(body.description) || null;
     if (description !== null && description.length > GUILD_DESCRIPTION_MAX_LENGTH) {
       return { ok: false, reason: 'DESCRIPTION_TOO_LONG' };
     }
@@ -218,7 +219,7 @@ export type MessageInputError =
 export function parseMessageInput(body: {
   content?: unknown;
 }): { ok: true; content: string } | MessageInputError {
-  const content = typeof body.content === 'string' ? body.content.trim() : '';
+  const content = typeof body.content === 'string' ? visibleText(body.content) : '';
   if (!content) return { ok: false, reason: 'CONTENT_REQUIRED' };
   if (content.length > GUILD_MESSAGE_MAX_LENGTH) {
     return { ok: false, reason: 'CONTENT_TOO_LONG' };

@@ -79,7 +79,9 @@
       0 1px 0 rgba(2, 132, 199, 0.25), 0 3px 8px -3px rgba(2, 132, 199, 0.3);
   }
 
-  html.dark {
+  /* `always-dark`: a window that stays dark in the light theme. */
+  html.dark,
+  .always-dark {
     color-scheme: dark;
 
     --ink: #f1f5f9;
@@ -536,5 +538,48 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
     width: max(100%, 40px);
     height: max(100%, 40px);
     transform: translate(-50%, -50%);
+  }
+}
+
+/* Phone top bar with enlarged text: what the More menu also offers goes first, so the
+   coins and the bell stay on the screen. Lengths in rem follow the reader's text size. */
+.phone-top-bar {
+  container-type: inline-size;
+}
+@container (max-width: 17rem) {
+  .phone-top-bar-theme {
+    display: none;
+  }
+}
+@container (max-width: 13rem) {
+  .phone-top-bar-logo {
+    display: none;
+  }
+  .phone-top-bar > * {
+    margin-inline: -0.5rem;
+  }
+}
+
+/* High contrast modes replace every background colour: switches, progress bars and the
+   chosen tab need a line or a system colour to be told apart. */
+@media (forced-colors: active) {
+  [role='switch'],
+  [role='progressbar'] {
+    outline: 1px solid ButtonText;
+  }
+  [role='switch'] > span,
+  [role='progressbar'] > * {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  [role='switch'][aria-checked='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  [aria-current]:not([aria-current='false']),
+  [aria-selected='true'],
+  [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

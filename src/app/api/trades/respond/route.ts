@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { tradeId?: unknown; action?: unknown };
   try {
-    body = (await request.json()) as { tradeId?: unknown; action?: unknown };
+    body = (await readBody(request)) as { tradeId?: unknown; action?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

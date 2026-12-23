@@ -154,7 +154,7 @@ describe('getHallOfFame', () => {
     expect(sql).toContain('FROM duels');
     expect(sql).toContain('FROM tactical_duels');
     expect(sql).toContain('FROM wiki_battles');
-    expect(sql).toContain("state->>'winnerId'");
+    expect(sql).toContain('"scoredWinnerId"');
     expect(sql).toContain('COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0');
   });
 });

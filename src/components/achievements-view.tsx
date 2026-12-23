@@ -130,9 +130,14 @@ function readyQuestClaims(board: WeeklyQuestBoard | null): { id: string; coins: 
   return claims;
 }
 
+/** The reward was already paid, or may have been: the page shows an old state. */
+function maybePaid(cause: unknown): boolean {
+  return cause instanceof ApiError && (cause.status === 0 || cause.status === 409);
+}
+
 export function AchievementsView() {
   const { data: session, status } = useSession();
-  const { setCoins } = usePlayer();
+  const { setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
 
   const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
@@ -219,6 +224,10 @@ export function AchievementsView() {
           ? errorMessage(cause, 'Already claimed or not earned yet.')
           : errorMessage(cause, 'Could not claim the reward.');
       notify(message);
+      if (maybePaid(cause)) {
+        void load();
+        void refreshPlayer();
+      }
     } finally {
       setClaiming(null);
     }
@@ -237,6 +246,10 @@ export function AchievementsView() {
       await loadQuests();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not claim that reward.'));
+      if (maybePaid(cause)) {
+        void loadQuests();
+        void refreshPlayer();
+      }
     } finally {
       setQuestClaiming(null);
     }
@@ -277,7 +290,7 @@ export function AchievementsView() {
       }
     } catch (cause) {
       notify(errorMessage(cause, 'Could not claim every reward. Try again.'));
-      await Promise.all([load(), loadQuests()]);
+      await Promise.all([load(), loadQuests(), refreshPlayer()]);
     } finally {
       setIsClaimingAll(false);
       announceRewardsChanged();

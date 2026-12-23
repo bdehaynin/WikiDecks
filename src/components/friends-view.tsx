@@ -283,7 +283,9 @@ export function FriendsView() {
                       {player.username}
                     </span>
                     <span className="block text-xs tabular-nums text-ink-muted">
-                      {player.cards} card{player.cards === 1 ? '' : 's'}
+                      {player.cards === null
+                        ? 'Private profile'
+                        : `${player.cards} card${player.cards === 1 ? '' : 's'}`}
                     </span>
                   </span>
                   <Link

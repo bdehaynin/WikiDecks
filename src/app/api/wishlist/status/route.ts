@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { readBody } from '@/lib/server/read-body';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -39,7 +40,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Sign in to change notifications.' }, { status: 401 });
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readBody(request);
   } catch {
     return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 });
   }

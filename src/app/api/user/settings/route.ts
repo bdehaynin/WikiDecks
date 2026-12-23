@@ -18,6 +18,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { parseBlockedWords } from '@/lib/content-preferences';
 import { EMAIL_PREFERENCE_LIST } from '@/lib/email-preferences';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
     if (!body || typeof body !== 'object') return fail('Invalid settings.', 400);
   } catch {
     return fail('Request body must be valid JSON.', 400);

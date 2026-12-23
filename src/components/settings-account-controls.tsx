@@ -172,7 +172,7 @@ export function ContentPreferences() {
       const result = await setUserSettings(next);
       setBlur(result.settings.blurArtwork);
       setWords(result.settings.blockedWords);
-      setDraft('');
+      if (next.blockedWords) setDraft('');
     } catch (cause) {
       setBlur(previousBlur);
       setWords(previousWords);

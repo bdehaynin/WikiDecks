@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { tradeUpBulk, validateBulkTradeUpInput } from '@/lib/server/crafting';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
 
   let body: { userCardIds?: unknown };
   try {
-    body = (await request.json()) as { userCardIds?: unknown };
+    body = (await readBody(request)) as { userCardIds?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

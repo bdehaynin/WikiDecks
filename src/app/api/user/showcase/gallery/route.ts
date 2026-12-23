@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { renameShowcaseGallery } from '@/lib/server/showcase';
+import { readBody } from '@/lib/server/read-body';
 export const dynamic = 'force-dynamic';
 export async function PUT(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) return NextResponse.json({ error: 'Sign in to rename a gallery.' }, { status: 401 });
   let body;
   try {
-    body = await request.json();
+    body = await readBody(request);
     if (!Number.isInteger(body?.index) || typeof body?.name !== 'string') throw new Error();
   } catch {
     return NextResponse.json(

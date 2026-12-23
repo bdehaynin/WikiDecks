@@ -20,6 +20,7 @@ import {
   GUILD_OFFENSIVE_MESSAGE,
   parseGuildInput,
 } from '@/lib/guilds';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

@@ -18,6 +18,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 import { consumeAuthToken, isWellFormedToken } from '@/lib/server/auth-tokens';
 import { authTokenIpLimiter, loginEmailLimiter } from '@/lib/server/shared-rate-limit';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
 
   let body: { token?: unknown; password?: unknown };
   try {
-    body = (await request.json()) as { token?: unknown; password?: unknown };
+    body = (await readBody(request)) as { token?: unknown; password?: unknown };
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

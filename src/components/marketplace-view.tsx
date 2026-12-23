@@ -39,6 +39,7 @@ import {
 
 import {
   ApiError,
+  answerLost,
   cancelAuction,
   errorMessage,
   getCollection,
@@ -1629,7 +1630,7 @@ function AuctionPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const { isPro } = usePlayer();
+  const { isPro, refresh: refreshPlayer } = usePlayer();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
   );
@@ -1733,6 +1734,28 @@ function AuctionPage({
         notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
       }
     } catch (cause) {
+      // Refused because the lot moved on, or the answer never came back: the lot
+      // and the balance as they are now say whether the bid counts.
+      const moved =
+        cause instanceof ApiError &&
+        (cause.status === 0 || cause.status === 409 || cause.status === 410);
+      if (moved) {
+        void refreshPlayer();
+        const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
+        const fresh = board.auctions.find((entry) => entry.id === auction.id);
+        if (fresh) onUpdate(fresh);
+        if (
+          answerLost(cause) &&
+          !onlyMaximum &&
+          fresh?.isHighestBidder &&
+          fresh.currentBid >= bid
+        ) {
+          const text = `Bid of ${formatWikicoins(fresh.currentBid)} placed.`;
+          setFeedback({ kind: 'success', text });
+          notify(text, 'success');
+          return;
+        }
+      }
       const message =
         cause instanceof ApiError && cause.status === 402
           ? 'Not enough WikiCoins for that bid. Lower the amount or buy more WikiCoins.'
@@ -1741,12 +1764,6 @@ function AuctionPage({
             : errorMessage(cause, 'Could not place the bid.');
       setFeedback({ kind: 'error', text: message });
       notify(message);
-      // Refused because the lot moved on: show its new price or its end now.
-      if (cause instanceof ApiError && (cause.status === 409 || cause.status === 410)) {
-        const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
-        const fresh = board.auctions.find((entry) => entry.id === auction.id);
-        if (fresh) onUpdate(fresh);
-      }
     } finally {
       setIsSubmitting(false);
     }
@@ -1810,7 +1827,7 @@ function AuctionPage({
         ref={backRef}
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink-body"
+        className="tap-area relative inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink-body"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Back to the market

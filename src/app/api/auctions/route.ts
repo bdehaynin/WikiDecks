@@ -39,6 +39,7 @@ import { bidCounts } from '@/lib/server/page-counts';
 import { cardSearch } from '@/lib/search-text';
 import type { Prisma } from '@/generated/prisma/client';
 import { plainMatches } from '@/lib/server/plain-search';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -80,7 +81,8 @@ export async function GET(request: Request) {
     LIST_LIMIT,
   );
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
-  const offset = Number.isFinite(offsetParam) && offsetParam > 0 ? Math.floor(offsetParam) : 0;
+  const offset =
+    Number.isFinite(offsetParam) && offsetParam > 0 ? Math.min(offsetParam, 1_000_000) : 0;
 
   if (mine && !callerId) {
     return fail('You must be signed in to view your listings.', 401);
@@ -234,7 +236,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

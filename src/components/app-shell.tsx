@@ -195,9 +195,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
-      <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
-        <Logo size={32} markOnly href={homeHref} />
-        <ThemeIconButton />
+      <div className="phone-top-bar sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
+        <Logo size={32} markOnly href={homeHref} className="phone-top-bar-logo" />
+        <ThemeIconButton className="phone-top-bar-theme" />
         {!desktopLayout ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
@@ -333,7 +333,7 @@ function BottomNav({
         ref={navRef}
         aria-label="Primary"
         data-bottom-nav=""
-        className="fixed inset-x-0 bottom-0 z-40 origin-bottom-left border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 origin-bottom-left border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden [@media(max-height:500px)]:[body:has([data-pack-reveal])_&]:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="grid grid-cols-5">
@@ -346,7 +346,7 @@ function BottomNav({
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
                   isActive
                     ? 'text-[var(--accent-text)]'
                     : 'text-[var(--muted)] hover:text-[var(--text2)]',
@@ -363,7 +363,7 @@ function BottomNav({
             aria-label="More navigation"
             data-active={moreActive ? 'true' : undefined}
             className={cn(
-              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
               moreActive
                 ? 'text-[var(--accent-text)]'
                 : 'text-[var(--muted)] hover:text-[var(--text2)]',

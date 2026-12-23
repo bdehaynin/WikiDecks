@@ -126,7 +126,8 @@ export async function GET(request: Request) {
     ),
   ];
   const wishlistOnly = searchParams.get('wishlistOnly') === '1';
-  const orderBy = SORT_ORDERS[searchParams.get('sort') ?? ''] ?? SORT_ORDERS.rarity;
+  const sort = searchParams.get('sort') ?? '';
+  const orderBy = (Object.hasOwn(SORT_ORDERS, sort) && SORT_ORDERS[sort]) || SORT_ORDERS.rarity;
   const userId = wishlistOnly ? await getCurrentUserId() : null;
   if (wishlistOnly && !userId)
     return NextResponse.json({ error: 'Sign in to view your wishlist.' }, { status: 401 });

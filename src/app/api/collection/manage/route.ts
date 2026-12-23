@@ -6,6 +6,7 @@ import {
   TagActionError,
 } from '@/lib/server/collection-tools';
 import { normalizeTag } from '@/lib/tags';
+import { readBody } from '@/lib/server/read-body';
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Sign in to manage your collection.' }, { status: 401 });
   let body;
   try {
-    body = await request.json();
+    body = await readBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
   } catch {
     return NextResponse.json({ error: 'A JSON object is required.' }, { status: 400 });

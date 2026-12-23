@@ -59,6 +59,7 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -102,7 +103,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
   // 2. Validate the requested pack. The seed is never read from the body.
   let body: PurchaseBody;
   try {
-    body = (await request.json()) as PurchaseBody;
+    body = (await readBody(request)) as PurchaseBody;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

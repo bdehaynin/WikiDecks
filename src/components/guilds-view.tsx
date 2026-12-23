@@ -527,6 +527,7 @@ function GuildChat({ guildId }: { guildId: string }) {
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const { notify } = useToast();
+  const [opened, setOpened] = useState<'loading' | 'failed' | 'yes'>('loading');
   const [hasEarlier, setHasEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const openedRef = useRef(false);
@@ -539,9 +540,11 @@ function GuildChat({ guildId }: { guildId: string }) {
       setMessages((current) => mergeChat(current, result.messages));
       if (!openedRef.current) {
         openedRef.current = true;
+        setOpened('yes');
         setHasEarlier(result.messages.length >= CHAT_PAGE);
       }
     } catch {
+      setOpened((now) => (now === 'yes' ? now : 'failed'));
       // A failed poll keeps the last messages on screen; the next tick
       // retries. Chat must degrade to stale, never to empty.
     }
@@ -584,7 +587,8 @@ function GuildChat({ guildId }: { guildId: string }) {
     setFeedback(null);
     try {
       const result = await postGuildMessage(guildId, content);
-      setDraft('');
+      // The next message may already be half typed.
+      setDraft((now) => (now.trim() === content ? '' : now));
       // Append locally for instant feedback, then reconcile on next poll.
       setMessages((current) =>
         current.some((m) => m.id === result.message.id) ? current : [...current, result.message],
@@ -633,7 +637,13 @@ function GuildChat({ guildId }: { guildId: string }) {
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-ink-muted">Be the first to say hello.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">
+            {opened === 'yes'
+              ? 'Be the first to say hello.'
+              : opened === 'failed'
+                ? 'Could not load the messages. Trying again…'
+                : 'Loading…'}
+          </p>
         )}
       </div>
 

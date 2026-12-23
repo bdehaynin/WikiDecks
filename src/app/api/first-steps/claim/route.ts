@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { isFirstStepId } from '@/lib/first-steps';
 import { claimFirstStep } from '@/lib/server/first-steps';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ const MESSAGES = {
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { step?: unknown } | null;
+  const body = (await readBody(request).catch(() => null)) as { step?: unknown } | null;
   if (!isFirstStepId(body?.step)) {
     return NextResponse.json({ error: 'Unknown step.' }, { status: 400 });
   }

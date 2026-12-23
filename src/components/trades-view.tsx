@@ -444,7 +444,11 @@ function TradeCard({
       setFeedback(message);
       notify(message);
       // Settled, cancelled or gone in the meantime: show the list as it is now.
-      if (cause instanceof ApiError && [404, 409, 410].includes(cause.status)) onChanged();
+      // The same goes for a lost answer: the trade may have gone through.
+      if (cause instanceof ApiError && [0, 404, 409, 410].includes(cause.status)) {
+        onChanged();
+        void refreshPlayer();
+      }
     } finally {
       setIsWorking(false);
     }

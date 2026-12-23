@@ -19,6 +19,7 @@ import { getAppUrl, getStripe } from '@/lib/stripe';
 import { resolveCharge } from '@/lib/server/charge-currency';
 import { PaymentHoldError } from '@/lib/server/payment-reversals';
 import { purchaseLockForRequest } from '@/lib/purchases';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
 
   let body: { cosmeticId?: unknown; currency?: unknown; expectedMinor?: unknown };
   try {
-    body = (await request.json()) as typeof body;
+    body = (await readBody(request)) as typeof body;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

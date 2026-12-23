@@ -42,7 +42,7 @@ import { seasonBounds, seasonKey, seasonLabel } from '@/lib/battle-rating';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { keepReachedChests } from './guild-chest';
-import { SCORED_GROUP_ROOMS_SQL, SCORED_WIKI_BATTLE_SQL } from './battle-record';
+import { SCORED_GROUP_ROOMS_SQL } from './battle-record';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -443,10 +443,8 @@ async function duelWins(userIds: string[]): Promise<Map<string, number>> {
       UNION ALL
       SELECT "winnerId" FROM tactical_duels WHERE "winnerId" = ANY(${userIds})
       UNION ALL
-      SELECT state->>'winnerId' FROM wiki_battles
-      -- The players' columns are indexed; the winner alone would read every battle.
-      WHERE ("challengerId" = ANY(${userIds}) OR "opponentId" = ANY(${userIds}))
-        AND ${SCORED_WIKI_BATTLE_SQL} AND state->>'winnerId' = ANY(${userIds})
+      SELECT "scoredWinnerId" FROM wiki_battles
+      WHERE "scoredWinnerId" = ANY(${userIds})
     ) AS won
     GROUP BY won."userId"
   `;
@@ -770,7 +768,7 @@ export async function getGuildDetail(
         select: {
           userId: true,
           updatedAt: true,
-          user: { select: { username: true } },
+          user: { select: { username: true, profilePublic: true } },
           card: {
             select: {
               id: true,
@@ -787,6 +785,11 @@ export async function getGuildDetail(
     },
   });
   if (!guild) return { error: 'not_found' };
+  const myRole = viewerId
+    ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
+    : null;
+  // Outside the guild, a private player's wanted card stays as private as their wishlist.
+  const wishes = guild.wishlist.filter((entry) => myRole !== null || entry.user.profilePublic);
 
   return {
     guild: {
@@ -803,16 +806,14 @@ export async function getGuildDetail(
       coinsVault: guild.coinsVault,
       leaderId: guild.leaderId,
       isHouse: guild.isHouse === true,
-      myRole: viewerId
-        ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
-        : null,
+      myRole,
       roster: guild.members.map((entry) => ({
         userId: entry.userId,
         username: entry.user.username,
         role: entry.role,
         monthlyPointsContributed: entry.monthlyPointsContributed,
       })),
-      wishlist: guild.wishlist.map((entry) => ({
+      wishlist: wishes.map((entry) => ({
         userId: entry.userId,
         username: entry.user.username,
         cardId: entry.card.id,
@@ -1034,7 +1035,7 @@ async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
         UNION ALL
         SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" IS NOT NULL
         UNION ALL
-        SELECT state->>'winnerId' AS "userId" FROM wiki_battles WHERE ${SCORED_WIKI_BATTLE_SQL}
+        SELECT "scoredWinnerId" AS "userId" FROM wiki_battles WHERE "scoredWinnerId" IS NOT NULL
         UNION ALL
         SELECT m."userId" FROM room_members m
         JOIN (${SCORED_GROUP_ROOMS_SQL}) rooms ON rooms."roomId" = m."roomId"

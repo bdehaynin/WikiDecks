@@ -16,6 +16,8 @@
  * piling up a second row. DMs require an ACCEPTED row in either direction.
  */
 
+import { visibleText } from '@/lib/visible-text';
+
 export const FRIEND_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
 
 export type FriendStatus = (typeof FRIEND_STATUSES)[number];
@@ -141,7 +143,7 @@ export type DmValidationError =
 export function parseDmContent(body: {
   content?: unknown;
 }): { ok: true; content: string } | DmValidationError {
-  const content = typeof body.content === 'string' ? body.content.trim() : '';
+  const content = typeof body.content === 'string' ? visibleText(body.content) : '';
   if (!content) return { ok: false, reason: 'CONTENT_REQUIRED' };
   if (content.length > DM_MAX_LENGTH) return { ok: false, reason: 'CONTENT_TOO_LONG' };
   return { ok: true, content };

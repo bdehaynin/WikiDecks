@@ -3,6 +3,7 @@ import { battleAction } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import { isBotUser, runBotTurns } from '@/lib/server/bots';
+import { readBody } from '@/lib/server/read-body';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -22,7 +23,7 @@ export async function GET(_request: Request, context: Context) {
 }
 export async function PATCH(request: Request, context: Context) {
   return battleHttp(async (userId) => {
-    const input = battleActionSchema.parse(await request.json());
+    const input = battleActionSchema.parse(await readBody(request));
     const id = (await context.params).id;
     let view = await battleAction(id, userId, input);
     const other = view.players.find((p) => p.id !== userId)!;

@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { parseAvatarInput } from '@/lib/avatar';
 import { getUserAvatar, removeUserAvatar, setUserAvatar } from '@/lib/server/avatar';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
 
   let body: unknown;
   try {
-    body = (await request.json()) as unknown;
+    body = (await readBody(request)) as unknown;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

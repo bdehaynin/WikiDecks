@@ -70,19 +70,51 @@ const pointsCase = Prisma.raw(
  * the theme that the player first owned during the week (no copy acquired
  * before the week starts). Game-run players and accounts kept off the
  * boards never rank.
+ *
+ * `acquiredAt` is when a copy was minted, and it stays with the copy: one bought or
+ * traded this week joins its new owner's collection on the day it changed hands
+ * (`moved`). A card the player already had and gave away during the week is not
+ * new when it, or another copy, comes back: two friends swapping old cards score nothing.
  */
 function scoresSql(week: Week, theme: ContestTheme) {
   return Prisma.sql`
-    WITH fresh AS (
-      SELECT DISTINCT uc."userId", uc."cardId"
-      FROM user_cards uc
-      JOIN users u ON u.id = uc."userId"
+    WITH moved AS (
+      SELECT a."sellerId" AS giver, a."highestBidderId" AS taker, a."userCardId" AS copy
+      FROM auctions a
+      WHERE a.status = 'COMPLETED' AND a."highestBidderId" IS NOT NULL
+        AND a."updatedAt" >= ${week.start} AND a."updatedAt" < ${week.end}
+      UNION ALL
+      SELECT CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END,
+        CASE tc.side WHEN 'RECEIVER' THEN t."senderId" ELSE t."receiverId" END,
+        tc."userCardId"
+      FROM trades t JOIN trade_cards tc ON tc."tradeId" = t.id
+      WHERE t.status = 'ACCEPTED'
+        AND t."resolvedAt" >= ${week.start} AND t."resolvedAt" < ${week.end}
+    ), received AS (
+      SELECT DISTINCT uc.id, uc."userId", uc."cardId"
+      FROM moved m JOIN user_cards uc ON uc.id = m.copy AND uc."userId" = m.taker
+    ), given AS (
+      SELECT DISTINCT m.giver AS "userId", uc."cardId"
+      FROM moved m JOIN user_cards uc ON uc.id = m.copy AND uc."acquiredAt" < ${week.start}
+    ), joined AS (
+      SELECT "userId", "cardId" FROM user_cards
+      WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}
+      UNION
+      SELECT "userId", "cardId" FROM received
+    ), fresh AS (
+      SELECT j."userId", j."cardId"
+      FROM joined j
+      JOIN users u ON u.id = j."userId"
         AND NOT u."isBot" AND NOT u."isHouse" AND NOT u."guildScoringDisabled"
-      WHERE uc."acquiredAt" >= ${week.start} AND uc."acquiredAt" < ${week.end}
-        AND NOT EXISTS (
+      WHERE NOT EXISTS (
           SELECT 1 FROM user_cards e
-          WHERE e."userId" = uc."userId" AND e."cardId" = uc."cardId"
+          WHERE e."userId" = j."userId" AND e."cardId" = j."cardId"
             AND e."acquiredAt" < ${week.start}
+            AND NOT EXISTS (SELECT 1 FROM received r WHERE r.id = e.id)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM given g
+          WHERE g."userId" = j."userId" AND g."cardId" = j."cardId"
         )
     ), scored AS (
       SELECT f."userId", SUM(${pointsCase})::int AS score, COUNT(*)::int AS cards

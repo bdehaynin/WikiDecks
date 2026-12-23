@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { equipCosmetic, validateEquipInput } from '@/lib/server/cosmetics';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
 
   let body: { slot?: unknown; cosmeticId?: unknown };
   try {
-    body = (await request.json()) as { slot?: unknown; cosmeticId?: unknown };
+    body = (await readBody(request)) as { slot?: unknown; cosmeticId?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

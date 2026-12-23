@@ -38,6 +38,7 @@ import {
 } from '@/lib/duels';
 import { parseStoredMatch, parseStoredQuiz, type StoredRound } from '@/lib/server/duels';
 import { computePower, type RarityTier } from '@/lib/scoring';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint mints coins. */
@@ -125,7 +126,7 @@ export async function POST(request: Request) {
 
   let body: SubmitBody;
   try {
-    body = (await request.json()) as SubmitBody;
+    body = (await readBody(request)) as SubmitBody;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

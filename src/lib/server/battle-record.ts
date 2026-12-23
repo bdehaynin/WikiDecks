@@ -17,22 +17,15 @@ import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 
 /**
- * Practice battles (against a player run by the game, past the daily paid
- * ones) count nowhere, or achievements could be farmed on bots.
+ * Two columns of `wiki_battles` that Postgres works out from the battle's state
+ * whenever it is saved, so that counting never reads the states themselves (100 kB each):
+ *
+ * - `scoredWinnerId`: the winner of a finished battle that scored. Null for a forfeit
+ *   before the first attack and for practice (against a player run by the game, past the
+ *   daily paid ones), or achievements could be farmed on bots. Mirrors `battleCoins`.
+ * - `counted`: a finished battle that is in both players' totals: not practice, and
+ *   someone attacked.
  */
-const NOT_PRACTICE_SQL = Prisma.sql`COALESCE(jsonb_array_length(state->'practice'), 0) = 0`;
-
-/**
- * Predicate on `wiki_battles` rows: a finished battle with a winner that
- * scored (not a forfeit before the first attack, not practice). Mirrors `battleCoins`.
- */
-export const SCORED_WIKI_BATTLE_SQL = Prisma.sql`status = 'completed'
-  AND state->>'winnerId' IS NOT NULL
-  AND ${NOT_PRACTICE_SQL}
-  AND NOT (
-    state->>'reason' = 'forfeit'
-    AND jsonb_array_length(COALESCE(state->'history', '[]'::jsonb)) = 0
-  )`;
 
 /**
  * Completed group battle rooms where someone scored, with the top score.
@@ -109,14 +102,12 @@ export async function collectBattleRecord(userId: string): Promise<BattleRecord>
     }),
     prisma.$queryRaw<{ wins: number }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS wins FROM wiki_battles
-        -- The players' columns are indexed; the winner alone would read every battle.
-        WHERE ("challengerId" = ${userId} OR "opponentId" = ${userId})
-          AND state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
+        WHERE "scoredWinnerId" = ${userId}
       `),
     prisma.$queryRaw<{ winnerId: string; at: Date }[]>(Prisma.sql`
-        SELECT state->>'winnerId' AS "winnerId", "updatedAt" AS at FROM wiki_battles
+        SELECT "scoredWinnerId" AS "winnerId", "updatedAt" AS at FROM wiki_battles
         WHERE ("challengerId" = ${userId} OR "opponentId" = ${userId})
-          AND ${SCORED_WIKI_BATTLE_SQL}
+          AND "scoredWinnerId" IS NOT NULL
         ORDER BY "updatedAt" DESC
         LIMIT ${RECENT_BATTLE_LIMIT}
       `),
@@ -175,16 +166,10 @@ export async function collectBattleTotals(userId: string): Promise<BattleTotals>
     prisma.tacticalDuel.count({ where: { winnerId: userId } }),
     prisma.$queryRaw<{ played: number; won: number }[]>(Prisma.sql`
         SELECT
-          COUNT(*) FILTER (
-            WHERE jsonb_array_length(COALESCE(state->'history', '[]'::jsonb)) > 0
-              OR (${SCORED_WIKI_BATTLE_SQL})
-          )::int AS played,
-          COUNT(*) FILTER (
-            WHERE state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
-          )::int AS won
+          COUNT(*) FILTER (WHERE counted OR "scoredWinnerId" IS NOT NULL)::int AS played,
+          COUNT(*) FILTER (WHERE "scoredWinnerId" = ${userId})::int AS won
         FROM wiki_battles
-        WHERE status = 'completed' AND ${NOT_PRACTICE_SQL}
-          AND ("challengerId" = ${userId} OR "opponentId" = ${userId})
+        WHERE ("challengerId" = ${userId} OR "opponentId" = ${userId})
       `),
     prisma.$queryRaw<{ played: number; won: number }[]>(Prisma.sql`
         WITH rooms AS (${scoredGroupRoomsOf(userId)})

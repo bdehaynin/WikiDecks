@@ -32,6 +32,7 @@ import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -140,7 +141,7 @@ export async function DELETE(request: Request) {
 
   let body: { confirm?: unknown };
   try {
-    body = (await request.json()) as { confirm?: unknown };
+    body = (await readBody(request)) as { confirm?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

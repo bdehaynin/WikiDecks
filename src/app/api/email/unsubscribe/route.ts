@@ -21,6 +21,7 @@ import {
 } from '@/lib/email-preferences';
 import { prisma } from '@/lib/prisma';
 import { verifyUnsubscribeToken } from '@/lib/server/email-notices';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,7 @@ async function readInput(request: Request): Promise<{ token: unknown; kind: unkn
   let kind: unknown = url.searchParams.get('k');
   if (request.headers.get('content-type')?.includes('application/json')) {
     try {
-      const body = (await request.json()) as { t?: unknown; k?: unknown };
+      const body = (await readBody(request)) as { t?: unknown; k?: unknown };
       token = body.t ?? token;
       kind = body.k ?? kind;
     } catch {

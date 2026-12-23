@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { claimWeeklyQuest, WeeklyQuestError } from '@/lib/server/weekly-quests';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'You must be signed in to claim a quest.' }, { status: 401 });
   let questId: unknown;
   try {
-    questId = ((await request.json()) as { questId?: unknown }).questId;
+    questId = ((await readBody(request)) as { questId?: unknown }).questId;
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

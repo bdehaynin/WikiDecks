@@ -63,16 +63,18 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
           {bundles.map((bundle) => (
             <li
               key={bundle.id}
-              className="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3"
+              className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3 sm:gap-3"
             >
               <span
                 aria-hidden
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30 max-[350px]:hidden"
               >
                 <WikicoinIcon />
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-lg font-bold text-[var(--pro-text)]">{bundle.label}</p>
+              <div className="min-w-[6rem] flex-1">
+                <p className="text-base font-bold text-[var(--pro-text)] sm:text-lg">
+                  {bundle.label}
+                </p>
               </div>
               <button
                 type="button"

@@ -20,6 +20,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { discoverLimiter } from '@/lib/server/shared-rate-limit';
 import { getOrCreateWikiCard } from '@/lib/server/wiki-card-resolver';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
 
   let body: { title?: unknown };
   try {
-    body = (await request.json()) as { title?: unknown };
+    body = (await readBody(request)) as { title?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

@@ -20,6 +20,7 @@ import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
 import { blockBetween } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await readBody(request)) as Record<string, unknown>;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

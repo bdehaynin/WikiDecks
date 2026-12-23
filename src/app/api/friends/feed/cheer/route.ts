@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { cheerFeedEvent, FeedCheerError } from '@/lib/server/friends-feed';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'You must be signed in to cheer.' }, { status: 401 });
   let eventKey: unknown;
   try {
-    eventKey = ((await request.json()) as { eventKey?: unknown }).eventKey;
+    eventKey = ((await readBody(request)) as { eventKey?: unknown }).eventKey;
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

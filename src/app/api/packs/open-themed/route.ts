@@ -62,6 +62,7 @@ import {
 import { getOrCreateWikiCards, type ResolvedWikiCard } from '@/lib/server/wiki-card-resolver';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { discoveryTitleSets, flagDiscoveries } from '@/lib/server/pull-discoveries';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -145,7 +146,7 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
 
   let body: ThemedBody;
   try {
-    body = (await request.json()) as ThemedBody;
+    body = (await readBody(request)) as ThemedBody;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

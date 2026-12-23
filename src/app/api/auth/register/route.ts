@@ -37,6 +37,7 @@ import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
 import { registerErrors } from '@/lib/register-input';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
 
   let body: RegisterBody;
   try {
-    body = (await request.json()) as RegisterBody;
+    body = (await readBody(request)) as RegisterBody;
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

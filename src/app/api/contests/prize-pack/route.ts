@@ -28,6 +28,7 @@ import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { openPackFromDefinition } from '@/lib/server/pack-opener';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { timedRoute } from '@/lib/server/request-timing';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -69,7 +70,7 @@ export const POST = timedRoute('pack.contest-prize', async (request, timer) => {
 
   let body: { resultId?: unknown; turnstileToken?: unknown } = {};
   try {
-    body = await request.json();
+    body = await readBody(request);
   } catch {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }

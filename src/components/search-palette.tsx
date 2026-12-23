@@ -155,7 +155,7 @@ export function SearchPalette() {
         kind: 'person',
         id: `person:${match.id}`,
         label: match.username,
-        detail: formatCount(match.cards, 'card'),
+        detail: match.cards === null ? 'Private profile' : formatCount(match.cards, 'card'),
         match,
       })),
       ...cards.map((card): Suggestion => ({

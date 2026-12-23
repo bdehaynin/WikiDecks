@@ -867,6 +867,7 @@ model Trade {
 
   @@index([receiverId, status])
   @@index([senderId, status])
+  @@index([status, resolvedAt])
   @@map("trades")
 }
 
@@ -1285,6 +1286,11 @@ model WikiBattle {
   ratingSeason String?  @db.VarChar(7)
   /// What the battle did to the ladder (`BattleRatingResult`), set on completion.
   rating       Json?
+  /// Worked out by Postgres from `state` on every save (generated columns, see
+  /// `battle-record.ts`): never write them. The winner of a finished battle that scored.
+  scoredWinnerId String?
+  /// A finished battle, not practice, in which someone attacked.
+  counted      Boolean?
   createdAt    DateTime @default(now())
   expiresAt    DateTime
   updatedAt    DateTime @updatedAt
@@ -1296,6 +1302,7 @@ model WikiBattle {
   @@index([cardIds], type: Gin)
   @@index([challengerId, opponentId, ratingSeason])
   @@index([status, updatedAt])
+  @@index([scoredWinnerId])
   @@map("wiki_battles")
 }
 

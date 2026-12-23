@@ -234,3 +234,7 @@ One line each, newest last.
   it is being locked into a battle (see `ownedCards` in `wiki-battles.ts`).
 - 2026-12-23: a daily cap that counts rows needs the player's row locked first (`FOR UPDATE`), or
   requests finishing together all count zero.
+- 2026-12-23: read a request's JSON with `readBody()`, never `request.json()`: a body of `null` or a
+  null character answered 500 on 85 routes. Clean text players write with `visibleText()`.
+- 2026-12-23: a copy keeps its first owner's `acquiredAt` when it is sold or traded. Do not read it as
+  the day its present owner got it (see `scoresSql` in `contests.ts`).

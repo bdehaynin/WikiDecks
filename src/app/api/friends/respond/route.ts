@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
 
   let body: { friendshipId?: unknown; action?: unknown };
   try {
-    body = (await request.json()) as { friendshipId?: unknown; action?: unknown };
+    body = (await readBody(request)) as { friendshipId?: unknown; action?: unknown };
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

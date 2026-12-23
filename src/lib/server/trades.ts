@@ -51,7 +51,8 @@ export type CreateTradeResult =
   | { kind: 'locked'; userCardId: string }
   | { kind: 'favorite'; userCardId: string; side: TradeSide }
   | { kind: 'insufficient_funds'; side: TradeSide }
-  | { kind: 'too_many_pending'; scope: 'player' | 'total'; username: string };
+  | { kind: 'too_many_pending'; scope: 'player' | 'total'; username: string }
+  | { kind: 'already_offered'; username: string };
 
 /** Thrown inside a trade transaction when a guarded debit finds no funds. */
 class FundsShortfall extends Error {
@@ -150,6 +151,28 @@ async function createTradeInTx(
     }
     if (total >= TRADE_PENDING_TOTAL) {
       return { kind: 'too_many_pending', scope: 'total', username: receiver.username } as const;
+    }
+    // Sent twice after a lost answer, the same coins could be paid twice.
+    if (toPlayer > 0) {
+      const waiting = await tx.trade.findMany({
+        where: {
+          senderId,
+          receiverId: input.receiverId,
+          status: TRADE_PENDING,
+          senderCoins: input.senderCoins,
+          receiverCoins: input.receiverCoins,
+        },
+        select: { offeredCards: { select: { userCardId: true } } },
+      });
+      const asked = [...input.senderCardIds, ...input.receiverCardIds].sort().join();
+      const same = waiting.some(
+        (trade) =>
+          trade.offeredCards
+            .map((slot) => slot.userCardId)
+            .sort()
+            .join() === asked,
+      );
+      if (same) return { kind: 'already_offered', username: receiver.username } as const;
     }
   }
 

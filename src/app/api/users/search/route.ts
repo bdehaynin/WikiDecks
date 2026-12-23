@@ -27,7 +27,8 @@ export interface PlayerSearchMatch {
   username: string;
   avatar: string | null;
   avatarCard: AvatarCardView | null;
-  cards: number;
+  /** Null when the player keeps their profile private. */
+  cards: number | null;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
 }
 
@@ -46,6 +47,7 @@ export async function GET(request: Request) {
     const select = {
       id: true,
       username: true,
+      profilePublic: true,
       avatar: true,
       avatarCardId: true,
       avatarFocalX: true,
@@ -95,7 +97,10 @@ export async function GET(request: Request) {
         username: match.username,
         avatar: match.avatar,
         avatarCard: toAvatarCardView(match),
-        cards: cardCounts.get(match.id) ?? 0,
+        cards:
+          match.profilePublic || match.id === userId || relation?.status === 'ACCEPTED'
+            ? (cardCounts.get(match.id) ?? 0)
+            : null,
         relationship:
           match.id === userId
             ? 'self'

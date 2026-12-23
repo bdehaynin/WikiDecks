@@ -18,6 +18,7 @@ import { Loader2, Search, X } from 'lucide-react';
 
 import {
   ApiError,
+  answerLost,
   counterTrade,
   createTrade,
   errorMessage,
@@ -348,12 +349,16 @@ export function TradeProposalModal({
       );
       const message = refused
         ? `${refused.displayTitle} is now a favorite and can’t be traded.`
-        : cause instanceof ApiError && cause.status === 409
-          ? `${cause.message} Their inventory may have changed - re-pick and retry.`
-          : errorMessage(
-              cause,
-              isCounter ? 'Could not send the counter-offer.' : 'Could not propose the trade.',
-            );
+        : answerLost(cause)
+          ? 'The connection was lost. Check your Sent offers before trying again.'
+          : cause instanceof ApiError && cause.body?.code === 'ALREADY_OFFERED'
+            ? cause.message
+            : cause instanceof ApiError && cause.status === 409
+              ? `${cause.message} Their inventory may have changed - re-pick and retry.`
+              : errorMessage(
+                  cause,
+                  isCounter ? 'Could not send the counter-offer.' : 'Could not propose the trade.',
+                );
       setFeedback(message);
       notify(message);
     } finally {
@@ -379,7 +384,7 @@ export function TradeProposalModal({
             ? `Counter ${receiverUsername}'s offer`
             : `Propose a trade to ${receiverUsername}`
         }
-        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5 [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:500px)]:overflow-y-auto"
+        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-y-auto p-3 sm:max-h-[90dvh] sm:p-5 [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -583,7 +588,7 @@ export function TradeProposalModal({
               </div>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-[11rem] flex-1 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto rounded-lg [@media(max-height:500px)]:max-h-[60dvh] [@media(max-height:500px)]:flex-none">
                 <CardPickGrid
                   entries={tab === 'mine' ? visibleMine : visibleTheirs}

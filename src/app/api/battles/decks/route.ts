@@ -18,6 +18,7 @@ import {
   parseDeckInput,
   saveBattleDeck,
 } from '@/lib/server/battle-decks';
+import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
   if (!userId) return fail('Sign in to save a deck.', 401);
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readBody(request);
   } catch {
     return fail('Request body must be valid JSON.', 400);
   }

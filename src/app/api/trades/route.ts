@@ -25,7 +25,7 @@ export async function GET(request?: Request) {
     const offset = Number(
       request ? new URL(request.url).searchParams.get('historyOffset') : Number.NaN,
     );
-    if (Number.isInteger(offset) && offset > 0) {
+    if (Number.isInteger(offset) && offset > 0 && offset <= 1_000_000) {
       return NextResponse.json(await listTradeHistory(userId, offset));
     }
     const result = await listTrades(userId);

@@ -3,6 +3,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { normalizeTag } from '@/lib/tags';
 import { tagColorKey, validTagColor } from '@/lib/tag-colors';
+import { readBody } from '@/lib/server/read-body';
 export const dynamic = 'force-dynamic';
 export async function GET() {
   const userId = await getCurrentUserId();
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
   if (!userId) return NextResponse.json({ error: 'Sign in to save tag colors.' }, { status: 401 });
   let body;
   try {
-    body = await request.json();
+    body = await readBody(request);
   } catch {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }

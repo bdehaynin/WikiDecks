@@ -51,9 +51,10 @@ export default async function PackPage() {
             }}
           />
 
-          {/* While a pack is open (`data-pack-reveal`) only the title stays:
+          {/* While a pack is open (`data-pack-reveal`) only the title stays, and
+            not even that on a phone held sideways:
             the chips give their height to the revealed card. */}
-          <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4">
+          <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4 [@media(max-height:500px)]:group-has-[[data-pack-reveal]]/stage:hidden">
             <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
               <PackOddsModal />
