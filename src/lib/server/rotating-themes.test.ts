@@ -25,7 +25,12 @@ import {
   toThemedPack,
 } from '@/lib/packs/rotation';
 import { openRotatingPack } from './rotating-pack-opening';
-import { refreshRotatingThemes, rotatingThemeShowcase } from './rotating-themes';
+import {
+  LOCK_WAIT_MS,
+  MAX_THEME_MS,
+  refreshRotatingThemes,
+  rotatingThemeShowcase,
+} from './rotating-themes';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
 
@@ -120,16 +125,42 @@ describe('rotating theme lists are built only by the daily job', () => {
     expect(results[0]).toMatchObject({ slug: next.slug, status: 'built' });
   });
 
-  it('gives each rebuild a database time limit that ends at the deadline', async () => {
+  it('gives each rebuild a database time limit: its own cap, or the deadline if sooner', async () => {
+    const limitsOf = (setting: string) =>
+      mocks.query.mock.calls
+        .filter(([strings]) => (strings as readonly string[]).join('?').includes(setting))
+        .map(([, value]) => value);
+
     const results = await refreshRotatingThemes(NOW, { deadline: 200_000, clock: () => 0 });
     expect(results.every((result) => result.status === 'built')).toBe(true);
-    const limits = mocks.query.mock.calls
-      .filter(([strings]) => (strings as readonly string[]).join('?').includes('statement_timeout'))
-      .map(([, value]) => value);
-    expect(limits).toEqual(results.map(() => '200000'));
+    expect(limitsOf('statement_timeout')).toEqual(results.map(() => String(MAX_THEME_MS)));
+    expect(limitsOf('lock_timeout')).toEqual(results.map(() => String(LOCK_WAIT_MS)));
     // Prisma's own limit (5 s by default) must not end before the database's.
     for (const [, options] of mocks.transaction.mock.calls)
-      expect(options.timeout).toBeGreaterThan(200_000);
+      expect(options.timeout).toBeGreaterThan(MAX_THEME_MS);
+
+    vi.clearAllMocks();
+    await refreshRotatingThemes(NOW, { deadline: 60_000, clock: () => 0 });
+    expect(limitsOf('statement_timeout')[0]).toBe('60000');
+  });
+
+  it('still builds the other themes when one runs into its time cap', async () => {
+    let now = 0;
+    let first = true;
+    mocks.query.mockImplementation(async (strings: readonly string[]) => {
+      if (!strings.join('?').includes('rebuild_rotating_theme_cards')) return [];
+      if (first) {
+        first = false;
+        now += MAX_THEME_MS;
+        throw new Error('canceling statement due to statement timeout');
+      }
+      now += 10_000;
+      return [{ written: 12 }];
+    });
+    await expect(
+      refreshRotatingThemes(NOW, { deadline: 240_000, clock: () => now }),
+    ).rejects.toThrow('statement timeout');
+    expect(rebuilds()).toHaveLength(activeRotation(NOW).length + 1);
   });
 
   it('starts no theme without enough time left and keeps its list', async () => {
