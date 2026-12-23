@@ -30,6 +30,7 @@ import { BattleHighlightsPanel, RematchButton } from '@/components/battle-highli
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
+import { flyCoins } from '@/components/coin-flight';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
@@ -51,6 +52,40 @@ import {
   turnResult,
   useBattlePollInterval,
 } from '@/components/battle-turn';
+
+/** Where the lights sit around the trophy, in rem from its centre. */
+const TROPHY_LIGHTS = [
+  [-5.5, -0.9, 6],
+  [-4.1, 1.1, 4],
+  [-3.1, -1.5, 5],
+  [-2.4, 0.4, 3],
+  [2.4, -0.5, 3],
+  [3, 1.3, 5],
+  [4.3, -1.3, 4],
+  [5.6, 0.5, 6],
+] as const;
+
+/** The winner's trophy drops in, with gold lights around it. */
+function WinningTrophy() {
+  return (
+    <div className="relative mx-auto h-14 w-14" aria-hidden>
+      {TROPHY_LIGHTS.map(([x, y, size], i) => (
+        <span
+          key={i}
+          className="absolute animate-sparkle-twinkle rounded-full bg-amber-300 shadow-[0_0_8px_2px_rgba(251,191,36,0.7)] motion-reduce:animate-none"
+          style={{
+            left: `calc(50% + ${x}rem)`,
+            top: `calc(50% + ${y}rem)`,
+            width: size,
+            height: size,
+            animationDelay: `${i * 0.17}s`,
+          }}
+        />
+      ))}
+      <Trophy className="h-14 w-14 animate-trophy-land text-amber-600 drop-shadow-[0_0_14px_rgba(251,191,36,0.55)] motion-reduce:animate-none dark:text-amber-300" />
+    </div>
+  );
+}
 
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
@@ -95,6 +130,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   const defenseHeld = useDefenseHold(view, userId);
   // The turn history grows above the result, which can end up off screen.
   const result = useRef<HTMLElement>(null);
+  const winCoins = useRef<HTMLParagraphElement>(null);
   const lastStatus = useRef(view?.status);
   useEffect(() => {
     const ended = lastStatus.current === 'active' && view?.status === 'completed';
@@ -102,7 +138,15 @@ export function WikiBattleMatch({ id }: { id: string }) {
     if (!ended) return;
     // After the browser has kept its own place in the page.
     const frame = requestAnimationFrame(() => result.current?.scrollIntoView?.({ block: 'start' }));
-    return () => cancelAnimationFrame(frame);
+    // The coins leave once the trophy has landed. Only a win that paid has them to send.
+    const coins = setTimeout(
+      () => winCoins.current && flyCoins(winCoins.current.getBoundingClientRect()),
+      700,
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(coins);
+    };
   }, [view?.status]);
   const openPicker = () => {
     setDraft(deck);
@@ -350,17 +394,14 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {view.status === 'completed' ? (
                   <section
                     ref={result}
-                    className={`panel scroll-mt-24 space-y-4 p-8 text-center ${
+                    className={`panel scroll-mt-24 space-y-3 p-5 text-center sm:space-y-4 sm:p-8 ${
                       view.winnerId === userId
                         ? 'bg-gradient-to-b from-amber-500/10 to-transparent'
                         : ''
                     }`}
                   >
                     {view.winnerId === userId ? (
-                      <Trophy
-                        className="mx-auto h-12 w-12 text-amber-700 dark:text-amber-300"
-                        aria-hidden
-                      />
+                      <WinningTrophy />
                     ) : (
                       <Shield className="mx-auto h-12 w-12 text-ink-muted" aria-hidden />
                     )}
@@ -379,27 +420,47 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             ? 'Knockout.'
                             : `All cards played. HP left: ${view.players.map((p) => `${p.id === userId ? 'you' : p.username} ${Math.round((p.hp / p.maxHp) * 100)}%`).join(', ')}.`}
                     </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {view.players.map((p, i) => (
-                        <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
-                          <p className="font-semibold text-ink">{p.username}</p>
-                          <p className="mt-1 text-amber-700 dark:text-amber-300">
-                            {view.practice.includes(p.id)
-                              ? 'Practice match: no WikiCoins'
-                              : `+${p.isBot ? 0 : battleCoins(view, p.id)} WikiCoins`}
-                          </p>
-                          <RatingChange result={view.rating} playerId={p.id} />
-                          <p className="mt-2 text-xs text-ink-muted">
-                            {formatCount(
-                              view.history.filter(
-                                (h) => h.defenderId === p.id && h.correct === h.total,
-                              ).length,
-                              'perfect defense',
-                            )}{' '}
-                            · {formatCount(view.headToHead[i] ?? 0, 'head-to-head win')}
-                          </p>
-                        </div>
-                      ))}
+                    <div className="flex flex-wrap justify-center gap-3">
+                      {view.players.map((p, i) => {
+                        // A player run by the game earns nothing, so its box would only say zero.
+                        if (p.isBot) return null;
+                        const coins = battleCoins(view, p.id);
+                        const perfect = view.history.filter(
+                          (h) => h.defenderId === p.id && h.correct === h.total,
+                        ).length;
+                        const wins = view.headToHead[i] ?? 0;
+                        const notes = [
+                          perfect ? formatCount(perfect, 'perfect defense') : null,
+                          wins ? formatCount(wins, 'head-to-head win') : null,
+                        ].filter(Boolean);
+                        return (
+                          <div
+                            key={p.id}
+                            className="min-w-[15rem] flex-1 rounded-xl bg-surface-sunken p-4"
+                          >
+                            <p className="font-semibold text-ink">{p.username}</p>
+                            <p
+                              ref={
+                                p.id === userId &&
+                                view.winnerId === userId &&
+                                coins > 0 &&
+                                !view.practice.includes(p.id)
+                                  ? winCoins
+                                  : undefined
+                              }
+                              className="mt-1 font-semibold text-amber-700 dark:text-amber-300"
+                            >
+                              {view.practice.includes(p.id)
+                                ? 'Practice match: no WikiCoins'
+                                : `+${coins} WikiCoins`}
+                            </p>
+                            <RatingChange result={view.rating} playerId={p.id} />
+                            {notes.length ? (
+                              <p className="mt-2 text-xs text-ink-muted">{notes.join(' · ')}</p>
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </div>
                     <UnratedNote result={view.rating} attacks={view.history.length} />
                     <div className="flex flex-wrap items-center justify-center gap-3">

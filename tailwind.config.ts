@@ -187,6 +187,12 @@ const config: Config = {
           '60%': { transform: 'rotate(-12deg) scale(0.92)', opacity: '1' },
           '100%': { transform: 'rotate(-12deg) scale(1)', opacity: '1' },
         },
+        // The winner's trophy at the end of a battle: drops in, upright.
+        'trophy-land': {
+          '0%': { transform: 'scale(1.9)', opacity: '0' },
+          '60%': { transform: 'scale(0.9)', opacity: '1' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
         'reveal-card': {
           '0%': {
             transform: 'scale(0.9)',
@@ -307,6 +313,7 @@ const config: Config = {
       },
       animation: {
         'answer-pop': 'answer-pop 320ms ease-out',
+        'trophy-land': 'trophy-land 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'stamp-in': 'stamp-in 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
