@@ -396,6 +396,10 @@ describe('PackOpeningExperience', () => {
     const { unmount } = render(<PackOpeningExperience opening={rare} onComplete={() => {}} />);
     const light = await screen.findByTestId('rare-sparkles', {}, { timeout: 5000 });
     expect(light.getAttribute('data-count')).toBe('10');
+    // Every light sits beside the card, half on each side, never hidden behind it.
+    const lights = Array.from(light.children) as HTMLElement[];
+    expect(lights.filter((dot) => dot.style.left.includes('100% +'))).toHaveLength(5);
+    expect(lights.filter((dot) => dot.style.right.includes('100% +'))).toHaveLength(5);
     unmount();
     const top = {
       ...testOpening(),
@@ -484,13 +488,40 @@ describe('PackOpeningExperience — rarity-tiered sound', () => {
   );
 
   it('flips to Legendary with the sting, never the ordinary flip sound', async () => {
-    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+    const opening: PackOpening = {
+      ...testOpening(),
+      deliveredRarities: ['COMMON', 'LEGENDARY'],
+    };
+    render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
-    // The gold card starts on top; step away and back to trigger a flip onto it.
     fireEvent.click(screen.getByRole('button', { name: /next card/i }));
-    fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
     expect(mockedSting).toHaveBeenCalledTimes(1);
-    expect(mockedFlip).not.toHaveBeenCalledWith('LEGENDARY');
+    expect(mockedFlip).not.toHaveBeenCalled();
+  });
+
+  it.each(['SUPER_RARE', 'LEGENDARY'] as const)(
+    'plays the %s sound once, however often the player goes back and forth',
+    async (rarity) => {
+      const opening: PackOpening = { ...testOpening(), deliveredRarities: ['COMMON', rarity] };
+      render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+      for (let i = 0; i < 3; i += 1) {
+        fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+        fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
+      }
+      expect(mockedFlip.mock.calls.length + mockedSting.mock.calls.length).toBe(1);
+    },
+  );
+
+  it('stays silent on the cards already seen before a resumed reveal', async () => {
+    const opening = testOpening();
+    beginPendingPackOpening('player-1', opening);
+    updatePendingPackOpening('player-1', opening.seed, { activeIndex: 1, revealStarted: true });
+    render(<PackOpeningExperience opening={opening} userId="player-1" onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(mockedFlip).not.toHaveBeenCalled();
   });
 });
 
@@ -538,15 +569,18 @@ describe('PackOpeningExperience legendary pull', () => {
     expect(mockedSting).not.toHaveBeenCalled();
   });
 
-  it('stings when stepping onto the Legendary and flips otherwise', async () => {
-    render(<PackOpeningExperience opening={legendaryOpening()} onComplete={() => {}} />);
+  it('turns a Legendary slowly with its sting the first time, and at normal speed after', async () => {
+    const opening: PackOpening = { ...testOpening(), deliveredRarities: ['COMMON', 'LEGENDARY'] };
+    const { container } = render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
-    // Step away (common flip), then back onto the gold (sting).
+    const turn = () => container.querySelector<HTMLElement>('[class*="animate-stack-in"]');
     fireEvent.click(screen.getByRole('button', { name: /next card/i }));
-    expect(mockedFlip).toHaveBeenCalledTimes(1);
-    expect(mockedSting).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
     expect(mockedSting).toHaveBeenCalledTimes(1);
+    expect(turn()?.style.animationDuration).toBe('3.3s');
+    fireEvent.click(screen.getByRole('button', { name: /previous card/i }));
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(mockedSting).toHaveBeenCalledTimes(1);
+    expect(turn()?.style.animationDuration).toBe('');
   });
 });
 

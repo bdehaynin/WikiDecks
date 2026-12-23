@@ -158,6 +158,9 @@ export function PackOpeningExperience({
   const [listed, setListed] = useState<ReadonlySet<number>>(new Set());
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const { isPro } = usePlayer();
+  // Cards already seen in this opening: a card's sound plays the first time only.
+  const seen = useRef(new Set<number>());
+  const [revisiting, setRevisiting] = useState(false);
   const completed = useRef(false);
   const resumedInBrowser = useRef(false);
   const cardSlotRef = useRef<HTMLDivElement>(null);
@@ -219,7 +222,10 @@ export function PackOpeningExperience({
     const resume = pending?.opening.seed === opening.seed && pending.revealStarted;
     resumedInBrowser.current = resume;
     setPhase(resume ? 'browser' : 'sealed');
-    setActive(resume ? pending.activeIndex : 0);
+    const start = resume ? pending.activeIndex : 0;
+    setActive(start);
+    seen.current = new Set(Array.from({ length: start + 1 }, (_, position) => position));
+    setRevisiting(false);
     setPendingPosition(null);
     setDirection(1);
     setDetails(null);
@@ -335,7 +341,10 @@ export function PackOpeningExperience({
       if (request !== navigationRequest.current || completed.current) return;
       setPendingPosition(null);
       if (position === active) return;
-      stepSound(position);
+      const seenBefore = seen.current.has(position);
+      seen.current.add(position);
+      if (!seenBefore) stepSound(position);
+      setRevisiting(seenBefore);
       setDirection(position > active ? 1 : -1);
       updatePendingPackOpening(userId, opening.seed, {
         activeIndex: position,
@@ -421,9 +430,6 @@ export function PackOpeningExperience({
           }}
         >
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
-            {rarePull ? (
-              <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
-            ) : null}
             {legendaryActive ? <LegendaryAura seed={opening.seed} /> : null}
             {/* The active pull on its own, straight on the page background
                 (no deck behind it). Clicking it opens details - never a
@@ -437,6 +443,9 @@ export function PackOpeningExperience({
               style={revealWidth === null ? undefined : { width: revealWidth }}
               aria-live="polite"
             >
+              {rarePull ? (
+                <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
+              ) : null}
               {/* Above the card, never on it: a Legendary pull shares one row
                   with its New / World first ribbon. */}
               {legendaryActive ? (
@@ -463,8 +472,9 @@ export function PackOpeningExperience({
                   )}
                   // Legendary earns a slow, cinematic card turn that lasts as
                   // long as the jingle (~3.3s) instead of the usual 520ms -
-                  // every other rarity keeps the stock timing untouched.
-                  style={legendaryActive ? { animationDuration: '3.3s' } : undefined}
+                  // every other rarity keeps the stock timing untouched, and so
+                  // does going back to a Legendary, which is silent.
+                  style={legendaryActive && !revisiting ? { animationDuration: '3.3s' } : undefined}
                 >
                   {legendaryActive ? null : <DiscoveryBadge card={activeCard} />}
                   <div
@@ -723,7 +733,9 @@ export function NewCardsLine({ cards }: { cards: readonly DisplayCard[] }) {
  * Golden sparkle burst for rare pulls: probabilistic anticipation candy.
  *
  * Shown while an opening containing SR-or-better is on stage, sparse for
- * Super Rare and full for Ultra Rare and above. Particle
+ * Super Rare and full for Ultra Rare and above. The lights sit in the margins
+ * on both sides of the card: spread over the whole stage, most hid behind it.
+ * Particle
  * positions derive deterministically from the opening seed (mulberry-style
  * hash, no `Math.random`), so screenshots and tests reproduce exactly.
  * `prefers-reduced-motion` players get a static shimmer instead.
@@ -744,8 +756,10 @@ function SparkleBurst({ seed, count = 26 }: { seed: string; count?: number }) {
     };
     return Array.from({ length: count }, (_, i) => ({
       key: i,
-      left: next() * 100,
-      top: next() * 100,
+      side: i % 2 === 0 ? 'right' : 'left',
+      distance: next(),
+      // One slot per pair down the card, so the lights never bunch up.
+      top: ((Math.floor(i / 2) + next()) / Math.ceil(count / 2)) * 100,
       size: 3 + next() * 5,
       delay: next() * 1.2,
       duration: 1.4 + next() * 1.2,
@@ -757,14 +771,14 @@ function SparkleBurst({ seed, count = 26 }: { seed: string; count?: number }) {
       aria-hidden
       data-testid="rare-sparkles"
       data-count={count}
-      className="pointer-events-none absolute inset-0 overflow-hidden"
+      className="pointer-events-none absolute inset-0 [--sparkle-spread:2.25rem] sm:[--sparkle-spread:7rem]"
     >
       {particles.map((particle) => (
         <span
           key={particle.key}
           className="absolute animate-sparkle-twinkle rounded-full bg-amber-200 shadow-[0_0_8px_2px_rgba(251,191,36,0.8)] motion-reduce:animate-none"
           style={{
-            left: `${particle.left}%`,
+            [particle.side]: `calc(100% + 6px + ${particle.distance} * var(--sparkle-spread))`,
             top: `${particle.top}%`,
             width: particle.size,
             height: particle.size,
