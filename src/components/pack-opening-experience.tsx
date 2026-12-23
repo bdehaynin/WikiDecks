@@ -203,6 +203,9 @@ export function PackOpeningExperience({
     updatePendingFavorite(userId, opening.seed, id, value);
   }
   const activeCard = cardAt(active);
+  // A dot tells that its card is new once that card has been seen, not before.
+  const ringed = (position: number) =>
+    seen.current.has(position) && cardAt(position)?.newToCollection === true;
   const revealWidth = useRevealCardWidth(
     cardSlotRef,
     revealNavRef,
@@ -531,10 +534,10 @@ export function PackOpeningExperience({
                     aria-label={`Card ${position + 1} of ${total}`}
                     aria-current={position === active ? 'true' : undefined}
                     title={cardAt(position)?.displayTitle ?? card.displayTitle}
-                    data-new={cardAt(position)?.newToCollection ? 'true' : undefined}
+                    data-new={ringed(position) ? 'true' : undefined}
                     className={cn(
                       'h-2.5 rounded-full transition-all',
-                      cardAt(position)?.newToCollection &&
+                      ringed(position) &&
                         'ring-2 ring-emerald-400/70 ring-offset-1 ring-offset-transparent',
                       position === active
                         ? 'w-6 bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.45)] dark:bg-sky-400'
@@ -564,7 +567,15 @@ export function PackOpeningExperience({
               ) : null}
             </div>
           </nav>
-          <NewCardsLine cards={opening.cards.map((card, position) => cardAt(position) ?? card)} />
+          {/* The sum comes with the last card: earlier it gives the pack away.
+              Its line is kept free from the start, so nothing jumps. */}
+          <div className="min-h-4">
+            {seen.current.size >= total ? (
+              <NewCardsLine
+                cards={opening.cards.map((card, position) => cardAt(position) ?? card)}
+              />
+            ) : null}
+          </div>
         </div>
       ) : null}
 
