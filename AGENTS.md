@@ -225,3 +225,6 @@ One line each, newest last.
   1.8 million rows (43 s on the live site). Check its plan on the live-size table first.
 - 2026-12-23: size windows with `dvh`, not `vh`: on a real phone `vh` ignores the address bar, so
   the title and the X end up off screen. Desktop emulators do not show it.
+- 2026-12-23: the theme cron rebuilt four themes in one 300 s run while the catalogue import wrote
+  nonstop, and was killed after the first. In a cron, do the item that must not be missed first,
+  give each step a database `statement_timeout` inside the budget, and skip work done recently.

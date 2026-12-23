@@ -5,11 +5,12 @@
  * keeping each theme's card list built, reading what a theme holds, drawing
  * the cards of one opening and tracking the Super Rare safety net.
  *
- * Only the daily cron builds the lists (`refreshRotatingThemes`). A rebuild
- * reads every category name: 2-10 s per theme in Production in December
- * 2026, too slow for a visitor's request. The shop and pack opening read
- * whatever list exists; a theme whose rules changed keeps its old list until
- * the next run, and one never built shows 0 cards and cannot be bought yet.
+ * Only the cron builds the lists (`refreshRotatingThemes`). A rebuild reads
+ * every category name: 2-12 s per theme in Production in December 2026, and
+ * longer while the catalogue import writes, too slow for a visitor's request.
+ * The shop and pack opening read whatever list exists; a theme whose rules
+ * changed keeps its old list until the next run, and one never built shows
+ * 0 cards and cannot be bought yet.
  * After a deploy that adds or changes a theme on sale, run the cron by hand
  * (Vercel project, Settings, Cron Jobs, Run).
  */
@@ -36,13 +37,32 @@ export function themedPackId(slug: string): string {
   return `themed:${slug}`;
 }
 
-/** Rebuild one theme's card list now. Returns the number of cards in it. */
-export async function rebuildRotatingTheme(theme: RotatingThemeDefinition): Promise<number> {
-  const rows = await prisma.$queryRaw<Array<{ written: number }>>`
+/**
+ * Rebuild one theme's card list now. Returns the number of cards in it.
+ *
+ * `timeoutMs` makes PostgreSQL itself give up on the rebuild: a rebuild still
+ * running when Vercel stops the job would otherwise keep going on the
+ * database with nobody waiting for it. The old list stays when it gives up,
+ * because the delete and the insert are one transaction.
+ */
+export async function rebuildRotatingTheme(
+  theme: RotatingThemeDefinition,
+  timeoutMs?: number,
+): Promise<number> {
+  const rebuild = prisma.$queryRaw<Array<{ written: number }>>`
     SELECT rebuild_rotating_theme_cards(
       ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
     ) AS written
   `;
+  if (timeoutMs === undefined) {
+    const rows = await rebuild;
+    return Number(rows[0]?.written ?? 0);
+  }
+  const timeout = String(Math.max(1, Math.floor(timeoutMs)));
+  const [, rows] = await prisma.$transaction([
+    prisma.$queryRaw`SELECT set_config('statement_timeout', ${timeout}, true)`,
+    rebuild,
+  ]);
   return Number(rows[0]?.written ?? 0);
 }
 
@@ -269,23 +289,86 @@ export async function rotatingThemeShowcase(
   return value;
 }
 
+/** A list built this recently with the same rules is not built again by a later run. */
+export const FRESH_BUILD_HOURS = 20;
+
 /**
- * Rebuild the lists of the themes on sale and of next week's theme, one after
- * another. Run daily, so cards added to the catalogue join their themes; it is
- * the only place lists are built. Next week's theme is built days before it
- * goes on sale.
+ * A theme is not started with less time left than this: a rebuild took 2 to
+ * 12 s on the live site in December 2026, much longer while the catalogue
+ * import writes to the same database.
  */
-export async function refreshRotatingThemes(now: Date = new Date()) {
-  const themes = [
-    ...activeRotation(now).map((entry) => entry.theme),
-    nextRotatingTheme(now)?.theme,
-  ].filter((theme): theme is RotatingThemeDefinition => theme !== undefined);
-  const results: Array<{ slug: string; cards: number }> = [];
+export const MIN_REBUILD_MS = 45_000;
+
+export type RotatingThemeRefresh =
+  | { slug: string; status: 'built'; cards: number }
+  | { slug: string; status: 'fresh' }
+  | { slug: string; status: 'out-of-time' };
+
+export interface RefreshOptions {
+  /** Time (ms since epoch) by which every rebuild must have ended. */
+  deadline?: number;
+  /** Rebuild every theme, even one built a few hours ago. */
+  force?: boolean;
+  /** Current time in ms; tests replace it. */
+  clock?: () => number;
+}
+
+/** Themes whose list was built in the last FRESH_BUILD_HOURS with the rules they have now. */
+async function freshThemes(themes: readonly RotatingThemeDefinition[]): Promise<Set<string>> {
+  const rows = await prisma.$queryRaw<Array<{ slug: string; ruleHash: string }>>`
+    SELECT "theme_slug" AS slug, "rule_hash" AS "ruleHash"
+    FROM "rotating_theme_builds"
+    WHERE "theme_slug" = ANY(${themes.map((theme) => theme.slug)})
+      AND "built_at" > LOCALTIMESTAMP - make_interval(hours => ${FRESH_BUILD_HOURS})
+  `;
+  const hashes = new Map(rows.map((row) => [row.slug, row.ruleHash]));
+  const fresh = new Set<string>();
+  for (const theme of themes) {
+    if (hashes.get(theme.slug) === rotatingThemeRuleHash(theme)) fresh.add(theme.slug);
+  }
+  return fresh;
+}
+
+/**
+ * Rebuild the lists of next week's theme and of the themes on sale, one after
+ * another. Run daily, so cards added to the catalogue join their themes; it is
+ * the only place lists are built.
+ *
+ * Next week's theme comes first: it is the one that would go on sale empty if
+ * the job ran out of time (23 Dec 2026: the job hit Vercel's 300 s limit after
+ * the first theme, while the catalogue import ran on the same database). A
+ * theme built in the last FRESH_BUILD_HOURS with the same rules is skipped, so
+ * the evening catch-up run only builds what the morning run missed. With a
+ * deadline, no theme starts without MIN_REBUILD_MS left, and each rebuild is
+ * cut off by the database at the deadline; a skipped theme keeps its list.
+ */
+export async function refreshRotatingThemes(
+  now: Date = new Date(),
+  options: RefreshOptions = {},
+): Promise<RotatingThemeRefresh[]> {
+  const clock = options.clock ?? Date.now;
+  const next = nextRotatingTheme(now)?.theme;
+  const themes: RotatingThemeDefinition[] = next ? [next] : [];
+  for (const entry of activeRotation(now)) {
+    if (!themes.some((theme) => theme.slug === entry.theme.slug)) themes.push(entry.theme);
+  }
+  const fresh = options.force ? new Set<string>() : await freshThemes(themes);
+  const results: RotatingThemeRefresh[] = [];
   // One theme that fails must not leave the others with an old list, or none.
   let failure: unknown;
   for (const theme of themes) {
+    if (fresh.has(theme.slug)) {
+      results.push({ slug: theme.slug, status: 'fresh' });
+      continue;
+    }
+    const left = options.deadline === undefined ? undefined : options.deadline - clock();
+    if (left !== undefined && left < MIN_REBUILD_MS) {
+      results.push({ slug: theme.slug, status: 'out-of-time' });
+      continue;
+    }
     try {
-      results.push({ slug: theme.slug, cards: await rebuildRotatingTheme(theme) });
+      const cards = await rebuildRotatingTheme(theme, left);
+      results.push({ slug: theme.slug, status: 'built', cards });
     } catch (error) {
       failure ??= error;
     }

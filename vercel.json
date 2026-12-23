@@ -15,6 +15,10 @@
       "schedule": "30 8 * * *"
     },
     {
+      "path": "/api/cron/rotating-themes",
+      "schedule": "30 21 * * *"
+    },
+    {
       "path": "/api/cron/bots",
       "schedule": "0 12 * * *"
     },
