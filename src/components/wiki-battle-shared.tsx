@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Flame, Link2, Loader2 } from 'lucide-react';
+import { Check, Flame, Link2, Loader2, X } from 'lucide-react';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
 import { useToast } from '@/components/toast-provider';
@@ -230,7 +230,7 @@ export function QuizOptions({
           className={cn(
             'flex min-h-16 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors disabled:cursor-default',
             correct === i
-              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-800 dark:text-emerald-100'
+              ? 'border-green-500 bg-green-500/20 text-green-800 motion-safe:animate-answer-pop dark:text-green-100'
               : correct !== undefined && chosen === i
                 ? 'border-red-400 bg-red-500/20 text-red-800 dark:text-red-100'
                 : chosen === i
@@ -240,6 +240,11 @@ export function QuizOptions({
         >
           <span className="font-mono text-xs opacity-60">{String.fromCharCode(65 + i)}</span>
           <span className="flex-1">{option}</span>
+          {correct === i ? (
+            <Check className="h-5 w-5 shrink-0 text-green-600 dark:text-green-300" aria-hidden />
+          ) : correct !== undefined && chosen === i ? (
+            <X className="h-5 w-5 shrink-0 text-red-600 dark:text-red-300" aria-hidden />
+          ) : null}
           {counts ? (
             <span className="font-mono text-xs">{formatCount(counts[i] ?? 0, 'vote')}</span>
           ) : null}

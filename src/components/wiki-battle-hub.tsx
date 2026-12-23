@@ -127,7 +127,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   ).sort((a, b) => Number(b.yourMove) - Number(a.yourMove));
   const history = hub?.battles.filter((b) => ['completed', 'cancelled'].includes(b.status)) ?? [];
   function rows(battles: BattleHub['battles']) {
-    return battles.length ? (
+    return (
       <ul className="divide-y divide-surface-border">
         {battles.map((b) => (
           <li key={b.id}>
@@ -172,8 +172,6 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </li>
         ))}
       </ul>
-    ) : (
-      <p className="py-6 text-sm text-ink-muted">No battles yet.</p>
     );
   }
   return (
@@ -269,10 +267,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         {!hub && !error ? <LoadingBattle /> : null}
         {hub ? (
           <>
-            <section className="panel p-5">
-              <h2 className="text-lg font-semibold text-ink">Live battles</h2>
-              {rows(live)}
-            </section>
+            {live.length ? (
+              <section className="panel p-5">
+                <h2 className="text-lg font-semibold text-ink">Live battles</h2>
+                {rows(live)}
+              </section>
+            ) : null}
             {hub.parties.length ? (
               <section className="panel p-5">
                 <h2 className="mb-3 font-semibold text-ink">Your groups</h2>
@@ -293,12 +293,14 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 </div>
               </section>
             ) : null}
-            <section className="panel p-5">
-              <h2 className="text-lg font-semibold text-ink">
-                {hub.battles.length >= 100 ? 'Battle history (latest 100)' : 'Battle history'}
-              </h2>
-              {rows(history)}
-            </section>
+            {history.length ? (
+              <section className="panel p-5">
+                <h2 className="text-lg font-semibold text-ink">
+                  {hub.battles.length >= 100 ? 'Battle history (latest 100)' : 'Battle history'}
+                </h2>
+                {rows(history)}
+              </section>
+            ) : null}
             <RecentBattlesPanel selfId={session?.user?.id ?? null} />
           </>
         ) : null}

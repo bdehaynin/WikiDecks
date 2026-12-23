@@ -225,17 +225,19 @@ export function WikiBattleMatch({ id }: { id: string }) {
             ) : null}
             {view.status === 'deck_selection' ? (
               <section className="panel space-y-4 p-4 sm:p-6">
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-xl font-semibold text-ink">Select your deck</h2>
-                    {me.deck.length ? null : (
-                      <p className="mt-1 text-sm text-ink-muted">
-                        Three different articles. Starting HP is their combined DEF, and the deck
-                        cannot change once locked.
-                      </p>
-                    )}
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="min-w-0 flex-1 text-xl font-semibold text-ink">
+                      Select your deck
+                    </h2>
+                    <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />
                   </div>
-                  <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />
+                  {me.deck.length ? null : (
+                    <p className="text-sm text-ink-muted">
+                      Three different articles. Starting HP is their combined DEF, and the deck
+                      cannot change once locked.
+                    </p>
+                  )}
                 </div>
                 {me.deck.length ? (
                   <p
@@ -472,27 +474,27 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <h2 className="mb-3 font-semibold text-ink">Turn history</h2>
                     <ol className="space-y-2 text-sm text-ink-muted">
                       {view.history.map((turn, i) => (
-                        <li
-                          key={i}
-                          className="flex flex-wrap gap-x-3 rounded-lg bg-surface-sunken p-3"
-                        >
+                        <li key={i} className="flex gap-x-3 rounded-lg bg-surface-sunken p-3">
                           <span className="text-ink-muted">{i + 1}.</span>
-                          <span className="flex-1 text-ink-body">
+                          <span className="min-w-0 flex-1 text-ink-body">
                             {view.players.find((p) => p.id === turn.attackerId)?.username} ·{' '}
                             {turn.card.title}
                           </span>
-                          <span>
-                            {turn.correct}/{turn.total} defended
+                          {/* Side by side on a wide screen, one above the other on a phone. */}
+                          <span className="flex shrink-0 flex-col items-end gap-x-3 sm:flex-row">
+                            <span className="max-sm:order-last max-sm:text-xs">
+                              {turn.correct}/{turn.total} defended
+                            </span>
+                            {turn.damage > 0 ? (
+                              <strong className="whitespace-nowrap font-mono text-red-600 dark:text-red-300">
+                                −{turn.damage.toLocaleString('en-US')} HP
+                              </strong>
+                            ) : (
+                              <strong className="whitespace-nowrap font-mono text-emerald-700 dark:text-emerald-300">
+                                No damage
+                              </strong>
+                            )}
                           </span>
-                          {turn.damage > 0 ? (
-                            <strong className="font-mono text-red-600 dark:text-red-300">
-                              −{turn.damage.toLocaleString('en-US')} HP
-                            </strong>
-                          ) : (
-                            <strong className="font-mono text-emerald-700 dark:text-emerald-300">
-                              No damage
-                            </strong>
-                          )}
                         </li>
                       ))}
                     </ol>
@@ -737,8 +739,8 @@ function DefenseQuiz({
           role="status"
           className={
             answered.submitted === answered.correctOption
-              ? 'text-emerald-700 dark:text-emerald-300'
-              : 'text-red-600 dark:text-red-300'
+              ? 'font-semibold text-green-700 dark:text-green-300'
+              : 'font-semibold text-red-600 dark:text-red-300'
           }
         >
           {answered.submitted === answered.correctOption

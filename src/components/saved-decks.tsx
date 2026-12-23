@@ -108,6 +108,9 @@ export function SavedDecks({
     }
   };
 
+  // Nothing saved, nothing to save yet and nothing to say: no empty box.
+  if (!decks?.length && deck.length < 3 && !message && !naming) return null;
+
   return (
     <div className="space-y-3 rounded-xl bg-surface-sunken p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
