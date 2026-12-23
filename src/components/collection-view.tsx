@@ -121,6 +121,7 @@ interface KeptCollection {
   sortBy: CollectionSort;
   favoritesOnly: boolean;
   duplicatesOnly: boolean;
+  shinyOnly: boolean;
   tagFilter: string[];
   category: CategoryChoice | null;
   pageIndex: number;
@@ -142,6 +143,7 @@ export function CollectionView() {
   const [sortBy, setSortBy] = useState<CollectionSort>(kept?.sortBy ?? 'rarity');
   const [favoritesOnly, setFavoritesOnly] = useState(kept?.favoritesOnly ?? false);
   const [duplicatesOnly, setDuplicatesOnly] = useState(kept?.duplicatesOnly ?? false);
+  const [shinyOnly, setShinyOnly] = useState(kept?.shinyOnly ?? false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const cleanupRef = useRef<HTMLDivElement>(null);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -190,6 +192,7 @@ export function CollectionView() {
           sort: sortBy,
           favoritesOnly,
           duplicatesOnly,
+          shinyOnly,
           tags: tagFilter.filter((entry) => entry !== UNTAGGED),
           untagged: tagFilter.includes(UNTAGGED),
           stats: withStats,
@@ -236,6 +239,7 @@ export function CollectionView() {
       sortBy,
       favoritesOnly,
       duplicatesOnly,
+      shinyOnly,
     ],
   );
 
@@ -260,6 +264,7 @@ export function CollectionView() {
       sortBy,
       favoritesOnly,
       duplicatesOnly,
+      shinyOnly,
       tagFilter,
       category,
       pageIndex,
@@ -304,7 +309,16 @@ export function CollectionView() {
   // A selection can span pages, so only a new filter resets it.
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [debouncedSearch, rarities, tagFilter, category, sortBy, favoritesOnly, duplicatesOnly]);
+  }, [
+    debouncedSearch,
+    rarities,
+    tagFilter,
+    category,
+    sortBy,
+    favoritesOnly,
+    duplicatesOnly,
+    shinyOnly,
+  ]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
   const userTags = uniqueTags([
@@ -338,6 +352,7 @@ export function CollectionView() {
     rarities.size > 0 ||
     favoritesOnly ||
     duplicatesOnly ||
+    shinyOnly ||
     tagFilter.length > 0 ||
     category,
   );
@@ -348,6 +363,7 @@ export function CollectionView() {
     setSortBy('rarity');
     setFavoritesOnly(false);
     setDuplicatesOnly(false);
+    setShinyOnly(false);
     setTagFilter([]);
     setCategory(null);
   }, []);
@@ -435,6 +451,7 @@ export function CollectionView() {
         sort: sortBy,
         favoritesOnly,
         duplicatesOnly,
+        shinyOnly,
         tags: tagFilter.filter((entry) => entry !== UNTAGGED),
         untagged: tagFilter.includes(UNTAGGED),
         category: category?.kind === 'exact' ? category.value : null,
@@ -887,7 +904,7 @@ export function CollectionView() {
             aria-pressed={favoritesOnly}
             aria-label="Favorites only"
             className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors',
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
               favoritesOnly
                 ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
                 : 'text-ink-secondary ring-surface-border hover:text-ink',
@@ -903,7 +920,7 @@ export function CollectionView() {
             onClick={() => setDuplicatesOnly((only) => !only)}
             aria-pressed={duplicatesOnly}
             className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors',
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
               duplicatesOnly
                 ? 'bg-blue-500/15 text-blue-700 ring-blue-400/60 dark:text-blue-200'
                 : 'text-ink-secondary ring-surface-border hover:text-ink',
@@ -911,6 +928,20 @@ export function CollectionView() {
           >
             <Copy className="h-3.5 w-3.5" aria-hidden />
             Duplicates
+          </button>
+          <button
+            type="button"
+            onClick={() => setShinyOnly((only) => !only)}
+            aria-pressed={shinyOnly}
+            className={cn(
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
+              shinyOnly
+                ? 'bg-fuchsia-500/15 text-fuchsia-700 ring-fuchsia-400/60 dark:text-fuchsia-200'
+                : 'text-ink-secondary ring-surface-border hover:text-ink',
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            Shiny
           </button>
           {userCollections.length > 0 ? (
             <CategoryFilter
@@ -931,9 +962,7 @@ export function CollectionView() {
               className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 px-1 text-xs font-medium text-ink-secondary hover:text-ink"
             >
               <X className="h-3.5 w-3.5" aria-hidden />
-              <span>
-                Reset<span className="max-sm:hidden"> filters</span>
-              </span>
+              <span className="max-sm:sr-only">Reset filters</span>
             </button>
           ) : null}
         </div>

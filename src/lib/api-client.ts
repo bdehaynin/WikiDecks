@@ -117,6 +117,7 @@ export interface CollectionQuery {
   favoritesOnly?: boolean;
   /** Only cards owned in two copies or more. */
   duplicatesOnly?: boolean;
+  shinyOnly?: boolean;
   tag?: string | null;
   /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
   tags?: string[];
@@ -268,6 +269,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
+  if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   for (const tag of query.tags ?? []) if (tag.trim()) params.append('tags', tag.trim());
@@ -610,6 +612,11 @@ export function acceptSalesTerms(version: string): Promise<{ ok: boolean; versio
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version }),
   });
+}
+
+/** End every session of the signed-in player, on this device too. */
+export function signOutEverywhere(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/account/sign-out-everywhere', { method: 'POST' });
 }
 
 /** Ask for a password reset link (always answers ok for a valid address). */

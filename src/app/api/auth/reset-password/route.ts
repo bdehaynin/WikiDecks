@@ -5,10 +5,8 @@
  * from an emailed link.
  *
  * The link proves the player reads that inbox, so the address is marked
- * verified too. Every other unused reset link for the account is voided.
- *
- * Known limit: sessions are JWTs (see README "Known gaps"), so devices that
- * were already signed in stay signed in until their cookie expires.
+ * verified too. Every other unused reset link for the account is voided, and
+ * every device is signed out within five minutes (`sessionsValidFrom`).
  */
 
 import { NextResponse } from 'next/server';

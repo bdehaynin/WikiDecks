@@ -1879,6 +1879,9 @@ function AuctionPage({
     };
   }, [auction.id, auction.status, auction.expiresAt]);
   const parsedAmount = Number.parseInt(amount, 10);
+  // The top bidder already paid their bid: a raise only costs the difference.
+  const missing =
+    balance === null ? 0 : minimum - (auction.isHighestBidder ? auction.currentBid : 0) - balance;
   const step = (delta: number) =>
     setAmount(
       String(Math.max(minimum, (Number.isFinite(parsedAmount) ? parsedAmount : minimum) + delta)),
@@ -2006,6 +2009,11 @@ function AuctionPage({
                 </span>
                 <span>Minimum bid: {formatNumber(minimum)}</span>
               </div>
+              {missing > 0 ? (
+                <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                  You need {formatNumber(missing)} more WikiCoins to bid.
+                </p>
+              ) : null}
 
               <div className="flex flex-wrap items-stretch gap-2">
                 <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">

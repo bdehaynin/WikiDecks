@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Flame, Link2, Loader2 } from 'lucide-react';
@@ -192,6 +192,24 @@ export function QuizOptions({
   onAnswer: (index: number) => void;
   counts?: number[];
 }) {
+  // The letter shown on each answer, or its number, picks it from the keyboard.
+  const pick = useRef(onAnswer);
+  pick.current = onAnswer;
+  const count = options.length;
+  useEffect(() => {
+    if (disabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, dialog'))
+        return;
+      const key = event.key.toLowerCase();
+      if (key.length !== 1) return;
+      const index = key >= '1' && key <= '9' ? Number(key) - 1 : key.charCodeAt(0) - 97;
+      if (index >= 0 && index < count) pick.current(index);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [disabled, count]);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {options.map((option, i) => (

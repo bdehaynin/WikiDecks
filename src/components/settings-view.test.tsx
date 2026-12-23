@@ -65,7 +65,7 @@ describe('SettingsView', () => {
 
   it('offers a high-contrast sign-out button in Settings for both themes', () => {
     render(<SettingsView />);
-    const signOut = screen.getByRole('button', { name: /sign out/i });
+    const signOut = screen.getByRole('button', { name: /^sign out$/i });
     expect(signOut.closest('[aria-label="Session"]')).toBeTruthy();
     expect(signOut.className).toContain('text-red-700');
     expect(signOut.className).toContain('dark:text-red-300');

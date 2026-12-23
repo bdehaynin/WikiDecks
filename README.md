@@ -1205,8 +1205,8 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   `/api/packs/free` handler return `410 Gone`; pack contents and ownership are
   granted only through the current authenticated pack flows.
 - **JWT sessions are revoked per account, not per device.** Deleting an
-  account or resetting its password ends every session it had
-  (`users.sessionsValidFrom`). There is no list of sessions, so one stolen
+  account, resetting its password or pressing "Sign out on all devices" ends
+  every session it had (`users.sessionsValidFrom`). There is no list of sessions, so one stolen
   cookie cannot be ended alone and otherwise lasts until it expires (30 days).
 - **Authentication rate limits fail open.** Registration and sign-in limits
   are counted in Postgres across instances (`lib/server/shared-rate-limit.ts`),

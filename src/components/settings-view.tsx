@@ -37,6 +37,7 @@ import {
   errorMessage,
   getAccount,
   setUserSettings,
+  signOutEverywhere,
   startCheckout,
   openBillingPortal,
   type AccountInfo,
@@ -57,6 +58,7 @@ import { EmailVerificationNotice } from '@/components/account/email-verification
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 
+import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
 import { Switch } from './switch';
 import { useToast } from './toast-provider';
@@ -407,10 +409,46 @@ export function SettingsView() {
           <LogOut className="h-4 w-4" aria-hidden />
           Sign out
         </button>
+        <SignOutEverywhere />
       </section>
 
       <DangerZone username={session.user.username} />
     </div>
+  );
+}
+
+/** For a lost phone or a shared computer: ends every session, this one too. */
+function SignOutEverywhere() {
+  const { notify } = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      await signOutEverywhere();
+      await signOut({ callbackUrl: '/login' });
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not sign out your other devices.'));
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setAsking(true)} className="btn-ghost w-full">
+        Sign out on all devices
+      </button>
+      {asking ? (
+        <ConfirmDialog
+          title="Sign out on all devices?"
+          confirmLabel="Sign out everywhere"
+          busy={busy}
+          onConfirm={() => void run()}
+          onCancel={() => setAsking(false)}
+        >
+          You will need to sign in again here too. Other devices follow within 5 minutes.
+        </ConfirmDialog>
+      ) : null}
+    </>
   );
 }
 

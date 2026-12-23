@@ -214,6 +214,11 @@ export function SearchPalette() {
       event.preventDefault();
       const current = suggestions[active];
       if (current) go(current);
+      else if (query.trim().length >= 2) {
+        // Pressed before the suggestions came: the catalog answers instead.
+        setOpen(false);
+        router.push(`/catalog?q=${encodeURIComponent(query.trim())}`);
+      }
     }
   }
 

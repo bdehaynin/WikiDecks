@@ -14,6 +14,7 @@
  *   rarity=RARE          exact rarity match
  *   favoritesOnly=1      favourites only
  *   duplicatesOnly=1     cards owned in two copies or more
+ *   shinyOnly=1          shiny copies only
  *   tags=<text>          player-tag filter, repeatable: a copy matches when it
  *                        carries any of them (OR). Exact, case-sensitive; the
  *                        UI sends values verbatim from the `userTags` list.
@@ -162,6 +163,7 @@ export async function GET(request: Request) {
     userId,
     ...(duplicates ? { cardId: { in: duplicates.map((row) => row.cardId) } } : {}),
     ...(favoritesOnly ? { isFavorite: true } : {}),
+    ...(searchParams.get('shinyOnly') === '1' ? { isShiny: true } : {}),
     ...(tagMatches.length === 1
       ? tagMatches[0]
       : tagMatches.length > 1
