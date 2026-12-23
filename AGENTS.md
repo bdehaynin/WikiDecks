@@ -260,3 +260,6 @@ One line each, newest last.
 - 2026-12-24: given an array of thousands of values, PostgreSQL chose to read every card instead of the
   index, and the theme job timed out. Run such a query with `plan_cache_mode = force_generic_plan`
   and check the plan with the real values (see `rebuildRotatingTheme`).
+- 2026-12-24: a read through the global `prisma` inside a transaction needs a second connection while
+  holding one: ten at once and all of them, and the whole site, wait 15 s and fail. Pass `tx` to every
+  helper called there, or call it before the transaction.

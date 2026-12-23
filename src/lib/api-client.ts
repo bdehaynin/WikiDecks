@@ -2981,6 +2981,8 @@ export interface CatalogueQuery {
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
+  /** False leaves out the filter menus (tags and categories). */
+  facets?: boolean;
 }
 
 export interface WikipediaSuggestionView {
@@ -3119,6 +3121,8 @@ export interface PublicInventoryQuery {
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
+  /** False leaves out the filter menus (tags and categories). */
+  facets?: boolean;
 }
 
 /** The caller's trades: incoming, outgoing and settled history. */
@@ -3219,6 +3223,7 @@ export function getPublicInventory(
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.facets === false) params.set('facets', '0');
   return request<{
     user: { id: string; username: string };
     cards: PublicInventoryCard[];

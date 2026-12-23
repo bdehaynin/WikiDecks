@@ -24,8 +24,8 @@ describe('chat pages', () => {
     expect(pageLeavesGap(messages(1, 5), messages(5, 9), 5)).toBe(false);
   });
 
-  it('sees no gap on the first page or on a short one', () => {
-    expect(pageLeavesGap([], messages(1, 5), 5)).toBe(false);
+  it('takes a full first page as the start, and sees no gap on a short one', () => {
+    expect(pageLeavesGap([], messages(1, 5), 5)).toBe(true);
     expect(pageLeavesGap(messages(1, 2), messages(3, 4), 5)).toBe(false);
   });
 });

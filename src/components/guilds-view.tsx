@@ -540,28 +540,31 @@ function GuildChat({ guildId }: { guildId: string }) {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const openedRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
-  const shownRef = useRef(messages);
-  shownRef.current = messages;
+  const lastPage = useRef<GuildChatMessage[]>([]);
+
+  /** Polls read the latest page only: keep the earlier ones already loaded. */
+  const showLatest = useCallback((page: GuildChatMessage[]) => {
+    // Unless a whole page came in between: then start again from the latest.
+    const gap = pageLeavesGap(lastPage.current, page, CHAT_PAGE);
+    lastPage.current = page;
+    setMessages((current) => (gap ? page : mergeChat(current, page)));
+    if (gap) setHasEarlier(true);
+  }, []);
 
   const load = useCallback(async () => {
     try {
       const result = await getGuildMessages(guildId);
-      // Polls read the latest page only: keep the earlier ones already loaded.
-      // Unless a whole page came in between: then start again from the latest.
-      const gap = pageLeavesGap(shownRef.current, result.messages, CHAT_PAGE);
-      setMessages((current) => (gap ? result.messages : mergeChat(current, result.messages)));
-      if (gap) setHasEarlier(true);
+      showLatest(result.messages);
       if (!openedRef.current) {
         openedRef.current = true;
         setOpened('yes');
-        setHasEarlier(result.messages.length >= CHAT_PAGE);
       }
     } catch {
       setOpened((now) => (now === 'yes' ? now : 'failed'));
       // A failed poll keeps the last messages on screen; the next tick
       // retries. Chat must degrade to stale, never to empty.
     }
-  }, [guildId]);
+  }, [guildId, showLatest]);
 
   useVisiblePolling(load, CHAT_POLL_MS);
 
@@ -633,7 +636,7 @@ function GuildChat({ guildId }: { guildId: string }) {
       if (answerLost(cause)) {
         const chat = await getGuildMessages(guildId).catch(() => null);
         if (chat) {
-          setMessages((current) => mergeChat(current, chat.messages));
+          showLatest(chat.messages);
           const known = new Set(messages.map((message) => message.id));
           const arrived = chat.messages.some(
             (message) =>

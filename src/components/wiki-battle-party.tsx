@@ -123,7 +123,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       <p className="text-xs text-blue-700 dark:text-blue-300">
                         {formatCount(view.players.filter((p) => p.card).length, 'card')} proposed
                       </p>
-                      <ul className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+                      <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                         {view.players.map((p) => (
                           <li
                             className="flex items-center gap-2 rounded-xl bg-surface-sunken p-3"
@@ -253,8 +253,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                       >
                         #{p.rank}
                       </span>
-                      <span className="flex-1 truncate">{p.username}</span>
-                      <span className="font-mono text-sm">{p.score} pts</span>
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{p.username}</span>
+                      <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
                     </li>
                   ))}
                 </ol>

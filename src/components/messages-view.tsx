@@ -301,23 +301,26 @@ function Conversation({
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const openedRef = useRef(false);
-  const shownRef = useRef(messages);
-  shownRef.current = messages;
+  const lastPage = useRef<DirectMessageView[]>([]);
+
+  /** Polls read the latest page only: keep the earlier ones already loaded. */
+  const showLatest = useCallback((page: DirectMessageView[]) => {
+    // Unless a whole page came in between: then start again from the latest.
+    const gap = pageLeavesGap(lastPage.current, page, THREAD_PAGE);
+    lastPage.current = page;
+    setMessages((current) => (gap ? page : mergeChat(current, page)));
+    if (gap) setHasEarlier(true);
+  }, []);
   const onReadRef = useRef(onSent);
   onReadRef.current = onSent;
 
   const load = useCallback(async () => {
     try {
       const thread = await getThread(userId);
-      // Polls read the latest page only: keep the earlier ones already loaded.
-      // Unless a whole page came in between: then start again from the latest.
-      const gap = pageLeavesGap(shownRef.current, thread.messages, THREAD_PAGE);
-      setMessages((current) => (gap ? thread.messages : mergeChat(current, thread.messages)));
-      if (gap) setHasEarlier(true);
+      showLatest(thread.messages);
       if (!openedRef.current) {
         openedRef.current = true;
         setOpened('yes');
-        setHasEarlier(thread.messages.length >= THREAD_PAGE);
         // Opening it marked it as read: the list and the menu count follow.
         onReadRef.current();
       }
@@ -332,7 +335,7 @@ function Conversation({
       setOpened((now) => (now === 'yes' ? now : 'failed'));
       // Any other failed poll keeps the last messages; the next tick retries.
     }
-  }, [userId]);
+  }, [userId, showLatest]);
 
   useVisiblePolling(load, OPEN_POLL_MS);
 
@@ -400,7 +403,7 @@ function Conversation({
       if (answerLost(cause)) {
         const thread = await getThread(userId).catch(() => null);
         if (thread) {
-          setMessages((current) => mergeChat(current, thread.messages));
+          showLatest(thread.messages);
           const known = new Set(messages.map((message) => message.id));
           const arrived = thread.messages.some(
             (message) => message.isMine && message.content === content && !known.has(message.id),

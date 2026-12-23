@@ -16,8 +16,8 @@ import { GET, POST } from './route';
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions: vi.fn() }));
 vi.mock('@/lib/server/wiki-battles', () => ({
-  settleExpiredBattles: vi.fn(async () => 0),
-  settleIdleParties: vi.fn(async () => 0),
+  settleExpiredBattles: vi.fn(async () => ({ closed: 0, failed: 0 })),
+  settleIdleParties: vi.fn(async () => ({ closed: 0, failed: 0 })),
 }));
 vi.mock('@/lib/server/weekly-payouts', () => ({
   settleWeeklyPayouts: vi.fn(async () => ({ failed: false, results: {} })),
@@ -68,9 +68,15 @@ describe('GET /api/cron/auctions-settle', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockedSettle.mockResolvedValue({ settled: [], failed: 0 });
     const battles = vi.mocked(settleExpiredBattles);
-    battles.mockResolvedValueOnce(50).mockResolvedValueOnce(3).mockResolvedValueOnce(0);
+    battles
+      .mockResolvedValueOnce({ closed: 50, failed: 0 })
+      .mockResolvedValueOnce({ closed: 3, failed: 0 })
+      .mockResolvedValueOnce({ closed: 0, failed: 0 });
     expect((await GET(tick('GET', 's3cret'))).status).toBe(200);
     expect(battles).toHaveBeenCalledTimes(3);
+    // One that keeps failing is reported too.
+    battles.mockResolvedValueOnce({ closed: 0, failed: 1 });
+    expect((await GET(tick('GET', 's3cret'))).status).toBe(500);
     battles.mockRejectedValueOnce(new Error('database away'));
     vi.mocked(runDailyBotTick).mockClear();
     const res = await GET(tick('GET', 's3cret'));

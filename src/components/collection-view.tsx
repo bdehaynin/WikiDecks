@@ -174,6 +174,10 @@ export function CollectionView() {
 
   // Guards against a slow earlier response overwriting a newer one.
   const requestId = useRef(0);
+  // Star taps so far, those still being saved, and whether the page must be read again after them.
+  const starTaps = useRef(0);
+  const starsSaving = useRef(0);
+  const starsStale = useRef(false);
 
   const load = useCallback(
     async (nextOffset = 0, withStats = nextOffset === 0) => {
@@ -183,6 +187,7 @@ export function CollectionView() {
       }
 
       const id = ++requestId.current;
+      const taps = starTaps.current;
       setIsLoading(true);
       setError(null);
 
@@ -217,6 +222,11 @@ export function CollectionView() {
         setSessionExpired(false);
         // Keep the navbar balance in step with what the server just reported.
         setCoins(payload.coins);
+        // A star tapped meanwhile is missing from this answer.
+        if (taps !== starTaps.current) {
+          if (starsSaving.current > 0) starsStale.current = true;
+          else void load(nextOffset, withStats);
+        }
       } catch (cause) {
         if (id !== requestId.current) return;
         // A lapsed session is a normal state, not an error banner.
@@ -401,12 +411,14 @@ export function CollectionView() {
   const wholePiles = !favoritesOnly && tagFilter.length === 0;
   /** Copies of a pile held by a trade or a battle: they cannot take a star for now. */
   const [unstarrable, setUnstarrable] = useState<ReadonlyMap<string, number>>(new Map());
-  const starQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const starQueues = useRef(new Map<string, Promise<unknown>>());
   async function toggleFavorite(copies: CollectionCard[]) {
     const pile = wholePiles && hiddenCopies(copies) > 0 ? copies[0] : undefined;
     const next = !isStackFavorite(copies, wholePiles, unstarrable);
     const targets = next ? starrable(copies) : copies;
     const ids = new Set(targets.map((copy) => copy.userCardId));
+    starTaps.current += 1;
+    starsSaving.current += 1;
     // Optimistic: flip the stars now, reconcile on the next load.
     setData((current) =>
       current
@@ -430,25 +442,40 @@ export function CollectionView() {
         : current,
     );
     try {
-      // One at a time: two quick taps sent together could arrive in the wrong order.
-      const save = starQueue.current.then((): Promise<unknown> =>
-        pile
-          ? setPileFavorite(pile.id, pile.variant.isShiny, next).then(({ skipped }) =>
-              setUnstarrable((known) => new Map(known).set(pileKey(pile), skipped)),
-            )
-          : targets.length === 1
-            ? setFavorite(targets[0]!.userCardId, next)
-            : manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] }),
+      // One at a time for a pile: two quick taps sent together could arrive in the wrong order.
+      // A save that never gets an answer holds back the next one for a while only.
+      const queue = copies[0] ? pileKey(copies[0]) : '';
+      const before = Promise.race([
+        starQueues.current.get(queue),
+        new Promise((resolve) => setTimeout(resolve, STAR_WAIT_MS)),
+      ]);
+      const save = (starQueues.current.has(queue) ? before : Promise.resolve()).then(
+        (): Promise<unknown> =>
+          pile
+            ? setPileFavorite(pile.id, pile.variant.isShiny, next).then(({ skipped }) =>
+                setUnstarrable((known) => new Map(known).set(pileKey(pile), skipped)),
+              )
+            : targets.length === 1
+              ? setFavorite(targets[0]!.userCardId, next)
+              : manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] }),
       );
-      starQueue.current = save.catch(() => {});
+      const settled = save.catch(() => {});
+      starQueues.current.set(queue, settled);
       await save;
       // The copies further down changed too: read their stars and counts again.
-      if (pile) void latestReload.current();
+      if (pile) starsStale.current = true;
     } catch (cause) {
       const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);
       notify(message);
-      void latestReload.current();
+      starsStale.current = true;
+    } finally {
+      starsSaving.current -= 1;
+      // Not before the last star is saved: the answer would show the others as they were.
+      if (starsSaving.current === 0 && starsStale.current) {
+        starsStale.current = false;
+        void latestReload.current();
+      }
     }
   }
 
@@ -1552,6 +1579,9 @@ function starrable(copies: CollectionCard[]): CollectionCard[] {
   );
   return free.length > 0 ? free : copies;
 }
+
+/** How long a star waits for the one before it on the same pile. */
+const STAR_WAIT_MS = 10_000;
 
 function pileKey(card: CollectionCard): string {
   return `${card.id}:${card.variant.isShiny}`;

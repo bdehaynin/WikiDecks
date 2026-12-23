@@ -18,15 +18,16 @@ export function mergeChat<T extends ChatMessage>(earlier: readonly T[], later: r
 }
 
 /**
- * True when messages were sent between those on screen and this latest page: the player was away
- * while more than a page arrived. Merging would leave a hole that "Load earlier" never fills.
+ * True when messages were sent between the last page read and this one: the player was away while
+ * more than a page arrived. Merging would leave a hole that "Load earlier" never fills. Compare pages,
+ * not what is on screen: a reply just sent is on screen, and hides the hole before it.
  */
 export function pageLeavesGap<T extends ChatMessage>(
-  current: readonly T[],
+  previous: readonly T[],
   latest: readonly T[],
   pageSize: number,
 ): boolean {
-  if (current.length === 0 || latest.length < pageSize) return false;
-  const known = new Set(current.map((message) => message.id));
+  if (latest.length < pageSize) return false;
+  const known = new Set(previous.map((message) => message.id));
   return !latest.some((message) => known.has(message.id));
 }

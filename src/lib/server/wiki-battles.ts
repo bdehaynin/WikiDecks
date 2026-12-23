@@ -215,7 +215,7 @@ function moveKey(status: string, state: BattleState): string {
 export async function settleExpiredBattles({
   userId,
   take = 20,
-}: { userId?: string; take?: number } = {}): Promise<number> {
+}: { userId?: string; take?: number } = {}): Promise<{ closed: number; failed: number }> {
   const expired = await prisma.wikiBattle.findMany({
     where: {
       expiresAt: { lte: new Date() },
@@ -227,15 +227,17 @@ export async function settleExpiredBattles({
     take,
   });
   let closed = 0;
+  let failed = 0;
   for (const { id, challengerId } of expired) {
     try {
       await battleAction(id, userId ?? challengerId, { action: 'read' });
       closed += 1;
     } catch (error) {
+      failed += 1;
       console.error('[battles] settling an expired battle failed:', error);
     }
   }
-  return closed;
+  return { closed, failed };
 }
 
 /** A running quiz moves every few seconds; after this long, everyone has left. */
@@ -749,10 +751,11 @@ async function refreshQuizForAttack(
   quiz: BattleQuizQuestion[],
   defenderId: string,
   random: () => number,
+  tx: Tx,
 ): Promise<BattleQuizQuestion[]> {
   if (quiz.some((question) => question.id.startsWith('trivia-'))) return quiz;
   const count = tacticalQuestionsForRarity(card.rarity);
-  const trivia = (await loadTriviaQuizzes([card.id], count, random, defenderId)).get(card.id);
+  const trivia = (await loadTriviaQuizzes([card.id], count, random, defenderId, tx)).get(card.id);
   return trivia?.length ? withTrivia(trivia, quiz, count) : quiz;
 }
 
@@ -877,6 +880,8 @@ export async function battleAction(
               deck.map((card) => card.id),
               MAX_DUEL_QUESTIONS,
               random,
+              null,
+              tx,
             );
             for (const card of deck) {
               const count = tacticalQuestionsForRarity(card.rarity);
@@ -915,6 +920,7 @@ export async function battleAction(
                     (cardId) => counts.get(cardId) ?? 0,
                     random,
                     opponent?.id,
+                    tx,
                   );
                   for (const card of player.deck) {
                     const count = tacticalQuestionsForRarity(card.rarity);
@@ -950,8 +956,9 @@ export async function battleAction(
               state.quizzes[input.cardId] ?? [],
               other.id,
               random,
+              tx,
             );
-            await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? []);
+            await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? [], tx);
           } else if (input.action === 'open_question') {
             const pending = state.pending;
             requireRule(
@@ -1165,6 +1172,7 @@ export async function partyAction(
   viewerId: string,
   input: PartyAction,
 ): Promise<PartyView> {
+  const arrivedAt = Date.now();
   // Most spectators/players only read. Do not queue 300 polls behind a row lock.
   if (input.action === 'read') {
     const party = await prisma.wikiParty.findUnique({ where: { code } });
@@ -1190,7 +1198,8 @@ export async function partyAction(
       const party = await tx.wikiParty.findUnique({ where: { code } });
       requireRule(party, 'No group with that code.', 404);
       const state = party.state as unknown as PartyState;
-      const now = Date.now();
+      // Answers wait in line in a large group: that wait must not close the question on them.
+      const now = input.action === 'answer' ? arrivedAt : Date.now();
       let hostId = party.hostId;
       let changed = advanceParty(state, now);
       if (party.expiresAt.getTime() <= now && !terminalParty.includes(state.phase)) {
@@ -1225,7 +1234,7 @@ export async function partyAction(
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
             requireRule(card && partyEligible(card.rarity), 'Propose a Rare or higher card.');
-            const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random);
+            const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random, null, tx);
             requireRule(
               proposedTrivia.has(card.id) || articleQuiz(card, random).length > 0,
               'This card is too short to make a question from. Propose another one.',
@@ -1287,6 +1296,8 @@ export async function partyAction(
               pool.map((entry) => entry.card.id),
               1,
               random,
+              null,
+              tx,
             );
             state.questions = pool.flatMap((entry) => {
               const cached = poolTrivia.get(entry.card.id);

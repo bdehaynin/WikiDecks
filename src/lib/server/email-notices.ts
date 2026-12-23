@@ -21,7 +21,7 @@
 
 import 'server-only';
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import {
   EMAIL_PREFERENCE_KEYS,
@@ -293,11 +293,16 @@ export async function sendNoticeEmail(
     console.warn(`[email-notices] ${kind} email skipped: daily limit reached`);
     return false;
   }
-  const email = renderNoticeEmail(user, kind, content, getAppUrl());
-  if ((await sendEmail({ to: user.email, ...email })).sent) return true;
+  const email = {
+    to: user.email,
+    ...renderNoticeEmail(user, kind, content, getAppUrl()),
+    // An answer that came too late looks like a refusal.
+    ...(retry ? { idempotencyKey: randomUUID() } : {}),
+  };
+  if ((await sendEmail(email)).sent) return true;
   if (!retry) return false;
   await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
-  return (await sendEmail({ to: user.email, ...email })).sent;
+  return (await sendEmail(email)).sent;
 }
 
 /**

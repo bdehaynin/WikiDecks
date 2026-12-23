@@ -465,7 +465,7 @@ describe('battle persistence and permissions', () => {
     battle.state.quizzes.c1 = articleQuiz(card, () => 0.5);
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
     // The defender is the one asked, so their history records the questions.
-    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1, tx);
     const q = battle.state.quizzes.c1![0]!;
     const answer = {
       action: 'submit_single_answer' as const,
@@ -501,8 +501,8 @@ describe('battle persistence and permissions', () => {
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
     // Trivia first, then the backup questions, up to the rarity's count.
     expect(battle.state.quizzes.c1!.map((q) => q.id)).toEqual(['trivia-new', 'article-0']);
-    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['earth'], 2, expect.any(Function), 'b');
-    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
+    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['earth'], 2, expect.any(Function), 'b', tx);
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1, tx);
     // A quiz that already has trivia is left as it is.
     vi.mocked(loadTriviaQuizzes).mockClear();
     battle.state.pending = null;

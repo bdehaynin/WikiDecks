@@ -31,7 +31,10 @@ export async function closeEverythingDue(): Promise<{
   } while (batch > 0 && Date.now() < stopAt);
   if (failedLots > 0) failures.push('auctions');
   try {
-    while (Date.now() < stopAt && (await settleExpiredBattles({ take: 50 })) > 0);
+    let last = { closed: 0, failed: 0 };
+    do last = await settleExpiredBattles({ take: 50 });
+    while (last.closed > 0 && Date.now() < stopAt);
+    if (last.failed > 0) failures.push('battles');
   } catch (error) {
     console.error('[close-due] closing battles failed:', error);
     failures.push('battles');

@@ -1011,7 +1011,11 @@ export function publicParty(state: PartyState, viewerId: string) {
     index: state.index,
     total: state.questions.length,
     endsAt: state.endsAt,
-    players: state.players.map((p) => ({ ...p, card: p.card ? publicCard(p.card) : null })),
+    // Other players' cards show in the lobby only: 300 of them made each poll of a game 124 kB.
+    players: state.players.map((p) => ({
+      ...p,
+      card: p.card && (state.phase === 'lobby' || p.id === viewerId) ? publicCard(p.card) : null,
+    })),
     question:
       question && mine && ['question', 'reveal'].includes(state.phase)
         ? {

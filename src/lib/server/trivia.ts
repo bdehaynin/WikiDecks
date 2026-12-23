@@ -30,7 +30,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { prisma } from '@/lib/prisma';
-import type { TriviaDifficulty } from '@/generated/prisma/client';
+import type { Prisma, TriviaDifficulty } from '@/generated/prisma/client';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
 // ---------------------------------------------------------------------------
@@ -929,17 +929,22 @@ export function pickTrivia<T extends { id: string; difficulty: TriviaDifficulty 
  * `pickTrivia`. The pool and the viewer's history are read in parallel, so
  * a whole deck costs one round trip.
  *
- * Reads outside any caller transaction on purpose: a failed read (e.g. a
- * database not yet migrated) is logged and returns an empty map, so matches
- * fall back to their built quizzes instead of aborting the caller's
- * transaction. A failed history read only loses the unseen preference.
+ * A failed read is logged and returns an empty map, so matches fall back to
+ * their built quizzes. A failed history read only loses the unseen preference.
+ *
+ * Inside a transaction, pass it as `db`: reading on a second connection while
+ * holding one froze the site when ten players moved at once, each waiting for
+ * a connection the others held. A failure there is thrown, as it has already
+ * undone the transaction.
  */
 export async function loadTriviaQuizzes(
   cardIds: readonly string[],
   perCard: number | ((cardId: string) => number),
   random: () => number = Math.random,
   viewerId?: string | null,
+  db?: Prisma.TransactionClient,
 ): Promise<Map<string, BattleQuizQuestion[]>> {
+  const client = db ?? prisma;
   const takeFor = (cardId: string) =>
     Math.max(0, Math.floor(typeof perCard === 'number' ? perCard : perCard(cardId)));
   const ids = [...new Set(cardIds)].filter((cardId) => takeFor(cardId) > 0);
@@ -947,17 +952,19 @@ export async function loadTriviaQuizzes(
   if (!ids.length) return quizzes;
 
   const [rows, history] = await Promise.all([
-    prisma.triviaQuestion.findMany({ where: { cardId: { in: ids } } }).catch((error: unknown) => {
+    client.triviaQuestion.findMany({ where: { cardId: { in: ids } } }).catch((error: unknown) => {
+      if (db) throw error;
       console.error('[trivia] cached question read failed; using built quizzes:', error);
       return null;
     }),
     viewerId
-      ? prisma.triviaSeen
+      ? client.triviaSeen
           .findMany({
             where: { userId: viewerId, cardId: { in: ids } },
             select: { questionId: true, seenAt: true },
           })
           .catch((error: unknown) => {
+            if (db) throw error;
             console.error('[trivia] seen-question read failed; picking at random:', error);
             return [];
           })
@@ -984,12 +991,14 @@ const TRIVIA_ID_PREFIX = 'trivia-';
 /**
  * Records that `viewerId` was just asked these questions, so their next
  * quizzes prefer others. Takes battle questions as served; built (non-trivia)
- * questions are ignored. One statement, and never throws: a failed write only
- * means a question may come round again sooner.
+ * questions are ignored. One statement, and it never throws: a failed write only
+ * means a question may come round again sooner. Inside a transaction, pass it
+ * as `db` (see `loadTriviaQuizzes`); there a failure is thrown.
  */
 export async function markTriviaSeen(
   viewerId: string | null | undefined,
   questions: readonly Pick<BattleQuizQuestion, 'id'>[],
+  db?: Prisma.TransactionClient,
 ): Promise<void> {
   const ids = questions
     .map((question) => question.id)
@@ -997,13 +1006,14 @@ export async function markTriviaSeen(
     .map((id) => id.slice(TRIVIA_ID_PREFIX.length));
   if (!viewerId || !ids.length) return;
   try {
-    await prisma.$executeRaw`
+    await (db ?? prisma).$executeRaw`
       INSERT INTO "trivia_seen" ("userId", "questionId", "cardId", "seenAt")
       SELECT ${viewerId}, q."id", q."cardId", NOW()
       FROM "trivia_questions" q
       WHERE q."id" = ANY(${ids}::text[])
       ON CONFLICT ("userId", "questionId") DO UPDATE SET "seenAt" = EXCLUDED."seenAt"`;
   } catch (error) {
+    if (db) throw error;
     console.error('[trivia] could not record seen questions:', error);
   }
 }

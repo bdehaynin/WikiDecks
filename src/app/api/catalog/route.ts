@@ -138,6 +138,9 @@ async function rarePage(
 ): Promise<string[] | null> {
   const [stat, direction] = sort.split('-');
   if (!rarities.length || (stat !== 'atk' && stat !== 'def')) return null;
+  // The strongest cards are the rarest: read from the top, the index meets them at once.
+  if (direction === 'desc' && (rarities.includes('LEGENDARY') || rarities.includes('ULTRA_RARE')))
+    return null;
   const size = (await catalogueCounts())
     .filter((bucket) => rarities.includes(bucket.rarity))
     .reduce((sum, bucket) => sum + bucket.count, 0);

@@ -823,6 +823,8 @@ export interface PublicInventoryQuery {
   sort?: PublicInventorySort;
   limit?: number;
   offset?: number;
+  /** False leaves out the filter menus (tags and categories). */
+  facets?: boolean;
 }
 
 export async function getPublicInventory(
@@ -938,8 +940,8 @@ export async function getPublicInventory(
       take: limit,
     }),
     prisma.userCard.count({ where }),
-    // The filter menus come with the first page only.
-    offset === 0 ? collectionFacets(userId) : NO_FACETS,
+    // Later pages ask to go without the filter menus. A page open since before that keeps them.
+    query.facets === false ? NO_FACETS : collectionFacets(userId),
   ]);
 
   return {

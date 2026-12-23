@@ -86,6 +86,7 @@ export function ProfileCollectionTab({
           sort,
           limit: PAGE_LIMIT,
           offset: nextOffset,
+          facets: nextOffset === 0,
         });
         if (currentRequest !== requestId.current) return;
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
