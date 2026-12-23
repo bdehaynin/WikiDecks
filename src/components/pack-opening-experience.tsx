@@ -66,7 +66,7 @@ import {
 } from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
-import { WikiCard } from './wiki-card';
+import { cardFacts, WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { PackQuickListModal } from './pack-quick-list-modal';
 import { isShareworthyPull, PullShareButton } from './pull-share-button';
@@ -441,8 +441,12 @@ export function PackOpeningExperience({
               ref={cardSlotRef}
               className={cn('relative mx-auto', revealWidth === null && 'w-[min(80vw,18rem)]')}
               style={revealWidth === null ? undefined : { width: revealWidth }}
-              aria-live="polite"
             >
+              <p aria-live="polite" className="sr-only">
+                {activeCard
+                  ? `Card ${active + 1} of ${total}: ${activeCard.displayTitle}. ${cardFacts(activeCard)}${activeCard.newToCollection ? (activeCard.worldFirst ? ', world first' : ', new') : ''}.`
+                  : ''}
+              </p>
               {rarePull ? (
                 <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
               ) : null}

@@ -18,7 +18,16 @@
  * page and in the card inspector.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -301,7 +310,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const scroller = useRef<HTMLDivElement>(null);
   const listScroll = useRef(kept?.listScroll ?? { box: 0, page: 0 });
   const lotOpen = bidTarget !== null;
+  const openedLot = useRef(kept?.lot?.id ?? '');
   const openLot = useCallback((lot: AuctionListing) => {
+    openedLot.current = lot.id;
     listScroll.current = { box: scroller.current?.scrollTop ?? 0, page: window.scrollY };
     setBidTarget(lot);
   }, []);
@@ -320,6 +331,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   useLayoutEffect(() => {
     if (lotOpen === lotWasOpen.current) return;
     lotWasOpen.current = lotOpen;
+    // Back in the list, the keyboard goes on from the lot it opened.
+    if (!lotOpen && document.activeElement === document.body)
+      document
+        .querySelector<HTMLElement>(
+          `[data-lot="${CSS.escape(openedLot.current)}"] [data-wiki-card]`,
+        )
+        ?.focus({ preventScroll: true });
     const target = lotOpen ? { box: 0, page: 0 } : listScroll.current;
     const apply = () => {
       if (scroller.current) scroller.current.scrollTop = target.box;
@@ -419,14 +437,18 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         ),
       );
       if (request !== boardRequestRef.current) return;
-      setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
-      setBoardHasMore(pages.at(-1)?.hasMore ?? false);
-      setError(null);
+      // Drawing 60 lots at once held up the letters being typed on slow phones.
+      startTransition(() => {
+        setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
+        setBoardHasMore(pages.at(-1)?.hasMore ?? false);
+        setError(null);
+      });
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
-      if (request === boardRequestRef.current) setIsLoading(false);
+      // With the lots, or an empty board would show for a moment.
+      if (request === boardRequestRef.current) startTransition(() => setIsLoading(false));
     }
   }, [rarity, sort, debouncedSearch]);
 
@@ -933,16 +955,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               ) : auctions.length > 0 ? (
                 <ul className={cardGridClassName(gridSize)}>
                   {auctions.map((auction) => (
-                    <li key={auction.id} className={LISTING_TILE}>
-                      <div className="relative">
-                        <WikiCard
-                          size={cardContentSize(gridSize)}
-                          gridDensity={gridSize}
-                          card={toDisplayCardFromAuctionCard(auction.card)}
-                          onSelect={() => openLot(auction)}
-                        />
-                        <BidBadge auction={auction} />
-                      </div>
+                    <li key={auction.id} className={LISTING_TILE} data-lot={auction.id}>
+                      <LotFace auction={auction} gridSize={gridSize} onOpen={openLot} />
                       <AuctionMeta auction={auction} now={now} />
                     </li>
                   ))}
@@ -1155,6 +1169,29 @@ function SectionTab({
     </button>
   );
 }
+
+/** Remembered: the countdowns tick every second, the cards above them do not change. */
+const LotFace = memo(function LotFace({
+  auction,
+  gridSize,
+  onOpen,
+}: {
+  auction: AuctionListing;
+  gridSize: CardGridSize;
+  onOpen: (auction: AuctionListing) => void;
+}) {
+  return (
+    <div className="relative">
+      <WikiCard
+        size={cardContentSize(gridSize)}
+        gridDensity={gridSize}
+        card={toDisplayCardFromAuctionCard(auction.card)}
+        onSelect={() => onOpen(auction)}
+      />
+      <BidBadge auction={auction} />
+    </div>
+  );
+});
 
 /** A soft frame per lot, so neighbouring listings read as separate items. */
 const LISTING_TILE =

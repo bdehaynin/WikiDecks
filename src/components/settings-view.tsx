@@ -452,9 +452,12 @@ function ChangePassword({ email }: { email: string }) {
     <div>
       <button
         type="button"
-        onClick={() => void send()}
-        disabled={state !== 'idle'}
-        className="btn-ghost w-full sm:w-auto"
+        onClick={() => {
+          if (state === 'idle') void send();
+        }}
+        // Not `disabled`: the keyboard would lose its place in the page.
+        aria-disabled={state !== 'idle'}
+        className="btn-ghost w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:w-auto"
       >
         {state === 'sending' ? 'Sending…' : 'Change password'}
       </button>

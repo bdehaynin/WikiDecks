@@ -189,6 +189,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       <p className="py-6 text-sm text-ink-muted">No battles yet.</p>
     );
   }
+  // Keeps its place while the page loads: appearing later, it pushed "Challenge a friend" down and
+  // took the tap meant for it.
+  const quickMatchShown = hub ? Boolean(hub.quickMatch) : !error;
   return (
     <BattleGate>
       <div className="space-y-6">
@@ -213,11 +216,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
           <div className="mt-5 flex flex-wrap gap-3">
-            {hub?.quickMatch ? (
+            {quickMatchShown ? (
               <button
                 type="button"
                 className="btn-primary"
-                disabled={busy}
+                disabled={busy || !hub}
                 onClick={() => void quickMatch()}
                 data-guide-target="quick-match"
               >
@@ -227,7 +230,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             ) : null}
             <button
               type="button"
-              className={hub?.quickMatch ? 'btn-ghost ring-1 ring-surface-border' : 'btn-primary'}
+              className={quickMatchShown ? 'btn-ghost ring-1 ring-surface-border' : 'btn-primary'}
               onClick={() => setModal('friends')}
             >
               <Swords className="h-4 w-4" aria-hidden />

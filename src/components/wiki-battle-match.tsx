@@ -344,6 +344,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {/* Always here, so a screen reader hears each result as it lands. */}
                 <p role="status" className="sr-only">
                   {turnResult(view, userId)}
+                  {view.status === 'completed'
+                    ? ` ${view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat.' : 'The battle is a draw.'}`
+                    : ''}
                 </p>
                 <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   {[...view.players]

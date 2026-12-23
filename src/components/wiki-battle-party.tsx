@@ -88,6 +88,12 @@ export function WikiBattleParty({ code }: { code: string }) {
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}
+        {/* Always here, so a screen reader hears how the game ended. */}
+        <p role="status" className="sr-only">
+          {view?.phase === 'finished' && me
+            ? `The game is over. Your place: ${view.ranking.find((p) => p.id === userId)?.rank} of ${view.players.length}, with ${formatCount(me.score, 'point')}.`
+            : ''}
+        </p>
         {view ? (
           <>
             {view.phase === 'lobby' ? (
@@ -364,16 +370,18 @@ function PartyQuiz({
       />
       {reveal ? (
         <p
-          role="status"
           className={
             view.myAnswer === correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'
           }
         >
-          {view.myAnswer === null
-            ? 'No answer'
-            : view.myAnswer === correct
-              ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? '. Fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? '. At most half got it!' : ''}`
-              : 'Incorrect'}{' '}
+          {/* The countdown stays out: a screen reader would read it every second. */}
+          <span role="status">
+            {view.myAnswer === null
+              ? 'No answer'
+              : view.myAnswer === correct
+                ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? '. Fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? '. At most half got it!' : ''}`
+                : 'Incorrect'}
+          </span>{' '}
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>
       ) : null}

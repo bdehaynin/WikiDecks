@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { pauseOffscreen } from '@/lib/pause-offscreen';
 import Image from 'next/image';
 import { Eye, EyeOff, Puzzle, Shield, Swords } from 'lucide-react';
 
@@ -367,6 +368,10 @@ export function WikiCard({
   const [shouldLoadArticleText, setShouldLoadArticleText] = useState(false);
   const [loadedArticleText, setLoadedArticleText] = useState('');
   const articleRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!holo && !shiny) return;
+    return pauseOffscreen(articleRef.current);
+  }, [holo, shiny]);
   const sensitive =
     card.isSensitive === true ||
     matchesBlockedWords(
@@ -737,7 +742,7 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
         <span
           data-testid="variant-shiny"
           title="Shiny printing: 1 in 3,000"
-          className="rounded-md bg-fuchsia-500 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-sm"
+          className="rounded-md bg-fuchsia-700 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white shadow-sm"
         >
           SHINY
         </span>

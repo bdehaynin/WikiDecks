@@ -111,7 +111,7 @@ function TopPull({ card }: { card: PreviewCard }) {
           </span>
         )}
         <span
-          className="absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[9px] font-bold uppercase tracking-wider text-white"
+          className="absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[9px] font-bold uppercase tracking-wider text-slate-950"
           style={{ backgroundColor: color }}
         >
           {RARITY_LABELS[card.rarity]}
