@@ -48,6 +48,15 @@ describe('weekly quests', () => {
     expect(canClaimQuest({ claimId: QUEST_BONUS_ID, quests, progress: allDone, claimed: [] })).toBe(
       'ok',
     );
+    // A quest already paid stays done, even if its friend has left.
+    expect(
+      canClaimQuest({
+        claimId: QUEST_BONUS_ID,
+        quests,
+        progress: { ...allDone, [first.id]: 0 },
+        claimed: [first.id],
+      }),
+    ).toBe('ok');
     expect(canClaimQuest({ claimId: 'made_up', quests, progress: allDone, claimed: [] })).toBe(
       'unknown',
     );

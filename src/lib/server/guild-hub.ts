@@ -124,7 +124,13 @@ export async function guildHub(userId: string) {
     prisma.guildActivity.aggregate({ where: { guildId, kind: 'GIFT' }, _sum: { points: true } }),
     weeklyGuildContributions(guildId),
     prisma.friendship.findMany({
-      where: { status: 'ACCEPTED', OR: [{ requesterId: userId }, { addresseeId: userId }] },
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ requesterId: userId }, { addresseeId: userId }],
+        // Players run by the game never answer an invitation.
+        requester: { isBot: false },
+        addressee: { isBot: false },
+      },
       include: {
         requester: { select: { id: true, username: true } },
         addressee: { select: { id: true, username: true } },
@@ -247,6 +253,12 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
           });
           if (!friend || targetId === userId)
             throw new GuildActionError('Choose a friend to invite.');
+          const invitee = await tx.user.findUnique({
+            where: { id: targetId },
+            select: { isBot: true },
+          });
+          if (invitee?.isBot)
+            throw new GuildActionError('This player does not take guild invitations.');
           if (await tx.guildMember.findUnique({ where: { userId: targetId } }))
             throw new GuildActionError('That friend is already in a guild.');
           await tx.guildInvitation.upsert({

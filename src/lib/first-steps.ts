@@ -96,7 +96,7 @@ export function buildFirstStepsView(input: {
   const claimed = new Set(input.claimed);
   const steps = FIRST_STEPS.map((step) => ({
     ...step,
-    done: input.progress[step.id],
+    done: input.progress[step.id] || claimed.has(step.id),
     claimed: claimed.has(step.id),
     reward: FIRST_STEP_REWARD,
   }));
@@ -133,7 +133,8 @@ export function planFirstStepClaim(
   let coins = FIRST_STEP_REWARD;
   if (
     !claimed.has(FIRST_STEPS_BONUS_CLAIM) &&
-    FIRST_STEP_IDS.every((id) => claimed.has(id) && input.progress[id])
+    // Leaving the guild or trading the favorite away afterwards does not undo a step.
+    FIRST_STEP_IDS.every((id) => claimed.has(id))
   ) {
     claims.push(FIRST_STEPS_BONUS_CLAIM);
     coins += FIRST_STEPS_COMPLETE_BONUS;

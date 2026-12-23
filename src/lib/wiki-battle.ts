@@ -404,7 +404,7 @@ const SAME_MEANING = [
   'located situated',
   'established founded created formed organized',
   'released recorded published issued introduced launched',
-  'directed produced written',
+  'directed produced written composed recorded performed',
   'designed developed built constructed invented',
   'elected appointed',
   'numerous various several multiple',

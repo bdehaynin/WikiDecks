@@ -23,6 +23,7 @@ import { getPack, type PackOpening } from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { TIER_LIMITS } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { recordPackOpening } from '@/lib/server/guild-activity';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { openPackFromDefinition } from '@/lib/server/pack-opener';
@@ -135,6 +136,7 @@ export const POST = timedRoute('pack.contest-prize', async (request, timer) => {
         },
       });
       if (claimed.count === 0) return false;
+      await recordPackOpening(tx, userId);
       await markFirstPulls(tx, userId, draw.cards);
       await tx.userCard.createMany({
         data: copyPlan.data.map((copy) => ({ ...copy, acquiredAt })),

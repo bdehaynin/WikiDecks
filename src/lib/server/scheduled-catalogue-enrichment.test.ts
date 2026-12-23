@@ -755,3 +755,24 @@ it('reports what the rotating theme queue added', async () => {
   });
   expect(result.themeImports).toEqual(queued);
 });
+it('moves past incomplete cards whose summary never arrives instead of stopping on them', async () => {
+  setBackfillDone = true;
+  backfillDone = false;
+  incomplete = Array.from({ length: 20 }, (_, n) => `Card ${String(n).padStart(2, '0')}`);
+  const build = profiles.getMockImplementation()!;
+  profiles.mockImplementation(async (titles: string[]) =>
+    ((await build(titles)) as Array<{ wikiTitle: string }>).map((profile) =>
+      Number(profile.wikiTitle.slice(5)) < 7
+        ? { ...profile, extract: '', degraded: ['summary'] }
+        : profile,
+    ),
+  );
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 20,
+  });
+  expect(result.status).not.toBe('backoff');
+  expect(persist).toHaveBeenCalledTimes(13);
+});

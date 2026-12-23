@@ -477,6 +477,27 @@ describe('Stripe webhook', () => {
       warn.mockRestore();
     });
 
+    it('takes back the share refunded before a late grant', async () => {
+      mocks.sessions.mockResolvedValue({ data: [session] });
+      mocks.intent.mockResolvedValue({ latest_charge: charge });
+      mocks.transaction.mockResolvedValue(undefined);
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1,
+        data: {
+          object: {
+            ...session,
+            metadata: { ...session.metadata, coins: '2500' },
+            payment_status: 'paid',
+            payment_intent: 'pi_1',
+          },
+        },
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(mocks.transaction).toHaveBeenCalledOnce();
+      expect(mocks.reverse).toHaveBeenCalledWith(session, 0.5, 'refund');
+    });
+
     it('ignores refunds of charges it never sold through Checkout', async () => {
       mocks.sessions.mockResolvedValue({ data: [] });
       mocks.constructEvent.mockReturnValue({ type: 'charge.refunded', data: { object: charge } });

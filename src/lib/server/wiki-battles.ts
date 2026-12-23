@@ -420,7 +420,13 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${challengerId} FOR UPDATE`;
   requireRule(await canBuildBattleDeck(tx, challengerId), NEED_CARDS_MESSAGE);
   const against = await tx.user.findUnique({ where: { id: opponentId }, select: { isBot: true } });
-  if (!against?.isBot) {
+  if (against?.isBot) {
+    // It answers at once or never: without a deck, the challenge would wait a day for nothing.
+    requireRule(
+      await canBuildBattleDeck(tx, opponentId),
+      'This player has no cards free for a battle right now. Try another one.',
+    );
+  } else {
     const allowance = await quota(tx, challengerId, 'battle');
     requireRule(
       allowance.used < allowance.limit,

@@ -200,8 +200,10 @@ export function QuizOptions({
     if (disabled) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, dialog'))
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select'))
         return;
+      // A window open over the question, such as Forfeit, keeps its keys.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const key = event.key.toLowerCase();
       if (key.length !== 1) return;
       const index = key >= '1' && key <= '9' ? Number(key) - 1 : key.charCodeAt(0) - 97;

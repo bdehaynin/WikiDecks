@@ -133,7 +133,9 @@ export function canClaimQuest(input: {
 }): 'ok' | 'unknown' | 'not_done' | 'already_claimed' {
   if (input.claimed.includes(input.claimId)) return 'already_claimed';
   if (input.claimId === QUEST_BONUS_ID) {
-    const allDone = input.quests.every((q) => questDone(q, input.progress[q.id] ?? 0));
+    const allDone = input.quests.every(
+      (q) => input.claimed.includes(q.id) || questDone(q, input.progress[q.id] ?? 0),
+    );
     return allDone ? 'ok' : 'not_done';
   }
   const quest = input.quests.find((q) => q.id === input.claimId);

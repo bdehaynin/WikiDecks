@@ -72,5 +72,13 @@ describe('first steps', () => {
         claimed: ['open_pack', 'favorite_card', 'join_guild'],
       }),
     ).toEqual({ ok: true, coins: 75, claims: ['win_battle', 'all_done'] });
+    // Having left the guild since does not lose the bonus.
+    expect(
+      planFirstStepClaim('win_battle', {
+        ...base,
+        progress: { ...all, join_guild: false },
+        claimed: ['open_pack', 'favorite_card', 'join_guild'],
+      }),
+    ).toMatchObject({ ok: true, coins: 75 });
   });
 });

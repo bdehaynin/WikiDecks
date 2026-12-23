@@ -134,16 +134,17 @@ async function deleteUnlessCommitted(
  * ever a gift has none, and a cancelled one just runs to the end of its paid
  * period: neither may keep a player from deleting their account.
  */
-async function billsAgain(subscriptionId: string | null): Promise<boolean> {
+async function billsAgain(subscriptionId: string | null): Promise<boolean | 'unknown'> {
   if (!subscriptionId) return false;
   try {
     const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
     const ended = ['canceled', 'incomplete_expired'].includes(subscription.status);
     return !ended && !subscription.cancel_at_period_end && !subscription.cancel_at;
   } catch (error) {
-    // Unknown is treated as billing: the player can cancel and try again.
+    // Stripe does not know it (made with test keys, for example): nothing will be charged.
+    if ((error as { code?: unknown } | null)?.code === 'resource_missing') return false;
     console.error('[account] subscription check failed:', stripeErrorSummary(error));
-    return true;
+    return 'unknown';
   }
 }
 
@@ -194,7 +195,11 @@ export async function DELETE(request: Request) {
     }
 
     // Whatever the tier: after a failed renewal the player is FREE while Stripe retries the card.
-    if (await billsAgain(user.stripeSubscriptionId)) {
+    const billing = await billsAgain(user.stripeSubscriptionId);
+    if (billing === 'unknown') {
+      return fail('We could not check your subscription. Try again in a few minutes.', 503);
+    }
+    if (billing) {
       return fail(
         'Cancel your PRO subscription first: open Manage subscription in Settings.',
         409,

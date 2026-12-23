@@ -584,7 +584,16 @@ export async function runScheduledCatalogueEnrichment(
               profiles(titles, hints),
             );
             const blank = cardProfiles.filter((profile) => profile && isBlank(profile)).length;
-            if (blank >= 5 && blank > cardProfiles.length * 0.3)
+            // New articles: try again while there is time, then stop only for an outage (nearly
+            // every one blank). A few that always fail must not block the rest, nor may the pass
+            // over incomplete cards, where they gather.
+            const isNew = batch[0]?.key !== undefined;
+            const share = blank / Math.max(1, cardProfiles.length);
+            if (
+              isNew &&
+              blank >= 5 &&
+              share > (batchRetryDelays[attempt] === undefined ? 0.8 : 0.3)
+            )
               throw new Error('Wikipedia returned no summary for much of a batch.');
             break;
           } catch (error) {

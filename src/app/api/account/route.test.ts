@@ -110,11 +110,14 @@ describe('DELETE /api/account', () => {
     const res = await DELETE(req({ confirm: 'tester' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: 'ACTIVE_SUBSCRIPTION' });
-    // Stripe not answering counts as still billing.
+    // Without an answer from Stripe the account stays, with the real reason.
     vi.spyOn(console, 'error').mockImplementationOnce(() => {});
     retrieve.mockRejectedValueOnce(new Error('down'));
-    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(503);
     expect(mockedDelete).not.toHaveBeenCalled();
+    // A subscription Stripe never had cannot charge anyone.
+    retrieve.mockRejectedValueOnce({ code: 'resource_missing' });
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
   });
 
   it('blocks deletion while Stripe retries a refused card, though the player is FREE', async () => {

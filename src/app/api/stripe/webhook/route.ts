@@ -132,14 +132,6 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
     return null;
   }
 
-  // A refund or dispute can arrive before the grant, when an earlier delivery failed. It found
-  // nothing to take back then, so nothing may be handed out now.
-  const charge = kind === 'pro' ? null : await sessionCharge(session);
-  if (charge && (charge.disputed || (charge.amount > 0 && charge.refunded))) {
-    console.warn('[stripe/webhook] session already refunded or disputed:', session.id);
-    return null;
-  }
-
   if (kind === 'coins') {
     const coins = Number.parseInt(metadata.coins ?? '', 10);
     if (!Number.isInteger(coins) || coins <= 0) {
@@ -261,8 +253,17 @@ async function completeSession(
   event: Stripe.Event,
   requestUrl: string,
 ) {
+  // A refund or dispute can arrive before the grant, when an earlier delivery failed. It found
+  // nothing to take back then: hand out nothing now, or only the share still paid for.
+  const paid = session.payment_status === 'paid' && session.metadata?.kind !== 'pro';
+  const charge = paid ? await sessionCharge(session) : null;
+  if (charge && (charge.disputed || (charge.amount > 0 && charge.refunded))) {
+    console.warn('[stripe/webhook] session already refunded or disputed:', session.id);
+    return;
+  }
   const granted = await handleSessionCompleted(session);
   if (!granted) return;
+  if (charge && charge.amount_refunded > 0) await handleReversal(getStripe(), charge, 'refund');
   await sendPurchaseReceipt({
     session,
     userId: granted.userId,
