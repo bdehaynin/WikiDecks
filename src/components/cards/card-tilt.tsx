@@ -4,6 +4,9 @@ import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 
 import { touchTiltIntent } from '@/lib/touch-tilt';
 
+/** Tilt (degrees) at the very edge of the card. */
+const MAX_TILT = 12;
+
 const NEUTRAL = 'rotateX(0deg) rotateY(0deg)';
 
 /**
@@ -32,7 +35,7 @@ export function CardTilt({ children }: { children: ReactNode }) {
     if (!bounds.width || !bounds.height || !face.current) return;
     const x = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width - 0.5) * 2));
     const y = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height - 0.5) * 2));
-    face.current.style.transform = `rotateX(${-y * 7}deg) rotateY(${x * 7}deg)`;
+    face.current.style.transform = `rotateX(${-y * MAX_TILT}deg) rotateY(${x * MAX_TILT}deg)`;
   }
 
   // Native listeners: React registers touchmove as passive, and only a
