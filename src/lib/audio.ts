@@ -77,14 +77,15 @@ export type SoundName = keyof typeof AUDIO_PATHS;
 
 /**
  * Per-asset playback volume, gathered in one place so the mix is easy to
- * retune without hunting through call sites. Pack rips sit louder than
- * flips; flips climb from Common up to Ultra Rare so a bigger pull reads
+ * retune without hunting through call sites. Pack rips are kept low: their
+ * recordings are far denser than the flips, and at 0.3 they were hard on the
+ * ear (owner, 2026-12-24; a new rip sound is planned). Flips climb from Common up to Ultra Rare so a bigger pull reads
  * as louder, not just longer.
  */
 const VOLUMES: Record<Exclude<SoundName, 'bgm'>, number> = {
-  packRipStandard: 0.3,
-  packRipRare: 0.3,
-  packRipUltra: 0.3,
+  packRipStandard: 0.12,
+  packRipRare: 0.12,
+  packRipUltra: 0.12,
   cardFlipCommon: 0.2,
   cardFlipRare: 0.2,
   cardFlipSuperRare: 0.3,

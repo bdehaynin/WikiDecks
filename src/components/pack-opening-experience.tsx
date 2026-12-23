@@ -248,7 +248,7 @@ export function PackOpeningExperience({
   // Timings zero out for reduced-motion players (instant cut). The tear
   // plays the pack-opening SFX; the ambient loop runs for the sequence.
   // The 3D pack (`use3D`) skips this entirely — it waits for the player's
-  // tap instead of auto-cutting, and drives its own phase change below.
+  // tap or swipe instead of auto-cutting, and drives its own phase change below.
   useEffect(() => {
     if (use3D || resumedInBrowser.current) return;
     const pace = prefersReducedMotion() ? 0 : 1;
@@ -279,7 +279,7 @@ export function PackOpeningExperience({
   }, [opening.seed, use3D, feed]);
 
   // Foil tear SFX lands exactly on the tearing phase (non-3D path only —
-  // the 3D path plays it from `handle3DTearStart` instead, right on tap).
+  // the 3D path plays it from `handle3DTearStart` instead, as the foil starts to tear).
   useEffect(() => {
     if (!use3D && phase === 'tearing') void playPackOpen(bestRarity);
     // bestRarity is derived from opening.deliveredRarities, already a dep.
@@ -826,15 +826,15 @@ const PACK_3D_READY_TIMEOUT_MS = 6000;
 const PACK_SOUND_WAIT_MS = 800;
 
 /**
- * The interactive 3D pack: tap/click anywhere to tear it open
- * (see `PackOpener3D` — no drag-to-rotate here, just the tear). Packs with
+ * The interactive 3D pack: tap/click anywhere, or swipe across the top, to
+ * tear it open (see `PackOpener3D` — no drag-to-rotate here, just the tear). Packs with
  * art of their own use this; any other pack still gets `AutoCutPack`.
  *
  * `autoOpen` (true for free packs) skips the tap gesture entirely: the
  * player already chose to open this pack from the selection carousel, so
  * it rips the moment the 3D engine finishes loading instead of waiting
  * for a second click. Packs that cost WikiCoins or real money keep the
- * tap step — the purchase confirmation already asked once, so the tear
+ * tap or swipe — the purchase confirmation already asked once, so the tear
  * stays a deliberate, separate action.
  */
 function Pack3DStage({
@@ -905,7 +905,9 @@ function Pack3DStage({
           className="h-full w-full"
         />
       </div>
-      {autoOpen ? null : <p className="text-xs text-ink-muted">Tap the pack to open it</p>}
+      {autoOpen ? null : (
+        <p className="text-xs text-ink-muted">Tap the pack, or swipe across the top</p>
+      )}
     </div>
   );
 }
@@ -920,7 +922,7 @@ const PACK_3D_ASPECT = 0.585;
 const PACK_3D_MAX_HEIGHT_PX = Math.round(REVEAL_CARD_MAX_PX / PACK_3D_ASPECT);
 /** Floor for very short windows: as wide as the smallest revealed card. */
 const PACK_3D_MIN_HEIGHT_PX = Math.round(REVEAL_CARD_MIN_PX / PACK_3D_ASPECT);
-/** Room for the "Tap the pack to open it" line under a pack that waits for a tap. */
+/** Room for the "Tap the pack, or swipe across the top" line under a pack that waits for a tap. */
 const PACK_3D_HINT_PX = 28;
 
 /**

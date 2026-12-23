@@ -51,6 +51,12 @@ function holoIntensity(holo: boolean | number | undefined): number {
 
 const SPARK_COUNT = 240;
 
+// The torn strip flies off for this long before the cards come up, in seconds.
+// It is gone just before the end, so the pack never vanishes under a visible strip.
+const FLING_S = 0.55;
+const FLING_FADE_FROM_S = 0.2;
+const FLING_FADE_S = 0.3;
+
 export class PackEngine {
   private readonly canvas: HTMLCanvasElement;
   private readonly opts: PackEngineOptions;
@@ -283,7 +289,7 @@ export class PackEngine {
       t.speed = 0.6 * (Math.max(0, cut - t.lastCut) / dt) + 0.4 * t.speed;
       if (cut > t.lastCut && cut < 1)
         this.emitAtTear(cut, dir, Math.min(6, 2 + Math.round((cut - t.lastCut) * 100)));
-      this.flutter = Math.min(1, this.flutter + (cut - t.lastCut) * 30);
+      this.flutter = Math.max(0, Math.min(1, this.flutter + (cut - t.lastCut) * 30));
       t.lastCut = cut;
       t.lastT = now;
     }
@@ -368,9 +374,12 @@ export class PackEngine {
     (this.shared.uFling!.value as THREE.Matrix4)
       .compose(position, rotation, new THREE.Vector3(1, 1, 1))
       .multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
-    this.shared.uFade!.value = Math.max(0, Math.min(1, 1 - (dt - 0.45) / 0.4));
-    if (dt > 0.9) this.strip.visible = false;
-    if (dt > 1.3) {
+    this.shared.uFade!.value = Math.max(
+      0,
+      Math.min(1, 1 - (dt - FLING_FADE_FROM_S) / FLING_FADE_S),
+    );
+    if (dt > FLING_FADE_FROM_S + FLING_FADE_S) this.strip.visible = false;
+    if (dt > FLING_S) {
       this.fling = null;
       this.opts.onTornComplete?.();
     }

@@ -65,7 +65,7 @@ import { PackOpener3D, type PackOpener3DHandle } from '@/components/pack-opener-
   backSrc="/img/packs/standard-back.webp"
   cardCount={10} // only affects how puffy the pack looks
   holo // omit or pass false for a plain-foil variant
-  gesture="drag" // or "tap": no rotation, a single click/tap plays the full tear
+  gesture="drag" // or "tap": no rotation, a click/tap or a swipe across the top tears it
   interactive // false for a purely decorative thumbnail — no pointer handling, no button semantics
   onTearStart={() => playPackOpen()}
   onOpened={() => showReveal()}
@@ -102,10 +102,10 @@ precise swipe gesture.
 Booster") — every other `PackDefinition` still gets the flat CSS `AutoCutPack`.
 When the opening's pack matches, the `sealed`/`tearing` stage renders
 `Pack3DStage` instead: a `gesture="tap"` `<PackOpener3D>` (no drag-to-rotate —
-a single click/tap plays the full tear) using the validated art at
+a click/tap plays the full tear, a swipe across the top tears it by hand) using the validated art at
 `public/img/packs/standard-blue-front.png` / `-back.png` (designed with
 Claude Design, not placeholder art). The component's own auto-cut timer chain
-is skipped for this pack — it waits for the tap instead — and `onTearStart`
+is skipped for this pack — it waits for the tap or swipe instead — and `onTearStart`
 plays the existing pack-open SFX while `onOpened` hands off to the normal
 `peeking` → `browser` phases on the same cadence the CSS pack uses. `onFail`
 (WebGL unavailable, or `prefers-reduced-motion`) falls back to `AutoCutPack`
@@ -134,7 +134,7 @@ loads and ignores stale completions. No separate loading message is shown.
 
 ## Known gaps versus a production integration
 
-- Gesture tuning (`TEAR_BAND`, `TEAR_DISTANCE` in `pack-opener-3d.tsx`) was picked to
+- Gesture tuning (`src/lib/packs3d/tear-gesture.ts`) was picked to
   feel reasonable, not derived from real device testing — adjust against an actual
   touchscreen before shipping.
 - No gyroscope tilt or hover-parallax (the original has both on mobile); left out
