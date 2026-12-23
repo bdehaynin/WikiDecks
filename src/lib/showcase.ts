@@ -9,6 +9,12 @@ export const SHOWCASE_SLOT_COST = 1000;
 /** Theme key assigned to every account. */
 export const SHOWCASE_DEFAULT_THEME = 'default_slate';
 
+/**
+ * Whether players can open the background themes from their profile. The owner
+ * shelved the themes on 2026-12-23: set this to true to bring the button back.
+ */
+export const SHOWCASE_THEMES_OPEN: boolean = false;
+
 export interface ShowcaseTheme {
   id: string;
   name: string;

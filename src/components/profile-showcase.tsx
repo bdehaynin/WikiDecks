@@ -51,7 +51,7 @@ export function ProfileShowcaseComponent({
   onPickSlot?: (slot: number) => void;
   onRemoveSlot?: (slot: number) => void;
   onRename?: (index: number, name: string) => Promise<boolean>;
-  /** Opens the background themes. */
+  /** Opens the background themes; no button without it (see `SHOWCASE_THEMES_OPEN`). */
   onEdit?: () => void;
 }) {
   const theme = showcaseThemeById(showcase.theme) ?? defaultShowcaseTheme();

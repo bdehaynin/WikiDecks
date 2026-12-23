@@ -44,7 +44,7 @@ import {
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { type ProfileTab } from '@/lib/profile-tabs';
-import { showcaseThemeById } from '@/lib/showcase';
+import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { EmptyState } from './empty-state';
@@ -559,7 +559,7 @@ export function ProfileView({
           <ProfileShowcaseComponent
             showcase={profile.showcase}
             isSelf={isSelf}
-            onEdit={() => setEditingShowcase(true)}
+            onEdit={SHOWCASE_THEMES_OPEN ? () => setEditingShowcase(true) : undefined}
             onPickSlot={(slot) => {
               if (!isSavingShowcase) setShowcaseSlot(slot);
             }}
