@@ -174,6 +174,9 @@ async function remindStreaks(
   );
   const devices = await pushDevices(due.map((user) => user.id));
   const dayKey = today.toISOString().slice(0, 10);
+  // Midnight UTC is the morning in Asia and the afternoon in America: say how long is left.
+  const hours = Math.max(1, Math.round((today.getTime() + DAY_MS - now.getTime()) / 3_600_000));
+  const left = hours === 1 ? 'an hour' : `${hours} hours`;
   let sent = 0;
   for (const user of due) {
     const days = user.dailyStreak;
@@ -183,15 +186,15 @@ async function remindStreaks(
       dayKey,
       devices.has(user.id),
       {
-        subject: `Your ${days}-day WikiDecks streak ends tonight`,
+        subject: `Your ${days}-day WikiDecks streak ends soon`,
         heading: `Keep your ${days}-day streak`,
-        body: `Your daily streak ends at midnight UTC unless you check in today. It takes one tap on the Packs page, and day 7 pays the most.`,
+        body: `Your daily streak ends at midnight UTC, about ${left} after this email was sent, unless you check in today. It takes one tap on the Packs page, and day 7 pays the most.`,
         cta: 'Check in now',
         path: '/pack',
       },
       {
-        title: `Your ${days}-day streak ends tonight`,
-        body: 'Check in before midnight UTC to keep it.',
+        title: `Your ${days}-day streak ends in about ${left}`,
+        body: 'Check in before then to keep it.',
         tag: `streak:${dayKey}`,
       },
       Math.max(60, Math.floor((today.getTime() + DAY_MS - now.getTime()) / 1000)),

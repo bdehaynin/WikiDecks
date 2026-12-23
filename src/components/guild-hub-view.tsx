@@ -590,7 +590,7 @@ export function GuildHubDashboard({
               key={m.userId}
               className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3"
             >
-              <div className="flex-1">
+              <div className="min-w-0 flex-1 max-sm:basis-full">
                 <Link
                   prefetch={false}
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}

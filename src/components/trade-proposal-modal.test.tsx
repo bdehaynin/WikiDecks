@@ -293,14 +293,14 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Merry Christmas!' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fair swap?' }));
     expect((screen.getByLabelText(/message to pal/i) as HTMLTextAreaElement).value).toBe(
-      'Merry Christmas!',
+      'Fair swap?',
     );
     fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
     await act(async () => {});
     expect(mockedCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ senderNote: 'Merry Christmas!' }),
+      expect.objectContaining({ senderNote: 'Fair swap?' }),
     );
   });
 
