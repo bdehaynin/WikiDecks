@@ -372,6 +372,7 @@ export async function getPackDrawPool(options: {
         wikiTitle: string;
         displayTitle: string;
         snippet: string;
+        extract: string;
         imageUrl: string | null;
         customImageUrl: string | null;
         rarity: RarityTier;
@@ -395,6 +396,7 @@ export async function getPackDrawPool(options: {
              c."wikiTitle",
              c."displayTitle",
              c.snippet,
+             c.extract,
              c."imageUrl",
              c."customImageUrl",
              c.rarity,

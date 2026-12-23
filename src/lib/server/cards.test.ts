@@ -65,6 +65,7 @@ describe('uniform indexed pack draw pool', () => {
         wikiTitle: 'Common A',
         displayTitle: 'Common A',
         snippet: 'A card.',
+        extract: 'The opening paragraph.',
         imageUrl: null,
         customImageUrl: null,
         rarity: 'COMMON',
@@ -97,8 +98,11 @@ describe('uniform indexed pack draw pool', () => {
     expect(pool.totalCount).toBe(2);
     expect(pool.cards.map((card) => card.id)).toEqual(['common-a', 'legendary-a']);
 
+    expect(pool.cards[0]?.extract).toBe('The opening paragraph.');
+
     const [strings, ...values] = queryRaw.mock.calls.at(-1) as [TemplateStringsArray, ...unknown[]];
     const sql = strings.join('?');
+    expect(sql).toContain('c.extract');
     expect(sql).toContain('JOIN "pack_draw_slots"');
     expect(sql).toContain('draw_slot.slot = sampled.slot');
     expect(sql).not.toContain('drawKey');

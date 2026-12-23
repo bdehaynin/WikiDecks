@@ -10,7 +10,7 @@
  * no summary grid, so the stage fits a phone viewport with no scrolling.
  */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as NextImageModule from 'next/image';
 
@@ -214,6 +214,24 @@ describe('PackOpeningExperience', () => {
     expect(screen.queryByRole('button', { name: /open booster pack/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
     expect(readPendingPackOpening('player-1')).toBeNull();
+  });
+  it('shows the opening paragraph on the revealed card, or the summary without one', () => {
+    const fetched = vi.fn();
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const opening = testOpening();
+      opening.cards[0] = { ...opening.cards[0]!, extract: 'Alpha is the first letter of all.' };
+      beginPendingPackOpening('player-1', opening);
+      updatePendingPackOpening('player-1', opening.seed, { activeIndex: 0, revealStarted: true });
+      render(<PackOpeningExperience opening={opening} userId="player-1" onComplete={() => {}} />);
+      expect(screen.getByText('Alpha is the first letter of all.')).toBeDefined();
+      expect(screen.queryByText('Alpha snippet.')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+      expect(screen.getByText('Beta snippet.')).toBeDefined();
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it('reveals the first loaded card while later cards preload without blank transitions', async () => {
     vi.useFakeTimers();
@@ -433,7 +451,7 @@ describe('PackOpeningExperience', () => {
     unmount();
   });
 
-  it('keeps the short summary on pulls and populates article text only after opening details', async () => {
+  it('shows the opening paragraph on each pull and in its details', async () => {
     const base = testOpening();
     const opening: PackOpening = {
       ...base,
@@ -445,16 +463,13 @@ describe('PackOpeningExperience', () => {
     };
     render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
-    expect(screen.getByText('Alpha snippet.')).toBeTruthy();
-    expect(screen.queryByText('Alpha lead paragraph.')).toBeNull();
+    expect(screen.getAllByText('Alpha lead paragraph.')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /view details for alpha/i }));
-    expect(await screen.findByText('Alpha lead paragraph.')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('Alpha lead paragraph.')).toHaveLength(2));
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: /next card/i }));
-    expect(screen.getByText('Beta snippet.')).toBeTruthy();
-    expect(screen.queryByText('Beta lead paragraph.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /view details for beta/i }));
-    expect(await screen.findByText('Beta lead paragraph.')).toBeTruthy();
+    expect(screen.getByText('Beta lead paragraph.')).toBeTruthy();
+    expect(screen.queryByText('Beta snippet.')).toBeNull();
   });
 });
 

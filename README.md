@@ -786,8 +786,9 @@ per-card "Click to reveal" peek that never opens the details modal.
 
 Card faces use a cleaned short summary in the two-line body. The details
 inspector fetches article text from `GET /api/cards/summary` when opened,
-keeping catalogue, collection and pack payloads compact. Pack reveals do not
-replace the summary with a wall of article text.
+keeping catalogue and collection payloads compact. Pack reveals show one large
+card at a time, so pack payloads carry the article lead and the revealed card
+shows as many whole lines of it as fit (the short summary when it has none).
 
 ### Notification bell polling
 

@@ -4,8 +4,8 @@
  * components/pack-opener-3d.tsx
  * ---------------------------------------------------------------------------
  * Interactive 3D foil booster pack: drag to rotate, swipe along the top edge
- * to tear it open (or, with `gesture="tap"`, a single click/tap plays the
- * full tear). Built around `PackEngine` (see lib/packs3d/engine.ts) —
+ * to tear it open (or, with `gesture="tap"`, no rotation: swipe the top edge,
+ * or click/tap anywhere to play the full tear). Built around `PackEngine` (see lib/packs3d/engine.ts) —
  * a procedurally-shaped mesh with a hand-rolled holographic-foil shader, not
  * an imported 3D model, so re-skinning it is just swapping `frontSrc` /
  * `backSrc` for your own card-back art.
@@ -20,6 +20,13 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 
 import type { PackEngine } from '@/lib/packs3d/engine';
 import { packCanvasStyle } from '@/lib/packs3d/canvas-style';
+import {
+  finishesTear,
+  swipeDirection,
+  swipeProgress,
+  TEAR_BAND,
+  TEAR_STARTED,
+} from '@/lib/packs3d/tear-gesture';
 import { cn } from '@/lib/cn';
 
 /**
@@ -60,9 +67,9 @@ export interface PackOpener3DProps {
   holo?: boolean | number;
   /**
    * `'drag'` (default): drag anywhere to rotate, swipe the top edge to tear.
-   * `'tap'`: no rotation — a single click/tap anywhere plays the full tear
-   * instantly, for a simpler "tap to open" flow (e.g. on a fixed pack art
-   * that doesn't need to be inspected from other angles).
+   * `'tap'`: no rotation — a click/tap anywhere plays the full tear, and
+   * swiping the top edge tears it by hand (e.g. on a fixed pack art that
+   * doesn't need to be inspected from other angles).
    */
   gesture?: 'drag' | 'tap';
   /**
@@ -73,7 +80,7 @@ export interface PackOpener3DProps {
   interactive?: boolean;
   /** Fired once per completed tear, after the strip has flung away. */
   onOpened?: () => void;
-  /** Fired the first time the player starts dragging the tear gesture. */
+  /** Fired when the foil starts to tear; again if a swipe was given up and retried. */
   onTearStart?: () => void;
   /** Fired once the engine has finished loading textures and can render/tear. */
   onReady?: () => void;
@@ -82,15 +89,14 @@ export interface PackOpener3DProps {
   className?: string;
 }
 
-const TEAR_BAND = 0.3; // top fraction of the element height that starts a tear gesture
-const TEAR_DISTANCE = 0.85; // fraction of element width for a full tear swipe
-
 // Programmatic tear (tap-to-open, or the imperative `tearOpen()` handle):
 // animated rather than snapped straight to `cut = 1`, so it reads as a tear
 // instead of a jump-cut. Eased in - slow at first as the foil resists, then
 // ripping through quickly - mirroring the drag gesture's own progression
 // from a real pointer, which this otherwise skips entirely.
-const TAP_TEAR_DURATION_MS = 380;
+const TAP_TEAR_DURATION_MS = 220;
+/** How long the foil takes to close again after a swipe that was given up. */
+const CLOSE_DURATION_MS = 140;
 
 function easeInCubic(t: number): number {
   return t * t * t;
@@ -121,14 +127,33 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
   /** A tear asked for before the pack was drawn: it waits, or it would play unseen. */
   const tearWhenLoaded = useRef<1 | -1 | null>(null);
   const drawn = useRef(false);
+  /** Set once the pack is open (or certain to open): nothing more to tap or swipe. */
+  const opening = useRef(false);
+  /** The pointer that just went up had swiped or rotated, so its click is not a tap. */
+  const moved = useRef(false);
   const gesture = useRef<{
     mode: 'rotate' | 'tear' | null;
+    pointerId: number;
     startX: number;
-    startY: number;
     dir: 1 | -1 | null;
     cut: number;
-    torn: boolean;
-  }>({ mode: null, startX: 0, startY: 0, dir: null, cut: 0, torn: false });
+    /** The rip was reported (`onTearStart`) during this swipe. */
+    started: boolean;
+    lastX: number;
+    lastT: number;
+    /** Pack widths per second, toward the tear. */
+    speed: number;
+  }>({
+    mode: null,
+    pointerId: -1,
+    startX: 0,
+    dir: null,
+    cut: 0,
+    started: false,
+    lastX: 0,
+    lastT: 0,
+    speed: 0,
+  });
   const callbacks = useRef({ onOpened, onTearStart, onReady, onFail });
   callbacks.current = { onOpened, onTearStart, onReady, onFail };
 
@@ -212,79 +237,130 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
       return;
     }
     callbacks.current.onTearStart?.();
+    animateCut(0, 1, dir, TAP_TEAR_DURATION_MS, easeInCubic);
+  }
+
+  /** Moves the cut on its own, for a tap or for what is left after a swipe. */
+  function animateCut(
+    from: number,
+    to: 0 | 1,
+    dir: 1 | -1,
+    duration: number,
+    ease: (t: number) => number = (t) => t,
+  ) {
+    cancelAnimationFrame(tearAnimationFrame.current);
     const start = performance.now();
     const step = (now: number) => {
       const engine = engineRef.current;
       if (!engine) return; // disposed mid-animation - nothing left to drive
-      const linear = Math.min(1, (now - start) / TAP_TEAR_DURATION_MS);
-      const progress = easeInCubic(linear);
-      const torn = linear >= 1;
-      engine.setTear(progress, dir, progress, torn);
-      if (!torn) tearAnimationFrame.current = requestAnimationFrame(step);
+      const linear = Math.min(1, Math.max(0, (now - start) / duration));
+      const cut = from + (to - from) * ease(linear);
+      engine.setTear(cut, dir, cut, to === 1 && linear >= 1);
+      if (linear < 1) tearAnimationFrame.current = requestAnimationFrame(step);
     };
     tearAnimationFrame.current = requestAnimationFrame(step);
   }
 
   function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
-    if (gestureMode === 'tap') return;
     const host = hostRef.current;
-    const engine = engineRef.current;
-    if (!host || !engine) return;
-    (event.target as Element).setPointerCapture(event.pointerId);
-    const rect = host.getBoundingClientRect();
-    const localY = (event.clientY - rect.top) / rect.height;
     const g = gesture.current;
-    if (localY <= TEAR_BAND) {
-      g.mode = 'tear';
-      g.startX = event.clientX;
-      g.startY = event.clientY;
-      g.dir = null;
-      g.cut = 0;
-      g.torn = false;
-      callbacks.current.onTearStart?.();
-    } else {
+    // One pointer at a time, and only the main mouse button.
+    if (!host || g.mode || opening.current || event.button !== 0) return;
+    moved.current = false;
+    const rect = host.getBoundingClientRect();
+    if ((event.clientY - rect.top) / rect.height <= TEAR_BAND) {
+      Object.assign(g, {
+        mode: 'tear',
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        dir: null,
+        cut: 0,
+        started: false,
+        lastX: event.clientX,
+        lastT: event.timeStamp,
+        speed: 0,
+      });
+    } else if (gestureMode === 'drag' && engineRef.current) {
       g.mode = 'rotate';
-      engine.grab(event.clientX, event.clientY);
-    }
+      g.pointerId = event.pointerId;
+      engineRef.current.grab(event.clientX, event.clientY);
+    } else return;
+    // The swipe goes on when the pointer leaves the pack.
+    host.setPointerCapture?.(event.pointerId);
   }
 
   function pointerMove(event: React.PointerEvent<HTMLDivElement>) {
-    if (gestureMode === 'tap') return;
     const host = hostRef.current;
     const engine = engineRef.current;
     const g = gesture.current;
-    if (!host || !engine || !g.mode) return;
+    if (!host || !g.mode || event.pointerId !== g.pointerId) return;
     if (g.mode === 'rotate') {
-      engine.move(event.clientX, event.clientY);
+      engine?.move(event.clientX, event.clientY);
       return;
     }
-    const rect = host.getBoundingClientRect();
-    const dx = event.clientX - g.startX;
-    if (g.dir === null && Math.abs(dx) > 4) g.dir = dx >= 0 ? 1 : -1;
-    const dir = g.dir ?? 1;
-    const progress = Math.min(1, Math.abs(dx) / (rect.width * TEAR_DISTANCE));
-    g.cut = progress;
-    const torn = progress >= 1;
-    g.torn = torn;
-    engine.setTear(progress, dir, progress, torn);
-  }
-
-  function pointerUp() {
-    if (gestureMode === 'tap') return;
-    const g = gesture.current;
-    if (g.mode === 'rotate') {
-      engineRef.current?.release();
-    } else if (g.mode === 'tear' && !g.torn) {
-      // Didn't reach the end of the swipe: let it snap back.
-      engineRef.current?.setTear(0, g.dir ?? 1, 0, false);
+    if (g.dir === null) {
+      g.dir = swipeDirection(g.startX, event.clientX);
+      if (g.dir === null) return;
+      moved.current = true;
+      // A swipe tried again takes over from the foil still closing.
+      cancelAnimationFrame(tearAnimationFrame.current);
     }
-    g.mode = null;
+    const rect = host.getBoundingClientRect();
+    const seconds = (event.timeStamp - g.lastT) / 1000;
+    if (seconds > 0) {
+      const speed = ((event.clientX - g.lastX) * g.dir) / rect.width / seconds;
+      g.speed = 0.6 * speed + 0.4 * g.speed;
+      g.lastX = event.clientX;
+      g.lastT = event.timeStamp;
+    }
+    g.cut = swipeProgress(g.startX, event.clientX, g.dir, rect);
+    // Not drawn yet: only the end of the swipe counts, and the rip then plays once it is.
+    if (!engine || !drawn.current) return;
+    if (!g.started && g.cut >= TEAR_STARTED) {
+      g.started = true;
+      callbacks.current.onTearStart?.();
+    }
+    const torn = g.cut >= 1;
+    engine.setTear(g.cut, g.dir, g.cut, torn);
+    if (torn) {
+      opening.current = true;
+      g.mode = null;
+    }
   }
 
-  const tapped = useRef(false);
-  function tapOpen() {
-    if (tapped.current) return;
-    tapped.current = true;
+  function pointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    const g = gesture.current;
+    if (!g.mode || event.pointerId !== g.pointerId) return;
+    const mode = g.mode;
+    g.mode = null;
+    if (mode === 'rotate') {
+      engineRef.current?.release();
+      return;
+    }
+    if (g.dir === null) return; // never moved: a tap, which the click handles
+    // A finger that stopped before it was lifted is not a flick.
+    const speed = event.timeStamp - g.lastT > 80 ? 0 : g.speed;
+    if (event.type !== 'pointercancel' && finishesTear(g.cut, speed)) {
+      opening.current = true;
+      if (g.started) animateCut(g.cut, 1, g.dir, TAP_TEAR_DURATION_MS * (1 - g.cut));
+      else playTearOpen(g.dir);
+    } else if (g.cut > 0) {
+      animateCut(g.cut, 0, g.dir, CLOSE_DURATION_MS);
+    }
+  }
+
+  function tapOpen(event?: React.MouseEvent<HTMLDivElement>) {
+    if (opening.current) return;
+    // `detail` is 0 for a click that no pointer made (a screen reader's).
+    if (event && event.detail > 0) {
+      if (moved.current) return;
+      // The strip beside the pack catches swipes, not taps.
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top) {
+        return;
+      }
+    }
+    opening.current = true;
     playTearOpen();
   }
   function tapKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -322,14 +398,21 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
         gestureMode === 'tap' && 'cursor-pointer',
         className,
       )}
-      onPointerDown={gestureMode === 'tap' ? undefined : pointerDown}
-      onPointerMove={gestureMode === 'tap' ? undefined : pointerMove}
-      onPointerUp={gestureMode === 'tap' ? undefined : pointerUp}
-      onPointerCancel={gestureMode === 'tap' ? undefined : pointerUp}
+      onPointerDown={pointerDown}
+      onPointerMove={pointerMove}
+      onPointerUp={pointerUp}
+      onPointerCancel={pointerUp}
       onClick={gestureMode === 'tap' ? tapOpen : undefined}
       onKeyDown={gestureMode === 'tap' ? tapKeyDown : undefined}
     >
       {standIn}
+      {/* A swipe across the top usually starts and ends beside the pack. */}
+      <span
+        aria-hidden
+        className="absolute -inset-x-10 -top-6 cursor-default"
+        style={{ height: `calc(${TEAR_BAND * 100}% + 1.5rem)` }}
+      />
+      <span aria-hidden className="absolute inset-0" />
       <canvas key={skinKey} ref={canvasRef} style={packCanvasStyle as React.CSSProperties} />
     </div>
   );

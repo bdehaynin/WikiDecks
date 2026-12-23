@@ -81,7 +81,7 @@ export async function rotatingThemeCounts(slug: string): Promise<TierCounts> {
 }
 
 const CARD_COLUMNS = Prisma.sql`
-  card."id", card."wikiTitle", card."displayTitle", card."snippet",
+  card."id", card."wikiTitle", card."displayTitle", card."snippet", card."extract",
   card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
   card."rarity", card."atk", card."def", card."pageviews", card."categories"
 `;
