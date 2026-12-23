@@ -122,7 +122,10 @@ export class PackEngine {
       premultipliedAlpha: true,
       powerPreference: 'high-performance',
     });
-    this.pixelRatio = Math.min(rawPixelRatio, 1.5);
+    // Shop covers are small enough to draw at full sharpness; the big opening
+    // scene keeps the 1.5 cap, where the extra pixels would cost frames.
+    const small = canvas.parentElement ? canvas.parentElement.clientWidth <= 200 : false;
+    this.pixelRatio = Math.min(rawPixelRatio, small ? 2 : 1.5);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setClearColor(0, 0);
     canvas.addEventListener('webglcontextlost', this.handleContextLost);
@@ -147,8 +150,11 @@ export class PackEngine {
         }),
       );
       texture.colorSpace = THREE.SRGBColorSpace;
-      texture.generateMipmaps = false;
-      texture.minFilter = THREE.LinearFilter;
+      // The shop shows the 600 px art at a quarter of its size: without
+      // mipmaps the small lettering breaks up into noise.
+      texture.generateMipmaps = true;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
       textures.push(texture);
       return texture;
     };
@@ -442,7 +448,7 @@ export class PackEngine {
 
     // If frames are consistently slow (low-power device, software fallback),
     // drop to a lower pixel ratio rather than let the tear animation stutter.
-    // The constructor already caps the starting ratio at 1.5, so there is
+    // The constructor already caps the starting ratio at 1.5 (2 for shop covers), so there is
     // only one step left to take here: down to 1.
     if (t.cut === 0 && !this.fling) {
       this.slowFrames = dt > 0.024 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);

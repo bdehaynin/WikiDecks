@@ -1,492 +1,224 @@
 /**
  * scripts/pack-art/render-covers.mjs
  * ---------------------------------------------------------------------------
- * Renders the premium 3D pack art (front and back of every weekly theme, and
- * of the PRO pack) to public/img/packs/themed/*.webp, at the Standard
+ * Renders the 3D pack art (front and back of every weekly theme, monthly
+ * edition and the PRO pack) to public/img/packs/themed/*.webp, at the Standard
  * Booster's size (600 x 1026). The 3D pack wraps these on its mesh.
  *
- *   node scripts/pack-art/render-covers.mjs
- *
- * One shared template: gold crimped seals, gold frame, embossed WikiDecks
- * wordmark, the theme's name and a guarantee badge. In the gold medallion
- * sits the theme's puzzle piece with its silhouette (game-icons.net, CC BY
- * 3.0, see icons.mjs); the PRO pack has a black piece with a gold W in a
- * gold laurel, with no medallion ring. Featured themes get a second front with the gold "SUPER RARE+
- * GUARANTEED" badge. The monthly editions get one front per month of the
- * year (the month's three letters in the medallion, in that month's colours)
- * and one shared back. Re-run after editing a theme, and commit the images.
- *
  *   node scripts/pack-art/render-covers.mjs [slug|pro|monthly]
+ *
+ * One family, all in flat cut paper: a white pack like the Standard Booster, a
+ * gold-ringed round window with a small scene, the theme's own shapes in the
+ * top corners, and a layered base that carries the name in white. The PRO pack
+ * is the only black one. A new theme needs one entry in scenes.mjs (three
+ * tones and a scene) and one in corners.mjs; everything here stays the same.
+ *
+ * Two rules keep the covers readable:
+ * - The shop shows a pack about 140 px wide on a phone, so 600 units shrink
+ *   to a quarter. No text on a front goes under MIN_TEXT.
+ * - The shader smears the seals (top 8.6%, bottom 6.2%), so nothing that must
+ *   be read goes above y 88 or below y 962.
  */
 
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 
-import { CUSTOM_ICONS } from './custom-icons.mjs';
-import { ICONS as GAME_ICONS } from './icons.mjs';
+import { CORNERS } from './corners.mjs';
+import { emptyScene, MONTH_SCENES, proScene, THEME_SCENES } from './scenes.mjs';
 
-const ICONS = { ...GAME_ICONS, ...CUSTOM_ICONS };
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../..');
 const OUT = process.env.OUT ?? path.join(ROOT, 'public/img/packs/themed');
+
+// Only the fonts in ./fonts, so the art is the same on every machine. Set
+// before sharp loads, since it reads the font setup once.
+const fontSetup = await mkdtemp(path.join(os.tmpdir(), 'pack-art-'));
+await writeFile(
+  path.join(fontSetup, 'fonts.conf'),
+  `<?xml version="1.0"?><fontconfig><dir>${path.join(HERE, 'fonts')}</dir><cachedir>${fontSetup}</cachedir></fontconfig>`,
+);
+process.env.FONTCONFIG_FILE = path.join(fontSetup, 'fonts.conf');
+const { default: sharp } = await import('sharp');
+
 const W = 600;
 const H = 1026;
+const MIN_TEXT = 38;
+const SERIF = 'font-family="Crimson Text" font-weight="700"';
+const CHUNKY = 'font-family="Lilita One"';
+const GOLD = 'url(#gold)';
+const INK = '#15201b';
+const PRO = { paper: '#0d0d10', tones: ['#3a3a43', '#26262c', '#17171b'], text: '#e9cd8b' };
 
-/**
- * name, top colour, bottom colour, glow colour behind the medallion; the
- * piece's gradient (top, middle, bottom); the silhouette on the piece.
- */
-const THEMES = {
-  'ancient-rome': [
-    'Ancient Rome',
-    '#8f1d1d',
-    '#1f0606',
-    '#f59e0b',
-    ['#cf6a4c', '#9c3a24', '#6a2314'],
-    'centurion-helmet',
-  ],
-  dinosaurs: [
-    'Dinosaurs',
-    '#166534',
-    '#04190c',
-    '#a3e635',
-    ['#3f8f62', '#1f5e3d', '#123d27'],
-    't-rex-skull',
-  ],
-  superheroes: [
-    'Superheroes',
-    '#1e40af',
-    '#060b24',
-    '#ef4444',
-    ['#4a7ae6', '#2747a8', '#172c70'],
-    'steelwing-emblem',
-  ],
-  volcanoes: [
-    'Volcanoes',
-    '#9a3412',
-    '#170703',
-    '#f97316',
-    ['#e2683f', '#a8341b', '#681b0c'],
-    'volcano',
-  ],
-  'video-games': [
-    'Video Games',
-    '#5b21b6',
-    '#10052a',
-    '#22d3ee',
-    ['#8b70ea', '#5a3fc0', '#352286'],
-    'retro-controller',
-  ],
-  'ancient-egypt': [
-    'Ancient Egypt',
-    '#0f4c75',
-    '#051726',
-    '#fbbf24',
-    ['#d8a43c', '#a6741c', '#6b480e'],
-    'pharoah',
-  ],
-  'big-cats': [
-    'Big Cats',
-    '#a16207',
-    '#231003',
-    '#fbbf24',
-    ['#e8953a', '#b5631a', '#76400d'],
-    'tiger-head',
-  ],
-  'robots-ai': [
-    'Robots & AI',
-    '#0f5e59',
-    '#031a19',
-    '#2dd4bf',
-    ['#33b5a8', '#1a7d74', '#0e4f49'],
-    'mecha-head',
-  ],
-  'greek-mythology': [
-    'Greek Mythology',
-    '#1d4ed8',
-    '#070f33',
-    '#e0f2fe',
-    ['#4d8fd6', '#2b60a6', '#193d70'],
-    'spartan-helmet',
-  ],
-  'olympic-games': [
-    'Olympic Games',
-    '#0369a1',
-    '#031a2e',
-    '#fbbf24',
-    ['#e2607c', '#b0334f', '#711d31'],
-    'laurels-trophy',
-  ],
-  space: [
-    'Space',
-    '#312e81',
-    '#04030d',
-    '#a78bfa',
-    ['#6370e2', '#3a44b0', '#212872'],
-    'astronaut-helmet',
-  ],
-  'cold-war-spies': [
-    'Cold War & Spies',
-    '#334155',
-    '#05070a',
-    '#ef4444',
-    ['#647387', '#3c4757', '#222a35'],
-    'spy',
-  ],
-  'horror-films': [
-    'Horror Films',
-    '#4c1d95',
-    '#07010f',
-    '#a3e635',
-    ['#7d5fb8', '#523a85', '#311e55'],
-    'vampire-dracula',
-  ],
-};
+const DEFS = `<defs>
+  <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="80" x2="600" y2="960"><stop offset="0" stop-color="#ecd08a"/><stop offset=".25" stop-color="#c99a40"/><stop offset=".5" stop-color="#ecd08a"/><stop offset=".75" stop-color="#c99a40"/><stop offset="1" stop-color="#e7c677"/></linearGradient>
+  <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecd08a"/><stop offset=".5" stop-color="#c99a40"/><stop offset="1" stop-color="#e7c677"/></linearGradient>
+  <filter id="paper" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="-1" stdDeviation="5" flood-color="#0a1614" flood-opacity=".32"/></filter>
+  <clipPath id="corners"><path d="M0 96H122V342H0ZM478 96H600V342H478Z"/></clipPath>
+</defs>`;
 
-/** Centre of the medallion. */
-const CX = 300;
-const CY = 430;
+const esc = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-
-function nameLines(name) {
-  if (name.length <= 12) return [name];
-  const words = name.split(' ');
-  let best = [name];
-  let bestGap = Infinity;
-  for (let i = 1; i < words.length; i += 1) {
-    const a = words.slice(0, i).join(' ');
-    const b = words.slice(i).join(' ');
-    const gap = Math.abs(a.length - b.length);
-    if (gap < bestGap) {
-      bestGap = gap;
-      best = [a, b];
-    }
-  }
-  return best;
+function text(value, y, size, fill, font = CHUNKY, extra = '') {
+  if (size < MIN_TEXT) throw new Error(`"${value}" would be unreadable at ${size}`);
+  return `<text x="300" y="${y}" text-anchor="middle" ${font} font-size="${size}" fill="${fill}" ${extra}>${esc(value)}</text>`;
 }
 
-const GOLD_DEFS = `
-  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#fff3c4"/><stop offset=".25" stop-color="#e9b949"/>
-    <stop offset=".5" stop-color="#fff0b3"/><stop offset=".75" stop-color="#b8860b"/>
-    <stop offset="1" stop-color="#ffe58a"/>
-  </linearGradient>
-  <linearGradient id="goldV" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#fff6d0"/><stop offset=".45" stop-color="#e2ac35"/>
-    <stop offset=".55" stop-color="#b7791f"/><stop offset="1" stop-color="#ffe28a"/>
-  </linearGradient>
-  <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#cbd5e1"/><stop offset="1" stop-color="#f8fafc"/>
-  </linearGradient>
-  <radialGradient id="planetShade" cx=".35" cy=".3" r=".8">
-    <stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#000" stop-opacity="0"/>
-    <stop offset="1" stop-color="#000" stop-opacity=".45"/>
-  </radialGradient>
-  <pattern id="crimp" width="10" height="34" patternUnits="userSpaceOnUse">
-    <rect width="10" height="34" fill="#c9962b"/><rect width="4" height="34" fill="#fff0b8"/><rect x="5" width="2" height="34" fill="#8a6216"/>
-  </pattern>
-  <pattern id="diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
-    <path d="M14 2 L26 14 L14 26 L2 14Z" fill="none" stroke="#ffe8a3" stroke-width="1" opacity=".18"/>
-  </pattern>
-`;
-
-/** Shared body: background, crimped gold seals and the gold frame (no foil sheen). */
-function body(top, bottom, glow, { pro = false, piece = ['#000', '#000', '#000'] } = {}) {
-  return `
-  <defs>
-    ${GOLD_DEFS}
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/>
-    </linearGradient>
-    <radialGradient id="halo" cx=".5" cy=".42" r=".45">
-      <stop offset="0" stop-color="${glow}" stop-opacity=".55"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="piece" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${piece[0]}"/><stop offset=".55" stop-color="${piece[1]}"/><stop offset="1" stop-color="${piece[2]}"/>
-    </linearGradient>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="8"/><feOffset dy="9"/><feComponentTransfer><feFuncA type="linear" slope=".45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dy="4"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <rect width="${W}" height="${H}" fill="url(#bg)"/>
-  <rect width="${W}" height="${H}" fill="url(#diamonds)"/>
-  <rect width="${W}" height="${H}" fill="url(#halo)"/>
-  ${pro ? '<rect width="600" height="1026" fill="url(#diamonds)" opacity=".6"/>' : ''}
-  <rect x="0" y="0" width="${W}" height="34" fill="url(#crimp)"/>
-  <rect x="0" y="${H - 34}" width="${W}" height="34" fill="url(#crimp)"/>
-  <rect x="0" y="34" width="${W}" height="3" fill="#7a5410"/><rect x="0" y="${H - 37}" width="${W}" height="3" fill="#7a5410"/>
-  <rect x="24" y="56" width="552" height="914" rx="26" fill="none" stroke="url(#gold)" stroke-width="7"/>
-  <rect x="36" y="68" width="528" height="890" rx="18" fill="none" stroke="url(#gold)" stroke-width="1.6" opacity=".8"/>
-  ${[
-    [36, 68],
-    [564, 68],
-    [36, 958],
-    [564, 958],
-  ]
-    .map(
-      ([x, y]) =>
-        `<path d="M${x} ${y - 11} L${x + 11} ${y} L${x} ${y + 11} L${x - 11} ${y}Z" fill="url(#gold)"/>`,
-    )
-    .join('')}
-  `;
-}
-
-function wordmark(y, size = 46) {
-  return `
-  <text x="300" y="${y + 2}" text-anchor="middle" font-family="Liberation Serif" font-weight="700" font-size="${size}" fill="#3b2405" opacity=".6">WikiDecks</text>
-  <text x="300" y="${y}" text-anchor="middle" font-family="Liberation Serif" font-weight="700" font-size="${size}" fill="url(#goldV)">WikiDecks</text>`;
-}
-
-function badge(y, featured) {
-  const text = featured ? 'SUPER RARE+ GUARANTEED' : 'RARE+ GUARANTEED';
-  const width = featured ? 430 : 280;
-  const fill = featured ? 'url(#gold)' : 'url(#silver)';
-  const ink = featured ? '#3b2405' : '#1e293b';
-  const starPath = (cx) =>
-    `<path d="M${cx} ${y - 9} l2.9 6 6.6 .9 -4.8 4.6 1.2 6.5 -5.9 -3.1 -5.9 3.1 1.2 -6.5 -4.8 -4.6 6.6 -.9z" fill="${ink}"/>`;
-  return `
-  <rect x="${300 - width / 2}" y="${y - 24}" width="${width}" height="48" rx="24" fill="#000" opacity=".35" transform="translate(0 3)"/>
-  <rect x="${300 - width / 2}" y="${y - 24}" width="${width}" height="48" rx="24" fill="${fill}"/>
-  <rect x="${300 - width / 2 + 4}" y="${y - 20}" width="${width - 8}" height="40" rx="20" fill="none" stroke="${ink}" stroke-opacity=".25" stroke-width="1.5"/>
-  ${featured ? starPath(300 - width / 2 + 28) + starPath(300 + width / 2 - 28) : ''}
-  <text x="300" y="${y + 7}" text-anchor="middle" font-family="Inter" font-weight="800" font-size="18" letter-spacing="2.2" fill="${ink}">${text}</text>`;
-}
-
-/** The round gold medallion; `art` is drawn centred on (CX, CY). */
-function medallion(art, glow, { ring = true } = {}) {
-  const frame = ring
-    ? `<circle cx="${CX}" cy="${CY}" r="200" fill="#000" opacity=".28"/>
-  <circle cx="${CX}" cy="${CY}" r="194" fill="url(#gold)"/>
-  <circle cx="${CX}" cy="${CY}" r="184" fill="#1b1206"/>
-  <circle cx="${CX}" cy="${CY}" r="180" fill="${glow}" opacity=".16"/>
-  <circle cx="${CX}" cy="${CY}" r="180" fill="none" stroke="#fff6d0" stroke-opacity=".35" stroke-width="2"/>`
-    : '';
-  return `${frame}${art}`;
-}
-
-/** A game-icons silhouette, centred on (cx, cy), recoloured. */
-function icon(name, { cx, cy, size, fill, fitCircle }) {
-  const entry = ICONS[name];
-  if (!entry) throw new Error(`Missing icon ${name}: regenerate icons.mjs`);
-  const [x, y, w, h] = entry.box;
-  // fitCircle: also keep the drawing's corners inside a circle of that radius.
-  const k = Math.min(
-    size / Math.max(w, h),
-    fitCircle ? (2 * fitCircle) / Math.hypot(w, h) : Infinity,
-  );
-  const tx = cx - (x + w / 2) * k;
-  const ty = cy - (y + h / 2) * k;
-  const glyph = entry.body.replace(/currentColor|#000/g, fill);
-  return `<g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${k.toFixed(4)})" fill="${fill}">${glyph}</g>`;
-}
+const goldLine = (d, width) =>
+  `<path d="${d}" fill="none" stroke="${GOLD}" stroke-width="${width}"/>`;
 
 /** Puzzle piece outline centred on 0,0: knobs on top and left, sockets right and bottom. */
 function piecePath(s) {
   const h = s / 2;
   const n = s * 0.1;
-  const r = s * 0.13;
+  const r = s * 0.155;
   return `M${-h} ${-h}H${-n}A${r} ${r} 0 1 1 ${n} ${-h}H${h}V${-n}A${r} ${r} 0 1 0 ${h} ${n}V${h}H${n}A${r} ${r} 0 1 0 ${-n} ${h}H${-h}V${n}A${r} ${r} 0 1 1 ${-h} ${-n}Z`;
 }
 
-/** The theme's emblem: its silhouette alone, in cream, centred in the medallion. */
-function themePiece(emblem) {
-  return `<g filter="url(#shadow)">${icon(emblem, { cx: CX, cy: CY, size: 250, fill: '#f7eed2', fitCircle: 128 })}</g>`;
+const PRO_PIECE = `<path d="${piecePath(160)}" transform="translate(0 -34)" fill="url(#foil)"/><text x="-10" y="-6" text-anchor="middle" ${SERIF} font-size="84" fill="#0b0b0d">W</text>`;
+
+/** The gold-ringed round window (scenes are drawn for a radius of 226). */
+function badge(scene, sky, cy, r) {
+  return `<g transform="translate(300 ${cy})"><clipPath id="window"><circle r="${r}"/></clipPath>
+  <circle r="${r}" fill="${sky}"/><g clip-path="url(#window)"><g transform="scale(${r / 226})">${scene}</g></g></g>
+  <circle cx="300" cy="${cy}" r="${r + 5}" fill="none" stroke="${GOLD}" stroke-width="8"/>`;
 }
 
-function leaf(x, y, rot, len, wid, vein = true) {
-  return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})"><path d="M0 0C${len * 0.3} ${-wid} ${len * 0.75} ${-wid} ${len} 0C${len * 0.75} ${wid} ${len * 0.3} ${wid} 0 0Z" fill="url(#gold)" stroke="#fbeec4" stroke-width="1.4"/>${vein ? `<path d="M3 0H${(len * 0.82).toFixed(1)}" stroke="#7a541a" stroke-width="1.1" opacity=".5"/>` : ''}</g>`;
+/** The thin gold lines where the wrapper meets each seal. */
+const TOP_EDGE = goldLine('M0 96H600', 6);
+const BOTTOM_EDGE = goldLine('M0 954H600', 5);
+
+/** Three sheets of paper rising from the bottom, the front one edged in gold. */
+function base([light, mid, dark], lift = 0) {
+  const edge = (y) => `M0 ${y + 14}Q140 ${y - 36} 310 ${y + 4}T600 ${y - 6}`;
+  const layer = (y, fill) =>
+    `<path d="${edge(y - lift)}V${H + 14}H0Z" fill="${fill}" filter="url(#paper)"/>`;
+  return {
+    behind: layer(716, light) + layer(752, mid),
+    front: layer(790, dark) + goldLine(edge(790 - lift), 6) + BOTTOM_EDGE,
+  };
 }
 
-/** Two gold laurel branches rising from a small medal at the bottom. */
-function laurel({ R = 168, leaves = 10, len = 46, wid = 17, cy = CY + 4, span = 142 } = {}) {
-  const out = [];
-  for (const side of [-1, 1]) {
-    let stem = '';
-    for (let a = 6; a <= span; a += 3) {
-      const t = (a * Math.PI) / 180;
-      stem += `${a === 6 ? 'M' : 'L'}${(CX + side * R * Math.sin(t)).toFixed(1)} ${(cy + R * Math.cos(t)).toFixed(1)}`;
-    }
-    out.push(
-      `<path d="${stem}" fill="none" stroke="#c9a24b" stroke-width="3" stroke-linecap="round"/>`,
-    );
-    for (let i = 0; i < leaves; i += 1) {
-      const t = ((14 + (i * (span - 14)) / (leaves - 1)) * Math.PI) / 180;
-      const x = CX + side * R * Math.sin(t);
-      const y = cy + R * Math.cos(t);
-      const tangent = (Math.atan2(-Math.sin(t), side * Math.cos(t)) * 180) / Math.PI;
-      const k = 1.05 - i * 0.04;
-      out.push(
-        leaf(x, y, tangent + 34, len * k, wid * k),
-        leaf(x, y, tangent - 34, len * k, wid * k),
-      );
-    }
-    const t = (span * Math.PI) / 180;
-    const tangent = (Math.atan2(-Math.sin(t), side * Math.cos(t)) * 180) / Math.PI;
-    out.push(
-      leaf(CX + side * R * Math.sin(t), cy + R * Math.cos(t), tangent, len * 0.7, wid * 0.7, false),
-    );
-  }
-  out.push(
-    `<g transform="translate(${CX} ${cy + R})"><circle r="9" fill="url(#gold)" stroke="#fbeec4" stroke-width="1.4"/><path d="M-5 7L-13 25L-5 22L0 28L5 22L13 25L5 7Z" fill="url(#gold)" stroke="#fbeec4" stroke-width="1.2" stroke-linejoin="round"/></g>`,
+function wrap(paper, content) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${DEFS}
+  <rect width="${W}" height="${H}" fill="${paper}"/>${content}</svg>`;
+}
+
+/** Lilita One averages half its size per letter: fit the name in the pack. */
+const fit = (value, max) => Math.min(max, Math.floor(520 / (value.length * 0.5)));
+
+function names(lines, fill) {
+  if (lines.length === 1) return text(lines[0], 902, fit(lines[0], 118), fill);
+  const size = Math.min(...lines.map((line) => fit(line, 85)));
+  return lines.map((line, i) => text(line, 850 + i * 73, size, fill)).join('');
+}
+
+/** A featured theme promises more, on a gold plate over the window's edge. */
+const plate = (
+  y,
+) => `<g filter="url(#paper)"><rect x="138" y="${y}" width="324" height="64" rx="32" fill="url(#foil)"/></g>
+  <rect x="144" y="${y + 6}" width="312" height="52" rx="26" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2"/>
+  ${text('Super Rare+', y + 47, 46, '#3a2503')}`;
+
+const wordmark = (y, size, fill) => text('WikiDecks', y, size, fill, SERIF, 'letter-spacing="1"');
+
+/** Cut at the top gold line: the shader would smear anything on the seal. */
+const corners = (slug, tones) =>
+  `<g clip-path="url(#corners)">${CORNERS[slug](tones, piecePath)}</g>`;
+
+function front(slug, look, featured = false) {
+  const two = look.lines.length > 1;
+  const sheets = base(look.tones, two ? 24 : 0);
+  return wrap(
+    '#fff',
+    `${sheets.behind}${TOP_EDGE}${badge(look.draw(), look.sky, two ? 458 : 470, two ? 208 : 214)}
+    ${sheets.front}${corners(slug, look.tones)}${wordmark(170, 66, INK)}
+    ${names(look.lines, '#fff')}${featured ? plate(two ? 672 : 690) : ''}`,
   );
-  return `<g filter="url(#soft)">${out.join('')}</g>`;
 }
 
-/** PRO emblem: black piece with a thick gold rim and a gold W, in a gold laurel. */
-function proEmblem() {
-  const size = 196;
-  return `${laurel()}
-  <g filter="url(#shadow)" transform="translate(${CX} ${CY})"><path d="${piecePath(size)}" fill="#17151c" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
-  <text x="0" y="46" text-anchor="middle" font-family="Libre Baskerville" font-weight="700" font-size="138" fill="#000" opacity=".7">W</text>
-  <text x="0" y="43" text-anchor="middle" font-family="Libre Baskerville" font-weight="700" font-size="138" fill="url(#goldV)">W</text></g>`;
-}
-
-function themeFront(slug, featured) {
-  const [name, top, bottom, glow, colours, emblem] = THEMES[slug];
-  const lines = nameLines(name);
-  const nameSize = lines.length === 1 ? (name.length > 10 ? 58 : 66) : 52;
-  const nameY = lines.length === 1 ? 724 : 708;
-  const nameText = lines
-    .map(
-      (line, i) => `
-    <text x="300" y="${nameY + i * 58 + 3}" text-anchor="middle" font-family="Inter" font-weight="900" font-size="${nameSize}" fill="#000" opacity=".45">${esc(line)}</text>
-    <text x="300" y="${nameY + i * 58}" text-anchor="middle" font-family="Inter" font-weight="900" font-size="${nameSize}" fill="#fff">${esc(line)}</text>`,
-    )
-    .join('');
-  const metaY = nameY + (lines.length - 1) * 58 + 52;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body(top, bottom, glow, { piece: colours })}
-  ${wordmark(132)}
-  <text x="300" y="168" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" letter-spacing="6" fill="#ffe8a3" opacity=".85">THEMED BOOSTER</text>
-  <path d="M190 186 H410" stroke="url(#gold)" stroke-width="1.5" opacity=".7"/>
-  ${medallion(themePiece(emblem), glow)}
-  ${nameText}
-  <text x="300" y="${metaY}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="5" fill="#ffe8a3">5 CARDS</text>
-  ${badge(900, featured)}
-</svg>`;
-}
-
-function themeBack(slug) {
-  const [name, top, bottom, glow, colours, emblem] = THEMES[slug];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body(top, bottom, glow, { piece: colours })}
-  <g opacity=".22">${themePiece(emblem)}</g>
-  <circle cx="300" cy="430" r="190" fill="none" stroke="url(#gold)" stroke-width="3" opacity=".6"/>
-  ${wordmark(530, 72)}
-  <text x="300" y="590" text-anchor="middle" font-family="Inter" font-weight="700" font-size="18" letter-spacing="6" fill="#ffe8a3">${esc(name.toUpperCase())}</text>
-  <text x="300" y="800" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" letter-spacing="2" fill="#fff" opacity=".7">Cards from Wikipedia, chosen for this theme.</text>
-  <text x="300" y="830" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" letter-spacing="2" fill="#fff" opacity=".7">On sale for three weeks, then it rotates out.</text>
-  <text x="300" y="920" text-anchor="middle" font-family="Inter" font-weight="700" font-size="14" letter-spacing="5" fill="#ffe8a3" opacity=".8">WIKI-DECKS.COM</text>
-</svg>`;
-}
-
-/**
- * Monthly editions: name, top colour, bottom colour, glow colour. Each month
- * has its own season's colours; the year is in the caption, not on the art.
- */
-const MONTHS = [
-  ['January', 'JAN', '#1e3a8a', '#050b1f', '#93c5fd'],
-  ['February', 'FEB', '#9d174d', '#21040f', '#f9a8d4'],
-  ['March', 'MAR', '#15803d', '#03170a', '#86efac'],
-  ['April', 'APR', '#0e7490', '#03161c', '#67e8f9'],
-  ['May', 'MAY', '#a16207', '#1d1203', '#fde047'],
-  ['June', 'JUN', '#0369a1', '#031424', '#7dd3fc'],
-  ['July', 'JUL', '#b91c1c', '#200505', '#fca5a5'],
-  ['August', 'AUG', '#0f766e', '#02140f', '#5eead4'],
-  ['September', 'SEP', '#4d7c0f', '#0b1503', '#bef264'],
-  ['October', 'OCT', '#b45309', '#1c0d02', '#fbbf24'],
-  ['November', 'NOV', '#4c1d95', '#0f0624', '#c4b5fd'],
-  ['December', 'DEC', '#14532d', '#03140a', '#fca5a5'],
-];
-
-/** The month's three letters in cream, between two thin gold rules. */
-function monthEmblem(short) {
-  const star = (x, y, r) =>
-    `<path d="M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r}Z" fill="#fff3c4"/>`;
-  return `<g filter="url(#shadow)">
-  <path d="M${CX - 110} ${CY - 70} H${CX + 110}" stroke="url(#gold)" stroke-width="3"/>
-  <text x="${CX}" y="${CY + 36}" text-anchor="middle" font-family="Libre Baskerville" font-weight="700" font-size="100" letter-spacing="2" fill="#f7eed2">${short}</text>
-  <path d="M${CX - 110} ${CY + 82} H${CX + 110}" stroke="url(#gold)" stroke-width="3"/>
-  <text x="${CX}" y="${CY + 118}" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="7" fill="#ffe8a3">EDITION</text>
-  ${star(CX, CY - 112, 15)}${star(CX - 48, CY - 104, 8)}${star(CX + 48, CY - 104, 8)}
-  </g>`;
-}
-
-function monthlyFront(index) {
-  const [name, short, top, bottom, glow] = MONTHS[index];
-  const nameSize = name.length > 8 ? 58 : 66;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body(top, bottom, glow)}
-  ${wordmark(132)}
-  <text x="300" y="168" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" letter-spacing="6" fill="#ffe8a3" opacity=".85">MONTHLY EDITION</text>
-  <path d="M190 186 H410" stroke="url(#gold)" stroke-width="1.5" opacity=".7"/>
-  ${medallion(monthEmblem(short), glow)}
-  <text x="300" y="727" text-anchor="middle" font-family="Inter" font-weight="900" font-size="${nameSize}" fill="#000" opacity=".45">${name}</text>
-  <text x="300" y="724" text-anchor="middle" font-family="Inter" font-weight="900" font-size="${nameSize}" fill="#fff">${name}</text>
-  <text x="300" y="776" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="5" fill="#ffe8a3">5 CARDS</text>
-  ${badge(900, false).replace('RARE+ GUARANTEED', 'NEW ARTICLES')}
-</svg>`;
-}
-
-function monthlyBack() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body('#334155', '#0b0f19', '#cbd5e1')}
-  <circle cx="300" cy="430" r="190" fill="none" stroke="url(#gold)" stroke-width="3" opacity=".6"/>
-  ${wordmark(530, 72)}
-  <text x="300" y="590" text-anchor="middle" font-family="Inter" font-weight="700" font-size="18" letter-spacing="6" fill="#ffe8a3">MONTHLY EDITION</text>
-  <text x="300" y="800" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" letter-spacing="2" fill="#fff" opacity=".7">Cards from Wikipedia articles created that month.</text>
-  <text x="300" y="830" text-anchor="middle" font-family="Inter" font-weight="600" font-size="15" letter-spacing="2" fill="#fff" opacity=".7">Each edition stays on sale for three months.</text>
-  <text x="300" y="920" text-anchor="middle" font-family="Inter" font-weight="700" font-size="14" letter-spacing="5" fill="#ffe8a3" opacity=".8">WIKI-DECKS.COM</text>
-</svg>`;
+function back(look, name) {
+  const sheets = base(look.tones);
+  return wrap(
+    '#fff',
+    `${sheets.behind}${TOP_EDGE}${badge(emptyScene(look), look.sky, 330, 130)}${sheets.front}
+    ${wordmark(580, 96, INK)}${text(name, 650, 48, look.tones[2])}${text('wiki-decks.com', 900, 48, '#fff')}`,
+  );
 }
 
 function proFront() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body('#6d28d9', '#12052b', '#fbbf24', { pro: true })}
-  ${wordmark(132)}
-  <text x="300" y="168" text-anchor="middle" font-family="Inter" font-weight="700" font-size="15" letter-spacing="6" fill="#ffe8a3" opacity=".9">PREMIUM EDITION</text>
-  <path d="M190 186 H410" stroke="url(#gold)" stroke-width="1.5" opacity=".7"/>
-  ${medallion(proEmblem(), '#fbbf24', { ring: false })}
-  <text x="300" y="733" text-anchor="middle" font-family="Inter" font-weight="900" font-size="104" letter-spacing="8" fill="#000" opacity=".45">PRO</text>
-  <text x="300" y="730" text-anchor="middle" font-family="Inter" font-weight="900" font-size="104" letter-spacing="8" fill="url(#goldV)">PRO</text>
-  <text x="300" y="782" text-anchor="middle" font-family="Inter" font-weight="700" font-size="17" letter-spacing="5" fill="#ffe8a3">15 CARDS · DAILY PACK</text>
-  ${badge(900, true).replace('SUPER RARE+ GUARANTEED', 'FOR PRO MEMBERS')}
-</svg>`;
+  const sheets = base(PRO.tones);
+  return wrap(
+    PRO.paper,
+    `${sheets.behind}${TOP_EDGE}${badge(proScene(PRO_PIECE), '#1b1b20', 470, 214)}${sheets.front}
+    ${corners('pro', PRO.tones)}${wordmark(170, 66, PRO.text)}${text('PRO', 912, 136, GOLD, CHUNKY, 'letter-spacing="8"')}`,
+  );
 }
 
 function proBack() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  ${body('#6d28d9', '#12052b', '#fbbf24', { pro: true })}
-  <g opacity=".22">${proEmblem()}</g>
-  <circle cx="300" cy="430" r="190" fill="none" stroke="url(#gold)" stroke-width="3" opacity=".6"/>
-  ${wordmark(530, 72)}
-  <text x="300" y="590" text-anchor="middle" font-family="Inter" font-weight="700" font-size="18" letter-spacing="6" fill="#ffe8a3">PRO DAILY PACK</text>
-  <text x="300" y="920" text-anchor="middle" font-family="Inter" font-weight="700" font-size="14" letter-spacing="5" fill="#ffe8a3" opacity=".8">WIKI-DECKS.COM</text>
-</svg>`;
+  const sheets = base(PRO.tones);
+  return wrap(
+    PRO.paper,
+    `${sheets.behind}${TOP_EDGE}${badge(proScene(PRO_PIECE), '#1b1b20', 330, 130)}${sheets.front}
+    ${wordmark(580, 96, PRO.text)}${text('PRO daily pack', 650, 48, GOLD)}${text('wiki-decks.com', 900, 48, PRO.text)}`,
+  );
 }
 
+const dip = (x, middle, width) => Math.exp(-(((x - middle) / width) ** 2));
+
+/**
+ * The pack's shader draws linear light as is, so it shows colours much darker
+ * than the file. Lift them here so the 3D pack matches the palette, and shade
+ * the edges and folds a little, which white paper needs to look like foil.
+ */
 async function render(svg, file) {
-  await sharp(Buffer.from(svg), { density: 72 })
-    .webp({ quality: 88, effort: 6 })
+  const { data, info } = await sharp(Buffer.from(svg), { density: 144 })
+    .resize(W, H)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const lifted = Float32Array.from({ length: 256 }, (_, v) => 255 * 0.95 * (v / 255) ** 0.62);
+  const columns = Float32Array.from({ length: W }, (_, i) => {
+    const x = i / (W - 1);
+    return (
+      1 -
+      0.13 * dip(x, 0, 0.06) -
+      0.16 * dip(x, 1, 0.08) -
+      0.03 * dip(x, 0.2, 0.05) -
+      0.03 * dip(x, 0.82, 0.04)
+    );
+  });
+  for (let row = 0, i = 0; row < H; row += 1) {
+    const y = row / (H - 1);
+    const fold = 1 - 0.06 * dip(y, 0.1, 0.03) - 0.06 * dip(y, 0.93, 0.03);
+    for (let col = 0; col < W; col += 1) {
+      for (let c = 0; c < info.channels; c += 1, i += 1) {
+        data[i] = Math.round(lifted[data[i]] * columns[col] * fold);
+      }
+    }
+  }
+  await sharp(data, { raw: { width: W, height: H, channels: info.channels } })
+    .webp({ quality: 90, effort: 6 })
     .toFile(path.join(OUT, file));
 }
 
 await mkdir(OUT, { recursive: true });
 const only = process.argv[2];
 
-for (const slug of Object.keys(THEMES)) {
+for (const [slug, look] of Object.entries(THEME_SCENES)) {
   if (only && only !== slug) continue;
-  await render(themeFront(slug, false), `${slug}-front.webp`);
-  await render(themeFront(slug, true), `${slug}-front-featured.webp`);
-  await render(themeBack(slug), `${slug}-back.webp`);
+  await render(front(slug, look), `${slug}-front.webp`);
+  await render(front(slug, look, true), `${slug}-front-featured.webp`);
+  await render(back(look, `${look.lines.join(' ')} pack`), `${slug}-back.webp`);
 }
 if (!only || only === 'monthly') {
-  for (let index = 0; index < MONTHS.length; index += 1) {
-    await render(monthlyFront(index), `monthly-${String(index + 1).padStart(2, '0')}-front.webp`);
+  for (const [index, look] of MONTH_SCENES.entries()) {
+    const file = `monthly-${String(index + 1).padStart(2, '0')}-front.webp`;
+    await render(front(look.lines[0].toLowerCase(), look), file);
   }
-  await render(monthlyBack(), 'monthly-back.webp');
+  const look = { tones: ['#a9b6c9', '#5b6b84', '#2c3648'], sky: '#e8edf4' };
+  await render(back(look, 'Monthly edition'), 'monthly-back.webp');
 }
 if (!only || only === 'pro') {
   await render(proFront(), 'pro-front.webp');
