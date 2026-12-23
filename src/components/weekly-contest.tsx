@@ -24,7 +24,7 @@ import {
   type ContestPrize,
 } from '@/lib/contests';
 import { cn } from '@/lib/cn';
-import { formatNumber } from '@/lib/format';
+import { formatCount, formatNumber } from '@/lib/format';
 import {
   earnsMedal,
   formatTimeLeft,
@@ -233,8 +233,7 @@ function LastWeekPrize({ lastWeek }: { lastWeek: NonNullable<WeeklyContestBoard[
         </p>
         <p className="text-xs text-emerald-700 dark:text-emerald-300">
           You finished #{formatNumber(lastWeek.rank)} in {lastWeek.themeName} with{' '}
-          {formatNumber(lastWeek.score)} points.
-          {note}
+          {formatCount(lastWeek.score, 'point')}.{note}
         </p>
       </div>
       {sealed ? (

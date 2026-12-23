@@ -96,7 +96,7 @@ export function TradeUpPanel() {
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<'one' | 'sweep' | null>(null);
+  const [confirming, setConfirming] = useState<'one' | 'spares' | 'sweep' | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const rewardRef = useRef<HTMLDivElement>(null);
 
@@ -207,7 +207,8 @@ export function TradeUpPanel() {
     [cards, eligible],
   );
   const inputIds = useMemo(() => inputs.map((card) => card.userCardId), [inputs]);
-  const confirmIds = confirming === 'sweep' ? nonFavorites : inputIds;
+  const confirmIds =
+    confirming === 'sweep' ? nonFavorites : confirming === 'spares' ? duplicateExtras : inputIds;
   const cost = useMemo(() => costOf(confirmIds), [confirmIds, costOf]);
 
   function sweepNonFavorites() {
@@ -377,7 +378,12 @@ export function TradeUpPanel() {
           </button>
           <button
             type="button"
-            onClick={() => void bulkCraft(duplicateExtras)}
+            // One tap can take thousands of copies: more than one trade-up asks first.
+            onClick={() =>
+              duplicateExtras.length > required
+                ? setConfirming('spares')
+                : void bulkCraft(duplicateExtras)
+            }
             disabled={duplicateExtras.length === 0 || busy}
             aria-label={`Trade up all duplicates (${duplicateExtras.length})`}
             className="btn-ghost min-h-11 px-2 text-xs sm:text-sm"
@@ -450,13 +456,20 @@ export function TradeUpPanel() {
 
       {confirming ? (
         <ConfirmDialog
-          title={confirming === 'sweep' ? 'Trade up your non-favorites?' : 'Trade up these cards?'}
+          title={
+            confirming === 'sweep'
+              ? 'Trade up your non-favorites?'
+              : confirming === 'spares'
+                ? 'Trade up your duplicates?'
+                : 'Trade up these cards?'
+          }
           confirmLabel={`Trade up ${formatNumber(confirmIds.length)} cards`}
           danger
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
             setConfirming(null);
             if (confirming === 'sweep') void bulkCraft(nonFavorites);
+            else if (confirming === 'spares') void bulkCraft(duplicateExtras);
             else void craft();
           }}
         >

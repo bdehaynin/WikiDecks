@@ -20,7 +20,10 @@ vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 
 vi.mock('@/lib/prisma', () => ({
-  prisma: { card: { findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() } },
+  prisma: {
+    card: { findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
+    $queryRaw: vi.fn(),
+  },
 }));
 vi.mock('@/lib/wikipedia', () => ({ searchWikipediaTitles: vi.fn() }));
 vi.mock('@/lib/server/catalogue-counts', () => ({ catalogueRarityCounts: vi.fn() }));
@@ -30,6 +33,7 @@ vi.mock('@/lib/server/wishlist-links', () => ({
 }));
 
 const mockedFind = vi.mocked(prisma.card.findMany);
+const mockedRaw = vi.mocked(prisma.$queryRaw);
 const mockedCount = vi.mocked(prisma.card.count);
 const mockedGroup = vi.mocked(prisma.card.groupBy);
 const mockedSearch = vi.mocked(searchWikipediaTitles);
@@ -39,6 +43,7 @@ const noCards = { COMMON: 0, PC: 0, RARE: 0, SUPER_RARE: 0, ULTRA_RARE: 0, LEGEN
 beforeEach(() => {
   vi.clearAllMocks();
   mockedFind.mockResolvedValue([]);
+  mockedRaw.mockResolvedValue([]);
   mockedCount.mockResolvedValue(0);
   mockedGroup.mockResolvedValue([]);
   mockedSearch.mockResolvedValue([]);
@@ -158,15 +163,32 @@ describe('GET /api/catalog paging', () => {
   });
 
   it('stops counting a broad search at the cap', async () => {
-    mockedFind.mockImplementation((async (args: { take?: number }) =>
-      args.take === SEARCH_COUNT_CAP + 1
-        ? Array.from({ length: SEARCH_COUNT_CAP + 1 }, () => ({ rarity: 'COMMON' }))
-        : []) as never);
+    mockedRaw.mockResolvedValue(
+      Array.from({ length: SEARCH_COUNT_CAP + 1 }, () => ({ rarity: 'COMMON' })),
+    );
     const res = await GET(new Request('http://localhost/api/catalog?q=the'));
     expect(await res.json()).toEqual(
       expect.objectContaining({ totalCount: SEARCH_COUNT_CAP, totalCountCapped: true }),
     );
     expect(mockedCount).not.toHaveBeenCalled();
+  });
+
+  it('sorts the few cards of a rare tier itself, and keeps their order', async () => {
+    mockedCounters.mockResolvedValue({ ...noCards, COMMON: 1_800_000, LEGENDARY: 5_000 });
+    mockedRaw.mockResolvedValue([{ id: 'b' }, { id: 'a' }]);
+    mockedFind.mockResolvedValue([
+      { id: 'a', wikiTitle: 'A', rarity: 'LEGENDARY' },
+      { id: 'b', wikiTitle: 'B', rarity: 'LEGENDARY' },
+    ] as never);
+    const res = await GET(
+      new Request('http://localhost/api/catalog?rarities=LEGENDARY&sort=atk-asc'),
+    );
+    const body = (await res.json()) as { cards: Array<{ id: string }> };
+    expect(body.cards.map((card) => card.id)).toEqual(['b', 'a']);
+
+    mockedRaw.mockClear();
+    await GET(new Request('http://localhost/api/catalog?rarities=COMMON&sort=atk-asc'));
+    expect(mockedRaw).not.toHaveBeenCalled();
   });
 
   it('matches title starts for one- and two-letter searches', async () => {
