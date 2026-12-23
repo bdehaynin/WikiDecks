@@ -524,7 +524,7 @@ export function CardDetailsModal({
   }
 
   const articleUrl = wikipediaArticleUrl(card.wikiTitle);
-  const qScore = card.qScore ?? qScoreFromDef(card.def);
+  const qScore = Math.round((card.qScore ?? qScoreFromDef(card.def)) * 10) / 10;
 
   async function saveTags(next: string[]) {
     if (!tagCopyId || tagPending || colorPending || tagLoading || tagReadFailed) return;
