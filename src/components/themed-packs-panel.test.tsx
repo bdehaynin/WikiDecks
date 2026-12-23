@@ -9,7 +9,8 @@ describe('themed pack shop lines', () => {
     expect(formatShopWindow('2026-12-28T00:00:00Z', '2027-02-22T00:00:00Z', NOW)).toBe(
       'Leaves in 8 days, back in about 2 months.',
     );
-    expect(formatShopWindow('2026-12-21T00:00:00Z', null, NOW)).toBe('Leaves tomorrow.');
+    expect(formatShopWindow('2026-12-21T00:00:00Z', null, NOW)).toBe('Leaves in 12h.');
+    expect(formatShopWindow('2026-12-20T12:30:00Z', null, NOW)).toBe('Leaves within the hour.');
     expect(formatShopWindow('2026-12-28T00:00:00Z', '2027-01-18T00:00:00Z', NOW)).toBe(
       'Leaves in 8 days, back in about 4 weeks.',
     );

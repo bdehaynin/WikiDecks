@@ -6,6 +6,7 @@
  */
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import type { Prisma } from '@/generated/prisma/client';
 import type { DisplayCard } from '@/lib/card-types';
 import { BATTLE_VICTORY_POINTS } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
@@ -80,6 +81,24 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     gte: user.createdAt > inYear.gte ? user.createdAt : inYear.gte,
   };
 
+  // A copy bought or traded for since belongs to its former owner's year.
+  const heldThen = {
+    NOT: {
+      OR: [
+        {
+          auctions: {
+            some: {
+              highestBidderId: userId,
+              status: { in: ['SOLD', 'COMPLETED'] },
+              updatedAt: { gte: to },
+            },
+          },
+        },
+        { tradeCards: { some: { trade: { status: TRADE_ACCEPTED, resolvedAt: { gte: to } } } } },
+      ],
+    },
+  } satisfies Prisma.UserCardWhereInput;
+
   const [
     cardsCollected,
     owned,
@@ -91,21 +110,21 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     auctionsSold,
     worldFirsts,
   ] = await Promise.all([
-    prisma.userCard.count({ where: { userId, acquiredAt: inYear } }),
+    prisma.userCard.count({ where: { userId, acquiredAt: inYear, ...heldThen } }),
     prisma.userCard.groupBy({ by: ['cardId'], where: { userId } }),
     prisma.userCard.findMany({
-      where: { userId, acquiredAt: inYear },
+      where: { userId, acquiredAt: inYear, ...heldThen },
       orderBy: { acquiredAt: 'desc' },
       take: CATEGORY_SAMPLE,
       select: { card: { select: { categories: true } } },
     }),
     prisma.userCard.findFirst({
-      where: { userId, acquiredAt: sinceJoining },
+      where: { userId, acquiredAt: sinceJoining, ...heldThen },
       orderBy: { acquiredAt: 'asc' },
       select: { acquiredAt: true, card: { select: CARD_FACE_SELECT } },
     }),
     prisma.userCard.findFirst({
-      where: { userId, acquiredAt: sinceJoining },
+      where: { userId, acquiredAt: sinceJoining, ...heldThen },
       orderBy: [{ card: { rarity: 'desc' } }, { card: { pageviews: 'desc' } }],
       select: { acquiredAt: true, card: { select: CARD_FACE_SELECT } },
     }),

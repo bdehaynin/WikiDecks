@@ -236,7 +236,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             >
               <p className="min-w-0 flex-1 basis-56">
                 A battle deck needs three free cards about three different articles. Open a pack to
-                get more, then come back for your first fight.
+                get more.
               </p>
               <Link href="/pack" className="btn-primary">
                 Open a pack

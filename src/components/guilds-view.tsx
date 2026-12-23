@@ -575,13 +575,19 @@ function GuildChat({ guildId }: { guildId: string }) {
     }
   }
 
-  const latestId = messages.at(-1)?.id;
+  // Follow new messages, but not while the player reads older ones.
   // Scroll the message box only: scrollIntoView would also move the whole
   // page to the chat on every new message, even while reading the hub.
+  const atEndRef = useRef(true);
   useEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [latestId]);
+    if (log && atEndRef.current) log.scrollTop = log.scrollHeight;
+  }, [messages]);
+
+  function onLogScroll(event: React.UIEvent<HTMLElement>) {
+    const log = event.currentTarget;
+    atEndRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  }
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
@@ -594,6 +600,7 @@ function GuildChat({ guildId }: { guildId: string }) {
       // The next message may already be half typed.
       setDraft((now) => (now.trim() === content ? '' : now));
       // Append locally for instant feedback, then reconcile on next poll.
+      atEndRef.current = true;
       setMessages((current) =>
         current.some((m) => m.id === result.message.id) ? current : [...current, result.message],
       );
@@ -627,6 +634,7 @@ function GuildChat({ guildId }: { guildId: string }) {
       <h3 className="mb-3 text-sm font-semibold text-ink">Chat</h3>
       <div
         ref={logRef}
+        onScroll={onLogScroll}
         className="mb-3 flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
         role="log"
         aria-live="polite"

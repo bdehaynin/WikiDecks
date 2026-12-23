@@ -359,8 +359,14 @@ export function formatShopWindow(
   returnsAt: string | null,
   now: number = Date.now(),
 ): string {
-  const days = Math.max(0, Math.ceil((new Date(endsAt).getTime() - now) / DAY_MS));
-  const leaves = days <= 1 ? 'Leaves tomorrow' : `Leaves in ${days} days`;
+  const left = Math.max(0, new Date(endsAt).getTime() - now);
+  const hours = Math.floor(left / 3_600_000);
+  const leaves =
+    left > DAY_MS
+      ? `Leaves in ${Math.ceil(left / DAY_MS)} days`
+      : hours >= 1
+        ? `Leaves in ${hours}h`
+        : 'Leaves within the hour';
   if (!returnsAt) return `${leaves}.`;
   const awayDays = (new Date(returnsAt).getTime() - now) / DAY_MS;
   if (awayDays < 45) {
