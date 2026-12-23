@@ -258,7 +258,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          <footer className="app-footer border-t border-[var(--border)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-8 xl:pb-8">
+          <footer
+            className={cn(
+              'app-footer border-t border-[var(--border)] pt-8 xl:pb-8',
+              // The bottom bar only exists for signed-in players.
+              status === 'unauthenticated'
+                ? 'pb-[calc(2rem+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]',
+            )}
+          >
             <p className="text-xs text-[var(--muted)]">
               Card data derived from{' '}
               <a

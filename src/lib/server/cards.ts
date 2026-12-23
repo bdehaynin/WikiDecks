@@ -299,7 +299,11 @@ export async function getLandingCards(): Promise<{
 /** One minted catalogue card for its public share page, or null. */
 export async function getShareCard(id: string): Promise<DisplayCard | null> {
   if (!isShareableCardId(id)) return null;
-  const row = await prisma.card.findUnique({ where: { id }, select: CARD_FACE_SELECT });
+  const row = await prisma.card.findUnique({
+    where: { id },
+    // One large card, so the article's opening paragraph fits on it.
+    select: { ...CARD_FACE_SELECT, extract: true },
+  });
   return row ? rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }) : null;
 }
 
