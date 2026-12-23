@@ -81,7 +81,6 @@ import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { CardDetailsModal } from './cards/card-details-modal';
-import { TradeUpPanel } from './trade-up-panel';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { CollectionOrganizer } from './collection-organizer';
@@ -642,19 +641,13 @@ export function CollectionView() {
                 aria-label="Clean up"
                 className="absolute left-0 top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] space-y-1 rounded-xl border border-surface-border bg-surface-raised p-1.5 shadow-xl"
               >
-                <button
-                  type="button"
+                <Link
+                  href="/collection/trade-up"
                   role="menuitem"
-                  onClick={() => {
-                    setCleanupOpen(false);
-                    document
-                      .getElementById('trade-up')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
                   className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink-body hover:bg-surface-sunken"
                 >
-                  Trade up duplicates…
-                </button>
+                  Trade up duplicates
+                </Link>
                 <button
                   type="button"
                   role="menuitem"
@@ -1271,13 +1264,6 @@ export function CollectionView() {
           </div>
         </div>
       ) : null}
-
-      {/* A brand-new player has nothing to trade up yet. */}
-      {data !== null && ownedCount === 0 ? null : (
-        <div id="trade-up" className="scroll-mt-4">
-          <TradeUpPanel onCrafted={() => void load()} />
-        </div>
-      )}
 
       {details ? (
         <CardDetailsModal

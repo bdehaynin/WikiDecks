@@ -17,7 +17,6 @@ vi.mock('next-auth/react', () => ({
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 10, setCoins: mocks.coins }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./tag-color-provider', () => ({ useTagColors: () => ({ colors: {} }) }));
-vi.mock('./trade-up-panel', () => ({ TradeUpPanel: () => null }));
 vi.mock('./wiki-card', () => ({
   WikiCard: ({ card, action }: { card: { displayTitle: string }; action?: React.ReactNode }) => (
     <div>
@@ -108,6 +107,8 @@ it('puts the card size beside Select multiple and opens Clean up toward the scre
   const menu = screen.getByRole('menu', { name: 'Clean up' });
   expect(menu.className).toContain('left-0');
   expect(menu.className).not.toContain('right-0');
+  const tradeUp = within(menu).getByRole('menuitem', { name: 'Trade up duplicates' });
+  expect(tradeUp.getAttribute('href')).toBe('/collection/trade-up');
 });
 it('keeps the top of the collection short on phones', async () => {
   mocks.load.mockResolvedValueOnce({
