@@ -34,7 +34,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
-import { TRADE_NOTE_MAX_LENGTH, TRADE_NOTE_PRESETS } from '@/lib/trades';
+import { TRADE_NOTE_MAX_LENGTH, tradeNotePresets } from '@/lib/trades';
 import { cn } from '@/lib/cn';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
@@ -653,7 +653,7 @@ export function TradeProposalModal({
               role="group"
               aria-label="Quick messages"
             >
-              {TRADE_NOTE_PRESETS.map((preset) => (
+              {tradeNotePresets(new Date()).map((preset) => (
                 <button
                   key={preset}
                   type="button"

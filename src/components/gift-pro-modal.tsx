@@ -15,6 +15,7 @@ import { Check, Gift, Loader2, Search } from 'lucide-react';
 
 import { errorMessage, listAllFriends, startCheckout, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { activeSeason } from '@/lib/seasons';
 import {
   getProGiftOption,
   giftDiscountPercent,
@@ -232,7 +233,7 @@ export function GiftProModal({
           onChange={(event) =>
             setNote(Array.from(event.target.value).slice(0, PRO_GIFT_NOTE_MAX).join(''))
           }
-          placeholder="Happy holidays!"
+          placeholder={activeSeason(new Date()) ? 'Happy holidays!' : 'Enjoy!'}
           className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink shadow-[var(--shadow-well)] outline-none placeholder:text-ink-muted focus:border-amber-500/60"
         />
       </label>

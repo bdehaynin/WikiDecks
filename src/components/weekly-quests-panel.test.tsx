@@ -44,7 +44,7 @@ describe('WeeklyQuestsPanel', () => {
     expect(screen.getByRole('link', { name: 'Go' })).toBeTruthy();
     expect(screen.getByText('Claimed')).toBeTruthy();
     expect(screen.getByText(/bonus of 60 WikiCoins/)).toBeTruthy();
-    expect(screen.getByText('New quests in 4d 0h')).toBeTruthy();
+    expect(screen.getByText('Claim within 4d 0h')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Claim Win 2 battles' }));
     expect(onClaim).toHaveBeenCalledWith('win_battles');
   });

@@ -63,6 +63,8 @@ export function SearchPalette() {
   >([]);
   const [isSearching, setIsSearching] = useState(false);
   const [active, setActive] = useState(0);
+  /** The text the suggestions on screen answer. */
+  const [answered, setAnswered] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -142,6 +144,7 @@ export function SearchPalette() {
             .map((entry) => ({ category: entry.category, owned: entry.owned, total: entry.total })),
         );
       }
+      setAnswered(debounced);
       setIsSearching(false);
     });
     return () => {
@@ -212,7 +215,7 @@ export function SearchPalette() {
     if (event.key === 'Enter') {
       // Closing gives the focus back to the search button, which this same key would press.
       event.preventDefault();
-      const current = suggestions[active];
+      const current = answered.trim() === query.trim() ? suggestions[active] : undefined;
       if (current) go(current);
       else if (query.trim().length >= 2) {
         // Pressed before the suggestions came: the catalog answers instead.

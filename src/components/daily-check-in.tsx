@@ -197,7 +197,7 @@ export function DailyCheckInPanel({
       <p className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-muted">
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         {status.usesGrace
-          ? 'You missed yesterday, and your grace day keeps the streak going.'
+          ? `Days change at ${nextCheckInTime()}. One was missed, and your grace day keeps the streak going.`
           : status.graceAvailable
             ? 'Missed a day? One grace day each week keeps your streak going.'
             : 'Your grace day is used for this week. It comes back after day 7.'}
