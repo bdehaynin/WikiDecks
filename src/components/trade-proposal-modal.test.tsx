@@ -179,7 +179,7 @@ describe('TradeProposalModal', () => {
         receiverId="u-pal"
         receiverUsername="Pal"
         onClose={() => {}}
-        onCreated={onCreated}
+        onCreated={() => {}}
       />,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
