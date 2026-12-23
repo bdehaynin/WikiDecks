@@ -99,6 +99,8 @@ const COUNTDOWN_TICK_MS = 20_000;
 const BOARD_PAGE = 60;
 /** Bids younger than this are shown as they are; older ones are read again. */
 const BIDS_FRESH_MS = 10_000;
+/** A page is not left open longer than this in the hope of seeing a lot close. */
+const LONGEST_CLOSE_WAIT_MS = 24 * 60 * 60_000;
 
 /** Pages are read by offset, so a lot that moved between two reads can repeat. */
 function uniqueLots(lots: AuctionListing[]): AuctionListing[] {
@@ -252,7 +254,7 @@ interface KeptBoard {
 export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
   const { kept, keep } = useKeptPlace<KeptBoard>('auctions');
   const { data: session, status } = useSession();
-  const { coins, setCoins, isPro } = usePlayer();
+  const { coins, setCoins, isPro, refresh: refreshPlayer } = usePlayer();
   const setCoinsRef = useRef(setCoins);
   setCoinsRef.current = setCoins;
 
@@ -589,6 +591,34 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     void refreshListings();
   }, [settledRound, refreshBids, refreshListings]);
 
+  // When the clock of a lot on screen runs out, the list is read again: it was sold,
+  // or a bid in the last seconds gave it another minute.
+  const onScreen =
+    tab === 'market' ? auctions : tab === 'listings' ? myListings : (bids?.active ?? []);
+  // A lot counts for 3 more seconds, so the read below is not called off as its clock hits zero.
+  const nextClose = Math.min(
+    ...onScreen
+      .map((lot) => new Date(lot.expiresAt).getTime())
+      .filter((close) => close > now - 3_000),
+  );
+  const readClosed = () => {
+    if (document.hidden) return;
+    lastSettleRef.current = 0;
+    void refresh();
+    if (tab === 'bids') void refreshBids();
+    if (tab === 'listings') void refreshListings();
+    if (tab !== 'market') void refreshPlayer();
+  };
+  const readClosedRef = useRef(readClosed);
+  readClosedRef.current = readClosed;
+  useEffect(() => {
+    if (!Number.isFinite(nextClose) || lotOpen) return;
+    const wait = nextClose - serverNow() + 1_500;
+    if (wait > LONGEST_CLOSE_WAIT_MS) return;
+    const timer = window.setTimeout(() => readClosedRef.current(), Math.max(wait, 0));
+    return () => window.clearTimeout(timer);
+  }, [nextClose, lotOpen]);
+
   const loadMoreHistory = useCallback(async () => {
     if (!bids?.historyCursor || historyLoadingMore) return;
     setHistoryLoadingMore(true);
@@ -755,7 +785,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   return (
     <div
       ref={scroller}
-      className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0"
+      className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:px-0"
     >
       {bidTarget ? (
         <AuctionPage
