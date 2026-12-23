@@ -25,9 +25,9 @@ it('follows the pointer in both directions and returns to neutral on leave', () 
   const face = target.firstElementChild as HTMLElement;
   expect(face.style.transform).toBe('');
   fireEvent.pointerMove(target, { clientX: 0, clientY: 50 });
-  expect(face.style.transform).toContain('rotateY(-7deg)');
+  expect(face.style.transform).toContain('rotateY(-12deg)');
   fireEvent.pointerMove(target, { clientX: 100, clientY: 50 });
-  expect(face.style.transform).toContain('rotateY(7deg)');
+  expect(face.style.transform).toContain('rotateY(12deg)');
   fireEvent.pointerLeave(target);
   expect(face.style.transform).toBe('rotateX(0deg) rotateY(0deg)');
 });
@@ -77,11 +77,11 @@ it('tilts where a finger lands, follows it and settles when it lifts', () => {
   const { target, face } = renderTouchCard();
   const touch = { pointerType: 'touch', isPrimary: true };
   fireEvent.pointerDown(target, { ...touch, clientX: 0, clientY: 50 });
-  expect(face.style.transform).toContain('rotateY(-7deg)');
+  expect(face.style.transform).toContain('rotateY(-12deg)');
   fireEvent.pointerMove(target, { ...touch, clientX: 100, clientY: 50 });
-  expect(face.style.transform).toContain('rotateY(7deg)');
+  expect(face.style.transform).toContain('rotateY(12deg)');
   fireEvent.pointerDown(target, { ...touch, isPrimary: false, clientX: 0, clientY: 50 });
-  expect(face.style.transform).toContain('rotateY(7deg)');
+  expect(face.style.transform).toContain('rotateY(12deg)');
   fireEvent.pointerUp(target, { ...touch, clientX: 100, clientY: 50 });
   expect(face.style.transform).toBe('rotateX(0deg) rotateY(0deg)');
 });

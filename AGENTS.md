@@ -251,3 +251,5 @@ One line each, newest last.
   give each step a database `statement_timeout` inside the budget, and skip work done recently.
 - 2026-12-23: Prisma ends every `$transaction` after 5 s, the array form too, and undoes its work even
   if the query succeeds later. Give slow work the callback form with an explicit `timeout`.
+- 2026-12-24: the X of the card details window had `tap-area` without `relative`, so its touch area
+  covered the top strip of the card and touching there closed the window. Position every `tap-area`.
