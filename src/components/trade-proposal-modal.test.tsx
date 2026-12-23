@@ -173,6 +173,22 @@ describe('TradeProposalModal', () => {
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Ada' }));
   });
 
+  it('does not send the offer when Enter is pressed in the search', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={onCreated}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'grace' } });
+    // False: the browser's own answer to Enter, submitting the form, is stopped.
+    expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false);
+  });
+
   it('sends the picked sides with coin stakes', async () => {
     mockedCreate.mockResolvedValue({ trade: { id: 't-1' } });
     const onCreated = vi.fn();

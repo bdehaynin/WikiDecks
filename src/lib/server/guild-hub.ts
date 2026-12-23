@@ -273,10 +273,18 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
             if (guildNameReserved(name)) throw new GuildActionError(GUILD_NAME_RESERVED_MESSAGE);
             if (hasOffensiveWord(name) || hasOffensiveWord(description))
               throw new GuildActionError(GUILD_OFFENSIVE_MESSAGE);
-            const taken = await tx.guild.findFirst({
-              where: { id: { not: guildId }, name: sameUsername(name) },
-              select: { id: true },
+            // Two older guilds may share a name in different cases: each can still
+            // edit its description, and only a new name is checked.
+            const current = await tx.guild.findUnique({
+              where: { id: guildId },
+              select: { name: true },
             });
+            const taken =
+              name !== current?.name &&
+              (await tx.guild.findFirst({
+                where: { id: { not: guildId }, name: sameUsername(name) },
+                select: { id: true },
+              }));
             if (taken) throw new GuildActionError('That guild name is taken.', 409);
             await tx.guild.update({
               where: { id: guildId },

@@ -952,6 +952,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               gridSize={gridSize}
               listings={myListings}
               pastSales={pastSales ?? []}
+              salesKnown={pastSales !== null}
               salesHasMore={salesHasMore}
               onMoreSales={() => void loadMoreSales()}
               view={listingView}
@@ -1253,6 +1254,7 @@ function MyListingsPanel({
   gridSize,
   listings,
   pastSales,
+  salesKnown,
   salesHasMore,
   onMoreSales,
   view,
@@ -1268,6 +1270,7 @@ function MyListingsPanel({
   gridSize: CardGridSize;
   listings: AuctionListing[];
   pastSales: AuctionListing[];
+  salesKnown: boolean;
   salesHasMore: boolean;
   onMoreSales: () => void;
   view: 'active' | 'sales';
@@ -1299,7 +1302,9 @@ function MyListingsPanel({
         <SectionTab
           active={showingSales}
           onClick={() => onViewChange('sales')}
-          label={`Past sales (${pastSales.length}${salesHasMore ? '+' : ''})`}
+          label={
+            salesKnown ? `Past sales (${pastSales.length}${salesHasMore ? '+' : ''})` : 'Past sales'
+          }
         />
       </div>
       <div className="panel flex flex-wrap items-center gap-3 p-4">

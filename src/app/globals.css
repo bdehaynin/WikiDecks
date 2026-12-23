@@ -583,3 +583,9 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
     outline-offset: -2px;
   }
 }
+
+/* A window's dark layer inside a `space-y-*` stack got that stack's top margin,
+   which left a bright strip above it. */
+.fixed.inset-0 {
+  margin: 0 !important;
+}

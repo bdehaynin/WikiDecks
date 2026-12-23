@@ -483,6 +483,10 @@ export function TradeProposalModal({
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
+                  // Enter in a form field would send the offer.
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.preventDefault();
+                  }}
                   placeholder="Search…"
                   aria-label={`Search ${tab === 'mine' ? 'my cards' : `${receiverUsername}'s cards`}`}
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -538,6 +542,11 @@ export function TradeProposalModal({
                           ? setMyCoins(event.target.value)
                           : setTheirCoins(event.target.value)
                       }
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return;
+                        event.preventDefault();
+                        setIsCoinEditorOpen(false);
+                      }}
                       placeholder="0"
                       className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />

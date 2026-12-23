@@ -210,6 +210,8 @@ export function SearchPalette() {
       return;
     }
     if (event.key === 'Enter') {
+      // Closing gives the focus back to the search button, which this same key would press.
+      event.preventDefault();
       const current = suggestions[active];
       if (current) go(current);
     }

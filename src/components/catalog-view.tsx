@@ -28,6 +28,7 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { type RarityTier } from '@/lib/scoring';
+import { MAX_CATALOGUE_OFFSET } from '@/lib/catalogue-search';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -385,7 +386,7 @@ export function CatalogView({
               : ''}
             .
           </p>
-          {totalCapped || cards.length < totalCount ? (
+          {cards.length <= MAX_CATALOGUE_OFFSET && (totalCapped || cards.length < totalCount) ? (
             <div className="text-center">
               <button
                 type="button"

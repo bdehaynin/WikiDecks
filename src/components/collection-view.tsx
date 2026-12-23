@@ -573,7 +573,15 @@ export function CollectionView() {
       setConfirmBulkDust(false);
       void reload();
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not discard the selected cards.'));
+      // A large selection goes in several requests: the first ones may be through.
+      notify(
+        errorMessage(cause, 'Could not discard the selected cards.') +
+          (selected.length > BULK_LIMIT ? ' Some of them may already be discarded.' : ''),
+      );
+      if (selected.length > BULK_LIMIT) {
+        setSelectedIds(new Set());
+        setConfirmBulkDust(false);
+      }
       void reload();
     } finally {
       setBulkBusy(false);

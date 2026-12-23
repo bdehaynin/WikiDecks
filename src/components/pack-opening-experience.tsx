@@ -411,6 +411,8 @@ export function PackOpeningExperience({
         <div
           className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9"
           onKeyDown={(event) => {
+            // The Share menu above the card uses the arrows itself.
+            if (event.defaultPrevented) return;
             // A key held down stops at the last card; a new press finishes.
             if (event.key === 'ArrowRight') {
               if (event.repeat) step(1);

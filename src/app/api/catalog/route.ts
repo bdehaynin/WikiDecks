@@ -19,7 +19,7 @@ import { cardSummary } from '@/lib/card-summary';
 
 import { prisma } from '@/lib/prisma';
 import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
-import { SEARCH_COUNT_CAP } from '@/lib/catalogue-search';
+import { SEARCH_COUNT_CAP, MAX_CATALOGUE_OFFSET } from '@/lib/catalogue-search';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { searchWikipediaTitles, type WikipediaSuggestion } from '@/lib/wikipedia';
 import {
@@ -37,8 +37,6 @@ export const dynamic = 'force-dynamic';
 
 const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 100;
-/** Skipping rows costs as much as reading them, so nobody pages past this. */
-const MAX_OFFSET = 10_000;
 
 // Six counter rows, not a count of every card (see catalogue-counts.ts).
 const catalogueCounts = unstable_cache(
@@ -179,7 +177,7 @@ export async function GET(request: Request) {
     };
 
     const [rows, tally] = await Promise.all([
-      offset > MAX_OFFSET
+      offset > MAX_CATALOGUE_OFFSET
         ? []
         : prisma.card.findMany({
             where,

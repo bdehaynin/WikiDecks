@@ -74,7 +74,13 @@ const CARD_SKIN: Record<RarityTier, CardSkin> = {
  */
 const CARD_TYPE: Record<
   'small' | 'medium' | 'large',
-  { title: string; summary: string; excerpt: string; summaryLines: [number, number] }
+  {
+    title: string;
+    summary: string;
+    excerpt: string;
+    summaryLines: [number, number];
+    summaryTight?: [string, string];
+  }
 > = {
   small: {
     title: 'text-[clamp(6px,8cqw,12px)] sm:text-xs',
@@ -87,6 +93,11 @@ const CARD_TYPE: Record<
     summary: 'text-[clamp(5px,6cqw,12px)] leading-snug sm:text-xs',
     excerpt: 'text-xs leading-[1.4] sm:text-[13px]',
     summaryLines: [3, 2],
+    // The narrowest desktop cards (Auctions) have room for one line less.
+    summaryTight: [
+      'sm:[@container(max-width:160px)]:line-clamp-2',
+      'sm:[@container(max-width:160px)]:line-clamp-1',
+    ],
   },
   large: {
     title: 'text-[clamp(6px,8cqw,16px)] sm:text-base',
@@ -638,6 +649,7 @@ export function WikiCard({
                 'mt-0.5 min-h-0 overflow-hidden px-0.5 text-center text-slate-800',
                 CARD_TYPE[gridDensity].summary,
                 summaryClamp,
+                CARD_TYPE[gridDensity].summaryTight?.[titleTall ? 1 : 0],
               )}
             >
               {bodyText}
