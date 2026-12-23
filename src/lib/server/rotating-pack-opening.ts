@@ -22,6 +22,7 @@ import {
   ROTATING_PACK_GUARANTEE,
 } from '@/lib/packs/rotation';
 import type { ThemedPack } from '@/lib/packs/themed';
+import { flagDiscoveries } from './pull-discoveries';
 import {
   drawRotatingThemeCards,
   hasOpenedTheme,
@@ -88,11 +89,13 @@ export async function openRotatingPack(
   }
 
   const ordered = finalizePackLineup(cards, plan.tiers, random);
+  // "New" / "World first" markers: read before the purchase makes every card owned and pulled.
+  const dealtCards = await flagDiscoveries(userId, ordered.cards);
   const result = await commitThemedPurchase(
     userId,
     { slug: pack.slug, cost: pack.cost, firstPackCost: halfPrice },
     seed,
-    ordered.cards,
+    dealtCards,
     ordered.variants,
     price,
   );
@@ -112,7 +115,7 @@ export async function openRotatingPack(
       pityApplied: plan.pityApplied,
       refundedCoins: result.refundedCoins,
       coinsRemaining: result.coinsRemaining,
-      slots: ordered.cards.map((card, index) =>
+      slots: dealtCards.map((card, index) =>
         themedSlot(
           card,
           index,
