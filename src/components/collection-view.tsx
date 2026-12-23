@@ -277,6 +277,11 @@ export function CollectionView() {
   const reload = useCallback(async () => {
     await load(pageIndex * PAGE_LIMIT, true);
   }, [load, pageIndex]);
+  // For answers that arrive after the player moved on: reads the page they are on now.
+  const latestReload = useRef(reload);
+  useEffect(() => {
+    latestReload.current = reload;
+  }, [reload]);
 
   const gridTop = useRef<HTMLDivElement>(null);
   function goToPage(page: number) {
@@ -394,10 +399,12 @@ export function CollectionView() {
   // With a tag or favorites filter the star is about the copies shown. Without
   // one, a pile can go on past this page, and the star covers it all.
   const wholePiles = !favoritesOnly && tagFilter.length === 0;
+  /** Copies of a pile held by a trade or a battle: they cannot take a star for now. */
+  const [unstarrable, setUnstarrable] = useState<ReadonlyMap<string, number>>(new Map());
   const starQueue = useRef<Promise<unknown>>(Promise.resolve());
   async function toggleFavorite(copies: CollectionCard[]) {
     const pile = wholePiles && hiddenCopies(copies) > 0 ? copies[0] : undefined;
-    const next = !isStackFavorite(copies, wholePiles);
+    const next = !isStackFavorite(copies, wholePiles, unstarrable);
     const targets = next ? starrable(copies) : copies;
     const ids = new Set(targets.map((copy) => copy.userCardId));
     // Optimistic: flip the stars now, reconcile on the next load.
@@ -426,7 +433,9 @@ export function CollectionView() {
       // One at a time: two quick taps sent together could arrive in the wrong order.
       const save = starQueue.current.then((): Promise<unknown> =>
         pile
-          ? setPileFavorite(pile.id, pile.variant.isShiny, next)
+          ? setPileFavorite(pile.id, pile.variant.isShiny, next).then(({ skipped }) =>
+              setUnstarrable((known) => new Map(known).set(pileKey(pile), skipped)),
+            )
           : targets.length === 1
             ? setFavorite(targets[0]!.userCardId, next)
             : manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] }),
@@ -434,12 +443,12 @@ export function CollectionView() {
       starQueue.current = save.catch(() => {});
       await save;
       // The copies further down changed too: read their stars and counts again.
-      if (pile) void reload();
+      if (pile) void latestReload.current();
     } catch (cause) {
       const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);
       notify(message);
-      void reload();
+      void latestReload.current();
     }
   }
 
@@ -1028,7 +1037,7 @@ export function CollectionView() {
           >
             {stacks.map((stack) => {
               const card = stack.representative;
-              const stackFavorite = isStackFavorite(stack.copies, wholePiles);
+              const stackFavorite = isStackFavorite(stack.copies, wholePiles, unstarrable);
               const pileSize = stack.copies.length + (wholePiles ? hiddenCopies(stack.copies) : 0);
               const selectedCount = multiSelect
                 ? stack.copies.filter((copy) => selectedIds.has(copy.userCardId)).length
@@ -1544,6 +1553,10 @@ function starrable(copies: CollectionCard[]): CollectionCard[] {
   return free.length > 0 ? free : copies;
 }
 
+function pileKey(card: CollectionCard): string {
+  return `${card.id}:${card.variant.isShiny}`;
+}
+
 /** Copies of this pile that further pages hold. */
 function hiddenCopies(copies: CollectionCard[]): number {
   return Math.max(0, (copies[0]?.pileCount ?? 0) - copies.length);
@@ -1553,11 +1566,16 @@ function hiddenCopies(copies: CollectionCard[]): number {
  * Filled only when no copy is left without a star. With `wholePile` that
  * includes the copies further pages hold.
  */
-function isStackFavorite(copies: CollectionCard[], wholePile: boolean): boolean {
+function isStackFavorite(
+  copies: CollectionCard[],
+  wholePile: boolean,
+  unstarrable: ReadonlyMap<string, number>,
+): boolean {
   if (!starrable(copies).every((copy) => copy.isFavorite)) return false;
   if (!wholePile || hiddenCopies(copies) === 0) return true;
   const here = copies.filter((copy) => copy.isFavorite || copy.inAuction).length;
-  return (copies[0]?.pileProtected ?? 0) - here >= hiddenCopies(copies);
+  const held = copies[0] ? (unstarrable.get(pileKey(copies[0])) ?? 0) : 0;
+  return (copies[0]?.pileProtected ?? 0) + held - here >= hiddenCopies(copies);
 }
 
 /** One request takes 500 copies at most; a larger selection goes in several. */

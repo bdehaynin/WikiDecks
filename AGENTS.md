@@ -255,3 +255,5 @@ One line each, newest last.
   if the query succeeds later. Give slow work the callback form with an explicit `timeout`.
 - 2026-12-24: the X of the card details window had `tap-area` without `relative`, so its touch area
   covered the top strip of the card and touching there closed the window. Position every `tap-area`.
+- 2026-12-23: a lot or battle can be closed long after its clock ran out. Date its points by `expiresAt`,
+  not by the moment of closing, and call `closeEverythingDue()` before paying a week's prizes.

@@ -99,7 +99,8 @@ async function countMatches(
           ${filter.plain.length ? Prisma.sql`OR id IN (${Prisma.join(filter.plain)})` : Prisma.empty})
           ${
             filter.rarities.length
-              ? Prisma.sql`AND rarity::text IN (${Prisma.join(filter.rarities)})`
+              ? // Compared as the enum: a cast to text would skip the rarity index.
+                Prisma.sql`AND rarity IN (${Prisma.join(filter.rarities.map((tier) => Prisma.sql`${tier}::"Rarity"`))})`
               : Prisma.empty
           }
         LIMIT ${SEARCH_COUNT_CAP + 1}

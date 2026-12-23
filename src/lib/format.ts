@@ -104,7 +104,7 @@ const EN_MONTHS = [
 ] as const;
 
 /**
- * Bid-history timestamp: `2026-10-09T21:31:00Z` -> `09 Oct, 21:31` (UTC).
+ * Bid-history timestamp in the reader's own time: `09 Oct, 21:31`.
  *
  * Hand-rolled against a fixed month table rather than `Intl` so every
  * environment renders the identical English string the spec pins.
@@ -112,10 +112,10 @@ const EN_MONTHS = [
 export function formatBidTime(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return '-';
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  const month = EN_MONTHS[date.getUTCMonth()] ?? '';
-  const hours = String(date.getUTCHours()).padStart(2, '0');
-  const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = EN_MONTHS[date.getMonth()] ?? '';
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
   return `${day} ${month}, ${hours}:${minutes}`;
 }
 

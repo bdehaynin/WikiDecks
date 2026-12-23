@@ -13,6 +13,7 @@ import { settleWeeklyPayouts } from '@/lib/server/weekly-payouts';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { GET, POST } from './route';
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions: vi.fn() }));
 vi.mock('@/lib/server/wiki-battles', () => ({
   settleExpiredBattles: vi.fn(async () => 0),

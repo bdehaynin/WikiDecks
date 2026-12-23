@@ -1026,6 +1026,9 @@ export async function battleAction(
               data: { coins: { increment: coins } },
             });
           }
+          // A battle whose clock ran out counts for the week and the season it ran out in, however
+          // late the daily job closes it.
+          const endedAt = expired ? battle.expiresAt : new Date(now);
           // The winner's guild and the weekly players board score the win, on
           // the same terms as its coins: no points for a forfeit before the
           // first attack, and none for players run by the game.
@@ -1044,15 +1047,9 @@ export async function battleAction(
               state.players.some((p) => p.id !== winnerId && bots.has(p.id))
                 ? BOT_WIN_GUILD_POINTS
                 : WIKI_BATTLE_GUILD_POINTS,
+              endedAt,
             );
-          // A battle whose clock ran out counts for the season it ran out in, however late the
-          // daily job closes it.
-          rating = await applyBattleRating(
-            tx,
-            id,
-            state,
-            expired ? battle.expiresAt : new Date(now),
-          );
+          rating = await applyBattleRating(tx, id, state, endedAt);
         }
         if (changed)
           await tx.wikiBattle.update({

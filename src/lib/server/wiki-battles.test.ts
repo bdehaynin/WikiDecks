@@ -589,7 +589,7 @@ describe('battle persistence and permissions', () => {
     ]);
     // The win also scores for the winner's guild and the weekly board, once.
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
-      [tx, 'b', 'wikibattle:match', 'BATTLE', 500],
+      [tx, 'b', 'wikibattle:match', 'BATTLE', 500, expect.any(Date)],
     ]);
     // Rated once, inside the completing transaction, and stored on the battle.
     expect(applyBattleRating).toHaveBeenCalledOnce();
@@ -621,7 +621,7 @@ describe('battle persistence and permissions', () => {
       [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
     ]);
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
-      [tx, 'a', 'wikibattle:match', 'BATTLE', 100],
+      [tx, 'a', 'wikibattle:match', 'BATTLE', 100, expect.any(Date)],
     ]);
   });
   it('makes bot battles past the daily rewarded ones practice: no coins, no points', async () => {
@@ -694,7 +694,8 @@ describe('battle persistence and permissions', () => {
       [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
     ]);
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
-      [tx, 'a', 'wikibattle:match', 'BATTLE', 500],
+      // Dated when the clock ran out, not when the battle was closed.
+      [tx, 'a', 'wikibattle:match', 'BATTLE', 500, new Date(0)],
     ]);
     await battleAction('match', 'b', { action: 'read' });
     expect(tx.user.update).toHaveBeenCalledOnce();

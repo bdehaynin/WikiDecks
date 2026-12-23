@@ -828,7 +828,8 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         `auction:${auction.id}`,
         'AUCTION',
         outcome.price,
-        now,
+        // The week the lot ended in, however late it is settled.
+        auction.expiresAt < now ? auction.expiresAt : now,
       );
       await tx.marketSale.create({
         data: { cardId: auction.cardId, price: outcome.price, soldAt: now },

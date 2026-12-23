@@ -75,15 +75,18 @@ const pointsCase = Prisma.raw(
  * traded this week joins its new owner's collection on the day it changed hands
  * (`moved`). A card the player already had and gave away during the week is not
  * new when it, or another copy, comes back: two friends swapping old cards score nothing.
+ *
+ * A lot changes hands when its clock runs out, however late it is settled: one that ends on
+ * Sunday night and is settled on Monday belongs to the week that ended.
  */
 function scoresSql(week: Week, theme: ContestTheme) {
   return Prisma.sql`
     WITH moves AS (
       SELECT a."sellerId" AS giver, a."highestBidderId" AS taker, a."userCardId" AS copy,
-        a."updatedAt" AS at
+        LEAST(a."updatedAt", a."expiresAt") AS at
       FROM auctions a
       WHERE a.status = 'COMPLETED' AND a."highestBidderId" IS NOT NULL
-        AND a."updatedAt" >= ${week.start}
+        AND a."updatedAt" >= ${week.start} AND a."expiresAt" >= ${week.start}
       UNION ALL
       SELECT CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END,
         CASE tc.side WHEN 'RECEIVER' THEN t."senderId" ELSE t."receiverId" END,
@@ -121,7 +124,7 @@ function scoresSql(week: Week, theme: ContestTheme) {
         ) OR EXISTS (
           SELECT 1 FROM auctions a
           WHERE a."userCardId" = r.id AND a."sellerId" = r."userId"
-            AND a.status = 'COMPLETED' AND a."updatedAt" < ${week.start}
+            AND a.status = 'COMPLETED' AND LEAST(a."updatedAt", a."expiresAt") < ${week.start}
         )
     ), joined AS (
       SELECT "userId", "cardId" FROM user_cards

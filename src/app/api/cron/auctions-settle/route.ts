@@ -18,15 +18,13 @@ import { NextResponse } from 'next/server';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
+import { closeEverythingDue } from '@/lib/server/close-due';
 import { settleWeeklyPayouts } from '@/lib/server/weekly-payouts';
-import { settleExpiredBattles, settleIdleParties } from '@/lib/server/wiki-battles';
+import { settleIdleParties } from '@/lib/server/wiki-battles';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
-
-/** Time the daily run may spend settling, leaving the rest to the bots' routine. */
-const SETTLE_BUDGET_MS = 120_000;
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -56,44 +54,29 @@ async function handle(request: Request) {
   }
 
   try {
-    const failures: string[] = [];
-    const first = await settleDueAuctions(new Date(), auctionId);
-    const { settled } = first;
-    let failedLots = first.failed;
-    // One call settles a capped batch. The daily run goes on until nothing is
-    // due, so a day without visitors leaves no closed lot (and no bidder's
-    // coins) waiting; a batch that settles nothing also ends it.
-    const stopAt = Date.now() + SETTLE_BUDGET_MS;
-    let batch = settled.length;
-    while (!auctionId && batch > 0 && Date.now() < stopAt) {
-      const next = await settleDueAuctions(new Date());
-      batch = next.settled.length;
-      // A lot that failed is tried again with each batch: only the last count holds.
-      failedLots = next.failed;
-      settled.push(...next.settled);
+    if (auctionId) {
+      const { settled, failed } = await settleDueAuctions(new Date(), auctionId);
+      const answer = { settled, count: settled.length };
+      return failed > 0
+        ? NextResponse.json({ ...answer, failures: ['auctions'] }, { status: 500 })
+        : NextResponse.json(answer);
     }
-    if (failedLots > 0) failures.push('auctions');
-    if (!auctionId) {
-      try {
-        // A batch that closes nothing ends it, so a battle that fails is not retried forever.
-        while (Date.now() < stopAt && (await settleExpiredBattles({ take: 50 })) > 0);
-        await settleIdleParties({ take: 50 });
-      } catch (error) {
-        console.error('[cron/auctions-settle] closing battles failed:', error);
-        failures.push('battles');
-      }
+    const { settled, failures } = await closeEverythingDue();
+    try {
+      await settleIdleParties({ take: 50 });
+    } catch (error) {
+      console.error('[cron/auctions-settle] closing groups failed:', error);
+      failures.push('groups');
     }
     // Catches up last week's prizes when the Monday job failed; paid weeks are skipped.
-    if (!auctionId && (await settleWeeklyPayouts()).failed) failures.push('prizes');
+    if ((await settleWeeklyPayouts()).failed) failures.push('prizes');
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.
-    if (!auctionId) {
-      try {
-        await runDailyBotTick(new Date());
-      } catch (error) {
-        console.error('[cron/auctions-settle] bot routine failed:', error);
-        failures.push('bots');
-      }
+    try {
+      await runDailyBotTick(new Date());
+    } catch (error) {
+      console.error('[cron/auctions-settle] bot routine failed:', error);
+      failures.push('bots');
     }
     const answer = { settled, count: settled.length };
     return failures.length > 0

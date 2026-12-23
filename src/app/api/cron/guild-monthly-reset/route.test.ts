@@ -9,11 +9,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { settleGuildWeek } from '@/lib/server/guild-weekly';
+import { closeEverythingDue } from '@/lib/server/close-due';
 import { settleContestWeek } from '@/lib/server/contests';
 import { settlePlayerWeek } from '@/lib/server/player-weekly';
 import { GET, POST } from './route';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/close-due', () => ({
+  closeEverythingDue: vi.fn(async () => ({ settled: [], failures: [] })),
+}));
 vi.mock('@/lib/server/guild-weekly', () => ({ settleGuildWeek: vi.fn() }));
 vi.mock('@/lib/server/player-weekly', () => ({ settlePlayerWeek: vi.fn() }));
 vi.mock('@/lib/server/contests', () => ({ settleContestWeek: vi.fn() }));
@@ -64,6 +68,15 @@ describe('GET /api/cron/guild-monthly-reset', () => {
     const res = await GET(tick('GET'));
     expect(res.status).toBe(503);
     expect(mockedReset).not.toHaveBeenCalled();
+  });
+
+  it('closes the lots and battles of Sunday night before it pays the week', async () => {
+    vi.stubEnv('CRON_SECRET', 's3cret');
+    mockedReset.mockResolvedValue(SETTLED as never);
+    await GET(tick('GET', 's3cret'));
+    expect(vi.mocked(closeEverythingDue).mock.invocationCallOrder[0]).toBeLessThan(
+      mockedReset.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('accepts POST ticks too', async () => {

@@ -35,7 +35,11 @@ import { useSeasonalThemeEnabled } from '@/lib/settings';
 export function useActiveSeason(): Season | null {
   const [season, setSeason] = useState<Season | null>(null);
   useEffect(() => {
-    setSeason(activeSeason(new Date()));
+    // An installed app can stay open for days: look again each time it is brought back.
+    const look = () => setSeason(activeSeason(new Date()));
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
   }, []);
   return season;
 }
