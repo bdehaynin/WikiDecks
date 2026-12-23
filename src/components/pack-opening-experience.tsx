@@ -490,6 +490,8 @@ export function PackOpeningExperience({
                       selectLabel={`View details for ${activeCard.displayTitle} (card ${active + 1} of ${total})`}
                       onFavoriteChange={(value) => favoriteChanged(activeCard, value)}
                       interactive={false}
+                      size="lg"
+                      skipArticleFetch
                       variant={variants[active]}
                       artworkSizes={revealWidth === null ? undefined : `${revealWidth}px`}
                     />

@@ -168,6 +168,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
               wikiTitle: card.wikiTitle,
               displayTitle: card.displayTitle,
               snippet: card.snippet,
+              extract: card.extract,
               isSensitive: card.isSensitive,
               imageUrl: art.url,
               pageUrl: card.pageUrl,

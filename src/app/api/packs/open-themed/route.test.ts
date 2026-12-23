@@ -80,6 +80,7 @@ function card(id: string, index: number) {
     wikiTitle: `Card ${index}`,
     displayTitle: `Card ${index}`,
     snippet: `Description ${index}`,
+    extract: `Opening paragraph ${index}.`,
     isSensitive: false,
     imageUrl: null,
     customImageUrl: null,
@@ -143,6 +144,7 @@ describe('POST /api/packs/open-themed', () => {
 
     expect(response.status).toBe(201);
     expect(body.slots).toHaveLength(5);
+    for (const slot of body.slots) expect(slot.card.extract).toMatch(/^Opening paragraph \d\.$/);
     expect(mocks.transaction).toHaveBeenCalledOnce();
 
     const template = mocks.query.mock.calls[0]?.[0] as TemplateStringsArray;
