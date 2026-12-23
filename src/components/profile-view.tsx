@@ -680,7 +680,11 @@ export function ProfileView({
           busy={isSavingShowcase}
           onClose={() => setShowcaseSlot(null)}
           onSelect={(card) => pickShowcaseCard(card.userCardId)}
-          onClear={() => pickShowcaseCard('')}
+          onClear={
+            profile.showcase.cards.some((card, index) => (card.slotIndex ?? index) === showcaseSlot)
+              ? () => pickShowcaseCard('')
+              : undefined
+          }
         />
       ) : null}
     </div>

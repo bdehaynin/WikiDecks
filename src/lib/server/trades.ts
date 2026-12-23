@@ -10,6 +10,7 @@
  * copies dies in the same commit rather than dangling.
  */
 
+import type { CardVariant } from '@/lib/cards/variants';
 import 'server-only';
 
 import { isTopicalCategory } from '@/lib/categories/popular';
@@ -287,6 +288,7 @@ export interface TradeCardView {
     power: number;
     pageviews: number;
     isSensitive: boolean;
+    variant: CardVariant;
   };
   /**
    * Only on cards the viewer would receive in a pending offer: how many
@@ -347,6 +349,7 @@ function toTradeView(row: TradeRow): TradeView {
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
+          variant: { isFullArt: false, isShiny: slot.userCard.isShiny },
         },
       };
     }),
@@ -360,6 +363,7 @@ const TRADE_INCLUDE = {
     include: {
       userCard: {
         select: {
+          isShiny: true,
           card: {
             select: {
               id: true,
@@ -906,6 +910,7 @@ export async function getPublicInventory(
         acquiredAt: true,
         tags: true,
         isFavorite: true,
+        isShiny: true,
         inAuction: true,
         card: {
           select: {
@@ -982,6 +987,7 @@ export async function getPublicInventory(
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
+          variant: { isFullArt: false, isShiny: row.isShiny },
         },
       };
     }),

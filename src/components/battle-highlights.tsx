@@ -59,7 +59,7 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
                     {p.biggestHit.damage.toLocaleString('en-US')} HP
                   </span>
                 ) : (
-                  <span>Every attack was defended</span>
+                  <span>All attacks were blocked</span>
                 )}
               </p>
               <p className="flex items-start gap-2 text-sm text-ink-secondary">
@@ -119,7 +119,7 @@ export function RematchButton({
     }
   }
   return (
-    <button type="button" className="btn-ghost" disabled={busy} onClick={() => void rematch()}>
+    <button type="button" className="btn-primary" disabled={busy} onClick={() => void rematch()}>
       <RotateCcw className="h-4 w-4" aria-hidden />
       {target.kind === 'quick' ? 'Play again' : 'Rematch'}
     </button>

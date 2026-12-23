@@ -184,6 +184,8 @@ export function TurnImpact({ view, userId }: { view: BattleView; userId: string 
   const attacker = youAttacked ? 'You' : name(last.attackerId);
   const defender = last.defenderId === userId ? 'you' : name(last.defenderId);
   const perfect = last.correct === last.total;
+  // Your last answer ends the turn at once, so its result is shown here.
+  const question = youAttacked ? undefined : last.review?.at(-1);
   return (
     <div
       key={view.history.length}
@@ -199,6 +201,16 @@ export function TurnImpact({ view, userId }: { view: BattleView; userId: string 
             ? `${defender === 'you' ? 'You' : defender} answered every question: no damage.`
             : `${defender === 'you' ? 'You' : defender} defended ${last.correct}/${last.total}.`}
         </p>
+        {question ? (
+          <p className="mt-1 text-sm text-ink-secondary">
+            {question.correct
+              ? 'Right: '
+              : question.chosen
+                ? 'Wrong. The answer was '
+                : 'Out of time. The answer was '}
+            <strong className="text-ink">{question.answer}</strong>
+          </p>
+        ) : null}
       </div>
       <strong
         className={cn(

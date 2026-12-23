@@ -282,7 +282,7 @@ export function FriendsView() {
                     <span className="block truncate text-sm font-medium text-ink-body">
                       {player.username}
                     </span>
-                    <span className="block text-xs tabular-nums text-ink-muted">
+                    <span className="block truncate text-xs tabular-nums text-ink-muted">
                       {player.cards === null
                         ? 'Private profile'
                         : `${player.cards} card${player.cards === 1 ? '' : 's'}`}
@@ -291,7 +291,7 @@ export function FriendsView() {
                   <Link
                     prefetch={false}
                     href={`/profile?userId=${player.id}`}
-                    className="btn-ghost !px-3 !py-1.5 text-xs"
+                    className="btn-ghost !hidden !px-3 !py-1.5 text-xs sm:!inline-flex"
                   >
                     View Profile
                   </Link>

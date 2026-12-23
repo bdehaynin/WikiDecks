@@ -1245,14 +1245,15 @@ export function CollectionView() {
                   {commonDiscard.count === 1 ? 'copy' : 'copies'} from your entire collection for{' '}
                   {formatNumber(commonDiscard.coinsCredited)}{' '}
                   {commonDiscard.coinsCredited === 1 ? 'WikiCoin' : 'WikiCoins'} (1 per card). This
-                  includes duplicates and special variants, regardless of your current filters.
+                  includes duplicates, regardless of your current filters.
                 </>
               ) : (
                 'You have no eligible Common cards to discard.'
               )}
             </p>
             <p className="text-sm leading-6 text-ink-muted">
-              Favorites and cards in auctions, pending trades, or active battles are kept.
+              Favorites, shiny cards and cards in auctions, pending trades, or active battles are
+              kept.
             </p>
             <div className="flex justify-end gap-2">
               <button

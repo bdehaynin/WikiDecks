@@ -150,6 +150,7 @@ export async function GET(request: Request) {
           where: { id: { in: pageIds } },
           include: {
             card: true,
+            userCard: { select: { isShiny: true } },
             seller: { select: { id: true, username: true, isHouse: true } },
             highestBidder: { select: { id: true, username: true } },
           },
@@ -215,6 +216,8 @@ export async function GET(request: Request) {
             def: card.def,
             power: computePower(card.atk, card.def, card.rarity),
             pageviews: card.pageviews,
+            isSensitive: card.isSensitive,
+            variant: { isFullArt: false, isShiny: row.userCard?.isShiny ?? false },
           },
         };
       }),

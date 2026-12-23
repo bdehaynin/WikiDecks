@@ -47,6 +47,7 @@ import {
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
@@ -154,28 +155,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   }, []);
 
   useEffect(() => {
-    if (status !== 'authenticated') return;
-    setSeen(readWatermark());
-    void load();
-    // A background tab skips ticks (no wasted fetches); returning to it
-    // resumes on the same cadence. Route changes rebuild the timer, so
-    // leaving the floor restores the standard interval immediately.
-    const timer = setInterval(
-      () => {
-        if (typeof document !== 'undefined' && document.hidden) return;
-        void load();
-      },
-      live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
-    );
-    const resume = () => void load();
-    document.addEventListener('visibilitychange', resume);
-    window.addEventListener('online', resume);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', resume);
-      window.removeEventListener('online', resume);
-    };
-  }, [status, load, live]);
+    if (status === 'authenticated') setSeen(readWatermark());
+  }, [status]);
+  useVisiblePolling(
+    load,
+    live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
+    status === 'authenticated',
+  );
 
   const unread = countUnread(items, seen);
 

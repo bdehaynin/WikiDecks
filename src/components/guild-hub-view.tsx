@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
 import {
+  sendFriendRequest,
   getGuild,
   getGuildHome,
   manageGuild,
@@ -257,6 +258,7 @@ export function GuildHubDashboard({
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
   const [copied, setCopied] = useState(false);
+  const [asked, setAsked] = useState<string[]>([]);
   const { notify } = useToast();
   const leaving = useRef(false);
   const load = useCallback(async () => {
@@ -291,6 +293,20 @@ export function GuildHubDashboard({
       active = false;
     };
   }, [guild.id]);
+  async function befriend(id: string, username: string) {
+    setBusy(true);
+    try {
+      const result = await sendFriendRequest(id);
+      if (result.status === 'ACCEPTED') {
+        notify(`You and ${username} are now friends.`, 'success');
+        await load();
+      } else setAsked((previous) => [...previous, id]);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not send the request.'));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function act(input: Record<string, unknown>, { keepOpen = false } = {}) {
     setBusy(true);
     setError('');
@@ -419,11 +435,12 @@ export function GuildHubDashboard({
         </p>
       ) : null}
       {!data ? (
-        <p role="status" className="text-ink-muted">
+        // Tall enough that the page below does not jump up and down.
+        <p role="status" className="min-h-dvh text-ink-muted">
           Loading guild activity…
         </p>
       ) : null}
-      {tab === 'home' ? (
+      {tab === 'home' && data ? (
         <>
           {home?.chest ? <GuildChestPanel chest={home.chest} onOpened={() => void load()} /> : null}
           <section className="panel space-y-3 p-5" aria-label="This week">
@@ -587,9 +604,18 @@ export function GuildHubDashboard({
                       >
                         Message
                       </Link>
-                      <Link href="/friends" className="btn-ghost">
-                        Friends
-                      </Link>
+                      {home?.friends.some((friend) => friend.id === m.userId) ? (
+                        <span className="px-2 text-xs text-ink-muted">Friends</span>
+                      ) : home ? (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={busy || asked.includes(m.userId)}
+                          onClick={() => void befriend(m.userId, m.username)}
+                        >
+                          {asked.includes(m.userId) ? 'Request sent' : 'Add friend'}
+                        </button>
+                      ) : null}
                     </>
                   )}
                   {guild.role === 'LEADER' ? (

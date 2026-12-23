@@ -39,6 +39,7 @@ async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, befor
     userId,
     acquiredAt: { lte: before },
     isFavorite: false,
+    isShiny: false,
     inAuction: false,
     card: { rarity: 'COMMON' as const },
     ...(fielded.length ? { id: { notIn: fielded } } : {}),
@@ -67,7 +68,7 @@ export async function discardCommonCards(userId: string, before: Date, maxCount:
         await tx.$queryRaw(Prisma.sql`
       SELECT uc."id" FROM "user_cards" uc JOIN "cards" c ON c."id" = uc."cardId"
       WHERE uc."userId" = ${userId} AND uc."acquiredAt" <= ${before}
-        AND uc."isFavorite" = false AND c."rarity" = 'COMMON'
+        AND uc."isFavorite" = false AND uc."isShiny" = false AND c."rarity" = 'COMMON'
       ORDER BY uc."id" FOR UPDATE OF uc
     `);
         const where = await eligibleWhere(tx, userId, before);

@@ -79,14 +79,15 @@ const pointsCase = Prisma.raw(
 function scoresSql(week: Week, theme: ContestTheme) {
   return Prisma.sql`
     WITH moved AS (
-      SELECT a."sellerId" AS giver, a."highestBidderId" AS taker, a."userCardId" AS copy
+      SELECT a."sellerId" AS giver, a."highestBidderId" AS taker, a."userCardId" AS copy,
+        a."updatedAt" AS at
       FROM auctions a
       WHERE a.status = 'COMPLETED' AND a."highestBidderId" IS NOT NULL
         AND a."updatedAt" >= ${week.start} AND a."updatedAt" < ${week.end}
       UNION ALL
       SELECT CASE tc.side WHEN 'RECEIVER' THEN t."receiverId" ELSE t."senderId" END,
         CASE tc.side WHEN 'RECEIVER' THEN t."senderId" ELSE t."receiverId" END,
-        tc."userCardId"
+        tc."userCardId", t."resolvedAt"
       FROM trades t JOIN trade_cards tc ON tc."tradeId" = t.id
       WHERE t.status = 'ACCEPTED'
         AND t."resolvedAt" >= ${week.start} AND t."resolvedAt" < ${week.end}
@@ -96,6 +97,11 @@ function scoresSql(week: Week, theme: ContestTheme) {
     ), given AS (
       SELECT DISTINCT m.giver AS "userId", uc."cardId"
       FROM moved m JOIN user_cards uc ON uc.id = m.copy AND uc."acquiredAt" < ${week.start}
+      -- A copy that only passed through this week was never the giver's before it.
+      WHERE NOT EXISTS (
+        SELECT 1 FROM moved b
+        WHERE b.copy = m.copy AND b.taker = m.giver AND b.at < m.at
+      )
     ), joined AS (
       SELECT "userId", "cardId" FROM user_cards
       WHERE "acquiredAt" >= ${week.start} AND "acquiredAt" < ${week.end}

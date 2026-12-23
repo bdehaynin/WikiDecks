@@ -343,6 +343,7 @@ export function toDisplayCardFromTrade(row: TradeCardView): DisplayCard {
     acquiredAt: null,
     degraded: [],
     isSensitive: card.isSensitive,
+    variant: card.variant,
   };
 }
 
@@ -465,6 +466,8 @@ export interface AuctionListingCard {
   def: number;
   power: number;
   pageviews: number;
+  isSensitive: boolean;
+  variant?: CardVariant;
 }
 
 export interface AuctionListing {
@@ -1205,6 +1208,7 @@ export interface MyBid {
     pageviews: number;
     categories: string[];
     isSensitive: boolean;
+    variant?: CardVariant;
   };
 }
 
@@ -3012,6 +3016,7 @@ export interface TradeCardView {
     power: number;
     pageviews: number;
     isSensitive: boolean;
+    variant?: CardVariant;
   };
   /**
    * Only on cards the viewer would receive in a pending offer: how many

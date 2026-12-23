@@ -233,7 +233,7 @@ export async function getCollectionSets(
         claimed: claimedAt !== null,
         claimedAt: claimedAt?.toISOString() ?? null,
         rarities: [...new Set(members.flatMap((group) => (group.rarity ? [group.rarity] : [])))],
-        wishlisted: wishlistedBy.get(category) ?? 0,
+        wishlisted: Math.min(wishlistedBy.get(category) ?? 0, total),
       };
     })
     .filter((set) => set.total >= MIN_COLLECTION_SET_SIZE);

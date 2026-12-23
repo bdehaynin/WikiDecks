@@ -22,6 +22,7 @@ import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
 import { bidCounts } from './page-counts';
 import { retryOnConflict } from './transaction-errors';
+import type { CardVariant } from '@/lib/cards/variants';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -1084,6 +1085,7 @@ export interface MyBidView {
     pageviews: number;
     categories: string[];
     isSensitive: boolean;
+    variant: CardVariant;
   };
 }
 
@@ -1101,6 +1103,7 @@ function toMyBidView(
     updatedAt: Date;
     seller: { id: string; username: string };
     bids: Array<{ amount: number }>;
+    userCard: { isShiny: boolean } | null;
     card: {
       id: string;
       wikiTitle: string;
@@ -1159,6 +1162,7 @@ function toMyBidView(
       pageviews: card.pageviews,
       categories: card.categories,
       isSensitive: card.isSensitive,
+      variant: { isFullArt: false, isShiny: row.userCard?.isShiny ?? false },
     },
   };
 }
@@ -1268,6 +1272,7 @@ function myBidSelect(userId: string) {
     expiresAt: true,
     updatedAt: true,
     seller: { select: { id: true, username: true } },
+    userCard: { select: { isShiny: true } },
     bids: {
       where: { bidderId: userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

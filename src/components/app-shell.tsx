@@ -260,18 +260,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <Link
                 href="/legal/terms"
+                prefetch={false}
                 className="text-[var(--text2)] hover:text-[var(--accent-text)]"
               >
                 Terms
               </Link>
               <Link
                 href="/legal/privacy"
+                prefetch={false}
                 className="text-[var(--text2)] hover:text-[var(--accent-text)]"
               >
                 Privacy
               </Link>
               <Link
                 href="/legal/notice"
+                prefetch={false}
                 className="text-[var(--text2)] hover:text-[var(--accent-text)]"
               >
                 Legal notice

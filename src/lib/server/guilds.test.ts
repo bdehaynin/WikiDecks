@@ -196,7 +196,7 @@ describe('guild directory ranking', () => {
     expect(sql).toContain('FROM user_cards uc');
     expect(sql).toContain('FROM guild_activities a');
     expect(sql).toContain('guildScoringDisabled');
-    expect(sql).toContain('ORDER BY top.score DESC, g.id ASC');
+    expect(sql).toContain('top.score DESC, g.id ASC');
     expect(parameters).toContain('Old');
     expect(parameters).toContain(100);
     expect(parameters).toContain(true);

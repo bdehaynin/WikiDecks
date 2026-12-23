@@ -18,6 +18,8 @@ import { loadSeasonRecap } from '@/lib/server/season-recap';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const NEW_PLAYER_MS = 7 * 24 * 60 * 60_000;
+
 export async function GET(request?: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -39,7 +41,10 @@ export async function GET(request?: Request) {
     });
     const available = player !== null && player.createdAt.getUTCFullYear() <= year;
     if (request && new URL(request.url).searchParams.has('check'))
-      return NextResponse.json({ available });
+      // In their first week a player has nothing worth looking back on: no button yet.
+      return NextResponse.json({
+        available: available && now.getTime() - player.createdAt.getTime() > NEW_PLAYER_MS,
+      });
     if (player && !available)
       return NextResponse.json(
         { error: 'Your first season recap opens on December 1st.', code: 'NO_SEASON_YET' },

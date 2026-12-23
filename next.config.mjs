@@ -100,6 +100,10 @@ const nextConfig = {
         source: '/card-backgrounds/:file*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
+      ...['/img/:path*', '/brand/:path*', '/icons/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }],
+      })),
     ];
   },
 };

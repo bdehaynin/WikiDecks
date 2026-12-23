@@ -520,7 +520,7 @@ export function WikiCard({
             style={{ objectPosition: ARTWORK_POSITION }}
             className={cn(
               'object-cover',
-              shiny && '[filter:invert(1)_hue-rotate(180deg)]',
+              shiny && 'hue-rotate-180 invert',
               blurred && 'scale-110 blur-md',
             )}
           />

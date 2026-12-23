@@ -95,6 +95,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
       <div
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
@@ -124,6 +125,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
               fontSize: card.displayTitle.length > 28 ? 54 : 68,
               fontWeight: 800,
               lineHeight: 1.08,
+              wordBreak: 'break-word',
             }}
           >
             {clip(card.displayTitle, 70)}

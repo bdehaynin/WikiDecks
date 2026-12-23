@@ -354,7 +354,7 @@ async function queryRankedGuilds(
       FROM guilds g LEFT JOIN weekly w ON w."guildId" = g.id
       WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
         AND (${includeStarter} OR NOT g."isHouse")
-      ORDER BY score DESC, g.id ASC LIMIT ${take}
+      ORDER BY (g."isHouse" AND ${search} = '') DESC, score DESC, g.id ASC LIMIT ${take}
     )
     -- Members and their cards are counted for the guilds shown, not for every guild.
     SELECT g.id, g.name, g.tag, g.description, g."iconUrl", g."monthlyPoints", g."coinsVault",
@@ -370,7 +370,8 @@ async function queryRankedGuilds(
       FROM guild_members gm JOIN users u ON u.id = gm."userId"
       WHERE gm."guildId" = g.id
     ) r
-    ORDER BY top.score DESC, g.id ASC
+    -- Browsing opens on the starter guild: anyone can join it and it is never empty.
+    ORDER BY (g."isHouse" AND ${search} = '') DESC, top.score DESC, g.id ASC
   `;
 }
 

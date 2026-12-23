@@ -181,6 +181,7 @@ function myBidFace(bid: MyBid): DisplayCard {
     acquiredAt: null,
     degraded: [],
     isSensitive: card.isSensitive,
+    variant: card.variant,
   };
 }
 
@@ -222,6 +223,8 @@ function myBidToListing(bid: MyBid): AuctionListing {
       def: bid.card.def,
       power: bid.card.power,
       pageviews: 0,
+      isSensitive: bid.card.isSensitive,
+      variant: bid.card.variant,
     },
   };
 }

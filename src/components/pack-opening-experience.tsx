@@ -35,7 +35,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
 import { packArtFor, type PackArt } from '@/lib/packs/pack-art';
@@ -406,8 +406,11 @@ export function PackOpeningExperience({
         <div
           className="space-y-2 px-2 pb-2 pt-10 sm:space-y-3 sm:px-4 sm:pb-3 sm:pt-9"
           onKeyDown={(event) => {
-            if (event.key === 'ArrowRight') step(1);
-            else if (event.key === 'ArrowLeft') step(-1);
+            // A key held down stops at the last card; a new press finishes.
+            if (event.key === 'ArrowRight') {
+              if (event.repeat) step(1);
+              else next();
+            } else if (event.key === 'ArrowLeft') step(-1);
           }}
         >
           <div className="relative mx-auto max-w-2xl p-1 sm:p-2">
@@ -529,7 +532,11 @@ export function PackOpeningExperience({
                 aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
                 className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
               >
-                <ChevronRight className="h-5 w-5" aria-hidden />
+                {active >= total - 1 ? (
+                  <Check className="h-5 w-5" aria-hidden />
+                ) : (
+                  <ChevronRight className="h-5 w-5" aria-hidden />
+                )}
               </button>
             </div>
             <div className="flex min-w-0 justify-start">

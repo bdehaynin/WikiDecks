@@ -238,3 +238,5 @@ One line each, newest last.
   null character answered 500 on 85 routes. Clean text players write with `visibleText()`.
 - 2026-12-23: a copy keeps its first owner's `acquiredAt` when it is sold or traded. Do not read it as
   the day its present owner got it (see `scoresSql` in `contests.ts`).
+- 2026-12-23: no lookbehind (`(?<=`, `(?<!`) in code the browser loads: Safari before 16.4 cannot
+  read it and every page stays blank. Match what to keep first, in a group (see `visible-text.ts`).

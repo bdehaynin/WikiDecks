@@ -71,7 +71,7 @@ export default async function CardSharePage({ params }: Props) {
       <div className="w-64 shrink-0">
         <WikiCard card={card} interactive={false} priority skipArticleFetch />
       </div>
-      <section className="flex-1 space-y-4 text-center sm:text-left">
+      <section className="w-full min-w-0 flex-1 space-y-4 text-center [overflow-wrap:anywhere] sm:text-left">
         <p className="text-xs uppercase tracking-widest text-ink-muted">A WikiDecks card</p>
         <h1 className="text-3xl font-bold tracking-tight text-ink">{card.displayTitle}</h1>
         <p className="text-sm text-ink-secondary">

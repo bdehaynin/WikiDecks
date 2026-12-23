@@ -20,7 +20,6 @@ import { cn } from '@/lib/cn';
 import {
   isRecapSeason,
   recapShareText,
-  recapYear,
   sharedRecapHeading,
   type RecapSlide,
   type SeasonRecap,
@@ -409,15 +408,11 @@ export function RecapChip() {
   const [inSeason, setInSeason] = useState(false);
   useEffect(() => {
     // Decided on the client so a cached page never shows it out of season.
-    const now = new Date();
-    if (!isRecapSeason(now)) return;
-    // Until January 15th it looks back on last year, which a new player did not play.
-    if (recapYear(now) === now.getUTCFullYear()) setInSeason(true);
-    else
-      hasSeasonRecap().then(
-        ({ available }) => setInSeason(available),
-        () => undefined,
-      );
+    if (!isRecapSeason(new Date())) return;
+    hasSeasonRecap().then(
+      ({ available }) => setInSeason(available),
+      () => undefined,
+    );
   }, []);
   if (!inSeason) return null;
   return (

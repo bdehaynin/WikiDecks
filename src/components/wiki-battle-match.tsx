@@ -352,7 +352,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             : 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.'
                           : view.reason === 'ko'
                             ? 'Knockout.'
-                            : 'All cards played. Remaining HP percentage, raw HP, then the last defender decide the winner.'}
+                            : `All cards played. HP left: ${view.players.map((p) => `${p.id === userId ? 'you' : p.username} ${Math.round((p.hp / p.maxHp) * 100)}%`).join(', ')}.`}
                     </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {view.players.map((p, i) => (
@@ -379,7 +379,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <UnratedNote result={view.rating} attacks={view.history.length} />
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
-                      <Link className="btn-primary" href="/battle">
+                      <Link className="btn-ghost" href="/battle">
                         New battle
                       </Link>
                     </div>
