@@ -38,6 +38,7 @@ function catalogueCard(id: string, rarity: string, title: string) {
     wikiTitle: title,
     displayTitle: title,
     snippet: `${title} snippet.`,
+    extract: `${title} opening paragraph.`,
     imageUrl: null,
     customImageUrl: null,
     pageUrl: null,
@@ -188,7 +189,7 @@ describe('POST /api/packs/purchase', () => {
         duplicate: boolean;
         rolledRarity: string;
         variant: { isFullArt: boolean; isShiny: boolean };
-        card: { id: string } | null;
+        card: { id: string; extract?: string } | null;
       }>;
     };
     expect(body.purchaseId).toBe('p-1');
@@ -205,6 +206,7 @@ describe('POST /api/packs/purchase', () => {
     for (const slot of body.slots) {
       expect(slot.duplicate).toBe(false);
       expect(slot.card).not.toBeNull();
+      expect(slot.card?.extract).toMatch(/opening paragraph\.$/);
       expect(typeof slot.variant.isFullArt).toBe('boolean');
       expect(typeof slot.variant.isShiny).toBe('boolean');
     }

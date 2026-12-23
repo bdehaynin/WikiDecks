@@ -218,7 +218,7 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
       const matchedRows = await prisma.$queryRaw<ThemedCardRow[]>`
         SELECT
           COUNT(*) OVER()::int AS "poolSize",
-          card."id", card."wikiTitle", card."displayTitle", card."snippet",
+          card."id", card."wikiTitle", card."displayTitle", card."snippet", card."extract",
           card."isSensitive", card."imageUrl", card."customImageUrl", card."pageUrl",
           card."rarity", card."atk", card."def", card."pageviews", card."categories"
         FROM "cards" AS card

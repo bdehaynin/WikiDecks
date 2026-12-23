@@ -1,4 +1,4 @@
-/** Grid/pack payloads omit the article lead; the inspector loads one lead on demand. */
+/** Grid payloads omit the article lead; the inspector loads one lead on demand. */
 export const CARD_FACE_SELECT = {
   id: true,
   wikiTitle: true,

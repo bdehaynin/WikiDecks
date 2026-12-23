@@ -19,6 +19,8 @@ export interface ThemedPackCard {
   wikiTitle: string;
   displayTitle: string;
   snippet: string;
+  /** Article lead, shown on the revealed card. */
+  extract?: string;
   isSensitive: boolean;
   imageUrl: string | null;
   customImageUrl: string | null;
@@ -132,6 +134,7 @@ export function themedSlot(
       wikiTitle: card.wikiTitle,
       displayTitle: card.displayTitle,
       snippet: card.snippet,
+      extract: card.extract,
       isSensitive: card.isSensitive,
       imageUrl: art.url,
       pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
