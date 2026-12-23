@@ -898,7 +898,9 @@ export function GuildHubDashboard({
             ))}
             {!inviteableFriends.length ? (
               <p className="text-sm text-ink-muted">
-                You have no friends to invite yet.{' '}
+                {home?.friends.length
+                  ? 'All your friends are already in a guild.'
+                  : 'You have no friends to invite yet.'}{' '}
                 <Link href="/friends" className="text-blue-700 dark:text-blue-300">
                   Add friends
                 </Link>
@@ -1003,7 +1005,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       title="Choose a card"
       onClose={onClose}
       wide
-      sheet
+      sheet="themed"
       className="h-[min(92dvh,900px)] max-h-[92dvh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
@@ -1069,7 +1071,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
                       selectLabel={`${isSelected ? 'Selected' : 'Select'} ${card.displayTitle}`}
                       className={
                         isSelected
-                          ? 'ring-2 ring-emerald-300 ring-offset-2 ring-offset-zinc-950'
+                          ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-[var(--panel-solid)] dark:ring-emerald-300'
                           : ''
                       }
                       action={

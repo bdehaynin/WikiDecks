@@ -173,6 +173,7 @@ export function ProCheckout() {
             <li>3-minute free-pack cooldown (vs 10 minutes)</li>
             <li>One 15-card PRO pack every 24 hours</li>
             <li>Send 20 battle challenges a day (vs 3); accepting is unlimited</li>
+            <li>Host 10 group battles a day (vs 3)</li>
             <li>10 active auction listings (vs 5)</li>
           </ul>
           {isPro ? (

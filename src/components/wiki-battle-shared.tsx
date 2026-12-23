@@ -8,6 +8,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
 import { useToast } from '@/components/toast-provider';
 import type { BattleCard } from '@/lib/wiki-battle';
+import { ApiError } from '@/lib/api-client';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
@@ -22,6 +23,8 @@ export function useBattleResource<T>(
 ) {
   const [view, setView] = useState<T | null>(null);
   const [error, setError] = useState('');
+  // Nothing at this address: asking again cannot help.
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
   const working = useRef(false);
@@ -36,8 +39,10 @@ export function useBattleResource<T>(
         setError('');
       }
     } catch (cause) {
-      if (current === version.current)
+      if (current === version.current) {
         setError(cause instanceof Error ? cause.message : 'Could not load battle.');
+        setMissing(cause instanceof ApiError && cause.status === 404);
+      }
     }
   }, [read]);
   useVisiblePolling(load, intervalMs, live && authenticated);
@@ -61,7 +66,7 @@ export function useBattleResource<T>(
       setBusy(false);
     }
   };
-  return { view, error, busy, act, load };
+  return { view, error, missing, busy, act, load };
 }
 
 export function BattleGate({ children }: { children: React.ReactNode }) {

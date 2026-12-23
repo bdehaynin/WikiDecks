@@ -32,7 +32,7 @@ export function WikiBattleParty({ code }: { code: string }) {
     if (['finished', 'cancelled'].includes(view.phase)) setLive(false);
     return view;
   }, [code]);
-  const { view, busy, error, act, load } = useBattleResource(
+  const { view, busy, error, missing, act, load } = useBattleResource(
     read,
     live,
     status === 'authenticated',
@@ -62,17 +62,21 @@ export function WikiBattleParty({ code }: { code: string }) {
             </p>
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
-          <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
-            <Copy className="h-4 w-4" aria-hidden />
-            Copy code
-          </button>
+          {missing ? null : (
+            <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
+              <Copy className="h-4 w-4" aria-hidden />
+              Copy code
+            </button>
+          )}
         </header>
         {error ? (
           <p role="alert" className="panel p-5 text-red-700 dark:text-red-300">
             {error}{' '}
-            <button type="button" className="underline" onClick={() => void load()}>
-              Retry
-            </button>
+            {missing ? null : (
+              <button type="button" className="underline" onClick={() => void load()}>
+                Retry
+              </button>
+            )}
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}

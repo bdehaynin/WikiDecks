@@ -311,7 +311,7 @@ describe('guild dashboard flows', () => {
     } as never);
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
-    expect(await screen.findByText(/You have no friends to invite yet/)).toBeTruthy();
+    expect(await screen.findByText(/All your friends are already in a guild/)).toBeTruthy();
   });
 
   it('opens a searchable visual catalog and confirms the selected wishlist card', async () => {

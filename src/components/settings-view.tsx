@@ -240,9 +240,7 @@ export function SettingsView() {
           Audio
         </h2>
         <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
-          <span className="text-sm text-ink-body">
-            {soundOn ? 'Sounds enabled' : 'Sounds disabled'}
-          </span>
+          <span className="text-sm text-ink-body">Sounds</span>
           <Switch
             label="Sound effects"
             checked={soundOn}
@@ -299,6 +297,7 @@ export function SettingsView() {
           <li>Free pack every 3 minutes instead of 10</li>
           <li>One 15-card PRO pack every 24 hours</li>
           <li>Send 20 battle challenges a day instead of 3 (accepting is unlimited)</li>
+          <li>Host 10 group battles a day instead of 3</li>
           <li>10 active auction listings instead of 5</li>
         </ul>
         <p className="text-sm text-ink-muted">

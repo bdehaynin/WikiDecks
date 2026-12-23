@@ -1,5 +1,7 @@
--- A sale stays in the seller's history when the buyer recycles the card: the auction keeps
--- its article (`cardId`) and only loses its link to the copy. It used to be deleted with it.
+-- The auction keeps its article (`cardId`), so that a sale can stay in the seller's history once
+-- the buyer has recycled the card. For now it is still deleted with the copy: the version being
+-- replaced cannot read an auction without one, and must keep working in case of a rollback. A
+-- later migration changes that foreign key to ON DELETE SET NULL.
 ALTER TABLE "auctions" ADD COLUMN "cardId" TEXT;
 
 -- The version being replaced keeps listing cards until the new one is live and does not know the
@@ -19,12 +21,6 @@ UPDATE "auctions" a SET "cardId" = uc."cardId" FROM "user_cards" uc
 ALTER TABLE "auctions" ALTER COLUMN "cardId" SET NOT NULL;
 
 ALTER TABLE "auctions" ALTER COLUMN "userCardId" DROP NOT NULL;
--- Together, so no copy can be deleted while the link is not checked.
-BEGIN;
-ALTER TABLE "auctions" DROP CONSTRAINT "auctions_userCardId_fkey";
-ALTER TABLE "auctions" ADD CONSTRAINT "auctions_userCardId_fkey"
-  FOREIGN KEY ("userCardId") REFERENCES "user_cards"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-COMMIT;
 ALTER TABLE "auctions" ADD CONSTRAINT "auctions_cardId_fkey"
   FOREIGN KEY ("cardId") REFERENCES "cards"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 CREATE INDEX "auctions_cardId_idx" ON "auctions"("cardId");

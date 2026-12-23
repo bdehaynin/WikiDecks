@@ -355,7 +355,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <EmptyState
         icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No sets started yet"
-        description="A collection appears here once you own a card from a topic with at least 20 cards in the catalog."
+        description="A set appears here once you own a card from a topic with at least 20 cards in the catalog."
         action={
           <Link href="/catalog" className="btn-primary mt-1">
             Browse the catalog
@@ -457,7 +457,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 {signedIn ? (
                   <>
                     <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
-                      View {formatNumber(set.owned)} / {formatNumber(set.total)} cards ·{' '}
+                      {formatNumber(set.owned)} / {formatNumber(set.total)} cards ·{' '}
                       {formatProgressPercent(set.owned, set.percent)}
                     </p>
                     <AlbumProgressBar

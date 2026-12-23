@@ -775,7 +775,8 @@ model Auction {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  userCard      UserCard? @relation(fields: [userCardId], references: [id], onDelete: SetNull)
+  /// To become SetNull once the version before `cardId` can no longer be rolled back to.
+  userCard      UserCard? @relation(fields: [userCardId], references: [id], onDelete: Cascade)
   card          Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
   seller        User      @relation("AuctionSeller", fields: [sellerId], references: [id], onDelete: Cascade)
   highestBidder User?     @relation("AuctionHighestBidder", fields: [highestBidderId], references: [id], onDelete: SetNull)

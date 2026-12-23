@@ -592,7 +592,13 @@ function AchievementCard({
   const { entry, status, tier, moreReady } = card;
   const CategoryIcon = CATEGORY_ICON[entry.category as AchievementCategory] ?? Award;
   const showBar = entry.target !== null && entry.target > 1 && status !== 'done';
-  const shownProgress = entry.target === null ? 0 : Math.min(entry.progress, entry.target);
+  // Once reached, a goal stays reached: cards sold since then don't count down.
+  const shownProgress =
+    entry.target === null
+      ? 0
+      : status === 'ready'
+        ? entry.target
+        : Math.min(entry.progress, entry.target);
 
   return (
     <li

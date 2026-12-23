@@ -204,7 +204,7 @@ export function ContentPreferences() {
       </h2>
       <div className="flex items-center justify-between gap-4">
         <span className="text-sm text-ink-body">
-          {blur ? 'Sensitive images blurred' : 'Sensitive images visible'}
+          Blur sensitive images
           <span className="mt-1 block text-xs leading-relaxed text-ink-muted">
             Blur flagged card artwork and images matching your blocked words.
           </span>
@@ -606,7 +606,7 @@ export function AppearanceSwitch() {
         ) : (
           <Sun className="h-4 w-4 text-[var(--pro-text)]" aria-hidden />
         )}
-        {dark ? 'Dark mode' : 'Light mode'}
+        Dark mode
         <span className="text-xs text-ink-muted">Saved on this device</span>
       </span>
       <Switch

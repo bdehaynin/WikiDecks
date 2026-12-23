@@ -246,7 +246,7 @@ export function CollectionWishlistView() {
                 </Link>{' '}
                 or a whole set from{' '}
                 <Link href="/collection/sets" className="text-ink-accent hover:underline">
-                  Sets & rewards
+                  Sets
                 </Link>
                 .
               </>

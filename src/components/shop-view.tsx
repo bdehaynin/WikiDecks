@@ -17,7 +17,14 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
 
-import { backgroundById, matById } from '@/lib/cosmetics';
+import {
+  backgroundById,
+  DEFAULT_BACKGROUND_ID,
+  DEFAULT_MAT_ID,
+  matById,
+  serverMatId,
+  serverRoomId,
+} from '@/lib/cosmetics';
 import {
   ApiError,
   answerLost,
@@ -162,7 +169,7 @@ export function ShopView() {
       <ShopSection
         title="Play mats"
         items={mats}
-        equippedId={equipped.matId}
+        equippedId={equipped.matId ?? serverMatId(DEFAULT_MAT_ID)}
         isPro={isPro}
         busy={busy}
         signedIn={isSignedIn}
@@ -172,7 +179,7 @@ export function ShopView() {
       <ShopSection
         title="Room backgrounds"
         items={rooms}
-        equippedId={equipped.roomBgId}
+        equippedId={equipped.roomBgId ?? serverRoomId(DEFAULT_BACKGROUND_ID)}
         isPro={isPro}
         busy={busy}
         signedIn={isSignedIn}

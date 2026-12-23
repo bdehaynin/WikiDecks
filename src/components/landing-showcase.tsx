@@ -140,7 +140,7 @@ const FEATURES: readonly Feature[] = [
     kind: 'duel',
     icon: Swords,
     title: 'Challenge other players',
-    description: 'Answer questions about your cards to win battles.',
+    description: 'Answer questions about your opponent’s cards to win battles.',
   },
   {
     kind: 'trade',
