@@ -33,6 +33,7 @@ import {
   Brush,
   Check,
   ChevronDown,
+  Copy,
   ListChecks,
   Loader2,
   LogIn,
@@ -118,6 +119,7 @@ interface KeptCollection {
   rarities: Set<RarityTier>;
   sortBy: CollectionSort;
   favoritesOnly: boolean;
+  duplicatesOnly: boolean;
   tagFilter: string[];
   category: CategoryChoice | null;
   pageIndex: number;
@@ -138,6 +140,7 @@ export function CollectionView() {
   const [rarities, setRarities] = useState<Set<RarityTier>>(kept?.rarities ?? new Set());
   const [sortBy, setSortBy] = useState<CollectionSort>(kept?.sortBy ?? 'rarity');
   const [favoritesOnly, setFavoritesOnly] = useState(kept?.favoritesOnly ?? false);
+  const [duplicatesOnly, setDuplicatesOnly] = useState(kept?.duplicatesOnly ?? false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const cleanupRef = useRef<HTMLDivElement>(null);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -185,6 +188,7 @@ export function CollectionView() {
           rarities: [...rarities],
           sort: sortBy,
           favoritesOnly,
+          duplicatesOnly,
           tags: tagFilter.filter((entry) => entry !== UNTAGGED),
           untagged: tagFilter.includes(UNTAGGED),
           stats: withStats,
@@ -221,7 +225,17 @@ export function CollectionView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [debouncedSearch, isSignedIn, rarities, setCoins, tagFilter, category, sortBy, favoritesOnly],
+    [
+      debouncedSearch,
+      isSignedIn,
+      rarities,
+      setCoins,
+      tagFilter,
+      category,
+      sortBy,
+      favoritesOnly,
+      duplicatesOnly,
+    ],
   );
 
   // Back on the page that was left, read again: its cards may have moved since.
@@ -236,6 +250,7 @@ export function CollectionView() {
       rarities,
       sortBy,
       favoritesOnly,
+      duplicatesOnly,
       tagFilter,
       category,
       pageIndex,
@@ -280,7 +295,7 @@ export function CollectionView() {
   // A selection can span pages, so only a new filter resets it.
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [debouncedSearch, rarities, tagFilter, category, sortBy, favoritesOnly]);
+  }, [debouncedSearch, rarities, tagFilter, category, sortBy, favoritesOnly, duplicatesOnly]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
   const userTags = uniqueTags([
@@ -310,7 +325,12 @@ export function CollectionView() {
   }, [data?.userCollections]);
 
   const hasFilters = Boolean(
-    search || rarities.size > 0 || favoritesOnly || tagFilter.length > 0 || category,
+    search ||
+    rarities.size > 0 ||
+    favoritesOnly ||
+    duplicatesOnly ||
+    tagFilter.length > 0 ||
+    category,
   );
 
   const clearFilters = useCallback(() => {
@@ -318,6 +338,7 @@ export function CollectionView() {
     setRarities(new Set());
     setSortBy('rarity');
     setFavoritesOnly(false);
+    setDuplicatesOnly(false);
     setTagFilter([]);
     setCategory(null);
   }, []);
@@ -387,6 +408,7 @@ export function CollectionView() {
         rarities: [...rarities],
         sort: sortBy,
         favoritesOnly,
+        duplicatesOnly,
         tags: tagFilter.filter((entry) => entry !== UNTAGGED),
         untagged: tagFilter.includes(UNTAGGED),
         category: category?.kind === 'exact' ? category.value : null,
@@ -805,7 +827,7 @@ export function CollectionView() {
         />
 
         {/* `relative` lets the category suggestions use the full row on phones. */}
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex items-center gap-2 max-sm:flex-wrap">
           <button
             type="button"
             onClick={() => setFavoritesOnly((only) => !only)}
@@ -823,6 +845,20 @@ export function CollectionView() {
               Favorites<span className="max-sm:hidden"> only</span>
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setDuplicatesOnly((only) => !only)}
+            aria-pressed={duplicatesOnly}
+            className={cn(
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors',
+              duplicatesOnly
+                ? 'bg-blue-500/15 text-blue-700 ring-blue-400/60 dark:text-blue-200'
+                : 'text-ink-secondary ring-surface-border hover:text-ink',
+            )}
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden />
+            Duplicates
+          </button>
           {userCollections.length > 0 ? (
             <CategoryFilter
               options={userCollections.map((name) => ({
@@ -831,7 +867,7 @@ export function CollectionView() {
               }))}
               value={category}
               onChange={setCategory}
-              className="flex-1 sm:max-w-sm"
+              className="flex-1 max-sm:order-last max-sm:basis-full sm:max-w-sm"
             />
           ) : null}
           {hasFilters ? (

@@ -112,7 +112,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       setBusy(false);
     }
   }
-  const live = hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? [];
+  // The battles waiting for this player come first.
+  const live = (
+    hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? []
+  ).sort((a, b) => Number(b.yourMove) - Number(a.yourMove));
   const history = hub?.battles.filter((b) => ['completed', 'cancelled'].includes(b.status)) ?? [];
   function rows(battles: BattleHub['battles']) {
     return battles.length ? (
@@ -134,16 +137,20 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 </time>
               </span>
               <span
-                className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : b.yourMove ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200' : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
               >
                 {b.status === 'pending'
                   ? b.incoming
                     ? 'Challenge received'
                     : 'Awaiting acceptance'
                   : b.status === 'deck_selection'
-                    ? 'Choose decks'
+                    ? b.yourMove
+                      ? 'Choose your deck'
+                      : 'Waiting for their deck'
                     : b.status === 'active'
-                      ? 'In progress'
+                      ? b.yourMove
+                        ? 'Your turn'
+                        : 'Their turn'
                       : b.status === 'completed'
                         ? b.winnerId === null
                           ? 'Draw'
@@ -269,7 +276,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                       className="btn-ghost ring-1 ring-surface-border"
                     >
                       <span className="font-mono tracking-widest">{p.code}</span>
-                      <span className="text-xs text-ink-muted">
+                      <span className="text-xs text-ink-secondary">
                         {formatCount(p.players, 'player')} · {PARTY_STATUS[p.status] ?? p.status}
                       </span>
                     </Link>

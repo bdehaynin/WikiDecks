@@ -13,6 +13,7 @@
  * Query parameters:
  *   rarity=RARE          exact rarity match
  *   favoritesOnly=1      favourites only
+ *   duplicatesOnly=1     cards owned in two copies or more
  *   tags=<text>          player-tag filter, repeatable: a copy matches when it
  *                        carries any of them (OR). Exact, case-sensitive; the
  *                        UI sends values verbatim from the `userTags` list.
@@ -60,6 +61,8 @@ const MAX_LIMIT = 500;
 const DEFAULT_LIMIT = 50;
 /** Most tags one filter can name. */
 const MAX_FILTER_TAGS = 50;
+/** The most duplicated cards the Duplicates filter lists: Postgres caps a query's values. */
+const MAX_DUPLICATE_CARDS = 10_000;
 /**
  * A multi-tag filter ranks copies by how many of the chosen tags they carry,
  * which the database order cannot express. Up to this many matches are ranked
@@ -147,8 +150,17 @@ export async function GET(request: Request) {
   ];
   const plain =
     limitParam === 0 ? [] : await plainMatches(searchParams.get('q'), { ownedBy: userId });
+  const duplicates =
+    limitParam !== 0 && searchParams.get('duplicatesOnly') === '1'
+      ? await prisma.$queryRaw<Array<{ cardId: string }>>(Prisma.sql`
+          SELECT "cardId" FROM "user_cards" WHERE "userId" = ${userId}
+          GROUP BY "cardId" HAVING COUNT(*) > 1
+          ORDER BY COUNT(*) DESC LIMIT ${MAX_DUPLICATE_CARDS}
+        `)
+      : null;
   const where = {
     userId,
+    ...(duplicates ? { cardId: { in: duplicates.map((row) => row.cardId) } } : {}),
     ...(favoritesOnly ? { isFavorite: true } : {}),
     ...(tagMatches.length === 1
       ? tagMatches[0]

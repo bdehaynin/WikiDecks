@@ -79,7 +79,7 @@ export default async function CardSharePage({ params }: Props) {
           {formatNumber(card.power)}
         </p>
         <p className="text-sm leading-relaxed text-ink-body">{summarize(card.snippet, 400)}</p>
-        <CardPageActions pageUrl={card.pageUrl || null} />
+        <CardPageActions cardId={(await params).id} pageUrl={card.pageUrl || null} />
         <p className="text-xs text-ink-muted">
           Every card is a Wikipedia article. Its rarity follows how often the article is read.
         </p>

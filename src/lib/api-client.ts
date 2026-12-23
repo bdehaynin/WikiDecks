@@ -115,6 +115,8 @@ export interface CollectionQuery {
   /** Inclusive-OR tier filter. */
   rarities?: RarityTier[];
   favoritesOnly?: boolean;
+  /** Only cards owned in two copies or more. */
+  duplicatesOnly?: boolean;
   tag?: string | null;
   /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
   tags?: string[];
@@ -260,6 +262,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
+  if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
   for (const tag of query.tags ?? []) if (tag.trim()) params.append('tags', tag.trim());

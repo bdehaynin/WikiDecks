@@ -261,6 +261,15 @@ export async function settleIdleParties({
   }
 }
 
+/** Whether a live battle waits for this player: to answer, lock a deck, attack or defend. */
+export function owesMove(status: string, state: BattleState, userId: string): boolean {
+  if (status === 'pending') return state.players[1].id === userId;
+  if (status === 'deck_selection') {
+    return state.players.some((player) => player.id === userId && player.deck.length === 0);
+  }
+  return status === 'active' && playerToMove(state) === userId;
+}
+
 export async function battleHub(userId: string) {
   const now = new Date();
   await Promise.all([settleExpiredBattles({ userId }), settleIdleParties({ userId })]);
@@ -303,6 +312,7 @@ export async function battleHub(userId: string) {
         status: b.status,
         opponent: b.challenger.id === userId ? b.opponent.username : b.challenger.username,
         incoming: state.players[1].id === userId,
+        yourMove: owesMove(b.status, state, userId),
         winnerId: state.winnerId,
         createdAt: b.createdAt.toISOString(),
       };
