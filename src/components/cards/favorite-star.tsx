@@ -64,7 +64,7 @@ export function FavoriteStar({
  * square larger than the star, pulled into the corner by negative margins.
  */
 export const FAVORITE_CORNER_BUTTON_CLASS =
-  'group/fav relative -mr-[clamp(4px,3cqw,7px)] -mt-[clamp(4px,3cqw,7px)] flex h-[clamp(26px,19cqw,36px)] w-[clamp(26px,19cqw,36px)] shrink-0 items-center justify-center rounded-full text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-amber-300 disabled:cursor-wait';
+  'tap-area group/fav relative -mr-[clamp(4px,3cqw,7px)] -mt-[clamp(4px,3cqw,7px)] flex h-[clamp(26px,19cqw,36px)] w-[clamp(26px,19cqw,36px)] shrink-0 items-center justify-center rounded-full text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-amber-300 disabled:cursor-wait';
 
 /** Star size inside {@link FAVORITE_CORNER_BUTTON_CLASS}. */
 export const FAVORITE_CORNER_STAR_CLASS =
