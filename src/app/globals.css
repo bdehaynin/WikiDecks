@@ -308,6 +308,33 @@
   }
 }
 
+/* Shared card page (`/card/<id>`): light in the rarity's colour behind the card. */
+.share-card-glow {
+  position: absolute;
+  inset: -22%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  pointer-events: none;
+}
+
+.share-card-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--glow) 0deg 7deg, transparent 7deg 24deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent);
+  mask-image: radial-gradient(closest-side, #000 45%, transparent);
+  animation: share-card-rays 60s linear infinite;
+}
+
+@keyframes share-card-rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /*
  * Seasonal decorations (components/seasonal-decorations.tsx). Bulbs twinkle
  * with opacity only, so the animation stays on the compositor.
