@@ -2060,8 +2060,6 @@ export interface WeeklyContestBoard {
   weekEnd: string;
   endsInMs: number;
   totalPlayers: number;
-  /** Trends weeks: trending articles that are cards so far; null on other weeks. */
-  trendingCards: number | null;
   players: Array<WeeklyPlayerRow & { cards: number }>;
   me: { rank: number; score: number; cards: number; total: number } | null;
   lastWeek: {

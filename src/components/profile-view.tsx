@@ -44,6 +44,7 @@ import {
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { type ProfileTab } from '@/lib/profile-tabs';
+import { showcaseThemeById } from '@/lib/showcase';
 
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
@@ -56,7 +57,7 @@ import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileActions } from './profile-actions';
 import { ProfilePrivateCard } from './profile-private-card';
-import { ProfileShowcaseComponent } from './profile-showcase';
+import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
 
@@ -101,6 +102,7 @@ export function ProfileView({
 
   // Showcase curation (self only); public visitors see the same frame read-only.
   const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
+  const [editingShowcase, setEditingShowcase] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
 
   // Showcase (stats and featured cards), Collection and Wishlist, for every profile.
@@ -236,7 +238,7 @@ export function ProfileView({
   }
 
   /** Persist curated picks + theme (locked themes buy on save when affordable). */
-  async function saveShowcase(cardIds: string[], themeId: string) {
+  async function saveShowcase(cardIds: string[] | undefined, themeId: string) {
     if (isSavingShowcase) return;
     setIsSavingShowcase(true);
     try {
@@ -244,11 +246,12 @@ export function ProfileView({
       setCoins(result.coins);
       notify(
         result.purchasedTheme
-          ? `Showcase saved - “${result.purchasedTheme}” unlocked.`
+          ? `Showcase saved - “${showcaseThemeById(result.purchasedTheme)?.name ?? 'Theme'}” unlocked.`
           : 'Showcase saved.',
         'success',
       );
       setShowcaseSlot(null);
+      setEditingShowcase(false);
       await load();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not save your showcase.'));
@@ -552,6 +555,7 @@ export function ProfileView({
           <ProfileShowcaseComponent
             showcase={profile.showcase}
             isSelf={isSelf}
+            onEdit={() => setEditingShowcase(true)}
             onPickSlot={(slot) => {
               if (!isSavingShowcase) setShowcaseSlot(slot);
             }}
@@ -659,6 +663,14 @@ export function ProfileView({
           onBack={() => setPhotoView('picker')}
           onSave={() => void savePhoto()}
           onClose={() => setPhotoView(null)}
+        />
+      ) : null}
+      {isSelf && editingShowcase ? (
+        <ProfileShowcaseEditModal
+          showcase={profile.showcase}
+          isSaving={isSavingShowcase}
+          onSave={(themeId) => void saveShowcase(undefined, themeId)}
+          onClose={() => setEditingShowcase(false)}
         />
       ) : null}
       {isSelf && showcaseSlot !== null ? (

@@ -57,12 +57,11 @@ function contestBoard(
 ): NonNullable<WeeklyLeaderboard['contest']> {
   return {
     weekKey: '2026-12-14',
-    theme: { slug: 'science-technology', name: 'Science & Technology', blurb: '', kind: 'pack' },
-    next: { slug: 'wikipedia-trends', name: 'Trends', blurb: '', kind: 'trending' },
+    theme: { slug: 'science-technology', name: 'Science & Technology', blurb: '' },
+    next: { slug: 'history-society', name: 'History & Society', blurb: '' },
     weekEnd: '2026-12-21T00:00:00.000Z',
     endsInMs: 86_400_000,
     totalPlayers: 2,
-    trendingCards: null,
     players: [
       { ...row(1, 'Ada', 34), cards: 20 },
       { ...row(2, 'Bo', 16), cards: 8 },

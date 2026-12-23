@@ -903,8 +903,8 @@ previous highest bidder is refunded in the same transaction. Opening bids must
 meet `startingBid`; later bids must raise by at least +1 and +5%, whichever
 demands more. An optional `maxBid` registers a proxy ceiling that
 auto-defends later bids up to that amount (you only ever pay the minimum to
-lead). The top bidder cannot raise their own price: with `maxBid` only their
-ceiling changes, without it the answer is `409` (`ALREADY_LEADING`). A bid in the last 10 seconds extends the clock a minute out
+lead). The top bidder can raise their own bid and pays only the difference; with
+`amount` at the current price, `maxBid` changes just their ceiling. A bid in the last 10 seconds extends the clock a minute out
 (anti-sniping); the result reports `extended` and `proxyDefended`. `201` on
 success; `402` for insufficient wikicoins, `409` when too low (`minimum` in
 the body), outpaced (`OUTPACED` - the board moved mid-bid), or a malformed

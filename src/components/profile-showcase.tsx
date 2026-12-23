@@ -8,14 +8,13 @@
  * `ProfileShowcaseComponent` renders the frame (active theme background,
  * user-selected cards, locked slots with the unlock
  * action) on self and public profiles alike - only the owner sees the edit
- * and unlock buttons. `ProfileShowcaseEditModal` collects the curation: a
- * slot picker over the player's copies plus the theme picker (locked
- * affordable themes are bought on save). Coins and persistence stay with
+ * buttons. `ProfileShowcaseEditModal` is the background theme picker (a
+ * locked theme is bought on save). Coins and persistence stay with
  * the caller (`ProfileView`); these components only collect intent.
  */
 
-import { useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { useState } from 'react';
+import { Palette, Plus, X } from 'lucide-react';
 
 import type { ProfileShowcaseView } from '@/lib/api-client';
 import {
@@ -27,7 +26,7 @@ import {
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
-import { useDialogControls } from './use-dialog-controls';
+import { ModalShell } from './modal-shell';
 import { WikiCard } from './wiki-card';
 import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 
@@ -45,12 +44,15 @@ export function ProfileShowcaseComponent({
   onPickSlot,
   onRemoveSlot,
   onRename,
+  onEdit,
 }: {
   showcase: ProfileShowcaseView;
   isSelf: boolean;
   onPickSlot?: (slot: number) => void;
   onRemoveSlot?: (slot: number) => void;
   onRename?: (index: number, name: string) => Promise<void>;
+  /** Opens the background themes. */
+  onEdit?: () => void;
 }) {
   const theme = showcaseThemeById(showcase.theme) ?? defaultShowcaseTheme();
   const [editing, setEditing] = useState<number | null>(null);
@@ -70,6 +72,12 @@ export function ProfileShowcaseComponent({
       >
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-semibold text-white">Card showcase</h3>
+          {isSelf && onEdit ? (
+            <button type="button" className="btn-ghost" onClick={onEdit}>
+              <Palette className="h-4 w-4" aria-hidden />
+              Edit showcase
+            </button>
+          ) : null}
         </div>
         <p className="w-fit max-w-full rounded-lg bg-surface-raised/90 px-3 py-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border">
           Stats and printing are saved when a card is pinned. One four-card gallery per 5,000
@@ -195,10 +203,7 @@ export function ProfileShowcaseComponent({
   );
 }
 
-/**
- * Curate the frame: pick copies into slots, then skin the background.
- * Cards are chosen through the shared slot picker. Locked themes show their price and are bought on save.
- */
+/** Pick the frame's background. A locked theme shows its price and is bought on save. */
 export function ProfileShowcaseEditModal({
   showcase,
   onSave,
@@ -206,112 +211,64 @@ export function ProfileShowcaseEditModal({
   onClose,
 }: {
   showcase: ProfileShowcaseView;
-  onSave: (cardIds: string[], themeId: string) => void;
+  onSave: (themeId: string) => void;
   isSaving: boolean;
   onClose: () => void;
 }) {
-  const panel = useRef<HTMLDivElement>(null);
-  useDialogControls(panel, onClose);
   const [themeId, setThemeId] = useState(showcase.theme);
-  const picks = Array.from({ length: showcase.slots }, () => '');
-  showcase.cards.forEach((card, index) => {
-    picks[card.slotIndex ?? index] = card.userCardId;
-  });
   const theme = showcaseThemeById(themeId) ?? defaultShowcaseTheme();
-  const themeCost = showcase.ownedThemes.includes(theme.id) ? 0 : theme.priceCoins;
+  const cost = showcase.ownedThemes.includes(theme.id) ? 0 : theme.priceCoins;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
-      ref={panel}
-      tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Edit showcase"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-4 pb-1 pt-4">
-          <h2 className="text-base font-bold text-ink">Edit showcase</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-ink"
-          >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
-          {/* ------------------------------------------------ Themes */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Background theme
-            </p>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {SHOWCASE_THEMES.map((entry) => {
-                const locked = !showcase.ownedThemes.includes(entry.id);
-                const active = entry.id === themeId;
-                return (
-                  <li key={entry.id}>
-                    <button
-                      type="button"
-                      onClick={() => setThemeId(entry.id)}
-                      aria-pressed={active}
-                      className={cn(
-                        'block w-full overflow-hidden rounded-xl text-left ring-1 transition-transform hover:scale-[1.02]',
-                        active ? 'ring-2 ring-emerald-400' : 'ring-white/10 hover:ring-white/25',
-                      )}
-                    >
-                      <span
-                        aria-hidden
-                        className={cn('block h-12 w-full bg-gradient-to-br', entry.swatchClass)}
-                      />
-                      <span className="block bg-surface-sunken px-2.5 py-1.5">
-                        <span className="block truncate text-xs font-semibold text-ink-body">
-                          {entry.name}
-                        </span>
-                        <span className="block text-[11px] text-ink-muted">
-                          {locked ? formatWikicoins(entry.priceCoins) : 'Unlocked'}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 border-t border-white/10 p-3">
-          <span className="text-xs text-ink-muted">
-            {themeCost > 0
-              ? `“${theme.name}” unlocks on save (${formatWikicoins(themeCost)}).`
-              : ' '}
-          </span>
-          <span className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-body ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => onSave(picks, themeId)}
-              disabled={isSaving}
-              className="rounded-xl bg-emerald-400 px-6 py-2.5 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.02] disabled:opacity-50"
-            >
-              {isSaving ? 'Saving…' : 'Save'}
-            </button>
-          </span>
-        </div>
+    <ModalShell title="Edit showcase" onClose={onClose} wide>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Background theme">
+        {SHOWCASE_THEMES.map((entry) => {
+          const active = entry.id === theme.id;
+          return (
+            <li key={entry.id}>
+              <button
+                type="button"
+                onClick={() => setThemeId(entry.id)}
+                aria-pressed={active}
+                className={cn(
+                  'block w-full overflow-hidden rounded-xl text-left ring-inset transition-colors',
+                  active
+                    ? 'ring-2 ring-emerald-500'
+                    : 'ring-1 ring-surface-border hover:ring-ink-muted',
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn('block h-12 w-full bg-gradient-to-br', entry.swatchClass)}
+                />
+                <span className="block px-2.5 py-1.5">
+                  <span className="block truncate text-xs font-semibold text-ink-body">
+                    {entry.name}
+                  </span>
+                  <span className="block text-[11px] text-ink-muted">
+                    {showcase.ownedThemes.includes(entry.id)
+                      ? 'Unlocked'
+                      : formatWikicoins(entry.priceCoins)}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="btn-ghost">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => onSave(theme.id)}
+          disabled={isSaving || theme.id === showcase.theme}
+          className="btn-primary"
+        >
+          {isSaving ? 'Saving…' : cost > 0 ? `Buy for ${formatWikicoins(cost)}` : 'Save'}
+        </button>
       </div>
-    </div>
+    </ModalShell>
   );
 }

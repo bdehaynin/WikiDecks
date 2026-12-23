@@ -1567,12 +1567,10 @@ function AuctionPage({
     };
   }, [auction.card.id, historyRetry]);
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const leading = auction.isHighestBidder;
-    // The top bidder only changes their maximum; their bid stays where it is.
-    const bid = leading ? auction.currentBid : Number.parseInt(amount, 10);
-    if (!leading && (!Number.isInteger(bid) || bid < minimum)) {
+  /** `onlyMaximum`: the top bidder changes their maximum and their bid stays where it is. */
+  async function submit(onlyMaximum: boolean) {
+    const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
+    if (!onlyMaximum && (!Number.isInteger(bid) || bid < minimum)) {
       setFeedback({
         kind: 'error',
         text: `Your bid must be at least ${formatWikicoins(minimum)}.`,
@@ -1581,7 +1579,7 @@ function AuctionPage({
     }
     const maxRaw = maxBid.trim();
     const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
-    if (leading ? !max || max < bid : max !== undefined && !(max >= bid)) {
+    if (onlyMaximum ? !max || max < bid : max !== undefined && !(max >= bid)) {
       setFeedback({
         kind: 'error',
         text: `Your maximum bid must be at least ${formatWikicoins(bid)}.`,
@@ -1601,8 +1599,8 @@ function AuctionPage({
         currentBid: result.leadingBid,
         expiresAt: result.expiresAt,
         highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
-        bidsCount: auction.bidsCount + (leading ? 0 : result.proxyDefended ? 2 : 1),
-        ...(leading ? { myMaxBid: max !== undefined && max > bid ? max : null } : {}),
+        bidsCount: auction.bidsCount + (onlyMaximum ? 0 : result.proxyDefended ? 2 : 1),
+        ...(onlyMaximum ? { myMaxBid: max !== undefined && max > bid ? max : null } : {}),
         isHighestBidder: !result.proxyDefended,
         hasBid: true,
       };
@@ -1612,7 +1610,7 @@ function AuctionPage({
           'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
         setFeedback({ kind: 'error', text });
         notify(text);
-      } else if (leading) {
+      } else if (onlyMaximum) {
         setMaxBid('');
         setFeedback(null);
         notify('Maximum bid saved.', 'success');
@@ -1789,7 +1787,13 @@ function AuctionPage({
               </>
             </div>
           ) : (
-            <form onSubmit={submit} className="panel space-y-2.5 px-4 py-3">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit(false);
+              }}
+              className="panel space-y-2.5 px-4 py-3"
+            >
               <div className="flex items-center justify-between gap-3 text-sm text-ink-muted">
                 <span>
                   Your balance:{' '}
@@ -1798,49 +1802,47 @@ function AuctionPage({
                   </span>{' '}
                   WikiCoins
                 </span>
-                {auction.isHighestBidder ? null : <span>Minimum bid: {formatNumber(minimum)}</span>}
+                <span>Minimum bid: {formatNumber(minimum)}</span>
               </div>
 
-              {auction.isHighestBidder ? null : (
-                <div className="flex flex-wrap items-stretch gap-2">
-                  <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
-                    <button
-                      type="button"
-                      aria-label="Lower your bid"
-                      onClick={() => step(-1)}
-                      className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
-                    >
-                      −
-                    </button>
-                    <input
-                      id="bid-amount"
-                      aria-label="Your bid"
-                      type="number"
-                      min={minimum}
-                      step={1}
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                      className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      aria-label="Raise your bid"
-                      onClick={() => step(1)}
-                      className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
-                    >
-                      +
-                    </button>
-                  </div>
+              <div className="flex flex-wrap items-stretch gap-2">
+                <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
                   <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="btn-primary min-w-[8rem] px-6"
+                    type="button"
+                    aria-label="Lower your bid"
+                    onClick={() => step(-1)}
+                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
-                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                    {isSubmitting ? 'Placing bid…' : 'Place bid'}
+                    −
+                  </button>
+                  <input
+                    id="bid-amount"
+                    aria-label="Your bid"
+                    type="number"
+                    min={minimum}
+                    step={1}
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Raise your bid"
+                    onClick={() => step(1)}
+                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                  >
+                    +
                   </button>
                 </div>
-              )}
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="btn-primary min-w-[8rem] px-6"
+                >
+                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  {isSubmitting ? 'Placing bid…' : 'Place bid'}
+                </button>
+              </div>
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <label htmlFor="bid-max" className="text-sm text-ink-muted">
@@ -1854,13 +1856,24 @@ function AuctionPage({
                   step={1}
                   value={maxBid}
                   onChange={(event) => setMaxBid(event.target.value)}
-                  placeholder={`At least ${formatNumber(minimum)}`}
+                  onKeyDown={(event) => {
+                    // Enter would press Place bid and raise the top bidder's own price.
+                    if (event.key !== 'Enter' || !auction.isHighestBidder) return;
+                    event.preventDefault();
+                    if (!isSubmitting) void submit(true);
+                  }}
+                  placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
                   aria-describedby="bid-max-hint"
                   className="min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 {auction.isHighestBidder ? (
-                  <button type="submit" disabled={isSubmitting} className="btn-primary px-5">
-                    {isSubmitting ? 'Saving…' : 'Set maximum'}
+                  <button
+                    type="button"
+                    onClick={() => void submit(true)}
+                    disabled={isSubmitting}
+                    className="btn-ghost px-5"
+                  >
+                    Set maximum
                   </button>
                 ) : null}
                 <p id="bid-max-hint" className="w-full text-xs text-ink-muted">

@@ -472,11 +472,22 @@ describe('placeBid proxy defense', () => {
     });
   });
 
-  it('never lets the leader raise their own price', async () => {
+  it('lets the leader raise their own bid, paying only the difference', async () => {
     tx.auction.findUnique.mockResolvedValue(liveAuction());
-    expect(await placeBid('a-1', 'u-prev', 150)).toEqual({ kind: 'already_leading' });
-    expect(tx.auction.updateMany).not.toHaveBeenCalled();
-    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(await placeBid('a-1', 'u-prev', 150)).toMatchObject({
+      kind: 'ok',
+      amount: 150,
+      leadingBid: 150,
+      outbidBidderId: null,
+    });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u-prev', coins: { gte: 50 } },
+      data: { coins: { decrement: 50 } },
+    });
+    // Nobody is refunded.
+    expect(tx.user.update).not.toHaveBeenCalled();
+    // The raise still has to reach the next minimum.
+    expect(await placeBid('a-1', 'u-prev', 100)).toMatchObject({ kind: 'too_low' });
   });
 
   it('lets the leader change only their maximum', async () => {

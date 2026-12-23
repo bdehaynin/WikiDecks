@@ -1704,12 +1704,11 @@ model PlayerWeeklyResult {
 }
 
 /// One weekly themed contest (`weekKey` = Monday date). The theme comes from
-/// the date (`lib/contests.ts`); the row keeps the trending titles gathered
-/// day by day for a trends week, and marks the week as paid out.
+/// the date (`lib/contests.ts`); the row marks the week as paid out.
 model WeeklyContest {
   weekKey        String    @id
   theme          String
-  /// Trends weeks only: Wikipedia titles that trended on any day so far.
+  /// No longer used, like `trendingDays`: from the retired trends weeks.
   trendingTitles String[]  @default([])
   /// UTC days (YYYY-MM-DD) whose trending list is already in `trendingTitles`.
   trendingDays   String[]  @default([])

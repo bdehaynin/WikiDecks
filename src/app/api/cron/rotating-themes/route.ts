@@ -1,6 +1,4 @@
 import { NextResponse } from 'next/server';
-import { guildWeek } from '@/lib/guilds';
-import { ensureContest } from '@/lib/server/contests';
 import { refreshRotatingThemes } from '@/lib/server/rotating-themes';
 
 export const runtime = 'nodejs';
@@ -22,16 +20,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Cron is not configured.' }, { status: 503 });
   if (request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`)
     return NextResponse.json({ error: 'Not authorized.' }, { status: 401 });
-  // Trends contest weeks: fold in today's Wikipedia trends even on a day
-  // nobody opens the leaderboard. Best-effort, never blocks the rebuild.
-  const contest = await ensureContest(guildWeek())
-    .then((row) => ({ week: row.weekKey, trendingTitles: row.trendingTitles.length }))
-    .catch((error: unknown) => {
-      console.error('[rotating-themes] contest trends failed:', error);
-      return null;
-    });
   try {
-    return NextResponse.json({ themes: await refreshRotatingThemes(), contest });
+    return NextResponse.json({ themes: await refreshRotatingThemes() });
   } catch (error) {
     console.error('[rotating-themes]', error);
     return NextResponse.json({ error: 'Could not rebuild the rotating themes.' }, { status: 500 });

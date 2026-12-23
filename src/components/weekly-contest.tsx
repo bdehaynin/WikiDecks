@@ -10,7 +10,7 @@
  */
 
 import Link from 'next/link';
-import { CalendarClock, Clock, Flame, Gift, PackageOpen, Sparkles } from 'lucide-react';
+import { CalendarClock, Clock, Gift, PackageOpen, Sparkles } from 'lucide-react';
 
 import type { WeeklyContestBoard } from '@/lib/api-client';
 import {
@@ -79,7 +79,6 @@ export function ThemeContest({
   friendIds: ReadonlySet<string>;
 }) {
   const { theme, lastWeek } = contest;
-  const trending = theme.kind === 'trending';
   const everyone = scope === 'everyone';
   const opportunity = everyone ? contestOpportunity(contest) : null;
   const entries: BoardEntry[] = contest.players.map((player) => ({
@@ -101,11 +100,7 @@ export function ThemeContest({
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-            {trending ? (
-              <Flame className="h-3.5 w-3.5" aria-hidden />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" aria-hidden />
-            )}
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
             Theme contest
           </p>
           <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
@@ -146,15 +141,12 @@ export function ThemeContest({
       />
 
       <BoardRules
-        summary={`Collect the most new ${trending ? 'trending' : theme.name} cards before Monday 00:00 UTC. Rarer cards score more.`}
+        summary={`Collect the most new ${theme.name} cards before Monday 00:00 UTC. Rarer cards score more.`}
       >
         <p>
           Each card counts once, the first time it joins your collection. Cards from packs,
           auctions, trades and crafting all count. Copies of a card you owned before Monday
           don&apos;t.
-          {trending && contest.trendingCards !== null
-            ? ` ${formatNumber(contest.trendingCards)} trending articles are cards so far.`
-            : ''}
         </p>
         <ul className="flex flex-wrap gap-1.5" aria-label="Points per new card">
           {RARITY_TIERS.map((tier) => (

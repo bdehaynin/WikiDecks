@@ -251,24 +251,21 @@ export type PlaceBidResult =
   | { kind: 'not_active' }
   | { kind: 'ended' }
   | { kind: 'own_auction' }
-  /** The leader bid again without a maximum: that would only raise their own price. */
-  | { kind: 'already_leading' }
   | { kind: 'too_low'; minimum: number }
   | { kind: 'insufficient'; minimum: number }
   | { kind: 'outpaced' };
 
 /**
- * The leader of a lot never bids against themselves: they can only set,
- * change or (at the current price) drop the maximum that defends their lead.
- * No coins move, no bid is added and the clock is left alone.
+ * The leader of a lot can set, change or (at the current price) drop the
+ * maximum that defends their lead without raising their bid. No coins move,
+ * no bid is added and the clock is left alone.
  */
 async function changeLeaderMaximum(
   tx: Prisma.TransactionClient,
   auction: { id: string; startingBid: number; currentBid: number; expiresAt: Date },
   leaderId: string,
-  maximum: number | undefined,
+  maximum: number,
 ): Promise<PlaceBidResult> {
-  if (maximum === undefined) return { kind: 'already_leading' };
   if (!Number.isInteger(maximum) || maximum < auction.currentBid) {
     return { kind: 'too_low', minimum: auction.currentBid };
   }
@@ -343,7 +340,13 @@ export async function placeBid(
         if (playerBid) return { kind: 'outpaced' } as const;
       }
 
-      if (auction.highestBidderId === bidderId) {
+      // The leader may raise their own bid like anyone else (owner's rule,
+      // 2026-12-23). At the current price they only change their maximum.
+      if (
+        auction.highestBidderId === bidderId &&
+        maxBid !== undefined &&
+        amount <= auction.currentBid
+      ) {
         return await changeLeaderMaximum(tx, auction, bidderId, maxBid);
       }
 
@@ -451,8 +454,9 @@ export async function placeBid(
        * minimum raise above its ceiling (never less than the amount they
        * typed, never more than their own ceiling). Duplicate copies are
        * first-class rows, so winning a card already in the collection simply
-       * adds another instance. They pay in full up front, and the previous
-       * holder is refunded below.
+       * adds another instance. A bidder raising their own standing bid only
+       * owes the difference - the rest is already escrowed. Everyone else
+       * pays in full up front, and the previous holder is refunded below.
        */
       const pay =
         rivalId !== null && !rivalForfeited
