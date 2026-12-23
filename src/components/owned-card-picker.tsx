@@ -250,8 +250,7 @@ export function OwnedCardPicker({
       </div>
       {forSale ? (
         <p className="text-sm text-ink-muted">
-          Favorites and cards already listed are hidden. Cards committed to trades or battles cannot
-          be listed.
+          Favorites and cards already listed are hidden. Cards locked in a battle cannot be listed.
         </p>
       ) : null}
       {error ? (

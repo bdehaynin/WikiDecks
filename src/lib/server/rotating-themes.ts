@@ -49,21 +49,24 @@ export async function rebuildRotatingTheme(
   theme: RotatingThemeDefinition,
   timeoutMs?: number,
 ): Promise<number> {
-  const rebuild = prisma.$queryRaw<Array<{ written: number }>>`
-    SELECT rebuild_rotating_theme_cards(
-      ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
-    ) AS written
-  `;
-  if (timeoutMs === undefined) {
-    const rows = await rebuild;
+  const rebuild = async (db: Pick<typeof prisma, '$queryRaw'>) => {
+    const rows = await db.$queryRaw<Array<{ written: number }>>`
+      SELECT rebuild_rotating_theme_cards(
+        ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
+      ) AS written
+    `;
     return Number(rows[0]?.written ?? 0);
-  }
-  const timeout = String(Math.max(1, Math.floor(timeoutMs)));
-  const [, rows] = await prisma.$transaction([
-    prisma.$queryRaw`SELECT set_config('statement_timeout', ${timeout}, true)`,
-    rebuild,
-  ]);
-  return Number(rows[0]?.written ?? 0);
+  };
+  if (timeoutMs === undefined) return rebuild(prisma);
+  const limit = Math.max(1, Math.floor(timeoutMs));
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(limit)}, true)`;
+      return rebuild(tx);
+    },
+    // Prisma gives up on a transaction after 5 s by default, and then undoes a finished rebuild.
+    { timeout: limit + 5_000, maxWait: 10_000 },
+  );
 }
 
 /** Cards per rarity in a theme's list. */

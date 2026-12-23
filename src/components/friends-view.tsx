@@ -66,7 +66,10 @@ export function FriendsView() {
   const loadedRef = useRef(false);
   const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
+  const lastRead = useRef(0);
+
   const read = useCallback(async () => {
+    const number = ++lastRead.current;
     try {
       const result = await listFriends();
       const cursors = { ...(result.nextCursors ?? EMPTY_NEXT_CURSORS) };
@@ -83,6 +86,8 @@ export function FriendsView() {
           cursors[kind] = more.nextCursors?.[kind] ?? null;
         }
       }
+      // An answer that comes in after a newer one would bring back a request already dealt with.
+      if (number !== lastRead.current) return;
       setFriends(rows.friends);
       setIncoming(rows.incoming);
       setOutgoing(rows.outgoing);
