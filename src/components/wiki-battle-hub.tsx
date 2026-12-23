@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -85,12 +85,25 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     notify('The connection was lost. If your battle started, it is in the list below.');
   }
 
+  // Leaving while the battle is being made must not pull the player back.
+  const hereRef = useRef(false);
+  useEffect(() => {
+    hereRef.current = true;
+    return () => {
+      hereRef.current = false;
+    };
+  }, []);
+  function enter(path: string) {
+    if (hereRef.current) router.push(path);
+    else notify('Your battle is ready on the Battle page.', 'success');
+  }
+
   async function quickMatch() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await battleRequest<{ id: string }>('/api/battles/quick', {}, 'POST');
-      router.push(`/battle/${result.id}`);
+      enter(`/battle/${result.id}`);
     } catch (cause) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) setNeedCards(true);
       else if (answerLost(cause)) await showRunning();
@@ -106,10 +119,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     try {
       if (opponentId) {
         const result = await battleRequest<{ id: string }>('/api/battles', { opponentId }, 'POST');
-        router.push(`/battle/${result.id}`);
+        enter(`/battle/${result.id}`);
       } else {
         const result = await battleRequest<{ code: string }>('/api/parties', {}, 'POST');
-        router.push(`/battle/group/${result.code}`);
+        enter(`/battle/group/${result.code}`);
       }
     } catch (cause) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) {

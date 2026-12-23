@@ -716,16 +716,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const cancelListing = useCallback(
     async (auctionId: string) => {
+      // Drop it at once so the cancelled lot doesn't linger until the answer comes.
+      setMyListings((current) => current.filter((listing) => listing.id !== auctionId));
       try {
         await cancelAuction(auctionId);
-        // Drop it at once so the cancelled lot doesn't linger until the reload.
-        setMyListings((current) => current.filter((listing) => listing.id !== auctionId));
         notify('Listing cancelled.', 'success');
         await Promise.all([refresh(), refreshListings()]);
       } catch (cause) {
-        const message = errorMessage(cause, 'Could not cancel the listing.');
-        setError(message);
-        notify(message);
+        notify(errorMessage(cause, 'Could not cancel the listing.'));
+        // Still for sale, or gone after all: the lists say which.
+        await Promise.all([refresh(), refreshListings()]);
       }
     },
     [refresh, refreshListings, notify],

@@ -96,6 +96,8 @@ export async function bulkCollectionAction(
     });
     let updated = 0;
     let coinsCredited = 0;
+    // Copies that were already as asked: neither changed nor skipped.
+    let unchanged = 0;
     if (action === 'discard') {
       // Discarding a pinned copy would silently leave a hole in the showcase.
       const owner = await tx.user.findUnique({
@@ -144,7 +146,10 @@ export async function bulkCollectionAction(
             ).map((c) => c.userCardId)
           : [],
       );
-      const eligible = copies.filter(
+      const wanted = action === 'favorite';
+      const toChange = copies.filter((c) => c.isFavorite !== wanted);
+      unchanged = copies.length - toChange.length;
+      const eligible = toChange.filter(
         (c) => action === 'unfavorite' || (!c.inAuction && !locked.has(c.id)),
       );
       const result = await tx.userCard.updateMany({
@@ -177,7 +182,7 @@ export async function bulkCollectionAction(
     });
     return {
       updated,
-      skipped: ids.length - updated,
+      skipped: ids.length - updated - unchanged,
       coinsCredited,
       coins: owner.coins,
     };

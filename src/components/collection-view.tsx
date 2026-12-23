@@ -326,6 +326,8 @@ export function CollectionView() {
     ...(data?.userTags ?? []),
   ]);
   useEffect(() => {
+    // Nothing loaded yet: filters kept from Back are not orphans.
+    if (!data) return;
     setTagFilter((current) => {
       const kept = current.filter(
         (entry) =>
@@ -342,7 +344,8 @@ export function CollectionView() {
   // Same orphan guard for a picked category.
   const userCollections = data?.userCollections ?? [];
   useEffect(() => {
-    if (category?.kind === 'exact' && !userCollections.includes(category.value)) setCategory(null);
+    if (data && category?.kind === 'exact' && !userCollections.includes(category.value))
+      setCategory(null);
     // Runs only when the category list itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.userCollections]);
@@ -387,6 +390,7 @@ export function CollectionView() {
    * The grid star stands for the whole stack: it is filled only when every
    * copy that can be one is a favorite, and a tap protects (or releases) them.
    */
+  const starQueue = useRef<Promise<unknown>>(Promise.resolve());
   async function toggleFavorite(copies: CollectionCard[]) {
     const next = !isStackFavorite(copies);
     const targets = next ? starrable(copies) : copies;
@@ -413,8 +417,14 @@ export function CollectionView() {
         : current,
     );
     try {
-      if (targets.length === 1) await setFavorite(targets[0]!.userCardId, next);
-      else await manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] });
+      // One at a time: two quick taps sent together could arrive in the wrong order.
+      const save = starQueue.current.then((): Promise<unknown> =>
+        targets.length === 1
+          ? setFavorite(targets[0]!.userCardId, next)
+          : manageCollection({ action: next ? 'favorite' : 'unfavorite', ids: [...ids] }),
+      );
+      starQueue.current = save.catch(() => {});
+      await save;
     } catch (cause) {
       const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);

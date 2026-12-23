@@ -27,6 +27,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+
 import { useSession } from 'next-auth/react';
 import { Loader2 } from 'lucide-react';
 
@@ -51,6 +52,7 @@ import { FameTab, type FamePeriod } from './leaderboard-fame';
 import { WeeklyTab } from './leaderboard-weekly';
 import { LoadError } from './load-error';
 import { RecentBattlesPanel } from './recent-battles';
+import { useKeptPlace } from './use-kept-place';
 
 const PANEL_ID = 'leaderboard-panel';
 const tabId = (value: LeaderboardTab) => `leaderboard-tab-${value}`;
@@ -83,7 +85,9 @@ function useOnDemand<T>(load: () => Promise<T>, fallbackError: string, active: b
 export function LeaderboardView() {
   const { data: session, status } = useSession();
   const [tab, setTab] = useState<LeaderboardTab | null>(null);
-  const [scope, setScope] = useState<LeaderboardScope>('everyone');
+  const { kept, keep } = useKeptPlace<LeaderboardScope>('leaderboard');
+  const [scope, setScope] = useState<LeaderboardScope>(kept ?? 'everyone');
+  useEffect(() => keep(scope), [keep, scope]);
   const [period, setPeriod] = useState<FamePeriod>('season');
   const [jumpToContest, setJumpToContest] = useState(false);
   const tabRefs = useRef(new Map<LeaderboardTab, HTMLButtonElement>());

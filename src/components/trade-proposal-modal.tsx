@@ -342,14 +342,25 @@ export function TradeProposalModal({
       onCreated(outcome);
     } catch (cause) {
       const refusedId =
-        cause instanceof ApiError && cause.body?.code === 'CARD_FAVORITED'
-          ? cause.body.userCardId
-          : null;
+        cause instanceof ApiError && cause.body?.userCardId ? cause.body.userCardId : null;
       const refused = [...(mine ?? []), ...(theirs ?? [])].find(
         (entry) => entry.userCardId === refusedId,
       );
+      if (refused) {
+        const without = (current: Set<string>) =>
+          new Set([...current].filter((id) => id !== refused.userCardId));
+        setSelectedMine(without);
+        setSelectedTheirs(without);
+      }
+      const code = cause instanceof ApiError ? cause.body?.code : null;
+      const reason =
+        code === 'CARD_FAVORITED'
+          ? 'is now a favorite'
+          : code === 'LOCKED_IN_AUCTION'
+            ? 'is now in an auction'
+            : 'changed hands';
       const message = refused
-        ? `${refused.displayTitle} is now a favorite and can’t be traded.`
+        ? `${refused.displayTitle} ${reason}, so it was taken out of your offer.`
         : answerLost(cause)
           ? 'The connection was lost. Check your Sent offers before trying again.'
           : cause instanceof ApiError && cause.body?.code === 'ALREADY_OFFERED'

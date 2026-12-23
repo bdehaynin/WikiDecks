@@ -169,6 +169,16 @@ export function answerLost(error: unknown): boolean {
   return error instanceof ApiError && error.status === 0;
 }
 
+/** Ask once more when the answer is lost. Only for requests that say what must be, never "do it again". */
+async function askTwice<T>(ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (!answerLost(error)) throw error;
+    return ask();
+  }
+}
+
 /**
  * Open a pack: try without Turnstile first, and only request it after a step-up
  * response. An answer lost on the way does not mean nothing happened, so the
@@ -2918,11 +2928,13 @@ export function setUserSettings(input: {
 }): Promise<{
   settings: UserSettings;
 }> {
-  return request<{ settings: UserSettings }>('/api/user/settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+  return askTwice(() =>
+    request<{ settings: UserSettings }>('/api/user/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }),
+  );
 }
 
 /** Rename the caller's account (OAuth and credentials users alike). */
@@ -3285,11 +3297,13 @@ export function manageCollection(
   });
 }
 export function setProfileVisibility(isPublic: boolean): Promise<{ public: boolean }> {
-  return request('/api/profile/visibility', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ public: isPublic }),
-  });
+  return askTwice(() =>
+    request('/api/profile/visibility', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ public: isPublic }),
+    }),
+  );
 }
 export function renameGallery(index: number, name: string): Promise<{ ok: boolean }> {
   return request('/api/user/showcase/gallery', {

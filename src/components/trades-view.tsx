@@ -339,7 +339,11 @@ export function TradesView() {
         <TradeProposalModal
           receiverId={proposeTarget.id}
           receiverUsername={proposeTarget.username}
-          onClose={() => setProposeTarget(null)}
+          onClose={() => {
+            setProposeTarget(null);
+            // An offer whose answer was lost may have been sent all the same.
+            void refresh();
+          }}
           onCreated={(outcome) => {
             const username = proposeTarget.username;
             setProposeTarget(null);

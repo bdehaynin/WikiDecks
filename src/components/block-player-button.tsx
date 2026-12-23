@@ -28,12 +28,15 @@ export function BlockPlayerButton({
   username,
   blocked,
   onChange,
+  report = false,
   className = 'btn-ghost !px-3 !py-1.5 text-sm',
 }: {
   userId: string;
   username: string;
   blocked: boolean;
   onChange: (blocked: boolean) => void;
+  /** Offer a report beside Unblock, on a profile. */
+  report?: boolean;
   className?: string;
 }) {
   const { notify } = useToast();
@@ -71,6 +74,11 @@ export function BlockPlayerButton({
         )}
         {blocked ? 'Unblock' : 'Block'}
       </button>
+      {blocked && report ? (
+        <a className="btn-ghost !px-3 !py-1.5 text-sm" href={reportHref(userId, username)}>
+          Report
+        </a>
+      ) : null}
       {asking ? (
         <ConfirmDialog
           title={`Block ${username}?`}

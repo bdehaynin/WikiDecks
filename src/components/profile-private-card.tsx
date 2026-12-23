@@ -116,6 +116,7 @@ export function ProfilePrivateCard({
           userId={player.id}
           username={player.username}
           blocked={tie === 'blocked'}
+          report
           onChange={onChanged}
         />
       ) : null}

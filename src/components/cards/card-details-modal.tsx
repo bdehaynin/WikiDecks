@@ -47,6 +47,7 @@ import {
 
 import {
   ApiError,
+  answerLost,
   dustCard,
   errorMessage,
   getAuctionBids,
@@ -517,6 +518,11 @@ export function CardDetailsModal({
             : 'This card is committed to an auction, trade, or battle and cannot be discarded.'
           : errorMessage(cause, 'Could not discard the card.');
       tell(message, 'error');
+      // Discarded after all, now or by a first try whose answer was lost: show what is left.
+      if (answerLost(cause) || (cause instanceof ApiError && cause.status === 404)) {
+        onChanged();
+        onClose();
+      }
     } finally {
       setIsDusting(false);
       setConfirmingDust(false);

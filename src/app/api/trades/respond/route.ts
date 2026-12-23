@@ -75,9 +75,13 @@ export async function POST(request: Request) {
           { code: 'FAVORITE', userCardId: result.userCardId },
         );
       case 'insufficient_funds':
-        return fail('One side can no longer cover the WikiCoin stake.', 409, {
-          code: 'INSUFFICIENT_FUNDS',
-        });
+        return fail(
+          result.side === 'RECEIVER'
+            ? 'You do not have enough WikiCoins to accept this offer.'
+            : 'The other player no longer has the WikiCoins they offered.',
+          409,
+          { code: 'INSUFFICIENT_FUNDS' },
+        );
       case 'ok':
         return NextResponse.json({
           tradeId: result.tradeId,
