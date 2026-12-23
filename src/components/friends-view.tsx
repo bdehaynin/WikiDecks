@@ -34,6 +34,7 @@ import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { LoadError } from './load-error';
+import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -61,14 +62,29 @@ export function FriendsView() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadedRef = useRef(false);
+  const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
   const refresh = useCallback(async () => {
     try {
       const result = await listFriends();
-      setFriends(result.friends);
-      setIncoming(result.incoming);
-      setOutgoing(result.outgoing);
-      setNextCursors(result.nextCursors ?? EMPTY_NEXT_CURSORS);
+      const cursors = { ...(result.nextCursors ?? EMPTY_NEXT_CURSORS) };
+      const rows = {
+        friends: result.friends,
+        incoming: result.incoming,
+        outgoing: result.outgoing,
+      };
+      // Pages opened with "Load more" are read again too, so the lists keep their length.
+      for (const kind of ['friends', 'incoming', 'outgoing'] as const) {
+        for (let page = 1; page < pagesRef.current[kind] && cursors[kind]; page += 1) {
+          const more = await listFriends({ [kind]: cursors[kind] });
+          Object.assign(rows, { [kind]: [...rows[kind], ...more[kind]] });
+          cursors[kind] = more.nextCursors?.[kind] ?? null;
+        }
+      }
+      setFriends(rows.friends);
+      setIncoming(rows.incoming);
+      setOutgoing(rows.outgoing);
+      setNextCursors(cursors);
       loadedRef.current = true;
       setLoadError(null);
     } catch (cause) {
@@ -93,6 +109,7 @@ export function FriendsView() {
       } else {
         setOutgoing((current) => appendUnique(current, result.outgoing, (row) => row.friendshipId));
       }
+      pagesRef.current[kind] += 1;
       setNextCursors((current) => ({
         ...current,
         [kind]: result.nextCursors?.[kind] ?? null,
@@ -105,7 +122,11 @@ export function FriendsView() {
   }
 
   useEffect(() => {
-    if (status === 'authenticated') void refresh();
+    if (status !== 'authenticated') return;
+    void refresh();
+    const again = () => void refresh();
+    window.addEventListener(NOTICE_OPENED_EVENT, again);
+    return () => window.removeEventListener(NOTICE_OPENED_EVENT, again);
   }, [status, refresh]);
 
   async function search(event?: React.FormEvent) {

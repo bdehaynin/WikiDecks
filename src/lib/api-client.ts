@@ -2462,6 +2462,22 @@ export function listFriends(cursors: FriendListCursors = {}): Promise<{
   }>(`/api/friends${query ? `?${query}` : ''}`);
 }
 
+/** Friends load 50 at a time; this many pages covers any real friend list. */
+const MAX_FRIEND_PAGES = 40;
+
+/** Every friend, for pickers that search the whole list. */
+export async function listAllFriends(): Promise<FriendView[]> {
+  const all: FriendView[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < MAX_FRIEND_PAGES; page += 1) {
+    const result = await listFriends(cursor ? { friends: cursor } : {});
+    all.push(...result.friends);
+    cursor = result.nextCursors?.friends ?? null;
+    if (!cursor) break;
+  }
+  return all;
+}
+
 /** Ask another player to be friends (reverse pending auto-accepts). */
 export function sendFriendRequest(
   userId: string,
@@ -3018,6 +3034,7 @@ export interface TradeBuckets {
   incoming: TradeView[];
   outgoing: TradeView[];
   history: TradeView[];
+  historyHasMore?: boolean;
 }
 
 export interface PublicInventoryCard extends TradeCardView {
@@ -3046,6 +3063,13 @@ export interface PublicInventoryQuery {
 /** The caller's trades: incoming, outgoing and settled history. */
 export function listTrades(): Promise<TradeBuckets> {
   return request<TradeBuckets>('/api/trades');
+}
+
+/** Settled trades older than the first `offset`. */
+export function listTradeHistory(
+  offset: number,
+): Promise<Pick<TradeBuckets, 'history' | 'historyHasMore'>> {
+  return request(`/api/trades?historyOffset=${offset}`);
 }
 
 /** Where a sent offer stands right after sending. */

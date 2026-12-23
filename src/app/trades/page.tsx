@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
 import { TradesView } from '@/components/trades-view';
@@ -19,7 +20,10 @@ export default function TradesPage() {
         <h1 className="text-2xl font-bold tracking-tight text-ink">Trades</h1>
       </header>
 
-      <TradesView />
+      {/* The view reads the address (`?tab=history`), which a static page only has in the browser. */}
+      <Suspense fallback={null}>
+        <TradesView />
+      </Suspense>
     </div>
   );
 }

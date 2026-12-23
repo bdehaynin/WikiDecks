@@ -1295,6 +1295,7 @@ model WikiBattle {
   @@index([opponentId, status])
   @@index([cardIds], type: Gin)
   @@index([challengerId, opponentId, ratingSeason])
+  @@index([status, updatedAt])
   @@map("wiki_battles")
 }
 

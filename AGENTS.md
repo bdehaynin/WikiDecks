@@ -229,3 +229,8 @@ One line each, newest last.
   in a row. Check `searchesInside()` first, or "C++" and "a-ha" read the whole cards table.
 - 2026-12-23: reloading a page cancels its requests, and the catch block still runs. Do not treat
   a lost answer (`answerLost()`) as proof that nothing happened.
+- 2026-12-23: in a Serializable transaction, a row lock that waits still reads the database as it was
+  before the wait. Code that only locks copies must also write to them, or a card can be sold while
+  it is being locked into a battle (see `ownedCards` in `wiki-battles.ts`).
+- 2026-12-23: a daily cap that counts rows needs the player's row locked first (`FOR UPDATE`), or
+  requests finishing together all count zero.

@@ -45,10 +45,14 @@ const OPEN_POLL_MS = 4_000;
 /** Messages per read (`MESSAGE_LIMIT` in app/api/messages): a full page may hide earlier ones. */
 const THREAD_PAGE = 50;
 
+/** A list this short needs no search field. */
+const THREADS_WITHOUT_SEARCH = 10;
+
 export function MessagesView({ initialWith }: { initialWith: string | null }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
 
+  const [nameFilter, setNameFilter] = useState('');
   const [threads, setThreads] = useState<MessageThreadView[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialWith);
   // The address always names the open conversation: a link to another one (the
@@ -100,6 +104,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   useVisiblePolling(loadThreads, THREAD_POLL_MS, status === 'authenticated');
 
+  const wantedName = nameFilter.trim().toLocaleLowerCase();
+  const listed = threads.filter((thread) =>
+    thread.username.toLocaleLowerCase().includes(wantedName),
+  );
   const active = threads.find((thread) => thread.userId === activeId) ?? null;
 
   // Deep-linked threads may have no messages yet (no thread row exists):
@@ -172,7 +180,19 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           </p>
         ) : threads.length > 0 ? (
           <ul className="space-y-1.5">
-            {threads.map((thread) => (
+            {threads.length > THREADS_WITHOUT_SEARCH ? (
+              <li>
+                <input
+                  type="search"
+                  value={nameFilter}
+                  onChange={(event) => setNameFilter(event.target.value)}
+                  placeholder="Search a player…"
+                  aria-label="Search conversations by player"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
+                />
+              </li>
+            ) : null}
+            {listed.map((thread) => (
               <li key={thread.userId}>
                 <button
                   type="button"

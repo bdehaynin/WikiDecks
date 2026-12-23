@@ -359,7 +359,7 @@ export async function GET() {
           outcome.label === 'Completed'
             ? 'The cards and WikiCoins have moved. See them in your collection.'
             : (outcome.reason ?? 'See it in your trade history.'),
-        href: '/trades',
+        href: '/trades?tab=history',
         createdAt: answeredAt.toISOString(),
       });
     }
@@ -408,7 +408,7 @@ export async function GET() {
         kind: 'sale',
         title: `${sale.card.displayTitle} sold`,
         detail: `${buyer} bought it for ${sale.currentBid.toLocaleString('en-US')} WikiCoins. Your proceeds were added to your balance.`,
-        href: '/auctions',
+        href: '/auctions?tab=sales',
         createdAt: sale.updatedAt.toISOString(),
       });
     }

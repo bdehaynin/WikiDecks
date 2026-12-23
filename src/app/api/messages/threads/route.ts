@@ -53,7 +53,7 @@ export async function GET() {
         GROUP BY "peerId"
       )
       SELECT activity."peerId", activity.unread,
-        latest."content", latest."createdAt", latest."senderId"
+        LEFT(latest."content", 160) AS "content", latest."createdAt", latest."senderId"
       FROM activity
       CROSS JOIN LATERAL (
         SELECT message."content", message."createdAt", message."senderId"

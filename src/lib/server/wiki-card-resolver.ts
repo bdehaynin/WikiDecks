@@ -69,6 +69,7 @@ export interface ResolvedWikiCard {
 export type ResolveWikiCardResult =
   | { kind: 'ok'; card: ResolvedWikiCard; created: boolean }
   | { kind: 'bad_title' }
+  | { kind: 'limited' }
   | { kind: 'not_found'; title: string }
   | { kind: 'ineligible'; title: string; reason: string };
 
@@ -262,7 +263,11 @@ export async function persistProfile(
  * except genuine upstream/network errors, which propagate to the route's
  * 500 like every other server failure.
  */
-export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveWikiCardResult> {
+export async function getOrCreateWikiCard(
+  titleOrSlug: string,
+  /** Asked only before a new card is made; false stops there with `limited`. */
+  mayCreate: () => Promise<boolean> = async () => true,
+): Promise<ResolveWikiCardResult> {
   const normalized = normalizeTitle(titleOrSlug);
   if (
     !normalized ||
@@ -277,6 +282,8 @@ export async function getOrCreateWikiCard(titleOrSlug: string): Promise<ResolveW
   if (existing && (!sourceIndex || existing.statsSourceIndexId === sourceIndex.id)) {
     return { kind: 'ok', card: toResolvedCard(existing), created: false };
   }
+
+  if (!existing && !(await mayCreate())) return { kind: 'limited' };
 
   let profile: CardProfile | null = null;
   try {

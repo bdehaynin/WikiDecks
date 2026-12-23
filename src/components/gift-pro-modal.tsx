@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Gift, Loader2, Search } from 'lucide-react';
 
-import { errorMessage, listFriends, startCheckout, type FriendView } from '@/lib/api-client';
+import { errorMessage, listAllFriends, startCheckout, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import {
   getProGiftOption,
@@ -47,9 +47,9 @@ export function GiftProModal({
 
   useEffect(() => {
     let cancelled = false;
-    void listFriends()
-      .then((result) => {
-        if (!cancelled) setFriends(result.friends);
+    void listAllFriends()
+      .then((all) => {
+        if (!cancelled) setFriends(all);
       })
       .catch((cause: unknown) => {
         if (!cancelled) {

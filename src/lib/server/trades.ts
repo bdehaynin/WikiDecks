@@ -102,6 +102,20 @@ async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promis
 // core inside one transaction instead of duplicating its guards.
 type TradeTx = Pick<typeof prisma, 'user' | 'userCard' | 'auction' | 'trade' | 'friendship'>;
 
+async function areFriends(tx: Pick<TradeTx, 'friendship'>, a: string, b: string) {
+  const friendship = await tx.friendship.findFirst({
+    where: {
+      status: 'ACCEPTED',
+      OR: [
+        { requesterId: a, addresseeId: b },
+        { requesterId: b, addresseeId: a },
+      ],
+    },
+    select: { id: true },
+  });
+  return friendship !== null;
+}
+
 async function createTradeInTx(
   tx: TradeTx,
   senderId: string,
@@ -118,17 +132,8 @@ async function createTradeInTx(
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
   // Trades only go between friends (owner's rule, 2026-12-19). A counter
   // is a new offer too, so it needs the friendship to still stand.
-  const friendship = await tx.friendship.findFirst({
-    where: {
-      status: 'ACCEPTED',
-      OR: [
-        { requesterId: senderId, addresseeId: input.receiverId },
-        { requesterId: input.receiverId, addresseeId: senderId },
-      ],
-    },
-    select: { id: true },
-  });
-  if (!friendship) return { kind: 'not_friends', username: receiver.username } as const;
+  if (!(await areFriends(tx, senderId, input.receiverId)))
+    return { kind: 'not_friends', username: receiver.username } as const;
   // A player run by the game answers at once (`botRespondToTrade`).
 
   // Anti-spam: cap the offers left waiting, per partner and overall. A
@@ -364,6 +369,7 @@ export async function listTrades(userId: string): Promise<{
   incoming: TradeView[];
   outgoing: TradeView[];
   history: TradeView[];
+  historyHasMore: boolean;
 }> {
   const [incomingRows, outgoingRows, historyRows] = await Promise.all([
     prisma.trade.findMany({
@@ -376,15 +382,7 @@ export async function listTrades(userId: string): Promise<{
       include: TRADE_INCLUDE,
       orderBy: { createdAt: 'desc' },
     }),
-    prisma.trade.findMany({
-      where: {
-        OR: [{ senderId: userId }, { receiverId: userId }],
-        status: { not: TRADE_PENDING },
-      },
-      include: TRADE_INCLUDE,
-      orderBy: { updatedAt: 'desc' },
-      take: 30,
-    }),
+    listTradeHistory(userId),
   ]);
   const incoming = incomingRows.map(toTradeView);
   const outgoing = outgoingRows.map(toTradeView);
@@ -392,7 +390,30 @@ export async function listTrades(userId: string): Promise<{
     ...incoming.flatMap((trade) => trade.offeredCards.filter((slot) => slot.side === 'SENDER')),
     ...outgoing.flatMap((trade) => trade.offeredCards.filter((slot) => slot.side === 'RECEIVER')),
   ]);
-  return { incoming, outgoing, history: historyRows.map(toTradeView) };
+  return { incoming, outgoing, ...historyRows };
+}
+
+const HISTORY_PAGE = 30;
+
+/** Settled trades, newest first, one page from `offset`. */
+export async function listTradeHistory(
+  userId: string,
+  offset = 0,
+): Promise<{ history: TradeView[]; historyHasMore: boolean }> {
+  const rows = await prisma.trade.findMany({
+    where: {
+      OR: [{ senderId: userId }, { receiverId: userId }],
+      status: { not: TRADE_PENDING },
+    },
+    include: TRADE_INCLUDE,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    skip: offset,
+    take: HISTORY_PAGE + 1,
+  });
+  return {
+    history: rows.slice(0, HISTORY_PAGE).map(toTradeView),
+    historyHasMore: rows.length > HISTORY_PAGE,
+  };
 }
 
 /**
@@ -537,6 +558,10 @@ export async function respondTrade(
           invalidatedTrades: 0,
           invalidatedAuctions: 0,
         } as const;
+      }
+
+      if (callerId === trade.receiverId && !(await areFriends(tx, trade.senderId, callerId))) {
+        return { kind: 'forbidden', detail: 'You can only trade with friends.' } as const;
       }
 
       // Lock all copies before the final ownership and battle checks. Battle

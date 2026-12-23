@@ -45,14 +45,14 @@ export const FIRST_STEPS: readonly FirstStepDefinition[] = [
   {
     id: 'join_guild',
     title: "Join a guild, like Newcomers' Lodge",
-    hint: 'Guild mates share wishlists and climb the monthly board together.',
+    hint: 'Guild mates share wishlists, chat and give each other cards.',
     href: '/guilds',
     cta: 'Find a guild',
   },
   {
     id: 'win_battle',
     title: 'Win a battle',
-    hint: 'Three cards, a few quiz questions about their articles. Quick match is the easy start.',
+    hint: 'Three cards, a few quiz questions about their articles. Quick match is the easy start. Group battles do not count.',
     href: '/battle',
     cta: 'Battle',
   },

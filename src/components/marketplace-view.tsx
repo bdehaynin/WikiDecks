@@ -103,6 +103,33 @@ function uniqueLots(lots: AuctionListing[]): AuctionListing[] {
   return [...new Map(lots.map((lot) => [lot.id, lot])).values()];
 }
 
+/**
+ * The first page read again, in front of the older pages already on screen, so
+ * coming back to a long list neither shortens it nor loses the player's place.
+ */
+export function mergeFreshBids(current: MyBidsResult | null, fresh: MyBidsResult): MyBidsResult {
+  if (!current) return fresh;
+  const seen = new Set([...fresh.active, ...fresh.history].map((bid) => bid.auctionId));
+  const older = (rows: MyBid[]) => rows.filter((bid) => !seen.has(bid.auctionId));
+  const moreActive = fresh.activeCursor !== null && current.active.length > fresh.active.length;
+  const moreHistory = fresh.historyCursor !== null && current.history.length > fresh.history.length;
+  return {
+    ...fresh,
+    ...(moreActive
+      ? {
+          active: [...fresh.active, ...older(current.active)],
+          activeCursor: current.activeCursor,
+        }
+      : {}),
+    ...(moreHistory
+      ? {
+          history: [...fresh.history, ...older(current.history)],
+          historyCursor: current.historyCursor,
+        }
+      : {}),
+  };
+}
+
 function timeLeft(expiresAt: string, now: number): string {
   const ms = new Date(expiresAt).getTime() - now;
   if (Number.isNaN(ms) || ms <= 0) return 'Ended';
@@ -234,7 +261,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const debouncedSearch = useDebouncedValue(search);
   // A notice links to its card with `?q=`. The address is cleared once read, so
   // the same link works again after the player has moved on.
-  const askedSearch = useSearchParams()?.get('q') ?? null;
+  const query = useSearchParams();
+  const askedSearch = query?.get('q') ?? null;
+  const askedSales = query?.get('tab') === 'sales';
+  useEffect(() => {
+    if (!askedSales) return;
+    setTab('listings');
+    setListingView('sales');
+    setBidTarget(null);
+    window.history.replaceState(window.history.state, '', '/auctions');
+  }, [askedSales]);
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
@@ -290,6 +326,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
   const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
+  const [salesHasMore, setSalesHasMore] = useState(false);
   const [listingsLoading, setListingsLoading] = useState(false);
   const [salesLoading, setSalesLoading] = useState(false);
   const [bids, setBids] = useState<MyBidsResult | null>(null);
@@ -382,10 +419,28 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const loadMoreLots = useCallback(async () => {
     setBoardLoadingMore(true);
-    boardPagesRef.current += 1;
-    await refresh();
-    setBoardLoadingMore(false);
-  }, [refresh]);
+    const request = ++boardRequestRef.current;
+    try {
+      const page = await listAuctions({
+        rarity,
+        sort,
+        q: debouncedSearch,
+        limit: BOARD_PAGE,
+        offset: boardPagesRef.current * BOARD_PAGE,
+      });
+      if (request !== boardRequestRef.current) return;
+      boardPagesRef.current += 1;
+      setAuctions((current) => uniqueLots([...current, ...page.auctions]));
+      setBoardHasMore(page.hasMore ?? false);
+      setError(null);
+    } catch (cause) {
+      if (request === boardRequestRef.current) {
+        setError(errorMessage(cause, 'Could not load more lots.'));
+      }
+    } finally {
+      setBoardLoadingMore(false);
+    }
+  }, [rarity, sort, debouncedSearch]);
 
   // Countdowns under an hour show seconds, so they must tick every second;
   // longer ones only show minutes and can refresh on the slow tick.
@@ -458,6 +513,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     try {
       const board = await listAuctions({ mine: true, pastSales: true, limit: 60 });
       setPastSales(board.auctions);
+      setSalesHasMore(board.hasMore ?? false);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your past sales.'));
     } finally {
@@ -465,10 +521,29 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     }
   }, [notify]);
 
+  const loadMoreSales = useCallback(async () => {
+    setSalesLoading(true);
+    try {
+      const page = await listAuctions({
+        mine: true,
+        pastSales: true,
+        limit: 60,
+        offset: pastSales?.length ?? 0,
+      });
+      setPastSales((current) => uniqueLots([...(current ?? []), ...page.auctions]));
+      setSalesHasMore(page.hasMore ?? false);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load older sales.'));
+    } finally {
+      setSalesLoading(false);
+    }
+  }, [pastSales?.length, notify]);
+
   const refreshBids = useCallback(async () => {
     setBidsLoading(true);
     try {
-      setBids(await getMyBids());
+      const fresh = await getMyBids();
+      setBids((current) => mergeFreshBids(current, fresh));
       bidsLoadedAt.current = Date.now();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not load your bids.'));
@@ -850,6 +925,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               gridSize={gridSize}
               listings={myListings}
               pastSales={pastSales ?? []}
+              salesHasMore={salesHasMore}
+              onMoreSales={() => void loadMoreSales()}
               view={listingView}
               onViewChange={setListingView}
               salesLoading={salesLoading}
@@ -1148,6 +1225,8 @@ function MyListingsPanel({
   gridSize,
   listings,
   pastSales,
+  salesHasMore,
+  onMoreSales,
   view,
   onViewChange,
   salesLoading,
@@ -1161,6 +1240,8 @@ function MyListingsPanel({
   gridSize: CardGridSize;
   listings: AuctionListing[];
   pastSales: AuctionListing[];
+  salesHasMore: boolean;
+  onMoreSales: () => void;
   view: 'active' | 'sales';
   onViewChange: (view: 'active' | 'sales') => void;
   salesLoading: boolean;
@@ -1185,7 +1266,7 @@ function MyListingsPanel({
         <SectionTab
           active={showingSales}
           onClick={() => onViewChange('sales')}
-          label={`Past sales (${pastSales.length})`}
+          label={`Past sales (${pastSales.length}${salesHasMore ? '+' : ''})`}
         />
       </div>
       <div className="panel flex flex-wrap items-center gap-3 p-4">
@@ -1230,6 +1311,18 @@ function MyListingsPanel({
               />
             </li>
           ))}
+          {salesHasMore ? (
+            <li className="col-span-full flex justify-center">
+              <button
+                type="button"
+                onClick={onMoreSales}
+                disabled={salesLoading}
+                className="btn-ghost"
+              >
+                Load more
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : !showingSales && listings.length > 0 ? (
         <ul className={cardGridClassName(gridSize)}>

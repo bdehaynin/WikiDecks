@@ -14,15 +14,12 @@ import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 
-import { errorMessage, listFriends, type FriendView } from '@/lib/api-client';
+import { errorMessage, listAllFriends, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
 import { useDialogControls } from './use-dialog-controls';
 import { UserAvatar } from './user-avatar';
-
-/** Friends load 50 at a time; this many pages covers any real friend list. */
-const MAX_FRIEND_PAGES = 40;
 
 /** Rows (and their avatar images) drawn at first, and added per batch on scroll. */
 const ROW_BATCH = 60;
@@ -49,18 +46,7 @@ export function PlayerPickerModal({
 
   useEffect(() => {
     let cancelled = false;
-    async function loadAll() {
-      const all: FriendView[] = [];
-      let cursor: string | null = null;
-      for (let page = 0; page < MAX_FRIEND_PAGES; page += 1) {
-        const result = await listFriends(cursor ? { friends: cursor } : {});
-        all.push(...result.friends);
-        cursor = result.nextCursors.friends;
-        if (!cursor) break;
-      }
-      return all;
-    }
-    void loadAll()
+    void listAllFriends()
       .then((all) => {
         if (!cancelled) setFriends(all.sort(byPresenceThenName));
       })

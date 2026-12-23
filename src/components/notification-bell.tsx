@@ -47,6 +47,7 @@ import {
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
 import { useToast } from './toast-provider';
@@ -92,6 +93,9 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
   const [seen, setSeen] = useState(0);
+  // What was seen before the panel opened: opening it clears the count, but the rows still show
+  // which notices are new.
+  const [seenBefore, setSeenBefore] = useState(0);
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -238,6 +242,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       return;
     }
     setOpen(true);
+    setSeenBefore(seen);
     setSeen(writeWatermarkNow());
     void load();
   }
@@ -301,7 +306,11 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                   <h2 className="text-sm font-semibold text-ink">Notifications</h2>
                   <button
                     type="button"
-                    onClick={() => setSeen(writeWatermarkNow())}
+                    onClick={() => {
+                      const now = writeWatermarkNow();
+                      setSeen(now);
+                      setSeenBefore(now);
+                    }}
                     className="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
                   >
                     Mark all read
@@ -315,12 +324,15 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                   <ul className="min-h-0 overflow-y-auto">
                     {items.map((item) => {
                       const Icon = KIND_ICON[item.kind] ?? Bell;
-                      const fresh = seen === 0 || Date.parse(item.createdAt) > seen;
+                      const fresh = Date.parse(item.createdAt) > seenBefore;
                       return (
                         <li key={item.id}>
                           <Link
                             href={item.href}
-                            onClick={() => setOpen(false)}
+                            onClick={() => {
+                              setOpen(false);
+                              window.dispatchEvent(new Event(NOTICE_OPENED_EVENT));
+                            }}
                             className={cn(
                               'flex items-start gap-2.5 border-b border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5',
                               fresh && 'bg-blue-500/5',

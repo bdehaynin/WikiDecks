@@ -20,6 +20,8 @@ import { ownedCardCounts } from '@/lib/server/page-counts';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const MAX_RESULTS = 30;
+
 export interface PlayerSearchMatch {
   id: string;
   username: string;
@@ -41,21 +43,34 @@ export async function GET(request: Request) {
   }
 
   try {
-    const matches = await prisma.user.findMany({
-      // Game-run accounts (house and bots) never show in player search.
-      where: { username: { contains: q, mode: 'insensitive' }, isHouse: false },
-      select: {
-        id: true,
-        username: true,
-        avatar: true,
-        avatarCardId: true,
-        avatarFocalX: true,
-        avatarFocalY: true,
-        avatarCard: { select: avatarCardSelect },
-      },
-      orderBy: { username: 'asc' },
-      take: 30,
-    });
+    const select = {
+      id: true,
+      username: true,
+      avatar: true,
+      avatarCardId: true,
+      avatarFocalX: true,
+      avatarFocalY: true,
+      avatarCard: { select: avatarCardSelect },
+    } as const;
+    // Names that start with the text come first, the shortest (an exact match) at the top;
+    // then names that only contain it. Game-run accounts (house and bots) never show.
+    const [starting, containing] = await Promise.all([
+      prisma.user.findMany({
+        where: { username: { startsWith: q, mode: 'insensitive' }, isHouse: false },
+        select,
+        orderBy: { username: 'asc' },
+        take: MAX_RESULTS,
+      }),
+      prisma.user.findMany({
+        where: { username: { contains: q, mode: 'insensitive' }, isHouse: false },
+        select,
+        orderBy: { username: 'asc' },
+        take: MAX_RESULTS,
+      }),
+    ]);
+    const matches = [
+      ...new Map([...starting, ...containing].map((player) => [player.id, player])).values(),
+    ].slice(0, MAX_RESULTS);
 
     const ids = matches.map((match) => match.id);
     const [cardCounts, relations] = await Promise.all([

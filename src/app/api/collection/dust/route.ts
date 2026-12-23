@@ -48,6 +48,11 @@ export async function POST(request: Request) {
             code: 'COPY_FAVORITED',
           });
         }
+        if (result.reason === 'SHOWCASE') {
+          return fail('Take this card out of your showcase before discarding it.', 409, {
+            code: 'COPY_IN_SHOWCASE',
+          });
+        }
         return fail(
           result.reason === 'IN_AUCTION'
             ? 'This card is listed at auction and cannot be discarded.'

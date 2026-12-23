@@ -285,7 +285,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </section>
             ) : null}
             <section className="panel p-5">
-              <h2 className="text-lg font-semibold text-ink">Battle history</h2>
+              <h2 className="text-lg font-semibold text-ink">
+                {hub.battles.length >= 100 ? 'Battle history (latest 100)' : 'Battle history'}
+              </h2>
               {rows(history)}
             </section>
             <RecentBattlesPanel selfId={session?.user?.id ?? null} />

@@ -10,6 +10,7 @@
  */
 
 import type { DisplayCard } from './card-types';
+import { formatCount } from './format';
 import { EXCLUDED_COLLECTION_SET_PATTERNS, isMaintenanceCategory } from './categories/popular';
 
 /** The recap is offered from December 1st through January 15th (UTC). */
@@ -233,9 +234,11 @@ export function isShareableRecapYear(year: number, now: Date): boolean {
 
 /** The totals in one line: "120 cards collected, 3 battles won, 2 world firsts". */
 function totalsLine(recap: SeasonRecap): string {
-  const parts = [`${recap.totals.cardsCollected} cards collected`];
-  if (recap.totals.battlesWon > 0) parts.push(`${recap.totals.battlesWon} battles won`);
-  if (recap.totals.worldFirsts > 0) parts.push(`${recap.totals.worldFirsts} world firsts`);
+  const parts = [`${formatCount(recap.totals.cardsCollected, 'card')} collected`];
+  if (recap.totals.battlesWon > 0)
+    parts.push(`${formatCount(recap.totals.battlesWon, 'battle')} won`);
+  if (recap.totals.worldFirsts > 0)
+    parts.push(formatCount(recap.totals.worldFirsts, 'world first'));
   return parts.join(', ');
 }
 

@@ -398,6 +398,17 @@ export function CollectionView() {
     }
   }
 
+  /**
+   * What "Select page" and "Select all" pick. With the Duplicates filter that is the extra copies:
+   * one of each card stays out, so cleaning up never takes the last one.
+   */
+  function selectable(found: CollectionCard[]): string[] {
+    if (!duplicatesOnly) return found.map((card) => card.userCardId);
+    const piles = new Map<string, CollectionCard[]>();
+    for (const card of found) piles.set(card.id, [...(piles.get(card.id) ?? []), card]);
+    return [...piles.values()].flatMap((pile) => pickCopies(pile, pile.length - 1));
+  }
+
   /** Select every copy matching the filters, up to one bulk request (500). */
   async function selectAllMatching() {
     if (selectingAll) return;
@@ -417,7 +428,7 @@ export function CollectionView() {
         offset: 0,
       });
       for (const card of payload.cards) seenCopies.current.set(card.userCardId, card);
-      setSelectedIds(new Set(payload.cards.map((card) => card.userCardId)));
+      setSelectedIds(new Set(selectable(payload.cards)));
     } catch (cause) {
       notify(errorMessage(cause, 'Could not select every matching card.'));
     } finally {
@@ -569,6 +580,17 @@ export function CollectionView() {
     (copy) => !copy.isFavorite && !copy.inAuction && !copy.lockReason && !copy.inShowcase,
   );
   const discardable = discardableCopies.length;
+  const discardedOf = new Map<string, number>();
+  for (const copy of discardableCopies) {
+    discardedOf.set(copy.id, (discardedOf.get(copy.id) ?? 0) + 1);
+  }
+  const lastCopies = new Set(
+    discardableCopies
+      .filter((copy) => (discardedOf.get(copy.id) ?? 0) >= (copy.ownedCopyCount ?? 1))
+      .map((copy) => copy.id),
+  ).size;
+  const pageSelected =
+    selectable(cards).length > 0 && selectable(cards).every((id) => selectedIds.has(id));
   const discardCoins = discardableCopies.reduce((sum, copy) => sum + dustValue(copy.rarity), 0);
   const ownedCount = data?.totalCount ?? 0;
   // A player who owns nothing yet sees only the empty state and its
@@ -582,7 +604,7 @@ export function CollectionView() {
     cardId: (card) => card.id,
     variant: (card) => card.variant,
     inAuction: (card) => card.inAuction,
-    isFree: (card) => !card.isFavorite && !card.lockReason && !card.inAuction,
+    isFree: (card) => !card.isFavorite && !card.lockReason && !card.inAuction && !card.inShowcase,
   });
   const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
@@ -1077,19 +1099,21 @@ export function CollectionView() {
                   className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
                   onClick={() =>
                     setSelectedIds(
-                      cards.every((c) => selectedIds.has(c.userCardId))
-                        ? new Set()
-                        : new Set([...selectedIds, ...cards.map((c) => c.userCardId)]),
+                      pageSelected ? new Set() : new Set([...selectedIds, ...selectable(cards)]),
                     )
                   }
-                  disabled={cards.length === 0}
+                  disabled={selectable(cards).length === 0}
                 >
                   <ListChecks className="h-4 w-4 max-sm:hidden" aria-hidden />
-                  {cards.every((c) => selectedIds.has(c.userCardId))
+                  {pageSelected
                     ? 'Deselect page'
-                    : 'Select page'}
+                    : duplicatesOnly
+                      ? 'Select extras'
+                      : 'Select page'}
                 </button>
-                {filteredCount > cards.length && selectedIds.size < filteredCount ? (
+                {filteredCount > cards.length &&
+                selectedIds.size < filteredCount &&
+                !(duplicatesOnly && filteredCount > BULK_LIMIT) ? (
                   <button
                     type="button"
                     className="btn-ghost min-h-9 whitespace-nowrap px-2.5 text-xs sm:text-sm"
@@ -1099,7 +1123,9 @@ export function CollectionView() {
                     {selectingAll ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                     {filteredCount > BULK_LIMIT
                       ? `Select first ${formatNumber(BULK_LIMIT)}`
-                      : `Select all ${formatNumber(filteredCount)}`}
+                      : duplicatesOnly
+                        ? 'Select all extras'
+                        : `Select all ${formatNumber(filteredCount)}`}
                   </button>
                 ) : null}
               </div>
@@ -1267,6 +1293,9 @@ export function CollectionView() {
             {formatNumber(discardCoins)} WikiCoin{discardCoins === 1 ? '' : 's'}
           </strong>
           .
+          {lastCopies > 0
+            ? ` You own no other copy of ${formatNumber(lastCopies)} of these cards.`
+            : ''}
           {selectedIds.size > discardable
             ? ` ${formatNumber(selectedIds.size - discardable)} selected ${selectedIds.size - discardable === 1 ? 'copy is' : 'copies are'} kept: favorites, showcase cards and cards held by an auction, trade or battle.`
             : ''}

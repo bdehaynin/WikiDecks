@@ -18,12 +18,12 @@ vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) 
 vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
-  listFriends: vi.fn(),
+  listAllFriends: vi.fn(),
 }));
 
-import { listFriends } from '@/lib/api-client';
+import { listAllFriends } from '@/lib/api-client';
 
-const mockedFriends = vi.mocked(listFriends);
+const mockedFriends = vi.mocked(listAllFriends);
 
 function friend(id: string, username: string) {
   return {
@@ -37,13 +37,9 @@ function friend(id: string, username: string) {
   };
 }
 
-function page(friends: ReturnType<typeof friend>[], next: string | null = null) {
-  return {
-    friends,
-    incoming: [],
-    outgoing: [],
-    nextCursors: { friends: next, incoming: null, outgoing: null },
-  };
+/** What the friends read returns. */
+function page(friends: ReturnType<typeof friend>[]) {
+  return friends;
 }
 
 function renderPicker(onPick = vi.fn()) {
@@ -71,16 +67,6 @@ describe('PlayerPickerModal', () => {
     renderPicker();
     await screen.findByText('Pal');
     expect(screen.queryByLabelText(/search players/i)).toBeNull();
-  });
-
-  it('loads every page of friends', async () => {
-    mockedFriends
-      .mockResolvedValueOnce(page([friend('u-a', 'Alpha')], 'cursor-1'))
-      .mockResolvedValueOnce(page([friend('u-b', 'Bravo')]));
-    renderPicker();
-    expect(await screen.findByText('Bravo')).toBeTruthy();
-    expect(screen.getByText('Alpha')).toBeTruthy();
-    expect(mockedFriends).toHaveBeenLastCalledWith({ friends: 'cursor-1' });
   });
 
   it('filters a long friend list by name', async () => {

@@ -94,7 +94,7 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
             <span className="font-semibold tabular-nums text-ink">
               {formatNumber(standing.rating)}
             </span>
-            . Finish a battle to join.
+            . Finish a battle against another player to join.
           </>
         )}{' '}
         <Link

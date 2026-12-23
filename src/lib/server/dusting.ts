@@ -10,7 +10,7 @@
  *
  * ## Favorites and committed copies cannot be dusted
  *
- * Favorite copies are protected until unfavorited. Copies backing an ACTIVE
+ * Favorite and showcase copies are protected until taken off. Copies backing an ACTIVE
  * auction, pinned in a PENDING trade, or fielded in an active battle are also
  * refused with `locked` - deleting them would strand escrow or break a match.
  */
@@ -23,7 +23,7 @@ import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 export type DustResult =
   | { kind: 'ok'; userCardId: string; coinsCredited: number; coins: number }
   | { kind: 'not_found' }
-  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' };
+  | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' | 'SHOWCASE' };
 
 export async function dustUserCard(userId: string, userCardId: string): Promise<DustResult> {
   return prisma.$transaction(async (tx) => {
@@ -35,11 +35,16 @@ export async function dustUserCard(userId: string, userCardId: string): Promise<
         userId: true,
         inAuction: true,
         isFavorite: true,
+        user: { select: { showcaseCards: true } },
         card: { select: { rarity: true } },
       },
     });
     if (!copy || copy.userId !== userId) return { kind: 'not_found' } as const;
     if (copy.isFavorite) return { kind: 'locked', reason: 'FAVORITE' } as const;
+    // It would leave a hole in the profile's showcase.
+    if (copy.user.showcaseCards.includes(userCardId)) {
+      return { kind: 'locked', reason: 'SHOWCASE' } as const;
+    }
 
     if (copy.inAuction) return { kind: 'locked', reason: 'IN_AUCTION' } as const;
     if (await hasBattleLockedCopy(tx, [userCardId])) {

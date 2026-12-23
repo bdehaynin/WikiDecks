@@ -45,12 +45,14 @@ export async function POST(request: Request) {
     return fail('title is required.', 400);
   }
 
-  const pace = await discoverLimiter.attempt(userId);
-  if (!pace.allowed) return fail('Too many new cards at once. Try again later.', 429);
-
   try {
-    const result = await getOrCreateWikiCard(body.title);
+    const result = await getOrCreateWikiCard(
+      body.title,
+      async () => (await discoverLimiter.attempt(userId)).allowed,
+    );
     switch (result.kind) {
+      case 'limited':
+        return fail('Too many new cards at once. Try again later.', 429);
       case 'bad_title':
         return fail('That title cannot become a card.', 400);
       case 'not_found':

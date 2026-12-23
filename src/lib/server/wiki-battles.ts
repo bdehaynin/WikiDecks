@@ -52,6 +52,7 @@ import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
+import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
@@ -261,6 +262,9 @@ export async function settleIdleParties({
   }
 }
 
+/** The newest battles the hub lists. */
+const HUB_BATTLES = 100;
+
 /** Whether a live battle waits for this player: to answer, lock a deck, attack or defend. */
 export function owesMove(status: string, state: BattleState, userId: string): boolean {
   if (status === 'pending') return state.players[1].id === userId;
@@ -279,13 +283,12 @@ export async function battleHub(userId: string) {
       select: {
         id: true,
         status: true,
-        state: true,
         createdAt: true,
         challenger: { select: { id: true, username: true } },
         opponent: { select: { id: true, username: true } },
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: HUB_BATTLES,
     }),
     prisma.wikiParty.findMany({
       where: {
@@ -304,16 +307,36 @@ export async function battleHub(userId: string) {
       return null;
     }),
   ]);
+  // A battle's full record is about 10 kB and the hub reads this every few seconds, so finished
+  // battles send only their winner.
+  const live = battles.filter((b) => liveBattle.includes(b.status)).map((b) => b.id);
+  const done = battles.filter((b) => b.status === 'completed').map((b) => b.id);
+  const [states, winners] = await Promise.all([
+    live.length
+      ? prisma.wikiBattle.findMany({
+          where: { id: { in: live } },
+          select: { id: true, state: true },
+        })
+      : [],
+    done.length
+      ? prisma.$queryRaw<Array<{ id: string; winnerId: string | null }>>`
+          SELECT "id", "state"->>'winnerId' AS "winnerId" FROM "wiki_battles"
+          WHERE "id" = ANY(${done})
+        `
+      : [],
+  ]);
+  const stateOf = new Map(states.map((row) => [row.id, row.state as unknown as BattleState]));
+  const winnerOf = new Map(winners.map((row) => [row.id, row.winnerId]));
   return {
     battles: battles.map((b) => {
-      const state = b.state as unknown as BattleState;
+      const state = stateOf.get(b.id);
       return {
         id: b.id,
         status: b.status,
         opponent: b.challenger.id === userId ? b.opponent.username : b.challenger.username,
-        incoming: state.players[1].id === userId,
-        yourMove: owesMove(b.status, state, userId),
-        winnerId: state.winnerId,
+        incoming: b.opponent.id === userId,
+        yourMove: state ? owesMove(b.status, state, userId) : false,
+        winnerId: winnerOf.get(b.id) ?? null,
         createdAt: b.createdAt.toISOString(),
       };
     }),
@@ -332,6 +355,8 @@ export async function battleHub(userId: string) {
  * use no daily challenge, so this keeps them from becoming a coin farm.
  */
 async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now: Date) {
+  // Battles finishing at the same moment are counted one after the other.
+  await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${playerId} FOR UPDATE`;
   const player = await user(tx, playerId);
   const { start } = quotaWindow(now);
   const pro = isProTier(player.subscriptionTier, player.subscriptionExpiresAt);
@@ -428,6 +453,8 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
 export async function challengeFriend(challengerId: string, opponentId: string) {
   requireRule(challengerId !== opponentId, 'You cannot challenge yourself.', 400);
   return prisma.$transaction(async (tx) => {
+    // The lock a block takes: a challenge sent at the same moment cannot survive it.
+    await lockPlayerPair(tx, challengerId, opponentId);
     const allowed = await contactAllowed(challengerId, opponentId, 'challenge', tx);
     if (!allowed.ok) throw new BattleError(allowed.message, allowed.status);
     return createPendingBattle(tx, challengerId, opponentId);
@@ -601,6 +628,9 @@ async function ownedCards(
     'Choose available cards from your own collection.',
     403,
   );
+  // Changes nothing, on purpose: a sale, trade or discard waiting for these copies then starts
+  // again and sees the battle, instead of going by what it read before the wait.
+  await tx.userCard.updateMany({ where: { id: { in: ids } }, data: { inAuction: false } });
   return ids.map((id) => {
     const copy = copies.find((c) => c.id === id)!;
     return cardFace(copy.card, id);

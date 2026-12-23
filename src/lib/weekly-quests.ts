@@ -35,7 +35,7 @@ export const QUESTS: Record<QuestId, QuestDefinition> = {
   win_battles: {
     id: 'win_battles',
     title: 'Win 2 battles',
-    hint: 'Quick match finds an opponent in seconds.',
+    hint: 'Quick match finds an opponent in seconds. Only wins that pay WikiCoins count.',
     href: '/battle',
     goal: 2,
     coins: 40,

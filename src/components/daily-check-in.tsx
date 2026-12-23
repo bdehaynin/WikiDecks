@@ -16,6 +16,7 @@ import { useSession } from 'next-auth/react';
 import { CalendarCheck, Check, Flame, Gift, Loader2, ShieldCheck } from 'lucide-react';
 
 import {
+  ApiError,
   claimDailyCheckIn,
   discoverCard,
   errorMessage,
@@ -68,7 +69,11 @@ export function DailyCheckInChip() {
       if (new Date(serverNow()).toISOString().slice(0, 10) !== day) void refresh();
     };
     document.addEventListener('visibilitychange', freshen);
-    return () => document.removeEventListener('visibilitychange', freshen);
+    const timer = setInterval(freshen, 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', freshen);
+      clearInterval(timer);
+    };
   }, [day, refresh]);
 
   if (status !== 'authenticated' || !view) return null;
@@ -101,7 +106,7 @@ export function DailyCheckInChip() {
       </button>
       {open ? (
         <ModalShell title="Today on WikiDecks" onClose={() => setOpen(false)}>
-          <DailyCheckInPanel view={view} onChange={setView} />
+          <DailyCheckInPanel view={view} onChange={setView} onStale={() => void refresh()} />
         </ModalShell>
       ) : null}
     </>
@@ -111,9 +116,12 @@ export function DailyCheckInChip() {
 export function DailyCheckInPanel({
   view,
   onChange,
+  onStale,
 }: {
   view: DailyCheckInView;
   onChange: (next: DailyCheckInView) => void;
+  /** Today's check-in was already done, in another tab or on another device. */
+  onStale?: () => void;
 }) {
   const { setCoins } = usePlayer();
   const { notify } = useToast();
@@ -136,6 +144,7 @@ export function DailyCheckInPanel({
       );
     } catch (cause) {
       notify(errorMessage(cause, 'Could not check in. Please try again.'), 'error');
+      if (cause instanceof ApiError && cause.status === 409) onStale?.();
     } finally {
       setClaiming(false);
     }

@@ -123,6 +123,7 @@ let tx: ReturnType<typeof fakeTx>;
 function fakeTx() {
   return {
     $queryRaw: vi.fn(async () => []),
+    $executeRaw: vi.fn(async () => 1),
     friendship: { findFirst: vi.fn(async () => ({ id: 'friend' })) },
     userBlock: { findMany: vi.fn(async () => []) },
     user: {
@@ -158,6 +159,7 @@ function fakeTx() {
     roomMember: { findFirst: vi.fn(async () => null) },
     auction: { findFirst: vi.fn(async () => null) },
     userCard: {
+      updateMany: vi.fn(async () => ({ count: 3 })),
       findMany: vi.fn(async ({ where }: { where: { id?: { in: string[] } } }) =>
         (where.id?.in ?? ['a1', 'a2', 'a3']).map((id) => ({
           id,

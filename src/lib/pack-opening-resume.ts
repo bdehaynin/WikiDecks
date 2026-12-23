@@ -124,6 +124,8 @@ export function pendingPackStageId(opening: PackOpening): string {
 }
 
 const REQUEST_KEY = 'wikidecks:pack-request';
+/** Longer ago than this, a newer card in the collection proves nothing about that pack. */
+const REQUEST_MAX_AGE_MS = 2 * 60_000;
 
 /**
  * Remembers in this tab that a pack is on its way, until its answer arrives. A
@@ -131,7 +133,7 @@ const REQUEST_KEY = 'wikidecks:pack-request';
  */
 export async function trackPackRequest<T>(run: () => Promise<T>): Promise<T> {
   try {
-    window.sessionStorage.setItem(REQUEST_KEY, String(Date.now()));
+    if (navigator.onLine !== false) window.sessionStorage.setItem(REQUEST_KEY, String(Date.now()));
   } catch {
     // Only the notice after a reload is lost.
   }
@@ -141,7 +143,9 @@ export async function trackPackRequest<T>(run: () => Promise<T>): Promise<T> {
     return answer;
   } catch (cause) {
     // Reloading cancels the request, which ends up here as a lost answer.
-    if (!answerLost(cause)) takeInterruptedPackRequest();
+    // A page still here a moment later was not reloaded, and shows the error itself.
+    if (answerLost(cause)) setTimeout(takeInterruptedPackRequest, 3_000);
+    else takeInterruptedPackRequest();
     throw cause;
   }
 }
@@ -151,7 +155,7 @@ export function takeInterruptedPackRequest(): number | null {
   try {
     const sentAt = Number(window.sessionStorage.getItem(REQUEST_KEY));
     window.sessionStorage.removeItem(REQUEST_KEY);
-    return sentAt > 0 ? sentAt : null;
+    return Date.now() - sentAt < REQUEST_MAX_AGE_MS ? sentAt : null;
   } catch {
     return null;
   }

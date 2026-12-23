@@ -170,7 +170,7 @@ export function CardDetailsModal({
   /** Optional market search link, supplied by contexts such as collection sets. */
   marketSearchHref?: string | null;
 }) {
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const [tab, setTab] = useState<'details' | 'market'>('details');
   const [wishlist, setWishlist] = useState<WishlistEntry[]>(() =>
     typeof window === 'undefined'
@@ -437,6 +437,12 @@ export function CardDetailsModal({
   // Optimistic cache updates roll back when persistence fails.
   async function toggleWish() {
     if (wishPending) return;
+    // The list belongs to an account: a visitor signs in first, then comes back here.
+    if (sessionStatus === 'unauthenticated') {
+      const here = window.location.pathname + window.location.search;
+      window.location.assign(`/login?callbackUrl=${encodeURIComponent(here)}`);
+      return;
+    }
     const previous = wishlist;
     const next = toggleWishlist(wishlist, card.id);
     persist(next);

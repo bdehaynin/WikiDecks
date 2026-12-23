@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeftRight,
   Check,
@@ -34,6 +35,7 @@ import {
 import {
   ApiError,
   errorMessage,
+  listTradeHistory,
   listTrades,
   respondTrade,
   toDisplayCardFromTrade,
@@ -59,6 +61,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
+import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
@@ -66,6 +69,9 @@ import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import type { RarityTier } from '@/lib/scoring';
+
+/** Offers drawn at a time: a popular player can have over a hundred waiting. */
+const TRADES_PAGE = 20;
 
 type Tab = 'incoming' | 'outgoing' | 'history';
 
@@ -79,7 +85,14 @@ export function TradesView() {
   const { data: session, status } = useSession();
 
   const [loaded, setLoaded] = useState(false);
-  const [buckets, setBuckets] = useState<TradeBuckets>({ incoming: [], outgoing: [], history: [] });
+  const [buckets, setBuckets] = useState<TradeBuckets>({
+    incoming: [],
+    outgoing: [],
+    history: [],
+    historyHasMore: false,
+  });
+  const [shownCount, setShownCount] = useState(TRADES_PAGE);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('incoming');
@@ -127,7 +140,45 @@ export function TradesView() {
 
   useEffect(() => {
     void refresh();
+    const again = () => void refresh();
+    window.addEventListener(NOTICE_OPENED_EVENT, again);
+    return () => window.removeEventListener(NOTICE_OPENED_EVENT, again);
   }, [refresh]);
+
+  // A notice about an answered offer opens the history. The address is cleared once read, so the
+  // same link works again.
+  const askedHistory = useSearchParams()?.get('tab') === 'history';
+  useEffect(() => {
+    if (!askedHistory) return;
+    pickedFirstTab.current = true;
+    setTab('history');
+    window.history.replaceState(window.history.state, '', '/trades');
+  }, [askedHistory]);
+
+  useEffect(() => setShownCount(TRADES_PAGE), [tab]);
+
+  async function showMore() {
+    if (shownCount < buckets[tab].length) {
+      setShownCount((count) => count + TRADES_PAGE);
+      return;
+    }
+    setLoadingHistory(true);
+    try {
+      const page = await listTradeHistory(buckets.history.length);
+      setBuckets((current) => ({
+        ...current,
+        history: [
+          ...new Map([...current.history, ...page.history].map((row) => [row.id, row])).values(),
+        ],
+        historyHasMore: page.historyHasMore,
+      }));
+      setShownCount((count) => count + TRADES_PAGE);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not load older trades.'));
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
 
   if (status === 'loading') {
     return (
@@ -158,7 +209,9 @@ export function TradesView() {
     );
   }
 
-  const visible = buckets[tab];
+  const visible = buckets[tab].slice(0, shownCount);
+  const hasMore =
+    buckets[tab].length > visible.length || (tab === 'history' && buckets.historyHasMore);
 
   return (
     <div className="space-y-4">
@@ -190,6 +243,7 @@ export function TradesView() {
             {buckets[entry.id].length > 0 ? (
               <span className="font-mono text-xs tabular-nums opacity-70">
                 {buckets[entry.id].length}
+                {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
               </span>
             ) : null}
           </button>
@@ -233,6 +287,18 @@ export function TradesView() {
               />
             </li>
           ))}
+          {hasMore ? (
+            <li className="flex justify-center">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void showMore()}
+                disabled={loadingHistory}
+              >
+                Load more
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : (
         <EmptyState
