@@ -1,3 +1,4 @@
+import { answerLost } from './api-client';
 import type { PackOpening } from './packs';
 
 const STORAGE_PREFIX = 'wikidecks:pending-pack-opening:';
@@ -135,9 +136,13 @@ export async function trackPackRequest<T>(run: () => Promise<T>): Promise<T> {
     // Only the notice after a reload is lost.
   }
   try {
-    return await run();
-  } finally {
+    const answer = await run();
     takeInterruptedPackRequest();
+    return answer;
+  } catch (cause) {
+    // Reloading cancels the request, which ends up here as a lost answer.
+    if (!answerLost(cause)) takeInterruptedPackRequest();
+    throw cause;
   }
 }
 

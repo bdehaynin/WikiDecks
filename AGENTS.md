@@ -225,3 +225,7 @@ One line each, newest last.
   1.8 million rows (43 s on the live site). Check its plan on the live-size table first.
 - 2026-12-23: size windows with `dvh`, not `vh`: on a real phone `vh` ignores the address bar, so
   the title and the X end up off screen. Desktop emulators do not show it.
+- 2026-12-23: the trigram index only narrows a `contains` search that has three letters or digits
+  in a row. Check `searchesInside()` first, or "C++" and "a-ha" read the whole cards table.
+- 2026-12-23: reloading a page cancels its requests, and the catch block still runs. Do not treat
+  a lost answer (`answerLost()`) as proof that nothing happened.
