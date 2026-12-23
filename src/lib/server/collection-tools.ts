@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { DUST_COINS, dustValue } from '@/lib/card-details';
 import { normalizeTag, MAX_TAGS_PER_CARD } from '@/lib/tags';
 import { validTagColor } from '@/lib/tag-colors';
-import { isTransactionConflict } from './transaction-errors';
+import { retryOnConflict } from './transaction-errors';
 import { lockUserCardRows, tacticalDuelLiveSince } from './battle-copy-lock';
 
 export async function collectionStats(userId: string) {
@@ -236,11 +236,5 @@ export async function manageCollectionTag(
 async function collectionTransaction<T>(
   run: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(run, { timeout: 30_000 });
-    } catch (error) {
-      if (attempt >= 2 || !isTransactionConflict(error)) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { timeout: 30_000 }));
 }

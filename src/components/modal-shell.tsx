@@ -16,11 +16,12 @@
 
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { useDialogControls } from './use-dialog-controls';
 
 export function ModalShell({
   title,
@@ -55,58 +56,7 @@ export function ModalShell({
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
-  useEffect(() => {
-    const previousFocus =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const focusable = () =>
-      Array.from(
-        panel.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
-        ) ?? [],
-      );
-    (focusable()[0] ?? panel.current)?.focus();
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        close.current();
-      } else if (event.key === 'Tab') {
-        const elements = focusable();
-        const first = elements[0];
-        const last = elements[elements.length - 1];
-        if (!first || !last) {
-          event.preventDefault();
-          panel.current?.focus();
-          return;
-        }
-        if (
-          event.shiftKey &&
-          (document.activeElement === first || !panel.current?.contains(document.activeElement))
-        ) {
-          event.preventDefault();
-          last.focus();
-        } else if (
-          !event.shiftKey &&
-          (document.activeElement === last || !panel.current?.contains(document.activeElement))
-        ) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', keydown, true);
-    return () => {
-      document.removeEventListener('keydown', keydown, true);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, []);
+  useDialogControls(panel, onClose);
   return createPortal(
     <div
       className={cn(
@@ -127,7 +77,7 @@ export function ModalShell({
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
         className={cn(
-          'max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full overscroll-y-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[90vh]',
+          'max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full overscroll-y-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[90dvh]',
           sheet
             ? 'flex flex-col overflow-hidden rounded-t-2xl bg-zinc-950 ring-1 ring-white/10 sm:rounded-2xl'
             : 'panel space-y-4 overflow-y-auto p-5',
@@ -141,7 +91,7 @@ export function ModalShell({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-3 top-3 z-10 rounded-full bg-white/70 p-1.5 text-slate-600 shadow-sm ring-1 ring-black/5 transition-colors hover:bg-white hover:text-slate-900 dark:bg-black/40 dark:text-white/80 dark:ring-white/10 dark:hover:bg-black/60 dark:hover:text-white"
+            className="tap-area absolute right-3 top-3 z-10 rounded-full bg-white/70 p-1.5 text-slate-600 shadow-sm ring-1 ring-black/5 transition-colors hover:bg-white hover:text-slate-900 dark:bg-black/40 dark:text-white/80 dark:ring-white/10 dark:hover:bg-black/60 dark:hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>

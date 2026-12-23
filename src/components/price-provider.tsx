@@ -24,11 +24,9 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
   const [rates, setRates] = useState<Record<string, number>>(DEFAULT_RATES);
   const [preferred, setPreferred] = useState('');
   const [detected, setDetected] = useState('USD');
-  const [locale, setLocale] = useState('en-US');
   const [purchasesBlocked, setPurchasesBlocked] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    setLocale(navigator.language);
     setDetected(localeCurrency(navigator.language));
     try {
       setPreferred(localStorage.getItem(STORAGE_KEY) ?? '');
@@ -70,7 +68,7 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
       currency,
       purchasesBlocked,
       currencies: Object.keys(rates).sort(),
-      formatPrice: (cents: number) => localPrice(cents, currency, rates, locale),
+      formatPrice: (cents: number) => localPrice(cents, currency, rates),
       chargeFor: (cents: number) => {
         const charge = chargeAmount(cents, currency, rates);
         return { currency: charge.currency, expectedMinor: charge.minor };
@@ -85,7 +83,7 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
         }
       },
     }),
-    [currency, rates, locale, purchasesBlocked],
+    [currency, rates, purchasesBlocked],
   );
   return <PriceContext.Provider value={value}>{children}</PriceContext.Provider>;
 }

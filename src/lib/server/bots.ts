@@ -12,6 +12,7 @@
 import { after } from 'next/server';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { sameUsername } from '@/lib/username';
 import {
   BOT_ACTIVITY_INTERVAL_MS,
   BOT_BIDS_PER_RUN,
@@ -203,7 +204,7 @@ async function createMissingBots(now: Date, limit: number): Promise<number> {
       let created = 0;
       for (const [index, username] of missing.entries()) {
         const nameHolder = await tx.user.findFirst({
-          where: { username: { equals: username, mode: 'insensitive' } },
+          where: { username: sameUsername(username) },
           select: { id: true },
         });
         // A player (or a parallel run) already holds the name; skip that bot.

@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { sameUsername } from '@/lib/username';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
 
   try {
     const user = await prisma.user.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+      where: { username: sameUsername(username) },
       select: { id: true, username: true },
     });
     if (!user) {

@@ -31,6 +31,7 @@ import {
   shareLink,
 } from '@/lib/share';
 
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
@@ -53,6 +54,8 @@ type LoadState =
 export function SeasonRecapStory() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
 
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let alive = true;
     getSeasonRecap()
@@ -71,15 +74,18 @@ export function SeasonRecapStory() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
 
   if (state.kind === 'loading') {
     return (
       <div className="flex min-h-[60dvh] items-center justify-center" aria-live="polite">
-        <Loader2 className="h-6 w-6 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-6 w-6 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Gathering your season…</span>
       </div>
     );
+  }
+  if (state.kind === 'error') {
+    return <LoadError message={state.message} onRetry={() => setAttempt((count) => count + 1)} />;
   }
   if (state.kind !== 'ready') {
     return (
@@ -130,7 +136,7 @@ export function RecapSlides({
     >
       <Snowfall />
       {/* Story progress: one bar per slide. */}
-      <div className="relative z-10 flex gap-1 px-4 pt-4" aria-hidden>
+      <div className="pointer-events-none relative z-10 flex gap-1 px-4 pt-4" aria-hidden>
         {recap.slides.map((_, position) => (
           <span key={position} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
             <span
@@ -142,31 +148,41 @@ export function RecapSlides({
           </span>
         ))}
       </div>
-      <p className="relative z-10 px-5 pt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-white/75">
+      <p className="pointer-events-none relative z-10 px-5 pt-3 text-[11px] font-bold uppercase tracking-[0.2em] text-white/75">
         WikiDecks · {recap.year}
       </p>
 
       <div
         key={index}
-        className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-6 text-center motion-safe:animate-reveal-card"
+        className={cn(
+          'relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-6 text-center motion-safe:animate-reveal-card',
+          // The slide sits above the tap zones: let taps through, except on the
+          // last slide, which has its own buttons and no zones.
+          slide.kind !== 'summary' && 'pointer-events-none',
+        )}
         aria-live="polite"
       >
         <SlideBody slide={slide} recap={recap} shareCode={shareCode} onReplay={() => setIndex(0)} />
       </div>
 
-      {/* Tap zones: left half back, right half forward (story convention). */}
+      {/* Tap zones: left third back, the rest forward (story convention). The
+          arrows below do the same for keyboards and screen readers. */}
       {slide.kind !== 'summary' ? (
         <>
           <button
             type="button"
-            aria-label="Previous"
+            tabIndex={-1}
+            aria-hidden
+            data-tap-zone="back"
             onClick={() => go(-1)}
             disabled={index === 0}
             className="absolute inset-y-0 left-0 z-0 w-1/3 cursor-w-resize disabled:cursor-default"
           />
           <button
             type="button"
-            aria-label="Next"
+            tabIndex={-1}
+            aria-hidden
+            data-tap-zone="forward"
             onClick={() => go(1)}
             className="absolute inset-y-0 right-0 z-0 w-2/3 cursor-e-resize"
           />
@@ -217,7 +233,7 @@ function SlideBody({
         <div className="space-y-4">
           <Sparkles className="mx-auto h-10 w-10 text-amber-200" aria-hidden />
           <h2 className="text-4xl font-black leading-tight tracking-tight">{slide.title}</h2>
-          <p className="text-base text-white/85">{slide.line}</p>
+          <p className="text-base text-white/85 [overflow-wrap:anywhere]">{slide.line}</p>
           <p className="text-xs text-white/60">Tap to continue</p>
         </div>
       );

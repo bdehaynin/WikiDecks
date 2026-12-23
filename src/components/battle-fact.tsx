@@ -10,7 +10,7 @@ type LinkCard = Pick<BattleCard, 'title' | 'wikiTitle'>;
 export function FactLink({ card, answer }: { card: LinkCard; answer: string }) {
   return (
     <a
-      className="text-sm font-medium text-emerald-400 hover:underline"
+      className="text-sm font-medium text-ink-accent hover:underline"
       href={articleFactUrl(card, answer)}
       target="_blank"
       rel="noopener noreferrer"
@@ -59,7 +59,7 @@ export function BattleRecap({
       <ol className="space-y-4">
         {turns.map((turn, i) => (
           <li key={`${turn.card.copyId}-${i}`} className="space-y-2">
-            <p className="text-xs uppercase tracking-widest text-slate-500">
+            <p className="text-xs uppercase tracking-widest text-ink-muted">
               {turn.card.title} · {name(turn.defenderId)} defended
             </p>
             <ul className="space-y-3">

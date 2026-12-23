@@ -78,6 +78,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
             {data.cards.map((linked) => (
               <li key={linked.id}>
                 <Link
+                  prefetch={false}
                   href={`/card/${linked.id}`}
                   title={`${directionLabel(linked.direction)}${linked.owned ? ' · in your collection' : ''}`}
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 transition-colors ${

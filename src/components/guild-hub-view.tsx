@@ -19,6 +19,7 @@ import {
   type MyGuild,
   type PurchasedCard,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -221,14 +222,15 @@ type GuildActivityEvent = NonNullable<GuildHome['home']>['activity'][number];
 
 /** One line of the guild's activity feed, after the member's name. */
 function activityLine(event: GuildActivityEvent): string {
-  if (event.kind === 'CHEST') return `opened the ${event.chest} · +${event.amount} WikiCoins`;
+  if (event.kind === 'CHEST')
+    return `opened the ${event.chest} · +${formatNumber(event.amount)} WikiCoins`;
   const what =
     event.kind === 'BATTLE'
       ? 'won a battle'
       : event.kind === 'AUCTION'
         ? 'sold a card at auction'
         : 'gifted a card';
-  return `${what} · +${event.amount} pts`;
+  return `${what} · +${formatNumber(event.amount)} pts`;
 }
 
 export function GuildHubDashboard({
@@ -330,16 +332,16 @@ export function GuildHubDashboard({
   const home = data?.home;
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
   const score = data?.board.entries.find((e) => e.guildId === guild.id);
-  const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - Date.now()) : 0;
+  const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - serverNow()) : 0;
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
   return (
     <div className="space-y-4">
       <header className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="flex-1 text-xl font-bold text-ink">
+          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere]">
             {guild.name}
             {guild.tag ? (
-              <span className="ml-2 align-middle text-sm font-semibold text-ink-muted">
+              <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
                 [{guild.tag}]
               </span>
             ) : null}
@@ -361,7 +363,7 @@ export function GuildHubDashboard({
           />
         </div>
         {guild.description ? <p className="text-sm text-ink-muted">{guild.description}</p> : null}
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-ink-muted">
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
@@ -382,13 +384,16 @@ export function GuildHubDashboard({
             </span>
           </p>
         ) : null}
-        <nav aria-label="Guild sections" className="flex gap-2 overflow-x-auto">
+        <nav
+          aria-label="Guild sections"
+          className="flex gap-2 max-sm:-mx-1 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
+        >
           {TABS.map((t) => (
             <button
               key={t}
               onClick={() => selectTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap`}
+              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:px-2.5`}
             >
               {t === 'members'
                 ? `Members (${guild.memberCount})`
@@ -430,18 +435,18 @@ export function GuildHubDashboard({
               <tbody>
                 <tr>
                   <td>Battle wins</td>
-                  <td>{score?.battlePoints ?? (score?.battles ?? 0) * 500}</td>
-                  <td>{mine('BATTLE')}</td>
+                  <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
+                  <td>{formatNumber(mine('BATTLE'))}</td>
                 </tr>
                 <tr>
                   <td>Auction sales</td>
-                  <td>{score?.auctions ?? 0}</td>
-                  <td>{mine('AUCTION')}</td>
+                  <td>{formatNumber(score?.auctions ?? 0)}</td>
+                  <td>{formatNumber(mine('AUCTION'))}</td>
                 </tr>
                 <tr>
                   <td>Gifted cards</td>
-                  <td>{score?.influence ?? 0}</td>
-                  <td>{mine('GIFT')}</td>
+                  <td>{formatNumber(score?.influence ?? 0)}</td>
+                  <td>{formatNumber(mine('GIFT'))}</td>
                 </tr>
               </tbody>
             </table>
@@ -450,11 +455,11 @@ export function GuildHubDashboard({
               {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
             <p className="text-xs text-emerald-700 dark:text-emerald-300">
-              {home?.donors.map((d) => `${d.username}: ${d.points}`).join(' · ')}
+              {home?.donors.map((d) => `${d.username}: ${formatNumber(d.points)}`).join(' · ')}
             </p>
           </section>
           <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-ink">Wishlist</h3>
               <button className="btn-primary" onClick={() => setModal('wishlist')}>
                 Request a card
@@ -468,7 +473,7 @@ export function GuildHubDashboard({
               {home?.wishlist.map((w) => (
                 <article
                   key={w.id}
-                  className={`space-y-2 rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
+                  className={`min-w-0 space-y-2 break-words rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
                 >
                   <p className="text-xs text-ink-muted">
                     {w.userId === selfId ? 'Your request' : w.username}
@@ -513,7 +518,7 @@ export function GuildHubDashboard({
               ))}
             </div>
             {!home?.wishlist.length ? (
-              <p className="text-sm text-slate-500">No requests yet.</p>
+              <p className="text-sm text-ink-muted">No requests yet.</p>
             ) : null}
           </section>
           <section className="panel space-y-3 p-5">
@@ -524,11 +529,14 @@ export function GuildHubDashboard({
                 {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
                 {activityLine(a)}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
-                  {new Date(a.createdAt).toLocaleString()}
+                  {new Date(a.createdAt).toLocaleString('en-US', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
                 </time>
               </p>
             ))}
-            {!home?.activity.length ? <p className="text-sm text-slate-500">Nothing yet.</p> : null}
+            {!home?.activity.length ? <p className="text-sm text-ink-muted">Nothing yet.</p> : null}
           </section>
         </>
       ) : null}
@@ -542,14 +550,15 @@ export function GuildHubDashboard({
             >
               <div className="flex-1">
                 <Link
+                  prefetch={false}
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}
                   className="font-medium text-ink"
                 >
                   {m.username}
                 </Link>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-muted">
                   {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
-                  {new Date(m.joinedAt).toLocaleDateString()}
+                  {new Date(m.joinedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </p>
                 <p className="text-xs text-ink-muted">{memberStats(m)}</p>
               </div>
@@ -561,6 +570,7 @@ export function GuildHubDashboard({
                   ) : (
                     <>
                       <Link
+                        prefetch={false}
                         href={`/messages?with=${encodeURIComponent(m.userId)}`}
                         className="btn-ghost"
                       >
@@ -639,7 +649,7 @@ export function GuildHubDashboard({
             ))}
           </ol>
           {!data?.board.entries.length ? (
-            <p className="text-sm text-slate-500">No guilds have earned points this week yet.</p>
+            <p className="text-sm text-ink-muted">No guilds have earned points this week yet.</p>
           ) : null}
         </section>
       ) : null}
@@ -718,13 +728,15 @@ export function GuildHubDashboard({
                       <li>The cards you asked for on the guild wishlist are removed.</li>
                     </>
                   )}
-                  <li>
-                    What you do from now on no longer scores for this guild. Points you already
-                    scored this week stay with it
-                    {guild.isHouse
-                      ? '.'
-                      : ', and if it finishes in the top three you still get this week’s reward.'}
-                  </li>
+                  {lastPlayer ? null : (
+                    <li>
+                      What you do from now on no longer scores for this guild. Points you already
+                      scored this week stay with it
+                      {guild.isHouse
+                        ? '.'
+                        : ', and if it finishes in the top three you still get this week’s reward.'}
+                    </li>
+                  )}
                   <li>You keep all your cards and WikiCoins.</li>
                 </ul>
               </>
@@ -941,7 +953,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       onClose={onClose}
       wide
       sheet
-      className="h-[min(92vh,900px)] max-h-[92vh] max-w-[min(96vw,1280px)]"
+      className="h-[min(92dvh,900px)] max-h-[92dvh] max-w-[min(96vw,1280px)]"
     >
       <div className="border-y border-surface-border px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -978,7 +990,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         {error ? (
-          <p role="alert" className="mb-3 text-sm text-red-300">
+          <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
             {error}
           </p>
         ) : null}

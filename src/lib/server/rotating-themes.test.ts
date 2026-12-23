@@ -80,4 +80,11 @@ describe('rotating theme lists are built only by the daily job', () => {
     expect(results.every((result) => result.cards === 12)).toBe(true);
     expect(rebuilds()).toHaveLength(expected.length);
   });
+
+  it('still builds the other themes when one fails, and reports the failure', async () => {
+    mocks.query.mockRejectedValueOnce(new Error('one theme failed'));
+    await expect(refreshRotatingThemes(NOW)).rejects.toThrow('one theme failed');
+    const themes = activeRotation(NOW).length + (nextRotatingTheme(NOW) ? 1 : 0);
+    expect(rebuilds()).toHaveLength(themes);
+  });
 });

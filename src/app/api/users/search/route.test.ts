@@ -14,7 +14,11 @@ import { GET } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findMany: vi.fn() }, friendship: { findMany: vi.fn() } },
+  prisma: {
+    user: { findMany: vi.fn() },
+    friendship: { findMany: vi.fn() },
+    userCard: { groupBy: vi.fn(async () => [{ userId: 'u-pal', _count: { _all: 12 } }]) },
+  },
 }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
@@ -26,7 +30,6 @@ function userRow(id: string, username: string) {
     id,
     username,
     avatar: null,
-    _count: { collection: 0 },
   };
 }
 
@@ -70,6 +73,7 @@ describe('GET /api/users/search', () => {
     expect(body.players.find((player) => player.id === 'u-me')?.relationship).toBe('self');
     expect(body.players.find((player) => player.id === 'u-pal')?.relationship).toBe('none');
     expect(body.players.find((player) => player.id === 'u-x')?.relationship).toBe('pending_in');
+    expect(body.players.map((player) => player.cards)).toEqual([0, 12, 0]);
     expect(body.players[0]).not.toHaveProperty('level');
     expect(body.players[0]).toEqual(
       expect.objectContaining({ username: expect.any(String), cards: expect.any(Number) }),

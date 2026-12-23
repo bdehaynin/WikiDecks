@@ -8,6 +8,8 @@ import {
   getUserSettings,
   setUserSettings,
   updateUsername,
+  getBlockedPlayers,
+  type BlockedPlayer,
 } from '@/lib/api-client';
 import { nextUsernameChangeAt, parseUsername, USERNAME_MAX_LENGTH } from '@/lib/username';
 import { parseBlockedWords } from '@/lib/content-preferences';
@@ -21,6 +23,7 @@ import {
 import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
+import { BlockPlayerButton } from '@/components/block-player-button';
 import { Switch } from '@/components/switch';
 import { useTheme } from '@/components/theme-provider';
 import { useActiveSeason } from '@/components/seasonal-decorations';
@@ -143,7 +146,7 @@ export function UsernameEditor({
       >
         {feedback ||
           (cooldown && deadline
-            ? `You can change your username again on ${deadline.toLocaleString()}.`
+            ? `You can change your username again on ${deadline.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.`
             : hint || 'You can change your username once every seven days.')}
       </p>
     </form>
@@ -217,7 +220,7 @@ export function ContentPreferences() {
       <div className="border-t border-surface-border pt-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium text-ink-body">Blocked words</h3>
-          <span className="text-xs text-slate-500">{words.length}/200</span>
+          <span className="text-xs text-ink-muted">{words.length}/200</span>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-ink-muted">
           Also blur cards whose title, categories or summary contains one of these words. Active
@@ -259,7 +262,7 @@ export function ContentPreferences() {
             </li>
           ))}
         </ul>
-        {!words.length ? <p className="mt-3 text-xs text-slate-500">No blocked words.</p> : null}
+        {!words.length ? <p className="mt-3 text-xs text-ink-muted">No blocked words.</p> : null}
       </div>
       {error ? (
         <p role="alert" className="text-xs text-red-700 dark:text-red-300">
@@ -368,7 +371,47 @@ export function PrivacySettings() {
           {error}
         </p>
       ) : null}
+      <BlockedPlayers />
     </section>
+  );
+}
+
+/** The players this one has blocked; nothing at all when there are none. */
+function BlockedPlayers() {
+  const [players, setPlayers] = useState<BlockedPlayer[]>([]);
+  useEffect(() => {
+    let current = true;
+    getBlockedPlayers()
+      .then((result) => {
+        if (current) setPlayers(result.players);
+      })
+      .catch(() => {
+        // The rest of the settings still work without this list.
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+  if (players.length === 0) return null;
+  return (
+    <div className="border-t border-surface-border pt-4">
+      <h3 className="text-sm text-ink-body">Blocked players</h3>
+      <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+        {players.map((player) => (
+          <li key={player.userId} className="flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-sm text-ink-secondary">{player.username}</span>
+            <BlockPlayerButton
+              userId={player.userId}
+              username={player.username}
+              blocked
+              onChange={() =>
+                setPlayers((list) => list.filter((entry) => entry.userId !== player.userId))
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -564,7 +607,7 @@ export function AppearanceSwitch() {
           <Sun className="h-4 w-4 text-[var(--pro-text)]" aria-hidden />
         )}
         {dark ? 'Dark mode' : 'Light mode'}
-        <span className="text-xs text-slate-500">Saved on this device</span>
+        <span className="text-xs text-ink-muted">Saved on this device</span>
       </span>
       <Switch
         label="Dark mode"
@@ -589,7 +632,7 @@ export function SeasonalThemeSwitch() {
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <Snowflake className="h-4 w-4 text-sky-400" aria-hidden />
         {season.label}
-        <span className="block w-full pl-6 text-xs text-slate-500">
+        <span className="block w-full pl-6 text-xs text-ink-muted">
           {season.description} Saved on this device.
         </span>
       </span>

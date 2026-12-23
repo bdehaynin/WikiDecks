@@ -72,6 +72,21 @@ export function formatDate(value: string | Date): string {
   }).format(date);
 }
 
+/** `5:03 AM`, in the reader's time zone: for text drawn in the browser only. */
+export function formatClock(value: string | Date): string {
+  return new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+/**
+ * The day to print above a chat message, or null when the message before it was
+ * sent the same day. In the reader's time zone, like `formatClock`.
+ */
+export function chatDay(value: string | Date, previous?: string | Date): string | null {
+  const date = new Date(value);
+  if (previous && new Date(previous).toDateString() === date.toDateString()) return null;
+  return date.toLocaleDateString('en-US', { dateStyle: 'medium' });
+}
+
 /** English short months for bid timestamps. */
 const EN_MONTHS = [
   'Jan',

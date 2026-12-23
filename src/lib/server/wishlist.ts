@@ -12,6 +12,8 @@
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
+import { cardSearch } from '@/lib/search-text';
+import { plainMatches } from './plain-search';
 
 export interface WishlistCardView {
   cardId: string;
@@ -119,15 +121,23 @@ export async function listWishlist(
 }> {
   const limit = Math.min(Math.max(options.limit ?? WISHLIST_PAGE_SIZE, 1), WISHLIST_MAX_PAGE_SIZE);
   const offset = Math.max(options.offset ?? 0, 0);
-  const q = options.q?.trim().slice(0, 100) ?? '';
+  const q = cardSearch(options.q?.replace(/_/g, ' ')).slice(0, 100);
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, username: true },
   });
   if (!user) return { user: null, cards: [], total: 0 };
+  const plain = await plainMatches(options.q?.replace(/_/g, ' '), { wishedBy: userId });
   const where = {
     userId,
-    ...(q ? { wikiTitle: { contains: q.replace(/_/g, ' '), mode: 'insensitive' as const } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { wikiTitle: { contains: q, mode: 'insensitive' as const } },
+            ...(plain.length ? [{ cardId: { in: plain } }] : []),
+          ],
+        }
+      : {}),
   };
   const [rows, total] = await Promise.all([
     prisma.profileWishlist.findMany({

@@ -46,6 +46,8 @@ import {
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { trendingKey } from '@/lib/trending';
 import { trendingTitleKeys } from '@/lib/server/trending';
+import { withDeadline } from '@/lib/with-deadline';
+import { getArticlePlainText } from '@/lib/wikipedia';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
@@ -191,24 +193,41 @@ function moveKey(status: string, state: BattleState): string {
   return `active:${playerToMove(state)}:${state.pending ? 'defend' : 'attack'}`;
 }
 
-export async function battleHub(userId: string) {
-  const now = new Date();
-  // Battles whose turn clock ran out are settled before listing: the idle
-  // player loses, or it is a draw if nobody had attacked yet.
+/**
+ * Closes battles whose turn clock ran out: the idle player loses, or it is a
+ * draw if nobody had attacked yet. The hub does it for its own player; the
+ * daily job (no `userId`) for everyone, so a win does not wait for one of the
+ * two to come back. Returns how many were closed.
+ */
+export async function settleExpiredBattles({
+  userId,
+  take = 20,
+}: { userId?: string; take?: number } = {}): Promise<number> {
   const expired = await prisma.wikiBattle.findMany({
     where: {
-      expiresAt: { lte: now },
+      expiresAt: { lte: new Date() },
       status: { in: liveBattle },
-      OR: [{ challengerId: userId }, { opponentId: userId }],
+      ...(userId ? { OR: [{ challengerId: userId }, { opponentId: userId }] } : {}),
     },
-    select: { id: true },
-    take: 20,
+    select: { id: true, challengerId: true },
+    orderBy: { expiresAt: 'asc' },
+    take,
   });
-  for (const { id } of expired) {
-    await battleAction(id, userId, { action: 'read' }).catch((error: unknown) => {
+  let closed = 0;
+  for (const { id, challengerId } of expired) {
+    try {
+      await battleAction(id, userId ?? challengerId, { action: 'read' });
+      closed += 1;
+    } catch (error) {
       console.error('[battles] settling an expired battle failed:', error);
-    });
+    }
   }
+  return closed;
+}
+
+export async function battleHub(userId: string) {
+  const now = new Date();
+  await settleExpiredBattles({ userId });
   const [battles, parties, challengeQuota, partyQuota, ladder] = await Promise.all([
     prisma.wikiBattle.findMany({
       where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
@@ -224,7 +243,11 @@ export async function battleHub(userId: string) {
       take: 100,
     }),
     prisma.wikiParty.findMany({
-      where: { memberIds: { has: userId } },
+      where: {
+        memberIds: { has: userId },
+        // Nobody opened it before its time ran out: over, though never marked so.
+        OR: [{ expiresAt: { gt: now } }, { status: { in: terminalParty } }],
+      },
       select: { code: true, status: true, memberIds: true },
       orderBy: { updatedAt: 'desc' },
       take: 20,
@@ -409,6 +432,40 @@ function cardFace(
   };
 }
 
+/** Cards drawn per tier when a group's proposals leave questions to fill. */
+const FILLER_CARDS_PER_TIER = 30;
+
+/**
+ * Random Legendary and Ultra Rare cards: subjects a whole group can have heard
+ * of. Drawn from the pack slots, so every game gets others; the first rows of
+ * the table gave every group the same few hundred articles.
+ */
+async function wellKnownCards(tx: Pick<Tx, 'packDrawCounter' | 'packDrawSlot'>) {
+  const counters = await tx.packDrawCounter.findMany({
+    where: { rarity: { in: ['ULTRA_RARE', 'LEGENDARY'] }, nextSlot: { gt: 0 } },
+  });
+  if (!counters.length) return [];
+  const slots = await tx.packDrawSlot.findMany({
+    where: {
+      OR: counters.map(({ rarity, nextSlot }) => ({
+        rarity,
+        slot: { in: Array.from({ length: FILLER_CARDS_PER_TIER }, () => randomInt(nextSlot)) },
+      })),
+      card: { snippet: { not: '' }, isSensitive: false },
+    },
+    select: { card: { select: cardSelect } },
+  });
+  return slots.map((slot) => slot.card);
+}
+
+/** The article texts of a card's deck mates. */
+function otherTexts(deck: readonly BattleCard[], card: BattleCard): string[] {
+  return deck.filter((mate) => mate.id !== card.id).map((mate) => mate.snippet);
+}
+
+/** A deck lock never waits longer than this for Wikipedia. */
+const DECK_LINKS_WAIT_MS = 2_500;
+
 /**
  * Titles of the chosen copies whose articles link to another chosen card's
  * article. Best effort: when Wikipedia cannot be reached the deck still
@@ -420,11 +477,47 @@ async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>
       where: { id: { in: copyIds.slice(0, 3) }, userId },
       select: { card: { select: { wikiTitle: true } } },
     });
-    return await linkedTitles(copies.map((c) => c.card.wikiTitle));
+    return await withDeadline(
+      linkedTitles(copies.map((c) => c.card.wikiTitle)),
+      DECK_LINKS_WAIT_MS,
+      new Set<string>(),
+    );
   } catch (error) {
     console.error('[wiki-battles] linked cards check failed:', error);
     return new Set();
   }
+}
+
+/**
+ * Longer article text, by card id, for the chosen cards whose summary is too
+ * short to make a quiz question. A new player only has a handful of cards, so
+ * a refused one can leave them without a deck. Best effort, like the links.
+ */
+async function longerTexts(userId: string, copyIds: string[]): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  try {
+    const copies = await prisma.userCard.findMany({
+      where: { id: { in: copyIds.slice(0, 3) }, userId },
+      select: { id: true, card: { select: cardSelect } },
+    });
+    const short = copies.filter(
+      (copy) => !articleQuiz(cardFace(copy.card, copy.id), Math.random, 1).length,
+    );
+    await withDeadline(
+      Promise.all(
+        short.map(async ({ card }) => {
+          const text = await getArticlePlainText(card.wikiTitle);
+          // Section headings are not sentences.
+          texts.set(card.id, text.replace(/^=+.*=+$/gm, '').slice(0, 5000));
+        }),
+      ),
+      DECK_LINKS_WAIT_MS,
+      [],
+    );
+  } catch (error) {
+    console.error('[wiki-battles] longer article text failed:', error);
+  }
+  return texts;
 }
 
 async function ownedCards(
@@ -490,10 +583,13 @@ export async function battleAction(
 ): Promise<BattleView> {
   // Read before the transaction: the trending list and the links between the
   // deck's articles may need network calls.
-  const [trending, linked] =
-    input.action === 'submit_deck'
-      ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
-      : [new Set<string>(), new Set<string>()];
+  const locksDeck = input.action === 'submit_deck';
+  // First on its own: requests to Wikipedia queue up, and a question matters
+  // more than a bonus.
+  const longer = locksDeck ? await longerTexts(viewerId, input.cardIds) : new Map<string, string>();
+  const [trending, linked] = locksDeck
+    ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
+    : [new Set<string>(), new Set<string>()];
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
@@ -580,6 +676,7 @@ export async function battleAction(
             const title = card.wikiTitle ?? card.title;
             return {
               ...card,
+              snippet: longer.get(card.id) || card.snippet,
               ...(!card.isSensitive && trending.has(trendingKey(title)) ? { trending: true } : {}),
               ...(linked.has(title.replace(/_/g, ' ')) ? { linked: true } : {}),
             };
@@ -593,7 +690,7 @@ export async function battleAction(
             const count = tacticalQuestionsForRarity(card.rarity);
             const quiz = withTrivia(
               deckTrivia.get(card.id),
-              articleQuiz(card, random, count),
+              articleQuiz(card, random, count, otherTexts(deck, card)),
               count,
             );
             // One question per article sentence keeps answers from leaking,
@@ -629,7 +726,7 @@ export async function battleAction(
                   const count = tacticalQuestionsForRarity(card.rarity);
                   state.quizzes[card.copyId] = withTrivia(
                     trivia.get(card.id),
-                    articleQuiz(card, random, count),
+                    articleQuiz(card, random, count, otherTexts(player.deck, card)),
                     count,
                   );
                 }
@@ -943,15 +1040,7 @@ export async function partyAction(
               };
             }
             if (pool.length < PARTY_QUESTIONS) {
-              const catalogue = await tx.card.findMany({
-                where: {
-                  rarity: { in: ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'] },
-                  snippet: { not: '' },
-                },
-                select: cardSelect,
-                take: 300,
-                orderBy: { id: 'asc' },
-              });
+              const catalogue = await wellKnownCards(tx);
               for (let i = catalogue.length - 1; i > 0; i -= 1) {
                 const j = randomInt(i + 1);
                 [catalogue[i], catalogue[j]] = [catalogue[j]!, catalogue[i]!];

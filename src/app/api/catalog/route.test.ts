@@ -15,6 +15,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
 import { countUnplayableWishes, linkWishlistCards } from '@/lib/server/wishlist-links';
 
+vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 

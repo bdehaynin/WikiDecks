@@ -14,6 +14,10 @@ import { POST } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/guilds', () => ({ setWishlist: vi.fn() }));
+vi.mock('@/lib/server/guild-hub', () => ({
+  GuildActionError: class extends Error {},
+  manageGuild: vi.fn(),
+}));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedSet = vi.mocked(setWishlist);

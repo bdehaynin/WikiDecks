@@ -1,9 +1,9 @@
 /**
  * app/api/cron/auctions-settle/route.ts
  * ---------------------------------------------------------------------------
- * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions, then
- * run the daily routine of the players run by the game when BOTS_ENABLED=1
- * (see `lib/server/bots.ts`).
+ * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions and the
+ * battles whose turn clock ran out, then run the daily routine of the players
+ * run by the game when BOTS_ENABLED=1 (see `lib/server/bots.ts`).
  *
  * Settlement is idempotent per auction (conditional stamps), so a retried
  * tick settles each listing at most once. `CRON_SECRET` is required in
@@ -15,10 +15,14 @@ import { NextResponse } from 'next/server';
 
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
+import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
+
+/** Time the daily run may spend settling, leaving the rest to the bots' routine. */
+const SETTLE_BUDGET_MS = 120_000;
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -49,6 +53,24 @@ async function handle(request: Request) {
 
   try {
     const { settled } = await settleDueAuctions(new Date(), auctionId);
+    // One call settles a capped batch. The daily run goes on until nothing is
+    // due, so a day without visitors leaves no closed lot (and no bidder's
+    // coins) waiting; a batch that settles nothing also ends it.
+    const stopAt = Date.now() + SETTLE_BUDGET_MS;
+    let batch = settled.length;
+    while (!auctionId && batch > 0 && Date.now() < stopAt) {
+      const next = await settleDueAuctions(new Date());
+      batch = next.settled.length;
+      settled.push(...next.settled);
+    }
+    if (!auctionId) {
+      try {
+        // A batch that closes nothing ends it, so a battle that fails is not retried forever.
+        while (Date.now() < stopAt && (await settleExpiredBattles({ take: 50 })) > 0);
+      } catch (error) {
+        console.error('[cron/auctions-settle] closing battles failed:', error);
+      }
+    }
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.
     if (!auctionId) {

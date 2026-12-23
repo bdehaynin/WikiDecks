@@ -13,6 +13,7 @@ import {
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
   usernameBlocked,
+  sameUsername,
 } from './username';
 
 describe('parseUsername', () => {
@@ -79,5 +80,13 @@ describe('usernameBlocked', () => {
     expect(usernameBlocked('Badminton')).toBe(false);
     expect(usernameBlocked('SupportiveFriend')).toBe(false);
     expect(usernameBlocked('Wikipedia_fan')).toBe(false);
+  });
+});
+
+describe('sameUsername', () => {
+  it('escapes the characters a case-insensitive match treats as wildcards', () => {
+    expect(sameUsername('al_ce').equals).toBe('al\\_ce');
+    expect(sameUsername('a%\\').equals).toBe('a\\%\\\\');
+    expect(sameUsername('Alice')).toEqual({ equals: 'Alice', mode: 'insensitive' });
   });
 });

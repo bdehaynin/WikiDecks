@@ -841,6 +841,9 @@ a later scale step.
   (addressee only) and `POST /api/friends/remove` (either side).
 - `GET /api/friends` — mutual roster with online status (heartbeat within
   10 min) plus incoming/outgoing pendings.
+- `GET` + `POST /api/users/block` (`{"userId","blocked"}`): while either player
+  has blocked the other, no message, challenge or friend request passes between
+  them; blocking also ends the friendship and pending trades.
 - `GET` + `POST /api/messages` (`?with=`, thread oldest-first with read
   receipts) and `GET /api/messages/threads` — friends-only both ways.
 - `GET /api/profile` (self) and `GET /api/users/profile?userId=` (public) —
@@ -900,7 +903,8 @@ previous highest bidder is refunded in the same transaction. Opening bids must
 meet `startingBid`; later bids must raise by at least +1 and +5%, whichever
 demands more. An optional `maxBid` registers a proxy ceiling that
 auto-defends later bids up to that amount (you only ever pay the minimum to
-lead). A bid in the last 10 seconds extends the clock a minute out
+lead). The top bidder can raise their own bid and pays only the difference; with
+`amount` at the current price, `maxBid` changes just their ceiling. A bid in the last 10 seconds extends the clock a minute out
 (anti-sniping); the result reports `extended` and `proxyDefended`. `201` on
 success; `402` for insufficient wikicoins, `409` when too low (`minimum` in
 the body), outpaced (`OUTPACED` - the board moved mid-bid), or a malformed
@@ -1234,10 +1238,10 @@ Deliberately not built yet, so nobody mistakes them for oversights:
 - **Legacy free-mint endpoints are retired.** `/api/packs/open` and the old
   `/api/packs/free` handler return `410 Gone`; pack contents and ownership are
   granted only through the current authenticated pack flows.
-- **JWT sessions cannot be revoked.** With `strategy: 'jwt'` there is no
-  server-side denylist, so a stolen cookie stays valid until it expires
-  (30 days). Acceptable for a game, not for anything else. The fix is either
-  database sessions (one query per request) or a token-version column.
+- **JWT sessions are revoked per account, not per device.** Deleting an
+  account or resetting its password ends every session it had
+  (`users.sessionsValidFrom`). There is no list of sessions, so one stolen
+  cookie cannot be ended alone and otherwise lasts until it expires (30 days).
 - **Authentication rate limits fail open.** Registration and sign-in limits
   are counted in Postgres across instances (`lib/server/shared-rate-limit.ts`),
   with the per-instance limit as a first check. If the shared count errors,

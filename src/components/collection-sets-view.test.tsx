@@ -539,6 +539,18 @@ describe('CollectionSetsView popup checklist', () => {
     expect(document.getElementById('set-filter-menus')?.className).not.toContain('max-sm:hidden');
   });
 
+  it('opens a set tapped the very moment the list appears', async () => {
+    const observer = new MutationObserver(() => {
+      const row = screen.queryByRole('button', { name: /Pantheons of the World/ });
+      if (!row) return;
+      observer.disconnect();
+      row.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    render(<CollectionSetsView />);
+    expect(await screen.findByRole('dialog', { name: 'Pantheons of the World' })).toBeTruthy();
+  });
+
   it('closes the popup', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');

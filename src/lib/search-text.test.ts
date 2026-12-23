@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+
+import { cardSearch, PLAIN_TRANSLATE, plainText, titleSpellings, typedText } from './search-text';
+
+it('reads phone quotes and spaces as Wikipedia writes them', () => {
+  expect(typedText('  Schindler\u2019s   List ')).toBe("Schindler's List");
+  expect(typedText('\u201CHeroes\u201D')).toBe('"Heroes"');
+  expect(typedText(null)).toBe('');
+});
+
+it('lets a dash of any length match', () => {
+  expect(cardSearch('Spider-Man')).toBe('Spider_Man');
+  expect(cardSearch('Games \u2013 Men\u2019s')).toBe("Games _ Men's");
+  // On its own a dash would match every card.
+  expect(cardSearch(' - ')).toBe('-');
+});
+
+describe('plain titles', () => {
+  it.each([
+    ['Pokémon', 'pokemon'],
+    ['  São  Paulo ', 'sao paulo'],
+    ['Bjo\u0308rk', 'bjork'],
+    ['ŁÓDŹ', 'lodz'],
+    ['Spider-Man', 'spider man'],
+    ["McDonald's", 'mcdonalds'],
+    ['Games – Men’s', 'games mens'],
+    ['St. Louis', 'st louis'],
+    ['東京', '東京'],
+  ])('%s is %s', (title, plain) => {
+    expect(plainText(title)).toBe(plain);
+  });
+
+  it('keeps the SQL form in step: what `to` lacks is only punctuation to drop', () => {
+    const { from, to } = PLAIN_TRANSLATE;
+    expect(new Set(from).size).toBe(from.length);
+    expect([...from].slice(to.length).join('')).toMatch(/^[^\p{L}\p{N}]+$/u);
+  });
+
+  it('spells a word the other ways a title can', () => {
+    expect(titleSpellings('pele')).toContain('pelé');
+    expect(titleSpellings('pele')).not.toContain('pele');
+    expect(titleSpellings('levis')).toContain("levi's");
+    expect(titleSpellings('mbt')).toEqual([]);
+  });
+});

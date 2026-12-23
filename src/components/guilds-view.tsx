@@ -32,16 +32,19 @@ import {
   type GuildListEntry,
   type MyGuild,
 } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatClock, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
+import { ChatDay } from './chat-day';
+import { LoadError } from './load-error';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
+import { useDialogControls } from './use-dialog-controls';
 
 const CHAT_POLL_MS = 5_000;
 
@@ -61,13 +64,15 @@ export function GuildsView() {
   }, []);
 
   const isSignedIn = Boolean(session?.user);
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
-    setError(null);
     try {
       const [mine, browsed] = await Promise.all([getMyGuild(), listGuilds(debouncedSearch)]);
       setMyGuild(mine.guild);
       setDirectory(browsed.guilds);
+      setLoaded(true);
+      setError(null);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         setMyGuild(null);
@@ -84,7 +89,7 @@ export function GuildsView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -93,7 +98,7 @@ export function GuildsView() {
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Users className="h-10 w-10 text-slate-600" aria-hidden />
+        <Users className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Browse guilds</h2>
         </div>
@@ -118,7 +123,7 @@ export function GuildsView() {
 
   return (
     <div className="space-y-6">
-      {error ? (
+      {error && loaded ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -129,9 +134,11 @@ export function GuildsView() {
 
       {isLoading && !myGuild && directory.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading guilds</span>
         </div>
+      ) : error && !loaded ? (
+        <LoadError message={error} onRetry={refresh} />
       ) : myGuild ? (
         <GuildHubDashboard
           guild={myGuild}
@@ -210,7 +217,7 @@ function GuildBrowser({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
           />
           <input
@@ -219,7 +226,7 @@ function GuildBrowser({
             onChange={(event) => onSearch(event.target.value)}
             placeholder="Search guilds…"
             aria-label="Search guilds"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-3 pl-9 pr-4 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-3 pl-9 pr-4 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <button type="button" onClick={onCreate} className="btn-primary w-full shrink-0 sm:w-auto">
@@ -246,12 +253,12 @@ function GuildBrowser({
                 <div className="min-w-0">
                   <h2 className="truncate text-base font-semibold text-ink">{guild.name}</h2>
                   {guild.isHouse ? (
-                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       <HouseBadge />
                       <span>Starter guild · not ranked</span>
                     </p>
                   ) : (
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-ink-muted">
                       Led by <span className="text-ink-secondary">{guild.leader}</span>
                     </p>
                   )}
@@ -260,7 +267,7 @@ function GuildBrowser({
               {guild.description ? (
                 <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
               ) : null}
-              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
                 <div>
                   <dt className="sr-only">Members</dt>
                   <dd>
@@ -308,7 +315,7 @@ function GuildBrowser({
         </ul>
       ) : (
         <EmptyState
-          icon={<Users className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Users className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={search ? 'No guilds found' : 'No guilds to join yet'}
           description={
             search
@@ -367,6 +374,8 @@ function GuildBadge({ name, iconUrl }: { name: string; iconUrl: string | null })
 }
 
 function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [name, setName] = useState('');
   const [tag, setTag] = useState('');
   const [description, setDescription] = useState('');
@@ -402,6 +411,8 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
       role="presentation"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Create a guild"
@@ -434,7 +445,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               onChange={(event) => setName(event.target.value)}
               maxLength={30}
               placeholder="Lore Keepers"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
@@ -451,7 +462,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               onChange={(event) => setTag(event.target.value.toUpperCase())}
               maxLength={4}
               placeholder="LORE"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm uppercase text-ink-body placeholder:normal-case placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm uppercase text-ink-body placeholder:normal-case placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <div>
@@ -468,7 +479,7 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
               maxLength={200}
               rows={3}
               placeholder="Tell players what your guild is about."
-              className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           {feedback ? (
@@ -563,28 +574,19 @@ function GuildChat({ guildId }: { guildId: string }) {
         {messages.length > 0 ? (
           messages.map((message, index) => (
             <div key={message.id} className="text-sm">
-              {index === 0 ||
-              new Date(messages[index - 1]!.createdAt).toDateString() !==
-                new Date(message.createdAt).toDateString() ? (
-                <p className="my-3 text-center text-xs text-slate-500">
-                  {new Date(message.createdAt).toLocaleDateString()}
-                </p>
-              ) : null}
+              <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
               <span className="font-medium text-blue-700 dark:text-blue-300">
                 {message.author.username}
               </span>{' '}
               {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
-              <span className="text-[11px] tabular-nums text-slate-600">
-                {new Date(message.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+              <span className="text-[11px] tabular-nums text-ink-muted">
+                {formatClock(message.createdAt)}
               </span>
               <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
             </div>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">Be the first to say hello.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">Be the first to say hello.</p>
         )}
       </div>
 
@@ -611,7 +613,7 @@ function GuildChat({ guildId }: { guildId: string }) {
           maxLength={1000}
           placeholder="Write a message…"
           aria-label="Message to your guild"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"

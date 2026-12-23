@@ -1,14 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
-import {
-  claimCategoryReward,
-  getCollectionSetCards,
-  getCollectionSets,
-  resetGuestSetsCacheForTests,
-} from './collections';
+import { claimCategoryReward, getCollectionSetCards, getCollectionSets } from './collections';
 
 vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: vi.fn(),
@@ -31,7 +27,6 @@ const mockedOwnedCards = vi.mocked(prisma.userCard.findMany);
 const mockedClaims = vi.mocked(prisma.categoryRewardClaim.findMany);
 beforeEach(() => {
   vi.clearAllMocks();
-  resetGuestSetsCacheForTests();
   vi.mocked(prisma.$transaction).mockImplementation(
     async (fn: unknown) => (fn as (client: unknown) => unknown)(tx) as never,
   );
@@ -69,7 +64,6 @@ describe('collection set browsing', () => {
         rarity: 'COMMON',
         total: 25,
         available: 2,
-        owned: 1,
       },
       {
         category: 'Pantheons of the World',
@@ -79,7 +73,6 @@ describe('collection set browsing', () => {
         rarity: 'SUPER_RARE',
         total: 25,
         available: 1,
-        owned: 0,
       },
       {
         category: 'Cheeseboard of the World',
@@ -89,8 +82,11 @@ describe('collection set browsing', () => {
         rarity: 'RARE',
         total: 25,
         available: 25,
-        owned: 25,
       },
+    ] as never);
+    mockedQueryRaw.mockResolvedValueOnce([
+      { category: 'Pantheons of the World', owned: 1 },
+      { category: 'Cheeseboard of the World', owned: 25 },
     ] as never);
     mockedQueryRaw.mockResolvedValueOnce([
       { category: 'Pantheons of the World', wishlisted: 7 },
@@ -128,20 +124,22 @@ describe('collection set browsing', () => {
     ]);
     expect(mockedCards).not.toHaveBeenCalled();
     expect(mockedOwnedCards).not.toHaveBeenCalled();
-    // Progress, then the player's wishlist counts per set.
-    expect(mockedQueryRaw).toHaveBeenCalledTimes(2);
-    expect(mockedQueryRaw.mock.calls[0]?.slice(1)).toEqual(['owner']);
-    expect(String(mockedQueryRaw.mock.calls[1]?.[0])).toContain('profile_wishlist');
-    const query = String(mockedQueryRaw.mock.calls[0]?.[0]);
+    // The shared list, then the player's own cards and wishlist counts per set.
+    expect(mockedQueryRaw).toHaveBeenCalledTimes(3);
+    const [shared, owned, wished] = mockedQueryRaw.mock.calls;
+    expect(shared!.slice(1)).toEqual([]);
+    expect(owned!.slice(1)).toEqual(['owner']);
+    expect(String(owned![0])).toContain('COUNT(DISTINCT c.id)');
+    expect(String(wished![0])).toContain('profile_wishlist');
+    const query = String(shared![0]);
     expect(query).toContain('GROUP BY');
     expect(query).toContain('collection_set_members');
     expect(query).toContain('collection_set_definitions');
     expect(query).toContain('member_count');
-    expect(query).toContain('COUNT(DISTINCT c.id)');
     expect(query).not.toContain('COUNT(*) FILTER');
   });
 
-  it('gives visitors the same list with no progress, from one cached read', async () => {
+  it('gives visitors the same list with no progress, from the shared list alone', async () => {
     mockedQueryRaw.mockResolvedValueOnce([
       {
         category: 'Pantheons of the World',
@@ -151,7 +149,7 @@ describe('collection set browsing', () => {
         difficultyTier: 'Medium',
         rarity: 'COMMON',
         total: 25,
-        owned: 0,
+        available: 25,
       },
     ] as never);
 
@@ -169,10 +167,6 @@ describe('collection set browsing', () => {
     expect(mockedQueryRaw).toHaveBeenCalledTimes(1);
     expect(mockedClaims).not.toHaveBeenCalled();
     expect(String(mockedQueryRaw.mock.calls[0]?.[0])).toContain('d.family AS theme');
-
-    const second = await getCollectionSets(null);
-    expect(second).toBe(first);
-    expect(mockedQueryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('pages card details with a server cap, deterministic keyset and bounded ownership lookup', async () => {
@@ -310,6 +304,12 @@ describe('set reward ownership', () => {
     });
     expect(tx.categoryRewardClaim.create).toHaveBeenCalledWith({
       data: { userId: 'owner', category: 'Pantheons of the World', reward: 500 },
+    });
+  });
+  it('pays a set whose last articles left Wikipedia before they got a card', async () => {
+    tx.$queryRaw.mockResolvedValue([{ total: 260, available: 258, owned: 258 }] as never);
+    expect(await claimCategoryReward('owner', 'Cheeseboard of the World')).toMatchObject({
+      kind: 'ok',
     });
   });
   it('does not issue a reward for an empty category', async () => {

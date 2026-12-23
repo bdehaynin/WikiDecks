@@ -15,6 +15,8 @@
  *   footer link to `/unsubscribe`) that works without signing in.
  * - Auction emails are capped per player per day, and the outbid email waits
  *   until the player is away (the bell and push cover them while online).
+ * - All of them together stay under a daily ceiling, so account emails always
+ *   have room.
  */
 
 import 'server-only';
@@ -29,13 +31,22 @@ import {
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/stripe';
 import { sendEmail } from '@/lib/server/email';
-import { soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
+import { auctionSearchPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
+import { emailDocument } from '@/lib/email-document';
 
 /** A player counts as away this long after their last heartbeat. */
 export const AWAY_AFTER_MS = 10 * 60 * 1000;
 
 /** At most this many auction emails per player per rolling day. */
 export const AUCTION_EMAILS_PER_DAY = 6;
+
+/**
+ * At most this many notification emails to all players together per rolling
+ * day. The mail provider's free plan sends 100 a day: without a ceiling, a busy
+ * evening of auctions would stop sign-up and password emails. Raise it with
+ * `EMAIL_NOTICES_PER_DAY` on a bigger plan.
+ */
+export const NOTICE_EMAILS_PER_DAY = 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -74,13 +85,17 @@ export const NOTICE_RECIPIENT_SELECT = {
   emailFreePack: true,
 } as const;
 
-export const OUTBID_EMAIL: NoticeContent = {
-  subject: 'You were outbid on WikiDecks',
-  heading: 'Someone outbid you',
-  body: 'Another player placed a higher bid on a card you wanted. Your WikiCoins are back in your balance, so you can bid again before the auction ends.',
-  cta: 'Bid again',
-  path: '/auctions',
-};
+export function outbidEmail(lot: { cardTitle: string | null; amount: number }): NoticeContent {
+  const { card } = soldNoticeParts({ buyerName: null, cardTitle: lot.cardTitle });
+  const name = lot.cardTitle?.trim() ? card : 'a card you wanted';
+  return {
+    subject: `You were outbid on ${name}`,
+    heading: 'Someone outbid you',
+    body: `The bid on ${name} is now ${lot.amount.toLocaleString('en-US')} WikiCoins. Your WikiCoins are back in your balance, so you can bid again before the auction ends.`,
+    cta: 'Bid again',
+    path: auctionSearchPath(lot.cardTitle),
+  };
+}
 
 export interface SoldNotice extends SaleNoticeParties {
   price: number;
@@ -93,7 +108,7 @@ export function soldEmail(notice: SoldNotice): NoticeContent {
     subject: `${buyer} bought your card on WikiDecks`,
     heading: 'Your auction sold',
     body: `${buyer} won your auction for ${card}. ${coins} WikiCoins were added to your balance.`,
-    cta: 'See the marketplace',
+    cta: 'Open the Auction House',
     path: '/auctions',
   };
 }
@@ -215,14 +230,14 @@ export function renderNoticeEmail(
     `All email settings: ${settings}`,
   ].join('\n');
 
-  const html = `<!doctype html><html><body style="margin:0;background:#0f172a;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e2e8f0">
-<div style="max-width:480px;margin:0 auto;padding:32px 24px">
-<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
+  const html = emailDocument(
+    480,
+    `<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
 <h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(content.heading)}</h1>
 <p style="font-size:14px;line-height:1.6;margin:0 0 24px">${escapeHtml(content.body)}</p>
 <p style="margin:0 0 32px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px">${escapeHtml(content.cta)}</a></p>
-<p style="font-size:12px;line-height:1.6;color:#94a3b8;margin:0">${escapeHtml(why)}<br><a href="${escapeHtml(unsubscribePage)}" style="color:#94a3b8">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#94a3b8">Email settings</a></p>
-</div></body></html>`;
+<p style="font-size:12px;line-height:1.6;color:#94a3b8;margin:0">${escapeHtml(why)}<br><a href="${escapeHtml(unsubscribePage)}" style="color:#94a3b8">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#94a3b8">Email settings</a></p>`,
+  );
 
   const headers: Record<string, string> = oneClick
     ? {
@@ -233,6 +248,25 @@ export function renderNoticeEmail(
   return { subject: content.subject, text, html, headers };
 }
 
+/** Whether today's notification emails leave room for one more. */
+async function withinDailyLimit(now: Date): Promise<boolean> {
+  const configured = Number(process.env.EMAIL_NOTICES_PER_DAY);
+  const limit = configured > 0 ? configured : NOTICE_EMAILS_PER_DAY;
+  const sent = await prisma.emailNotice.count({
+    where: {
+      createdAt: { gt: new Date(now.getTime() - DAY_MS) },
+      // A reminder may have gone out as a push only.
+      OR: [
+        { kind: { in: ['OUTBID', 'SOLD'] } },
+        { kind: 'STREAK', user: { emailStreak: true } },
+        { kind: 'FREE_PACK', user: { emailFreePack: true } },
+      ],
+    },
+  });
+  // The notice being sent is already recorded, so it counts itself.
+  return sent <= limit;
+}
+
 /** Send one notice email. Does not record it: see `claimNotice`. */
 export async function sendNoticeEmail(
   user: NoticeRecipient,
@@ -240,6 +274,10 @@ export async function sendNoticeEmail(
   content: NoticeContent,
 ): Promise<boolean> {
   if (!wantsEmail(user, kind)) return false;
+  if (!(await withinDailyLimit(new Date()))) {
+    console.warn(`[email-notices] ${kind} email skipped: daily limit reached`);
+    return false;
+  }
   const email = renderNoticeEmail(user, kind, content, getAppUrl());
   const result = await sendEmail({ to: user.email, ...email });
   return result.sent;

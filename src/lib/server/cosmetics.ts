@@ -214,16 +214,24 @@ export async function buyCosmetic(
   // Coin path (free items deduct 0 - the guard still holds).
   if (item.priceCoins !== null && item.priceCoins !== undefined) {
     const price = Math.max(0, Math.floor(item.priceCoins));
-    const coinsRemaining = await prisma.$transaction(async (tx) => {
-      const debited = await tx.user.updateMany({
-        where: { id: userId, coins: { gte: price } },
-        data: { coins: { decrement: price } },
+    let coinsRemaining: number | null;
+    try {
+      coinsRemaining = await prisma.$transaction(async (tx) => {
+        const debited = await tx.user.updateMany({
+          where: { id: userId, coins: { gte: price } },
+          data: { coins: { decrement: price } },
+        });
+        if (debited.count === 0) return null;
+        await tx.userCosmetic.create({ data: { userId, cosmeticId } });
+        const after = await tx.user.findUnique({ where: { id: userId }, select: { coins: true } });
+        return after?.coins ?? 0;
       });
-      if (debited.count === 0) return null;
-      await tx.userCosmetic.create({ data: { userId, cosmeticId } });
-      const after = await tx.user.findUnique({ where: { id: userId }, select: { coins: true } });
-      return after?.coins ?? 0;
-    });
+    } catch (error) {
+      // Bought twice at once: the first one won, and this one charged nothing.
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002')
+        return { kind: 'already_owned' } as const;
+      throw error;
+    }
     if (coinsRemaining === null) return { kind: 'insufficient', required: price } as const;
     return { kind: 'ok', cosmeticId, coinsRemaining } as const;
   }

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
+import { authLandingUrl } from '@/lib/auth-entry';
 import { cn } from '@/lib/cn';
 
 import { Logo } from './logo';
@@ -82,7 +83,7 @@ export function LandingBrand() {
 }
 
 /** Headline and supporting copy below the carousel. */
-export function LandingHero() {
+export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
   return (
     <div className="max-w-2xl">
       <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
@@ -94,10 +95,13 @@ export function LandingHero() {
       </p>
       {/* Wide screens show the form beside the headline. */}
       <div className="mt-5 flex gap-3 lg:hidden">
-        <Link href="/?auth=register#account" className="btn-primary flex-1 sm:flex-none">
+        <Link
+          href={authLandingUrl('register', callbackUrl)}
+          className="btn-primary flex-1 sm:flex-none"
+        >
           Create account
         </Link>
-        <Link href="/?auth=login#account" className="btn-ghost flex-1 sm:flex-none">
+        <Link href={authLandingUrl('login', callbackUrl)} className="btn-ghost flex-1 sm:flex-none">
           Sign in
         </Link>
       </div>
@@ -294,7 +298,7 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
               Live auction
             </p>
             <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-700 dark:text-amber-300">
-              1 240
+              1,240
             </p>
             <p className="text-[11px] text-ink-muted">7 bids</p>
             <p className="mt-2 border-t border-[var(--border)] pt-2 font-mono text-xs tabular-nums text-ink-body">
@@ -355,9 +359,9 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
         >
           {(
             [
-              ['1', 'Encyclo', '18 940', true],
-              ['2', 'MarieC', '17 205', false],
-              ['3', 'Wolfy', '15 880', false],
+              ['1', 'Encyclo', '18,940', true],
+              ['2', 'MarieC', '17,205', false],
+              ['3', 'Wolfy', '15,880', false],
             ] as const
           ).map(([rank, name, score, first]) => (
             <p

@@ -6,6 +6,7 @@ import { CollectionSetsView } from '@/components/collection-sets-view';
 export const metadata: Metadata = {
   title: 'Sets',
   description: 'Browse every category collection in WikiDecks, started or not.',
+  alternates: { canonical: '/catalog/sets' },
 };
 
 /**
@@ -20,7 +21,7 @@ export default function CatalogSetsPage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Sets</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          <Link href="/catalog" className="text-blue-400 hover:text-blue-300">
+          <Link href="/catalog" className="text-ink-accent hover:underline">
             Back to catalog
           </Link>
         </p>

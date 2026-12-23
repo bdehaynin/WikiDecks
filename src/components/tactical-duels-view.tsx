@@ -137,11 +137,11 @@ function DuelInbox({
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <section aria-label="Incoming challenges" className="panel space-y-2 p-4">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-ink-muted">
           Incoming ({inbox.incoming.length})
         </h3>
         {inbox.incoming.length === 0 ? (
-          <p className="text-xs text-slate-500">No open challenges.</p>
+          <p className="text-xs text-ink-muted">No open challenges.</p>
         ) : (
           <ul className="space-y-2">
             {inbox.incoming.map((row) => (
@@ -174,7 +174,7 @@ function DuelInbox({
             ))}
           </ul>
         )}
-        <p className="text-[11px] text-slate-600">You attack first.</p>
+        <p className="text-[11px] text-ink-muted">You attack first.</p>
         <DeckPicker
           cards={cards}
           deck={deck}
@@ -189,11 +189,11 @@ function DuelInbox({
       </section>
 
       <section aria-label="Outgoing challenges" className="panel space-y-2 p-4">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-ink-muted">
           Outgoing ({inbox.outgoing.length})
         </h3>
         {inbox.outgoing.length === 0 ? (
-          <p className="text-xs text-slate-500">No outgoing challenges.</p>
+          <p className="text-xs text-ink-muted">No outgoing challenges.</p>
         ) : (
           <ul className="space-y-2">
             {inbox.outgoing.map((row) => (
@@ -218,11 +218,11 @@ function DuelInbox({
       </section>
 
       <section aria-label="Live duels" className="panel space-y-2 p-4">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-slate-500">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-ink-muted">
           Live ({inbox.active.length})
         </h3>
         {inbox.active.length === 0 ? (
-          <p className="text-xs text-slate-500">No active duels.</p>
+          <p className="text-xs text-ink-muted">No active duels.</p>
         ) : (
           <ul className="space-y-2">
             {inbox.active.map((row) => (
@@ -240,7 +240,7 @@ function DuelInbox({
                       Your turn
                     </span>
                   ) : (
-                    <span className="text-[11px] text-slate-500">Waiting</span>
+                    <span className="text-[11px] text-ink-muted">Waiting</span>
                   )}
                 </button>
               </li>
@@ -276,11 +276,11 @@ function DeckPicker({
                 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs ring-1 ring-inset transition-colors',
                 active
                   ? 'bg-red-500/15 text-red-900 ring-red-500/60 dark:text-white'
-                  : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
+                  : 'bg-surface-raised/40 text-ink-secondary ring-transparent hover:bg-surface-raised/70',
               )}
             >
               <span className="min-w-0 flex-1 truncate">{card.displayTitle}</span>
-              <span className="shrink-0 font-mono tabular-nums text-slate-500">
+              <span className="shrink-0 font-mono tabular-nums text-ink-muted">
                 {card.atk}/{card.def}
               </span>
             </button>
@@ -326,7 +326,7 @@ function DuelBoard({
   if (!view || !userId) {
     return (
       <div className="panel flex h-40 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
       </div>
     );
   }
@@ -428,7 +428,7 @@ function DuelBoard({
 
       {view.status === 'ACTIVE' && !openTurn && !iAttacked ? (
         <div>
-          <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+          <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-ink-muted">
             {myTurn ? 'Choose an unused card to attack' : 'Waiting for their attack…'}
           </h3>
           <ul className="grid gap-2 sm:grid-cols-3">
@@ -498,7 +498,7 @@ function DuelBoard({
                         'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-inset transition-colors',
                         answers[index] === optionIndex
                           ? 'bg-blue-500/15 text-blue-900 ring-blue-500/60 dark:text-white'
-                          : 'bg-surface-raised/40 hover:bg-surface-raised/70 text-ink-secondary ring-transparent',
+                          : 'bg-surface-raised/40 text-ink-secondary ring-transparent hover:bg-surface-raised/70',
                       )}
                     >
                       <input
@@ -529,7 +529,7 @@ function DuelBoard({
         </div>
       ) : null}
 
-      <p className="flex items-center gap-1.5 text-xs text-slate-500">
+      <p className="flex items-center gap-1.5 text-xs text-ink-muted">
         <Heart className="h-3.5 w-3.5" aria-hidden />
         Spent: {view.usedCards.length}/6 · win at 0 rival HP; after six attacks, highest percentage
         of starting HP wins, then raw HP. An exact tie goes to the last defender.
@@ -543,7 +543,7 @@ function HpBar({ label, hp, maxHp }: { label: string; hp: number; maxHp: number 
   return (
     <div className="rounded-xl bg-surface-sunken p-3 ring-1 ring-surface-border">
       <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium uppercase tracking-wider text-slate-500">{label}</span>
+        <span className="text-xs font-medium uppercase tracking-wider text-ink-muted">{label}</span>
         <span className="font-mono text-sm font-bold tabular-nums text-ink">
           {formatNumber(hp)} HP
         </span>

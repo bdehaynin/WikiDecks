@@ -102,7 +102,7 @@ export function CategoryFilter({
     <div ref={root} className={cn('min-w-0 scroll-mt-24 sm:relative', className)}>
       <div className="relative">
         <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+          className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
           aria-hidden
         />
         <input
@@ -141,7 +141,7 @@ export function CategoryFilter({
           }}
           onKeyDown={onKeyDown}
           className={cn(
-            'min-h-9 w-full rounded-lg border bg-surface-sunken py-1.5 pl-8 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
+            'min-h-9 w-full rounded-lg border bg-surface-sunken py-1.5 pl-8 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
             text ? 'pr-9' : 'pr-3',
             value ? 'border-emerald-500/60 text-ink' : 'border-surface-border',
           )}

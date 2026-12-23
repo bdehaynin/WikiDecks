@@ -18,6 +18,7 @@ vi.mock('@/lib/api-client', () => ({
   getOwnedTitles: vi.fn(async () => ({ owned: [] })),
   listWishlist: vi.fn(),
   unwantWishlistBulk: vi.fn(),
+  request: async (url: string) => (await fetch(url)).json(),
   errorMessage: (error: Error) => error.message,
   toDisplayCard: (card: { wikiTitle: string }) => ({
     id: card.wikiTitle,
@@ -184,6 +185,7 @@ describe('Wishlist bulk remove in the catalog', () => {
     cleanup();
 
     auth.signedIn = false;
+    window.history.pushState(null, '', '/catalog');
     render(<IndexedCatalogView initialState={wishlist} />);
     await waitFor(() => expect(getCatalogue).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Clear wishlist…' })).toBeNull();

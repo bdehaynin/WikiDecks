@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProfileShowcaseComponent } from './profile-showcase';
+import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import type { ProfileShowcaseView } from '@/lib/api-client';
 vi.mock('next/image', () => ({
   // eslint-disable-next-line @next/next/no-img-element -- image mock
@@ -68,4 +68,31 @@ it('opens the clicked empty slot and preserves a later occupied slot', () => {
   expect(pick).toHaveBeenCalledWith(1);
   expect(screen.getByRole('button', { name: 'Change showcase slot 3' })).toBeTruthy();
   expect(screen.queryByText('Strongest cards')).toBeNull();
+});
+
+it('lets the owner open the themes, and nobody else', () => {
+  const edit = vi.fn();
+  const { rerender } = render(
+    <ProfileShowcaseComponent showcase={showcase} isSelf onEdit={edit} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Edit showcase' }));
+  expect(edit).toHaveBeenCalled();
+  rerender(<ProfileShowcaseComponent showcase={showcase} isSelf={false} onEdit={edit} />);
+  expect(screen.queryByRole('button', { name: 'Edit showcase' })).toBeNull();
+});
+
+it('shows the price of a locked theme on the button that buys it', () => {
+  const save = vi.fn();
+  render(
+    <ProfileShowcaseEditModal
+      showcase={{ ...showcase, theme: 'default_slate', ownedThemes: ['default_slate'] }}
+      onSave={save}
+      isSaving={false}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: /Ocean Depths/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Buy for 1,500/ }));
+  expect(save).toHaveBeenCalledWith('ocean_depths');
 });

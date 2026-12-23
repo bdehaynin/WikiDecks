@@ -32,6 +32,7 @@ import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
+import { useQuestionInView } from '@/components/use-question-in-view';
 import {
   DeckPickerFooter,
   DeckSlots,
@@ -299,7 +300,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   </>
                 )}
                 {me.deck.length ? null : (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-muted">
                     {other.deckReady || other.deck.length
                       ? 'Your opponent is ready.'
                       : 'Your opponent is choosing their deck.'}
@@ -417,7 +418,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             <BattleCardFace card={card} compact />
                           </button>
                           {me.used.includes(card.copyId) ? (
-                            <p className="mt-2 text-center text-xs text-slate-500">Already used</p>
+                            <p className="mt-2 text-center text-xs text-ink-muted">Already used</p>
                           ) : null}
                         </li>
                       ))}
@@ -452,7 +453,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           key={i}
                           className="flex flex-wrap gap-x-3 rounded-lg bg-surface-sunken p-3"
                         >
-                          <span className="text-slate-500">{i + 1}.</span>
+                          <span className="text-ink-muted">{i + 1}.</span>
                           <span className="flex-1 text-ink-body">
                             {view.players.find((p) => p.id === turn.attackerId)?.username} ·{' '}
                             {turn.card.title}
@@ -462,7 +463,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           </span>
                           {turn.damage > 0 ? (
                             <strong className="font-mono text-red-600 dark:text-red-300">
-                              −{turn.damage.toLocaleString()} HP
+                              −{turn.damage.toLocaleString('en-US')} HP
                             </strong>
                           ) : (
                             <strong className="font-mono text-emerald-700 dark:text-emerald-300">
@@ -482,7 +483,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </p>
             ) : null}
             {!['completed', 'cancelled'].includes(view.status) ? (
-              <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                 <span className="flex-1">
                   {view.status === 'pending'
                     ? 'An invitation that is not accepted within 24 hours is cancelled.'
@@ -631,6 +632,9 @@ function DefenseQuiz({
       : undefined;
   const seconds = useSecondsLeft(open ? pending.deadline : null, view.serverTime);
   const limit = Math.round(DEFENSE_QUESTION_MS / 1000);
+  const panelRef = useRef<HTMLElement>(null);
+  const promptRef = useRef<HTMLParagraphElement>(null);
+  useQuestionInView(panelRef, promptRef, defending && open && question ? question.id : null);
   // When the clock runs out, record the miss once; the server would too.
   const timedOut = useRef<string | null>(null);
   useEffect(() => {
@@ -640,9 +644,23 @@ function DefenseQuiz({
     onAnswer(question.id, TIMED_OUT);
   }, [defending, open, question, seconds, busy, onAnswer]);
   return (
-    <section className="panel space-y-5 p-6">
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex-1">
+    <section ref={panelRef} className="panel space-y-5 p-6">
+      {open ? (
+        // Zero height and sticky: the clock stays on screen under a long question.
+        <div className="sticky top-20 z-20 flex h-0 justify-end">
+          <div className="h-fit rounded-xl bg-[var(--panel-solid)]">
+            <div
+              role="timer"
+              aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
+              className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-600 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
+            >
+              {seconds ?? limit}s
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div className={`flex flex-wrap items-start gap-4 ${open ? '!mt-0 pr-24' : ''}`}>
+        <div className="flex-1 max-sm:basis-full">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             {defending
               ? 'Your defense'
@@ -652,7 +670,8 @@ function DefenseQuiz({
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Up to {battleAttack(card).toLocaleString()} damage{card.linked ? ' (linked +10%)' : ''}
+            Up to {battleAttack(card).toLocaleString('en-US')} damage
+            {card.linked ? ' (linked +10%)' : ''}
             {question
               ? null
               : pending.total === 1
@@ -665,15 +684,6 @@ function DefenseQuiz({
             Question {shown + 1}/{pending.total}
           </span>
         ) : null}
-        {open ? (
-          <div
-            role="timer"
-            aria-label={`${formatCount(seconds ?? limit, 'second')} remaining`}
-            className={`rounded-xl px-4 py-2 font-mono text-2xl font-bold ${(seconds ?? limit) <= 5 ? 'bg-red-500/15 text-red-600 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
-          >
-            {seconds ?? limit}s
-          </div>
-        ) : null}
       </div>
       {defending && !open && answeredCount === 0 ? (
         <div className="max-w-[15rem]">
@@ -682,7 +692,9 @@ function DefenseQuiz({
       ) : null}
       {question ? (
         <>
-          <p className="text-lg text-ink">{question.prompt}</p>
+          <p ref={promptRef} className="text-lg text-ink">
+            {question.prompt}
+          </p>
           <QuizOptions
             options={question.options}
             chosen={answered && answered.submitted >= 0 ? answered.submitted : null}
@@ -738,7 +750,7 @@ function LastTurnSummary({ view, userId }: { view: BattleView; userId: string })
   const name = (id: string) => view.players.find((p) => p.id === id)?.username ?? 'Your opponent';
   const attacker = last.attackerId === userId ? 'You' : name(last.attackerId);
   const defender = last.defenderId === userId ? 'You' : name(last.defenderId);
-  const outcome = last.damage > 0 ? `${last.damage.toLocaleString()} HP lost` : 'no damage';
+  const outcome = last.damage > 0 ? `${last.damage.toLocaleString('en-US')} HP lost` : 'no damage';
   return (
     <p className="text-sm text-ink-body">
       Last turn: {attacker} attacked with {last.card.title}. {defender} defended {last.correct}/

@@ -24,7 +24,7 @@ export default function TermsPage() {
           WikiDecks (wiki-decks.com) is published by {sellerField(SELLER.legalName)},{' '}
           {sellerField(SELLER.address)} (registration: {sellerField(SELLER.registration)}). You can
           reach us at <Mail address={SELLER.contactEmail} />. Full details are in the{' '}
-          <Link href="/legal/notice" className="text-blue-400 underline underline-offset-2">
+          <Link href="/legal/notice" className="text-ink-accent underline underline-offset-2">
             legal notice
           </Link>
           .
@@ -50,7 +50,7 @@ export default function TermsPage() {
             'If you are a minor where you live, you need the permission of a parent or guardian to create an account and to buy anything.',
             <>
               You can delete your account at any time in{' '}
-              <Link href="/settings" className="text-blue-400 underline underline-offset-2">
+              <Link href="/settings" className="text-ink-accent underline underline-offset-2">
                 Settings
               </Link>
               . Deleting it erases your collection and WikiCoins and cannot be undone.

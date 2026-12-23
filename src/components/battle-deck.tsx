@@ -93,11 +93,13 @@ export function DeckSummary({
   return (
     <p className={cn('flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-secondary', className)}>
       <span>
-        Starting HP <strong className="font-mono text-ink">{totals.hp.toLocaleString()}</strong>
+        Starting HP{' '}
+        <strong className="font-mono text-ink">{totals.hp.toLocaleString('en-US')}</strong>
       </span>
       <span aria-hidden>·</span>
       <span>
-        Total ATK <strong className="font-mono text-ink">{totals.atk.toLocaleString()}</strong>
+        Total ATK{' '}
+        <strong className="font-mono text-ink">{totals.atk.toLocaleString('en-US')}</strong>
       </span>
       {totals.linked ? (
         <>
@@ -179,50 +181,54 @@ export function DeckSlots({
         return (
           <li key={card.userCardId} className="min-w-0">
             <div
-              className="relative flex aspect-[3/4] flex-col overflow-hidden rounded-xl border-2 bg-surface-sunken"
+              className="relative grid h-full grid-cols-1 overflow-hidden rounded-xl border-2 bg-surface-sunken"
               style={{ borderColor: RARITY_COLORS[card.rarity].base }}
             >
-              <SlotArt card={card} className="h-[42%] shrink-0" />
-              <button
-                type="button"
-                aria-label={`Remove ${card.displayTitle}`}
-                onClick={() => onRemove(card)}
-                className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-slate-950/70 text-white shadow hover:bg-slate-950/90"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-              {linked ? (
-                <span
-                  title="Linked on Wikipedia to another card in this deck: +10% attack"
-                  className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-violet-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
+              {/* Keeps the card shape, yet lets a long title make the slot taller. */}
+              <div aria-hidden className="col-start-1 row-start-1 aspect-[3/4]" />
+              <div className="col-start-1 row-start-1 flex min-w-0 flex-col">
+                <SlotArt card={card} className="aspect-[16/9] w-full shrink-0" />
+                <button
+                  type="button"
+                  aria-label={`Remove ${card.displayTitle}`}
+                  onClick={() => onRemove(card)}
+                  className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-slate-950/70 text-white shadow hover:bg-slate-950/90"
                 >
-                  <Link2 className="h-3 w-3" aria-hidden />
-                  +10%
-                </span>
-              ) : null}
-              <div className="flex min-h-0 flex-1 flex-col gap-0.5 p-1.5 sm:p-2.5">
-                <p className="flex items-start gap-1 text-xs font-semibold leading-tight text-ink sm:text-sm">
-                  <span className="line-clamp-2 break-words">{card.displayTitle}</span>
-                  {trendingKeys?.(card.displayTitle) ? <TrendingFlame /> : null}
-                </p>
-                <p
-                  className={cn(
-                    'truncate text-[10px] font-semibold uppercase tracking-wide',
-                    RARITY_TEXT[card.rarity],
-                  )}
-                >
-                  {RARITY_LABELS[card.rarity]}
-                </p>
-                <div className="mt-auto space-y-0.5 font-mono text-[10px] sm:text-xs">
-                  <p className="truncate text-red-700 dark:text-red-300">
-                    {battleAttack({ atk: card.atk, linked }).toLocaleString()} ATK
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+                {linked ? (
+                  <span
+                    title="Linked on Wikipedia to another card in this deck: +10% attack"
+                    className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-violet-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
+                  >
+                    <Link2 className="h-3 w-3" aria-hidden />
+                    +10%
+                  </span>
+                ) : null}
+                <div className="flex flex-1 flex-col gap-0.5 p-1.5 sm:p-2.5">
+                  <p className="flex items-start gap-1 text-xs font-semibold leading-tight text-ink sm:text-sm">
+                    <span className="line-clamp-2 break-words">{card.displayTitle}</span>
+                    {trendingKeys?.(card.displayTitle) ? <TrendingFlame /> : null}
                   </p>
-                  <p className="truncate text-blue-700 dark:text-blue-300">
-                    {card.def.toLocaleString()} DEF
+                  <p
+                    className={cn(
+                      'shrink-0 truncate text-[10px] font-semibold uppercase tracking-wide',
+                      RARITY_TEXT[card.rarity],
+                    )}
+                  >
+                    {RARITY_LABELS[card.rarity]}
                   </p>
-                  <p className="truncate font-sans text-ink-muted">
-                    {formatCount(questions, 'question')}
-                  </p>
+                  <div className="mt-auto space-y-0.5 font-mono text-[10px] sm:text-xs">
+                    <p className="truncate text-red-700 dark:text-red-300">
+                      {battleAttack({ atk: card.atk, linked }).toLocaleString('en-US')} ATK
+                    </p>
+                    <p className="truncate text-blue-700 dark:text-blue-300">
+                      {card.def.toLocaleString('en-US')} DEF
+                    </p>
+                    <p className="truncate font-sans text-ink-muted">
+                      {formatCount(questions, 'question')}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

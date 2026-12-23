@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { rarestInSet, setProgress, setReward } from './collections';
+import { collectableTotal, rarestInSet, setProgress, setReward } from './collections';
 
 describe('setReward', () => {
   it('scales rewards with set size and applies a modest rarity premium', () => {
@@ -35,6 +35,19 @@ describe('rarestInSet', () => {
     expect(rarestInSet(['COMMON', 'RARE', 'PC'])).toBe('RARE');
     expect(rarestInSet([])).toBe('COMMON');
     expect(rarestInSet(['LEGENDARY', 'ULTRA_RARE'])).toBe('LEGENDARY');
+  });
+});
+
+describe('collectableTotal', () => {
+  it('writes off a sliver of articles that never got a card', () => {
+    expect(collectableTotal(260, 259)).toBe(259);
+    expect(collectableTotal(54, 52)).toBe(52);
+    expect(collectableTotal(25, 25)).toBe(25);
+  });
+
+  it('counts a set that is still being imported in full', () => {
+    expect(collectableTotal(25, 20)).toBe(25);
+    expect(collectableTotal(700, 0)).toBe(700);
   });
 });
 

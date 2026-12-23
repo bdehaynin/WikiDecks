@@ -24,7 +24,7 @@ import {
 const PASSWORD_MIN_LENGTH = 8;
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
+  'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
 
 function Frame({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   return (
@@ -63,7 +63,7 @@ function SuccessLine({ children }: { children: ReactNode }) {
 function BackToSignIn() {
   return (
     <p className="text-center text-sm text-ink-muted">
-      <Link href="/login" className="text-blue-400 hover:text-blue-300">
+      <Link href="/login" className="text-ink-accent hover:underline">
         Back to sign in
       </Link>
     </p>
@@ -160,7 +160,7 @@ export function ResetPasswordForm() {
       <Frame title="Reset your password">
         <ErrorLine message="This page needs the link from your reset email." />
         <p className="text-center text-sm text-ink-muted">
-          <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
+          <Link href="/forgot-password" className="text-ink-accent hover:underline">
             Ask for a new link
           </Link>
         </p>
@@ -216,7 +216,7 @@ export function ResetPasswordForm() {
           {error ? <ErrorLine message={error} /> : null}
           {error && /expired|invalid/i.test(error) ? (
             <p className="text-center text-sm text-ink-muted">
-              <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
+              <Link href="/forgot-password" className="text-ink-accent hover:underline">
                 Ask for a new link
               </Link>
             </p>
@@ -280,7 +280,7 @@ export function VerifyEmailPanel() {
       <Frame title="Email confirmed">
         <SuccessLine>{verifiedEmail} is confirmed. Thank you!</SuccessLine>
         <p className="text-center text-sm text-ink-muted">
-          <Link href="/pack" className="text-blue-400 hover:text-blue-300">
+          <Link href="/pack" className="text-ink-accent hover:underline">
             Go to WikiDecks
           </Link>
         </p>

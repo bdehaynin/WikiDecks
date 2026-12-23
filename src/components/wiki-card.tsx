@@ -13,7 +13,7 @@ import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
-import { cardSummary } from '@/lib/card-summary';
+import { cardSummary, withoutEmptyBrackets } from '@/lib/card-summary';
 import { artworkMonogram } from '@/lib/card-monogram';
 import { blockTouchMenu } from '@/lib/touch-menu';
 import { tagColorStyle } from '@/lib/tag-colors';
@@ -24,7 +24,7 @@ import { CardFavoriteButton } from './cards/card-favorite-button';
 /**
  * Saturated pastel skins per tier: the frame carries a strong saturated
  * border and the code pill a deep tone of the same hue. The body tint shows
- * only while the tier's PNG background (see `lib/card-backgrounds.ts`)
+ * only while the tier's background (see `lib/card-backgrounds.ts`)
  * loads - text renders in dark ink straight on the artwork. Common runs cool mint; heat
  * climbs the ladder to the Legendary gold edge.
  */
@@ -335,7 +335,7 @@ export function WikiCard({
   // The future illustrated-card holo printing has not been introduced.
   const holo = hasHolographicBorder(card.rarity, treatment);
   // Moderation preference: blur flagged card photos until the player opts
-  // out globally or peeks at this one ("Click to reveal" toggles per
+  // out globally or peeks at this one ("Reveal" toggles per
   // card). The switch alone never blurs: `isSensitive` must also hold, so
   // ordinary artwork stays sharp when the toggle is on - and always when
   // it is off. The peek is a real button, so the selectable card's click
@@ -417,7 +417,8 @@ export function WikiCard({
   // one-line summary. The blur decision never depends on this text: it reads the
   // stored `isSensitive` flag (resolved server-side before first paint),
   // so late-arriving copy can neither blur nor unblur the artwork.
-  const detailExcerpt = size === 'lg' && articleText.trim() ? articleText : null;
+  const detailExcerpt =
+    size === 'lg' && articleText.trim() ? withoutEmptyBrackets(articleText).trim() : null;
   const { ref: titleRef, tall: titleTall, lines: titleLines } = useTitleIsTall(card.displayTitle);
   const [summaryLinesFree, summaryLinesTall] = CARD_TYPE[gridDensity].summaryLines;
   const summaryClamp = SUMMARY_CLAMP[titleTall ? summaryLinesTall : summaryLinesFree];
@@ -547,7 +548,7 @@ export function WikiCard({
             ) : (
               <Eye className="h-3 w-3" aria-hidden />
             )}
-            {revealed ? 'Blur' : 'Click to reveal'}
+            {revealed ? 'Blur' : 'Reveal'}
           </button>
         ) : null}
 

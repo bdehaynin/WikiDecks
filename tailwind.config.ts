@@ -81,6 +81,19 @@ const slateLiteral = {
   950: '#020617',
 } as const;
 
+/**
+ * A theme variable that also works with an opacity (`bg-surface-raised/60`).
+ * Tailwind cannot add one to a plain `var()` and silently drops the class.
+ */
+function themed(color: string): string {
+  const withOpacity = ({ opacityValue }: { opacityValue?: string | number }) =>
+    opacityValue === undefined || String(opacityValue).startsWith('var(')
+      ? color
+      : `color-mix(in srgb, ${color} calc(${opacityValue} * 100%), transparent)`;
+  // Tailwind accepts a function here; its types only know strings.
+  return withOpacity as unknown as string;
+}
+
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
   // Class-based dark mode: the `dark` class is managed by ThemeProvider.
@@ -98,10 +111,10 @@ const config: Config = {
           ]),
         ),
         surface: {
-          DEFAULT: 'var(--surface)',
-          raised: 'var(--panel-solid)',
-          sunken: 'var(--well)',
-          border: 'var(--border)',
+          DEFAULT: themed('var(--surface)'),
+          raised: themed('var(--panel-solid)'),
+          sunken: themed('var(--well)'),
+          border: themed('var(--border)'),
         },
         /**
          * Explicitly theme-aware text. `text-white`/`text-slate-100` etc
@@ -113,11 +126,11 @@ const config: Config = {
          * `text-ink-accent` for links.
          */
         ink: {
-          DEFAULT: 'var(--ink)',
-          body: 'var(--text)',
-          secondary: 'var(--text2)',
-          muted: 'var(--muted)',
-          accent: 'var(--accent-text)',
+          DEFAULT: themed('var(--ink)'),
+          body: themed('var(--text)'),
+          secondary: themed('var(--text2)'),
+          muted: themed('var(--muted)'),
+          accent: themed('var(--accent-text)'),
         },
         // bg-slate-*/border-slate-*/ring-slate-*: literal, theme-invariant
         // (see `slateLiteral` above). text-slate-* is literal too, so copy on

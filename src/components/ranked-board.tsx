@@ -95,7 +95,11 @@ function PodiumStep({
             className={cn('ring-2 ring-offset-2 ring-offset-[var(--panel-solid)]', tone.ring)}
           />
           <p className="flex w-full min-w-0 items-center justify-center gap-1 text-sm font-semibold text-ink">
-            <Link href={profileHref(entry.userId)} className="truncate hover:underline">
+            <Link
+              prefetch={false}
+              href={profileHref(entry.userId)}
+              className="truncate hover:underline"
+            >
               {entry.name}
             </Link>
             {entry.userId === selfId ? <YouTag /> : null}

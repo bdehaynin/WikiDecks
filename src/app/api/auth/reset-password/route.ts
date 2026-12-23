@@ -17,7 +17,7 @@ import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
 import { consumeAuthToken, isWellFormedToken } from '@/lib/server/auth-tokens';
-import { authTokenIpLimiter } from '@/lib/server/shared-rate-limit';
+import { authTokenIpLimiter, loginEmailLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -70,13 +70,21 @@ export async function POST(request: Request) {
   await prisma.$transaction([
     prisma.user.update({
       where: { id: claim.userId },
-      data: { passwordHash, ...(user?.emailVerifiedAt ? {} : { emailVerifiedAt: now }) },
+      data: {
+        passwordHash,
+        // Signs out every device, including one that is not the player's.
+        sessionsValidFrom: now,
+        ...(user?.emailVerifiedAt ? {} : { emailVerifiedAt: now }),
+      },
     }),
     prisma.authToken.updateMany({
       where: { userId: claim.userId, purpose: 'RESET_PASSWORD', usedAt: null },
       data: { usedAt: now },
     }),
   ]);
+
+  // Wrong guesses usually come before a reset: the new password works at once.
+  await loginEmailLimiter.clear(`email:${claim.email.toLowerCase()}`);
 
   return NextResponse.json({ ok: true, email: claim.email });
 }

@@ -34,7 +34,8 @@ vi.mock('@/lib/api-client', () => ({
   setUserSettings: mocks.setUserSettings,
 }));
 
-async function finishPack() {
+async function finishPack(path = '/pack') {
+  window.history.replaceState(null, '', path);
   render(<NotificationPrompt />);
   await act(async () => {
     window.dispatchEvent(new Event(PACK_FINISHED_EVENT));
@@ -77,6 +78,16 @@ afterEach(() => {
 });
 
 describe('NotificationPrompt', () => {
+  it('waits for the Packs page instead of opening over a battle', async () => {
+    await finishPack('/battle/b1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.history.replaceState(null, '', '/pack');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(screen.getByRole('dialog', { name: 'Turn on notifications' })).toBeDefined();
+  });
+
   it('offers notifications to a signed-in player in the installed mobile app', async () => {
     await showSheet();
     expect(screen.getByRole('dialog', { name: /turn on notifications/i })).toBeTruthy();

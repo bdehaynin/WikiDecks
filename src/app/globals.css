@@ -24,7 +24,7 @@
     --ink: #0f172a;
     --text: #1e293b;
     --text2: #475569;
-    --muted: #64748b;
+    --muted: #5a697f;
     --accent-text: #0369a1;
 
     /* Panels and the pack/reveal stage */
@@ -145,11 +145,19 @@
   /* The page canvas: a soft diagonal wash plus a top-left glow, per theme. */
   body {
     @apply text-slate-800 antialiased;
+    /* A 24-letter name wraps instead of pushing the page wider than the screen. */
+    overflow-wrap: break-word;
     color: var(--text);
     background:
       radial-gradient(900px 600px at 10% -5%, rgba(255, 255, 255, 0.8), transparent 60%),
       linear-gradient(155deg, #e8e6fb 0%, #e2e8fb 40%, #d9eaf8 100%);
     background-attachment: fixed;
+  }
+
+  /* While a page loads its spinner is short: the footer would show, then jump
+     away as the content arrives. Below the fold, nothing on screen moves. */
+  main:has([aria-busy='true']) {
+    min-height: 100dvh;
   }
 
   html.dark body {
@@ -504,5 +512,27 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* iPhones zoom the page into any field with text under 16px: keep fields at
+   16px on touch screens, whatever size their classes ask for. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* A small control that keeps its look but answers taps on at least 40px.
+     The control itself must be positioned (`relative` or `absolute`). */
+  .tap-area::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
   }
 }

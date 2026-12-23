@@ -10,6 +10,7 @@ import {
   errorMessage,
   withTurnstileStepUp,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import { usePrices } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import type { PackOpening } from '@/lib/packs';
@@ -24,10 +25,13 @@ const SLOW_OPEN_MS = 1800;
 
 export function ProDailyPackPanel({
   onOpeningChange,
+  onBusyChange,
   openRequest,
   variant = 'card',
 }: {
   onOpeningChange?: (opening: boolean) => void;
+  /** A pack is on its way: the page must keep this panel mounted to show it. */
+  onBusyChange?: (busy: boolean) => void;
   openRequest?: number;
   /**
    * `stage` is the pack page, under the PRO cover that already names the
@@ -74,7 +78,7 @@ export function ProDailyPackPanel({
 
   useEffect(() => {
     if (!nextClaimAt) return;
-    const remaining = new Date(nextClaimAt).getTime() - Date.now();
+    const remaining = new Date(nextClaimAt).getTime() - serverNow();
     if (!Number.isFinite(remaining)) return;
     const timer = setTimeout(() => setNextClaimAt(null), Math.max(0, remaining));
     return () => clearTimeout(timer);
@@ -85,7 +89,7 @@ export function ProDailyPackPanel({
       isLoading ||
       !isPro ||
       checkingClaim ||
-      Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+      Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow())
     )
       return;
     if (inFlight.current) return;
@@ -114,6 +118,10 @@ export function ProDailyPackPanel({
     handledOpenRequest.current = openRequest;
     void claim();
   }, [openRequest, isLoading, checkingClaim, claim]);
+
+  useEffect(() => {
+    onBusyChange?.(pending);
+  }, [pending, onBusyChange]);
 
   const discoveringCard = useDelayedFlag(pending, SLOW_OPEN_MS);
 
@@ -144,7 +152,12 @@ export function ProDailyPackPanel({
         {isPro && nextClaimAt ? (
           <p className="text-xs text-ink-muted">
             Next PRO pack:{' '}
-            <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
+            <time dateTime={nextClaimAt}>
+              {new Date(nextClaimAt).toLocaleString('en-US', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            </time>
           </p>
         ) : null}
         {error ? (
@@ -175,7 +188,13 @@ export function ProDailyPackPanel({
       ) : null}
       {nextClaimAt ? (
         <p className="mt-3 text-sm text-ink-muted">
-          Next pack: <time dateTime={nextClaimAt}>{new Date(nextClaimAt).toLocaleString()}</time>
+          Next pack:{' '}
+          <time dateTime={nextClaimAt}>
+            {new Date(nextClaimAt).toLocaleString('en-US', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+          </time>
         </p>
       ) : null}
       {isLoading ? (
@@ -187,7 +206,7 @@ export function ProDailyPackPanel({
           disabled={
             pending ||
             checkingClaim ||
-            Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > Date.now())
+            Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow())
           }
           className="btn-primary mt-4"
         >

@@ -15,6 +15,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { formatDate } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import {
   parseUsername,
@@ -22,6 +23,7 @@ import {
   nextUsernameChangeAt,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
+  sameUsername,
 } from '@/lib/username';
 
 export const runtime = 'nodejs';
@@ -78,14 +80,14 @@ export async function POST(request: Request) {
       const nextAt = nextUsernameChangeAt(current.usernameChangedAt);
       if (nextAt && nextAt.getTime() > Date.now())
         return fail(
-          `You can change your username once a week. Next change: ${nextAt.toISOString()}.`,
+          `You can change your username once a week. Next change: ${formatDate(nextAt)}.`,
           409,
           { code: 'USERNAME_CHANGE_COOLDOWN', nextAllowedAt: nextAt.toISOString() },
         );
       const clash = await tx.user.findFirst({
         where: {
           id: { not: userId },
-          username: { equals: parsed.username, mode: 'insensitive' },
+          username: sameUsername(parsed.username),
         },
         select: { id: true },
       });

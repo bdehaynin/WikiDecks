@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gift, Gavel, Layers, Sparkles, Swords, Timer, type LucideIcon } from 'lucide-react';
 
 import {
+  answerLost,
   errorMessage,
   getBoosters,
   openStandardBooster,
@@ -34,6 +35,7 @@ import {
   withTurnstileStepUp,
   type BoosterState,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import type { PackOpening } from '@/lib/packs';
 import { usePrices, usePurchaseLock } from './price-provider';
 import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
@@ -53,9 +55,12 @@ const SLOW_OPEN_MS = 1800;
 
 export function StandardBoostersPanel({
   onOpeningChange,
+  onBusyChange,
   openRequest,
 }: {
   onOpeningChange?: (opening: boolean) => void;
+  /** A pack is on its way: the page must keep this panel mounted to show it. */
+  onBusyChange?: (busy: boolean) => void;
   openRequest?: number;
 }) {
   const { formatPrice, chargeFor } = usePrices();
@@ -71,7 +76,7 @@ export function StandardBoostersPanel({
   const [opening, setOpening] = useState<PackOpening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRecharging, setIsRecharging] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   const lastLoadRef = useRef(0);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
@@ -96,7 +101,7 @@ export function StandardBoostersPanel({
 
   // Tick every second so the countdown visibly runs down in real time.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -110,6 +115,10 @@ export function StandardBoostersPanel({
     if (Date.now() - lastLoadRef.current < 3000) return;
     void load();
   }, [now, stock, load]);
+
+  useEffect(() => {
+    onBusyChange?.(isOpening);
+  }, [isOpening, onBusyChange]);
 
   const discoveringCard = useDelayedFlag(isOpening, SLOW_OPEN_MS);
   const canOpen = (stock?.boosters ?? 0) > 0 && !isOpening;
@@ -138,6 +147,7 @@ export function StandardBoostersPanel({
       const message = errorMessage(cause, 'Could not open the pack.');
       setError(message);
       notify(message);
+      if (answerLost(cause)) void load();
     } finally {
       setIsOpening(false);
     }
@@ -148,6 +158,7 @@ export function StandardBoostersPanel({
     setStock,
     refreshPlayer,
     notify,
+    load,
     stock?.cap,
     stock?.refillMinutes,
   ]);
@@ -201,7 +212,7 @@ export function StandardBoostersPanel({
       className="mx-auto flex w-full max-w-md flex-col items-center gap-2"
     >
       {!isLoading && !stock && loadFailed ? (
-        <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
+        <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-ink-muted">
           <p>Couldn’t check your packs right now.</p>
           <button
             type="button"
@@ -209,13 +220,13 @@ export function StandardBoostersPanel({
               setIsLoading(true);
               void load();
             }}
-            className="font-semibold text-emerald-400 hover:text-emerald-300"
+            className="font-semibold text-ink-accent hover:underline"
           >
             Try again
           </button>
         </div>
       ) : isLoading || !stock ? (
-        <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">
+        <p className="py-6 text-center text-sm text-ink-muted" aria-busy="true">
           Checking your stockpile…
         </p>
       ) : (
@@ -389,14 +400,14 @@ function StockCounter({
   return (
     <div className="mx-auto flex w-fit flex-col items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-1.5 text-center shadow-[var(--shadow-well)]">
       <p className="font-mono text-sm font-bold tabular-nums leading-tight">
-        <span className="text-emerald-400">{boosters}</span>
+        <span className="text-ink-accent">{boosters}</span>
         <span className="text-ink-muted"> / {cap}</span>
       </p>
       <p className="text-[10px] leading-tight text-ink-muted">packs available</p>
       {!full ? (
         <p className="text-[10px] leading-tight text-ink-secondary">
           Next in{' '}
-          <span className="font-mono tabular-nums text-emerald-400">
+          <span className="font-mono tabular-nums text-ink-accent">
             {formatCountdownShort(nextRefillInMs)}
           </span>
         </p>

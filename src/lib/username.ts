@@ -9,6 +9,8 @@
  * shape, so it stays pure and unit-testable.
  */
 
+import { hasOffensiveWord } from '@/lib/offensive-words';
+
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 24;
 export const USERNAME_CHANGE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -38,7 +40,7 @@ export function hasBotLabel(username: string): boolean {
 const RESERVED_USERNAME_PARTS = ['wikidecks', 'runbythegame'];
 
 export function usernameBlocked(username: string, extra = ''): boolean {
-  if (hasBotLabel(username)) return true;
+  if (hasBotLabel(username) || hasOffensiveWord(username)) return true;
   const normalized = username.toLowerCase().replace(/[_-]/g, '');
   if (RESERVED_USERNAME_PARTS.some((part) => normalized.includes(part))) return true;
   // Reserve identities that impersonate account/security staff; deployments can add terms.
@@ -74,4 +76,13 @@ export function parseUsername(
   }
   if (!USERNAME_PATTERN.test(username)) return { ok: false, reason: 'BAD_CHARS' };
   return { ok: true, username };
+}
+
+/**
+ * Prisma filter for "this exact name, whatever its letter case". Prisma runs
+ * a case-insensitive `equals` as ILIKE, where `_` stands for any letter:
+ * unescaped, looking up "al_ce" finds "alice".
+ */
+export function sameUsername(username: string) {
+  return { equals: username.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
 }

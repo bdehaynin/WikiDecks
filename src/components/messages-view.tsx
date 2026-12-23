@@ -13,9 +13,10 @@
  * friends list.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ArrowLeft, Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
 
@@ -32,6 +33,10 @@ import {
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
+import { BlockPlayerButton } from './block-player-button';
+import { ChatDay } from './chat-day';
+import { formatClock } from '@/lib/format';
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -46,24 +51,52 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   const [threads, setThreads] = useState<MessageThreadView[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialWith);
+  // The address always names the open conversation: a link to another one (the
+  // bell, a profile) opens it, and Back returns to the list.
+  const asked = useSearchParams()?.get('with') ?? null;
+  const lastAsked = useRef(asked);
+  useEffect(() => {
+    if (asked === lastAsked.current) return;
+    lastAsked.current = asked;
+    setActiveId(asked);
+  }, [asked]);
+  function show(userId: string | null) {
+    setActiveId(userId);
+    const address = userId ? `/messages?with=${encodeURIComponent(userId)}` : '/messages';
+    if (userId && !activeId) window.history.pushState(null, '', address);
+    else window.history.replaceState(null, '', address);
+  }
   const [activeName, setActiveName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // One toast per outage, not one per poll tick.
   const failingRef = useRef(false);
+  const loadedRef = useRef(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadThreads = useCallback(async () => {
     try {
       setThreads((await listThreads()).threads);
       failingRef.current = false;
+      loadedRef.current = true;
+      setLoadError(null);
     } catch (cause) {
       if (!failingRef.current) {
         failingRef.current = true;
-        notify(errorMessage(cause, 'Could not load conversations.'));
+        const message = errorMessage(cause, 'Could not load conversations.');
+        if (loadedRef.current) notify(message);
+        else setLoadError(message);
       }
     } finally {
       setIsLoading(false);
     }
   }, [notify]);
+
+  // Trying again also looks up the player the address names.
+  const [attempt, setAttempt] = useState(0);
+  const retry = async () => {
+    setAttempt((count) => count + 1);
+    await loadThreads();
+  };
 
   useVisiblePolling(loadThreads, THREAD_POLL_MS, status === 'authenticated');
 
@@ -79,13 +112,19 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       .then((result) => {
         if (!cancelled) setActiveName(result.profile.user.username);
       })
-      .catch(() => {
-        if (!cancelled) setActiveName(null);
+      .catch((cause) => {
+        if (cancelled) return;
+        setActiveName(null);
+        // The player is gone (or can't be read): back to the conversation list.
+        if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
+          setActiveId(null);
+          window.history.replaceState(null, '', '/messages');
+        } else notify(errorMessage(cause, 'Could not open this conversation.'));
       });
     return () => {
       cancelled = true;
     };
-  }, [activeId, active, status]);
+  }, [activeId, active, status, notify, attempt]);
 
   useEffect(() => {
     if (active) setActiveName(null);
@@ -94,7 +133,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -103,7 +142,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <MessageCircle className="h-10 w-10 text-slate-600" aria-hidden />
+        <MessageCircle className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
         </div>
@@ -115,6 +154,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     );
   }
 
+  // An open conversation reports its own trouble; without one, nothing is on screen.
+  if (loadError && !activeName) return <LoadError message={loadError} onRetry={retry} />;
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
       {/* -------------------------------------------------------- Threads */}
@@ -124,7 +166,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       >
         <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
         {isLoading ? (
-          <p className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
+          <p className="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading…
           </p>
@@ -134,13 +176,13 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
               <li key={thread.userId}>
                 <button
                   type="button"
-                  onClick={() => setActiveId(thread.userId)}
+                  onClick={() => show(thread.userId)}
                   aria-pressed={activeId === thread.userId}
                   className={cn(
                     'w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition-colors',
                     activeId === thread.userId
                       ? 'bg-blue-500/10 ring-blue-500/50'
-                      : 'hover:bg-surface-raised/60 bg-surface-sunken ring-transparent',
+                      : 'bg-surface-sunken ring-transparent hover:bg-surface-raised/60',
                   )}
                 >
                   <span className="flex items-center gap-2 text-sm text-ink-body">
@@ -157,7 +199,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       </span>
                     ) : null}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-slate-500">
+                  <span className="mt-0.5 block truncate text-xs text-ink-muted">
                     {thread.lastMessage.isMine ? 'You: ' : ''}
                     {thread.lastMessage.content}
                   </span>
@@ -167,7 +209,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           </ul>
         ) : (
           <div className="space-y-2 px-1 py-6 text-center">
-            <UserRound className="mx-auto h-8 w-8 text-slate-600" aria-hidden />
+            <UserRound className="mx-auto h-8 w-8 text-ink-muted" aria-hidden />
             <p className="text-sm text-ink-muted">No conversations yet.</p>
             <Link href="/friends" className="btn-ghost text-xs">
               Find players
@@ -182,7 +224,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={active.userId}
           userId={active.userId}
           username={active.username}
-          onBack={() => setActiveId(null)}
+          onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
       ) : activeId && activeName ? (
@@ -190,12 +232,12 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={activeId}
           userId={activeId}
           username={activeName}
-          onBack={() => setActiveId(null)}
+          onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
       ) : (
         <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center max-lg:hidden">
-          <MessageCircle className="h-9 w-9 text-slate-600" aria-hidden />
+          <MessageCircle className="h-9 w-9 text-ink-muted" aria-hidden />
           <p className="text-sm text-ink-muted">Choose a conversation.</p>
         </div>
       )}
@@ -229,6 +271,7 @@ function Conversation({
   const [isSending, setIsSending] = useState(false);
   // Set when the server says you cannot send here (privacy setting): the
   // panel says why instead of showing an empty thread with a dead composer.
+  const [blocked, setBlocked] = useState(false);
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [hasEarlier, setHasEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -244,6 +287,7 @@ function Conversation({
         openedRef.current = true;
         setHasEarlier(thread.messages.length >= THREAD_PAGE);
       }
+      setBlocked(thread.blocked === true);
       setClosedReason(
         thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null,
       );
@@ -314,7 +358,21 @@ function Conversation({
         >
           <ArrowLeft className="h-5 w-5" aria-hidden />
         </button>
-        <h2 className="text-sm font-semibold text-ink">{username}</h2>
+        <h2 className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
+          <Link
+            href={`/profile?userId=${encodeURIComponent(userId)}`}
+            className="hover:text-ink-accent"
+          >
+            {username}
+          </Link>
+        </h2>
+        <BlockPlayerButton
+          userId={userId}
+          username={username}
+          blocked={blocked}
+          onChange={() => void load()}
+          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+        />
       </div>
       <div
         ref={logRef}
@@ -334,31 +392,30 @@ function Conversation({
           </button>
         ) : null}
         {messages.length > 0 ? (
-          messages.map((message) => (
-            <div
-              key={message.id}
-              className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
-            >
-              <p
-                className={cn(
-                  'break-words rounded-xl px-3 py-1.5',
-                  message.isMine
-                    ? 'bg-blue-600/80 text-white'
-                    : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
-                )}
+          messages.map((message, index) => (
+            <Fragment key={message.id}>
+              <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
+              <div
+                className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
               >
-                {message.content}
-              </p>
-              <p className="mt-0.5 px-1 text-[10px] tabular-nums text-slate-600">
-                {new Date(message.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </p>
-            </div>
+                <p
+                  className={cn(
+                    'break-words rounded-xl px-3 py-1.5',
+                    message.isMine
+                      ? 'bg-blue-600/80 text-white'
+                      : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
+                  )}
+                >
+                  {message.content}
+                </p>
+                <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
+                  {formatClock(message.createdAt)}
+                </p>
+              </div>
+            </Fragment>
           ))
         ) : (
-          <p className="py-6 text-center text-xs text-slate-500">No messages yet.</p>
+          <p className="py-6 text-center text-xs text-ink-muted">No messages yet.</p>
         )}
       </div>
 
@@ -376,7 +433,7 @@ function Conversation({
           disabled={closedReason !== null}
           placeholder={`Message ${username}…`}
           aria-label="Message text"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"

@@ -50,6 +50,10 @@ export class SlidingWindowLimiter {
     }
     return { allowed: true, retryAfterSeconds: 0 };
   }
+
+  clear(key: string): void {
+    this.hits.delete(key);
+  }
 }
 
 // The app's limiters live in `lib/server/shared-rate-limit.ts`, which layers a

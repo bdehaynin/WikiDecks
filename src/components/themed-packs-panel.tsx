@@ -32,6 +32,7 @@ import { type ThemedPack } from '@/lib/packs/themed';
 import { OFFICIAL_DROP_WEIGHTS, type PackOpening } from '@/lib/packs';
 import {
   ApiError,
+  answerLost,
   claimThemeAlbumStep,
   errorMessage,
   fetchRotation,
@@ -82,7 +83,7 @@ export function ThemedPacksPanel({
   openRequest?: number;
 }) {
   const { data: session, status } = useSession();
-  const { coins, setCoins } = usePlayer();
+  const { coins, setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
 
@@ -190,10 +191,21 @@ export function ThemedPacksPanel({
       notify(message);
       // A price change (first-pack half price used up elsewhere) needs the fresh price.
       if (cause instanceof ApiError && cause.status === 409) onOpened?.();
+      if (answerLost(cause)) void refreshPlayer();
     } finally {
       setIsBuying(false);
     }
-  }, [isBuying, theme, requestTurnstileToken, setCoins, onOpeningChange, notify, userId, onOpened]);
+  }, [
+    isBuying,
+    theme,
+    requestTurnstileToken,
+    setCoins,
+    refreshPlayer,
+    onOpeningChange,
+    notify,
+    userId,
+    onOpened,
+  ]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
@@ -207,8 +219,8 @@ export function ThemedPacksPanel({
   if (status === 'loading') {
     return (
       <div className="flex min-h-[2.5rem] items-center justify-center gap-2" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="text-sm text-slate-500">Checking your session…</span>
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+        <span className="text-sm text-ink-muted">Checking your session…</span>
       </div>
     );
   }
@@ -246,7 +258,7 @@ export function ThemedPacksPanel({
                   'rounded-xl border p-4 text-left transition-colors',
                   isActive
                     ? 'border-violet-500/50 bg-gradient-to-br from-violet-500/20 to-violet-800/5 ring-1 ring-white/20'
-                    : 'bg-surface-raised/60 border-surface-border hover:border-slate-500',
+                    : 'border-surface-border bg-surface-raised/60 hover:border-slate-500',
                 )}
               >
                 <span
@@ -262,7 +274,7 @@ export function ThemedPacksPanel({
                     Featured this week
                   </span>
                 ) : null}
-                <span className="mt-1 block text-xs text-slate-500">{pack.blurb}</span>
+                <span className="mt-1 block text-xs text-ink-muted">{pack.blurb}</span>
                 <span className="mt-2 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-700 dark:text-amber-300">
                   <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                   {formatWikicoins(pack.cost)} · {pack.cardCount} cards

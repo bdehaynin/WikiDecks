@@ -75,6 +75,7 @@ describe('SavedDecks', () => {
     api.deleteBattleDeck.mockResolvedValue({ deleted: 'd1' });
     render(<SavedDecks deck={[]} onLoad={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Old' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByText('Old')).toBeNull());
     expect(api.deleteBattleDeck).toHaveBeenCalledWith('d1');
   });

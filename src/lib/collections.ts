@@ -57,6 +57,20 @@ export interface SetProgress {
   complete: boolean;
 }
 
+/** Largest share of a set that can be missing a card and still be written off. */
+const MAX_GONE_SHARE = 0.05;
+
+/**
+ * How many cards complete a set. Wikipedia renames, merges and deletes
+ * articles after a set is published, and those never get a card: counting
+ * them would leave the set, its coins and its title out of everyone's reach.
+ * A set missing more than a sliver is still being imported and counts in full.
+ */
+export function collectableTotal(members: number, withCard: number): number {
+  const gone = members - withCard;
+  return gone > 0 && gone <= members * MAX_GONE_SHARE ? withCard : members;
+}
+
 /** Progress snapshot for one set. Owned counts clamp to total. */
 export function setProgress(category: string, owned: number, total: number): SetProgress {
   const safeTotal = Math.max(0, Math.floor(total));

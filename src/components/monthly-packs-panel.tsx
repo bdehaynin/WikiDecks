@@ -14,6 +14,7 @@ import { Loader2, LogIn } from 'lucide-react';
 
 import {
   ApiError,
+  answerLost,
   errorMessage,
   openMonthlyPack,
   toDisplayCard,
@@ -45,7 +46,7 @@ export function MonthlyPackPanel({
   openRequest?: number;
 }) {
   const { data: session, status } = useSession();
-  const { coins, setCoins } = usePlayer();
+  const { coins, setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
   const [opening, setOpening] = useState<{ opening: PackOpening; feed: PackCardFeed } | null>(null);
@@ -101,10 +102,20 @@ export function MonthlyPackPanel({
           : errorMessage(cause, 'Could not open this monthly edition.');
       setError(message);
       notify(message);
+      if (answerLost(cause)) void refreshPlayer();
     } finally {
       setBusy(false);
     }
-  }, [busy, edition, onOpeningChange, requestTurnstileToken, setCoins, userId, notify]);
+  }, [
+    busy,
+    edition,
+    onOpeningChange,
+    requestTurnstileToken,
+    setCoins,
+    refreshPlayer,
+    userId,
+    notify,
+  ]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
@@ -128,8 +139,8 @@ export function MonthlyPackPanel({
   if (status === 'loading') {
     return (
       <div className="flex min-h-[2.5rem] items-center justify-center gap-2" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="text-sm text-slate-500">Checking your session…</span>
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+        <span className="text-sm text-ink-muted">Checking your session…</span>
       </div>
     );
   }

@@ -20,6 +20,7 @@ import { SALES_TERMS_VERSION, SELLER, sellerField } from '@/lib/legal';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { giftDurationLabel } from '@/lib/pro-gifts';
 import { getCoinBundle, PACK_RECHARGE_LABEL, PACK_RECHARGE_PACKS } from '@/lib/products';
+import { emailDocument } from '@/lib/email-document';
 
 export type PurchaseKind = 'coins' | 'packs' | 'cosmetic' | 'pro' | 'pro_gift';
 
@@ -159,13 +160,13 @@ export function buildContractEmail(input: ContractEmailInput): ContractEmail {
     entries
       .map(
         ([label, value]) =>
-          `<tr><td style="padding:4px 12px 4px 0;color:#94a3b8;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td><td style="padding:4px 0">${escapeHtml(value)}</td></tr>`,
+          `<tr><td style="padding:4px 12px 4px 0;color:#94a3b8;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td><td style="padding:4px 0;overflow-wrap:anywhere;word-break:break-word">${escapeHtml(value)}</td></tr>`,
       )
       .join('');
 
-  const html = `<!doctype html><html><body style="margin:0;background:#0f172a;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e2e8f0">
-<div style="max-width:600px;margin:0 auto;padding:32px 24px;font-size:14px;line-height:1.6">
-<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
+  const html = emailDocument(
+    600,
+    `<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
 <p style="margin:0 0 12px">Hi ${escapeHtml(input.username)},</p>
 <p style="margin:0 0 24px">${escapeHtml(intro)}</p>
 <h1 style="font-size:16px;margin:0 0 8px">Your order</h1>
@@ -176,8 +177,9 @@ export function buildContractEmail(input: ContractEmailInput): ContractEmail {
 <p style="margin:0 0 16px">The terms below are also published at <a href="${escapeHtml(termsUrl)}" style="color:#60a5fa">${escapeHtml(termsUrl)}</a>.</p>
 <div style="border-top:1px solid #334155;padding-top:16px;font-size:13px;color:#cbd5e1">
 ${legalBlocksToHtml(terms)}
-</div>
-</div></body></html>`;
+</div>`,
+    'font-size:14px;line-height:1.6',
+  );
 
   return {
     subject: `Your WikiDecks purchase: ${item}`,

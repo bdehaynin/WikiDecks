@@ -33,6 +33,7 @@ describe('postgresRateLimitStore', () => {
 describe('SharedRateLimiter', () => {
   const store = (allowed: boolean): RateLimitStore => ({
     hit: vi.fn().mockResolvedValue({ allowed, retryAfterSeconds: allowed ? 0 : 30 }),
+    clear: vi.fn().mockResolvedValue(undefined),
   });
 
   it('denies when another instance has used the shared budget', async () => {
@@ -49,6 +50,16 @@ describe('SharedRateLimiter', () => {
     expect(bucket).not.toContain('a@b.co');
   });
 
+  it('forgets a key once cleared', async () => {
+    const shared = store(true);
+    const limiter = new SharedRateLimiter('clear', 1, 60_000, shared);
+    expect((await limiter.attempt('k')).allowed).toBe(true);
+    expect((await limiter.attempt('k')).allowed).toBe(false);
+    await limiter.clear('k');
+    expect(shared.clear).toHaveBeenCalledTimes(1);
+    expect((await limiter.attempt('k')).allowed).toBe(true);
+  });
+
   it('stops at the per-instance limit without asking the store', async () => {
     const shared = store(true);
     const limiter = new SharedRateLimiter('t', 1, 60_000, shared);
@@ -59,7 +70,10 @@ describe('SharedRateLimiter', () => {
 
   it('fails open to the per-instance limit when the store errors', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const broken: RateLimitStore = { hit: vi.fn().mockRejectedValue(new Error('db down')) };
+    const broken: RateLimitStore = {
+      hit: vi.fn().mockRejectedValue(new Error('db down')),
+      clear: vi.fn(),
+    };
     const limiter = new SharedRateLimiter('t', 2, 60_000, broken);
     expect((await limiter.attempt('k', 0)).allowed).toBe(true);
     expect((await limiter.attempt('k', 1)).allowed).toBe(true);

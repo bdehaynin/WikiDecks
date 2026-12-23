@@ -70,7 +70,7 @@ import {
   FAVORITE_CORNER_STAR_CLASS,
   FavoriteStar,
 } from './cards/favorite-star';
-import { stripTagHashes, TAG_MAX_LENGTH } from '@/lib/tags';
+import { stripTagHashes, TAG_MAX_LENGTH, uniqueTags } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
@@ -82,6 +82,7 @@ import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies, pickCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -91,6 +92,8 @@ import {
   cardGridClassName,
   useCardGridSize,
 } from './card-grid-size';
+import { useBackToClose } from './use-back-to-close';
+import { useKeptPlace } from './use-kept-place';
 
 const PAGE_LIMIT = 50;
 /** Most copies one bulk request accepts (`/api/collection/manage`). */
@@ -107,19 +110,32 @@ const SORT_OPTIONS: ReadonlyArray<{ value: CollectionSort; label: string }> = [
   { value: 'date-added', label: 'Newest' },
 ];
 
+/** What Back brings back (see `useKeptPlace`). */
+interface KeptCollection {
+  search: string;
+  rarities: Set<RarityTier>;
+  sortBy: CollectionSort;
+  favoritesOnly: boolean;
+  tagFilter: string[];
+  category: CategoryChoice | null;
+  pageIndex: number;
+  data: CollectionResponse | null;
+}
+
 export function CollectionView() {
+  const { kept, keep } = useKeptPlace<KeptCollection>('collection');
   const { data: session, status } = useSession();
   const { colors: tagColors } = useTagColors();
   const { setCoins } = usePlayer();
 
-  const [search, setSearch] = useState('');
-  const [pageIndex, setPageIndex] = useState(0);
+  const [search, setSearch] = useState(kept?.search ?? '');
+  const [pageIndex, setPageIndex] = useState(kept?.pageIndex ?? 0);
   const [sessionExpired, setSessionExpired] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
-  const [rarities, setRarities] = useState<Set<RarityTier>>(new Set());
-  const [sortBy, setSortBy] = useState<CollectionSort>('rarity');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [rarities, setRarities] = useState<Set<RarityTier>>(kept?.rarities ?? new Set());
+  const [sortBy, setSortBy] = useState<CollectionSort>(kept?.sortBy ?? 'rarity');
+  const [favoritesOnly, setFavoritesOnly] = useState(kept?.favoritesOnly ?? false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const cleanupRef = useRef<HTMLDivElement>(null);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -135,12 +151,12 @@ export function CollectionView() {
   // count what they would change across pages.
   const seenCopies = useRef(new Map<string, CollectionCard>());
   // Inclusive-OR tag filter (UNTAGGED stands for copies with no tag).
-  const [tagFilter, setTagFilter] = useState<string[]>([]);
-  const [category, setCategory] = useState<CategoryChoice | null>(null);
+  const [tagFilter, setTagFilter] = useState<string[]>(kept?.tagFilter ?? []);
+  const [category, setCategory] = useState<CategoryChoice | null>(kept?.category ?? null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
 
-  const [data, setData] = useState<CollectionResponse | null>(null);
+  const [data, setData] = useState<CollectionResponse | null>(kept?.data ?? null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { notify } = useToast();
@@ -151,7 +167,7 @@ export function CollectionView() {
   const requestId = useRef(0);
 
   const load = useCallback(
-    async (nextOffset = 0) => {
+    async (nextOffset = 0, withStats = nextOffset === 0) => {
       if (!isSignedIn) {
         setData(null);
         return;
@@ -169,7 +185,7 @@ export function CollectionView() {
           favoritesOnly,
           tags: tagFilter.filter((entry) => entry !== UNTAGGED),
           untagged: tagFilter.includes(UNTAGGED),
-          stats: nextOffset === 0,
+          stats: withStats,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
           limit: PAGE_LIMIT,
@@ -177,6 +193,12 @@ export function CollectionView() {
         });
 
         if (id !== requestId.current) return; // a newer request won
+        const matching = payload.filteredCount ?? payload.totalCount;
+        if (payload.cards.length === 0 && nextOffset > 0 && matching > 0) {
+          // The last cards of the last page are gone: show the page before.
+          void load(Math.floor((matching - 1) / PAGE_LIMIT) * PAGE_LIMIT, withStats);
+          return;
+        }
 
         // Each page replaces the grid; retain summary statistics on later pages.
         setData((current) => ({ ...payload, stats: payload.stats ?? current?.stats }));
@@ -200,9 +222,40 @@ export function CollectionView() {
     [debouncedSearch, isSignedIn, rarities, setCoins, tagFilter, category, sortBy, favoritesOnly],
   );
 
+  // Back on the page that was left, read again: its cards may have moved since.
+  const keptPage = useRef(kept?.data ? kept.pageIndex : 0);
   useEffect(() => {
-    void load();
+    void load(keptPage.current * PAGE_LIMIT, true);
+    keptPage.current = 0;
   }, [load]);
+  useEffect(() => {
+    keep({
+      search: debouncedSearch,
+      rarities,
+      sortBy,
+      favoritesOnly,
+      tagFilter,
+      category,
+      pageIndex,
+      data: isLoading ? null : data,
+    });
+  });
+
+  /** Read the page on screen again after a change to its cards. */
+  const reload = useCallback(async () => {
+    await load(pageIndex * PAGE_LIMIT, true);
+  }, [load, pageIndex]);
+
+  const gridTop = useRef<HTMLDivElement>(null);
+  function goToPage(page: number) {
+    void load(page * PAGE_LIMIT);
+    gridTop.current?.scrollIntoView?.({ block: 'start' });
+  }
+
+  useBackToClose(commonDiscard !== null, () => {
+    if (!commonBusy) setCommonDiscard(null);
+  });
+  useBackToClose(confirmBulkDust, () => setConfirmBulkDust(false));
 
   // The Clean up menu closes on an outside click or Escape, like other menus.
   useEffect(() => {
@@ -229,9 +282,10 @@ export function CollectionView() {
   }, [debouncedSearch, rarities, tagFilter, category, sortBy, favoritesOnly]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
-  const userTags = [
-    ...new Set([...(data?.userTags ?? []), ...(data?.stats?.tagOptions.map((t) => t.name) ?? [])]),
-  ];
+  const userTags = uniqueTags([
+    ...(data?.stats?.tagOptions.map((t) => t.name) ?? []),
+    ...(data?.userTags ?? []),
+  ]);
   useEffect(() => {
     setTagFilter((current) => {
       const kept = current.filter(
@@ -317,7 +371,7 @@ export function CollectionView() {
       const message = errorMessage(cause, 'Could not update this favorite.');
       setError(message);
       notify(message);
-      void load();
+      void reload();
     }
   }
 
@@ -371,10 +425,10 @@ export function CollectionView() {
         'success',
       );
       setSelectedIds(new Set());
-      void load();
+      void reload();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update the selected cards.'));
-      void load();
+      void reload();
     } finally {
       setBulkBusy(false);
     }
@@ -397,10 +451,10 @@ export function CollectionView() {
       );
       setBulkTagMode(null);
       setSelectedIds(new Set());
-      void load();
+      void reload();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update tags on every selected card.'));
-      void load();
+      void reload();
     } finally {
       setBulkBusy(false);
     }
@@ -430,11 +484,11 @@ export function CollectionView() {
         `Discarded ${formatNumber(result.discarded)} card${result.discarded === 1 ? '' : 's'} for ${formatNumber(result.coinsCredited)} WikiCoin${result.coinsCredited === 1 ? '' : 's'}.`,
         'success',
       );
-      void load();
+      void reload();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not discard cards.'));
       setCommonDiscard(null);
-      void load();
+      void reload();
     } finally {
       setCommonBusy(false);
     }
@@ -467,10 +521,10 @@ export function CollectionView() {
       );
       setSelectedIds(new Set());
       setConfirmBulkDust(false);
-      void load();
+      void reload();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not discard the selected cards.'));
-      void load();
+      void reload();
     } finally {
       setBulkBusy(false);
     }
@@ -548,10 +602,15 @@ export function CollectionView() {
       >
         {/* Phones skip this line: the statistics panel below gives the same count. */}
         <p
-          className={cn('text-sm text-ink-muted', data?.stats && ownedCount > 0 && 'max-sm:hidden')}
+          className={cn(
+            'text-sm text-ink-muted',
+            (data === null || (data.stats && ownedCount > 0)) && 'max-sm:hidden',
+          )}
         >
           {data === null ? (
-            'Loading your collection…'
+            error ? null : (
+              'Loading your collection…'
+            )
           ) : ownedCount > 0 ? (
             <>
               <span className="font-mono tabular-nums text-ink">{formatNumber(ownedCount)}</span>{' '}
@@ -562,7 +621,7 @@ export function CollectionView() {
           )}
         </p>
 
-        <div className="flex items-center gap-2 text-sm max-sm:w-full">
+        <div className="flex items-center gap-2 text-sm max-sm:w-full max-sm:flex-wrap">
           <div className="relative" ref={cleanupRef}>
             <button
               type="button"
@@ -788,7 +847,7 @@ export function CollectionView() {
         </div>
       </div>
 
-      {error ? (
+      {error && data !== null ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -803,8 +862,8 @@ export function CollectionView() {
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
       ) : null}
-      {ownsNothing ? null : (
-        <CollectionOrganizer stats={data?.stats} onChanged={() => void load()} />
+      {ownsNothing || (error && data === null) ? null : (
+        <CollectionOrganizer stats={data?.stats} onChanged={() => void reload()} />
       )}
       {/* --------------------------------------------------------------- Grid */}
       {isLoading && cards.length === 0 ? (
@@ -814,6 +873,7 @@ export function CollectionView() {
         </div>
       ) : cards.length > 0 ? (
         <>
+          <div ref={gridTop} aria-hidden className="scroll-mt-20" />
           <ul
             className={cn(
               cardGridClassName(gridSize, 'transition-opacity'),
@@ -930,7 +990,7 @@ export function CollectionView() {
             <button
               className="btn-ghost"
               disabled={isLoading || pageIndex === 0}
-              onClick={() => void load((pageIndex - 1) * PAGE_LIMIT)}
+              onClick={() => goToPage(pageIndex - 1)}
             >
               Previous
             </button>
@@ -940,7 +1000,7 @@ export function CollectionView() {
             <button
               className="btn-ghost"
               disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= filteredCount}
-              onClick={() => void load((pageIndex + 1) * PAGE_LIMIT)}
+              onClick={() => goToPage(pageIndex + 1)}
             >
               Next
             </button>
@@ -1051,6 +1111,8 @@ export function CollectionView() {
             </div>
           ) : null}
         </>
+      ) : error && data === null ? (
+        <LoadError message={error} onRetry={() => load()} />
       ) : (
         <CollectionEmptyState hasFilters={hasFilters} onClear={clearFilters} />
       )}
@@ -1216,7 +1278,7 @@ export function CollectionView() {
           isPro={data?.isPro ?? false}
           notify={notify}
           onClose={() => setDetails(null)}
-          onChanged={() => void load()}
+          onChanged={() => void reload()}
         />
       ) : null}
     </div>
@@ -1362,7 +1424,8 @@ function BulkTagModal({
   onSave: (tag: string) => void;
   isSaving: boolean;
 }) {
-  const [value, setValue] = useState(tags[0] ?? '');
+  useBackToClose(true, onClose);
+  const [value, setValue] = useState(mode === 'add' ? '' : (tags[0] ?? ''));
   const ready = value.trim().length > 0 && (mode === 'add' || tags.includes(value));
   return (
     <div

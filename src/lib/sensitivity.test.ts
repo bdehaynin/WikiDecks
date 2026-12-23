@@ -128,15 +128,46 @@ describe('isSensitiveArticle', () => {
     expect(isSensitiveArticle({ wikiTitle: 'Pornography', fileCategories: undefined })).toBe(true);
   });
 
-  it('flags a graphic lead even when the title is clean', () => {
+  it('flags an adult lead even when the title is clean', () => {
     expect(
-      isSensitiveArticle({
-        wikiTitle: 'Museum of Mourning',
-        description: 'Museum of funeral customs.',
-        categories: ['Museums'],
-        extract: 'The gallery displays corpses preserved in glass cases.',
-      }),
+      isSensitiveArticle({ wikiTitle: 'Blue Movie', extract: 'It is a pornographic film.' }),
     ).toBe(true);
+  });
+
+  it('leaves cards clear when violence is only mentioned', () => {
+    for (const card of [
+      {
+        wikiTitle: 'Joan of Arc',
+        categories: ['15th-century executions', 'People executed by burning'],
+        extract: 'Her execution made her a martyr.',
+      },
+      {
+        wikiTitle: '2000 United States presidential election',
+        description: 'Election between George W. Bush and Al Gore',
+        categories: ['Al Gore'],
+      },
+      { wikiTitle: 'Fried noodles', extract: 'Known as mie goreng.' },
+      { wikiTitle: 'To Kill a Mockingbird (film)', categories: ['Films about rape'] },
+      { wikiTitle: 'East of Eden (novel)', categories: ['Fiction about incest'] },
+      { wikiTitle: 'To Serve Man', description: 'Album by Cattle Decapitation' },
+      { wikiTitle: 'LGBTQ rights in Japan', description: 'Same-sex sexual activity is legal' },
+      { wikiTitle: 'Salem witch trials', extract: 'Several people died under torture.' },
+    ]) {
+      expect(isSensitiveArticle(card), card.wikiTitle).toBe(false);
+    }
+  });
+
+  it('still flags the graphic subject itself and a graphic picture', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Rat torture' })).toBe(true);
+    expect(
+      isSensitiveArticle({ wikiTitle: 'Upright jerker', categories: ['Execution methods'] }),
+    ).toBe(true);
+    expect(isSensitiveArticle({ wikiTitle: 'Tollund', description: 'A decaying corpse' })).toBe(
+      true,
+    );
+    expect(isSensitiveArticle({ wikiTitle: 'Tollund', fileCategories: ['Corpses in art'] })).toBe(
+      true,
+    );
   });
 
   it('leaves a benign lead unflagged', () => {
@@ -154,4 +185,38 @@ describe('isSensitiveArticle', () => {
     expect(isSensitiveArticle({ wikiTitle: 'Mars', extract: null })).toBe(false);
     expect(isSensitiveArticle({ wikiTitle: 'Pornography', extract: undefined })).toBe(true);
   });
+});
+
+describe('explicit and gruesome pictures of neutral articles', () => {
+  const withPicture = (fileCategories: string[]) =>
+    isSensitiveArticle({ wikiTitle: 'Neutral topic', fileCategories });
+
+  it.each([
+    'Erect human penis at pre-ejaculation',
+    'Male people performing cunnilingus in art',
+    'Close-up photographs of human penises',
+    'Nude standing women',
+    'Strap-on dildo',
+    'Black and white photographs of nude women',
+    'Partially nude women',
+    'BDSM humiliation',
+    "Fordyce's spots on human penis",
+    'Lynching postcards',
+    'Killing in Nanjing Massacre',
+    'Lynchings in California',
+    'Katyń mass graves',
+  ])('blurs %s', (category) => expect(withPicture([category])).toBe(true));
+
+  it.each([
+    'Flaccid human penis in art',
+    'Nude women in art',
+    'Drawings of nude standing women',
+    'Topless male musicians',
+    'Nude women of Naples in art',
+    'Cannibal Corpse - European Tour 2024',
+    'Male condoms',
+    'Death penalty maps',
+    'David Lynch',
+    'Prostitution maps',
+  ])('leaves %s clear', (category) => expect(withPicture([category])).toBe(false));
 });

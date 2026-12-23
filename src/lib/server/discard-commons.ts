@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { DUST_COINS } from '@/lib/card-details';
 import { TRADE_PENDING } from '@/lib/trades';
 import { tacticalDuelLiveSince } from './battle-copy-lock';
+import { retryOnConflict } from './transaction-errors';
 
 async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, before: Date) {
   const battles = await tx.tacticalDuel.findMany({
@@ -58,28 +59,36 @@ export async function previewCommonDiscard(userId: string) {
 }
 
 export async function discardCommonCards(userId: string, before: Date, maxCount: number) {
-  return prisma.$transaction(
-    async (tx) => {
-      // Same row-lock order as auctions, trades and battle starts. No per-card
-      // requests or giant IN list; coin credit and deletion commit together.
-      await tx.$queryRaw(Prisma.sql`
+  return retryOnConflict(() =>
+    prisma.$transaction(
+      async (tx) => {
+        // Same row-lock order as auctions, trades and battle starts. No per-card
+        // requests or giant IN list; coin credit and deletion commit together.
+        await tx.$queryRaw(Prisma.sql`
       SELECT uc."id" FROM "user_cards" uc JOIN "cards" c ON c."id" = uc."cardId"
       WHERE uc."userId" = ${userId} AND uc."acquiredAt" <= ${before}
         AND uc."isFavorite" = false AND c."rarity" = 'COMMON'
       ORDER BY uc."id" FOR UPDATE OF uc
     `);
-      const where = await eligibleWhere(tx, userId, before);
-      const count = await tx.userCard.count({ where });
-      if (count > maxCount) return { kind: 'changed' as const };
-      const removed = await tx.userCard.deleteMany({ where });
-      const coinsCredited = removed.count * DUST_COINS;
-      const player = await tx.user.update({
-        where: { id: userId },
-        data: { coins: { increment: coinsCredited } },
-        select: { coins: true },
-      });
-      return { kind: 'ok' as const, discarded: removed.count, coinsCredited, coins: player.coins };
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        const where = await eligibleWhere(tx, userId, before);
+        const count = await tx.userCard.count({ where });
+        if (count > maxCount) return { kind: 'changed' as const };
+        const removed = await tx.userCard.deleteMany({ where });
+        const coinsCredited = removed.count * DUST_COINS;
+        const player = await tx.user.update({
+          where: { id: userId },
+          data: { coins: { increment: coinsCredited } },
+          select: { coins: true },
+        });
+        return {
+          kind: 'ok' as const,
+          discarded: removed.count,
+          coinsCredited,
+          coins: player.coins,
+        };
+      },
+      // A large collection takes longer than the usual five seconds allow.
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 },
+    ),
   );
 }

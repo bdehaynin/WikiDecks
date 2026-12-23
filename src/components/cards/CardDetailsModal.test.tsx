@@ -247,7 +247,7 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/R · Rare/)).toBeNull();
     expect(screen.getByLabelText('Article metrics').className).not.toContain('grid');
     const articleLink = screen.getByRole('link', { name: /view article on wikipedia/i });
-    expect(articleLink.className).toContain('text-emerald-400');
+    expect(articleLink.className).toContain('text-ink-accent');
     expect(screen.queryByText('Add to wishlist')).toBeNull();
     // ATK/DEF render twice: once on the card face, once in the stat grid.
     expect(screen.getAllByText('80')).toHaveLength(2); // ATK
@@ -827,7 +827,7 @@ describe('CardDetailsModal owner actions', () => {
     expect(mockedDust).not.toHaveBeenCalled();
   });
 
-  it('keeps sell/discard active while starred, with no favorite-lock banner', () => {
+  it('turns sell/discard off while starred, with no favorite-lock banner', () => {
     render(
       <CardDetailsModal
         card={testCard()}
@@ -838,8 +838,12 @@ describe('CardDetailsModal owner actions', () => {
       />,
     );
     expect(screen.queryByText(/remove this card from favorites/i)).toBeNull();
-    expect(screen.getByRole('button', { name: /sell on auction house/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /discard/i })).toBeDefined();
+    // The server refuses both for a favorite.
+    expect(screen.getByRole('button', { name: /sell on auction house/i })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByRole('button', { name: /discard/i })).toHaveProperty('disabled', true);
   });
 
   it('hides owner actions for unowned copies', () => {
@@ -1014,19 +1018,19 @@ describe('card backgrounds', () => {
   it('paints the zoomed backplate under the face without darkening it', () => {
     render(<WikiCard card={{ ...testCard(), rarity: 'ULTRA_RARE', rarityLabel: 'Ultra Rare' }} />);
     const backplate = screen.getByTestId('card-backplate');
-    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.png');
+    expect(backplate.getAttribute('style')).toContain('/card-backgrounds/ultra_rare.223bdf39.webp');
     expect(backplate.className).toMatch(/scale-\[1\.8\]/);
     expect(screen.queryByTestId('card-body-scrim')).toBeNull();
   });
 
   it('maps every rarity to its own asset', () => {
     const tiers = [
-      ['COMMON', 'common.png'],
-      ['PC', 'uncommon.png'],
-      ['RARE', 'rare.png'],
-      ['SUPER_RARE', 'super_rare.png'],
-      ['ULTRA_RARE', 'ultra_rare.png'],
-      ['LEGENDARY', 'legendary.png'],
+      ['COMMON', 'common.'],
+      ['PC', 'uncommon.'],
+      ['RARE', 'rare.'],
+      ['SUPER_RARE', 'super_rare.'],
+      ['ULTRA_RARE', 'ultra_rare.'],
+      ['LEGENDARY', 'legendary.'],
     ] as const;
     for (const [rarity, file] of tiers) {
       const { unmount } = render(

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { preload } from 'react-dom';
 
 import { AuthProvider } from '@/components/auth-provider';
+import { OfflineGuard } from '@/components/offline-guard';
 import { PlayerProvider } from '@/components/player-provider';
 import { PresenceBeacon } from '@/components/presence-beacon';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
@@ -9,7 +10,7 @@ import { AppShell } from '@/components/app-shell';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
 
-import { APP_NAME, APP_SHORT_TAGLINE, APP_TAGLINE } from '@/lib/brand';
+import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { siteOrigin } from '@/lib/site';
 
 import { PriceProvider } from '@/components/price-provider';
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
   description: APP_TAGLINE,
   applicationName: DISPLAY_NAME,
   // Version the manifest URL so installed shortcuts re-read the current icon.
-  manifest: '/manifest.webmanifest?v=2',
+  manifest: '/manifest.webmanifest?v=3',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -65,19 +66,18 @@ export const metadata: Metadata = {
         media: '(prefers-color-scheme: dark)',
       },
     ],
-    apple: [{ url: '/icons/icon-180.png?v=2', sizes: '180x180', type: 'image/png' }],
+    // Solid background: iPhones paint a transparent icon black.
+    apple: [{ url: '/icons/icon-apple-180.png', sizes: '180x180', type: 'image/png' }],
   },
+  // No title or description here: each page is then shared under its own. The
+  // picture is `opengraph-image.tsx`, unless a page has one of its own.
   openGraph: {
-    title: DISPLAY_NAME,
-    description: APP_SHORT_TAGLINE,
     type: 'website',
     siteName: DISPLAY_NAME,
     locale: 'en_US',
   },
   twitter: {
-    card: 'summary',
-    title: DISPLAY_NAME,
-    description: APP_SHORT_TAGLINE,
+    card: 'summary_large_image',
   },
 };
 
@@ -117,6 +117,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ToastProvider>
               <ThemeProvider>
                 <PresenceBeacon />
+                <OfflineGuard />
                 <ServiceWorkerRegister />
                 <AccountSettingsSync />
                 <TagColorProvider>

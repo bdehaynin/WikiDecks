@@ -90,6 +90,61 @@ function party(players = 3): PartyState {
   };
 }
 
+describe('one-line articles', () => {
+  it('borrows wrong options from the other cards only when the article has too few', () => {
+    const butterfly = {
+      title: 'Neptis matilei',
+      snippet: 'Neptis matilei is a butterfly in the family Nymphalidae. It is found in Cameroon.',
+    } as BattleCard;
+    const elsewhere = [
+      'The river crosses Mongolia before it reaches the sea. Many boats from Tanzania and Portugal used it.',
+    ];
+    expect(articleQuiz(butterfly, () => 0.5)).toEqual([]);
+    const [question] = articleQuiz(butterfly, () => 0.5, 1, elsewhere);
+    expect(question!.prompt).toContain('_____');
+    expect(new Set(question!.options).size).toBe(4);
+    expect(butterfly.snippet).toContain(question!.options[question!.answerIndex]);
+  });
+});
+
+describe('a missing country', () => {
+  it('sits among countries, and a nationality among nationalities', () => {
+    const village = {
+      title: 'Kohol',
+      snippet: 'Kohol is a village in Rudqat Rural District, East Azerbaijan Province, Iran.',
+    } as BattleCard;
+    const actor = {
+      title: 'Anil Chatterjee',
+      snippet: 'Anil Chatterjee was an Indian actor in cinema, born in the city.',
+    } as BattleCard;
+    const options = (card: BattleCard, answer: string) => {
+      const question = articleQuiz(card, () => 0.5).find(
+        (q) => q.options[q.answerIndex] === answer,
+      );
+      return question?.options.filter((option) => option !== answer) ?? [];
+    };
+    expect(options(village, 'Iran')).toHaveLength(3);
+    for (const option of options(village, 'Iran')) {
+      expect(['Roman', 'Cuban', 'German', 'Korean', 'Indian', 'Iranian']).not.toContain(option);
+    }
+    expect(options(actor, 'Indian')).toHaveLength(3);
+    expect(options(actor, 'Indian')).not.toContain('India');
+  });
+});
+
+describe('questions whose answer is nearly in the title', () => {
+  it('blanks another word first, and still falls back to it', () => {
+    const fish = {
+      title: 'Pterygoplichthys etentaculatus',
+      snippet: 'Pterygoplichthys etantaculatus is a species of armored catfish.',
+    } as BattleCard;
+    const [question] = articleQuiz(fish, () => 0.5, 1);
+    expect(question!.options[question!.answerIndex]).not.toBe('etantaculatus');
+    const only = { ...fish, snippet: 'Pterygoplichthys etantaculatus is one of them, it was.' };
+    expect(articleQuiz(only, () => 0.5, 1)).toHaveLength(1);
+  });
+});
+
 describe('reference battle rules', () => {
   it('generates article questions independently of rarity, one per sentence', () => {
     const quiz = articleQuiz(card, () => 0.5);
@@ -164,9 +219,14 @@ describe('reference battle rules', () => {
       'Robert W. Merkle, Jr. was a U.S. Attorney in Florida.',
       'He ran for governor in 1990.',
     ]);
+    expect(clozeSentences('Made between c. 2500 and c. 800 BCE. It is gold.')).toEqual([
+      'Made between c. 2500 and c. 800 BCE.',
+      'It is gold.',
+    ]);
   });
   it('cannot generate a quiz without article text', () => {
     expect(articleQuiz({ ...card, snippet: '' }, () => 0.5)).toEqual([]);
+    expect(articleQuiz({ ...card, snippet: '' }, () => 0.5, 3, [card.snippet])).toEqual([]);
   });
   it('waits for all answers, then alternates attacks and spends the card once', () => {
     const state = battle();

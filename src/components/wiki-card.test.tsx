@@ -85,7 +85,7 @@ describe('WikiCard sensitive blur', () => {
     window.localStorage.setItem(ARTWORK_BLUR_KEY, 'on');
     render(<WikiCard card={testCard({ isSensitive: true })} />);
     const reveal = await screen.findByTitle(/reveal this artwork/i);
-    expect(reveal.textContent).toMatch(/click to reveal/i);
+    expect(reveal.textContent).toMatch(/reveal/i);
 
     fireEvent.click(reveal);
     expect(await screen.findByTitle(/blur this artwork again/i)).toBeTruthy();
@@ -295,7 +295,7 @@ describe('WikiCard artwork viewport', () => {
     render(<WikiCard card={testCard({ rarity: 'LEGENDARY' })} />);
     const backplate = screen.getByTestId('card-backplate');
     expect(backplate.className).toMatch(/scale-\[1\.8\]/);
-    expect(backplate.getAttribute('style')).toContain('legendary.png');
+    expect(backplate.getAttribute('style')).toContain('legendary.');
   });
 
   it('uses the standard backplate for legacy Full Art flags', () => {
@@ -344,7 +344,7 @@ describe('WikiCard artwork viewport', () => {
       />,
     );
     expect(screen.getByTestId('artwork-fallback')).toBeTruthy();
-    expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain('legendary.png');
+    expect(screen.getByTestId('card-backplate').getAttribute('style')).toContain('legendary.');
     expect(screen.queryByTestId('full-art-scrim')).toBeNull();
   });
 });

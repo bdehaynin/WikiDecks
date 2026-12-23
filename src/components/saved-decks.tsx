@@ -12,6 +12,8 @@ import {
   type SavedDeck,
 } from '@/lib/api-client';
 
+import { ConfirmDialog } from './confirm-dialog';
+
 /** What deck selection needs from a card. */
 export type DeckCard = Pick<
   CollectionCard,
@@ -62,6 +64,8 @@ export function SavedDecks({
     );
   };
 
+  const [deleting, setDeleting] = useState<SavedDeck | null>(null);
+
   const save = async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -93,6 +97,7 @@ export function SavedDecks({
       setMessage(errorMessage(cause, 'Could not delete the deck.'));
     } finally {
       setBusy(false);
+      setDeleting(null);
     }
   };
 
@@ -127,7 +132,7 @@ export function SavedDecks({
           </label>
           <input
             id="deck-name"
-            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             maxLength={40}
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -179,7 +184,7 @@ export function SavedDecks({
                   className="rounded-r-full py-1.5 pl-1 pr-2.5 text-ink-muted hover:text-red-600 dark:hover:text-red-300"
                   aria-label={`Delete ${saved.name}`}
                   disabled={busy}
-                  onClick={() => void remove(saved)}
+                  onClick={() => setDeleting(saved)}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden />
                 </button>
@@ -188,6 +193,16 @@ export function SavedDecks({
           })}
         </ul>
       )}
+      {deleting ? (
+        <ConfirmDialog
+          title={`Delete “${deleting.name}”?`}
+          confirmLabel="Delete"
+          danger
+          busy={busy}
+          onConfirm={() => void remove(deleting)}
+          onCancel={() => setDeleting(null)}
+        />
+      ) : null}
       {message ? (
         <p role="status" className="text-sm text-ink-secondary">
           {message}

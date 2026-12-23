@@ -43,7 +43,7 @@ import { fetchRotationProgress, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { usePlayer } from './player-provider';
 
-import { PackOpener3D } from './pack-opener-3d';
+import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
 import {
   monthlyPackArt,
   PRO_PACK_ART,
@@ -60,6 +60,7 @@ import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
+import { useBackToClose } from './use-back-to-close';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -188,6 +189,9 @@ function baseCoverStyle(item: CarouselItem): PackCoverStyle {
     label: 'THEMED BOOSTER PACK',
   };
 }
+
+// Packs are the first thing on this page: fetch the 3D engine with it, not after.
+if (typeof window !== 'undefined') void loadPackEngine().catch(() => undefined);
 
 /**
  * A pack with its own art (Standard Booster, weekly themes, PRO) shows as the
@@ -682,6 +686,7 @@ export function PackShowcase({
   );
   const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
+  const [packOnItsWay, setPackOnItsWay] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
   const [showingPro, setShowingPro] = useState(false);
@@ -694,6 +699,8 @@ export function PackShowcase({
   };
   const current = selections[index % selections.length]!;
   const selectPack = (nextIndex: number) => {
+    // The panel that asked for the pack is the one that shows it.
+    if (packOnItsWay) return;
     setIsOpening(false);
     setIndex(nextIndex);
   };
@@ -768,6 +775,7 @@ export function PackShowcase({
             <StandardBoostersPanel
               key="free"
               onOpeningChange={setIsOpening}
+              onBusyChange={setPackOnItsWay}
               openRequest={openRequest}
             />
           ) : current.kind === 'themed' ? (
@@ -820,6 +828,7 @@ export function PackShowcase({
             <ProDailyPackPanel
               variant="stage"
               onOpeningChange={setIsOpening}
+              onBusyChange={setPackOnItsWay}
               openRequest={openRequest}
             />
           )}
@@ -911,6 +920,7 @@ export function PackShowcase({
  * rest of the site (it reads "Coming soon" while sales are paused).
  */
 function ProMembershipDialog({ signedOut, onClose }: { signedOut: boolean; onClose: () => void }) {
+  useBackToClose(true, onClose);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -993,7 +1003,7 @@ export function PackStageArt({
               W
             </span>
             <p className="mt-2 text-xs font-black tracking-[0.2em] text-slate-700">WIKIDEX</p>
-            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-ink-muted">
               5 cards
             </p>
           </div>

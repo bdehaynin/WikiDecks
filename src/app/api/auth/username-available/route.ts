@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { parseUsername, usernameBlocked } from '@/lib/username';
+import { parseUsername, usernameBlocked, sameUsername } from '@/lib/username';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ available: false, state: 'blocked' });
   try {
     const other = await prisma.user.findFirst({
-      where: { id: { not: userId }, username: { equals: parsed.username, mode: 'insensitive' } },
+      where: { id: { not: userId }, username: sameUsername(parsed.username) },
       select: { id: true },
     });
     return NextResponse.json(

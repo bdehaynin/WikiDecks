@@ -1,9 +1,12 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SELLER } from '@/lib/legal';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 
 import { authOptions } from '@/lib/auth';
+import { APP_NAME, APP_SHORT_TAGLINE } from '@/lib/brand';
 import { getLandingCards } from '@/lib/server/cards';
 
 import { LandingAuthPanel } from '@/components/landing-auth-panel';
@@ -21,14 +24,26 @@ import {
  */
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+export const metadata: Metadata = {
+  title: { absolute: `${APP_NAME}: collect Wikipedia as trading cards` },
+  description: APP_SHORT_TAGLINE,
+  // One address for search engines, whatever sign-in parameters a link carries.
+  alternates: { canonical: '/' },
+};
+
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
   const session = await getServerSession(authOptions);
   if (session?.user) redirect('/pack');
 
+  const { callbackUrl } = await searchParams;
   const { carousel, features } = await getLandingCards();
 
   return (
-    <div className="min-h-screen overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
+    <main className="min-h-screen overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
       <section className="min-w-0 px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
         <div className="mx-auto max-w-5xl">
           <LandingBrand />
@@ -38,7 +53,7 @@ export default async function HomePage() {
         </div>
         <div className="mx-auto max-w-5xl">
           <div className="mt-8 sm:mt-10">
-            <LandingHero />
+            <LandingHero callbackUrl={typeof callbackUrl === 'string' ? callbackUrl : undefined} />
           </div>
           <div className="mt-10 sm:mt-14">
             <LandingFeatures cards={features} />
@@ -66,6 +81,12 @@ export default async function HomePage() {
             <Link href="/legal/notice" className="text-ink-secondary hover:text-ink-accent">
               Legal notice
             </Link>
+            <a
+              href={`mailto:${SELLER.contactEmail}`}
+              className="text-ink-secondary hover:text-ink-accent"
+            >
+              Contact
+            </a>
           </nav>
         </div>
       </section>
@@ -73,14 +94,18 @@ export default async function HomePage() {
       <aside
         id="account"
         aria-label="Account"
-        className="flex min-w-0 items-center justify-center border-t border-[var(--border)] bg-[var(--panel)] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
+        className="flex min-h-dvh min-w-0 items-center justify-center border-t border-[var(--border)] bg-[var(--panel)] px-5 py-10 sm:px-8 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-10 lg:py-16"
       >
         <div className="w-full max-w-md">
-          <Suspense fallback={<div className="panel mx-auto max-w-md animate-pulse p-6" />}>
+          {/* As tall as the form: on a phone the page must already be long enough
+              for a link to #account to scroll the form into view. */}
+          <Suspense
+            fallback={<div className="panel mx-auto min-h-[36rem] max-w-md animate-pulse p-6" />}
+          >
             <LandingAuthPanel />
           </Suspense>
         </div>
       </aside>
-    </div>
+    </main>
   );
 }

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Gift, Lock, Sparkles } from 'lucide-react';
 import { errorMessage, openGuildChest, type GuildHome } from '@/lib/api-client';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { usePlayer } from './player-provider';
 
 type Chest = NonNullable<NonNullable<GuildHome['home']>['chest']>;
@@ -101,7 +101,7 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">{c.name}</span>
-              <span className="text-xs">{formatNumber(c.coins)} coins</span>
+              <span className="text-xs">{formatWikicoins(c.coins)}</span>
             </div>
             <span className="text-xs">
               At {formatNumber(c.needed)} {unit(chest, c.needed)}
@@ -133,7 +133,7 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
           className="flex items-center gap-2 text-sm font-medium text-ink motion-safe:animate-reveal-card"
         >
           <Sparkles className="h-4 w-4 text-ink-accent" aria-hidden />
-          {opened.name} opened: +{formatNumber(opened.coins)} coins
+          {opened.name} opened: +{formatWikicoins(opened.coins)}
         </p>
       ) : null}
       {error ? (

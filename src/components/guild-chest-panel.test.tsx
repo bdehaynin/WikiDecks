@@ -48,7 +48,9 @@ describe('GuildChestPanel', () => {
     const onOpened = vi.fn();
     render(<GuildChestPanel chest={chest} onOpened={onOpened} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
-    await waitFor(() => expect(screen.getByText(/Silver chest opened: \+50 coins/)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText(/Silver chest opened: \+50 WikiCoins/)).toBeTruthy(),
+    );
     expect(openGuildChest).toHaveBeenCalledWith(2);
     expect(onOpened).toHaveBeenCalled();
   });

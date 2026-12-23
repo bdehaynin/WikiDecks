@@ -16,7 +16,7 @@ vi.mock('@/lib/api-client', () => ({
   sendDirectMessage: vi.fn(),
 }));
 
-import { getThread, listThreads } from '@/lib/api-client';
+import { getPublicProfile, getThread, listThreads } from '@/lib/api-client';
 import { MessagesView } from './messages-view';
 
 const message = (n: number) => ({
@@ -62,5 +62,13 @@ describe('MessagesView', () => {
     const shown = [...screen.getByRole('log').querySelectorAll('p.break-words')];
     expect(shown.map((p) => p.textContent)).toEqual(range(1, 60).map((m) => m.content));
     expect(screen.queryByRole('button', { name: 'Load earlier' })).toBeNull();
+  });
+
+  it('keeps the conversation when the player could not be read just now', async () => {
+    vi.mocked(getPublicProfile).mockRejectedValueOnce(new Error('offline'));
+    render(<MessagesView initialWith="bob" />);
+    const list = await screen.findByRole('region', { name: 'Conversations' });
+    await act(async () => {});
+    expect(list.className).toContain('max-lg:hidden');
   });
 });

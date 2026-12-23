@@ -17,7 +17,6 @@ import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { CARD_FACE_SELECT } from './card-face-select';
 import { faceRowToDisplayCard } from './season-recap';
 import { isTransactionConflict } from './transaction-errors';
-import { getTrendingToday } from './trending';
 
 type Week = ReturnType<typeof guildWeek>;
 
@@ -41,8 +40,6 @@ export interface WeeklyContestBoard {
   weekEnd: string;
   endsInMs: number;
   totalPlayers: number;
-  /** Trends weeks: how many trending articles are cards in the game so far. */
-  trendingCards: number | null;
   /** Top of the board, then (when the viewer is further down) their neighbours. */
   players: ContestRow[];
   me: { rank: number; score: number; cards: number; total: number } | null;
@@ -59,37 +56,8 @@ export interface WeeklyContestBoard {
   } | null;
 }
 
-/**
- * The week's contest row, created on first use. On a trends week, today's
- * trending list is folded in once per UTC day, so the theme grows through
- * the week. Best-effort: when Wikipedia is unreachable the day is retried
- * on a later read.
- */
-export async function ensureContest(week: Week, now = new Date()) {
-  const theme = contestThemeForWeek(week.start.getTime());
-  const row = await prisma.weeklyContest.upsert({
-    where: { weekKey: week.key },
-    create: { weekKey: week.key, theme: theme.slug },
-    update: {},
-  });
-  if (theme.kind !== 'trending' || now >= week.end) return row;
-  const day = now.toISOString().slice(0, 10);
-  if (row.trendingDays.includes(day)) return row;
-  const articles = await getTrendingToday(now);
-  if (articles.length === 0) return row;
-  const titles = [...new Set([...row.trendingTitles, ...articles.map((article) => article.title)])];
-  return prisma.weeklyContest.update({
-    where: { weekKey: week.key },
-    data: { trendingTitles: titles, trendingDays: [...row.trendingDays, day] },
-  });
-}
-
 /** SQL condition on `c` (cards) for the week's theme. */
-function themeCondition(theme: ContestTheme, trendingTitles: readonly string[]) {
-  if (theme.kind === 'trending') {
-    if (trendingTitles.length === 0) return Prisma.sql`FALSE`;
-    return Prisma.sql`c."wikiTitle" = ANY(${[...trendingTitles]}::text[])`;
-  }
+function themeCondition(theme: ContestTheme) {
   return Prisma.sql`c."themedPackKeys" @> ARRAY[${theme.slug}]::text[]`;
 }
 
@@ -103,7 +71,7 @@ const pointsCase = Prisma.raw(
  * before the week starts). Game-run players and accounts kept off the
  * boards never rank.
  */
-function scoresSql(week: Week, theme: ContestTheme, trendingTitles: readonly string[]) {
+function scoresSql(week: Week, theme: ContestTheme) {
   return Prisma.sql`
     WITH fresh AS (
       SELECT DISTINCT uc."userId", uc."cardId"
@@ -119,7 +87,7 @@ function scoresSql(week: Week, theme: ContestTheme, trendingTitles: readonly str
     ), scored AS (
       SELECT f."userId", SUM(${pointsCase})::int AS score, COUNT(*)::int AS cards
       FROM fresh f JOIN cards c ON c.id = f."cardId"
-      WHERE ${themeCondition(theme, trendingTitles)}
+      WHERE ${themeCondition(theme)}
       GROUP BY f."userId"
     )
     SELECT "userId", score, cards,
@@ -143,13 +111,12 @@ export async function getWeeklyContestBoard(
   includeUserIds: readonly string[] = [],
 ): Promise<WeeklyContestBoard> {
   const week = guildWeek(now);
-  const contest = await ensureContest(week, new Date(now));
   const theme = contestThemeForWeek(week.start.getTime());
   const viewer = viewerId ?? '';
   // Friends' rows ride along so the Friends filter can show them anywhere.
   const extra = [...includeUserIds];
   const rows = await prisma.$queryRaw<RankedRow[]>(Prisma.sql`
-    WITH ranked AS (${scoresSql(week, theme, contest.trendingTitles)}),
+    WITH ranked AS (${scoresSql(week, theme)}),
     me AS (SELECT rank FROM ranked WHERE "userId" = ${viewer})
     SELECT * FROM ranked r
     WHERE r.rank <= ${CONTEST_BOARD_SIZE}
@@ -189,16 +156,6 @@ export async function getWeeklyContestBoard(
   });
   const mine = viewerId ? rows.find((row) => row.userId === viewerId) : undefined;
 
-  let trendingCards: number | null = null;
-  if (theme.kind === 'trending') {
-    trendingCards =
-      contest.trendingTitles.length === 0
-        ? 0
-        : await prisma.card.count({
-            where: { wikiTitle: { in: contest.trendingTitles }, isSensitive: false },
-          });
-  }
-
   let lastWeek: WeeklyContestBoard['lastWeek'] = null;
   if (viewerId) {
     const previous = guildWeek(week.start.getTime() - 1);
@@ -235,7 +192,6 @@ export async function getWeeklyContestBoard(
     weekEnd: week.end.toISOString(),
     endsInMs: week.resetInMs,
     totalPlayers: total,
-    trendingCards,
     players,
     me: mine ? { rank: mine.rank, score: mine.score, cards: mine.cards, total } : null,
     lastWeek,
@@ -272,7 +228,7 @@ export async function settleContestWeek(now = Date.now()) {
             };
           }
           const rows = await tx.$queryRaw<RankedRow[]>(Prisma.sql`
-            ${scoresSql(previous, theme, contest.trendingTitles)} ORDER BY rank
+            ${scoresSql(previous, theme)} ORDER BY rank
           `);
           let coins = 0;
           let proPacks = 0;
@@ -303,7 +259,7 @@ export async function settleContestWeek(now = Date.now()) {
           }
           await tx.weeklyContest.update({
             where: { weekKey: previous.key },
-            data: { settledAt: new Date(now) },
+            data: { theme: theme.slug, settledAt: new Date(now) },
           });
           return {
             alreadySettled: false,

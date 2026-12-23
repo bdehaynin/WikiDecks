@@ -9,7 +9,7 @@ import type {
   IndexedCataloguePage,
   IndexedCatalogueSort,
 } from '@/lib/catalogue-browse';
-import { discoverCard, errorMessage, getCatalogue, toDisplayCard } from '@/lib/api-client';
+import { discoverCard, errorMessage, getCatalogue, request, toDisplayCard } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
@@ -30,6 +30,7 @@ import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-s
 import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { ModalShell } from './modal-shell';
+import { useKeptPlace } from './use-kept-place';
 import {
   WishlistBulkTools,
   WishlistSelectCheck,
@@ -68,6 +69,13 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
   };
 }
 
+/** What Back brings back (see `useKeptPlace`). */
+interface KeptIndex {
+  filters: CatalogUrlState;
+  page: IndexedCataloguePage | null;
+  articles: IndexedCatalogueArticle[];
+}
+
 export function IndexedCatalogView({
   initialQuery = '',
   initialState,
@@ -76,14 +84,21 @@ export function IndexedCatalogView({
   /** Filters read from the address (`/catalog?rarity=…`). */
   initialState?: CatalogUrlState;
 } = {}) {
-  const start = initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
+  const { kept, keep } = useKeptPlace<KeptIndex>('catalog-index');
+  // The wishlist changes elsewhere, so it is always read again.
+  const keptRows = kept && !kept.filters.wishlist && kept.articles.length > 0 ? kept : null;
+  const start = kept?.filters ?? initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
   const { data: session } = useSession();
   const { isPro } = usePlayer();
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
+  const address = initialState?.q ?? initialQuery;
+  const lastAddress = useRef(address);
   useEffect(() => {
-    setSearch(start.q);
-  }, [start.q]);
+    if (lastAddress.current === address) return;
+    lastAddress.current = address;
+    setSearch(address);
+  }, [address]);
   // Taken off the wishlist from the open card popup.
   const [unwished, setUnwished] = useState<string | null>(null);
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
@@ -96,8 +111,8 @@ export function IndexedCatalogView({
   );
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   useCatalogUrlSync({ q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned });
-  const [page, setPage] = useState<IndexedCataloguePage | null>(null);
-  const [articles, setArticles] = useState<IndexedCatalogueArticle[]>([]);
+  const [page, setPage] = useState<IndexedCataloguePage | null>(keptRows?.page ?? null);
+  const [articles, setArticles] = useState<IndexedCatalogueArticle[]>(keptRows?.articles ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Wishlist filter: wished articles that are not playable cards yet.
@@ -152,10 +167,7 @@ export function IndexedCatalogView({
             limit: '60',
           });
           if (cursor) params.set('cursor', cursor);
-          const response = await fetch(`/api/catalog/index?${params}`, { cache: 'no-store' });
-          result = await response.json();
-          if (!response.ok)
-            throw new Error((result as { error?: string }).error ?? 'Could not load the catalog.');
+          result = await request(`/api/catalog/index?${params}`);
         }
         if (id !== requestId.current) return;
         setPage(result);
@@ -168,10 +180,14 @@ export function IndexedCatalogView({
     },
     [q, effectiveSort, rarities, wishlistOnly],
   );
+  const rowsAreKept = useRef(Boolean(keptRows));
   useEffect(() => {
-    setArticles([]);
-    setPage(null);
-    void load();
+    if (rowsAreKept.current) rowsAreKept.current = false;
+    else {
+      setArticles([]);
+      setPage(null);
+      void load();
+    }
     return () => {
       requestId.current += 1;
     };
@@ -182,6 +198,14 @@ export function IndexedCatalogView({
     },
     [],
   );
+  useEffect(() => {
+    keep({
+      filters: { q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned },
+      page,
+      // Rows still being fetched may belong to the filters before.
+      articles: busy ? [] : articles,
+    });
+  });
   const signedIn = Boolean(session?.user);
   const titles = useMemo(() => articles.map((article) => article.wikiTitle), [articles]);
   const owned = useOwnedTitles(titles, signedIn);
@@ -430,7 +454,7 @@ export function IndexedCatalogView({
                 Sign in
               </a>
               <a
-                className="btn-ghost text-emerald-400"
+                className="btn-ghost text-ink-accent"
                 href={guest.pageUrl}
                 target="_blank"
                 rel="noopener noreferrer"

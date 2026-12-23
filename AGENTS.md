@@ -213,3 +213,15 @@ One line each, newest last.
 - 2026-12-19: the catalogue worker role had `CONNECTION LIMIT 2`, so the pooler could not
   reopen its connection after an hour and every import run died at 60 minutes. Count the
   worker's direct lock connection and pooler turnover before limiting a role's connections.
+- 2026-12-23: a conflict inside a raw query arrives as `P2010` with the real code in
+  `meta.driverAdapterError`, not as `P2034`. Run transactions through `retryOnConflict`.
+- 2026-12-23: Prisma's case-insensitive `equals` treats `_` and `%` as wildcards. Look players up
+  by name with `sameUsername()`.
+- 2026-12-23: every new window closes on Back and Escape: use `useDialogControls`, or
+  `useBackToClose` for a full page panel, and never handle `popstate` by hand for it.
+- 2026-12-23: a text search on cards combines `cardSearch()` with `plainMatches()`, or titles with
+  accents, punctuation or two words written as one are not found.
+- 2026-12-23: a query on `cards` with an OR across tables, or on a column without an index, reads
+  1.8 million rows (43 s on the live site). Check its plan on the live-size table first.
+- 2026-12-23: size windows with `dvh`, not `vh`: on a real phone `vh` ignores the address bar, so
+  the title and the X end up off screen. Desktop emulators do not show it.

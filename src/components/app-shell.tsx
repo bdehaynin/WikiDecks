@@ -20,6 +20,7 @@
  */
 
 import Link from 'next/link';
+import { SELLER } from '@/lib/legal';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -45,7 +46,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
-import { formatNumber } from '@/lib/format';
+import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
 import { usePlayer } from './player-provider';
@@ -59,6 +60,8 @@ import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
+import { UNREAD_MESSAGES_EVENT } from '@/lib/unread-messages-event';
+import { useBackToClose } from './use-back-to-close';
 import { useReadyRewards } from './use-ready-rewards';
 
 /**
@@ -90,6 +93,14 @@ const BOTTOM_NAV_ITEMS = [
   { href: '/auctions', label: 'Auctions', icon: Store },
 ] as const;
 
+/**
+ * `/` only sends a signed-in player on to their packs: linking there directly
+ * saves the server three requests on every page load.
+ */
+function homeHrefFor(status: 'authenticated' | 'loading' | 'unauthenticated') {
+  return status === 'unauthenticated' ? '/' : '/pack';
+}
+
 function matchesNavHref(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -105,6 +116,17 @@ function isMoreNavPath(pathname: string) {
     matchesNavHref(pathname, '/pro') ||
     NAV_ITEMS.some((item) => matchesNavHref(pathname, item.href))
   );
+}
+
+/** How many players wrote something the player has not read, as the bell saw it. */
+function useUnreadMessages(): number {
+  const [senders, setSenders] = useState(0);
+  useEffect(() => {
+    const update = (event: Event) => setSenders((event as CustomEvent<number>).detail);
+    window.addEventListener(UNREAD_MESSAGES_EVENT, update);
+    return () => window.removeEventListener(UNREAD_MESSAGES_EVENT, update);
+  }, []);
+  return senders;
 }
 
 function subscribeDesktopLayout(onChange: () => void) {
@@ -123,13 +145,24 @@ function desktopLayoutSnapshot() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { status } = useSession();
+  const homeHref = homeHrefFor(status);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [drawerOpen]);
+  useBackToClose(drawerOpen, () => setDrawerOpen(false));
   const desktopLayout = useSyncExternalStore(
     subscribeDesktopLayout,
     desktopLayoutSnapshot,
     () => false,
   );
   const readyRewards = useReadyRewards(pathname, status === 'authenticated');
+  const unreadMessages = useUnreadMessages();
 
   // Signed-out marketing page: full-bleed landing with its own sticky
   // signup panel, no sidebar or top bars. Signed-in visitors never land
@@ -153,13 +186,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
         {desktopLayout ? (
-          <SidebarBody onNavigate={() => undefined} readyRewards={readyRewards} />
+          <SidebarBody
+            onNavigate={() => undefined}
+            readyRewards={readyRewards}
+            unreadMessages={unreadMessages}
+          />
         ) : null}
       </aside>
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
       <div className="sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
-        <Logo size={32} markOnly />
+        <Logo size={32} markOnly href={homeHref} />
         <ThemeIconButton />
         {!desktopLayout ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
@@ -185,6 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               sheet
               mobileMore
               readyRewards={readyRewards}
+              unreadMessages={unreadMessages}
             />
           </div>
         </div>
@@ -233,6 +271,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 Legal notice
               </Link>
+              <a
+                href={`mailto:${SELLER.contactEmail}`}
+                className="text-[var(--text2)] hover:text-[var(--accent-text)]"
+              >
+                Contact
+              </a>
             </nav>
           </footer>
         </div>
@@ -248,7 +292,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SalesTermsConsentHost />
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
       {status === 'authenticated' ? (
-        <BottomNav onMore={() => setDrawerOpen(true)} readyRewards={readyRewards} />
+        <BottomNav
+          onMore={() => setDrawerOpen(true)}
+          readyRewards={readyRewards}
+          unreadMessages={unreadMessages}
+        />
       ) : null}
     </div>
   );
@@ -260,7 +308,15 @@ export function AppShell({ children }: { children: ReactNode }) {
  * (guilds, duels, settings, …). The `main` bottom padding clears it; the
  * safe-area inset keeps it off the home indicator.
  */
-function BottomNav({ onMore, readyRewards }: { onMore: () => void; readyRewards: number }) {
+function BottomNav({
+  onMore,
+  readyRewards,
+  unreadMessages,
+}: {
+  onMore: () => void;
+  readyRewards: number;
+  unreadMessages: number;
+}) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname);
   const { navRef, probeRef } = usePinnedToVisualViewport();
@@ -314,7 +370,7 @@ function BottomNav({ onMore, readyRewards }: { onMore: () => void; readyRewards:
                 aria-hidden
                 strokeWidth={moreActive ? 2.1 : 1.75}
               />
-              {readyRewards > 0 ? (
+              {readyRewards > 0 || unreadMessages > 0 ? (
                 <span
                   data-testid="more-rewards-dot"
                   aria-hidden
@@ -391,6 +447,7 @@ function SidebarBody({
   sheet = false,
   mobileMore = false,
   readyRewards = 0,
+  unreadMessages = 0,
 }: {
   onNavigate: () => void;
   showBrand?: boolean;
@@ -400,9 +457,12 @@ function SidebarBody({
   mobileMore?: boolean;
   /** Rewards waiting on the Achievements page, shown as a badge on its link. */
   readyRewards?: number;
+  /** Players with messages waiting to be read, shown on the Messages link. */
+  unreadMessages?: number;
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
+  const homeHref = homeHrefFor(status);
   const { isPro } = usePlayer();
   const proLink = (
     <Link
@@ -444,7 +504,7 @@ function SidebarBody({
     <>
       {showBrand ? (
         <div className="flex items-center gap-2 px-2 pb-3.5 pt-1.5">
-          <Logo size={34} />
+          <Logo size={34} href={homeHref} />
           <ThemeIconButton className="ml-auto" />
           <NotificationBell />
         </div>
@@ -455,7 +515,12 @@ function SidebarBody({
         className={cn(
           mobileMore
             ? 'flex flex-col space-y-0.5 py-1'
-            : cn('overflow-y-auto py-1', sheet ? 'space-y-0.5' : 'flex-1 space-y-0.5 px-0.5'),
+            : cn(
+                'overflow-y-auto py-1',
+                sheet
+                  ? 'space-y-0.5'
+                  : 'flex-1 space-y-0.5 px-0.5 [@media(max-height:740px)]:space-y-0',
+              ),
         )}
       >
         {NAV_ITEMS.filter(
@@ -472,7 +537,9 @@ function SidebarBody({
                 <p
                   className={cn(
                     'px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
-                    mobileMore ? 'pb-0.5 pt-2 first:pt-0' : 'pb-0.5 pt-2.5 first:pt-0.5',
+                    mobileMore
+                      ? 'pb-0.5 pt-2 first:pt-0'
+                      : 'pb-0.5 pt-2.5 first:pt-0.5 [@media(max-height:740px)]:pb-0 [@media(max-height:740px)]:pt-1.5',
                   )}
                 >
                   {item.group}
@@ -487,7 +554,8 @@ function SidebarBody({
                     'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
                     mobileMore
                       ? 'min-h-9 gap-2 px-2 py-1 text-xs'
-                      : 'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px]',
+                      : // A laptop screen is short: closer rows keep Profile and Settings in sight.
+                        'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px] [@media(max-height:740px)]:min-h-7 [@media(max-height:740px)]:py-0.5 [@media(min-height:741px)_and_(max-height:860px)]:min-h-8 [@media(min-height:741px)_and_(max-height:860px)]:py-1',
                   ),
                   isActive
                     ? 'font-semibold text-[var(--accent-text)]'
@@ -520,6 +588,17 @@ function SidebarBody({
                     <span className="sr-only">
                       {`, ${readyRewards} ${readyRewards === 1 ? 'reward' : 'rewards'} ready`}
                     </span>
+                  </>
+                ) : null}
+                {item.href === '/messages' && unreadMessages > 0 ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className="ml-auto rounded-full bg-amber-400 px-1.5 text-[10px] font-bold leading-4 text-amber-950"
+                    >
+                      {unreadMessages}
+                    </span>
+                    <span className="sr-only">, unread</span>
                   </>
                 ) : null}
               </Link>
@@ -596,10 +675,20 @@ function TopCoins() {
       >
         <WikicoinIcon />
         {isLoading && coins === null ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" aria-hidden />
         ) : (
           <span className="font-mono tabular-nums text-ink">
-            {coins === null ? '-' : formatNumber(coins)}
+            {coins === null ? (
+              '-'
+            ) : coins < 1_000_000 ? (
+              formatNumber(coins)
+            ) : (
+              // Seven digits and more do not fit beside the phone's buttons.
+              <>
+                <span className="max-sm:hidden">{formatNumber(coins)}</span>
+                <span className="sm:hidden">{formatCompact(coins)}</span>
+              </>
+            )}
           </span>
         )}
         <span className="sr-only">WikiCoins, open the store</span>

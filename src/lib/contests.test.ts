@@ -6,7 +6,6 @@ import {
   CONTEST_ROTATION,
   contestPrize,
   contestThemeForWeek,
-  TRENDING_CONTEST_SLUG,
 } from './contests';
 import { CORE_THEMED_PACKS } from './packs/themed';
 
@@ -16,7 +15,7 @@ describe('contestThemeForWeek', () => {
   it('starts the rotation with Science & Technology in the week of 2026-12-14', () => {
     expect(new Date(CONTEST_EPOCH_MS).getUTCDay()).toBe(1);
     expect(contestThemeForWeek(CONTEST_EPOCH_MS).slug).toBe('science-technology');
-    expect(contestThemeForWeek(CONTEST_EPOCH_MS + WEEK).slug).toBe(TRENDING_CONTEST_SLUG);
+    expect(contestThemeForWeek(CONTEST_EPOCH_MS + WEEK).slug).toBe('history-society');
   });
 
   it('cycles forever, before and after the epoch', () => {
@@ -34,7 +33,7 @@ describe('contestThemeForWeek', () => {
   });
 
   it('uses every broad collection theme, by its pack slug', () => {
-    const packSlugs = CONTEST_ROTATION.filter((t) => t.kind === 'pack').map((t) => t.slug);
+    const packSlugs = CONTEST_ROTATION.map((t) => t.slug);
     expect(new Set(packSlugs)).toEqual(new Set(CORE_THEMED_PACKS.map((pack) => pack.slug)));
   });
 });

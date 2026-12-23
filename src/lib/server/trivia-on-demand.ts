@@ -79,13 +79,16 @@ export async function claimCardsForTrivia(
   if (!ids.length) return [];
   const limit = dailyCardLimit();
   // Today's cards: claimed in the last day, or given questions in it (a
-  // finished run moves its claim into the future, but still counts).
+  // finished run moves its claim into the future, but still counts). Two
+  // index reads: joined with OR they scanned every card, 43 s in Production.
   const dayAgo = new Date(now.getTime() - DAY_MS);
   const [counted] = await prisma.$queryRaw<Array<{ started: bigint }>>`
-    SELECT count(*) AS started FROM "cards" AS c
-    WHERE (c."trivia_requested_at" > ${dayAgo} AND c."trivia_requested_at" <= ${now})
-      OR EXISTS (SELECT 1 FROM "trivia_questions" t
-        WHERE t."cardId" = c."id" AND t."createdAt" > ${dayAgo})`;
+    SELECT count(*) AS started FROM (
+      SELECT c."id" FROM "cards" AS c
+      WHERE c."trivia_requested_at" > ${dayAgo} AND c."trivia_requested_at" <= ${now}
+      UNION
+      SELECT t."cardId" FROM "trivia_questions" AS t WHERE t."createdAt" > ${dayAgo}
+    ) AS today`;
   const room = limit - Number(counted?.started ?? 0);
   if (room <= 0) return [];
   const claimed = await prisma.$queryRaw<Array<{ id: string }>>`

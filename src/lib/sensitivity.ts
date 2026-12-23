@@ -16,85 +16,65 @@
  * flags the card (logical OR).
  *
  * A fifth source is the article lead itself (`Card.extract`, the opening
- * paragraphs): a clean title can sit above a graphic body, so the lead is
- * judged with the same signals. Like every other source this runs at
+ * paragraphs), for the most explicit words only. Like every other source this runs at
  * seed/mint time and persists on the stored flag - never at render - so
  * the blur decision always precedes first paint and cards can never flash
  * unblurred.
  *
  * ## The deterministic standard
  *
- * Matching is case-insensitive with word-start anchoring (a leading `\b`),
- * in two classes:
+ * The blur hides adult pictures and very graphic violence, never a topic that
+ * is only mentioned. Owner's rule, narrowed on 2026-12-23: it used to hide
+ * Joan of Arc ("execution") and the 2000 US election (Al "Gore").
  *
- * - Prefix stems (`PREFIX_SIGNALS`): explicit adult/graphic stems such as
- *   `pornograph` or `corpse`. These match word forms (`pornography`,
- *   `corpses`) but never mid-word accidents.
- * - Whole words (`WORD_SIGNALS`): short signals that also occur inside
- *   innocent words (`rape` in `rapeseed`). These require both boundaries.
+ * - `ADULT`: judged on the title, short description, article categories and
+ *   the picture's own file categories.
+ * - `GRAPHIC`: what the card is about (its title) or what its picture shows.
+ *   A film, a novel or a person that merely deals with violence stays clear.
+ * - `ADULT_PICTURE`, `GRAPHIC_PICTURE`: what Commons calls an explicit or
+ *   gruesome photo, for articles whose own words are clinical or neutral
+ *   (Pre-ejaculate, Nanjing Massacre). File categories only.
+ * - `GRAPHIC_CATEGORIES`: the few article categories that are the graphic
+ *   subject itself.
+ * - `LEAD`: the lead mentions far more than the card shows, so only the most
+ *   explicit words count there.
  *
- * A per-field exclusion list (`BENIGN_PHRASES`) carves out known-benign
- * technical phrases (`execution unit`) before matching, so mainstream
- * computing articles never blur. Exclusions apply per metadata field: a
- * flagged category still counts even when the title is excluded.
- *
- * Conservative by design: clinical anatomy (`Heart`, `Brain`) carries no
- * signal, so mainstream catalogue articles never blur. Recomputed on every
- * re-seed and every on-demand mint from live metadata.
+ * Matching starts at a word start. `Gore` and `Corpse` with a capital are
+ * names (Al Gore, Cannibal Corpse) more often than not, so `GORE` only takes
+ * the lowercase words.
  *
  * No I/O, no database - everything here is unit-testable in isolation.
  */
 
-/** Explicit adult/graphic stems: match from a word start, any ending. */
-const PREFIX_SIGNALS = [
-  'pornograph',
-  'erotic',
-  'nudity',
-  'nude art',
-  'sexual content',
-  'sexual act',
-  'sexual intercourse',
-  'genital',
-  'incest',
-  'pedophil',
-  'bestiality',
-  'prostitut',
-  'strip club',
-  'playboy',
-  'hentai',
-  'gore',
-  'mutilat',
-  'decapitat',
-  'corpse',
-  'cadaver',
-  'autopsy',
-  'execution',
-  'torture',
-  'snuff film',
-  'cannibal',
-] as const;
+const ADULT =
+  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai|snuff film)/i;
 
-/** Short signals that also live inside innocent words: match whole only. */
-const WORD_SIGNALS = ['rape'] as const;
+const GRAPHIC =
+  /\b(?:rape\b|gang rape|mutilat|decapitat|corpses?\b|cadaver|autops|torture|cannibal|executions?\b)/i;
 
-/**
- * Known-benign phrases that would otherwise trip a stem. Checked per
- * metadata field before matching, so a flagged category on the same card
- * still counts.
- */
+const GORE = /\b(?:gore|corpses?)\b/;
+
+const GRAPHIC_CATEGORIES =
+  /^(?:corpses|bog bodies|executions|execution methods|torture|cannibalism|.*\b(?:instruments of torture|torture devices|gore films|splatter films))$/i;
+
+const ADULT_PICTURE =
+  /^(?:(?:partially )?nude|(?:[\w ]+ )?photographs of nude|topless (?:women|girls|actress)|nude photographs)\b(?!.*\b(?:in art|art|statues|sculptures|paintings|reliefs)\b)|\b(?:erect human|human penis(?:es)?$|human vagina|vulvas?\b|labia\b|scrotums|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag)|montages of nude)/i;
+
+const GRAPHIC_PICTURE =
+  /\b(?:lynchings|lynching (?:of|postcards)|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+
+/** The band, whose concert photos are not what its name says. */
+const BAND = /cannibal corpse/gi;
+
+const LEAD = /\b(?:pornograph|hentai|snuff film)/i;
+
+/** Known-benign technical phrases, checked before the title is judged. */
 const BENIGN_PHRASES = [
   'execution unit',
   'out-of-order execution',
   'speculative execution',
   'execution (computing)',
 ] as const;
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-const PREFIX_PATTERN = new RegExp(`\\b(?:${PREFIX_SIGNALS.map(escapeRegExp).join('|')})`, 'i');
-const WORD_PATTERN = new RegExp(`\\b(?:${WORD_SIGNALS.map(escapeRegExp).join('|')})\\b`, 'i');
 
 export interface SensitivityInput {
   wikiTitle: string;
@@ -107,29 +87,32 @@ export interface SensitivityInput {
    */
   fileCategories?: readonly string[] | null;
   /**
-   * Article lead (opening paragraphs). A clean title can sit above a
-   * graphic body, so the lead is judged too. Evaluated at seed/mint time
-   * with everything else - the stored flag is what renders read.
+   * Article lead (opening paragraphs), judged for the most explicit words
+   * only. Evaluated at seed/mint time with everything else - the stored flag
+   * is what renders read.
    */
   extract?: string | null;
 }
 
-/**
- * True when the article's own metadata carries an adult or graphic signal.
- * Case-insensitive word-anchored matching over title, description and
- * category names - the same fields the seed already persists per card.
- */
+/** True when the card is adult or shows very graphic violence. */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
-  const haystacks = [
-    input.wikiTitle,
-    input.description ?? '',
-    ...(input.categories ?? []),
-    ...(input.fileCategories ?? []),
-    input.extract ?? '',
-  ];
-  return haystacks.some((text) => {
-    const lower = text.toLowerCase();
-    if (BENIGN_PHRASES.some((phrase) => lower.includes(phrase))) return false;
-    return PREFIX_PATTERN.test(text) || WORD_PATTERN.test(text);
-  });
+  const title = input.wikiTitle;
+  const description = input.description ?? '';
+  const categories = input.categories ?? [];
+  const fileCategories = input.fileCategories ?? [];
+  if ([title, description, ...categories, ...fileCategories].some((text) => ADULT.test(text))) {
+    return true;
+  }
+  const benignTitle = BENIGN_PHRASES.some((phrase) => title.toLowerCase().includes(phrase));
+  return (
+    (!benignTitle && GRAPHIC.test(title)) ||
+    GORE.test(description) ||
+    categories.some((category) => GRAPHIC_CATEGORIES.test(category)) ||
+    fileCategories.some((category) =>
+      [GRAPHIC, GORE, ADULT_PICTURE, GRAPHIC_PICTURE].some((signal) =>
+        signal.test(category.replace(BAND, '')),
+      ),
+    ) ||
+    LEAD.test(input.extract ?? '')
+  );
 }

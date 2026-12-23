@@ -6,20 +6,24 @@
  * Sets derive from direct Wikipedia topic memberships, so one card may
  * belong to multiple independent sets without rolling up to parent topics.
  * Completion compares catalogue size against the caller's owned copies, so
- * trading a set card away un-completes the set - progress is always live,
- * never cached.
+ * trading a set card away un-completes the set - a player's progress is always
+ * live; only the sets themselves, the same for everyone, are cached.
  */
 
 import 'server-only';
+
+import { unstable_cache } from 'next/cache';
 
 import { isCollectionSetCategory, MIN_COLLECTION_SET_SIZE } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
-import { rarestInSet, setProgress, setReward } from '@/lib/collections';
+import { collectableTotal, rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
-import { isTransactionConflict } from './transaction-errors';
-import type { Prisma } from '@/generated/prisma/client';
+import { retryOnConflict } from './transaction-errors';
+import { Prisma } from '@/generated/prisma/client';
+import { plainPattern, plainTitleSql } from './plain-search';
+import { cardSearch } from '@/lib/search-text';
 
 export interface SetCardView {
   cardId: string;
@@ -103,68 +107,70 @@ function toSetCard(
 }
 
 /**
+ * The active sets with their card counts per rarity, the same for everyone.
+ * The curated snapshot includes every eligible source article, so counting
+ * looks up some 18,000 cards: 4.7 s in Production when they are not in memory.
+ */
+const setCatalogue = unstable_cache(
+  () => prisma.$queryRaw<
+    Array<{
+      category: string;
+      theme: string;
+      description: string;
+      targetCount: number;
+      difficultyTier: 'Medium' | 'Large' | 'Apex';
+      rarity: RarityTier | null;
+      total: number;
+      available: number;
+    }>
+  >`
+    SELECT d.title AS category,
+           d.family AS theme,
+           d.description,
+           d.target_count::int AS "targetCount",
+           d.difficulty_tier AS "difficultyTier",
+           c.rarity::text AS rarity,
+           d.member_count::int AS total,
+           COUNT(DISTINCT c.id)::int AS available
+    FROM collection_set_state state
+    JOIN collection_set_definitions d ON d.snapshot_id = state.active_snapshot_id
+    LEFT JOIN collection_set_members m
+      ON m.snapshot_id = d.snapshot_id AND m.set_title = d.title
+    LEFT JOIN cards c ON c."wikiTitle" = m.wiki_title
+    WHERE state.id = 1
+    GROUP BY d.title, d.family, d.description, d.target_count, d.difficulty_tier, d.member_count, c.rarity
+  `,
+  ['collection-set-catalogue-v1'],
+  { revalidate: 600 },
+);
+
+/**
  * Every set with the caller's progress, reward and claim state.
  *
  * Ordering: claimable (complete + unclaimed) first, then by completion
  * percent descending, then name - the next payout is always on top.
- */
-/**
- * Every set with the caller's progress. `userId` is null for a visitor: the
- * list is the same, with nothing owned, claimed or wishlisted.
+ *
+ * `userId` is null for a visitor: the list is the same, with nothing owned,
+ * claimed or wishlisted.
  */
 export async function getCollectionSets(
   userId: string | null,
 ): Promise<{ sets: CollectionSetView[] }> {
-  // Visitors all see the same list, so one copy serves them for a while
-  // instead of a full scan of every set per page view.
-  if (!userId && guestSetsCache && Date.now() - guestSetsCache.at < GUEST_SETS_TTL_MS) {
-    return guestSetsCache.value;
-  }
-  const result = await loadCollectionSets(userId);
-  if (!userId) guestSetsCache = { at: Date.now(), value: result };
-  return result;
-}
-
-const GUEST_SETS_TTL_MS = 10 * 60 * 1000;
-let guestSetsCache: { at: number; value: { sets: CollectionSetView[] } } | null = null;
-
-/** Tests only: forget the visitors' copy. */
-export function resetGuestSetsCacheForTests() {
-  guestSetsCache = null;
-}
-
-async function loadCollectionSets(userId: string | null): Promise<{ sets: CollectionSetView[] }> {
-  // The curated snapshot includes every eligible source article.
-  const [groups, claims, wishlistCounts] = await Promise.all([
-    prisma.$queryRaw<
-      Array<{
-        category: string;
-        theme: string;
-        description: string;
-        targetCount: number;
-        difficultyTier: 'Medium' | 'Large' | 'Apex';
-        rarity: RarityTier | null;
-        total: number;
-        owned: number;
-      }>
-    >`
-      SELECT d.title AS category,
-             d.family AS theme,
-             d.description,
-             d.target_count::int AS "targetCount",
-             d.difficulty_tier AS "difficultyTier",
-             c.rarity::text AS rarity,
-             d.member_count::int AS total,
-             COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned
-      FROM collection_set_state state
-      JOIN collection_set_definitions d ON d.snapshot_id = state.active_snapshot_id
-      LEFT JOIN collection_set_members m
-        ON m.snapshot_id = d.snapshot_id AND m.set_title = d.title
-      LEFT JOIN cards c ON c."wikiTitle" = m.wiki_title
-      LEFT JOIN user_cards uc ON uc."cardId" = c.id AND uc."userId" = ${userId}
-      WHERE state.id = 1
-      GROUP BY d.title, d.family, d.description, d.target_count, d.difficulty_tier, d.member_count, c.rarity
-    `,
+  const [groups, ownedCounts, claims, wishlistCounts] = await Promise.all([
+    setCatalogue(),
+    // From the player's own cards, so it stays small however large the sets are.
+    userId
+      ? prisma.$queryRaw<Array<{ category: string; owned: number }>>`
+      SELECT m.set_title AS category, COUNT(DISTINCT c.id)::int AS owned
+      FROM user_cards uc
+      JOIN cards c ON c.id = uc."cardId"
+      JOIN collection_set_state state ON state.id = 1
+      JOIN collection_set_members m
+        ON m.snapshot_id = state.active_snapshot_id AND m.wiki_title = c."wikiTitle"
+      WHERE uc."userId" = ${userId}
+      GROUP BY m.set_title
+    `
+      : Promise.resolve([]),
     userId
       ? prisma.categoryRewardClaim.findMany({
           where: { userId },
@@ -185,6 +191,7 @@ async function loadCollectionSets(userId: string | null): Promise<{ sets: Collec
     `
       : Promise.resolve([]),
   ]);
+  const ownedBy = new Map(ownedCounts.map((row) => [row.category, row.owned]));
   const wishlistedBy = new Map(wishlistCounts.map((row) => [row.category, row.wishlisted]));
 
   const claimedBy = new Map(claims.map((claim) => [claim.category, claim.claimedAt]));
@@ -197,8 +204,11 @@ async function loadCollectionSets(userId: string | null): Promise<{ sets: Collec
 
   const sets: CollectionSetView[] = [...byCategory.entries()]
     .map(([category, members]) => {
-      const total = members[0]?.total ?? 0;
-      const owned = members.reduce((sum, group) => sum + group.owned, 0);
+      const total = collectableTotal(
+        members[0]?.total ?? 0,
+        members.reduce((sum, group) => sum + group.available, 0),
+      );
+      const owned = ownedBy.get(category) ?? 0;
       const progress = setProgress(category, owned, total);
       const rewardInfo = COLLECTION_SET_REWARDS_BY_NAME.get(category);
       const reward =
@@ -277,7 +287,7 @@ export async function getCollectionSetCards(
   }
   const cursor = decodeSetCursor(options.cursor ?? null);
   if (options.cursor && !cursor) throw new Error('Invalid collection cursor.');
-  const search = options.search?.trim().slice(0, 80) ?? '';
+  const search = cardSearch(options.search).slice(0, 80);
   const cards = await prisma.$queryRaw<
     Array<{
       id: string | null;
@@ -305,7 +315,8 @@ export async function getCollectionSetCards(
     LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title
     WHERE state.id=1
       AND (${options.rarity ?? null}::text IS NULL OR c.rarity::text=${options.rarity ?? null})
-      AND (${search}='' OR COALESCE(c."displayTitle", m.wiki_title) ILIKE ('%' || ${search} || '%') OR m.wiki_title ILIKE ('%' || ${search} || '%'))
+      AND (${search}='' OR COALESCE(c."displayTitle", m.wiki_title) ILIKE ('%' || ${search} || '%') OR m.wiki_title ILIKE ('%' || ${search} || '%')
+        OR ${plainTitleSql(Prisma.sql`m.wiki_title`)} LIKE ${plainPattern(options.search)}::text)
       AND (${cursor?.pageviews ?? null}::int IS NULL OR COALESCE(c.pageviews, 0) < ${cursor?.pageviews ?? null}
         OR (COALESCE(c.pageviews, 0)=${cursor?.pageviews ?? null} AND m.page_id < ${cursor?.id ?? 0}))
     ORDER BY COALESCE(c.pageviews, 0) DESC, m.page_id DESC
@@ -357,14 +368,7 @@ export type ClaimRewardResult =
 
 /** Retry the complete database-only claim after serialization conflicts. */
 async function claimTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      const conflict = isTransactionConflict(error);
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }));
 }
 
 export async function claimCategoryReward(
@@ -373,8 +377,9 @@ export async function claimCategoryReward(
 ): Promise<ClaimRewardResult> {
   if (!category.trim() || !isCollectionSetCategory(category)) return { kind: 'not_found' };
   return claimTransaction(async (tx) => {
-    const [set] = await tx.$queryRaw<Array<{ total: number; owned: number }>>`
+    const [set] = await tx.$queryRaw<Array<{ total: number; available: number; owned: number }>>`
       SELECT d.member_count::int AS total,
+             COUNT(DISTINCT c.id)::int AS available,
              COUNT(DISTINCT c.id) FILTER (WHERE uc."cardId" IS NOT NULL)::int AS owned
       FROM collection_set_state state
       JOIN collection_set_definitions d ON d.snapshot_id=state.active_snapshot_id AND d.title=${category}
@@ -384,7 +389,7 @@ export async function claimCategoryReward(
       WHERE state.id=1 GROUP BY d.member_count
     `;
     if (!set) return { kind: 'not_found' } as const;
-    const total = set.total;
+    const total = collectableTotal(set.total, set.available);
     if (total < MIN_COLLECTION_SET_SIZE) {
       return { kind: 'too_small', total, minimum: MIN_COLLECTION_SET_SIZE } as const;
     }

@@ -102,7 +102,7 @@ export function WeeklyQuestsPanel({
                 ) : quest.done ? (
                   <button
                     type="button"
-                    className="btn-primary !px-3 !py-1.5 text-xs"
+                    className="btn-primary tap-area relative !px-3 !py-1.5 text-xs"
                     disabled={claiming !== null}
                     data-claim-origin={`quest:${quest.id}`}
                     onClick={() => onClaim(quest.id)}
@@ -116,7 +116,7 @@ export function WeeklyQuestsPanel({
                 ) : (
                   <Link
                     href={quest.href}
-                    className="inline-flex items-center gap-1 font-medium text-ink-accent hover:underline"
+                    className="tap-area relative inline-flex items-center gap-1 font-medium text-ink-accent hover:underline"
                   >
                     Go
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden />

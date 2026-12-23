@@ -7,6 +7,9 @@
 
 export const REWARDS_CHANGED_EVENT = 'wikidecks:rewards-changed';
 
+/** Fired when a friend is added or removed, so "This week with friends" follows at once. */
+export const FRIENDS_CHANGED_EVENT = 'wikidecks:friends-changed';
+
 export function announceRewardsChanged() {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(REWARDS_CHANGED_EVENT));

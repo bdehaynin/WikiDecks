@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: 'What personal data WikiDecks keeps, why, and how to exercise your rights.',
 };
 
-const linkClass = 'text-blue-400 underline underline-offset-2';
+const linkClass = 'text-ink-accent underline underline-offset-2';
 
 export default function PrivacyPage() {
   return (
@@ -35,7 +35,8 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Game data:</strong> your collection, decks, matches, trades, guild membership,
-              WikiCoins and when you were last active. This is the service itself (contract).
+              the players you block, WikiCoins and when you were last active. This is the service
+              itself (contract).
             </>,
             <>
               <strong>Messages:</strong> direct messages and guild messages you send, so that the

@@ -14,8 +14,11 @@ import 'server-only';
 
 import { isTopicalCategory } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
+import { tagCasings } from '@/lib/server/tag-casings';
+import { uniqueTags } from '@/lib/tags';
 import { prisma } from '@/lib/prisma';
-import { isTransactionConflict } from './transaction-errors';
+import { plainMatches } from './plain-search';
+import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import type { Prisma } from '@/generated/prisma/client';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -33,6 +36,7 @@ import {
   type TradeProposalInput,
   type TradeSide,
 } from '@/lib/trades';
+import { cardSearch } from '@/lib/search-text';
 
 // ---------------------------------------------------------------------------
 // Propose
@@ -90,14 +94,7 @@ class CounterCreateFailed extends Error {
 
 /** Retry complete database-only operations after concurrent economy writes. */
 async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      const conflict = isTransactionConflict(error);
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }));
 }
 
 // Interactive-transaction client: same model delegates as `prisma`, minus
@@ -630,7 +627,8 @@ export async function respondTrade(
             isFavorite: false,
             inAuction: false,
           },
-          data: { userId: move.toUserId },
+          // Tags are the previous owner's own labels: they stay behind.
+          data: { userId: move.toUserId, tags: [] },
         });
         if (moved.count !== 1) throw new TradeCopyChanged(move.userCardId);
       }
@@ -790,7 +788,7 @@ export async function getPublicInventory(
   /** Copies per entry of `userCollections`. */
   userCollectionCounts: Record<string, number>;
 }> {
-  const search = query.q?.trim() ?? '';
+  const search = cardSearch(query.q);
   const tag = query.tag?.trim() ?? '';
   const category = query.category?.trim() ?? '';
   const categoryText = query.categoryText?.trim() ?? '';
@@ -805,9 +803,10 @@ export async function getPublicInventory(
     Number.isInteger(query.offset) && (query.offset as number) > 0 ? (query.offset as number) : 0;
 
   const rarity = query.rarity ?? null;
+  const plain = await plainMatches(query.q, { ownedBy: userId });
   const where = {
     userId,
-    ...(tag ? { tags: { has: tag } } : {}),
+    ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
     ...(category || categoryText || rarity
       ? {
           card: {
@@ -827,6 +826,7 @@ export async function getPublicInventory(
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
             { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
+            ...(plain.length ? [{ cardId: { in: plain } }] : []),
           ],
         }
       : {}),
@@ -892,8 +892,8 @@ export async function getPublicInventory(
     }),
   ]);
 
-  const userTags = [...new Set(tagRows.flatMap((row) => row.tags))].sort((a, b) =>
-    a.localeCompare(b),
+  const userTags = uniqueTags(
+    tagRows.flatMap((row) => row.tags).sort((a, b) => a.localeCompare(b)),
   );
   const categoryCounts = new Map<string, number>();
   for (const { card } of tagRows) {

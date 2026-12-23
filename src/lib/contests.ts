@@ -5,7 +5,7 @@
  *
  * Every week (Monday 00:00 UTC to the next Monday, the same week as the
  * weekly players board) has one theme: a family of cards such as Science &
- * Technology, or "this week's Wikipedia trends". Players score by adding NEW
+ * Technology. Players score by adding NEW
  * cards of the theme to their collection during the week (from packs, the
  * market, trades or crafting): each card counts once, the first time the
  * player owns it, and rarer cards score more. Copies of a card the player
@@ -22,35 +22,21 @@
 import type { RarityTier } from './scoring';
 
 export interface ContestTheme {
-  /** Stable id, stored with each week's results. */
+  /** Stable id, stored with each week's results: a card counts when its `themedPackKeys` holds it. */
   slug: string;
   name: string;
   /** One line telling players what to collect. */
   blurb: string;
-  /**
-   * `pack`: cards whose `themedPackKeys` holds `slug` (the eight broad
-   * collection themes). `trending`: cards whose article was among
-   * Wikipedia's most-read on any day of the week.
-   */
-  kind: 'pack' | 'trending';
 }
 
 function packTheme(slug: string, name: string, blurb: string): ContestTheme {
-  return { slug, name, blurb, kind: 'pack' };
+  return { slug, name, blurb };
 }
 
-export const TRENDING_CONTEST_SLUG = 'wikipedia-trends';
-
-const TRENDING: ContestTheme = {
-  slug: TRENDING_CONTEST_SLUG,
-  name: "This week's Wikipedia trends",
-  blurb: 'Collect the articles the world is reading this week. New trends join every day.',
-  kind: 'trending',
-};
-
 /**
- * The rotation, one entry per week, repeated forever. Every third week is
- * the trends contest; the other weeks walk through the eight broad themes.
+ * The rotation, one entry per week, repeated forever: the eight broad
+ * collection themes. Every one fills packs with cards that score; the old
+ * "Wikipedia trends" weeks did not (owner's decision, 2026-12-23).
  */
 export const CONTEST_ROTATION: readonly ContestTheme[] = [
   packTheme(
@@ -58,20 +44,16 @@ export const CONTEST_ROTATION: readonly ContestTheme[] = [
     'Science & Technology',
     'Discoveries, inventions, planets and machines.',
   ),
-  TRENDING,
   packTheme('history-society', 'History & Society', 'Empires, wars, laws and beliefs.'),
   packTheme('nature-environment', 'Nature & Environment', 'Animals, plants and landscapes.'),
-  TRENDING,
   packTheme('arts-entertainment', 'Arts & Entertainment', 'Music, film, books and games.'),
   packTheme('places-travel', 'Places & Travel', 'Countries, cities and journeys.'),
-  TRENDING,
   packTheme('health-education-sport', 'Health, Education & Sport', 'Medicine, schools and sport.'),
   packTheme(
     'built-world-transport',
     'Built World & Transport',
     'Landmarks, bridges, trains and planes.',
   ),
-  TRENDING,
   packTheme('food-everyday-culture', 'Food & Everyday Culture', 'Food, fashion and languages.'),
 ];
 

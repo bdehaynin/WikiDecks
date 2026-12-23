@@ -64,7 +64,7 @@ export function CollectionOrganizer({
         <p className="text-sm text-ink-secondary max-sm:text-xs">
           {stats ? (
             <>
-              {`${stats.total.toLocaleString()} copies · ${stats.totalUnique.toLocaleString()} unique · ${(stats.total - stats.totalUnique).toLocaleString()} extra`}
+              {`${stats.total.toLocaleString('en-US')} copies · ${stats.totalUnique.toLocaleString('en-US')} unique · ${(stats.total - stats.totalUnique).toLocaleString('en-US')} extra`}
               <span className="max-sm:hidden"> copies</span>
             </>
           ) : (
@@ -86,7 +86,7 @@ export function CollectionOrganizer({
           {/* Common to Legendary, the order used everywhere else. */}
           {RARITY_TIERS.filter((tier) => stats.rarityCounts[tier] !== undefined).map((tier) => (
             <span key={tier}>
-              {RARITY_LABELS[tier]}: {stats.rarityCounts[tier]!.toLocaleString()}
+              {RARITY_LABELS[tier]}: {stats.rarityCounts[tier]!.toLocaleString('en-US')}
             </span>
           ))}
         </div>
@@ -149,13 +149,13 @@ export function CollectionOrganizer({
                     );
                   })
                 ) : (
-                  <p className="text-xs text-slate-500">No tags yet.</p>
+                  <p className="text-xs text-ink-muted">No tags yet.</p>
                 )}
               </div>
             </div>
 
             {/* Edit / create form. */}
-            <div className="bg-surface-sunken/60 space-y-3 rounded-xl border border-surface-border p-4">
+            <div className="space-y-3 rounded-xl border border-surface-border bg-surface-sunken/60 p-4">
               <div className="flex items-center gap-3">
                 <span
                   aria-hidden
@@ -170,7 +170,7 @@ export function CollectionOrganizer({
                   placeholder="Tag name"
                   onChange={(e) => setName(e.target.value)}
                   aria-label="Tag name"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-raised px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
 
@@ -265,9 +265,9 @@ export function CollectionOrganizer({
           onCancel={() => setConfirmDelete(null)}
         >
           It will be removed from{' '}
-          {(
-            stats?.tagOptions.find((t) => t.name === confirmDelete)?.cardCount ?? 0
-          ).toLocaleString()}{' '}
+          {(stats?.tagOptions.find((t) => t.name === confirmDelete)?.cardCount ?? 0).toLocaleString(
+            'en-US',
+          )}{' '}
           card copies.
         </ConfirmDialog>
       ) : null}

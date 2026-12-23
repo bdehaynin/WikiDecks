@@ -316,6 +316,18 @@ describe('PackOpeningExperience', () => {
     expect(mockedFlip).toHaveBeenCalledTimes(1);
   });
 
+  it('hands keyboard focus to the next arrow, and the arrow keys change card', async () => {
+    render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    const next = screen.getByRole('button', { name: /next card/i });
+    expect(document.activeElement).toBe(next);
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+    expect(screen.getByRole('button', { name: /\(card 2 of 2\)/i })).toBeDefined();
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+    fireEvent.keyDown(next, { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: /\(card 1 of 2\)/i })).toBeDefined();
+  });
+
   it('uses visible theme-aware controls for reveal arrows and card positions', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });

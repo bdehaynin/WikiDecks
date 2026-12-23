@@ -73,7 +73,7 @@ export function CardGridSizeControl({
             aria-label={`${option.charAt(0).toUpperCase()}${option.slice(1)} card view`}
             title={`${option.charAt(0).toUpperCase()}${option.slice(1)} card view`}
             className={cn(
-              'grid size-7 place-items-center rounded border transition-colors',
+              'tap-area relative grid size-7 place-items-center rounded border transition-colors',
               size === option
                 ? 'border-emerald-300/70 bg-emerald-400 text-slate-950 shadow-sm'
                 : 'border-transparent text-ink-muted hover:border-surface-border hover:text-ink-body',

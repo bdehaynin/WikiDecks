@@ -41,7 +41,10 @@ vi.mock('@/lib/prisma', () => {
     },
     user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     userCard: { update: vi.fn(), findUnique: vi.fn(), delete: vi.fn() },
-    bid: { create: vi.fn() },
+    bid: {
+      create: vi.fn(),
+      groupBy: vi.fn(async () => [{ auctionId: 'lost', _count: { _all: 3 } }]),
+    },
     trade: { updateMany: vi.fn() },
     marketSale: { create: vi.fn() },
   };
@@ -60,7 +63,6 @@ it('includes instant purchases and lost bids once in settled history', async () 
     expiresAt: new Date(),
     updatedAt: new Date(),
     seller: { id: 'seller', username: 'Seller' },
-    _count: { bids: 1 },
     userCard: {
       card: {
         id: 'card',
@@ -102,6 +104,7 @@ it('includes instant purchases and lost bids once in settled history', async () 
     { id: 'instant', winning: true, amount: 200 },
     { id: 'lost', winning: false, amount: 100 },
   ]);
+  expect(result.history.map((row) => row.bidsCount)).toEqual([0, 3]);
   expect(result).toMatchObject({
     activeCount: 0,
     historyCount: 2,
@@ -114,7 +117,7 @@ it('includes instant purchases and lost bids once in settled history', async () 
     where: {
       AND: [
         {
-          OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }],
+          OR: [{ id: { in: ['lost'] } }, { highestBidderId: 'buyer' }],
         },
         { status: { not: 'ACTIVE' } },
       ],
@@ -133,7 +136,6 @@ it('returns a stable keyset cursor for the next bounded settled-history page', a
     expiresAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
     seller: { id: 'seller', username: 'Seller' },
-    _count: { bids: 1 },
     bids: [{ amount: 100 }],
     userCard: {
       card: {
@@ -188,7 +190,6 @@ it('bounds active bids and advances on a stable expiry cursor', async () => {
     expiresAt: new Date(`2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     seller: { id: 'seller', username: 'Seller' },
-    _count: { bids: 1 },
     bids: [{ amount: 100 }],
     userCard: {
       card: {
@@ -231,7 +232,7 @@ it('bounds active bids and advances on a stable expiry cursor', async () => {
     AND: [
       {
         AND: [
-          { OR: [{ bids: { some: { bidderId: 'buyer' } } }, { highestBidderId: 'buyer' }] },
+          { OR: [{ id: { in: ['lost'] } }, { highestBidderId: 'buyer' }] },
           { status: 'ACTIVE' },
         ],
       },
@@ -471,6 +472,47 @@ describe('placeBid proxy defense', () => {
     });
   });
 
+  it('lets the leader raise their own bid, paying only the difference', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    expect(await placeBid('a-1', 'u-prev', 150)).toMatchObject({
+      kind: 'ok',
+      amount: 150,
+      leadingBid: 150,
+      outbidBidderId: null,
+    });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u-prev', coins: { gte: 50 } },
+      data: { coins: { decrement: 50 } },
+    });
+    // Nobody is refunded.
+    expect(tx.user.update).not.toHaveBeenCalled();
+    // The raise still has to reach the next minimum.
+    expect(await placeBid('a-1', 'u-prev', 100)).toMatchObject({ kind: 'too_low' });
+  });
+
+  it('lets the leader change only their maximum', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    expect(await placeBid('a-1', 'u-prev', 100, 400)).toMatchObject({
+      kind: 'ok',
+      amount: 100,
+      leadingBid: 100,
+      outbidBidderId: null,
+      extended: false,
+    });
+    expect(tx.auction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { proxyBidderId: 'u-prev', proxyCeiling: 400 } }),
+    );
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(tx.bid.create).not.toHaveBeenCalled();
+    // At the current price the maximum is dropped.
+    await placeBid('a-1', 'u-prev', 100, 100);
+    expect(tx.auction.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { proxyBidderId: null, proxyCeiling: null } }),
+    );
+    // A maximum the balance can't cover is refused.
+    expect(await placeBid('a-1', 'u-prev', 100, 5000)).toMatchObject({ kind: 'insufficient' });
+  });
+
   it('yields and clears the proxy when the ceiling falls short', async () => {
     tx.auction.findUnique.mockResolvedValue(proxiedAuction(120));
     const result = await placeBid('a-1', 'u-me', 150);
@@ -696,7 +738,7 @@ describe('settleOneAuction race guard', () => {
     expect(settled[0]).toMatchObject({ outcome: 'sold', winnerId: 'u-winner', price: 150 });
     expect(tx.userCard.update).toHaveBeenCalledWith({
       where: { id: 'copy-1' },
-      data: { userId: 'u-winner', inAuction: false },
+      data: { userId: 'u-winner', inAuction: false, tags: [] },
     });
     expect(tx.user.update).not.toHaveBeenCalled();
     expect(tx.marketSale.create).not.toHaveBeenCalled();

@@ -192,7 +192,7 @@ export function YourWeek({
         />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 text-sm text-ink-secondary">{plan.text}</p>
+        <p className="min-w-0 flex-1 basis-48 text-sm text-ink-secondary">{plan.text}</p>
         <Link href={move.href} className="btn-primary shrink-0">
           <move.Icon className="h-4 w-4" aria-hidden />
           {move.label}

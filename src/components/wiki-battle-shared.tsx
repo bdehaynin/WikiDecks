@@ -81,7 +81,11 @@ export function BattleGate({ children }: { children: React.ReactNode }) {
 
 export function LoadingBattle() {
   return (
-    <div role="status" className="panel flex items-center justify-center gap-3 p-12 text-ink-muted">
+    <div
+      role="status"
+      aria-busy="true"
+      className="panel flex items-center justify-center gap-3 p-12 text-ink-muted"
+    >
       <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Loading battle…
     </div>
   );
@@ -162,9 +166,11 @@ export function BattleCardFace({
           )}
         >
           <span className="text-red-700 dark:text-red-300">
-            {battleAttack(card).toLocaleString()} ATK
+            {battleAttack(card).toLocaleString('en-US')} ATK
           </span>
-          <span className="text-blue-700 dark:text-blue-300">{card.def.toLocaleString()} DEF</span>
+          <span className="text-blue-700 dark:text-blue-300">
+            {card.def.toLocaleString('en-US')} DEF
+          </span>
         </div>
       </div>
     </div>

@@ -66,6 +66,7 @@ import { announceRewardsChanged } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { claimOrigin, flyCoins } from './coin-flight';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WeeklyQuestsPanel } from './weekly-quests-panel';
@@ -136,7 +137,6 @@ export function AchievementsView() {
 
   const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
   const [board, setBoard] = useState<WeeklyQuestBoard | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [questClaiming, setQuestClaiming] = useState<string | null>(null);
   const [isClaimingAll, setIsClaimingAll] = useState(false);
@@ -147,22 +147,21 @@ export function AchievementsView() {
   const isSignedIn = Boolean(session?.user);
   const busy = claiming !== null || questClaiming !== null || isClaimingAll;
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     if (!isSignedIn) {
       setEntries(null);
-      setIsLoading(false);
       return;
     }
-    setIsLoading(true);
     try {
       const result = await getAchievementProgress();
       setEntries(result.entries);
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load achievements.'));
-    } finally {
-      setIsLoading(false);
+      setLoadError(errorMessage(cause, 'Could not load achievements.'));
     }
-  }, [isSignedIn, notify]);
+  }, [isSignedIn]);
 
   useEffect(() => {
     void load();
@@ -285,10 +284,10 @@ export function AchievementsView() {
     }
   }
 
-  if (status === 'loading' || (isLoading && entries === null)) {
+  if (status === 'loading' || (isSignedIn && entries === null && !loadError)) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading achievements</span>
       </div>
     );
@@ -297,7 +296,7 @@ export function AchievementsView() {
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Trophy className="h-10 w-10 text-slate-600" aria-hidden />
+        <Trophy className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to view achievements</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
@@ -311,6 +310,8 @@ export function AchievementsView() {
       </div>
     );
   }
+
+  if (entries === null && loadError) return <LoadError message={loadError} onRetry={load} />;
 
   const done = groups.done;
 

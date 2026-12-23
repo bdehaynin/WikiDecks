@@ -17,6 +17,8 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { trendingTitleKeys } from '@/lib/server/trending';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type * as TriviaModule from '@/lib/server/trivia';
+import { getArticlePlainText } from '@/lib/wikipedia';
+import type * as WikipediaModule from '@/lib/wikipedia';
 import type { BattleQuizQuestion } from '@/lib/battles';
 
 const cachedQuestion = (id: string): BattleQuizQuestion => ({
@@ -35,6 +37,10 @@ const mockTrivia = (entries: Record<string, BattleQuizQuestion[]>) =>
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/trending', () => ({ trendingTitleKeys: vi.fn(async () => new Set()) }));
+vi.mock('@/lib/wikipedia', async (importOriginal) => ({
+  ...(await importOriginal<typeof WikipediaModule>()),
+  getArticlePlainText: vi.fn(async () => ''),
+}));
 vi.mock('@/lib/server/linked-cards', () => ({ linkedTitles: vi.fn(async () => new Set()) }));
 vi.mock('@/lib/server/guild-activity', () => ({ recordGuildActivity: vi.fn() }));
 vi.mock('@/lib/server/trivia-on-demand', () => ({ requestTriviaFor: vi.fn() }));
@@ -118,6 +124,7 @@ function fakeTx() {
   return {
     $queryRaw: vi.fn(async () => []),
     friendship: { findFirst: vi.fn(async () => ({ id: 'friend' })) },
+    userBlock: { findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async () => []),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
@@ -172,6 +179,8 @@ function fakeTx() {
       ),
     },
     card: { findMany: vi.fn(async () => []) },
+    packDrawCounter: { findMany: vi.fn(async () => []) },
+    packDrawSlot: { findMany: vi.fn(async () => []) },
   };
 }
 
@@ -294,6 +303,8 @@ describe('battle persistence and permissions', () => {
     expect(deckB.some((c) => c.trending)).toBe(false);
   });
   it('gives +10% attack to deck cards linked on Wikipedia, and still locks when the check fails', async () => {
+    // The first read looks for summaries too short for a question.
+    vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([]);
     vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([
       { card: { wikiTitle: 'Earth' } },
     ] as never);
@@ -397,6 +408,27 @@ describe('battle persistence and permissions', () => {
     await expect(
       battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
     ).resolves.toBeDefined();
+  });
+  it('reads more of the article when a summary is too short for a question', async () => {
+    battle.status = 'deck_selection';
+    const base = tx.userCard.findMany.getMockImplementation()!;
+    const short = async (args: { where: { id: { in: string[] } } }) =>
+      ((await base(args)) as Array<{ id: string; card: object }>).map((row) =>
+        row.id === 'a1'
+          ? { ...row, card: { ...row.card, snippet: 'Earth is a planet.', extract: '' } }
+          : row,
+      );
+    tx.userCard.findMany.mockImplementation(short as never);
+    // Once for the short summaries, once for the links between the cards.
+    const chosen = (await short({ where: { id: { in: ['a1', 'a2', 'a3'] } } })) as never;
+    vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce(chosen).mockResolvedValueOnce(chosen);
+    vi.mocked(getArticlePlainText).mockClear();
+    vi.mocked(getArticlePlainText).mockResolvedValueOnce(`== History ==\n${card.snippet}`);
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    expect(getArticlePlainText).toHaveBeenCalledTimes(1);
+    const locked = battle.state.players.find((p) => p.id === 'a')!.deck[0]!;
+    expect(locked.snippet).toContain(card.snippet);
+    expect(locked.snippet).not.toContain('==');
   });
   it('rejects duplicate decks, wrong ownership, and auctioned cards', async () => {
     battle.status = 'deck_selection';
@@ -736,6 +768,36 @@ describe('group persistence and permissions', () => {
       'trivia-b',
       'trivia-c',
     ]);
+  });
+  it('fills the missing questions with random well-known cards', async () => {
+    party.state.players = ['a', 'b', 'c'].map((id) => ({
+      id,
+      username: id,
+      score: 0,
+      card: { ...card, id: `${id}-card`, copyId: `${id}1`, snippet: '' },
+    }));
+    tx.packDrawCounter.findMany.mockResolvedValue([
+      { rarity: 'LEGENDARY', nextSlot: 4000 },
+      { rarity: 'ULTRA_RARE', nextSlot: 29000 },
+    ] as never);
+    tx.packDrawSlot.findMany.mockResolvedValue(
+      Array.from({ length: 40 }, (_, n) => ({
+        card: { ...card, id: `known-${n}`, displayTitle: `Known ${n}`, extract: '' },
+      })) as never,
+    );
+    mockTrivia(
+      Object.fromEntries(
+        Array.from({ length: 40 }, (_, n) => [`known-${n}`, [cachedQuestion(`known-${n}`)]]),
+      ),
+    );
+    await partyAction('ABC234', 'a', { action: 'start' });
+    expect(party.state.questions).toHaveLength(12);
+    expect(party.state.questions.every((q) => q.proposedBy === null)).toBe(true);
+    const [args] = tx.packDrawSlot.findMany.mock.calls[0] as unknown as [
+      { where: { OR: Array<{ rarity: string; slot: { in: number[] } }> } },
+    ];
+    expect(args.where.OR.map((part) => part.rarity)).toEqual(['LEGENDARY', 'ULTRA_RARE']);
+    expect(args.where.OR[0]!.slot.in.every((slot) => slot >= 0 && slot < 4000)).toBe(true);
   });
   it('migrates hosting on lobby departure and releases the proposal', async () => {
     await partyAction('ABC234', 'b', { action: 'join' });

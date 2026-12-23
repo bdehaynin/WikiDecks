@@ -13,7 +13,7 @@
  * pending incoming trade.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
 
 import {
@@ -28,6 +28,7 @@ import {
   type PublicInventoryCard,
   type TradeOutcome,
 } from '@/lib/api-client';
+import { plainText } from '@/lib/search-text';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
@@ -42,6 +43,7 @@ import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
 import { CardPickGrid } from './card-pick-grid';
 import { CardGridSizeControl, useCardGridSize } from './card-grid-size';
+import { useDialogControls } from './use-dialog-controls';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export interface CounterPrefill {
@@ -102,6 +104,14 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
   };
 }
 
+function withoutLocked(selected: Set<string>, entries: readonly Entry[]): Set<string> {
+  const locked = entries.filter((entry) => entry.lockLabel && selected.has(entry.userCardId));
+  if (locked.length === 0) return selected;
+  const next = new Set(selected);
+  for (const entry of locked) next.delete(entry.userCardId);
+  return next;
+}
+
 function parseCoins(raw: string): number | null {
   if (raw.trim() === '') return 0;
   const value = Number(raw);
@@ -140,12 +150,15 @@ export function TradeProposalModal({
   const [mineTagOptions, setMineTagOptions] = useState<string[]>([]);
   const [theirTagOptions, setTheirTagOptions] = useState<string[]>([]);
   const [isCoinEditorOpen, setIsCoinEditorOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, () => (isCoinEditorOpen ? setIsCoinEditorOpen(false) : onClose()));
   const [myCoins, setMyCoins] = useState(counter ? String(counter.myCoins) : '');
   const [theirCoins, setTheirCoins] = useState(counter ? String(counter.theirCoins) : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
   const { notify } = useToast();
 
   const isCounter = counter !== undefined;
@@ -177,12 +190,17 @@ export function TradeProposalModal({
         const theirsTags = copyTags(
           inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
         );
-        setMine(
-          collection.cards.map((card) => toEntry(card, mineTags.get(card.userCardId) ?? null)),
+        const mineEntries = collection.cards.map((card) =>
+          toEntry(card, mineTags.get(card.userCardId) ?? null),
         );
-        setTheirs(
-          inventory.cards.map((card) => toEntry(card, theirsTags.get(card.userCardId) ?? null)),
+        const theirEntries = inventory.cards.map((card) =>
+          toEntry(card, theirsTags.get(card.userCardId) ?? null),
         );
+        setMine(mineEntries);
+        setTheirs(theirEntries);
+        // A counter-offer starts from the old offer: leave out what can no longer be traded.
+        setSelectedMine((current) => withoutLocked(current, mineEntries));
+        setSelectedTheirs((current) => withoutLocked(current, theirEntries));
         setMineTagOptions(collection.userTags ?? []);
         setTheirTagOptions(inventory.userTags ?? []);
         setMineTotal(collection.filteredCount ?? collection.totalCount);
@@ -321,8 +339,16 @@ export function TradeProposalModal({
       }
       onCreated(outcome);
     } catch (cause) {
-      const message =
-        cause instanceof ApiError && cause.status === 409
+      const refusedId =
+        cause instanceof ApiError && cause.body?.code === 'CARD_FAVORITED'
+          ? cause.body.userCardId
+          : null;
+      const refused = [...(mine ?? []), ...(theirs ?? [])].find(
+        (entry) => entry.userCardId === refusedId,
+      );
+      const message = refused
+        ? `${refused.displayTitle} is now a favorite and can’t be traded.`
+        : cause instanceof ApiError && cause.status === 409
           ? `${cause.message} Their inventory may have changed - re-pick and retry.`
           : errorMessage(
               cause,
@@ -344,6 +370,8 @@ export function TradeProposalModal({
       role="presentation"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={
@@ -351,7 +379,7 @@ export function TradeProposalModal({
             ? `Counter ${receiverUsername}'s offer`
             : `Propose a trade to ${receiverUsername}`
         }
-        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5"
+        className="panel flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden p-3 sm:max-h-[90dvh] sm:p-5 [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] [@media(max-height:500px)]:overflow-y-auto"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -384,12 +412,15 @@ export function TradeProposalModal({
         </div>
 
         {loading ? (
-          <p className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+          <p className="flex items-center justify-center gap-2 py-10 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Loading inventories…
           </p>
         ) : (
-          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3">
+          <form
+            onSubmit={submit}
+            className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:500px)]:flex-none"
+          >
             <div
               className="grid grid-cols-2 border-b border-surface-border"
               role="tablist"
@@ -437,7 +468,7 @@ export function TradeProposalModal({
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <div className="relative min-w-0 flex-[1_1_13rem] basis-48 max-sm:basis-32 sm:max-w-md">
                 <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                   aria-hidden
                 />
                 <input
@@ -446,7 +477,7 @@ export function TradeProposalModal({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search…"
                   aria-label={`Search ${tab === 'mine' ? 'my cards' : `${receiverUsername}'s cards`}`}
-                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
@@ -500,10 +531,10 @@ export function TradeProposalModal({
                           : setTheirCoins(event.target.value)
                       }
                       placeholder="0"
-                      className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                     {tab === 'mine' ? (
-                      <p className="mt-2 text-xs tabular-nums text-slate-500">
+                      <p className="mt-2 text-xs tabular-nums text-ink-muted">
                         Balance: {coins === null ? '-' : formatWikicoins(coins)}
                         {overBalance ? (
                           <span className="ml-2 text-red-700 dark:text-red-300">
@@ -553,7 +584,7 @@ export function TradeProposalModal({
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg">
+              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg [@media(max-height:500px)]:max-h-[60dvh] [@media(max-height:500px)]:flex-none">
                 <CardPickGrid
                   entries={tab === 'mine' ? visibleMine : visibleTheirs}
                   selected={tab === 'mine' ? selectedMine : selectedTheirs}
@@ -587,8 +618,21 @@ export function TradeProposalModal({
               </div>
             </div>
 
+            {/* Folded on phones, so the cards keep the room. */}
+            {noteOpen || note ? null : (
+              <button
+                type="button"
+                onClick={() => setNoteOpen(true)}
+                className="btn-ghost shrink-0 justify-center sm:hidden [@media(max-height:500px)]:inline-flex"
+              >
+                Add a message
+              </button>
+            )}
             <div
-              className="flex shrink-0 flex-wrap gap-1.5"
+              className={cn(
+                'flex shrink-0 flex-wrap gap-1.5',
+                !noteOpen && !note && 'max-sm:hidden [@media(max-height:500px)]:hidden',
+              )}
               role="group"
               aria-label="Quick messages"
             >
@@ -610,7 +654,12 @@ export function TradeProposalModal({
               ))}
             </div>
 
-            <label className="block shrink-0">
+            <label
+              className={cn(
+                'block shrink-0',
+                !noteOpen && !note && 'max-sm:hidden [@media(max-height:500px)]:hidden',
+              )}
+            >
               <span className="sr-only">Message to {receiverUsername} (optional)</span>
               <textarea
                 value={note}
@@ -618,7 +667,7 @@ export function TradeProposalModal({
                 maxLength={TRADE_NOTE_MAX_LENGTH}
                 rows={2}
                 placeholder={`Add a message for ${receiverUsername} (optional)`}
-                className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               {note.length > TRADE_NOTE_MAX_LENGTH - 40 ? (
                 <span className="mt-1 block text-right text-[11px] tabular-nums text-ink-muted">
@@ -636,7 +685,7 @@ export function TradeProposalModal({
               </p>
             ) : null}
 
-            <div className="sticky bottom-0 -mx-3 flex shrink-0 gap-2 border-t border-surface-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5">
+            <div className="sticky bottom-0 -mx-3 flex shrink-0 gap-2 border-t border-surface-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5 [@media(max-height:500px)]:static">
               <button type="button" onClick={onClose} className="btn-ghost flex-1">
                 Cancel
               </button>
@@ -669,10 +718,10 @@ export function TradeProposalModal({
 }
 
 function filterEntries(entries: Entry[], search: string, rarity: RarityTier | null): Entry[] {
-  const needle = search.trim().toLowerCase();
+  const needle = plainText(search);
   return entries.filter((entry) => {
     if (rarity !== null && entry.rarity !== rarity) return false;
-    if (needle && !entry.displayTitle.toLowerCase().includes(needle)) return false;
+    if (needle && !plainText(entry.displayTitle).includes(needle)) return false;
     return true;
   });
 }

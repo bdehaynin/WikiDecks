@@ -18,8 +18,9 @@
  * page and in the card inspector.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   ArrowLeft,
@@ -54,6 +55,7 @@ import {
   type PriceHistory,
   type MarketStats,
 } from '@/lib/api-client';
+import { serverNow } from '@/lib/server-clock';
 import { minNextBid } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -83,6 +85,10 @@ import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
+import { ConfirmDialog } from './confirm-dialog';
+import { useBackToClose } from './use-back-to-close';
+import { useKeptPlace } from './use-kept-place';
 import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -190,29 +196,95 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
+type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest';
+type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
+
+/** What Back brings back (see `useKeptPlace`). */
+interface KeptBoard {
+  auctions: AuctionListing[];
+  pages: number;
+  rarity: RarityTier | null;
+  sort: BoardSort;
+  search: string;
+  tab: BoardTab;
+  listingView: 'active' | 'sales';
+  /** The open lot, and where its list was. */
+  lot: AuctionListing | null;
+  listScroll: { box: number; page: number };
+}
+
 export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
+  const { kept, keep } = useKeptPlace<KeptBoard>('auctions');
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro } = usePlayer();
   const setCoinsRef = useRef(setCoins);
   setCoinsRef.current = setCoins;
 
   const [gridSize, setGridSize] = useCardGridSize();
-  const [auctions, setAuctions] = useState<AuctionListing[]>([]);
+  const [auctions, setAuctions] = useState<AuctionListing[]>(kept?.auctions ?? []);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
 
-  const [rarity, setRarity] = useState<RarityTier | null>(null);
-  const [sort, setSort] = useState<'ending' | 'recent' | 'lowest' | 'highest'>('ending');
-  const [search, setSearch] = useState(initialSearch);
+  const [rarity, setRarity] = useState<RarityTier | null>(kept?.rarity ?? null);
+  const [sort, setSort] = useState<BoardSort>(kept?.sort ?? 'ending');
+  const [search, setSearch] = useState(kept?.search ?? initialSearch);
   const debouncedSearch = useDebouncedValue(search);
+  // A notice links to its card with `?q=`. The address is cleared once read, so
+  // the same link works again after the player has moved on.
+  const askedSearch = useSearchParams()?.get('q') ?? null;
+  useEffect(() => {
+    if (!askedSearch) return;
+    setSearch(askedSearch);
+    setTab('market');
+    setBidTarget(null);
+    window.history.replaceState(window.history.state, '', '/auctions');
+  }, [askedSearch]);
 
-  const [bidTarget, setBidTarget] = useState<AuctionListing | null>(null);
+  const [bidTarget, setBidTarget] = useState<AuctionListing | null>(kept?.lot ?? null);
+  useBackToClose(bidTarget !== null, () => setBidTarget(null));
+  // A lot replaces the list: leaving it returns to the same place in the list.
+  // On phones the list scrolls inside its own box, on wider screens the page does.
+  const scroller = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(kept?.listScroll ?? { box: 0, page: 0 });
+  const lotOpen = bidTarget !== null;
+  const openLot = useCallback((lot: AuctionListing) => {
+    listScroll.current = { box: scroller.current?.scrollTop ?? 0, page: window.scrollY };
+    setBidTarget(lot);
+  }, []);
+  const lotWasOpen = useRef(lotOpen);
+  // Going to another page: note where the phone's box was, and put it back on return.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (box && !lotWasOpen.current) box.scrollTop = listScroll.current.box;
+    // The box may appear after this effect (session check first), so it is
+    // looked up when leaving.
+    const boxScroll = () => scroller.current?.scrollTop ?? 0;
+    return () => {
+      if (!lotWasOpen.current) listScroll.current.box = boxScroll();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (lotOpen === lotWasOpen.current) return;
+    lotWasOpen.current = lotOpen;
+    const target = lotOpen ? { box: 0, page: 0 } : listScroll.current;
+    const apply = () => {
+      if (scroller.current) scroller.current.scrollTop = target.box;
+      window.scrollTo(0, target.page);
+    };
+    apply();
+    // After Back the browser puts its own remembered position on the next
+    // frame, which is the top of the lot: ours has to come last.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(apply);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [lotOpen]);
   const [details, setDetails] = useState<AuctionListing | null>(null);
   const [createCard, setCreateCard] = useState<CollectionCard | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [tab, setTab] = useState<'market' | 'listings' | 'bids' | 'won' | 'history'>('market');
-  const [listingView, setListingView] = useState<'active' | 'sales'>('active');
+  const [tab, setTab] = useState<BoardTab>(kept?.tab ?? 'market');
+  const [listingView, setListingView] = useState<'active' | 'sales'>(kept?.listingView ?? 'active');
 
   const [myListings, setMyListings] = useState<AuctionListing[]>([]);
   const [pastSales, setPastSales] = useState<AuctionListing[] | null>(null);
@@ -230,20 +302,36 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [marketStatsOpen, setMarketStatsOpen] = useState(false);
 
   const isSignedIn = Boolean(session?.user);
+  // A ref, so the session arriving does not load the board a second time.
+  const isSignedInRef = useRef(isSignedIn);
+  isSignedInRef.current = isSignedIn;
 
   // Filters can change faster than the board loads: only the newest request
   // may write the board. Settling runs at most every 30 seconds, so a filter
   // change does not wait on it each time.
   // "Load more" pages on screen: a refresh reloads them all, so placing a bid
   // never sends the player back to the first page.
-  const boardPagesRef = useRef(1);
+  const boardPagesRef = useRef(kept?.pages ?? 1);
+  const boardIsKept = useRef(kept !== null);
+  useEffect(() => {
+    keep({
+      auctions,
+      pages: boardPagesRef.current,
+      rarity,
+      sort,
+      search: debouncedSearch,
+      tab,
+      listingView,
+      lot: bidTarget,
+      listScroll: listScroll.current,
+    });
+  });
   const [boardHasMore, setBoardHasMore] = useState(false);
   const [boardLoadingMore, setBoardLoadingMore] = useState(false);
   const boardRequestRef = useRef(0);
   const lastSettleRef = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
-    setError(null);
     try {
       // Settle first so expired listings clear before the board renders.
       // A failure here is non-fatal: the listing query still works.
@@ -251,8 +339,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         lastSettleRef.current = Date.now();
         try {
           const settled = await settleAuctions();
-          if (settled.count > 0 && isSignedIn) {
-            const balance = await getCollection({ limit: 1 });
+          if (settled.count > 0 && isSignedInRef.current) {
+            const balance = await getCollection({ limit: 0 });
             setCoinsRef.current(balance.coins);
           }
         } catch {
@@ -273,16 +361,18 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       if (request !== boardRequestRef.current) return;
       setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
       setBoardHasMore(pages.at(-1)?.hasMore ?? false);
+      setError(null);
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
       if (request === boardRequestRef.current) setIsLoading(false);
     }
-  }, [rarity, sort, debouncedSearch, isSignedIn]);
+  }, [rarity, sort, debouncedSearch]);
 
   useEffect(() => {
-    boardPagesRef.current = 1;
+    if (boardIsKept.current) boardIsKept.current = false;
+    else boardPagesRef.current = 1;
     setIsLoading(true);
     void refresh();
   }, [refresh]);
@@ -305,10 +395,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   );
 
   useEffect(() => {
-    let last = Date.now();
+    let last = serverNow();
     const timer = setInterval(() => {
-      const current = Date.now();
-      if (hasSecondsCountdown.current || current - last >= COUNTDOWN_TICK_MS) {
+      const current = serverNow();
+      if (hasSecondsCountdown.current || Math.abs(current - last) >= COUNTDOWN_TICK_MS) {
         last = current;
         setNow(current);
       }
@@ -345,7 +435,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       try {
         const settled = await settleAuctions();
         if (settled.count > 0) {
-          const balance = await getCollection({ limit: 1 });
+          const balance = await getCollection({ limit: 0 });
           setCoinsRef.current(balance.coins);
         }
       } catch {
@@ -493,7 +583,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -502,7 +592,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Store className="h-10 w-10 text-slate-600" aria-hidden />
+        <Store className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
         </div>
@@ -542,7 +632,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   );
 
   return (
-    <div className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0">
+    <div
+      ref={scroller}
+      className="max-h-[calc(100dvh-12rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overscroll-y-contain px-0.5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y_pinch-zoom] sm:max-h-none sm:overflow-visible sm:overscroll-auto sm:px-0"
+    >
       {bidTarget ? (
         <AuctionPage
           key={bidTarget.id}
@@ -615,7 +708,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <div className="min-w-[13rem] flex-1 max-sm:basis-full">
                   <div className="relative">
                     <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                       aria-hidden
                     />
                     <input
@@ -624,7 +717,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       onChange={(event) => setSearch(event.target.value)}
                       placeholder="Search auctions"
                       aria-label="Search auctions"
-                      className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     />
                   </div>
                 </div>
@@ -658,7 +751,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </div>
               </div>
 
-              {error ? (
+              {error && auctions.length > 0 ? (
                 <p
                   role="alert"
                   className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -670,7 +763,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               {/* -------------------------------------------------------------- Grid */}
               {isLoading && auctions.length === 0 ? (
                 <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-                  <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+                  <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
                   <span className="sr-only">Loading auctions</span>
                 </div>
               ) : auctions.length > 0 ? (
@@ -682,7 +775,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                           size={cardContentSize(gridSize)}
                           gridDensity={gridSize}
                           card={toDisplayCardFromAuctionCard(auction.card)}
-                          onSelect={() => setBidTarget(auction)}
+                          onSelect={() => openLot(auction)}
                         />
                         <BidBadge auction={auction} />
                       </div>
@@ -690,9 +783,11 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     </li>
                   ))}
                 </ul>
+              ) : error ? (
+                <LoadError message={error} onRetry={refresh} />
               ) : debouncedSearch.trim() || rarity ? (
                 <EmptyState
-                  icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+                  icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title="No auctions match"
                   action={
                     <button
@@ -709,7 +804,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 />
               ) : (
                 <EmptyState
-                  icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+                  icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title="No auctions right now"
                   description="List a card to start one."
                 />
@@ -744,7 +839,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               now={now}
               onRefresh={() => void refreshListings()}
               onRefreshSales={() => void refreshPastSales()}
-              onOpenAuction={setBidTarget}
+              onOpenAuction={openLot}
               onOpenDetails={setDetails}
             />
           ) : null}
@@ -758,7 +853,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               isLoadingMore={activeBidsLoadingMore}
               onLoadMore={() => void loadMoreActiveBids()}
               now={now}
-              onOpenBid={(bid) => setBidTarget(myBidToListing(bid))}
+              onOpenBid={(bid) => openLot(myBidToListing(bid))}
             />
           ) : null}
 
@@ -815,6 +910,14 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           excludedIds={listedCopyIds}
           onClose={() => setShowCreate(false)}
           onSelect={(card) => setCreateCard(card)}
+          emptyMessage={
+            <>
+              <p>No card to sell right now.</p>
+              <Link href="/pack" className="btn-primary mt-3 inline-flex">
+                Open a pack
+              </Link>
+            </>
+          }
         />
       ) : null}
       {showCreate && createCard ? (
@@ -921,7 +1024,7 @@ function BidBadge({ auction }: { auction: AuctionListing }) {
   return (
     <span
       className={cn(
-        'pointer-events-none absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset',
+        'pointer-events-none absolute right-1 top-1 z-10 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset sm:right-2 sm:top-2',
         leading
           ? 'bg-emerald-50 text-emerald-700 ring-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-300'
           : 'bg-amber-50 text-amber-700 ring-amber-500/40 dark:bg-amber-950/90 dark:text-amber-300',
@@ -958,11 +1061,15 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
       </div>
       {auction.isSeller ? (
         <p className="truncate text-ink-muted">
-          Your listing · {auction.bidsCount} bid{auction.bidsCount === 1 ? '' : 's'}
+          <span className="max-sm:hidden">Your listing</span>
+          <span className="sm:hidden">Yours</span> · {auction.bidsCount} bid
+          {auction.bidsCount === 1 ? '' : 's'}
         </p>
       ) : (
         <p className="truncate text-ink-muted">
-          Listed by <span className="text-ink-secondary">{auction.seller.username}</span>
+          <span className="max-sm:hidden">Listed by</span>
+          <span className="sm:hidden">By</span>{' '}
+          <span className="text-ink-secondary">{auction.seller.username}</span>
         </p>
       )}
     </div>
@@ -1006,7 +1113,7 @@ function EndedMeta({
           <p className="mt-0.5 text-sm font-medium text-ink-secondary">Ended</p>
         </div>
       </div>
-      {byLine ? <p className="truncate text-slate-500">{byLine}</p> : null}
+      {byLine ? <p className="truncate text-ink-muted">{byLine}</p> : null}
     </div>
   );
 }
@@ -1076,7 +1183,7 @@ function MyListingsPanel({
 
       {refreshing && (showingSales ? pastSales.length === 0 : listings.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">
             {showingSales ? 'Loading past sales' : 'Loading active listings'}
           </span>
@@ -1122,12 +1229,12 @@ function MyListingsPanel({
         </ul>
       ) : showingSales ? (
         <EmptyState
-          icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Trophy className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="No sales yet"
         />
       ) : (
         <EmptyState
-          icon={<Store className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Store className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="No active listings"
         />
       )}
@@ -1138,7 +1245,7 @@ function MyListingsPanel({
 function BidsLoading() {
   return (
     <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-      <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+      <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
       <span className="sr-only">Loading your bids</span>
     </div>
   );
@@ -1167,7 +1274,7 @@ function LiveBidsSection({
   if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
-        icon={<Gavel className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No active bids"
         description="Place a bid on the Market tab to see it here."
       />
@@ -1204,9 +1311,10 @@ function LiveBidsSection({
                     </p>
                   </div>
                 </div>
-                <p className="flex items-center justify-between gap-2 text-slate-500">
-                  <span className="truncate">
-                    Your bid{' '}
+                <p className="flex items-center justify-between gap-2 text-ink-muted">
+                  <span className="whitespace-nowrap">
+                    <span className="max-sm:hidden">Your bid</span>
+                    <span className="sm:hidden">Bid</span>{' '}
                     <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
                   </span>
                   <span
@@ -1221,7 +1329,7 @@ function LiveBidsSection({
                   </span>
                 </p>
                 {bid.myMaxBid ? (
-                  <p className="text-slate-500">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
+                  <p className="text-ink-muted">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
                 ) : null}
               </div>
             </li>
@@ -1260,7 +1368,7 @@ function WonBidsSection({
   if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
-        icon={<Trophy className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Trophy className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction wins yet"
       />
     );
@@ -1321,7 +1429,7 @@ function BidHistorySection({
   if ((!bids || bids.length === 0) && !hasMore) {
     return (
       <EmptyState
-        icon={<Timer className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<Timer className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction results yet"
       />
     );
@@ -1409,6 +1517,7 @@ function AuctionPage({
   const [maxBid, setMaxBid] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const { isPro } = usePlayer();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
     null,
@@ -1458,10 +1567,10 @@ function AuctionPage({
     };
   }, [auction.card.id, historyRetry]);
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const bid = Number.parseInt(amount, 10);
-    if (!Number.isInteger(bid) || bid < minimum) {
+  /** `onlyMaximum`: the top bidder changes their maximum and their bid stays where it is. */
+  async function submit(onlyMaximum: boolean) {
+    const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
+    if (!onlyMaximum && (!Number.isInteger(bid) || bid < minimum)) {
       setFeedback({
         kind: 'error',
         text: `Your bid must be at least ${formatWikicoins(minimum)}.`,
@@ -1470,10 +1579,10 @@ function AuctionPage({
     }
     const maxRaw = maxBid.trim();
     const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
-    if (max !== undefined && (!Number.isInteger(max) || max < bid)) {
+    if (onlyMaximum ? !max || max < bid : max !== undefined && !(max >= bid)) {
       setFeedback({
         kind: 'error',
-        text: 'Your maximum bid must be a whole number at least as high as your bid.',
+        text: `Your maximum bid must be at least ${formatWikicoins(bid)}.`,
       });
       return;
     }
@@ -1490,7 +1599,8 @@ function AuctionPage({
         currentBid: result.leadingBid,
         expiresAt: result.expiresAt,
         highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
-        bidsCount: auction.bidsCount + (result.proxyDefended ? 2 : 1),
+        bidsCount: auction.bidsCount + (onlyMaximum ? 0 : result.proxyDefended ? 2 : 1),
+        ...(onlyMaximum ? { myMaxBid: max !== undefined && max > bid ? max : null } : {}),
         isHighestBidder: !result.proxyDefended,
         hasBid: true,
       };
@@ -1500,6 +1610,10 @@ function AuctionPage({
           'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
         setFeedback({ kind: 'error', text });
         notify(text);
+      } else if (onlyMaximum) {
+        setMaxBid('');
+        setFeedback(null);
+        notify('Maximum bid saved.', 'success');
       } else {
         setFeedback({
           kind: 'success',
@@ -1528,9 +1642,9 @@ function AuctionPage({
   }
 
   const hasBids = auction.currentBid > 0;
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(serverNow()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   const isEnded = auction.status !== 'ACTIVE' || new Date(auction.expiresAt).getTime() <= now;
@@ -1544,6 +1658,7 @@ function AuctionPage({
     if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
     const poll = async () => {
+      if (document.hidden) return;
       try {
         const { auctions } = await listAuctions({ id: auction.id });
         const fresh = auctions.find((entry) => entry.id === auction.id);
@@ -1553,8 +1668,10 @@ function AuctionPage({
       }
     };
     const timer = window.setInterval(() => void poll(), 15_000);
+    const resume = () => void poll();
+    document.addEventListener('visibilitychange', resume);
     // Right at the advertised close, look again: an extension may have moved it.
-    const untilClose = new Date(auction.expiresAt).getTime() - Date.now();
+    const untilClose = new Date(auction.expiresAt).getTime() - serverNow();
     const closeTimer =
       untilClose > 0 && untilClose < 15 * 60_000
         ? window.setTimeout(() => void poll(), untilClose + 1_500)
@@ -1562,6 +1679,7 @@ function AuctionPage({
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
       if (closeTimer !== undefined) window.clearTimeout(closeTimer);
     };
   }, [auction.id, auction.status, auction.expiresAt]);
@@ -1640,12 +1758,16 @@ function AuctionPage({
           {auction.isSeller ? (
             <div className="panel space-y-3 p-4">
               {!hasBids ? (
-                <button type="button" onClick={onCancel} className="btn-ghost w-full">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingCancel(true)}
+                  className="btn-ghost w-full"
+                >
                   <X className="h-4 w-4" aria-hidden />
                   Cancel listing
                 </button>
               ) : (
-                <p className="text-center text-xs text-slate-500">
+                <p className="text-center text-xs text-ink-muted">
                   Your listing has bids. Payment is credited automatically after it ends.
                 </p>
               )}
@@ -1665,7 +1787,13 @@ function AuctionPage({
               </>
             </div>
           ) : (
-            <form onSubmit={submit} className="panel space-y-2.5 px-4 py-3">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit(false);
+              }}
+              className="panel space-y-2.5 px-4 py-3"
+            >
               <div className="flex items-center justify-between gap-3 text-sm text-ink-muted">
                 <span>
                   Your balance:{' '}
@@ -1718,19 +1846,36 @@ function AuctionPage({
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <label htmlFor="bid-max" className="text-sm text-ink-muted">
-                  Maximum bid <span className="text-xs">(optional)</span>
+                  Maximum bid
+                  {auction.isHighestBidder ? null : <span className="text-xs"> (optional)</span>}
                 </label>
                 <input
                   id="bid-max"
                   type="number"
-                  min={minimum}
+                  min={auction.isHighestBidder ? auction.currentBid : minimum}
                   step={1}
                   value={maxBid}
                   onChange={(event) => setMaxBid(event.target.value)}
-                  placeholder={`At least ${formatNumber(minimum)}`}
+                  onKeyDown={(event) => {
+                    // Enter would press Place bid and raise the top bidder's own price.
+                    if (event.key !== 'Enter' || !auction.isHighestBidder) return;
+                    event.preventDefault();
+                    if (!isSubmitting) void submit(true);
+                  }}
+                  placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
                   aria-describedby="bid-max-hint"
-                  className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
+                {auction.isHighestBidder ? (
+                  <button
+                    type="button"
+                    onClick={() => void submit(true)}
+                    disabled={isSubmitting}
+                    className="btn-ghost px-5"
+                  >
+                    Set maximum
+                  </button>
+                ) : null}
                 <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
                   Raises your bid automatically, up to this limit, when another player bids.
                 </p>
@@ -1754,6 +1899,20 @@ function AuctionPage({
       </div>
 
       <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
+
+      {confirmingCancel ? (
+        <ConfirmDialog
+          title="Cancel this listing?"
+          confirmLabel="Cancel listing"
+          cancelLabel="Keep it"
+          danger
+          onConfirm={() => {
+            setConfirmingCancel(false);
+            onCancel();
+          }}
+          onCancel={() => setConfirmingCancel(false)}
+        />
+      ) : null}
 
       {detailsOpen ? (
         <CardDetailsModal
@@ -1850,7 +2009,7 @@ function MarketAnalyticsBody({
   if (!stats && loading) {
     return (
       <div
-        className="flex min-h-24 items-center justify-center gap-2 text-sm text-slate-500"
+        className="flex min-h-24 items-center justify-center gap-2 text-sm text-ink-muted"
         aria-busy="true"
       >
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -2022,7 +2181,7 @@ function PriceHistoryBlock({
   }
   if (!history || history.status === 'loading' || !history.history) {
     return (
-      <p className="flex items-center justify-center gap-2 text-xs text-slate-500">
+      <p className="flex items-center justify-center gap-2 text-xs text-ink-muted">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
         Loading 30-day sale history…
       </p>
@@ -2031,7 +2190,7 @@ function PriceHistoryBlock({
   const data = history.history;
   if (data.points.length === 0) {
     return (
-      <p className="text-center text-xs text-slate-500">
+      <p className="text-center text-xs text-ink-muted">
         No completed sales for this card in the last 30 days.
       </p>
     );

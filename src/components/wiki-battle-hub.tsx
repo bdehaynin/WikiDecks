@@ -21,6 +21,15 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { FirstVisitGuide, updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
+/** The room's stored phase, in the player's words. */
+const PARTY_STATUS: Record<string, string> = {
+  lobby: 'Waiting to start',
+  question: 'In progress',
+  reveal: 'In progress',
+  finished: 'Finished',
+  cancelled: 'Cancelled',
+};
+
 export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const { status, data: session } = useSession();
   const router = useRouter();
@@ -111,16 +120,21 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         {battles.map((b) => (
           <li key={b.id}>
             <Link
+              prefetch={false}
               href={`/battle/${b.id}`}
-              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+              className="flex items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
-              <Swords className="h-4 w-4 text-slate-500" aria-hidden />
-              <span className="flex-1 font-medium text-ink">vs {b.opponent}</span>
-              <time className="text-xs text-slate-500" dateTime={b.createdAt}>
-                {new Date(b.createdAt).toLocaleDateString()}
-              </time>
+              <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+              <span className="min-w-0 flex-1 items-center gap-3 sm:flex">
+                <span className="block min-w-0 flex-1 truncate font-medium text-ink">
+                  vs {b.opponent}
+                </span>
+                <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
+                  {new Date(b.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                </time>
+              </span>
               <span
-                className={`rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
               >
                 {b.status === 'pending'
                   ? b.incoming
@@ -143,7 +157,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ))}
       </ul>
     ) : (
-      <p className="py-6 text-sm text-slate-500">No battles yet.</p>
+      <p className="py-6 text-sm text-ink-muted">No battles yet.</p>
     );
   }
   return (
@@ -204,7 +218,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               role="status"
               className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-amber-800 ring-1 ring-inset ring-amber-500/30 dark:text-amber-200"
             >
-              <p className="min-w-0 flex-1">
+              <p className="min-w-0 flex-1 basis-56">
                 A battle deck needs three free cards about three different articles. Open a pack to
                 get more, then come back for your first fight.
               </p>
@@ -220,7 +234,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             </p>
           ) : null}
           {hub ? (
-            <p className="mt-4 text-xs text-slate-500">
+            <p className="mt-4 text-xs text-ink-muted">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets at
               midnight UTC
             </p>
@@ -250,12 +264,13 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   {hub.parties.map((p) => (
                     <Link
                       key={p.code}
+                      prefetch={false}
                       href={`/battle/group/${p.code}`}
                       className="btn-ghost ring-1 ring-surface-border"
                     >
                       <span className="font-mono tracking-widest">{p.code}</span>
                       <span className="text-xs text-ink-muted">
-                        {formatCount(p.players, 'player')} · {p.status}
+                        {formatCount(p.players, 'player')} · {PARTY_STATUS[p.status] ?? p.status}
                       </span>
                     </Link>
                   ))}
@@ -376,11 +391,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               Create a group
             </button>
             {hub ? (
-              <p className="text-center text-xs text-slate-500">
+              <p className="text-center text-xs text-ink-muted">
                 {hub.partyQuota.used}/{hub.partyQuota.limit} groups created today
               </p>
             ) : null}
-            <p className="text-center text-xs text-slate-500">OR JOIN WITH A CODE</p>
+            <p className="text-center text-xs text-ink-muted">OR JOIN WITH A CODE</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

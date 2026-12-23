@@ -15,11 +15,13 @@ import { NextResponse } from 'next/server';
 import { getPlayerProfile } from '@/lib/server/profile';
 import { prisma } from '@/lib/prisma';
 import { relationshipWith } from '@/lib/social';
+import { blockBetween } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
 
 /** The signed-in viewer's tie to this player, for the profile's action buttons. */
 async function viewerRelationship(viewerId: string | null, userId: string) {
   if (!viewerId || viewerId === userId) return null;
+  if ((await blockBetween(viewerId, userId)) === 'mine') return 'blocked';
   const rows = await prisma.friendship.findMany({
     where: {
       OR: [

@@ -1,22 +1,20 @@
+import { request } from '@/lib/api-client';
 import type { BattleView, PartyView } from '@/lib/wiki-battle';
 import type { BattleAction, PartyAction, battleHub } from '@/lib/server/wiki-battles';
 
 export type BattleHub = Awaited<ReturnType<typeof battleHub>>;
 
-export async function battleRequest<T>(path: string, body?: unknown, method = 'PATCH'): Promise<T> {
-  const response = await fetch(path, {
-    cache: 'no-store',
-    ...(body
+export function battleRequest<T>(path: string, body?: unknown, method = 'PATCH'): Promise<T> {
+  return request<T>(
+    path,
+    body
       ? {
           method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }
-      : {}),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? 'Could not load battle.');
-  return result as T;
+      : undefined,
+  );
 }
 
 export const readBattle = (id: string) =>

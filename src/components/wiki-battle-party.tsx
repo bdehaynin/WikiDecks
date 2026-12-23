@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -13,11 +13,13 @@ import {
   QuizOptions,
   useBattleResource,
 } from '@/components/wiki-battle-shared';
+import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { useToast } from '@/components/toast-provider';
 import type { PartyView } from '@/lib/wiki-battle';
 import { FactExplanation } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
+import { useQuestionInView } from '@/components/use-question-in-view';
 
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
@@ -120,7 +122,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                                 {p.username}
                                 {p.id === userId ? ' (you)' : ''}
                               </p>
-                              <p className="truncate text-xs text-slate-500">
+                              <p className="truncate text-xs text-ink-muted">
                                 {p.card?.title ?? 'No card proposed'}
                               </p>
                             </div>
@@ -140,7 +142,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                         <p className="text-center text-sm text-ink-muted">Waiting for the host…</p>
                       )}
                       {view.players.length < 3 ? (
-                        <p className="text-center text-xs text-slate-500">
+                        <p className="text-center text-xs text-ink-muted">
                           At least three players are needed to start.
                         </p>
                       ) : null}
@@ -167,7 +169,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     {me.card ? (
                       <BattleCardFace card={me.card} />
                     ) : (
-                      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-slate-500">
+                      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-ink-muted">
                         Choose a topic for the group
                       </div>
                     )}
@@ -224,7 +226,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-blue-900 dark:text-white' : 'bg-surface-sunken text-ink-secondary'}`}
                     >
                       <span
-                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}
+                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-ink-muted'}`}
                       >
                         #{p.rank}
                       </span>
@@ -258,12 +260,14 @@ export function WikiBattleParty({ code }: { code: string }) {
             </details>
           </>
         ) : null}
-        {picker ? (
+        {/* The host can start while a card is being chosen: the questions are timed. */}
+        {picker && view?.phase === 'lobby' ? (
           <OwnedCardPicker
             battle
             rareOrHigher
             busy={busy}
             onClose={() => setPicker(false)}
+            unavailableReason={(card) => deckUnavailableReason(card, [])}
             onSelect={(card) => {
               setPicker(false);
               void mutate({ action: 'propose', cardId: card.userCardId });
@@ -296,27 +300,37 @@ function PartyQuiz({
   const question = view.question!;
   const reveal = view.phase === 'reveal';
   const correct = view.reveal?.correctOption;
+  const panelRef = useRef<HTMLElement>(null);
+  const promptRef = useRef<HTMLParagraphElement>(null);
+  useQuestionInView(panelRef, promptRef, reveal ? null : String(view.index));
   return (
-    <section className="panel space-y-5 p-6">
-      <div className="flex items-start gap-4">
+    <section ref={panelRef} className="panel space-y-5 p-6">
+      {/* Zero height and sticky: the clock stays on screen under a long question. */}
+      <div className="sticky top-20 z-20 flex h-0 justify-end">
+        <div className="h-fit rounded-xl bg-[var(--panel-solid)]">
+          <div
+            role="timer"
+            aria-label={`${formatCount(seconds, 'second')} remaining`}
+            className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-700 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
+          >
+            {seconds}s
+          </div>
+        </div>
+      </div>
+      <div className="!mt-0 flex items-start gap-4 pr-24">
         <div className="flex-1">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             Question {view.index + 1}/{view.total}
           </p>
           <h2 className="mt-2 text-lg font-semibold text-ink">{question.card.title}</h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-ink-muted">
             {question.proposedBy ? `Proposed by ${question.proposedBy}` : 'From the catalog'}
           </p>
         </div>
-        <div
-          role="timer"
-          aria-label={`${formatCount(seconds, 'second')} remaining`}
-          className={`rounded-xl px-4 py-3 font-mono text-2xl font-bold ${seconds <= 5 && !reveal ? 'bg-red-500/15 text-red-700 dark:text-red-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}
-        >
-          {seconds}s
-        </div>
       </div>
-      <p className="text-xl text-ink">{question.quiz.prompt}</p>
+      <p ref={promptRef} className="text-xl text-ink">
+        {question.quiz.prompt}
+      </p>
       <QuizOptions
         options={question.quiz.options}
         chosen={view.myAnswer}

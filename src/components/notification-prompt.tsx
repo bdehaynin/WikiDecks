@@ -10,7 +10,7 @@
  * It appears at one of two moments, never on a cold page load:
  * - Right after the player finishes a pack (`PACK_FINISHED_EVENT`), on any
  *   device: for a new player that is their first pack, the moment the game
- *   has just paid off.
+ *   has just paid off. It shows on the Packs page only.
  * - Once WikiDecks runs from the home screen on a phone (standalone
  *   display). iOS only allows web push for installed apps, so this is the
  *   follow-up to `MobileInstallBanner`.
@@ -59,6 +59,20 @@ async function emailOffered(): Promise<boolean> {
   }
 }
 
+/**
+ * Never over another window, the first-visit guide, a pack being revealed or a
+ * battle. The offer that follows a pack waits for the Packs page, so it doesn't
+ * land on whatever the player went on to.
+ */
+function playerIsBusy(afterPack: boolean): boolean {
+  const path = window.location.pathname;
+  return (
+    path.startsWith('/battle/') ||
+    (afterPack && path !== '/pack') ||
+    document.querySelector('[role="dialog"], [data-first-visit-guide], [data-pack-reveal]') !== null
+  );
+}
+
 export function NotificationPrompt() {
   const { status } = useSession();
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -73,7 +87,12 @@ export function NotificationPrompt() {
     try {
       const [push, email] = await Promise.all([pushOffered(), emailOffered()]);
       // The installed-app moment is about push; email alone waits for a pack.
-      if (push || (afterPack && email)) setOffer({ push, email });
+      if (!push && !(afterPack && email)) return;
+      // One window at a time: wait for the install banner, the guide or a card to close.
+      while (playerIsBusy(afterPack)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      }
+      if (!hasDeclinedNotifyPrompt()) setOffer({ push, email });
     } finally {
       checking.current = false;
     }
@@ -142,53 +161,53 @@ export function NotificationPrompt() {
         role="dialog"
         aria-modal="true"
         aria-label={offer.push ? 'Turn on notifications' : 'Email reminders'}
-        className="w-full rounded-t-2xl bg-zinc-950 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-white/10 sm:max-w-md sm:rounded-2xl sm:pb-5"
+        className="w-full rounded-t-2xl bg-[var(--panel-solid)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] ring-1 ring-[var(--border2)] sm:max-w-md sm:rounded-2xl sm:pb-5"
       >
         <div className="flex items-start gap-3">
           <span
             aria-hidden
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
           >
-            <Bell className="h-5 w-5 text-emerald-400" aria-hidden />
+            <Bell className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
               Notifications
             </span>
-            <span className="block text-lg font-bold text-white">Never miss a thing</span>
+            <span className="block text-lg font-bold text-ink">Never miss a thing</span>
           </span>
           <button
             type="button"
             onClick={dismiss}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-slate-400">
+        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
           {offer.push
             ? 'Get notified when someone outbids you, buys your card or challenges you, and when your free packs are ready.'
             : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
         </p>
         {offer.push && offer.email ? (
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-slate-200 ring-1 ring-inset ring-white/10">
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm text-ink ring-1 ring-inset ring-[var(--border2)]">
             <input
               type="checkbox"
               checked={emailChecked}
               onChange={(event) => setEmailChecked(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-emerald-400"
+              className="mt-0.5 h-4 w-4 accent-blue-600"
             />
             <span>
               Also email me reminders
-              <span className="mt-0.5 block text-xs text-slate-400">
+              <span className="mt-0.5 block text-xs text-ink-muted">
                 When my streak is about to break or free packs are waiting. Unsubscribe anytime.
               </span>
             </span>
           </label>
         ) : null}
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-rose-400">
+          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">
             {error}
           </p>
         ) : null}
@@ -196,7 +215,7 @@ export function NotificationPrompt() {
           type="button"
           onClick={() => void accept()}
           disabled={busy}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.01] disabled:opacity-60"
+          className="btn-primary mt-4 flex w-full items-center justify-center gap-2 py-3"
         >
           <Bell className="h-4 w-4" aria-hidden />
           {offer.push ? 'Turn on notifications' : 'Email me reminders'}
@@ -204,7 +223,7 @@ export function NotificationPrompt() {
         <button
           type="button"
           onClick={dismiss}
-          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15 transition-colors hover:bg-white/5"
+          className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
         >
           No thanks
         </button>

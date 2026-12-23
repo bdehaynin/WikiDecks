@@ -12,6 +12,7 @@
  */
 
 import type { SeasonRecap } from './season-recap';
+import { noteServerDate } from '@/lib/server-clock';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -28,6 +29,7 @@ import type { FirstStepsView } from './first-steps';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
+import { SESSION_REFUSED_EVENT } from './session-refused-event';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -133,6 +135,8 @@ export interface ApiErrorBody {
   field?: string;
   required?: number;
   available?: string[];
+  /** The copy a refusal is about, such as a card that became a favorite. */
+  userCardId?: string;
 }
 
 /**
@@ -151,16 +155,39 @@ export class ApiError extends Error {
   }
 }
 
-/** Try an ordinary action first; only request Turnstile after a step-up response. */
+const UNREACHABLE = 'Could not reach the server. Check your connection and try again.';
+const CONNECTION_LOST =
+  'The connection was lost while opening the pack. Check your collection before trying again.';
+
+/** True when no answer came back: what was asked may or may not have been done. */
+export function answerLost(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 0;
+}
+
+/**
+ * Open a pack: try without Turnstile first, and only request it after a step-up
+ * response. An answer lost on the way does not mean nothing happened, so the
+ * player is sent to their collection rather than told to try again.
+ */
 export async function withTurnstileStepUp<T>(
   action: (token?: string | null) => Promise<T>,
   requestToken: () => Promise<string>,
 ): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    throw new ApiError(0, UNREACHABLE, null);
+  const open = async (attempt: () => Promise<T>) => {
+    try {
+      return await attempt();
+    } catch (error) {
+      throw answerLost(error) ? new ApiError(0, CONNECTION_LOST, null) : error;
+    }
+  };
   try {
-    return await action();
+    return await open(action);
   } catch (error) {
     if (!(error instanceof ApiError) || error.body?.code !== 'TURNSTILE_REQUIRED') throw error;
-    return action(await requestToken());
+    const token = await requestToken();
+    return open(() => action(token));
   }
 }
 
@@ -171,7 +198,10 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-async function request<T>(input: string, init?: RequestInit): Promise<T> {
+/** Said when a failed answer carries no words of its own (a crash, a proxy page). */
+const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
+
+export async function request<T>(input: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(input, {
@@ -183,11 +213,14 @@ async function request<T>(input: string, init?: RequestInit): Promise<T> {
   } catch {
     // Status 0 marks "the request never completed" (offline, DNS failure), as
     // distinct from a server that answered with an error status.
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
+    throw new ApiError(0, UNREACHABLE, null);
   }
+  noteServerDate(response.headers?.get('date'));
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
-  const text = await response.text();
+  const text = await response.text().catch(() => {
+    throw new ApiError(0, UNREACHABLE, null);
+  });
   let payload: unknown = null;
   if (text.length > 0) {
     try {
@@ -198,8 +231,10 @@ async function request<T>(input: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== 'undefined')
+      window.dispatchEvent(new Event(SESSION_REFUSED_EVENT));
     const body = (payload ?? null) as ApiErrorBody | null;
-    throw new ApiError(response.status, body?.error ?? `Request failed (${response.status})`, body);
+    throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
   }
 
   return (payload ?? {}) as T;
@@ -212,8 +247,8 @@ async function request<T>(input: string, init?: RequestInit): Promise<T> {
 /**
  * The signed-in player's inventory.
  *
- * `limit=1` is used as a cheap way to read just the coin balance, which is not
- * carried in the session token and therefore has to be fetched separately.
+ * `limit: 0` reads just the coin balance and PRO state, which are not carried
+ * in the session token; cards, tags and categories come back empty.
  */
 export function getCollection(query: CollectionQuery = {}): Promise<CollectionResponse> {
   const params = new URLSearchParams();
@@ -779,9 +814,6 @@ export interface PackProgressHandlers {
   onSlot?: (slot: ThemedSlot) => void;
 }
 
-const CONNECTION_LOST =
-  'The connection was lost while opening the pack. Check your collection before trying again.';
-
 /** Yields each JSON line of a streamed response as it arrives. */
 async function* readJsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
   const reader = body.getReader();
@@ -844,7 +876,7 @@ export async function openThemedPackProgressive(
       }),
     });
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.', null);
+    throw new ApiError(0, UNREACHABLE, null);
   }
 
   const streamed = (response.headers.get('content-type') ?? '').includes('application/x-ndjson');
@@ -858,11 +890,7 @@ export async function openThemedPackProgressive(
     }
     if (!response.ok) {
       const body = (payload ?? null) as ApiErrorBody | null;
-      throw new ApiError(
-        response.status,
-        body?.error ?? `Request failed (${response.status})`,
-        body,
-      );
+      throw new ApiError(response.status, body?.error ?? SERVER_TROUBLE, body);
     }
     const result = (payload ?? {}) as ThemedPackResult;
     handlers.onLineup?.(
@@ -2032,8 +2060,6 @@ export interface WeeklyContestBoard {
   weekEnd: string;
   endsInMs: number;
   totalPlayers: number;
-  /** Trends weeks: trending articles that are cards so far; null on other weeks. */
-  trendingCards: number | null;
   players: Array<WeeklyPlayerRow & { cards: number }>;
   me: { rank: number; score: number; cards: number; total: number } | null;
   lastWeek: {
@@ -2338,7 +2364,8 @@ export interface FeedNotification {
     | 'room_invite'
     | 'wishlist'
     | 'sale'
-    | 'achievement_ready';
+    | 'achievement_ready'
+    | 'message';
   title: string;
   detail: string;
   href: string;
@@ -2465,18 +2492,19 @@ export function removeFriend(friendshipId: string): Promise<{ friendshipId: stri
   });
 }
 
+export interface ThreadView {
+  messages: DirectMessageView[];
+  canSend?: boolean;
+  closedReason?: string | null;
+  /** The viewer blocked the other player. */
+  blocked?: boolean;
+}
+
 /** One thread with a friend (marks their messages read). */
-export function getThread(
-  userId: string,
-  before?: string,
-): Promise<{ messages: DirectMessageView[]; canSend?: boolean; closedReason?: string | null }> {
+export function getThread(userId: string, before?: string): Promise<ThreadView> {
   const params = new URLSearchParams({ with: userId });
   if (before) params.set('before', before);
-  return request<{
-    messages: DirectMessageView[];
-    canSend?: boolean;
-    closedReason?: string | null;
-  }>(`/api/messages?${params.toString()}`);
+  return request<ThreadView>(`/api/messages?${params.toString()}`);
 }
 
 /** Whisper to a friend (friends-only). */
@@ -2576,7 +2604,25 @@ export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
 }
 
 /** The viewer's tie to another player; null when signed out or on their own profile. */
-export type ProfileRelationship = 'friends' | 'pending_outgoing' | 'pending_incoming' | 'none';
+export type ProfileRelationship =
+  'friends' | 'pending_outgoing' | 'pending_incoming' | 'blocked' | 'none';
+
+export interface BlockedPlayer {
+  userId: string;
+  username: string;
+}
+
+export function getBlockedPlayers(): Promise<{ players: BlockedPlayer[] }> {
+  return request<{ players: BlockedPlayer[] }>('/api/users/block');
+}
+
+export function setPlayerBlocked(userId: string, blocked: boolean): Promise<{ blocked: boolean }> {
+  return request<{ blocked: boolean }>('/api/users/block', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, blocked }),
+  });
+}
 
 /** What the viewer may do with another player, per that player's privacy settings. */
 export interface ProfileContact {
@@ -2799,9 +2845,17 @@ export interface UserSettings {
   emailFreePack?: boolean;
 }
 
-/** Account-backed preferences (sound and content controls follow login). */
+let settingsRead: Promise<{ settings: UserSettings }> | null = null;
+
+/**
+ * Account-backed preferences (sound and content controls follow login).
+ * Several parts of a page ask at the same moment: they share one answer.
+ */
 export function getUserSettings(): Promise<{ settings: UserSettings }> {
-  return request<{ settings: UserSettings }>('/api/user/settings');
+  settingsRead ??= request<{ settings: UserSettings }>('/api/user/settings').finally(() => {
+    settingsRead = null;
+  });
+  return settingsRead;
 }
 
 /** Persist the blur switch to the account (device mirror stays as fallback). */

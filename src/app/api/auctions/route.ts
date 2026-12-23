@@ -35,6 +35,10 @@ import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
 import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } from '@/lib/market';
 import { TIER_LIMITS } from '@/lib/pro';
 import { scheduleBotTick } from '@/lib/server/bots';
+import { bidCounts } from '@/lib/server/page-counts';
+import { cardSearch } from '@/lib/search-text';
+import type { Prisma } from '@/generated/prisma/client';
+import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -62,7 +66,7 @@ export async function GET(request: Request) {
     ? rarityParam
     : null;
   const sort = parseAuctionSort(searchParams.get('sort'));
-  const search = searchParams.get('q')?.trim() ?? '';
+  const search = cardSearch(searchParams.get('q'));
   // One lot by id, whatever its status: an open lot page polls it so a bid,
   // an anti-snipe extension or the close shows without leaving the page.
   const lotId = searchParams.get('id')?.trim() || null;
@@ -86,7 +90,7 @@ export async function GET(request: Request) {
   try {
     const cardFilter: {
       rarity?: (typeof RARITY_TIERS)[number];
-      OR?: Array<Record<string, { contains: string; mode: 'insensitive' }>>;
+      OR?: Prisma.CardWhereInput[];
     } = {};
     if (rarity) cardFilter.rarity = rarity as (typeof RARITY_TIERS)[number];
     if (search) {
@@ -96,6 +100,11 @@ export async function GET(request: Request) {
         { snippet: { contains: search, mode: 'insensitive' } },
         { primaryCategory: { contains: search, mode: 'insensitive' } },
       ];
+      const plain = await plainMatches(
+        searchParams.get('q'),
+        mine && callerId ? { soldBy: callerId } : 'auctions',
+      );
+      if (plain.length) cardFilter.OR.push({ id: { in: plain } });
     }
 
     const rows = await prisma.auction.findMany({
@@ -103,7 +112,8 @@ export async function GET(request: Request) {
         ? { id: lotId }
         : {
             status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
-            ...(mine && callerId ? { sellerId: callerId } : {}),
+            // A lot past its time is waiting to be settled: nobody can bid on it.
+            ...(mine && callerId ? { sellerId: callerId } : { expiresAt: { gt: new Date() } }),
             ...(rarity || search ? { userCard: { card: cardFilter } } : {}),
           },
       select: {
@@ -140,12 +150,12 @@ export async function GET(request: Request) {
             userCard: { include: { card: true } },
             seller: { select: { id: true, username: true, isHouse: true } },
             highestBidder: { select: { id: true, username: true } },
-            _count: { select: { bids: true } },
           },
         })
       : [];
     const byId = new Map(pageRows.map((row) => [row.id, row]));
     const ordered = pageIds.flatMap((id) => byId.get(id) ?? []);
+    const bids = await bidCounts(pageIds);
 
     // Lots the caller has bid on, so a tile can say who leads only to players
     // in the race; one indexed read for the page.
@@ -182,7 +192,7 @@ export async function GET(request: Request) {
           expiresAt: row.expiresAt.toISOString(),
           createdAt: row.createdAt.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
-          bidsCount: row._count.bids,
+          bidsCount: bids.get(row.id) ?? 0,
           seller: row.seller,
           isSeller: callerId !== null && callerId === row.sellerId,
           isHighestBidder: callerId !== null && callerId === row.highestBidderId,

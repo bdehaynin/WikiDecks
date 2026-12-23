@@ -92,13 +92,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-4 left-1/2 z-[60] flex w-full max-w-sm -translate-x-1/2 flex-col gap-2 px-4"
+        className="pointer-events-none fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-[60] flex w-full max-w-sm -translate-x-1/2 flex-col gap-2 px-4 xl:bottom-4"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role={toast.kind === 'error' ? 'alert' : 'status'}
             className={cn(
+              // Phones show the newest one only: a stack would hide the page.
+              'max-sm:[&:not(:last-child)]:hidden',
               'pointer-events-auto flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm shadow-card ring-1 ring-inset backdrop-blur-md',
               toast.kind === 'error' && 'bg-red-950/90 text-red-100 ring-red-500/40',
               toast.kind === 'success' && 'bg-emerald-950/90 text-emerald-100 ring-emerald-500/40',

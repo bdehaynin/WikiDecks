@@ -15,7 +15,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, CornerDownLeft, Loader2, Search, UserRound } from 'lucide-react';
+import {
+  BookOpen,
+  CornerDownLeft,
+  Loader2,
+  RectangleVertical,
+  Search,
+  UserRound,
+} from 'lucide-react';
 
 import {
   getCatalogue,
@@ -24,9 +31,11 @@ import {
   type PlayerSearchMatch,
   type PurchasedCard,
 } from '@/lib/api-client';
+import { plainText } from '@/lib/search-text';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useBackToClose } from './use-back-to-close';
 
 /** Window event that opens the palette (sidebar buttons use this too). */
 export const OPEN_SEARCH_EVENT = 'wikidecks:open-search';
@@ -61,6 +70,8 @@ export function SearchPalette() {
     window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
   }, []);
+
+  useBackToClose(open, () => setOpen(false));
 
   // `/` or Cmd/Ctrl+K opens from anywhere - except while typing in a field
   // (`/` there must keep typing; Cmd+K still opens).
@@ -118,10 +129,10 @@ export function SearchPalette() {
       if (catalogue.status === 'fulfilled')
         setCards(catalogue.value.cards.slice(0, MAX_PER_SECTION));
       if (sets.status === 'fulfilled') {
-        const needle = debounced.toLowerCase();
+        const needle = plainText(debounced);
         setCollections(
           sets.value.sets
-            .filter((entry) => entry.category.toLowerCase().includes(needle))
+            .filter((entry) => plainText(entry.category).includes(needle))
             .slice(0, MAX_PER_SECTION)
             .map((entry) => ({ category: entry.category, owned: entry.owned, total: entry.total })),
         );
@@ -165,7 +176,13 @@ export function SearchPalette() {
       if (suggestion.kind === 'person') router.push(`/profile?userId=${suggestion.match.id}`);
       else if (suggestion.kind === 'card')
         router.push(`/catalog?q=${encodeURIComponent(suggestion.card.displayTitle)}`);
-      else router.push('/collection/sets');
+      else {
+        const href = `/collection/sets?category=${encodeURIComponent(suggestion.label)}`;
+        // The sets page reads its address when it loads its sets, so from
+        // that page itself the set needs a fresh load.
+        if (window.location.pathname === '/collection/sets') window.location.assign(href);
+        else router.push(href);
+      }
     },
     [router],
   );
@@ -207,11 +224,11 @@ export function SearchPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Search people, cards and sets"
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)]"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-white/10 px-4">
-          <Search className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4">
+          <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
           <input
             ref={inputRef}
             value={query}
@@ -224,10 +241,10 @@ export function SearchPalette() {
             aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
             role="combobox"
             aria-autocomplete="list"
-            className="w-full bg-transparent py-3.5 font-mono text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none"
+            className="w-full bg-transparent py-3.5 text-sm text-ink placeholder:text-ink-muted focus-visible:!ring-0"
           />
           {isSearching ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-hidden />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink-muted" aria-hidden />
           ) : null}
         </div>
 
@@ -252,25 +269,25 @@ export function SearchPalette() {
                     onClick={() => go(suggestion)}
                     className={cn(
                       'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors',
-                      index === active ? 'bg-white/10' : 'bg-transparent',
+                      index === active ? 'bg-black/5 dark:bg-white/10' : 'bg-transparent',
                     )}
                   >
-                    <span aria-hidden className="text-slate-500">
+                    <span aria-hidden className="text-ink-muted">
                       {suggestion.kind === 'person' ? (
                         <UserRound className="h-4 w-4" />
                       ) : suggestion.kind === 'card' ? (
-                        <span className="font-mono text-xs">○</span>
+                        <RectangleVertical className="h-4 w-4" />
                       ) : (
                         <BookOpen className="h-4 w-4" />
                       )}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
+                    <span className="min-w-0 flex-1 truncate text-sm text-ink">
                       {suggestion.label}
-                      <span className="ml-2 truncate text-xs text-slate-500">
+                      <span className="ml-2 truncate text-xs text-ink-muted">
                         {suggestion.detail}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] text-slate-600">
+                    <span className="shrink-0 text-xs capitalize text-ink-muted">
                       {suggestion.kind}
                     </span>
                   </button>
@@ -278,17 +295,17 @@ export function SearchPalette() {
               ))}
             </ul>
           ) : !isSearching ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">
+            <p className="px-4 py-6 text-center text-sm text-ink-muted">
               No matches for “{debounced}”.
             </p>
           ) : null
         ) : (
-          <p className="px-4 py-6 text-center text-sm text-slate-500">
+          <p className="px-4 py-6 text-center text-sm text-ink-muted">
             Enter at least two characters to search.
           </p>
         )}
 
-        <p className="hidden border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-slate-600 sm:block">
+        <p className="hidden border-t border-[var(--border)] px-4 py-2.5 text-xs text-ink-muted sm:block">
           ↑↓ move · Enter go · Esc close · / or ⌘K opens this anywhere
         </p>
       </div>

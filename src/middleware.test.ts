@@ -8,11 +8,20 @@
  * see the landing/auth pages (they go to `/pack`).
  */
 
+import { readdirSync } from 'node:fs';
+
 import { getToken } from 'next-auth/jwt';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isSharedCardPath, isSharedRecapPath, middleware } from './middleware';
+import {
+  isOpenPage,
+  isSharedCardPath,
+  isSharedRecapPath,
+  MEMBER_SECTIONS,
+  middleware,
+  PUBLIC_PAGES,
+} from './middleware';
 
 vi.mock('next-auth/jwt', () => ({ getToken: vi.fn() }));
 
@@ -60,6 +69,13 @@ describe('middleware, signed out', () => {
     expect(location.searchParams.get('callbackUrl')).toBe(path);
   });
 
+  it('offers an account first to someone invited by a player', async () => {
+    const response = await middleware(request('/guilds?invite=abc'));
+    const location = new URL(locationOf(response));
+    expect(location.searchParams.get('auth')).toBe('register');
+    expect(location.searchParams.get('callbackUrl')).toBe('/guilds?invite=abc');
+  });
+
   it('keeps the query string of a shared link', async () => {
     const response = await middleware(request('/profile/alice?tab=decks'));
     const location = new URL(locationOf(response));
@@ -87,6 +103,32 @@ describe('middleware, signed out', () => {
   ])('lets signed-out visitors open %s', async (path) => {
     const response = await middleware(request(path));
     expect(locationOf(response)).toBe('');
+  });
+});
+
+describe('addresses that do not exist', () => {
+  it('reach the 404 page signed out, not the sign-in form', async () => {
+    mockedGetToken.mockResolvedValue(null);
+    for (const path of ['/nope', '/card', '/colection/sets']) {
+      expect(locationOf(await middleware(request(path)))).toBe('');
+    }
+  });
+
+  it('every section with a page is open on purpose or behind sign-in', () => {
+    const sections = readdirSync('src/app', { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .filter((name) =>
+        readdirSync(`src/app/${name}`, { recursive: true }).some((file) =>
+          String(file).endsWith('page.tsx'),
+        ),
+      );
+    const open = sections.filter(
+      (name) => isOpenPage(`/${name}`) || PUBLIC_PAGES.has(`/${name}`) || name === 'card',
+    );
+    expect(sections.filter((name) => !open.includes(name) && !MEMBER_SECTIONS.has(name))).toEqual(
+      [],
+    );
   });
 });
 

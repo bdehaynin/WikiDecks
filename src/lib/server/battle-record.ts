@@ -46,6 +46,15 @@ export const SCORED_GROUP_ROOMS_SQL = Prisma.sql`
   GROUP BY m."roomId"
   HAVING MAX(m.score) > 0`;
 
+/** The same rooms, only those one player sat in: a personal record never reads everyone's. */
+const scoredGroupRoomsOf = (userId: string) => Prisma.sql`
+  SELECT m."roomId", MAX(m.score) AS top, MAX(r."updatedAt") AS at
+  FROM room_members m
+  JOIN battle_rooms r ON r.id = m."roomId" AND r.status = 'COMPLETED'
+  WHERE m."roomId" IN (SELECT "roomId" FROM room_members WHERE "userId" = ${userId})
+  GROUP BY m."roomId"
+  HAVING MAX(m.score) > 0`;
+
 /** How many recent outcomes the streak achievements look at. */
 export const RECENT_BATTLE_LIMIT = 30;
 
@@ -100,7 +109,9 @@ export async function collectBattleRecord(userId: string): Promise<BattleRecord>
     }),
     prisma.$queryRaw<{ wins: number }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS wins FROM wiki_battles
-        WHERE state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
+        -- The players' columns are indexed; the winner alone would read every battle.
+        WHERE ("challengerId" = ${userId} OR "opponentId" = ${userId})
+          AND state->>'winnerId' = ${userId} AND ${SCORED_WIKI_BATTLE_SQL}
       `),
     prisma.$queryRaw<{ winnerId: string; at: Date }[]>(Prisma.sql`
         SELECT state->>'winnerId' AS "winnerId", "updatedAt" AS at FROM wiki_battles
@@ -110,7 +121,7 @@ export async function collectBattleRecord(userId: string): Promise<BattleRecord>
         LIMIT ${RECENT_BATTLE_LIMIT}
       `),
     prisma.$queryRaw<{ won: boolean; at: Date }[]>(Prisma.sql`
-        WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})
+        WITH rooms AS (${scoredGroupRoomsOf(userId)})
         SELECT (m.score = rooms.top) AS won, rooms.at FROM room_members m
         JOIN rooms ON rooms."roomId" = m."roomId"
         WHERE m."userId" = ${userId}
@@ -118,7 +129,7 @@ export async function collectBattleRecord(userId: string): Promise<BattleRecord>
         LIMIT ${RECENT_BATTLE_LIMIT}
       `),
     prisma.$queryRaw<{ wins: number }[]>(Prisma.sql`
-        WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})
+        WITH rooms AS (${scoredGroupRoomsOf(userId)})
         SELECT COUNT(*)::int AS wins FROM room_members m
         JOIN rooms ON rooms."roomId" = m."roomId"
         WHERE m."userId" = ${userId} AND m.score = rooms.top
@@ -176,7 +187,7 @@ export async function collectBattleTotals(userId: string): Promise<BattleTotals>
           AND ("challengerId" = ${userId} OR "opponentId" = ${userId})
       `),
     prisma.$queryRaw<{ played: number; won: number }[]>(Prisma.sql`
-        WITH rooms AS (${SCORED_GROUP_ROOMS_SQL})
+        WITH rooms AS (${scoredGroupRoomsOf(userId)})
         SELECT COUNT(*)::int AS played,
           COUNT(*) FILTER (WHERE m.score = rooms.top)::int AS won
         FROM room_members m

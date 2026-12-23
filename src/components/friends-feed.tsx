@@ -8,7 +8,7 @@
  * the bravos your friends gave them.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { PartyPopper, Sparkles, Swords, Trophy } from 'lucide-react';
@@ -21,6 +21,7 @@ import {
 } from '@/lib/api-client';
 import { timeAgo } from '@/lib/friends-feed';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { RarityLabel } from './rarity-badge';
 
@@ -49,6 +50,11 @@ export function FriendsFeed() {
     }
   }, []);
   useVisiblePolling(load, 60_000, status === 'authenticated');
+  useEffect(() => {
+    const changed = () => void load();
+    window.addEventListener(FRIENDS_CHANGED_EVENT, changed);
+    return () => window.removeEventListener(FRIENDS_CHANGED_EVENT, changed);
+  }, [load]);
 
   async function cheer(key: string) {
     setBusy(key);
@@ -68,6 +74,8 @@ export function FriendsFeed() {
   }
 
   if (status !== 'authenticated') return null;
+  // Never loaded: the friends list below it already says so.
+  if (items === null && error) return null;
 
   return (
     <section className="panel space-y-3 p-4" aria-label="This week with friends">
@@ -81,7 +89,7 @@ export function FriendsFeed() {
         </p>
       ) : null}
       {items === null && !error ? (
-        <p role="status" className="text-sm text-ink-muted">
+        <p role="status" aria-busy="true" className="text-sm text-ink-muted">
           Loading…
         </p>
       ) : null}
@@ -103,6 +111,7 @@ export function FriendsFeed() {
                     <span className="font-semibold text-ink">You</span>
                   ) : (
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${item.userId}`}
                       className="font-semibold text-ink hover:underline"
                     >
@@ -118,7 +127,11 @@ export function FriendsFeed() {
                           a <RarityLabel rarity={item.rarity} />,{' '}
                         </>
                       ) : null}
-                      <Link href={`/card/${item.cardId}`} className="font-medium hover:underline">
+                      <Link
+                        prefetch={false}
+                        href={`/card/${item.cardId}`}
+                        className="font-medium hover:underline"
+                      >
                         {item.subject}
                       </Link>
                     </>

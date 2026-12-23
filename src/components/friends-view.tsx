@@ -11,7 +11,7 @@
  * outright, so a future request starts clean.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
@@ -29,9 +29,11 @@ import {
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
+import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -57,6 +59,9 @@ export function FriendsView() {
   const [isWorking, setIsWorking] = useState(false);
   const [unfriending, setUnfriending] = useState<FriendView | null>(null);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadedRef = useRef(false);
+
   const refresh = useCallback(async () => {
     try {
       const result = await listFriends();
@@ -64,8 +69,12 @@ export function FriendsView() {
       setIncoming(result.incoming);
       setOutgoing(result.outgoing);
       setNextCursors(result.nextCursors ?? EMPTY_NEXT_CURSORS);
+      loadedRef.current = true;
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load friends.'));
+      const message = errorMessage(cause, 'Could not load friends.');
+      if (loadedRef.current) notify(message);
+      else setLoadError(message);
     } finally {
       setIsLoading(false);
     }
@@ -134,13 +143,19 @@ export function FriendsView() {
     }
   }
 
+  const answering = useRef(new Set<string>());
   async function answer(friendshipId: string, action: 'ACCEPT' | 'REJECT') {
+    // The request stays on screen until the list is read again: a second tap does nothing.
+    if (answering.current.has(friendshipId)) return;
+    answering.current.add(friendshipId);
     try {
       await respondFriendRequest(friendshipId, action);
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
       await refresh();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not answer the request.'));
+    } finally {
+      answering.current.delete(friendshipId);
     }
   }
 
@@ -151,6 +166,7 @@ export function FriendsView() {
   ) {
     try {
       await removeFriend(friendshipId);
+      window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
       notify(successMessage, 'success');
       await refresh();
     } catch (cause) {
@@ -161,7 +177,7 @@ export function FriendsView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -170,7 +186,7 @@ export function FriendsView() {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Users className="h-10 w-10 text-slate-600" aria-hidden />
+        <Users className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see friends</h2>
         </div>
@@ -194,7 +210,7 @@ export function FriendsView() {
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
             />
             <input
@@ -204,7 +220,7 @@ export function FriendsView() {
               placeholder="Search players…"
               aria-label="Search players"
               minLength={2}
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
           <button
@@ -230,6 +246,7 @@ export function FriendsView() {
                   className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
                 >
                   <Link
+                    prefetch={false}
                     href={`/profile?userId=${player.id}`}
                     title={`View ${player.username}'s profile`}
                     className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
@@ -244,11 +261,12 @@ export function FriendsView() {
                     <span className="block truncate text-sm font-medium text-ink-body">
                       {player.username}
                     </span>
-                    <span className="block text-xs tabular-nums text-slate-500">
+                    <span className="block text-xs tabular-nums text-ink-muted">
                       {player.cards} card{player.cards === 1 ? '' : 's'}
                     </span>
                   </span>
                   <Link
+                    prefetch={false}
                     href={`/profile?userId=${player.id}`}
                     className="btn-ghost !px-3 !py-1.5 text-xs"
                   >
@@ -263,7 +281,7 @@ export function FriendsView() {
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
               No players match that search.
             </p>
           )
@@ -272,9 +290,17 @@ export function FriendsView() {
 
       {isLoading ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading friends</span>
         </div>
+      ) : loadError ? (
+        <LoadError
+          message={loadError}
+          onRetry={async () => {
+            window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
+            await refresh();
+          }}
+        />
       ) : (
         <>
           {/* ------------------------------------------------------ Incoming */}
@@ -291,6 +317,7 @@ export function FriendsView() {
                     className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${request.userId}`}
                       title={`View ${request.username}'s profile`}
                       className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
@@ -308,7 +335,7 @@ export function FriendsView() {
                       <button
                         type="button"
                         onClick={() => void answer(request.friendshipId, 'ACCEPT')}
-                        className="btn-primary flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-primary tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden />
                         Accept
@@ -316,7 +343,7 @@ export function FriendsView() {
                       <button
                         type="button"
                         onClick={() => void answer(request.friendshipId, 'REJECT')}
-                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden />
                         Decline
@@ -352,6 +379,7 @@ export function FriendsView() {
                     className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${friend.userId}`}
                       title={`View ${friend.username}'s profile`}
                       className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
@@ -377,22 +405,24 @@ export function FriendsView() {
                     </Link>
                     <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                       <Link
+                        prefetch={false}
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
-                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <Swords className="h-3.5 w-3.5" aria-hidden />
                         Battle
                       </Link>
                       <Link
+                        prefetch={false}
                         href={`/messages?with=${friend.userId}`}
-                        className="btn-ghost flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         Message
                       </Link>
                       <button
                         type="button"
                         onClick={() => setUnfriending(friend)}
-                        className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:text-red-300"
+                        className="shrink-0 rounded-lg p-1.5 text-ink-muted transition-colors hover:text-red-300"
                         title={`Unfriend ${friend.username}`}
                         aria-label={`Unfriend ${friend.username}`}
                       >
@@ -403,7 +433,7 @@ export function FriendsView() {
                 ))}
               </ul>
             ) : (
-              <p className="py-4 text-center text-sm text-slate-500">
+              <p className="py-4 text-center text-sm text-ink-muted">
                 Search for a player above to send a friend request.
               </p>
             )}
@@ -430,6 +460,7 @@ export function FriendsView() {
                     className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
+                      prefetch={false}
                       href={`/profile?userId=${request.userId}`}
                       title={`View ${request.username}'s profile`}
                       className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
@@ -571,16 +602,16 @@ function RelationshipAction({
 }) {
   switch (player.relationship) {
     case 'self':
-      return <span className="text-xs text-slate-500">That&apos;s you</span>;
+      return <span className="text-xs text-ink-muted">That&apos;s you</span>;
     case 'friends':
       return (
         <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Friends</span>
       );
     case 'pending_out':
-      return <span className="text-xs text-slate-500">Request sent</span>;
+      return <span className="text-xs text-ink-muted">Request sent</span>;
     case 'pending_in':
       return (
-        <Link href="/friends" className="text-xs font-medium text-blue-400 hover:text-blue-300">
+        <Link href="/friends" className="text-xs font-medium text-ink-accent hover:underline">
           Answer below
         </Link>
       );

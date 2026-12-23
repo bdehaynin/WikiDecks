@@ -23,12 +23,16 @@ import {
   unwantWishlistBulk,
   type WishlistCardView,
 } from '@/lib/api-client';
+import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
+import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { ArtworkFallback, WikiCard } from './wiki-card';
 import { cardGridClassName } from './card-grid-size';
@@ -38,6 +42,7 @@ const PAGE_SIZE = 60;
 export function CollectionWishlistView() {
   const { data: session, status } = useSession();
   const userId = session?.user?.id ?? null;
+  const { isPro } = usePlayer();
   const { notify } = useToast();
 
   const [cards, setCards] = useState<WishlistCardView[]>([]);
@@ -51,6 +56,8 @@ export function CollectionWishlistView() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [unwished, setUnwished] = useState(false);
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -134,10 +141,14 @@ export function CollectionWishlistView() {
   if (status === 'loading' || (isLoading && cards.length === 0 && !error)) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading your wishlist</span>
       </div>
     );
+  }
+
+  if (error && cards.length === 0) {
+    return <LoadError message={error} onRetry={() => load(0)} />;
   }
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -186,28 +197,30 @@ export function CollectionWishlistView() {
         ) : null}
       </div>
 
-      <div className="panel p-4">
-        <label
-          htmlFor="wishlist-search"
-          className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-        >
-          Search
-        </label>
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-            aria-hidden
-          />
-          <input
-            id="wishlist-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search your wishlist…"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
+      {total > 0 || search || debouncedSearch ? (
+        <div className="panel p-4">
+          <label
+            htmlFor="wishlist-search"
+            className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
+          >
+            Search
+          </label>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              aria-hidden
+            />
+            <input
+              id="wishlist-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search your wishlist…"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {error ? (
         <p
@@ -218,9 +231,9 @@ export function CollectionWishlistView() {
         </p>
       ) : null}
 
-      {cards.length === 0 && !error ? (
+      {cards.length === 0 ? (
         <EmptyState
-          icon={<Heart className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<Heart className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={debouncedSearch ? 'No wanted card matches' : 'Your wishlist is empty'}
           description={
             debouncedSearch ? (
@@ -228,11 +241,11 @@ export function CollectionWishlistView() {
             ) : (
               <>
                 Wishlist cards from the{' '}
-                <Link href="/catalog" className="text-blue-400 hover:text-blue-300">
+                <Link href="/catalog" className="text-ink-accent hover:underline">
                   Catalog
                 </Link>{' '}
                 or a whole set from{' '}
-                <Link href="/collection/sets" className="text-blue-400 hover:text-blue-300">
+                <Link href="/collection/sets" className="text-ink-accent hover:underline">
                   Sets & rewards
                 </Link>
                 .
@@ -282,7 +295,7 @@ export function CollectionWishlistView() {
                       card={toDisplayCardFromWishlist(row)}
                       size="md"
                       gridDensity="medium"
-                      onSelect={selecting ? () => toggle(row.wikiTitle) : undefined}
+                      onSelect={selecting ? () => toggle(row.wikiTitle) : setDetails}
                     />
                   )}
                   {selecting ? (
@@ -292,7 +305,7 @@ export function CollectionWishlistView() {
                       aria-pressed={isSelected}
                       aria-label={`${isSelected ? 'Deselect' : 'Select'} ${row.displayTitle}`}
                       className={cn(
-                        'absolute right-2 top-2 rounded-md border p-1 shadow-sm backdrop-blur-sm',
+                        'absolute right-2 top-2 z-30 rounded-md border p-1 shadow-sm backdrop-blur-sm',
                         isSelected
                           ? 'border-emerald-300 bg-emerald-400 text-emerald-950'
                           : 'border-white/60 bg-black/50 text-white',
@@ -311,7 +324,7 @@ export function CollectionWishlistView() {
                       disabled={busy}
                       aria-label={`Remove ${row.displayTitle} from your wishlist`}
                       title="Remove from wishlist"
-                      className="absolute right-2 top-2 rounded-lg bg-black/70 p-1.5 text-slate-300 ring-1 ring-white/20 transition-colors hover:bg-black/90 hover:text-white disabled:opacity-50"
+                      className="absolute right-2 top-2 z-30 rounded-lg bg-black/70 p-1.5 text-slate-300 ring-1 ring-white/20 transition-colors hover:bg-black/90 hover:text-white disabled:opacity-50"
                     >
                       <X className="h-4 w-4" aria-hidden />
                     </button>
@@ -387,6 +400,20 @@ export function CollectionWishlistView() {
           busy={busy}
           onConfirm={() => void clearAll()}
           onCancel={() => setConfirmClear(false)}
+        />
+      ) : null}
+      {details ? (
+        <CardDetailsModal
+          card={details}
+          owner={null}
+          isPro={isPro}
+          onClose={() => {
+            setDetails(null);
+            if (unwished) void load(pageIndex);
+            setUnwished(false);
+          }}
+          onChanged={() => undefined}
+          onWishlistChange={(wished) => setUnwished(!wished)}
         />
       ) : null}
     </div>

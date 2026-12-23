@@ -12,7 +12,7 @@
  * the shop preview and the stage cannot disagree about what is owned.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, CreditCard, Crown, Loader2, LogIn, Store } from 'lucide-react';
@@ -30,6 +30,7 @@ import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -61,22 +62,28 @@ export function ShopView() {
 
   const isSignedIn = Boolean(session?.user);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
       const state = await getCosmetics();
       setItems(state.items);
       setEquipped(state.equipped);
+      setLoadError(null);
     } catch (cause) {
-      notify(errorMessage(cause, 'Could not load the shop.'));
+      setLoadError(errorMessage(cause, 'Could not load the shop.'));
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  /** Set at once, where `busy` waits for the next render: a double tap buys once. */
+  const buying = useRef(false);
   async function buy(item: CosmeticStoreItem) {
-    if (busy) return;
+    if (busy || buying.current) return;
+    buying.current = true;
     setBusy(`buy:${item.id}`);
     try {
       const result = await buyCosmetic(
@@ -93,6 +100,7 @@ export function ShopView() {
     } catch (cause) {
       notify(errorMessage(cause, 'Could not complete the purchase.'));
     } finally {
+      buying.current = false;
       setBusy(null);
     }
   }
@@ -117,10 +125,12 @@ export function ShopView() {
     }
   }
 
+  if (items === null && loadError) return <LoadError message={loadError} onRetry={load} />;
+
   if (status === 'loading' || items === null) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading the shop</span>
       </div>
     );
@@ -134,7 +144,7 @@ export function ShopView() {
       <CurrencySelector />
       {!isSignedIn ? (
         <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
-          <Store className="h-8 w-8 text-slate-600" aria-hidden />
+          <Store className="h-8 w-8 text-ink-muted" aria-hidden />
           <p className="max-w-md text-sm text-ink-muted">Sign in to buy and equip cosmetics.</p>
           <Link href="/login?callbackUrl=/shop" className="btn-primary">
             <LogIn className="h-4 w-4" aria-hidden />
@@ -215,7 +225,7 @@ function ShopSection({
                     </span>
                   ) : null}
                 </h3>
-                <p className="mt-0.5 line-clamp-2 min-h-[2rem] text-xs text-slate-500">
+                <p className="mt-0.5 line-clamp-2 min-h-[2rem] text-xs text-ink-muted">
                   {item.description}
                 </p>
                 <p className="mt-1 font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">

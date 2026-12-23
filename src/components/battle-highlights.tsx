@@ -40,7 +40,7 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
             <figcaption className="mt-2 text-center text-xs text-ink-muted">
               <span className="font-semibold text-ink">Decisive card</span>
               <br />
-              {name(decisive.attackerId)} · −{decisive.damage.toLocaleString()} HP
+              {name(decisive.attackerId)} · −{decisive.damage.toLocaleString('en-US')} HP
             </figcaption>
           </figure>
         ) : null}
@@ -56,7 +56,7 @@ export function BattleHighlightsPanel({ view, userId }: { view: BattleView; user
                 {p.biggestHit ? (
                   <span>
                     Biggest hit: <strong className="text-ink">{p.biggestHit.cardTitle}</strong>,{' '}
-                    {p.biggestHit.damage.toLocaleString()} HP
+                    {p.biggestHit.damage.toLocaleString('en-US')} HP
                   </span>
                 ) : (
                   <span>Every attack was defended</span>

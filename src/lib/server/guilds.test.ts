@@ -91,7 +91,7 @@ describe('guild membership concurrency', () => {
     const conflict = { code: 'P2034' };
     mocks.transaction.mockRejectedValue(conflict);
     await expect(joinGuild('player', 'guild')).rejects.toEqual(conflict);
-    expect(mocks.transaction).toHaveBeenCalledTimes(3);
+    expect(mocks.transaction).toHaveBeenCalledTimes(7);
 
     mocks.transaction.mockClear();
     const unavailable = new Error('database unavailable');
@@ -193,10 +193,10 @@ describe('guild directory ranking', () => {
     ];
     const sql = [...template].join(' ');
     expect(sql).toContain('FROM guild_members gm');
-    expect(sql).toContain('JOIN user_cards uc');
+    expect(sql).toContain('FROM user_cards uc');
     expect(sql).toContain('FROM guild_activities a');
     expect(sql).toContain('guildScoringDisabled');
-    expect(sql).toContain('ORDER BY gt.score DESC, g.id ASC');
+    expect(sql).toContain('ORDER BY top.score DESC, g.id ASC');
     expect(parameters).toContain('Old');
     expect(parameters).toContain(100);
     expect(parameters).toContain(true);

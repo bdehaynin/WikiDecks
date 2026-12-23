@@ -1,4 +1,5 @@
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
+import { withoutEmptyBrackets } from '@/lib/card-summary';
 import type { RarityTier } from '@/lib/scoring';
 import type { BattleRatingResult } from './battle-rating';
 import { battleAttack } from './linked-cards';
@@ -221,6 +222,22 @@ const FALLBACK_DEMONYMS = (
 ).split(' ');
 /** Nationality-style names ("American", "Frankish"): the only names a generic list can match. */
 const DEMONYM_SHAPE = /^\p{Lu}\p{L}+(an|ish|ese|ch|ic|i)$/u;
+/** One-word countries, so a missing country sits among countries, not nationalities. */
+const COUNTRIES = (
+  'Albania Algeria Angola Argentina Armenia Australia Austria Azerbaijan Bangladesh Belarus ' +
+  'Belgium Bolivia Botswana Brazil Bulgaria Cambodia Cameroon Canada Chad Chile China Colombia ' +
+  'Croatia Cuba Cyprus Denmark Ecuador Egypt Eritrea Estonia Ethiopia Finland France Gabon ' +
+  'Georgia Germany Ghana Greece Guatemala Haiti Honduras Hungary Iceland India Indonesia Iran ' +
+  'Iraq Ireland Israel Italy Jamaica Japan Jordan Kazakhstan Kenya Kosovo Kuwait Laos Latvia ' +
+  'Lebanon Liberia Libya Lithuania Luxembourg Madagascar Malawi Malaysia Mali Malta Mexico ' +
+  'Moldova Mongolia Montenegro Morocco Mozambique Myanmar Namibia Nepal Netherlands Nicaragua ' +
+  'Niger Nigeria Norway Oman Pakistan Panama Paraguay Peru Philippines Poland Portugal Qatar ' +
+  'Romania Russia Rwanda Senegal Serbia Slovakia Slovenia Somalia Spain Sudan Sweden ' +
+  'Switzerland Syria Taiwan Tajikistan Tanzania Thailand Togo Tunisia Turkey Turkmenistan ' +
+  'Uganda Ukraine Uruguay Uzbekistan Venezuela Vietnam Yemen Zambia Zimbabwe'
+).split(' ');
+const COUNTRY_NAMES: ReadonlySet<string> = new Set(COUNTRIES);
+const isDemonym = (name: string) => DEMONYM_SHAPE.test(name) && !COUNTRY_NAMES.has(name);
 const FALLBACK_WORDS = (
   'established founded designed developed published produced recorded released elected ' +
   'appointed located situated discovered invented described composed directed organized ' +
@@ -275,6 +292,39 @@ function clozeWords(sentence: string, titleWords: ReadonlySet<string>): string[]
   );
 }
 
+/** Whether at most `limit` letters separate two words. */
+function withinEdits(a: string, b: string, limit: number): boolean {
+  if (Math.abs(a.length - b.length) > limit) return false;
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      next.push(
+        Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)),
+      );
+    }
+    row = next;
+  }
+  return row[b.length]! <= limit;
+}
+
+/**
+ * Whether the title, shown above the question, gives the answer away: a plural
+ * ("Volcanoes" for "Volcano") or another spelling of one of its words.
+ */
+function hintedByTitle(answer: string, titleWords: ReadonlySet<string>): boolean {
+  return answer
+    .toLowerCase()
+    .split(/\s+/)
+    .some(
+      (word) =>
+        word.length >= 5 &&
+        [...titleWords].some(
+          (title) => title.length >= 5 && withinEdits(word, title, title.length >= 7 ? 2 : 1),
+        ),
+    );
+}
+
 /** Picks the three wrong options that look most like the answer. */
 function clozeDistractors(
   kind: ClozeKind,
@@ -294,6 +344,9 @@ function clozeDistractors(
     !containsTerm(sentence, option) &&
     !containsTerm(option, answer) &&
     !containsTerm(answer, option) &&
+    // A country among nationalities, or the reverse, answers itself.
+    !(COUNTRY_NAMES.has(answer) && isDemonym(option)) &&
+    !(isDemonym(answer) && COUNTRY_NAMES.has(option)) &&
     (!before || vowel(option) === vowel(answer));
   if (kind === 'year') {
     // Years named elsewhere in the article are the strongest wrong answers.
@@ -307,17 +360,27 @@ function clozeDistractors(
   const words = answer.split(/\s+/).length;
   const suffix = answer.slice(-2).toLowerCase();
   const score = (option: string) =>
-    kind === 'name'
-      ? Math.abs(option.split(/\s+/).length - words) * 10 +
-        (option.toLowerCase().endsWith(suffix) ? 0 : 4) +
-        Math.abs(option.length - answer.length) / 4
-      : (option.toLowerCase().endsWith(suffix) ? 0 : 10) + Math.abs(option.length - answer.length);
+    // Any country is a fair match: the closest spellings would always be the same three.
+    COUNTRY_NAMES.has(answer) && COUNTRY_NAMES.has(option)
+      ? 0
+      : kind === 'name'
+        ? Math.abs(option.split(/\s+/).length - words) * 10 +
+          (option.toLowerCase().endsWith(suffix) ? 0 : 4) +
+          Math.abs(option.length - answer.length) / 4
+        : (option.toLowerCase().endsWith(suffix) ? 0 : 10) +
+          Math.abs(option.length - answer.length);
   // Article terms get a head start: a real but wrong name from the same
   // article beats a generic one of the same shape.
   const ranked = [
     ...shuffled(pool, random).map((option) => ({ option, rank: score(option) - 3 })),
     ...shuffled(
-      kind === 'word' ? FALLBACK_WORDS : DEMONYM_SHAPE.test(answer) ? FALLBACK_DEMONYMS : [],
+      kind === 'word'
+        ? FALLBACK_WORDS
+        : COUNTRY_NAMES.has(answer)
+          ? COUNTRIES
+          : isDemonym(answer)
+            ? FALLBACK_DEMONYMS
+            : [],
       random,
     )
       .map((option) => ({ option, rank: score(option) }))
@@ -333,21 +396,23 @@ function clozeDistractors(
 }
 
 const ABBREVIATIONS = new Set(
-  'mr mrs ms dr st jr sr vs no inc ltd co mt ft gen col lt sgt rev prof approx ca'.split(' '),
+  'mr mrs ms dr st jr sr vs no inc ltd co mt ft gen col lt sgt rev prof approx ca fl cf al'.split(
+    ' ',
+  ),
 );
 
-/** Splits on sentence ends, but not after initials ("U.S.", "W.") or abbreviations. */
+/** Splits on sentence ends, but not after initials ("U.S.", "W."), dates ("c. 800") or abbreviations. */
 export function clozeSentences(text: string): string[] {
   const sentences: string[] = [];
   let current = '';
-  for (const piece of text.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/)) {
+  for (const piece of withoutEmptyBrackets(text)
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/)) {
     current = current ? `${current} ${piece}` : piece;
     const last = /([\p{L}]+)[.!?]$/u.exec(piece)?.[1] ?? '';
     const abbreviation =
       piece.endsWith('.') &&
-      (/^\p{Lu}$/u.test(last) ||
-        ABBREVIATIONS.has(last.toLowerCase()) ||
-        /\.\p{L}\.$/u.test(piece));
+      (/^\p{L}$/u.test(last) || ABBREVIATIONS.has(last.toLowerCase()) || /\.\p{L}\.$/u.test(piece));
     if (!abbreviation) {
       sentences.push(current.trim());
       current = '';
@@ -373,11 +438,25 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
  * in the article (other years it mentions, other people and places it names,
  * words with the same ending), never generic filler, and never a term the
  * question sentence itself shows.
+ *
+ * A one-line article has too few terms of its own for three wrong options.
+ * Only then are they borrowed from `elsewhere`, the texts of other cards.
  */
 export function articleQuiz(
   card: BattleCard,
   random: () => number,
   limit = 3,
+  elsewhere: readonly string[] = [],
+): BattleQuizQuestion[] {
+  const own = clozeQuestions(card, random, limit, []);
+  return own.length || !elsewhere.length ? own : clozeQuestions(card, random, limit, elsewhere);
+}
+
+function clozeQuestions(
+  card: BattleCard,
+  random: () => number,
+  limit: number,
+  elsewhere: readonly string[],
 ): BattleQuizQuestion[] {
   const sentences = clozeSentences(card.snippet).filter(
     (sentence) => sentence.length > 30 && sentence.length < 500,
@@ -388,11 +467,12 @@ export function articleQuiz(
       .split(/[^\p{L}\d]+/u)
       .filter(Boolean),
   );
-  const text = sentences.join(' ');
+  const sources = [...sentences, ...elsewhere.flatMap(clozeSentences)];
+  const text = sources.join(' ');
   const pools: Record<ClozeKind, string[]> = {
     year: [...new Set(text.match(YEAR_PATTERN) ?? [])],
-    name: [...new Set(sentences.flatMap((sentence) => clozeNames(sentence, titleWords)))],
-    word: [...new Set(sentences.flatMap((sentence) => clozeWords(sentence, titleWords)))],
+    name: [...new Set(sources.flatMap((sentence) => clozeNames(sentence, titleWords)))],
+    word: [...new Set(sources.flatMap((sentence) => clozeWords(sentence, titleWords)))],
   };
   const questions: BattleQuizQuestion[] = [];
   const used = new Set<string>();
@@ -409,6 +489,11 @@ export function articleQuiz(
         .sort((a, b) => b.length - a.length)
         .map((word) => ['word', word] as [ClozeKind, string]),
     ];
+    // Last resort only: a card with a short summary still needs its questions.
+    const hinted = new Set(
+      candidates.filter(([, answer]) => hintedByTitle(answer, titleWords)).map(([, a]) => a),
+    );
+    candidates.sort(([, a], [, b]) => Number(hinted.has(a)) - Number(hinted.has(b)));
     for (const [kind, answer] of candidates) {
       if (used.has(answer.toLowerCase())) continue;
       const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random);

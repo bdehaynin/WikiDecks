@@ -24,7 +24,7 @@ import { achievementByCode } from '@/lib/achievements';
 import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
 import { prisma } from '@/lib/prisma';
 import { rarityRank } from '@/lib/scoring';
-import { soldNoticeParts } from '@/lib/sale-notice';
+import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -48,7 +48,8 @@ export interface NotificationItem {
     | 'guild_gift'
     | 'pro_gift'
     | 'contest_prize'
-    | 'achievement_ready';
+    | 'achievement_ready'
+    | 'message';
   title: string;
   detail: string;
   href: string;
@@ -77,6 +78,7 @@ export async function GET() {
       contestPrizes,
       guildGifts,
       readyAchievements,
+      unreadMessages,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: { bidderId: userId, auction: { status: 'ACTIVE' } },
@@ -253,6 +255,14 @@ export async function GET() {
         orderBy: { unlockedAt: 'desc' },
         take: 10,
       }),
+      prisma.directMessage.groupBy({
+        by: ['senderId'],
+        where: { receiverId: userId, readAt: null },
+        _count: { _all: true },
+        _max: { createdAt: true },
+        orderBy: { _max: { createdAt: 'desc' } },
+        take: 10,
+      }),
     ]);
 
     // Latest bid per auction wins; only auctions I no longer lead qualify.
@@ -297,8 +307,8 @@ export async function GET() {
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
         title: `Outbid on ${bid.auction.userCard.card.displayTitle}`,
-        detail: `Current bid: ${bid.auction.currentBid} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
-        href: '/auctions',
+        detail: `Current bid: ${bid.auction.currentBid.toLocaleString('en-US')} WikiCoins. Any WikiCoins you had held for this bid were refunded automatically.`,
+        href: auctionSearchPath(bid.auction.userCard.card.displayTitle),
         createdAt: bid.auction.updatedAt.toISOString(),
       });
     }
@@ -384,8 +394,8 @@ export async function GET() {
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
         title: `Wishlist card listed: ${lot.userCard.card.displayTitle}`,
-        detail: `Current bid: ${standing} WikiCoins.`,
-        href: '/auctions',
+        detail: `Current bid: ${standing.toLocaleString('en-US')} WikiCoins.`,
+        href: auctionSearchPath(lot.userCard.card.displayTitle),
         createdAt: lot.createdAt.toISOString(),
       });
     }
@@ -399,7 +409,7 @@ export async function GET() {
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.userCard.card.displayTitle} sold`,
-        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString()} WikiCoins. Your proceeds were added to your balance.`,
+        detail: `${buyer} bought it for ${sale.currentBid.toLocaleString('en-US')} WikiCoins. Your proceeds were added to your balance.`,
         href: '/auctions',
         createdAt: sale.updatedAt.toISOString(),
       });
@@ -468,9 +478,32 @@ export async function GET() {
         id: `achievement_ready:${ready.id}`,
         kind: 'achievement_ready',
         title: `Achievement unlocked: ${def.name}`,
-        detail: `Claim your ${def.rewardWB.toLocaleString()} WikiCoins on the Achievements page.`,
+        detail: `Claim your ${def.rewardWB.toLocaleString('en-US')} WikiCoins on the Achievements page.`,
         href: '/achievements',
         createdAt: ready.unlockedAt.toISOString(),
+      });
+    }
+
+    // One line per sender, so a long chat never fills the list.
+    const senders = unreadMessages.length
+      ? await prisma.user.findMany({
+          where: { id: { in: unreadMessages.map((row) => row.senderId) } },
+          select: { id: true, username: true },
+        })
+      : [];
+    const senderNames = new Map(senders.map((sender) => [sender.id, sender.username]));
+    for (const row of unreadMessages) {
+      const username = senderNames.get(row.senderId);
+      const latest = row._max.createdAt;
+      if (!username || !latest) continue;
+      const count = row._count._all;
+      notifications.push({
+        id: `message:${row.senderId}`,
+        kind: 'message',
+        title: `${count === 1 ? 'New message' : `${count} new messages`} from ${username}`,
+        detail: 'Read it in Messages.',
+        href: `/messages?with=${row.senderId}`,
+        createdAt: latest.toISOString(),
       });
     }
 

@@ -12,11 +12,10 @@
  * drift apart.
  */
 
-import { after, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { sendWebPush } from '@/lib/server/web-push';
-import { emailAuctionNotice, OUTBID_EMAIL } from '@/lib/server/email-notices';
+import { notifyOutbid } from '@/lib/server/outbid-notice';
 import { placeBid } from '@/lib/auctions/engine';
 
 export const runtime = 'nodejs';
@@ -116,16 +115,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         );
       case 'ok':
         if (result.outbidBidderId) {
-          await sendWebPush(result.outbidBidderId, {
-            title: 'You were outbid',
-            body: 'Your WikiCoins have been refunded. Open the marketplace to bid again.',
-            url: '/auctions',
-            tag: `outbid:${result.auctionId}:${result.amount}`,
-          });
-          const outbidId = result.outbidBidderId;
-          const auctionId = result.auctionId;
-          // After the response: the email must never slow down or fail a bid.
-          after(() => emailAuctionNotice(outbidId, 'OUTBID', auctionId, OUTBID_EMAIL));
+          await notifyOutbid(result.outbidBidderId, result.auctionId, result.amount);
         }
         return NextResponse.json(
           {

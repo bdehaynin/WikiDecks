@@ -19,6 +19,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
+import { inviteLine, SIGN_IN_THROTTLED } from '@/lib/auth-entry';
+import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
@@ -64,7 +66,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    searchParams.get('error') === 'google'
+      ? 'Google sign-in did not finish. Try again, or use an email and password.'
+      : null,
+  );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
   // Single-use bot token for registration. Bumped after a rejected attempt
@@ -91,11 +97,28 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
     };
   }, []);
 
+  // Switching between the two forms keeps what was typed, not the old errors.
+  const [shownMode, setShownMode] = useState(mode);
+  if (shownMode !== mode) {
+    setShownMode(mode);
+    setError(null);
+    setFieldErrors({});
+    setTurnstileToken(null);
+  }
+
   const isRegister = mode === 'register';
   const botCheckPassed = !isRegister || !isTurnstileConfigured || turnstileToken !== null;
 
   async function handleGoogle() {
     setError(null);
+    // Google refuses sign-ins from the browsers inside Instagram, TikTok and
+    // the like, with an error page that leads nowhere.
+    if (isInAppBrowser(navigator.userAgent)) {
+      setError(
+        `Google sign-in does not work inside this app. Open ${window.location.host} in your browser, or use an email and password.`,
+      );
+      return;
+    }
     setGooglePending(true);
     try {
       // Full redirect: Google's consent screen lives off-site, so there is
@@ -131,7 +154,10 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           body: JSON.stringify({ email, username, password, turnstileToken }),
         });
 
-        const data = (await response.json()) as { error?: string; field?: string };
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          field?: string;
+        };
 
         if (!response.ok) {
           const message = data.error ?? 'Could not create your account.';
@@ -160,7 +186,11 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         // unknown account and a wrong password so this form cannot be used to
         // discover which emails are registered.
         setError(
-          isRegister ? 'Could not sign you in. Please try again.' : 'Invalid email or password.',
+          result.error === SIGN_IN_THROTTLED
+            ? 'Too many attempts. Wait 15 minutes and try again.'
+            : isRegister
+              ? 'Could not sign you in. Please try again.'
+              : 'Invalid email or password.',
         );
         return;
       }
@@ -181,12 +211,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
   return (
     <div className="panel mx-auto w-full max-w-md p-6">
-      <h1 className="text-xl font-semibold text-ink">
+      <h2 className="text-xl font-semibold text-ink">
         {isRegister ? 'Create your account' : 'Sign in'}
-      </h1>
+      </h2>
       {isRegister ? (
         <p className="mt-1 text-sm text-ink-muted">
-          New accounts start with 10 packs. Earn WikiCoins through play.
+          {inviteLine(callbackUrl) ??
+            'New accounts start with 10 packs. Earn WikiCoins through play.'}
         </p>
       ) : null}
 
@@ -230,7 +261,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
 
         {isRegister ? null : (
           <p className="-mt-2 text-right text-xs">
-            <Link href="/forgot-password" className="text-blue-400 hover:text-blue-300">
+            <Link href="/forgot-password" className="text-ink-accent hover:underline">
               Forgot your password?
             </Link>
           </p>
@@ -251,13 +282,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         ) : null}
 
         {isRegister ? (
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-ink-muted">
             By creating an account you accept the{' '}
-            <Link href="/legal/terms" className="text-blue-400 hover:text-blue-300">
+            <Link href="/legal/terms" className="text-ink-accent hover:underline">
               Terms
             </Link>{' '}
             and acknowledge the{' '}
-            <Link href="/legal/privacy" className="text-blue-400 hover:text-blue-300">
+            <Link href="/legal/privacy" className="text-ink-accent hover:underline">
               Privacy Policy
             </Link>
             .
@@ -279,7 +310,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         <>
           <div className="my-5 flex items-center gap-3" aria-hidden>
             <span className="h-px flex-1 bg-surface-border" />
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               or
             </span>
             <span className="h-px flex-1 bg-surface-border" />
@@ -307,14 +338,14 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
             type="button"
             disabled={pending || googlePending}
             onClick={() => onModeChange(isRegister ? 'login' : 'register')}
-            className="text-blue-400 hover:text-blue-300 disabled:opacity-50"
+            className="text-ink-accent hover:underline disabled:opacity-50"
           >
             {isRegister ? 'Sign in' : 'Create an account'}
           </button>
         ) : (
           <Link
             href={isRegister ? '/login' : '/register'}
-            className="text-blue-400 hover:text-blue-300"
+            className="text-ink-accent hover:underline"
           >
             {isRegister ? 'Sign in' : 'Create an account'}
           </Link>
@@ -389,14 +420,14 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
+        className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
       />
       {error ? (
         <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1 text-[11px] text-slate-500">{hint}</p>
+        <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>
       ) : null}
     </div>
   );

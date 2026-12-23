@@ -7,6 +7,7 @@ import { parseCatalogUrlState } from '@/lib/catalog-url-state';
 export const metadata: Metadata = {
   title: 'Catalog',
   description: 'Every discoverable WikiDecks card, browsable by rarity and article text.',
+  alternates: { canonical: '/catalog' },
 };
 
 /**

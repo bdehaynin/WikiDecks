@@ -15,7 +15,11 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { createGuild } from '@/lib/server/guilds';
-import { GUILD_NAME_RESERVED_MESSAGE, parseGuildInput } from '@/lib/guilds';
+import {
+  GUILD_NAME_RESERVED_MESSAGE,
+  GUILD_OFFENSIVE_MESSAGE,
+  parseGuildInput,
+} from '@/lib/guilds';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,6 +57,8 @@ export async function POST(request: Request) {
         return fail('Guild names must be 30 characters or fewer.', 400);
       case 'NAME_RESERVED':
         return fail(GUILD_NAME_RESERVED_MESSAGE, 400, { code: 'NAME_RESERVED' });
+      case 'OFFENSIVE':
+        return fail(GUILD_OFFENSIVE_MESSAGE, 400, { code: 'OFFENSIVE' });
       case 'DESCRIPTION_TOO_LONG':
         return fail('Descriptions must be 200 characters or fewer.', 400);
       case 'BAD_ICON_URL':

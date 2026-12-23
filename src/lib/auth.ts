@@ -13,9 +13,9 @@
  * their live coin balance; with a database session strategy every one of those
  * would add a round-trip purely to identify the caller.
  *
- * The trade-off is that a JWT cannot be revoked server-side without a denylist.
- * That is acceptable for a game session and would not be acceptable for
- * anything security-sensitive - see the upgrade note in the README.
+ * A JWT cannot be revoked by itself, so the token is checked against the
+ * account every few minutes (`SESSION_RECHECK_MS`): a deleted account, or one
+ * whose password was reset since that sign-in, is signed out then.
  *
  * ## What is and is not in the token
  *
@@ -35,9 +35,10 @@ import GoogleProvider from 'next-auth/providers/google';
 
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP } from '@/lib/boosters';
+import { SIGN_IN_THROTTLED } from '@/lib/auth-entry';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { usernameBlocked } from '@/lib/username';
+import { usernameBlocked, sameUsername } from '@/lib/username';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -141,10 +142,16 @@ export async function ensureOAuthUser(input: {
   });
   if (existing) {
     // Google only hands over verified addresses: the player owns this inbox.
+    // Whoever registered this address with a password never proved they do,
+    // so that password and its sessions stop working. Otherwise anyone could
+    // register someone's address first and share the account from then on.
+    // A failure here refuses the sign-in rather than leaving the door open.
     if (!existing.emailVerifiedAt) {
-      await prisma.user
-        .update({ where: { id: existing.id }, data: { emailVerifiedAt: new Date() } })
-        .catch(() => undefined);
+      const now = new Date();
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: { emailVerifiedAt: now, passwordHash: null, sessionsValidFrom: now },
+      });
     }
     const { emailVerifiedAt: _verified, ...linked } = existing;
     void _verified;
@@ -157,7 +164,7 @@ export async function ensureOAuthUser(input: {
     // (register, settings, lookups), so skip a name that only differs by
     // case instead of creating a look-alike account.
     const taken = await prisma.user.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+      where: { username: sameUsername(username) },
       select: { id: true },
     });
     if (taken) continue;
@@ -251,8 +258,14 @@ declare module 'next-auth/jwt' {
     id?: string;
     username?: string;
     avatar?: string | null;
+    /** When this sign-in happened, and when it was last checked (epoch ms). */
+    signedInAt?: number;
+    checkedAt?: number;
   }
 }
+
+/** How long a session is trusted before the account is looked at again. */
+export const SESSION_RECHECK_MS = 5 * 60 * 1000;
 
 export const authOptions: NextAuthOptions = {
   // NextAuth v4 derives the expected origin from this. It is required (not
@@ -274,6 +287,8 @@ export const authOptions: NextAuthOptions = {
 
   pages: {
     signIn: '/login',
+    // NextAuth's own error page is a bare grey box without a way back.
+    error: '/login',
   },
 
   providers: [
@@ -302,10 +317,12 @@ export const authOptions: NextAuthOptions = {
 
         // Throttle before any database work: a denied attempt learns
         // nothing and costs the attacker a bucket slot, not us a query.
-        // The response stays identical to a bad password either way.
+        // The form says so: a player who mistyped too often must not think
+        // the right password is wrong. Unknown emails are throttled alike,
+        // so the answer says nothing about which accounts exist.
         if (!(await loginAttemptAllowed(ipFromSignInRequest(req), email))) {
           console.warn('[auth] throttled sign-in attempt');
-          return null;
+          throw new Error(SIGN_IN_THROTTLED);
         }
 
         // `passwordHash` is selected explicitly so no other column can leak
@@ -395,18 +412,32 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id;
         token.username = user.username ?? user.name ?? '';
         token.avatar = user.avatar ?? null;
+        token.signedInAt = Date.now();
+        token.checkedAt = token.signedInAt;
         return token;
       }
-      if (trigger === 'update' && typeof token.id === 'string') {
-        const row = await prisma.user.findUnique({
+      if (typeof token.id !== 'string') return token;
+      const now = Date.now();
+      if (trigger !== 'update' && now - (token.checkedAt ?? 0) < SESSION_RECHECK_MS) return token;
+      let row;
+      try {
+        row = await prisma.user.findUnique({
           where: { id: token.id },
-          select: { username: true, avatar: true },
+          select: { username: true, avatar: true, sessionsValidFrom: true },
         });
-        if (row) {
-          token.username = row.username;
-          token.avatar = row.avatar;
-        }
+      } catch (error) {
+        // A database hiccup must not sign everybody out.
+        console.error('[auth] session check failed:', error);
+        return token;
       }
+      // Throwing is how NextAuth v4 ends a session: it clears the cookie.
+      if (!row) throw new Error('Session ended: the account no longer exists.');
+      if (row.sessionsValidFrom && row.sessionsValidFrom.getTime() > (token.signedInAt ?? 0)) {
+        throw new Error('Session ended: the password changed since this sign-in.');
+      }
+      token.username = row.username;
+      token.avatar = row.avatar;
+      token.checkedAt = now;
       return token;
     },
 

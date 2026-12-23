@@ -6,9 +6,39 @@
  * honoured, everything else falls back to the pack stage.
  */
 
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { safeCallbackUrl } from './auth-form';
+import { AuthForm, safeCallbackUrl } from './auth-form';
+
+const signIn = vi.hoisted(() => vi.fn());
+vi.mock('next-auth/react', () => ({ signIn, getProviders: async () => ({ google: {} }) }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  signIn.mockReset();
+});
+
+describe('Continue with Google', () => {
+  it('explains instead of leading to an error page inside Instagram and the like', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get');
+    agent.mockReturnValue('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile Instagram 300.0');
+    render(<AuthForm mode="register" />);
+    const button = await screen.findByRole('button', { name: 'Continue with Google' });
+    fireEvent.click(button);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/in your browser/);
+    expect(signIn).not.toHaveBeenCalled();
+
+    agent.mockReturnValue('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/17.0 Safari/604.1');
+    fireEvent.click(button);
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/pack' });
+  });
+});
 
 describe('safeCallbackUrl', () => {
   it('honours absolute app paths', () => {

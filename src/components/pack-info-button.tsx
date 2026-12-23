@@ -44,7 +44,8 @@ function formatRate(percent: number): string {
   if (percent <= 0) return '0%';
   if (percent < 0.1) return `${percent.toFixed(2)}%`;
   if (percent < 10) return `${percent.toFixed(1)}%`;
-  return `${Math.round(percent)}%`;
+  // One decimal, so the six chances add up to 100.
+  return `${Number(percent.toFixed(1))}%`;
 }
 
 /** The chance of each rarity for one card, as percentages, in two columns. */

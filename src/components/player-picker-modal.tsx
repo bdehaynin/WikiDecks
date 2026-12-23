@@ -10,7 +10,7 @@
  * A player with no friends yet gets a link to the Friends page instead.
  */
 
-import { useEffect, useMemo, useState, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 
@@ -18,6 +18,7 @@ import { errorMessage, listFriends, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
 import { useToast } from './toast-provider';
+import { useDialogControls } from './use-dialog-controls';
 import { UserAvatar } from './user-avatar';
 
 /** Friends load 50 at a time; this many pages covers any real friend list. */
@@ -40,6 +41,8 @@ export function PlayerPickerModal({
   onPick: (player: { id: string; username: string }) => void;
 }) {
   const { notify } = useToast();
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogControls(panel, onClose);
   const [friends, setFriends] = useState<FriendView[] | null>(null);
   const [query, setQuery] = useState('');
   const [rowLimit, setRowLimit] = useState(ROW_BATCH);
@@ -93,6 +96,8 @@ export function PlayerPickerModal({
       role="presentation"
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Choose a friend to trade with"
@@ -118,7 +123,7 @@ export function PlayerPickerModal({
 
         {friends === null ? (
           <div className="flex justify-center py-6">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
             <span className="sr-only">Loading friends</span>
           </div>
         ) : friends.length === 0 ? (
@@ -133,7 +138,7 @@ export function PlayerPickerModal({
           <>
             <div className="relative shrink-0">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                 aria-hidden
               />
               <input
@@ -146,7 +151,7 @@ export function PlayerPickerModal({
                 placeholder="Search your friends…"
                 aria-label="Search your friends"
                 // 16px on phones: iOS zooms the page into smaller fields.
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-base text-ink-body placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-base text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
               />
             </div>
             {shown.length > 0 ? (
@@ -188,7 +193,7 @@ export function PlayerPickerModal({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-slate-500 ring-1 ring-surface-border">
+              <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
                 No friend matches that name.
               </p>
             )}

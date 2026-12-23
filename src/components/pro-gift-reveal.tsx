@@ -52,7 +52,7 @@ export function ProGiftReveal() {
     });
     setGifts((current) => current.slice(1));
   };
-  const until = new Date(gift.endsAt).toLocaleDateString(undefined, {
+  const until = new Date(gift.endsAt).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

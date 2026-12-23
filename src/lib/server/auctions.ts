@@ -14,11 +14,13 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { after } from 'next/server';
 
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
+import { afterResponse } from '@/lib/server/after-response';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
-import { soldNoticeParts } from '@/lib/sale-notice';
+import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
-import { isTransactionConflict } from './transaction-errors';
+import { bidCounts } from './page-counts';
+import { retryOnConflict } from './transaction-errors';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -54,14 +56,7 @@ class AuctionRace extends Error {
 async function auctionTransaction<T>(
   run: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await prisma.$transaction(run, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      const conflict = isTransactionConflict(error);
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+  return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }));
 }
 
 // ---------------------------------------------------------------------------
@@ -94,9 +89,9 @@ export async function createListing(
   // Predicate reads protect both the one-live-listing-per-copy rule and
   // the seller's active-listing cap. Retry after a rival insert commits so
   // its result becomes an ordinary already-listed/capped response.
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      const result = await prisma.$transaction(
+  const result = await retryOnConflict(
+    () =>
+      prisma.$transaction(
         async (tx) => {
           await lockUserCardRows(tx, [input.userCardId]);
           if (await hasBattleLockedCopy(tx, [input.userCardId])) {
@@ -155,16 +150,11 @@ export async function createListing(
           return { kind: 'ok', auction, cap } as const;
         },
         { isolationLevel: 'Serializable' },
-      );
-      if (result.kind === 'ok') scheduleWishlistAlerts(result.auction.id);
-      return result;
-    } catch (error) {
-      const conflict =
-        isTransactionConflict(error) ||
-        (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002');
-      if (!conflict || attempt >= 2) throw error;
-    }
-  }
+      ),
+    { uniqueRace: true },
+  );
+  if (result.kind === 'ok') scheduleWishlistAlerts(result.auction.id);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +205,7 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
         sendWebPush(wanter.userId, {
           title: `On your wishlist: ${title} is up for auction`,
           body: price,
-          url: '/auctions',
+          url: auctionSearchPath(title),
           tag: `wishlist:${auctionId}`,
         }),
       ),
@@ -265,6 +255,52 @@ export type PlaceBidResult =
   | { kind: 'insufficient'; minimum: number }
   | { kind: 'outpaced' };
 
+/**
+ * The leader of a lot can set, change or (at the current price) drop the
+ * maximum that defends their lead without raising their bid. No coins move,
+ * no bid is added and the clock is left alone.
+ */
+async function changeLeaderMaximum(
+  tx: Prisma.TransactionClient,
+  auction: { id: string; startingBid: number; currentBid: number; expiresAt: Date },
+  leaderId: string,
+  maximum: number,
+): Promise<PlaceBidResult> {
+  if (!Number.isInteger(maximum) || maximum < auction.currentBid) {
+    return { kind: 'too_low', minimum: auction.currentBid };
+  }
+  const user = await tx.user.findUnique({ where: { id: leaderId }, select: { coins: true } });
+  const coins = user?.coins ?? 0;
+  if (coins < maximum - auction.currentBid) {
+    return { kind: 'insufficient', minimum: minNextBid(auction) };
+  }
+  const claimed = await tx.auction.updateMany({
+    where: {
+      id: auction.id,
+      status: 'ACTIVE',
+      currentBid: auction.currentBid,
+      highestBidderId: leaderId,
+      expiresAt: { gt: new Date() },
+    },
+    data:
+      maximum > auction.currentBid
+        ? { proxyBidderId: leaderId, proxyCeiling: maximum }
+        : { proxyBidderId: null, proxyCeiling: null },
+  });
+  if (claimed.count === 0) throw new AuctionRace();
+  return {
+    kind: 'ok',
+    auctionId: auction.id,
+    amount: auction.currentBid,
+    coinsRemaining: coins,
+    outbidBidderId: null,
+    extended: false,
+    defended: false,
+    leadingBid: auction.currentBid,
+    expiresAt: auction.expiresAt,
+  };
+}
+
 export async function placeBid(
   auctionId: string,
   bidderId: string,
@@ -302,6 +338,16 @@ export async function placeBid(
           select: { id: true },
         });
         if (playerBid) return { kind: 'outpaced' } as const;
+      }
+
+      // The leader may raise their own bid like anyone else (owner's rule,
+      // 2026-12-23). At the current price they only change their maximum.
+      if (
+        auction.highestBidderId === bidderId &&
+        maxBid !== undefined &&
+        amount <= auction.currentBid
+      ) {
+        return await changeLeaderMaximum(tx, auction, bidderId, maxBid);
       }
 
       const minimum = minNextBid(auction);
@@ -510,6 +556,43 @@ export interface SettledAuction {
   winnerId: string | null;
 }
 
+/** Tell the seller and the winner about a settled sale. */
+async function notifySale(result: SettledAuction): Promise<void> {
+  const id = result.auctionId;
+  const listing = await prisma.auction.findUnique({
+    where: { id },
+    select: {
+      sellerId: true,
+      seller: { select: { isHouse: true, isBot: true } },
+      // Only the winner's public username is used, never anything else.
+      highestBidder: { select: { isBot: true, username: true } },
+      userCard: { select: { card: { select: { displayTitle: true } } } },
+    },
+  });
+  if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
+    const sale = {
+      price: result.price ?? 0,
+      buyerName: listing.highestBidder?.username ?? null,
+      cardTitle: listing.userCard.card.displayTitle,
+    };
+    const { buyer, card } = soldNoticeParts(sale);
+    await sendWebPush(listing.sellerId, {
+      title: 'Your card sold',
+      body: `${buyer} bought ${card} for ${sale.price.toLocaleString('en-US')} WikiCoins.`,
+      url: '/auctions',
+      tag: `sold:${id}`,
+    });
+    await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(sale));
+  }
+  if (result.winnerId && listing && listing.highestBidder?.isBot !== true)
+    await sendWebPush(result.winnerId, {
+      title: 'Auction won',
+      body: `${listing.userCard.card.displayTitle} is now in your collection.`,
+      url: '/collection',
+      tag: `won:${id}`,
+    });
+}
+
 export async function settleDueAuctions(
   now: Date = new Date(),
   onlyId?: string,
@@ -540,41 +623,18 @@ export async function settleDueAuctions(
     }
     if (result) {
       settled.push(result);
-      if (result.outcome === 'sold') {
-        const listing = await prisma.auction.findUnique({
-          where: { id },
-          select: {
-            sellerId: true,
-            seller: { select: { isHouse: true, isBot: true } },
-            // Only the winner's public username is used, never anything else.
-            highestBidder: { select: { isBot: true, username: true } },
-            userCard: { select: { card: { select: { displayTitle: true } } } },
-          },
-        });
-        if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
-          const sale = {
-            price: result.price ?? 0,
-            buyerName: listing.highestBidder?.username ?? null,
-            cardTitle: listing.userCard.card.displayTitle,
-          };
-          const { buyer, card } = soldNoticeParts(sale);
-          await sendWebPush(listing.sellerId, {
-            title: 'Your card sold',
-            body: `${buyer} bought ${card} for ${sale.price.toLocaleString('en-US')} WikiCoins.`,
-            url: '/auctions',
-            tag: `sold:${id}`,
-          });
-          await emailAuctionNotice(listing.sellerId, 'SOLD', id, soldEmail(sale));
-        }
-        if (result.winnerId && listing?.highestBidder?.isBot !== true)
-          await sendWebPush(result.winnerId, {
-            title: 'Auction won',
-            body: 'Your new card is now in your collection.',
-            url: '/collection',
-            tag: `won:${id}`,
-          });
-      }
     }
+  }
+  const sold = settled.filter((result) => result.outcome === 'sold');
+  if (sold.length > 0) {
+    // One after the other, so a busy close does not hit the email service's rate limit.
+    await afterResponse('sale-notice', async () => {
+      for (const sale of sold) {
+        await notifySale(sale).catch((error: unknown) => {
+          console.error(`[sale-notice] ${sale.auctionId} failed:`, error);
+        });
+      }
+    });
   }
   return { settled };
 }
@@ -661,7 +721,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         if (stamped.count === 0) throw new AuctionRace();
         await tx.userCard.update({
           where: { id: auction.userCardId },
-          data: { userId: buy.botId, inAuction: false },
+          data: { userId: buy.botId, inAuction: false, tags: [] },
         });
         // The seller is paid in full. No guild points and no market price
         // history: bots stay out of rankings and market statistics.
@@ -724,9 +784,10 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       data: { status: 'COMPLETED' },
     });
     if (stamped.count === 0) return null;
+    // Tags are the seller's own labels: they never travel with the copy.
     await tx.userCard.update({
       where: { id: auction.userCardId },
-      data: { userId: outcome.winnerId, inAuction: false },
+      data: { userId: outcome.winnerId, inAuction: false, tags: [] },
     });
     if (botLot) {
       // A bot's lot: the bot is paid but scores nothing (no guild points, no
@@ -917,7 +978,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
       // The copy changes hands under its new owner, out of escrow.
       await tx.userCard.update({
         where: { id: auction.userCardId },
-        data: { userId: buyerId, inAuction: false },
+        data: { userId: buyerId, inAuction: false, tags: [] },
       });
       if (auction.seller?.isBot === true) {
         // A bot's lot: paid like any seller and counted in market prices
@@ -1036,7 +1097,6 @@ function toMyBidView(
     expiresAt: Date;
     updatedAt: Date;
     seller: { id: string; username: string };
-    _count: { bids: number };
     bids: Array<{ amount: number }>;
     userCard: {
       card: {
@@ -1058,6 +1118,7 @@ function toMyBidView(
     };
   },
   userId: string,
+  bidsCount: number,
 ): MyBidView {
   const card = row.userCard.card;
   const art = resolveCardImage({
@@ -1073,7 +1134,7 @@ function toMyBidView(
     currentBid: row.currentBid,
     highestBidderId: row.highestBidderId,
     expiresAt: row.expiresAt.toISOString(),
-    bidsCount: row._count.bids,
+    bidsCount,
     myMaxBid: row.proxyBidderId === userId ? (row.proxyCeiling ?? null) : null,
     myBid:
       row.status === 'COMPLETED' && row.highestBidderId === userId
@@ -1123,8 +1184,13 @@ export async function listMyBids(
   activeCursor: string | null;
   historyCursor: string | null;
 }> {
+  const activeCursorWhere = decodeMyBidCursor(cursors.active, 'expiresAt');
+  const historyCursorWhere = decodeMyBidCursor(cursors.history, 'updatedAt');
+  // Read the player's own bids first: asked as "lots with a bid of mine", the
+  // database goes through every lot ever sold.
+  const bidOn = await prisma.bid.groupBy({ by: ['auctionId'], where: { bidderId: userId } });
   const involvedWhere = {
-    OR: [{ bids: { some: { bidderId: userId } } }, { highestBidderId: userId }],
+    OR: [{ id: { in: bidOn.map((bid) => bid.auctionId) } }, { highestBidderId: userId }],
   } satisfies Prisma.AuctionWhereInput;
   const activeWhere = {
     AND: [involvedWhere, { status: 'ACTIVE' }],
@@ -1132,8 +1198,6 @@ export async function listMyBids(
   const historyWhere = {
     AND: [involvedWhere, { status: { not: 'ACTIVE' } }],
   } satisfies Prisma.AuctionWhereInput;
-  const activeCursorWhere = decodeMyBidCursor(cursors.active, 'expiresAt');
-  const historyCursorWhere = decodeMyBidCursor(cursors.history, 'updatedAt');
   const activePageWhere = activeCursorWhere
     ? ({ AND: [activeWhere, activeCursorWhere] } satisfies Prisma.AuctionWhereInput)
     : activeWhere;
@@ -1171,8 +1235,11 @@ export async function listMyBids(
   const activePageRows = hasMoreActive ? activeRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : activeRows;
   const hasMoreHistory = historyRows.length > MY_BID_HISTORY_PAGE_SIZE;
   const pageRows = hasMoreHistory ? historyRows.slice(0, MY_BID_HISTORY_PAGE_SIZE) : historyRows;
-  const active = activePageRows.map((row) => toMyBidView(row, userId));
-  const history = pageRows.map((row) => toMyBidView(row, userId));
+  const counts = await bidCounts([...activePageRows, ...pageRows].map((row) => row.id));
+  const toView = (row: (typeof pageRows)[number]) =>
+    toMyBidView(row, userId, counts.get(row.id) ?? 0);
+  const active = activePageRows.map(toView);
+  const history = pageRows.map(toView);
   const lastActive = activePageRows.at(-1);
   const last = pageRows.at(-1);
   return {
@@ -1200,7 +1267,6 @@ function myBidSelect(userId: string) {
     expiresAt: true,
     updatedAt: true,
     seller: { select: { id: true, username: true } },
-    _count: { select: { bids: true } },
     bids: {
       where: { bidderId: userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

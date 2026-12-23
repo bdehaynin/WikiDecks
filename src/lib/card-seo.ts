@@ -7,13 +7,14 @@
  * article under its CC BY-SA licence.
  */
 
+import { withoutEmptyBrackets } from '@/lib/card-summary';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
 
 export const WIKIPEDIA_TEXT_LICENSE = 'https://creativecommons.org/licenses/by-sa/4.0/';
 
 export function summarize(text: string, max = 160): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
+  const clean = withoutEmptyBrackets(text).replace(/\s+/g, ' ').trim();
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
 }
 

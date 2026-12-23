@@ -6,7 +6,7 @@
  * What a player can do from someone else's profile: challenge them to a
  * battle and message them (friends always; anyone else unless that player
  * limited it to friends in Settings), add them as a friend, and propose a
- * trade (friends only).
+ * trade (friends only), or block them.
  */
 
 import { useState } from 'react';
@@ -22,6 +22,7 @@ import {
 } from '@/lib/api-client';
 import { battleRequest } from '@/lib/wiki-battle-client';
 import { sentOfferNotice } from '@/lib/trades';
+import { BlockPlayerButton } from './block-player-button';
 import { TradeProposalModal } from './trade-proposal-modal';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -32,12 +33,14 @@ export function ProfileActions({
   relationship,
   contact,
   onRelationshipChange,
+  onBlockedChange,
 }: {
   userId: string;
   username: string;
   relationship: ProfileRelationship;
   contact: ProfileContact | null;
   onRelationshipChange: (next: ProfileRelationship) => void;
+  onBlockedChange: () => void;
 }) {
   const { notify } = useToast();
   const { refresh: refreshPlayer } = usePlayer();
@@ -89,6 +92,12 @@ export function ProfileActions({
   // takes no messages, even from friends.
   const canChallenge = contact ? contact.challenge === true : friends;
   const canMessage = contact ? contact.message === true : friends;
+
+  if (relationship === 'blocked') {
+    return (
+      <BlockPlayerButton userId={userId} username={username} blocked onChange={onBlockedChange} />
+    );
+  }
 
   return (
     <div className="flex flex-wrap gap-2" aria-label={`Actions for ${username}`}>
@@ -148,6 +157,13 @@ export function ProfileActions({
           Propose a trade
         </button>
       ) : null}
+
+      <BlockPlayerButton
+        userId={userId}
+        username={username}
+        blocked={false}
+        onChange={onBlockedChange}
+      />
 
       {trading && friends ? (
         <TradeProposalModal

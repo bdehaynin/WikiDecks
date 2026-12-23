@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { relationshipWith, validateFriendRequest } from '@/lib/social';
+import { blockBetween, lockPlayerPair, UNBLOCK_FIRST_MESSAGE } from '@/lib/server/blocks';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -58,8 +59,10 @@ export async function POST(request: Request) {
       // Both request directions share a transaction-scoped lock. The database
       // unique key covers ordered pairs only, so it cannot prevent A→B and
       // B→A inserting mirror rows when both initially see no relationship.
-      const pairKey = JSON.stringify([userId, otherId].sort());
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${pairKey}, 0))`;
+      await lockPlayerPair(tx, userId, otherId);
+      const block = await blockBetween(userId, otherId, tx);
+      if (block === 'mine') return fail(UNBLOCK_FIRST_MESSAGE, 403);
+      if (block) return fail(`${other.username} is not taking friend requests.`, 403);
       const rows = await tx.friendship.findMany({
         where: {
           OR: [

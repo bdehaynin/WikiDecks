@@ -19,7 +19,7 @@ vi.mock('next-auth/react', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/components/toast-provider', () => ({ useToast: () => ({ notify }) }));
-vi.mock('@/components/owned-card-picker', () => ({ OwnedCardPicker: () => null }));
+vi.mock('@/components/owned-card-picker', () => ({ OwnedCardPicker: () => <div role="dialog" /> }));
 vi.mock('@/lib/wiki-battle-client', () => ({
   readBattle: vi.fn(),
   updateBattle: vi.fn(),
@@ -238,5 +238,20 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByText(/Answer saved/);
     expect(updateParty).toHaveBeenCalledTimes(1);
+  });
+  it('closes the card chooser when the group game starts, so the timed question is in view', async () => {
+    party.phase = 'lobby';
+    const hosting = () => ({ ...partyView(), hostId: 'b' });
+    vi.mocked(readParty).mockImplementation(async () => hosting());
+    vi.mocked(updateParty).mockImplementation(async () => {
+      party.phase = 'question';
+      return hosting();
+    });
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose a card' }));
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByText('Start game'));
+    await screen.findByText(/Question 1\/1/);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

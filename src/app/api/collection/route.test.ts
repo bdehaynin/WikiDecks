@@ -58,6 +58,24 @@ describe('GET /api/collection rarity filter', () => {
       where: { userId: 'u-1', isFavorite: true },
     });
   });
+  it('answers limit=0 with the balance alone, without reading cards or tags', async () => {
+    mockedUser.mockResolvedValue({
+      coins: 340,
+      username: 'tester',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      _count: { collection: 23 },
+    } as never);
+    const response = await GET(new Request('http://localhost/api/collection?limit=0'));
+    expect(await response.json()).toMatchObject({
+      coins: 340,
+      totalCount: 23,
+      cards: [],
+      userTags: [],
+    });
+    expect(mockedCards).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
   it('requires sign-in', async () => {
     mockedUserId.mockResolvedValue(null);
     expect((await GET(new Request('http://localhost/api/collection'))).status).toBe(401);

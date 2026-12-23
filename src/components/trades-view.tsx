@@ -61,6 +61,7 @@ import { PlayerPickerModal } from './player-picker-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import type { RarityTier } from '@/lib/scoring';
@@ -76,6 +77,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function TradesView() {
   const { data: session, status } = useSession();
 
+  const [loaded, setLoaded] = useState(false);
   const [buckets, setBuckets] = useState<TradeBuckets>({ incoming: [], outgoing: [], history: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,10 +105,11 @@ export function TradesView() {
   const pickedFirstTab = useRef(false);
 
   const refresh = useCallback(async () => {
-    setError(null);
     try {
       const next = await listTrades();
       setBuckets(next);
+      setLoaded(true);
+      setError(null);
       if (!pickedFirstTab.current) {
         pickedFirstTab.current = true;
         if (next.incoming.length === 0) {
@@ -115,13 +118,11 @@ export function TradesView() {
         }
       }
     } catch (cause) {
-      const message = errorMessage(cause, 'Could not load trades.');
-      setError(message);
-      notify(message);
+      setError(errorMessage(cause, 'Could not load trades.'));
     } finally {
       setIsLoading(false);
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -130,7 +131,7 @@ export function TradesView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -139,7 +140,7 @@ export function TradesView() {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <ArrowLeftRight className="h-10 w-10 text-slate-600" aria-hidden />
+        <ArrowLeftRight className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to trade cards</h2>
         </div>
@@ -160,7 +161,7 @@ export function TradesView() {
 
   return (
     <div className="space-y-4">
-      <div className="panel flex items-center gap-1 p-2 sm:gap-2 sm:p-3">
+      <div className="panel flex flex-wrap items-center gap-1 p-2 sm:gap-2 sm:p-3">
         {TABS.map((entry) => (
           <button
             key={entry.id}
@@ -174,7 +175,7 @@ export function TradesView() {
               'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm transition-colors sm:px-3',
               tab === entry.id
                 ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                : 'hover:bg-surface-raised/60 text-ink-muted hover:text-ink-body',
+                : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink-body',
             )}
           >
             {entry.id === 'incoming' ? (
@@ -203,7 +204,7 @@ export function TradesView() {
         </button>
       </div>
 
-      {error ? (
+      {error && loaded ? (
         <p
           role="alert"
           className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
@@ -214,9 +215,11 @@ export function TradesView() {
 
       {isLoading ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading trades</span>
         </div>
+      ) : error && !loaded ? (
+        <LoadError message={error} onRetry={refresh} />
       ) : visible.length > 0 ? (
         <ul className="space-y-4">
           {visible.map((trade) => (
@@ -232,7 +235,7 @@ export function TradesView() {
         </ul>
       ) : (
         <EmptyState
-          icon={<ArrowLeftRight className="h-9 w-9 text-slate-600" aria-hidden />}
+          icon={<ArrowLeftRight className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={
             tab === 'incoming'
               ? 'No incoming requests'
@@ -381,9 +384,10 @@ function TradeCard({
   return (
     <article className="panel space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold text-ink">
+        <h2 className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
           {outcome.tone === 'done' ? 'Trade with' : isSender ? 'Offer to' : 'Request from'}{' '}
           <Link
+            prefetch={false}
             href={`/profile?userId=${otherId}`}
             className="text-blue-700 hover:underline dark:text-blue-300"
           >
@@ -400,14 +404,23 @@ function TradeCard({
             Gift
           </span>
         ) : null}
-        <span className="ml-auto text-[11px] tabular-nums text-slate-500">
+        <span className="ml-auto text-[11px] tabular-nums text-ink-muted">
           {resolvedAt && !pending ? (
-            <time dateTime={trade.resolvedAt ?? undefined} title={resolvedAt.toLocaleString()}>
+            <time
+              dateTime={trade.resolvedAt ?? undefined}
+              title={resolvedAt.toLocaleString('en-US', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            >
               {timeAgo(resolvedAt)}
             </time>
           ) : (
             <>
-              <time dateTime={trade.createdAt} title={sentAt.toLocaleString()}>
+              <time
+                dateTime={trade.createdAt}
+                title={sentAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+              >
                 Sent {timeAgo(sentAt)}
               </time>
             </>
@@ -499,6 +512,7 @@ function TradeCard({
                 Reject
               </button>
               <Link
+                prefetch={false}
                 href={`/messages?with=${otherId}`}
                 className="btn-ghost inline-flex flex-1 items-center justify-center"
               >
@@ -657,7 +671,7 @@ function SideColumn({
         </p>
       ) : null}
       {slots.length === 0 && coins === 0 ? (
-        <p className="rounded-lg bg-surface-sunken px-3 py-3 text-sm text-slate-500 ring-1 ring-surface-border">
+        <p className="rounded-lg bg-surface-sunken px-3 py-3 text-sm text-ink-muted ring-1 ring-surface-border">
           Nothing on this side
         </p>
       ) : null}

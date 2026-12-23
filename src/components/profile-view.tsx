@@ -35,6 +35,7 @@ import {
   renameGallery,
   setProfileVisibility,
   updateShowcase,
+  ApiError,
   type PlayerProfileView,
   type PrivateProfilePlayer,
   type ProfileContact,
@@ -43,7 +44,10 @@ import {
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { type ProfileTab } from '@/lib/profile-tabs';
+import { showcaseThemeById } from '@/lib/showcase';
 
+import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
@@ -53,7 +57,7 @@ import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileActions } from './profile-actions';
 import { ProfilePrivateCard } from './profile-private-card';
-import { ProfileShowcaseComponent } from './profile-showcase';
+import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
 
@@ -76,6 +80,8 @@ export function ProfileView({
 }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
+  /** Nobody by this address: trying again would not help. */
+  const [missing, setMissing] = useState(false);
   const [profile, setProfile] = useState<PlayerProfileView | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +102,7 @@ export function ProfileView({
 
   // Showcase curation (self only); public visitors see the same frame read-only.
   const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
+  const [editingShowcase, setEditingShowcase] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
 
   // Showcase (stats and featured cards), Collection and Wishlist, for every profile.
@@ -143,6 +150,7 @@ export function ProfileView({
 
   const load = useCallback(async () => {
     setError(null);
+    setMissing(false);
     try {
       if (userId) {
         const result = await getPublicProfile(userId);
@@ -156,7 +164,10 @@ export function ProfileView({
     } catch (cause) {
       const privateProfile = privateProfileFrom(cause);
       if (privateProfile) setLocked(privateProfile);
-      else setError(errorMessage(cause, 'Could not load the profile.'));
+      else {
+        setMissing(cause instanceof ApiError && cause.status === 404);
+        setError(errorMessage(cause, 'Could not load the profile.'));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -227,7 +238,7 @@ export function ProfileView({
   }
 
   /** Persist curated picks + theme (locked themes buy on save when affordable). */
-  async function saveShowcase(cardIds: string[], themeId: string) {
+  async function saveShowcase(cardIds: string[] | undefined, themeId: string) {
     if (isSavingShowcase) return;
     setIsSavingShowcase(true);
     try {
@@ -235,11 +246,12 @@ export function ProfileView({
       setCoins(result.coins);
       notify(
         result.purchasedTheme
-          ? `Showcase saved - “${result.purchasedTheme}” unlocked.`
+          ? `Showcase saved - “${showcaseThemeById(result.purchasedTheme)?.name ?? 'Theme'}” unlocked.`
           : 'Showcase saved.',
         'success',
       );
       setShowcaseSlot(null);
+      setEditingShowcase(false);
       await load();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not save your showcase.'));
@@ -251,7 +263,7 @@ export function ProfileView({
   if (status === 'loading' || isLoading) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading profile</span>
       </div>
     );
@@ -260,7 +272,7 @@ export function ProfileView({
   if (!userId && !session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
+        <UserRound className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your profile</h2>
         </div>
@@ -275,24 +287,26 @@ export function ProfileView({
   if (locked) {
     return (
       <ProfilePrivateCard
-        key={locked.player.id}
+        key={`${locked.player.id}:${locked.relationship}`}
         player={locked.player}
         relationship={locked.relationship}
         signedIn={Boolean(session?.user)}
-        onFriends={() => void load()}
+        onChanged={() => void load()}
+      />
+    );
+  }
+
+  if (missing) {
+    return (
+      <EmptyState
+        icon={<UserRound className="h-9 w-9 text-ink-muted" aria-hidden />}
+        title={error ?? 'Player not found.'}
       />
     );
   }
 
   if (error || !profile) {
-    return (
-      <p
-        role="alert"
-        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
-      >
-        {error ?? 'Player not found.'}
-      </p>
-    );
+    return <LoadError message={error ?? 'Could not load the profile.'} onRetry={load} />;
   }
 
   return (
@@ -315,7 +329,7 @@ export function ProfileView({
                 onClick={() => void openPhotoPicker()}
                 title="Change profile photo"
                 aria-label="Change profile photo"
-                className="absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-ink-secondary ring-1 ring-surface-border transition-colors hover:text-ink"
+                className="tap-area absolute -bottom-1.5 -right-1.5 rounded-full bg-surface-raised p-1.5 text-ink-secondary ring-1 ring-surface-border transition-colors hover:text-ink"
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden />
               </button>
@@ -359,7 +373,7 @@ export function ProfileView({
                 <span className="block text-sm font-medium text-ink-body">
                   {profile.public === false ? 'Private profile' : 'Public profile'}
                 </span>
-                <span className="block text-xs text-slate-500">
+                <span className="block text-xs text-ink-muted">
                   {profile.public === false ? 'Visible to friends' : 'Visible to everyone'}
                 </span>
               </span>
@@ -457,6 +471,7 @@ export function ProfileView({
           username={profile.user.username}
           relationship={relationship}
           contact={contact}
+          onBlockedChange={() => void load()}
           onRelationshipChange={(next) => {
             setRelationship(next);
             // Friends can always message and challenge each other, except a
@@ -488,7 +503,7 @@ export function ProfileView({
               aria-selected={profileTab === entry.id}
               onClick={() => selectTab(entry.id)}
               className={cn(
-                'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                'min-w-0 flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
                 profileTab === entry.id
                   ? 'bg-surface-raised text-ink shadow'
                   : 'text-ink-muted hover:text-ink-body',
@@ -496,7 +511,7 @@ export function ProfileView({
             >
               {entry.label}
               {entry.count !== null ? (
-                <span className="ml-1.5 font-mono text-xs tabular-nums text-ink-muted">
+                <span className="ml-1.5 font-mono text-xs tabular-nums text-ink-muted max-[400px]:ml-0 max-[400px]:block">
                   {formatNumber(entry.count)}
                 </span>
               ) : null}
@@ -540,6 +555,7 @@ export function ProfileView({
           <ProfileShowcaseComponent
             showcase={profile.showcase}
             isSelf={isSelf}
+            onEdit={() => setEditingShowcase(true)}
             onPickSlot={(slot) => {
               if (!isSavingShowcase) setShowcaseSlot(slot);
             }}
@@ -649,6 +665,14 @@ export function ProfileView({
           onClose={() => setPhotoView(null)}
         />
       ) : null}
+      {isSelf && editingShowcase ? (
+        <ProfileShowcaseEditModal
+          showcase={profile.showcase}
+          isSaving={isSavingShowcase}
+          onSave={(themeId) => void saveShowcase(undefined, themeId)}
+          onClose={() => setEditingShowcase(false)}
+        />
+      ) : null}
       {isSelf && showcaseSlot !== null ? (
         <OwnedCardPicker
           busy={isSavingShowcase}
@@ -669,7 +693,7 @@ function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string
         <span className="block font-mono text-lg font-semibold tabular-nums text-ink">
           {formatNumber(value)}
         </span>
-        <span className="block text-[11px] uppercase tracking-wider text-slate-500">{label}</span>
+        <span className="block text-[11px] uppercase tracking-wider text-ink-muted">{label}</span>
       </span>
     </div>
   );

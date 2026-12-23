@@ -95,6 +95,7 @@ import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
+import { useBackToClose } from '../use-back-to-close';
 import { LinkedCardsSection } from './linked-cards';
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
@@ -111,6 +112,8 @@ export function lockedCopyMessage(reason: string | null | undefined): string {
     case 'Battle room':
     case 'Group battle':
       return 'This copy is in a group battle deck. You can sell, trade or discard it once that battle ends.';
+    case 'Favorite':
+      return 'This copy is a favorite. Remove the star to discard it.';
     case 'Auction':
     default:
       return 'This copy is up for auction. Cancel the auction or wait for it to end to sell, trade or discard it.';
@@ -364,6 +367,11 @@ export function CardDetailsModal({
     [notify],
   );
 
+  useBackToClose(true, onClose);
+  useBackToClose(confirmingDust, () => {
+    if (!isDusting) setConfirmingDust(false);
+  });
+
   // Backdrop Escape closes; body scroll locks while open.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -487,6 +495,12 @@ export function CardDetailsModal({
     if (outcome === 'failed') tell('Could not share this card from this browser.', 'error');
   };
 
+  const ownerLock =
+    owner && (owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite'))
+      ? (owner.lockReason ?? 'Auction')
+      : null;
+  const favoriteHint = favorite ? 'Remove the star to sell or discard this copy' : undefined;
+
   const wished = isWishlisted(wishlist, card.id);
   const wishEntry = wishlist.find((entry) => entry.cardId === card.id) ?? null;
   async function dust() {
@@ -503,7 +517,9 @@ export function CardDetailsModal({
     } catch (cause) {
       const message =
         cause instanceof ApiError && cause.status === 409
-          ? 'This card is committed to an auction, trade, or battle and cannot be discarded.'
+          ? cause.body?.code === 'COPY_FAVORITED'
+            ? lockedCopyMessage('Favorite')
+            : 'This card is committed to an auction, trade, or battle and cannot be discarded.'
           : errorMessage(cause, 'Could not discard the card.');
       tell(message, 'error');
     } finally {
@@ -586,7 +602,9 @@ export function CardDetailsModal({
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="truncate text-xl font-bold text-ink">{card.displayTitle}</h2>
+                  <h2 className="line-clamp-4 text-xl font-bold text-ink [overflow-wrap:anywhere]">
+                    {card.displayTitle}
+                  </h2>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 pr-8 md:pr-0">
                   {owner || card.userCardId ? (
@@ -623,7 +641,7 @@ export function CardDetailsModal({
                     type="button"
                     onClick={onClose}
                     aria-label="Close details"
-                    className="absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:static"
+                    className="tap-area absolute right-3 top-3 z-40 rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-body md:relative md:right-auto md:top-auto"
                   >
                     <X className="h-4 w-4" aria-hidden />
                   </button>
@@ -847,7 +865,7 @@ export function CardDetailsModal({
                         {card.firstPulledByUsername}
                       </span>
                       {card.firstPulledAt
-                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString()}`
+                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
                         : ''}
                     </p>
                   ) : null}
@@ -884,7 +902,7 @@ export function CardDetailsModal({
                         href={card.pageUrl || articleUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-base font-medium text-emerald-400 hover:text-emerald-300"
+                        className="inline-flex items-center gap-1 text-base font-medium text-ink-accent hover:underline"
                       >
                         View article on Wikipedia
                         <ArrowRight className="h-4 w-4" aria-hidden />
@@ -909,7 +927,7 @@ export function CardDetailsModal({
                             href={artwork.sourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-400 hover:text-blue-300"
+                            className="text-ink-accent hover:underline"
                           >
                             View artwork source
                           </a>
@@ -917,7 +935,7 @@ export function CardDetailsModal({
                             href={artwork.licenseUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-400 hover:text-blue-300"
+                            className="text-ink-accent hover:underline"
                           >
                             Artwork license
                           </a>
@@ -967,15 +985,17 @@ export function CardDetailsModal({
                 without scrolling, even as the content above grows. */}
             {tab === 'details' && owner ? (
               <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3">
-                {owner.inAuction || (owner.lockReason && owner.lockReason !== 'Favorite') ? (
+                {ownerLock ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
-                    {lockedCopyMessage(owner.lockReason || 'Auction')}
+                    {lockedCopyMessage(ownerLock)}
                   </p>
                 ) : (
                   <>
                     <button
                       ref={sellButton}
                       type="button"
+                      disabled={favorite}
+                      title={favoriteHint}
                       onClick={() =>
                         setListingCard({
                           ...card,
@@ -990,6 +1010,8 @@ export function CardDetailsModal({
                     </button>
                     <button
                       type="button"
+                      disabled={favorite}
+                      title={favoriteHint}
                       onClick={() => setConfirmingDust(true)}
                       className="btn-ghost flex-1"
                     >
@@ -1162,7 +1184,7 @@ function PanelTab({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
+        'tap-area relative flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
         active ? 'bg-surface-raised text-ink shadow' : 'text-ink-secondary hover:text-ink-body',
       )}
     >

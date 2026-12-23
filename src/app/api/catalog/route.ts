@@ -29,6 +29,8 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
+import { cardSearch, typedText } from '@/lib/search-text';
+import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -106,7 +108,7 @@ async function countMatches(
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const search = (searchParams.get('q')?.trim() ?? '').slice(0, 200);
+  const search = cardSearch(searchParams.get('q')).slice(0, 200);
   const rarities = [
     ...new Set(
       [...(searchParams.get('rarities')?.split(',') ?? []), searchParams.get('rarity') ?? '']
@@ -143,6 +145,10 @@ export async function GET(request: Request) {
         console.warn('[catalog] wishlist linking failed:', error);
       }
     }
+    const plain = await plainMatches(
+      searchParams.get('q'),
+      wishlistOnly && userId ? { wishedBy: userId } : 'catalogue',
+    );
     const where: Prisma.CardWhereInput = {
       ...(rarities.length ? { rarity: { in: rarities } } : {}),
       ...(wishlistOnly && userId ? { profileWantedBy: { some: { userId } } } : {}),
@@ -158,6 +164,7 @@ export async function GET(request: Request) {
                     { displayTitle: { contains: search, mode: 'insensitive' as const } },
                     { wikiTitle: { contains: search, mode: 'insensitive' as const } },
                     { snippet: { contains: search, mode: 'insensitive' as const } },
+                    ...(plain.length ? [{ id: { in: plain } }] : []),
                   ],
           }
         : {}),
@@ -182,7 +189,7 @@ export async function GET(request: Request) {
     if (!wishlistOnly && search.trim().length >= 2 && offset === 0 && rows.length < 5) {
       try {
         const known = new Set(rows.map((row) => row.wikiTitle.toLowerCase()));
-        const live = await searchWikipediaTitles(search, 5);
+        const live = await searchWikipediaTitles(typedText(searchParams.get('q')).slice(0, 200), 5);
         suggestions = live.filter((hit) => !known.has(hit.title.toLowerCase())).slice(0, 5);
       } catch (error) {
         console.warn('[catalog] live suggestions failed:', error);

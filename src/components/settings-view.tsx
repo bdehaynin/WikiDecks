@@ -191,7 +191,7 @@ export function SettingsView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Checking your session</span>
       </div>
     );
@@ -200,7 +200,7 @@ export function SettingsView() {
   if (!session?.user) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <UserRound className="h-10 w-10 text-slate-600" aria-hidden />
+        <UserRound className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to change settings</h2>
         </div>
@@ -228,7 +228,7 @@ export function SettingsView() {
           {soundOn ? (
             <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden />
           ) : (
-            <VolumeX className="h-4 w-4 text-slate-500" aria-hidden />
+            <VolumeX className="h-4 w-4 text-ink-muted" aria-hidden />
           )}
           Audio
         </h2>
@@ -256,7 +256,11 @@ export function SettingsView() {
           <ProfileTile label="Email" value={session.user.email} />
           <ProfileTile
             label="Member since"
-            value={account ? new Date(account.memberSince).toLocaleDateString() : '-'}
+            value={
+              account
+                ? new Date(account.memberSince).toLocaleDateString('en-US', { dateStyle: 'medium' })
+                : '-'
+            }
           />
           <ProfileTile
             label="WikiCoins"
@@ -265,7 +269,7 @@ export function SettingsView() {
           />
         </dl>
         <EmailVerificationNotice verified={account?.emailVerified} />
-        <p className="text-xs text-slate-500">Tier: {isPro ? 'PRO' : tier}</p>
+        <p className="text-xs text-ink-muted">Tier: {isPro ? 'PRO' : tier}</p>
         <UsernameEditor
           current={session.user.username}
           changedAt={account?.usernameChangedAt}
@@ -347,29 +351,29 @@ export function SettingsView() {
             );
           })}
         </ul>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-ink-muted">
           One-time purchases. WikiCoins are credited after Stripe confirms payment.
         </p>
       </section>
 
       {/* --------------------------------------- Community */}
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
-          Community
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {DISCORD_URL ? (
-            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="btn-ghost">
-              <MessagesSquare className="h-4 w-4" aria-hidden />
-              Join the Discord
-            </a>
-          ) : null}
-        </div>
-        {!DISCORD_URL ? (
-          <p className="text-xs text-slate-500">The community Discord is not available yet.</p>
-        ) : null}
-      </section>
+      {DISCORD_URL ? (
+        <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
+          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+            <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
+            Community
+          </h2>
+          <a
+            href={DISCORD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost w-fit"
+          >
+            <MessagesSquare className="h-4 w-4" aria-hidden />
+            Join the Discord
+          </a>
+        </section>
+      ) : null}
 
       <NotificationSettings />
       <EmailSettings />
@@ -451,7 +455,7 @@ function DangerZone({ username }: { username: string }) {
               onChange={(event) => setConfirm(event.target.value)}
               placeholder={username}
               aria-label="Type your username to confirm"
-              className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-slate-600 focus:border-red-500 focus:outline-none"
+              className="min-w-[12rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 font-mono text-sm text-ink-body placeholder:text-ink-muted focus:border-red-500 focus:outline-none"
             />
             <button
               type="button"
@@ -494,7 +498,7 @@ function ProfileTile({
 }) {
   return (
     <div className="rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border">
-      <dt className="text-[11px] uppercase tracking-wider text-slate-500">{label}</dt>
+      <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
       <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-ink">
         {icon}
         <span className="truncate">{value}</span>

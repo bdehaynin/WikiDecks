@@ -35,6 +35,8 @@ import { collectionLocks, collectionStats } from '@/lib/server/collection-tools'
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { tagCasings } from '@/lib/server/tag-casings';
+import { uniqueTags } from '@/lib/tags';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
@@ -47,6 +49,8 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
+import { cardSearch } from '@/lib/search-text';
+import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
 /** The result depends on who is signed in, so it must not be cached. */
@@ -63,6 +67,20 @@ const MAX_FILTER_TAGS = 50;
  */
 const MAX_TAG_RANKED = 3000;
 
+/**
+ * The lock that matters most on a copy. A favorite can still be fielded, so an
+ * auction or a battle is named first; a favorite can't be traded, so it is
+ * named before a pending trade.
+ */
+function copyLockReason(
+  copy: { isFavorite: boolean; inAuction: boolean },
+  lock: string | null,
+): string | null {
+  if (copy.inAuction) return 'Auction';
+  if (lock && lock !== 'Pending trade') return lock;
+  return copy.isFavorite ? 'Favorite' : lock;
+}
+
 export async function GET(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -70,7 +88,7 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const search = searchParams.get('q')?.trim() ?? '';
+  const search = cardSearch(searchParams.get('q'));
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tags = [
     ...new Set(
@@ -121,11 +139,14 @@ export async function GET(request: Request) {
     cardFilter.primaryCategory = { contains: categoryText, mode: 'insensitive' };
   }
 
+  const allCasings = await tagCasings(userId, tags).catch(() => tags);
   // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
   const tagMatches = [
     ...(untagged ? [{ tags: { isEmpty: true } }] : []),
-    ...(tags.length > 0 ? [{ tags: { hasSome: tags } }] : []),
+    ...(tags.length > 0 ? [{ tags: { hasSome: allCasings } }] : []),
   ];
+  const plain =
+    limitParam === 0 ? [] : await plainMatches(searchParams.get('q'), { ownedBy: userId });
   const where = {
     userId,
     ...(favoritesOnly ? { isFavorite: true } : {}),
@@ -142,6 +163,7 @@ export async function GET(request: Request) {
             { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
             { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
             { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
+            ...(plain.length ? [{ cardId: { in: plain } }] : []),
           ],
         }
       : {}),
@@ -169,6 +191,30 @@ export async function GET(request: Request) {
     // The session outlived the account (deleted while a cookie was still held).
     if (!owner) {
       return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
+    }
+
+    const account = {
+      totalCount: owner._count.collection,
+      coins: owner.coins,
+      username: owner.username,
+      // Subscription state rides along so the header can badge PRO members
+      // without a second round-trip. Tier alone is not authorization: every
+      // gated route re-reads the row and checks expiry itself.
+      subscriptionTier: owner.subscriptionTier,
+      isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
+    };
+    // `limit=0`: the header's balance, read on every page. No cards, tags or
+    // categories, so it costs the same for a collection of any size.
+    if (limitParam === 0) {
+      return NextResponse.json({
+        cards: [],
+        filteredCount: owner._count.collection,
+        returnedCount: 0,
+        userTags: [],
+        userCollections: [],
+        userCollectionCounts: {},
+        ...account,
+      });
     }
 
     const filteredCount =
@@ -218,10 +264,12 @@ export async function GET(request: Request) {
         AND c."primaryCategory" IS NOT NULL
       GROUP BY c."primaryCategory"
     `);
-    const userTags = facets
-      .filter((facet) => facet.kind === 'tag')
-      .map((facet) => facet.value)
-      .sort((a, b) => a.localeCompare(b));
+    const userTags = uniqueTags(
+      facets
+        .filter((facet) => facet.kind === 'tag')
+        .map((facet) => facet.value)
+        .sort((a, b) => a.localeCompare(b)),
+    );
     const categoryFacets = facets.filter(
       (facet) => facet.kind === 'category' && isTopicalCategory(facet.value),
     );
@@ -276,11 +324,10 @@ export async function GET(request: Request) {
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.
           inAuction: row.inAuction,
-          lockReason: row.isFavorite
-            ? 'Favorite'
-            : row.inAuction
-              ? 'Auction'
-              : (locks.find((l) => l.userCardId === row.id)?.reason ?? null),
+          lockReason: copyLockReason(
+            row,
+            locks.find((lock) => lock.userCardId === row.id)?.reason ?? null,
+          ),
           // Pull treatment of this copy (rolled at open time).
           variant: { isFullArt: false, isShiny: row.isShiny },
           editionMonth: row.editionMonth,
@@ -288,7 +335,6 @@ export async function GET(request: Request) {
           acquiredAt: row.acquiredAt.toISOString(),
         };
       }),
-      totalCount: owner._count.collection,
       filteredCount,
       returnedCount: rows.length,
       userTags,
@@ -296,13 +342,7 @@ export async function GET(request: Request) {
       userCollectionCounts: Object.fromEntries(
         categoryFacets.map((facet) => [facet.value, facet.count]),
       ),
-      coins: owner.coins,
-      username: owner.username,
-      // Subscription state rides along so the header can badge PRO members
-      // without a second round-trip. Tier alone is not authorization: every
-      // gated route re-reads the row and checks expiry itself.
-      subscriptionTier: owner.subscriptionTier,
-      isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
+      ...account,
     });
   } catch (error) {
     console.error('[collection] query failed:', error);
