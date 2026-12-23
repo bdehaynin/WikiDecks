@@ -232,7 +232,6 @@ export function TradeUpPanel() {
     try {
       const outcome = await tradeUpBulkCraft(ids);
       setBulkResult(outcome);
-      notify(`${outcome.craftCount} new card${outcome.craftCount === 1 ? '' : 's'}.`, 'success');
       await loadPanel();
     } catch (cause) {
       const message = answerLost(cause)
@@ -257,12 +256,6 @@ export function TradeUpPanel() {
       const outcome = await tradeUpCraft(inputs.map((card) => card.userCardId));
       setResult(outcome);
       setResultTier(tier);
-      notify(
-        outcome.inheritedTag
-          ? `You got ${outcome.reward.displayTitle}, from the ${outcome.inheritedTag} collection.`
-          : `You got ${outcome.reward.displayTitle}.`,
-        'success',
-      );
       // Refresh the picker so counts and inputs drop the consumed copies.
       await loadPanel();
     } catch (cause) {
@@ -414,7 +407,11 @@ export function TradeUpPanel() {
             </p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {bulkResult.crafts.map((craft, index) => (
-                <li key={`${craft.reward.id}-${index}`}>
+                <li
+                  key={`${craft.reward.id}-${index}`}
+                  className="motion-safe:animate-reveal-card"
+                  style={{ animationDelay: `${Math.min(index, 8) * 90}ms` }}
+                >
                   <WikiCard
                     card={{
                       ...craft.reward,
@@ -433,9 +430,14 @@ export function TradeUpPanel() {
             <p role="status" className="text-center text-sm text-ink-secondary">
               {result.consumedCount} {RARITY_LABELS[resultTier]} traded for 1{' '}
               {result.reward.rarityLabel}
+              {result.inheritedTag ? `, from the ${result.inheritedTag} collection` : null}
             </p>
-            <div className="mx-auto max-w-[19rem]">
+            <div
+              key={result.reward.id}
+              className="mx-auto max-w-[19rem] motion-safe:animate-reveal-card"
+            >
               <WikiCard
+                size="lg"
                 card={{
                   ...result.reward,
                   isFavorite: false,
