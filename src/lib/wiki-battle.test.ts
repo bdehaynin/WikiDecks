@@ -90,11 +90,75 @@ function party(players = 3): PartyState {
   };
 }
 
+/** Repeatable draws. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+/** Every question a text can give, over many draws. */
+function allQuestions(title: string, snippet: string) {
+  return Array.from({ length: 60 }, (_, seed) =>
+    articleQuiz({ title, snippet } as BattleCard, seeded(seed + 1), 3),
+  ).flat();
+}
+const answerOf = (q: { options: readonly string[]; answerIndex: number }) =>
+  q.options[q.answerIndex]!;
+
+describe('questions a player can trust', () => {
+  it('never offers two words that are both true, or the plural of the answer', () => {
+    const questions = [
+      ...allQuestions('Rancirov', 'Rancirov is a municipality in the north of the country there.'),
+      ...allQuestions('Akershus', 'It is a museum located at the old fort by the water there.'),
+      ...allQuestions('Coxheath', 'It is a village with villages of the same sort around it here.'),
+    ];
+    expect(questions.length).toBeGreaterThan(0);
+    for (const { options } of questions) {
+      for (const pair of [
+        ['municipality', 'community'],
+        ['located', 'situated'],
+        ['village', 'villages'],
+      ])
+        expect(pair.every((word) => options.includes(word))).toBe(false);
+    }
+  });
+
+  it('does not ask for the year of a figure, or take a distance for a year', () => {
+    const questions = [
+      ...allQuestions('Tokyo', 'The city had over 14 million residents as of 2023 in total.'),
+      ...allQuestions('Stockham', 'As of the 2020 census, the village had a population of 32.'),
+      ...allQuestions('Runner', 'She is a famous athlete who won the 1000 m race in the capital.'),
+    ];
+    expect(questions.length).toBeGreaterThan(0);
+    for (const q of questions) expect(answerOf(q)).not.toMatch(/^\d+$/);
+  });
+
+  it('offers words of the same kind', () => {
+    const questions = allQuestions('Someone', 'He was a novelist and he lived there for long.');
+    expect(questions.length).toBeGreaterThan(0);
+    for (const { options } of questions)
+      for (const option of options)
+        expect(['located', 'mountains', 'fighting', 'fortress']).not.toContain(option);
+  });
+
+  it('asks different things about a card met again', () => {
+    const answers = new Set(
+      allQuestions(
+        'Someone',
+        'He was a novelist born in 1920. He founded a national museum in 1950. The university elected him in 1961.',
+      ).map(answerOf),
+    );
+    expect(answers.size).toBeGreaterThan(3);
+  });
+});
+
 describe('one-line articles', () => {
   it('borrows wrong options from the other cards only when the article has too few', () => {
     const butterfly = {
       title: 'Neptis matilei',
-      snippet: 'Neptis matilei is a butterfly in the family Nymphalidae. It is found in Cameroon.',
+      snippet: 'Neptis matilei is a butterfly in the Nymphalidae. It is found in Cameroon.',
     } as BattleCard;
     const elsewhere = [
       'The river crosses Mongolia before it reaches the sea. Many boats from Tanzania and Portugal used it.',
@@ -118,9 +182,7 @@ describe('a missing country', () => {
       snippet: 'Anil Chatterjee was an Indian actor in cinema, born in the city.',
     } as BattleCard;
     const options = (card: BattleCard, answer: string) => {
-      const question = articleQuiz(card, () => 0.5).find(
-        (q) => q.options[q.answerIndex] === answer,
-      );
+      const question = allQuestions(card.title, card.snippet).find((q) => answerOf(q) === answer);
       return question?.options.filter((option) => option !== answer) ?? [];
     };
     expect(options(village, 'Iran')).toHaveLength(3);
@@ -137,11 +199,16 @@ describe('blanks the sentence itself would answer', () => {
     articleQuiz({ title: 'Someone', snippet } as BattleCard, () => 0.4);
 
   it('keeps every year option inside a range, and skips a season', () => {
-    const [range] = ask('From 1957 to 1962, he published poems in a small local journal.');
-    const years = range!.options.map(Number);
-    if (range!.options[range!.answerIndex] === '1957') {
-      expect(Math.max(...years)).toBeLessThanOrEqual(1962);
-    } else expect(Math.min(...years)).toBeGreaterThanOrEqual(1957);
+    const ranges = allQuestions(
+      'Someone',
+      'From 1957 to 1962, he published poems in a small local journal.',
+    ).filter((q) => /^\d{4}$/.test(answerOf(q)));
+    expect(ranges.length).toBeGreaterThan(0);
+    for (const range of ranges) {
+      const years = range.options.map(Number);
+      if (answerOf(range) === '1957') expect(Math.max(...years)).toBeLessThanOrEqual(1962);
+      else expect(Math.min(...years)).toBeGreaterThanOrEqual(1957);
+    }
     const [season] = ask(
       'He was the leading scorer of the 2015–16 season in Portugal and Tanzania.',
     );
@@ -176,14 +243,15 @@ describe('reference battle rules', () => {
     expect(quiz).toHaveLength(3);
     expect(new Set(quiz.map((q) => q.id)).size).toBe(3);
     const sentences = clozeSentences(card.snippet);
-    quiz.forEach((q, i) => {
+    quiz.forEach((q) => {
       expect(q.options).toHaveLength(4);
       expect(new Set(q.options).size).toBe(4);
       const answer = q.options[q.answerIndex]!;
       expect(q.prompt).not.toContain(answer);
       expect(card.snippet).toContain(answer);
       // Each question blanks its own sentence, so none shows another's answer.
-      expect(q.prompt).toContain(sentences[i]!.replace(answer, '_____'));
+      const blanked = sentences.filter((s) => q.prompt.includes(s.replace(answer, '_____')));
+      expect(blanked).toHaveLength(1);
     });
     expect(articleQuiz({ ...card, rarity: 'LEGENDARY' }, () => 0.5)).toEqual(quiz);
     expect(articleQuiz({ ...card, snippet: card.snippet.split('.')[0]! }, () => 0.5)).toHaveLength(
@@ -200,20 +268,19 @@ describe('reference battle rules', () => {
         'Their daughter Irène Joliot-Curie was born in 1897 and studied with Paul Langevin. ' +
         'In 1903 she shared a prize with Henri Becquerel.',
     };
-    const quiz = articleQuiz(article, () => 0.3, 4);
-    expect(quiz).toHaveLength(4);
-    for (const q of quiz) {
-      const answer = q.options[q.answerIndex]!;
-      // Years come first and their wrong options are years too.
-      expect(answer).toMatch(/^\d{4}$/);
-      for (const option of q.options) expect(option).toMatch(/^\d{4}$/);
+    expect(articleQuiz(article, seeded(3), 4)).toHaveLength(4);
+    const years = allQuestions(article.title, article.snippet).filter((q) =>
+      /^\d{4}$/.test(answerOf(q)),
+    );
+    expect(years.length).toBeGreaterThan(0);
+    for (const q of years) {
+      // Real years from elsewhere in the article are the preferred wrong options.
+      expect([...q.options].sort()).toEqual(['1891', '1895', '1897', '1903']);
       // No wrong option is shown elsewhere in the question.
       for (const option of q.options) {
-        if (option !== answer) expect(q.prompt).not.toContain(option);
+        if (option !== answerOf(q)) expect(q.prompt).not.toContain(option);
       }
     }
-    // Real years from elsewhere in the article are the preferred wrong options.
-    expect(quiz[0]!.options.filter((o) => ['1895', '1897', '1903'].includes(o)).length).toBe(3);
   });
   it('never blanks a year the title shows, and matches “a”/“an” before the blank', () => {
     const season = {

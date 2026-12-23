@@ -5,7 +5,7 @@
  * ---------------------------------------------------------------------------
  * The store popup opened from the balance chip at the top right: buy
  * WikiCoins, or subscribe to PRO. Prices are the exact amounts charged (see
- * `lib/local-prices.ts`); PRO is billed in USD. Purchases hand off to Stripe
+ * `lib/local-prices.ts`), PRO included. Purchases hand off to Stripe
  * Checkout exactly like the settings page does.
  */
 

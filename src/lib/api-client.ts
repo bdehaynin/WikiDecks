@@ -586,6 +586,11 @@ export async function startCheckout(
           : {}),
       }),
     });
+  return withSalesTerms(attempt);
+}
+
+/** Runs a purchase, and asks for the Terms of Sale first when the server wants them accepted. */
+async function withSalesTerms<T>(attempt: () => Promise<T>): Promise<T> {
   try {
     return await attempt();
   } catch (error) {
@@ -1316,6 +1321,8 @@ export interface AccountInfo {
   memberSince: string;
   tier: string;
   isPro: boolean;
+  /** Has, or had, a paid subscription: its card and invoices are on the billing page. */
+  hasSubscription?: boolean;
 }
 
 /** Settings profile for the signed-in player. */
@@ -2354,11 +2361,13 @@ export function buyCosmetic(
   sessionId?: string;
   url?: string | null;
 }> {
-  return request('/api/cosmetics/buy', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
-  });
+  return withSalesTerms(() =>
+    request('/api/cosmetics/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
+    }),
+  );
 }
 
 /** Equip an owned cosmetic into a slot. */

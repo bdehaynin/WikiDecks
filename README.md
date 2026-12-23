@@ -1077,7 +1077,8 @@ For hosted deployments, register a persistent Stripe webhook endpoint at
 `https://wiki-decks.com/api/stripe/webhook`. Subscribe to
 `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
 `customer.subscription.created`, `customer.subscription.updated`,
-`customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`.
+`customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`,
+`charge.refunded`, `charge.dispute.created`, and `charge.dispute.funds_withdrawn`.
 Use API version `2026-09-30.endive`, matching the installed SDK. Store that
 endpoint's signing secret as `STRIPE_WEBHOOK_SECRET` in Vercel and redeploy.
 

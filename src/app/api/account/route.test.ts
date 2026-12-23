@@ -17,7 +17,13 @@ import { DELETE } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 const retrieve = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ subscriptions: { retrieve } }) }));
+const sessions = vi.hoisted(() => ({
+  list: vi.fn(async () => ({ data: [{ id: 'cs_open' }] })),
+  expire: vi.fn(),
+}));
+vi.mock('@/lib/stripe', () => ({
+  getStripe: () => ({ subscriptions: { retrieve }, checkout: { sessions } }),
+}));
 const battles = vi.hoisted(() => ({
   forfeitLiveBattles: vi.fn(async () => ['rival']),
   handOverParties: vi.fn(),
@@ -109,6 +115,19 @@ describe('DELETE /api/account', () => {
     retrieve.mockRejectedValueOnce(new Error('down'));
     expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
     expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('blocks deletion while Stripe retries a refused card, though the player is FREE', async () => {
+    mockedUser.mockResolvedValue({ username: 'tester', stripeSubscriptionId: 'sub_1' } as never);
+    retrieve.mockResolvedValueOnce({ status: 'past_due', cancel_at_period_end: false });
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(409);
+    expect(mockedDelete).not.toHaveBeenCalled();
+  });
+
+  it('closes payment pages left open', async () => {
+    mockedUser.mockResolvedValue({ username: 'tester', stripeCustomerId: 'cus_1' } as never);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
+    expect(sessions.expire).toHaveBeenCalledWith('cs_open');
   });
 
   it.each([

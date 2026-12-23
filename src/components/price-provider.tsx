@@ -122,10 +122,7 @@ export function CurrencySelector() {
           options={currencies.map((code) => ({ value: code, label: code }))}
         />
       </div>
-      <p>
-        Packs, WikiCoins and cosmetics are charged in {currency} at exactly the price shown. PRO is
-        billed in USD.
-      </p>
+      <p>Everything, PRO included, is charged in {currency} at exactly the price shown.</p>
     </div>
   );
 }

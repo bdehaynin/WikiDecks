@@ -37,6 +37,7 @@ import {
 import { getArtworkOverride } from './artwork-overrides';
 import { cardMapUrl, isValidGeoPoint, type GeoPoint } from './card-map';
 import type { RarityThreshold } from './cards/rarity';
+import { isMaintenanceCategory } from './categories/popular';
 import {
   articleImageFileName,
   articleImagePriority,
@@ -173,6 +174,23 @@ const EXCLUDED_NAMESPACE_PREFIXES = [
   'Book:',
   'Wikiversity:',
   'Commons:',
+  'MOS:',
+  'WP:',
+  'Event:',
+  'Topic:',
+  'Education Program:',
+  'Gadget:',
+  'Draft talk:',
+  'Wikipedia talk:',
+  'Template talk:',
+  'Category talk:',
+  'File talk:',
+  'Portal talk:',
+  'Help talk:',
+  'MediaWiki talk:',
+  'Module talk:',
+  'TimedText talk:',
+  'Book talk:',
 ];
 
 const EXCLUDED_EXACT_TITLES = new Set(['Main Page', 'Wikipedia', 'Portal:Current events']);
@@ -749,6 +767,8 @@ const actionQuerySchema = z.object({
                 width: z.coerce.number().optional(),
               })
               .optional(),
+            /** 0 for an article; talk pages, drafts and the rest are never cards. */
+            ns: z.coerce.number().optional(),
             /** `prop=extracts` (intro, plain text) for batched summaries. */
             extract: z.string().optional(),
             /** `prop=description`: the short description shown under the title. */
@@ -1594,7 +1614,12 @@ function decodeHtmlEntities(value: string): string {
       .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')
       .replace(/&quot;/g, '"')
-      .replace(/&#0?39;/g, "'")
+      .replace(/&#(?:(\d{1,7})|x([\da-f]{1,6}));/gi, (entity, decimal, hex) => {
+        const code = decimal ? Number(decimal) : parseInt(hex, 16);
+        return code >= 32 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+          ? String.fromCodePoint(code)
+          : entity;
+      })
       .replace(/&apos;/g, "'")
       .replace(/&nbsp;/g, ' ')
       // Must run last: it decodes any `&amp;` that would otherwise have been
@@ -1712,6 +1737,8 @@ export interface ArticleMetrics {
   /** Exactly what the caller asked for, before resolution. */
   requestedTitle: string;
   pageId: number | null;
+  /** MediaWiki namespace: 0 for an article. */
+  namespace?: number;
   /** Wikitext size in bytes. Drives ATK. */
   sizeBytes: number;
   /** `<ref>` count in the latest revision. Drives DEF. */
@@ -1829,6 +1856,7 @@ async function requestActionApi(
     redirects: '1',
     prop: props,
     titles: titles.join('|'),
+    clprop: 'hidden',
     // Anonymous clients are capped at 500 per module; `max` asks for that cap.
     cllimit: 'max',
     pllimit: 'max',
@@ -1892,6 +1920,7 @@ async function requestActionApi(
       formatversion: '2',
       prop: 'categories|links',
       titles: titles.join('|'),
+      clprop: 'hidden',
       cllimit: 'max',
       pllimit: 'max',
       plnamespace: '0',
@@ -1953,9 +1982,20 @@ function toArticleMetrics(
   const revision = page.revisions?.[0];
   const wikitext = revision?.slots?.main?.content;
 
-  const categories = (page.categories ?? [])
-    .map((category) => category.title.replace(/^Category:/i, '').trim())
-    .filter(Boolean);
+  // Subjects first: a card keeps only the first few, and Wikipedia lists its hidden
+  // housekeeping categories among them in alphabetical order.
+  const named = (page.categories ?? [])
+    .map((category) => ({
+      name: category.title.replace(/^Category:/i, '').trim(),
+      hidden: Boolean(category.hidden),
+    }))
+    .filter(({ name }) => name);
+  const isSubject = ({ name, hidden }: { name: string; hidden: boolean }) =>
+    !hidden && !isMaintenanceCategory(name);
+  const categories = [
+    ...named.filter(isSubject),
+    ...named.filter((category) => !isSubject(category)),
+  ].map(({ name }) => name);
 
   const links = (page.links ?? []).filter((link) => link.ns === 0).map((link) => link.title);
 
@@ -1967,6 +2007,7 @@ function toArticleMetrics(
     wikiTitle: page.title,
     requestedTitle,
     pageId: page.pageid ?? null,
+    namespace: page.ns ?? 0,
     // Prefer the size of the revision scored by LiftWing.
     sizeBytes: revision?.size ?? revision?.slots?.main?.size ?? page.length ?? 0,
     revisionId: revision?.revid ?? null,
@@ -2089,6 +2130,7 @@ export function checkEligibility(metrics: ArticleMetrics): EligibilityResult {
 
   if (!title) return { eligible: false, reason: 'empty_title' };
   if (EXCLUDED_EXACT_TITLES.has(title)) return { eligible: false, reason: 'special_page' };
+  if (metrics.namespace) return { eligible: false, reason: 'namespace_not_allowed' };
 
   const colonIndex = title.indexOf(':');
   if (colonIndex > 0) {
@@ -2397,6 +2439,8 @@ const MAX_RAW_ORIGINAL_WIDTH = 1920;
  * back to the REST summary.
  */
 export function restLikeExtract(intro: string): string | null {
+  // A formula breaks the plain text into lines: the first one stops mid-sentence.
+  if (intro.includes('{\\displaystyle')) return null;
   const paragraph = intro
     .split('\n')
     .map((line) => line.trim())
@@ -2516,8 +2560,9 @@ async function composeCardProfile(
 
   const prefetchedArtwork = prefetchedArtworkFor(metrics);
   const batchedSummary = options.batchSummary ? summaryFromBatch(metrics) : Promise.resolve(null);
-  const indexViews =
-    options.knownPageviews?.get(metrics.requestedTitle) ?? options.knownPageviews?.get(canonical);
+  // Never the views of the requested title: it may be an old name that now redirects here, and
+  // its few views would turn a famous card into a Common one.
+  const indexViews = options.knownPageviews?.get(canonical);
 
   const [summaryResult, pageviewResult, qualityResult] = await Promise.allSettled([
     withSummary

@@ -226,6 +226,10 @@ export function obviousQuestionReason(
   ) {
     return 'answer appears in the card title';
   }
+  // Written once and asked for years: the answer must not change meanwhile.
+  if (/\b(?:current(?:ly)?|how old|as of|so far|to date|nowadays)\b/i.test(question.question)) {
+    return 'answer changes with time';
+  }
   if (containsPhrase(normalize(question.question), answer)) {
     return 'answer appears in the question';
   }
@@ -514,6 +518,8 @@ export function buildTriviaPrompt(
     '- Players have 20 seconds per question, so keep it quick to read: one plain',
     '  sentence of at most 25 words, with no lead-in clauses, and options of a few',
     '  words each. Vary how questions start; not every one should be "Which".',
+    '- Never ask about something that changes with time: an age, a current holder,',
+    '  coach or team, a population, a total or record "so far" or "as of" a date.',
     '- Never use the em dash. Use a comma, a colon or a plain hyphen instead.',
     '- Wrong options must be tempting to someone who only half-knows the topic:',
     '  - The same kind of thing as the answer: a year close to the real one for',

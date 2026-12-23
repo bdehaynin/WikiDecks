@@ -226,7 +226,10 @@ describe('battle player experience', () => {
     });
     render(<WikiBattleParty code="ABC234" />);
     const option = party.questions[0]!.quiz.options[0];
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`A.*${option}`) }));
+    const button = await screen.findByRole('button', { name: new RegExp(`A.*${option}`) });
+    // The answers unlock once the clock has read the time left.
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(button);
     await waitFor(() =>
       expect(updateParty).toHaveBeenCalledWith('ABC234', { action: 'answer', index: 0, answer: 0 }),
     );

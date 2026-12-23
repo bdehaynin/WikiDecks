@@ -94,6 +94,24 @@ beforeEach(() => {
   mockedImageCategories.mockResolvedValue([]);
 });
 
+describe('a Wikipedia summary that did not arrive', () => {
+  const blank = { ...PROFILE, description: '', extract: '', degraded: ['summary'] };
+  it('never starts a card blank', async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedProfile.mockResolvedValue(blank as never);
+    await expect(getOrCreateWikiCard('Ada Lovelace')).rejects.toThrow('no summary');
+    expect(mockedUpsert).not.toHaveBeenCalled();
+  });
+  it('keeps the text and picture a stored card already has', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    await persistProfile(blank as never, { warmQuiz: false });
+    const { update } = mockedUpsert.mock.calls[0]![0];
+    for (const field of ['snippet', 'extract', 'imageUrl', 'displayTitle', 'isSensitive'])
+      expect(update).not.toHaveProperty(field);
+    expect(update).toHaveProperty('atk');
+  });
+});
+
 describe('getOrCreateWikiCard', () => {
   it('returns stored cards without touching Wikipedia', async () => {
     mockedFind.mockResolvedValue(STORED_ROW as never);

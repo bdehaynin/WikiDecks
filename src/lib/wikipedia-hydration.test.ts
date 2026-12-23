@@ -32,6 +32,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 interface MetricsPage {
   title: string;
   revid: number;
+  ns?: number;
+  categories?: Array<{ title: string; hidden?: boolean }>;
   pageimage?: string;
   thumbnail?: string;
   /** Summary fields returned when the batched request asks for `extracts|description`. */
@@ -48,8 +50,11 @@ function metricsBody(pages: MetricsPage[]) {
       pages: pages.map((page, index) => ({
         pageid: 5000 + index,
         title: page.title,
-        ns: 0,
+        ns: page.ns ?? 0,
         length: 10000,
+        ...(page.categories
+          ? { categories: page.categories.map((category) => ({ ns: 14, ...category })) }
+          : {}),
         ...(page.pageimage ? { pageimage: page.pageimage } : {}),
         ...(page.thumbnail ? { thumbnail: { source: page.thumbnail } } : {}),
         ...(page.original
@@ -433,6 +438,11 @@ describe('bounded request concurrency', () => {
 });
 
 describe('restLikeExtract', () => {
+  it('gives up on an introduction with a formula, which stops mid-sentence', () => {
+    expect(
+      restLikeExtract(`${'A long first line about numbers. '.repeat(6)}where\n{\\displaystyle x}`),
+    ).toBeNull();
+  });
   const lead = (text: string) =>
     `${text}. ${'It has been widely covered by many sources. '.repeat(3)}`.trim();
 
@@ -1028,6 +1038,37 @@ describe('streamed batches', () => {
       ...Array.from({ length: 3 }, (_, n) => `Ghost Title ${n}`),
     ];
     await expect(getCardProfiles(titles, { ...window, batchSummary: true })).rejects.toThrow();
+  });
+});
+
+describe('what a card keeps of its article', () => {
+  const extract = `A subject with enough text. ${'More detail follows here. '.repeat(6)}`;
+  it('keeps subjects before housekeeping categories, and reads coded characters', async () => {
+    stubWikimedia([
+      {
+        title: 'Subject Card',
+        revid: 6400,
+        extract,
+        pageprops: { displaytitle: 'Subject&#160;Card &#8211; &#x41;' },
+        categories: [
+          ...Array.from({ length: 25 }, (_, n) => ({
+            title: `Category:Aaa housekeeping ${n}`,
+            hidden: true,
+          })),
+          { title: 'Category:Articles with short description' },
+          { title: 'Category:Greek gods' },
+        ],
+      },
+    ]);
+    const [profile] = await getCardProfiles(['Subject Card'], { ...window, batchSummary: true });
+    expect(profile?.categories[0]).toBe('Greek gods');
+    expect(profile?.displayTitle).toBe('Subject Card \u2013 A');
+  });
+
+  it('refuses a page that is not an article', async () => {
+    stubWikimedia([{ title: 'Odd space:Page', revid: 6500, ns: 118, extract }]);
+    const [profile] = await getCardProfiles(['Odd space:Page'], { ...window, batchSummary: true });
+    expect(profile).toBeNull();
   });
 });
 

@@ -242,3 +242,5 @@ One line each, newest last.
   read it and every page stays blank. Match what to keep first, in a group (see `visible-text.ts`).
 - 2026-12-23: `prisma migrate deploy` commits each statement on its own, with the old code still
   writing. Create the trigger that fills a new column before filling the old rows.
+- 2026-12-23: Wikipedia lists a page's hidden housekeeping categories among its subjects, in alphabetical
+  order. Put the subjects first before cutting the list, or a card loses its themes and sets.

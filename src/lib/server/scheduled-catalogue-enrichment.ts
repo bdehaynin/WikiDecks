@@ -533,6 +533,8 @@ export async function runScheduledCatalogueEnrichment(
       }
     }
 
+    const isBlank = (profile: CardProfile) => profile.degraded?.includes('summary') ?? false;
+
     interface FetchedBatch {
       cardProfiles: Array<CardProfile | null>;
       available: CardProfile[];
@@ -581,6 +583,9 @@ export async function runScheduledCatalogueEnrichment(
             cardProfiles = await withWikipediaRequestBudget(requestBudget, () =>
               profiles(titles, hints),
             );
+            const blank = cardProfiles.filter((profile) => profile && isBlank(profile)).length;
+            if (blank >= 5 && blank > cardProfiles.length * 0.3)
+              throw new Error('Wikipedia returned no summary for much of a batch.');
             break;
           } catch (error) {
             const delay = batchRetryDelays[attempt];
@@ -596,6 +601,10 @@ export async function runScheduledCatalogueEnrichment(
         }
         if (cardProfiles.length !== batch.length)
           throw new Error('Wikipedia returned an incomplete profile batch.');
+        // Storing a card with no text would hand it to players that way: the next index tries again.
+        cardProfiles = cardProfiles.map((profile) =>
+          profile && isBlank(profile) ? null : profile,
+        );
         const available = cardProfiles.filter(
           (profile): profile is CardProfile => profile !== null,
         );
@@ -779,7 +788,11 @@ export async function runScheduledCatalogueEnrichment(
         }
       }
       if (!candidates.length) {
-        const themed = await takeQueuedThemeImports(client, remaining);
+        const themed = await takeQueuedThemeImports(
+          client,
+          // Taking marks them as tried: a run that stops loses at most these.
+          Math.min(remaining, 100),
+        );
         if (themed.length) {
           candidates = themed.map((wikiTitle) => ({ pageId: null, wikiTitle }));
           source = 'theme';

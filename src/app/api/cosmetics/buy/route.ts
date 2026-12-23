@@ -18,7 +18,8 @@ import { buyCosmetic } from '@/lib/server/cosmetics';
 import { getAppUrl, getStripe } from '@/lib/stripe';
 import { resolveCharge } from '@/lib/server/charge-currency';
 import { PaymentHoldError } from '@/lib/server/payment-reversals';
-import { purchaseLockForRequest } from '@/lib/purchases';
+import { PURCHASES_PAUSED_MESSAGE, purchaseLockForRequest } from '@/lib/purchases';
+import { legalDetailsComplete, SALES_TERMS_VERSION } from '@/lib/legal';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -27,6 +28,9 @@ export const dynamic = 'force-dynamic';
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
 }
+
+/** The Terms of Sale come before any payment, as in `/api/stripe/checkout`. */
+class TermsRequiredError extends Error {}
 
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
@@ -52,17 +56,23 @@ export async function POST(request: Request) {
         const stripe = getStripe();
         const user = await prisma.user.findUnique({
           where: { id: userId },
-          select: { email: true, username: true, stripeCustomerId: true, paymentHoldAt: true },
+          select: {
+            email: true,
+            username: true,
+            stripeCustomerId: true,
+            paymentHoldAt: true,
+            salesTermsVersion: true,
+          },
         });
         if (!user) throw new Error('Account no longer exists.');
         if (user.paymentHoldAt) throw new PaymentHoldError();
+        if (user.salesTermsVersion !== SALES_TERMS_VERSION) throw new TermsRequiredError();
         let customerId = user.stripeCustomerId;
         if (!customerId) {
-          const customer = await stripe.customers.create({
-            email: user.email,
-            name: user.username,
-            metadata: { userId },
-          });
+          const customer = await stripe.customers.create(
+            { email: user.email, name: user.username, metadata: { userId } },
+            { idempotencyKey: `wikidecks-customer-${userId}` },
+          );
           customerId = customer.id;
           await prisma.user.update({
             where: { id: userId },
@@ -71,6 +81,14 @@ export async function POST(request: Request) {
         }
         const appUrl = getAppUrl(request.url);
         const charge = await resolveCharge(item.priceCents, body.currency, body.expectedMinor);
+        // One open payment page per item: with two, it could be paid for twice.
+        const open = await stripe.checkout.sessions.list({
+          customer: customerId,
+          status: 'open',
+          limit: 100,
+        });
+        const same = open.data.filter((entry) => entry.metadata?.cosmeticId === item.id);
+        await Promise.allSettled(same.map(({ id }) => stripe.checkout.sessions.expire(id)));
         const session = await stripe.checkout.sessions.create({
           mode: 'payment',
           adaptive_pricing: { enabled: charge.currency === 'USD' },
@@ -85,14 +103,22 @@ export async function POST(request: Request) {
               quantity: 1,
             },
           ],
-          metadata: { userId, kind: 'cosmetic', cosmeticId: item.id },
+          metadata: {
+            userId,
+            kind: 'cosmetic',
+            cosmeticId: item.id,
+            termsVersion: SALES_TERMS_VERSION,
+          },
           success_url: `${appUrl}/shop?bought=${item.id}`,
           cancel_url: `${appUrl}/shop?cancelled=1`,
         });
         return { sessionId: session.id, url: session.url };
       },
       // Coin items stay buyable everywhere; only Stripe items are locked.
-      purchaseLockForRequest(request),
+      purchaseLockForRequest(request) ??
+        (process.env.VERCEL_ENV === 'production' && !legalDetailsComplete()
+          ? { code: 'PURCHASES_PAUSED', message: PURCHASES_PAUSED_MESSAGE, label: 'Coming soon' }
+          : null),
     );
 
     switch (result.kind) {
@@ -129,6 +155,12 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof PaymentHoldError) {
       return fail(error.message, 403, { code: 'PAYMENT_HOLD' });
+    }
+    if (error instanceof TermsRequiredError) {
+      return fail('Please review and accept the Terms of Sale first.', 428, {
+        code: 'TERMS_REQUIRED',
+        version: SALES_TERMS_VERSION,
+      });
     }
     console.error('[cosmetics/buy] failed:', stripeErrorSummary(error));
     return fail('Could not complete the purchase.', 500);

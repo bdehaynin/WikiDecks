@@ -60,6 +60,7 @@ export async function GET() {
         subscriptionTier: true,
         subscriptionExpiresAt: true,
         emailVerifiedAt: true,
+        stripeSubscriptionId: true,
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
@@ -71,6 +72,7 @@ export async function GET() {
       memberSince: user.createdAt.toISOString(),
       tier: user.subscriptionTier,
       isPro: isProTier(user.subscriptionTier, user.subscriptionExpiresAt),
+      hasSubscription: user.stripeSubscriptionId !== null,
     });
   } catch (error) {
     console.error('[account] read failed:', error);
@@ -145,6 +147,22 @@ async function billsAgain(subscriptionId: string | null): Promise<boolean> {
   }
 }
 
+/** Closes payment pages left open in another tab: paid later, they would buy nothing. */
+async function expireOpenCheckouts(customerId: string | null): Promise<void> {
+  if (!customerId) return;
+  try {
+    const stripe = getStripe();
+    const open = await stripe.checkout.sessions.list({
+      customer: customerId,
+      status: 'open',
+      limit: 100,
+    });
+    await Promise.allSettled(open.data.map(({ id }) => stripe.checkout.sessions.expire(id)));
+  } catch (error) {
+    console.error('[account] open checkouts not closed:', stripeErrorSummary(error));
+  }
+}
+
 export async function DELETE(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -163,9 +181,8 @@ export async function DELETE(request: Request) {
       where: { id: userId },
       select: {
         username: true,
-        subscriptionTier: true,
-        subscriptionExpiresAt: true,
         stripeSubscriptionId: true,
+        stripeCustomerId: true,
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
@@ -176,10 +193,8 @@ export async function DELETE(request: Request) {
       });
     }
 
-    if (
-      isProTier(user.subscriptionTier, user.subscriptionExpiresAt) &&
-      (await billsAgain(user.stripeSubscriptionId))
-    ) {
+    // Whatever the tier: after a failed renewal the player is FREE while Stripe retries the card.
+    if (await billsAgain(user.stripeSubscriptionId)) {
       return fail(
         'Cancel your PRO subscription first: open Manage subscription in Settings.',
         409,
@@ -223,6 +238,7 @@ export async function DELETE(request: Request) {
         { code: 'ACTIVE_BID' },
       );
     }
+    await expireOpenCheckouts(user.stripeCustomerId);
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error('[account] delete failed:', error);

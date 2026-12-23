@@ -71,7 +71,7 @@ const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
-  const { formatPrice, chargeFor, currency } = usePrices();
+  const { formatPrice, chargeFor } = usePrices();
   const purchaseLock = usePurchaseLock();
   const { data: session, status, update } = useSession();
   const { coins, isPro, refresh } = usePlayer();
@@ -153,11 +153,12 @@ export function SettingsView() {
     };
   }, [refresh]);
 
-  async function managePro() {
+  /** `billing` opens the billing page even without PRO, to replace a card that was refused. */
+  async function managePro(billing = isPro) {
     if (pendingCheckout) return;
     setPendingCheckout('pro');
     try {
-      const result = isPro
+      const result = billing
         ? await openBillingPortal('/settings')
         : await startCheckout(
             'pro',
@@ -302,24 +303,35 @@ export function SettingsView() {
         </ul>
         <p className="text-sm text-ink-muted">
           {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
-          {currency !== 'USD' ? ' (shown in ' + currency + '; billed in USD)' : ''} · billed by
-          Stripe. Cancel anytime with Manage subscription.
+          {' · '}billed by Stripe. Cancel anytime with Manage subscription.
         </p>
-        <button
-          type="button"
-          disabled={pendingCheckout !== null || (!isPro && purchaseLock !== null)}
-          onClick={() => void managePro()}
-          className="btn-primary w-full sm:w-auto"
-        >
-          <Crown className="h-4 w-4" aria-hidden />
-          {pendingCheckout === 'pro'
-            ? 'Opening…'
-            : isPro
-              ? 'Manage subscription'
-              : purchaseLock
-                ? purchaseLock.label
-                : 'Subscribe to PRO'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={pendingCheckout !== null || (!isPro && purchaseLock !== null)}
+            onClick={() => void managePro()}
+            className="btn-primary w-full sm:w-auto"
+          >
+            <Crown className="h-4 w-4" aria-hidden />
+            {pendingCheckout === 'pro'
+              ? 'Opening…'
+              : isPro
+                ? 'Manage subscription'
+                : purchaseLock
+                  ? purchaseLock.label
+                  : 'Subscribe to PRO'}
+          </button>
+          {!isPro && account?.hasSubscription ? (
+            <button
+              type="button"
+              disabled={pendingCheckout !== null}
+              onClick={() => void managePro(true)}
+              className="btn-ghost w-full sm:w-auto"
+            >
+              Manage subscription
+            </button>
+          ) : null}
+        </div>
         {isPro ? <ProDailyPackPanel /> : null}
       </section>
 

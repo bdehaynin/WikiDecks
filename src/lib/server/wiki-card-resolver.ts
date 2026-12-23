@@ -193,14 +193,19 @@ export async function persistProfile(
       defAt: new Date(),
     },
     update: {
-      displayTitle: profile.displayTitle,
-      snippet,
-      extract: profile.extract,
-      imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      // Without a summary (Wikipedia did not answer), the text and picture already stored stay, blurred or not.
+      ...(profile.degraded?.includes('summary')
+        ? {}
+        : {
+            displayTitle: profile.displayTitle,
+            snippet,
+            extract: profile.extract,
+            imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+            isSensitive,
+          }),
       ...(profile.customImageUrl
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
         : {}),
-      isSensitive,
       rarity: profile.rarity,
       articleBytes: profile.metrics?.sizeBytes,
       qScore: profile.qScore ?? 25,
@@ -315,6 +320,10 @@ export async function getOrCreateWikiCard(
     return { kind: 'ok', card: toResolvedCard(stored), created: false };
   }
 
+  // A card never starts out blank: the player can ask again in a moment.
+  if (!stored && profile.degraded?.includes('summary'))
+    throw new Error('Wikipedia returned no summary for this article.');
+
   const created = await persistProfile(profile);
   return { kind: 'ok', card: toResolvedCard(created), created: !stored };
 }
@@ -400,6 +409,9 @@ export async function getOrCreateWikiCards(
           undefined));
     if (row && isCurrent(row))
       return settle(entry.position, { kind: 'ok', card: toResolvedCard(row), created: false });
+    // A pack draws a replacement rather than hand out a card with no text.
+    if (!row && profile.degraded?.includes('summary'))
+      return settle(entry.position, { kind: 'not_found', title: entry.title });
     const created = await persistProfile(profile);
     settle(entry.position, { kind: 'ok', card: toResolvedCard(created), created: !row });
   }

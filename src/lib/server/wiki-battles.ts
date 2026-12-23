@@ -877,7 +877,9 @@ export async function battleAction(
             if (!quiz.length) requestTriviaFor([card.id]);
             requireRule(
               quiz.length >= 1,
-              `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`,
+              process.env.ANTHROPIC_API_KEY
+                ? `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`
+                : `“${card.title}” is too short to make a question from. Choose another card.`,
             );
           }
           me.deck = deck;
@@ -1188,7 +1190,7 @@ export async function partyAction(
             const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random);
             requireRule(
               proposedTrivia.has(card.id) || articleQuiz(card, random).length > 0,
-              'This card needs article text for a quiz.',
+              'This card is too short to make a question from. Propose another one.',
             );
             // Lobby polls need metadata, not hundreds of full article extracts.
             me.card = { ...card, snippet: '' };

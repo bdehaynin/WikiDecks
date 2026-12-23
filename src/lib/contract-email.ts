@@ -17,7 +17,6 @@
 import TermsPage from '@/app/legal/terms/page';
 import { legalBlocks, legalBlocksToHtml, legalBlocksToText, escapeHtml } from '@/lib/legal-text';
 import { SALES_TERMS_VERSION, SELLER, sellerField } from '@/lib/legal';
-import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { giftDurationLabel } from '@/lib/pro-gifts';
 import { getCoinBundle, PACK_RECHARGE_LABEL, PACK_RECHARGE_PACKS } from '@/lib/products';
 import { emailDocument } from '@/lib/email-document';
@@ -120,7 +119,7 @@ export function buildContractEmail(input: ContractEmailInput): ContractEmail {
   if (input.kind === 'pro') {
     order.push([
       'Renewal',
-      `Renews every month at the price shown when you subscribed (US$${PRO_PRICE_USD_MONTHLY.toFixed(2)} per month) until you cancel in Settings (Manage billing).`,
+      `Renews every month at ${price} until you cancel in Settings (Manage billing).`,
     ]);
   }
 

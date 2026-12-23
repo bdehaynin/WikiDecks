@@ -404,9 +404,13 @@ describe('battle persistence and permissions', () => {
           extract: '',
         },
       }))) as never);
-    await expect(
-      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }),
-    ).rejects.toThrow('no quiz questions yet');
+    const lock = () =>
+      battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] });
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await expect(lock()).rejects.toThrow('too short to make a question');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+    await expect(lock()).rejects.toThrow('no quiz questions yet');
+    vi.unstubAllEnvs();
     // The rejected cards get their trivia written for the next try.
     expect(requestTriviaFor).toHaveBeenCalledWith(['a1']);
     mockTrivia(

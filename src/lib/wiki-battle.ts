@@ -238,26 +238,87 @@ const COUNTRIES = (
 ).split(' ');
 const COUNTRY_NAMES: ReadonlySet<string> = new Set(COUNTRIES);
 const isDemonym = (name: string) => DEMONYM_SHAPE.test(name) && !COUNTRY_NAMES.has(name);
-const FALLBACK_WORDS = (
-  'established founded designed developed published produced recorded released elected ' +
-  'appointed located situated discovered invented described composed directed organized ' +
-  'building painting writing teaching training fighting farming mining racing singing ' +
-  'national regional political cultural historical industrial medical musical natural ' +
-  'classical tropical coastal official original personal federal municipal provincial ' +
-  'scientific historic economic academic athletic romantic dramatic electronic volcanic ' +
-  'region nation station position tradition collection competition foundation expedition ' +
-  'journalist novelist scientist chemist physicist economist botanist guitarist ' +
-  'composer producer director engineer teacher painter manager minister officer soldier ' +
-  'governor senator inventor sculptor professor ambassador explorer architect merchant ' +
-  'literary military primary secondary monetary planetary visionary missionary ' +
-  'famous various numerous religious dangerous mountainous continuous ambitious ' +
-  'active creative executive defensive extensive progressive relative collective ' +
-  'community university authority minority majority territory facility ' +
-  'government settlement development movement monument instrument department tournament ' +
-  'species families villages islands rivers mountains forests churches temples castles ' +
-  'kingdom empire republic province district county village fortress cathedral harbour ' +
-  'century decade season festival campaign treaty battle council parliament dynasty'
-).split(' ');
+/**
+ * Generic wrong words, one group per kind of thing, so that every option fits
+ * the blank: a building among buildings, a job among jobs.
+ */
+const WORD_GROUPS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  Object.entries({
+    past:
+      'established founded designed published recorded elected appointed located discovered ' +
+      'described composed directed organized abandoned translated performed defeated destroyed ' +
+      'purchased inspired restored introduced demolished sponsored converted expanded inherited',
+    ing:
+      'building painting writing teaching training fighting farming mining racing singing ' +
+      'fishing sailing trading hunting climbing dancing swimming printing',
+    adjective:
+      'national regional political cultural historical industrial medical musical natural ' +
+      'classical tropical coastal official original personal federal provincial agricultural ' +
+      'scientific economic academic athletic romantic dramatic electronic volcanic ' +
+      'literary military primary secondary monetary planetary famous religious dangerous ' +
+      'mountainous ambitious active creative executive defensive progressive collective',
+    adverb: 'mostly rarely officially originally previously formerly briefly partly initially',
+    person:
+      'journalist novelist scientist chemist physicist economist botanist guitarist ' +
+      'composer producer engineer teacher painter minister soldier geographer astronomer ' +
+      'governor senator inventor sculptor professor ambassador explorer architect merchant ' +
+      'politician musician mathematician historian lawyer singer actress footballer swimmer',
+    place: 'village island region peninsula mountain valley district province suburb desert forest',
+    places: 'families villages islands rivers mountains forests churches temples castles valleys',
+    building:
+      'fortress cathedral museum hospital library theatre castle palace temple monastery ' +
+      'stadium lighthouse observatory prison bridge factory',
+    group:
+      'university institute foundation committee ministry federation company orchestra ' +
+      'parliament laboratory newspaper airline',
+    work: 'novel magazine documentary musical symphony painting textbook poem sculpture ballad',
+    event:
+      'battle campaign treaty election tournament festival expedition ceremony revolution ' +
+      'earthquake rebellion exhibition',
+    time: 'century decade season month',
+    taxon: 'species family genus order class tribe',
+    concept:
+      'development movement instrument department tradition collection position territory ' +
+      'monument settlement invention currency language religion',
+  }).map(([kind, words]) => [kind, words.split(' ')]),
+);
+const WORD_KIND = new Map(
+  Object.entries(WORD_GROUPS).flatMap(([kind, words]) =>
+    words.map((word) => [word, kind] as [string, string]),
+  ),
+);
+/** Nouns whose ending reads like an adjective, a verb or a plural. */
+const ENDING_EXCEPTIONS = new Set(
+  (
+    'hospital journal festival capital animal arrival signal material memorial terminal admiral ' +
+    'general mineral manual funeral approval proposal removal interval carnival individual ' +
+    'archive native detective initiative perspective alternative music public republic critic ' +
+    'clinic fabric traffic comic mosaic hundred sacred butterfly assembly supply morning evening ' +
+    'spring string species series headquarters politics physics mathematics athletics economics'
+  ).split(' '),
+);
+
+/** What kind of word it is, from the lists above or its ending. Null when unsure. */
+function wordKind(word: string): string | null {
+  const listed = WORD_KIND.get(word);
+  if (listed) return listed;
+  if (word.includes('-') || ENDING_EXCEPTIONS.has(word)) return null;
+  if (/[^e]ed$/.test(word)) return 'past';
+  if (/ing$/.test(word)) return 'ing';
+  if (/ly$/.test(word)) return 'adverb';
+  if (/(?:ical|ial|onal|ous|ive|ic)$/.test(word)) return 'adjective';
+  if (/(?:ologist|graphist|graphers?|ician|wright)$/.test(word)) return 'person';
+  return null;
+}
+
+/** "village" and "villages", "family" and "families": one word for a player. */
+function wordStem(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/ies$/, 'y')
+    .replace(/(ch|sh|x|ss)es$/, '$1')
+    .replace(/([^s])s$/, '$1');
+}
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -335,11 +396,86 @@ const SAME_PEOPLE = [
   ['British', 'English', 'Scottish', 'Welsh'],
   ['Iranian', 'Persian'],
   ['German', 'Prussian'],
+  ['Ottoman', 'Turkish'],
+  ['Greek', 'Hellenic'],
 ];
+/** Words that can both be true of the same thing. */
+const SAME_MEANING = [
+  'located situated',
+  'established founded created formed organized',
+  'released recorded published issued introduced launched',
+  'directed produced written',
+  'designed developed built constructed invented',
+  'elected appointed',
+  'numerous various several multiple',
+  'municipality community village commune township settlement',
+  'district province county region territory',
+  'castle fortress palace',
+  'company corporation business',
+  'university institute college',
+  'famous notable popular',
+  'formerly previously originally initially',
+  'mostly mainly largely primarily partly',
+  'national federal',
+  'battle campaign',
+  'composer musician guitarist singer pianist',
+  'scientist chemist physicist botanist mathematician astronomer',
+  'writer author novelist journalist',
+  'politician minister senator governor lawyer',
+  'historic historical',
+  'economic monetary financial',
+].map((words) => words.split(' '));
 
-function samePeople(a: string, b: string): boolean {
-  return SAME_PEOPLE.some((group) => group.includes(a) && group.includes(b));
+function sameMeaning(a: string, b: string): boolean {
+  return (
+    wordStem(a) === wordStem(b) ||
+    [...SAME_PEOPLE, ...SAME_MEANING].some((group) => group.includes(a) && group.includes(b))
+  );
 }
+
+/** Names the text puts after "in", "near" or "at": places, as opposed to people and works. */
+function placeNames(text: string): (name: string) => boolean {
+  const known = new Map<string, boolean>();
+  return (name) => {
+    let place = known.get(name);
+    if (place === undefined) {
+      place =
+        COUNTRY_NAMES.has(name) ||
+        /^(?:United|Soviet|New|North|South|East|West) /.test(name) ||
+        new RegExp(
+          `(?:^|\\s)(?:in|near|at|to|from)\\s+(?:the\\s+)?${escapeRegExp(name)}(?![\\p{L}\\d])`,
+          'iu',
+        ).test(text);
+      known.set(name, place);
+    }
+    return place;
+  };
+}
+
+/**
+ * Years a player can be asked for. "As of 2023" and census years could be any
+ * year, and "1000 m" is not a year.
+ */
+function clozeYears(sentence: string): string[] {
+  const years = [...sentence.matchAll(YEAR_PATTERN)]
+    .filter((match) => {
+      const before = sentence.slice(0, match.index);
+      const after = sentence.slice(match.index + match[0].length);
+      return !(
+        /\bas (?:of|at)(?: the)?(?: \p{L}+)?(?: \d{1,2},?)?\s*$/iu.test(before) ||
+        /[$€£¥]\s?$/.test(before) ||
+        /^(?:\s+\p{L}+)?\s+census/iu.test(after) ||
+        /^[\s-]*(?:m|km|mi|ft|kg|metres?|meters?|miles?|feet|yards?|people|inhabitants)(?!\p{L})/iu.test(
+          after,
+        )
+      );
+    })
+    .map((match) => match[0]);
+  return [...new Set(years)];
+}
+
+/** Two texts run together ("may refer to:USS Cardinal"): asked only when nothing else is left. */
+const GLUED = /\p{Ll}{2}[.:]\p{Lu}/u;
 
 /** A hyphen, "-ly", "-est" or a possessive shows: alone among other words it is the answer. */
 function wordShape(word: string): string {
@@ -367,6 +503,7 @@ function clozeDistractors(
   pool: readonly string[],
   random: () => number,
   strict: boolean,
+  isPlace: (name: string) => boolean,
 ): string[] | null {
   // "an _____" only fits a vowel sound: every option must match the article.
   const before = new RegExp(
@@ -382,7 +519,7 @@ function clozeDistractors(
     // A country among nationalities, or the reverse, answers itself.
     !(COUNTRY_NAMES.has(answer) && isDemonym(option)) &&
     !(isDemonym(answer) && COUNTRY_NAMES.has(option)) &&
-    !samePeople(answer, option) &&
+    !sameMeaning(answer, option) &&
     (!before || vowel(option) === vowel(answer));
   if (kind === 'year') {
     // Years named elsewhere in the article are the strongest wrong answers.
@@ -395,6 +532,12 @@ function clozeDistractors(
     );
     return [...new Set(options)].slice(0, 3);
   }
+  const kindOfWord = kind === 'word' ? wordKind(answer) : null;
+  if (strict && kind === 'word' && !kindOfWord) return null;
+  // Every option must fit the sentence: the same kind of word, or a place among places.
+  const fits = (option: string) =>
+    !strict ||
+    (kind === 'word' ? wordKind(option) === kindOfWord : isPlace(option) === isPlace(answer));
   const words = answer.split(/\s+/).length;
   const suffix = answer.slice(-2).toLowerCase();
   const score = (option: string) =>
@@ -410,10 +553,16 @@ function clozeDistractors(
   // Article terms get a head start: a real but wrong name from the same
   // article beats a generic one of the same shape.
   const ranked = [
-    ...shuffled(pool, random).map((option) => ({ option, rank: score(option) - 3 })),
+    ...shuffled(pool, random)
+      .filter(fits)
+      .map((option) => ({ option, rank: score(option) - 3 })),
     ...shuffled(
       kind === 'word'
-        ? FALLBACK_WORDS
+        ? strict
+          ? WORD_GROUPS[kindOfWord!]!
+          : Object.entries(WORD_GROUPS).flatMap(([group, words]) =>
+              group === 'adverb' ? [] : words,
+            )
         : COUNTRY_NAMES.has(answer)
           ? COUNTRIES
           : isDemonym(answer)
@@ -422,7 +571,7 @@ function clozeDistractors(
       random,
     )
       .map((option) => ({ option, rank: score(option) }))
-      .filter(({ rank }) => rank < 10),
+      .filter(({ rank }) => (strict && kind === 'word') || rank < 10),
   ]
     .filter(({ option }) => usable(option))
     // A two-word name among one-word options stands out.
@@ -520,50 +669,64 @@ function clozeQuestions(
   // Sentences already asked, which the player has read whole.
   let shown = '';
   // One blank per sentence: a second blank in the same sentence would show
-  // the first question's answer.
-  for (const sentence of sentences) {
-    if (questions.length >= limit) break;
-    const candidates: Array<[ClozeKind, string]> = [
-      ...[...new Set(sentence.match(YEAR_PATTERN) ?? [])]
-        .filter((year) => !titleWords.has(year))
-        .map((year) => ['year', year] as [ClozeKind, string]),
-      ...clozeNames(sentence, titleWords).map((name) => ['name', name] as [ClozeKind, string]),
-      ...clozeWords(sentence, titleWords)
-        .sort((a, b) => b.length - a.length)
-        .map((word) => ['word', word] as [ClozeKind, string]),
-    ];
-    // Last resort only: a card with a short summary still needs its questions.
-    const hinted = new Set(
-      candidates.filter(([, answer]) => hintedByTitle(answer, titleWords)).map(([, a]) => a),
-    );
-    candidates.sort(([, a], [, b]) => Number(hinted.has(a)) - Number(hinted.has(b)));
-    // First the blanks nothing gives away, then any that works.
-    const attempts = [true, false].flatMap((strict) =>
-      candidates.map(([kind, answer]) => ({ strict, kind, answer })),
-    );
-    for (const { strict, kind, answer } of attempts) {
-      if (used.has(answer.toLowerCase())) continue;
-      if (strict && containsTerm(shown, answer)) continue;
-      const wrong = clozeDistractors(kind, answer, sentence, pools[kind], random, strict);
-      if (!wrong || wrong.length < 3) continue;
-      const blanked = sentence.replace(
-        new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(answer)}(?![\\p{L}\\d])`, 'giu'),
-        '_____',
+  // the first question's answer. The order is drawn, or a card met twice
+  // would ask the same thing. First come the blanks nothing gives away and
+  // every option fits, in any sentence, then any that works.
+  const isPlace = placeNames(text);
+  const drawn = shuffled(sentences, random);
+  const asked = new Set<string>();
+  for (const strict of [true, false]) {
+    for (const sentence of drawn) {
+      if (questions.length >= limit) return questions;
+      if (asked.has(sentence) || (strict && GLUED.test(sentence))) continue;
+      const candidates: Array<[ClozeKind, string]> = shuffled<[ClozeKind, string]>(
+        [
+          ...clozeYears(sentence)
+            .filter((year) => !titleWords.has(year))
+            .map((year) => ['year', year] as [ClozeKind, string]),
+          ...clozeNames(sentence, titleWords).map((name) => ['name', name] as [ClozeKind, string]),
+          ...clozeWords(sentence, titleWords).map((word) => ['word', word] as [ClozeKind, string]),
+        ],
+        random,
       );
-      // Only part of a longer word, as in "Twenty20": nothing was blanked.
-      if (blanked === sentence) continue;
-      shown += ` ${sentence}`;
-      used.add(answer.toLowerCase());
-      const options = shuffled([answer, ...wrong], random) as [string, string, string, string];
-      questions.push({
-        id: `article-${questions.length}`,
-        prompt: `Complete the Wikipedia summary of “${card.title}”: ${blanked}`,
-        options,
-        answerIndex: options.indexOf(answer) as 0 | 1 | 2 | 3,
-        // The full sentence, shown once answered: it names the answer.
-        explanation: `The summary reads: “${sentence.trim()}”`,
-      });
-      break;
+      // Last resort only: a card with a short summary still needs its questions.
+      const hinted = new Set(
+        candidates.filter(([, answer]) => hintedByTitle(answer, titleWords)).map(([, a]) => a),
+      );
+      candidates.sort(([, a], [, b]) => Number(hinted.has(a)) - Number(hinted.has(b)));
+      for (const [kind, answer] of candidates) {
+        if (used.has(answer.toLowerCase())) continue;
+        if (strict && (containsTerm(shown, answer) || hinted.has(answer))) continue;
+        const wrong = clozeDistractors(
+          kind,
+          answer,
+          sentence,
+          pools[kind],
+          random,
+          strict,
+          isPlace,
+        );
+        if (!wrong || wrong.length < 3) continue;
+        const blanked = sentence.replace(
+          new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(answer)}(?![\\p{L}\\d])`, 'giu'),
+          '_____',
+        );
+        // Only part of a longer word, as in "Twenty20": nothing was blanked.
+        if (blanked === sentence) continue;
+        shown += ` ${sentence}`;
+        asked.add(sentence);
+        used.add(answer.toLowerCase());
+        const options = shuffled([answer, ...wrong], random) as [string, string, string, string];
+        questions.push({
+          id: `article-${questions.length}`,
+          prompt: `Complete the Wikipedia summary of “${card.title}”: ${blanked}`,
+          options,
+          answerIndex: options.indexOf(answer) as 0 | 1 | 2 | 3,
+          // The full sentence, shown once answered: it names the answer.
+          explanation: `The summary reads: “${sentence.trim()}”`,
+        });
+        break;
+      }
     }
   }
   return questions;
