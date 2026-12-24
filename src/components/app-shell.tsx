@@ -50,6 +50,7 @@ import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
 import { KeepFocus } from '@/components/keep-focus';
+import { useBackScroll } from '@/components/use-kept-place';
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
@@ -145,6 +146,7 @@ function desktopLayoutSnapshot() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useBackScroll(pathname);
   const { status } = useSession();
   const homeHref = homeHrefFor(status);
   const [drawerOpen, setDrawerOpen] = useState(false);
