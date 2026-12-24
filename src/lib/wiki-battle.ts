@@ -335,11 +335,6 @@ function containsTerm(text: string, term: string): boolean {
 }
 
 /** Capitalised phrases, minus sentence openers, stopwords and the title's own words. */
-/** "Cepot's" on Cepot's own card is the title again. */
-function withoutPossessive(word: string): string {
-  return word.replace(/['’]s$/, '');
-}
-
 function clozeNames(sentence: string, titleWords: ReadonlySet<string>): string[] {
   const names: string[] = [];
   const quoted = [...sentence.matchAll(/["“][^"”]*["”]/g)].map((m) => [
@@ -355,7 +350,7 @@ function clozeNames(sentence: string, titleWords: ReadonlySet<string>): string[]
     if (
       name.length < 4 ||
       name.endsWith('-') ||
-      words.some((word) => titleWords.has(withoutPossessive(word.toLowerCase())))
+      words.some((word) => titleWords.has(word.toLowerCase()))
     )
       continue;
     if (!names.includes(name)) names.push(name);
@@ -365,7 +360,7 @@ function clozeNames(sentence: string, titleWords: ReadonlySet<string>): string[]
 
 function clozeWords(sentence: string, titleWords: ReadonlySet<string>): string[] {
   return [...new Set(sentence.match(WORD_PATTERN) ?? [])].filter(
-    (word) => !CLOZE_STOPWORDS.has(word) && !titleWords.has(withoutPossessive(word)),
+    (word) => !CLOZE_STOPWORDS.has(word) && !titleWords.has(word),
   );
 }
 
@@ -413,15 +408,7 @@ const SAME_PEOPLE = [
 /** Words that can both be true of the same thing. */
 const SAME_MEANING = [
   'located situated',
-  'established founded created formed organized headquartered',
-  'located based headquartered placed',
-  'happened occurred',
-  'received achieved earned awarded',
-  'granted awarded endowed',
-  'called named classified known termed',
-  'described published',
-  'observed discovered recorded recognized',
-  'manufactured produced introduced',
+  'established founded created formed organized',
   'released recorded published issued introduced launched',
   'directed produced written composed recorded performed',
   'designed developed built constructed invented',
@@ -434,10 +421,8 @@ const SAME_MEANING = [
   'university institute college',
   'famous notable popular',
   'formerly previously originally initially',
-  'mostly mainly largely primarily partly predominantly chiefly commonly generally usually typically often particularly especially',
+  'mostly mainly largely primarily partly',
   'national federal',
-  'national regional cultural',
-  'village suburb',
   'battle campaign',
   'composer musician guitarist singer pianist',
   'scientist chemist physicist botanist mathematician astronomer',
