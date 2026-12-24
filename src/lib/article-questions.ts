@@ -477,27 +477,94 @@ function sharesAnyWord(text: string, name: string): boolean {
   return words.length > 0 && words.every((word) => starts.has(word.slice(0, 6)));
 }
 
+const centuryLabel = (n: number) =>
+  `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'} century`;
+
+/** Four decades in a row with the right one anywhere among them, none still to come. */
+function decadeOptions(decade: number, random: Random): Pick<Draft, 'answer' | 'wrong'> {
+  const newest = Math.floor(new Date().getFullYear() / 10) * 10;
+  const start = shuffled(
+    [0, 1, 2, 3].map((back) => decade - back * 10).filter((from) => from + 30 <= newest),
+    random,
+  )[0]!;
+  const label = (from: number) => `The ${from}s`;
+  return {
+    answer: label(decade),
+    wrong: [0, 10, 20, 30]
+      .map((step) => start + step)
+      .filter((from) => from !== decade)
+      .map(label),
+  };
+}
+
+const BEGINNINGS: ReadonlyArray<[RegExp, string]> = [
+  [/^(?:.+ (?:established|founded|formed) in (\d{4})|(\d{4}) establishments\b.*)$/, 'established'],
+  [/^.+ discovered in (\d{4})$/, 'discovered'],
+  [/^(?:(\d{4}) introductions|.+ introduced in (\d{4}))$/, 'introduced'],
+];
+
+const OPENS =
+  /\b(?:tower|monument|museum|stadium|arena|airport|station|bridge|building|park|school|cemetery|theat(?:re|er)|hotel|zoo|restaurant|railway|resort)\b/i;
+
+/** The decade something began: one can reason about it, unlike the exact year. */
+function beginningQuestion(facts: Facts): Draft | null {
+  if (facts.isPerson || /\d/.test(facts.article.title)) return null;
+  for (const [category, verb] of BEGINNINGS) {
+    const years = new Set(
+      (facts.article.categories ?? []).flatMap((name) => {
+        const match = category.exec(name);
+        return match ? [Number(match.slice(1).find(Boolean))] : [];
+      }),
+    );
+    const [year] = years;
+    // Two years are two events, such as a founding and a refounding.
+    if (!year || years.size > 1 || year < 1800) continue;
+    return {
+      kind: 'beginning',
+      prompt:
+        verb === 'established' && OPENS.test(facts.description)
+          ? `In which decade did ${facts.name} first open?`
+          : `In which decade ${facts.plural ? 'were' : 'was'} ${facts.name} ${verb}?`,
+      ...decadeOptions(Math.floor(year / 10) * 10, facts.random),
+      reveals: [String(year)],
+    };
+  }
+  return null;
+}
+
+/** Fair but plain, so only for a card with nothing better to ask. */
+function bornQuestion(facts: Facts): Draft | null {
+  const year = Number(
+    facts.article.categories?.map((c) => /^(\d{4}) births$/.exec(c)?.[1]).find(Boolean),
+  );
+  if (!year || year < 1800 || /\d/.test(facts.article.title)) return null;
+  return {
+    kind: 'born',
+    prompt: `In which decade was ${facts.name} born?`,
+    ...decadeOptions(Math.floor(year / 10) * 10, facts.random),
+    reveals: [String(year)],
+  };
+}
+
 function centuryQuestion(facts: Facts): Draft | null {
   const year = Number(
     facts.article.categories?.map((c) => /^(\d{3,4}) births$/.exec(c)?.[1]).find(Boolean),
   );
-  // Everyone guesses the 20th century.
-  if (!year || year >= 1890 || /\d/.test(facts.article.title)) return null;
+  // Everyone can tell a modern life from one three centuries back.
+  if (!year || year >= 1800 || /\d/.test(facts.article.title)) return null;
   const century = Math.floor((year - 1) / 100) + 1;
-  const label = (n: number) =>
-    `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'} century`;
   const nearby = [century - 3, century - 2, century - 1, century + 1, century + 2, century + 3];
   return {
     kind: 'century',
     prompt: `In which century was ${facts.name} born?`,
-    answer: label(century),
+    answer: centuryLabel(century),
     wrong: shuffled(
       nearby.filter((n) => n >= 1 && n <= 20),
       facts.random,
     )
       .slice(0, 3)
-      .map(label),
-    reveals: [label(century), String(year)],
+      .map(centuryLabel),
+    reveals: [centuryLabel(century), String(year)],
   };
 }
 
@@ -757,20 +824,10 @@ function decadeQuestion(facts: Facts): Draft | null {
   });
   const year = Math.min(...years);
   if (!Number.isFinite(year) || year < 1900 || /\d{4}/.test(facts.article.title)) return null;
-  const decade = Math.floor(year / 10) * 10;
-  // The answer sits anywhere among four decades in a row.
-  const newest = Math.floor(new Date().getFullYear() / 10) * 10;
-  const starts = [0, 1, 2, 3]
-    .map((back) => decade - back * 10)
-    .filter((start) => start >= 1900 && start + 30 <= newest);
-  const start = shuffled(starts, facts.random)[0] ?? newest - 30;
   return {
     kind: 'decade',
     prompt: `In which decade did ${facts.name} first come out?`,
-    answer: `The ${decade}s`,
-    wrong: [0, 10, 20, 30]
-      .map((step) => `The ${start + step}s`)
-      .filter((d) => d !== `The ${decade}s`),
+    ...decadeOptions(Math.floor(year / 10) * 10, facts.random),
     reveals: years.map(String),
   };
 }
@@ -887,8 +944,6 @@ function descriptionQuestion(facts: Facts): Draft | null {
 const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   warQuestion,
   natureQuestion,
-  jobQuestion,
-  sportQuestion,
   originQuestion,
   regionQuestion,
   placeQuestion,
@@ -897,7 +952,11 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   categoryPlaceQuestion,
   madeInQuestion,
   decadeQuestion,
+  beginningQuestion,
 ];
+
+/** What a star is famous for, or a club plays, is no challenge: asked after everything else. */
+const EASY_RULES: typeof RULES = [jobQuestion, sportQuestion];
 
 function whole(draft: Draft | null): draft is Draft {
   return (
@@ -908,7 +967,13 @@ function whole(draft: Draft | null): draft is Draft {
 }
 
 /** Too easy to ask beside a written question; see the last resort in `articleQuestions`. */
-export const LAST_RESORT_IDS: ReadonlySet<string> = new Set(['article-what', 'article-kind']);
+export const LAST_RESORT_IDS: ReadonlySet<string> = new Set([
+  'article-what',
+  'article-kind',
+  'article-born',
+  'article-job',
+  'article-sport',
+]);
 
 /** Longest explanation shown under an answered question. */
 const EXPLANATION_CHARS = 320;
@@ -926,12 +991,13 @@ export function articleQuestions(
 ): BattleQuizQuestion[] {
   if (!article.snippet.trim() && !article.description?.trim()) return [];
   const facts = readFacts(article, random, others);
-  const usable = shuffled(RULES, random)
+  const usable = [...shuffled(RULES, random), ...shuffled(EASY_RULES, random)]
     .map((rule) => rule(facts))
     .filter(whole);
   // "What is it?" is too easy to ask by choice: only when there is nothing else, so that a
   // battle is never stuck while the model that writes the real questions is down.
   const lastResort = () =>
+    bornQuestion(facts) ??
     kindQuestion(facts) ??
     descriptionQuestion(facts) ??
     descriptionQuestion({ ...facts, lax: true });

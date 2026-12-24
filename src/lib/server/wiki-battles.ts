@@ -1374,17 +1374,33 @@ export async function partyAction(
                     select: cardSelect,
                   })
                 : [];
-              const spare = drawn.length < PARTY_QUESTIONS ? await wellKnownCards(tx) : [];
-              const catalogue = [...drawn, ...spare];
               const selected = new Set(pool.map((p) => p.card.id));
-              for (const card of catalogue) {
-                if (pool.length >= PARTY_QUESTIONS) break;
-                if (selected.has(card.id)) continue;
-                const face = cardFace(card, `catalogue:${card.id}`);
-                if (!articleQuestions(face, random, 1, others).length) continue;
+              const written = await loadTriviaQuizzes(
+                drawn.map((card) => card.id),
+                1,
+                random,
+                viewerId,
+                tx,
+              );
+              const plain: PartyState['questions'][number]['card'][] = [];
+              const add = (face: (typeof plain)[number]) => {
+                if (pool.length >= PARTY_QUESTIONS || selected.has(face.id)) return;
                 pool.push({ card: face, proposedBy: null });
-                selected.add(card.id);
-              }
+                selected.add(face.id);
+              };
+              const addAll = (cards: typeof drawn) => {
+                for (const card of cards) {
+                  const face = cardFace(card, `catalogue:${card.id}`);
+                  const built = articleQuestions(face, random, 1, others)[0];
+                  if (written.get(card.id)?.length || (built && !LAST_RESORT_IDS.has(built.id)))
+                    add(face);
+                  else if (built) plain.push(face);
+                }
+              };
+              addAll(drawn);
+              if (pool.length < PARTY_QUESTIONS) addAll(await wellKnownCards(tx));
+              // Cards that only have an easy question come in when nothing else is left.
+              plain.forEach(add);
             }
             const poolTrivia = await loadTriviaQuizzes(
               pool.map((entry) => entry.card.id),

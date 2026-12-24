@@ -176,7 +176,10 @@ describe('questions about an article', () => {
     expect(answers(tide)).toEqual({ 'What is Tide?': 'Change in sea level due to gravity' });
     const hinted = { title: 'Cave', description: 'Natural cave underground', snippet: 'A cave.' };
     expect(all(hinted).length).toBeGreaterThan(0);
-    expect(all(aldrin).some((q) => LAST_RESORT_IDS.has(q.id))).toBe(false);
+    expect(all(aldrin).some((q) => /what|kind|born/.test(q.id))).toBe(false);
+    // What someone is famous for is only asked once the better questions are used up.
+    for (let seed = 1; seed < 20; seed += 1)
+      expect(LAST_RESORT_IDS.has(articleQuestions(aldrin, seeded(seed), 1)[0]!.id)).toBe(false);
   });
 
   it('asks what the categories state, against famous names of the same sort', () => {
@@ -199,6 +202,23 @@ describe('questions about an article', () => {
         categories: ['Egyptian goddesses'],
       }),
     ).toEqual({ 'Which mythology does Hathor come from?': 'Egyptian' });
+  });
+
+  it('asks when something began, by decade, and never offers a decade to come', () => {
+    const cup: QuestionArticle = {
+      title: 'FIFA World Cup',
+      description: "Football tournament for men's national teams",
+      snippet: 'The FIFA World Cup is a football tournament.',
+      categories: ['Quadrennial sporting events', 'Recurring sporting events established in 1930'],
+    };
+    expect(answers(cup)['In which decade was the FIFA World Cup established?']).toBe('The 1930s');
+    const now = new Date().getFullYear();
+    for (const q of all({ ...cup, categories: [`Companies established in ${now}`] }))
+      for (const option of q.options)
+        expect(Number(/\d{4}/.exec(option)?.[0] ?? 0)).toBeLessThanOrEqual(now);
+    // Two dates are two events.
+    const twice = { ...cup, categories: ['1930 establishments', '1950 establishments in Asia'] };
+    expect(all(twice).some((q) => q.id === 'article-beginning')).toBe(false);
   });
 
   it('never offers a second right answer when the list of categories was cut', () => {
