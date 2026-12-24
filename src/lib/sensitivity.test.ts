@@ -167,7 +167,7 @@ describe('isSensitiveArticle', () => {
     expect(isSensitiveArticle({ wikiTitle: 'Tollund', description: 'A decaying corpse' })).toBe(
       true,
     );
-    expect(isSensitiveArticle({ wikiTitle: 'Tollund', fileCategories: ['Corpses in art'] })).toBe(
+    expect(isSensitiveArticle({ wikiTitle: 'Tollund', fileCategories: ['Corpses of men'] })).toBe(
       true,
     );
   });
@@ -372,5 +372,34 @@ describe('cards that only mention an adult or graphic subject', () => {
     expect(card('Cloth in which a corpse is wrapped for burial')).toBe(false);
     expect(card('Mummified corpse from the Atacama Desert, Chile')).toBe(true);
     expect(card('Grave containing a number of human corpses')).toBe(true);
+  });
+});
+
+describe('what a graphic picture shows', () => {
+  const picture = (fileCategories: string[], fileName?: string) =>
+    isSensitiveArticle({ wikiTitle: 'Someone', fileCategories, fileName });
+
+  it('leaves portraits, old prints and bands clear', () => {
+    expect(picture(['21st-century executions of American people'])).toBe(false);
+    expect(picture(['Execution by burning in woodcuts', 'Executions in England'])).toBe(false);
+    expect(picture(['Executions in art', 'Executions in the United States'])).toBe(false);
+    expect(picture(['Fine Young Cannibals'])).toBe(false);
+    expect(picture(['Erotic graffiti', 'Berlin Wall'])).toBe(false);
+  });
+
+  it('blurs photos of the dead, also when only the file name tells', () => {
+    expect(picture(['Black and white photographs of corpses of men'])).toBe(true);
+    expect(picture(['PD US'], 'Corpse of George Hughes, Sherman Texas.jpg')).toBe(true);
+    expect(picture(['PD US'], 'Poster of The Execution of Someone.jpg')).toBe(false);
+  });
+
+  it('blurs gory covers and soft-porn films', () => {
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Violence Unimagined',
+        description: '2021 studio album by Cannibal Corpse',
+      }),
+    ).toBe(true);
+    expect(isSensitiveArticle({ wikiTitle: 'X', categories: ['1980s pink films'] })).toBe(true);
   });
 });

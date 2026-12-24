@@ -50,7 +50,7 @@
  */
 
 const ADULT =
-  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai\b|snuff film)/i;
+  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai\b|pink films?\b|snuff film)/i;
 
 const GRAPHIC =
   /\b(?:rape\b|gang rape|mutilat|decapitat|corpses?\b|cadaver|autops|torture|cannibal|executions?\b)/i;
@@ -68,7 +68,7 @@ const ONLY_ABOUT =
 
 /** A work or an institution with a graphic word in its name: a song, a band, a committee, a law. */
 /** Covers that often are as gory as the title. */
-const GORY_COVER = /cannibal corpse albums|\b(?:death metal|goregrind|grindcore)\b/i;
+const GORY_COVER = /cannibal corpse|^autopsy \(band\)|\b(?:goregrind|grindcore)\b/i;
 const ONLY_NAMED =
   /\b(?:albums|songs|singles|ballads|musical (?:groups|duos|trios|quartets|quintets)|bands|episodes|organi[sz]ations|committees|conventions|treaties|legislation|case law|radio programs|instruction set|computing|philosophy of law)\b/i;
 
@@ -86,12 +86,15 @@ const ARTWORK = /\b(?:paintings?|sculptures?|statues?|frescos?|engravings)\b/i;
 const NOT_A_PHOTO =
   /\b(?:paintings?|sculptures?|statues?|frescos?|engravings|woodcuts|drawings|pottery|diagrams|pictograms|symbols|logos|textlogo|valid svg|svg|gray's anatomy|anatomy of the|standard anatomical position|microscopic images|histopathology|title pages|hathitrust|sex machines museum|mammography|breast pumps|dog)\b/i;
 
+/** Old pictures of an execution: a miniature, a print, a history painting. */
+const GRAPHIC_ART = /\b(?:in art|miniatures?|mosaics|illustrations)\b/i;
+
 /** The act itself, blurred as a drawing too. */
 const SEX_ACT =
   /\b(?:vaginal (?:intercourse|sex)|anal sex|cunnilingus|fellatio|ejaculat|orgy\b|oral intake of semen|masturbating|(?:fe)?male masturbation(?! toys))/i;
 
 const ADULT_PICTURE =
-  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs)/i;
+  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|clothed (?:fe)?male people with nude)/i;
 
 const GRAPHIC_PICTURE =
   /\b(?:lynchings|lynching (?:of|postcards)|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
@@ -120,8 +123,19 @@ function namedAsAdult(fileName: string, wikiTitle: string): boolean {
   return Boolean(nude && !wikiTitle.toLowerCase().includes(nude));
 }
 
-/** The band, whose concert photos are not what its name says. */
-const BAND = /cannibal corpse/gi;
+/**
+ * File categories with a graphic word that say nothing of what the picture shows: bands, a myth,
+ * a boot protocol, and the portraits of people who were executed.
+ */
+const GRAPHIC_IN_NAME =
+  /cannibal corpse|fine young cannibals|corpse paint|preboot execution|rape of (?:europa|the )|\bcentury executions|victims of torture|autopsy instruments/gi;
+
+/** File categories with an adult word on a picture that is not one. */
+const ADULT_IN_NAME = /graffiti|\blogos\b|\blaws?\b|\banti[- ]|early christian/i;
+
+/** Photos Commons may file under nothing telling: "Corpse of George Hughes, Sherman, Texas.jpg". */
+const NAMED_GRAPHIC =
+  /\b(?:corpses? of|dead bod(?:y|ies)|execution (?:of|video)|lynch(?:ing)?\d*|hanging of|beheading of|body at the)\b/i;
 
 const LEAD = /\b(?:pornograph|hentai\b|snuff film)/i;
 
@@ -184,7 +198,13 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
   const subjects = categories
     .filter((category) => !ONLY_ABOUT.test(category))
     .map((category) => category.replace(OPPOSED, ''));
-  if ([title, description, ...subjects, ...fileCategories].some((text) => ADULT.test(text))) {
+  const shown = fileCategories.filter((category) => !ADULT_IN_NAME.test(category));
+  if ([title, description, ...subjects, ...shown].some((text) => ADULT.test(text))) return true;
+  const covers = categories.filter((category) => /\balbums$/i.test(category));
+  if (
+    /\balbum by (?:Cannibal Corpse|Autopsy)\b/.test(description) ||
+    covers.some((c) => GORY_COVER.test(c))
+  ) {
     return true;
   }
   if (categories.some((category) => NUDE_BOOK.test(category))) return true;
@@ -193,7 +213,10 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
     // A scanned work of art, unless Commons says it is an old photograph.
     (!fileCategories.includes('Artworks digital representation of 2D work') ||
       fileCategories.some((category) => /photograph/i.test(category)));
-  if (photo && input.fileName && namedAsAdult(input.fileName, title)) return true;
+  if (photo && input.fileName) {
+    if (namedAsAdult(input.fileName, title)) return true;
+    if (NAMED_GRAPHIC.test(input.fileName) && !NAMED_OTHERWISE.test(input.fileName)) return true;
+  }
   if (photo && showsUndressedMinor(fileCategories)) return true;
   const benignTitle =
     BENIGN_PHRASES.some((phrase) => title.toLowerCase().includes(phrase)) ||
@@ -211,9 +234,12 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
           ADULT_PICTURE.test(category) ||
           GRAPHIC_PICTURE.test(category),
       )) ||
-    fileCategories.some((category) =>
-      [GRAPHIC, GORE, SEX_ACT].some((signal) => signal.test(category.replace(BAND, ''))),
-    ) ||
+    fileCategories.some((category) => SEX_ACT.test(category)) ||
+    (photo &&
+      !fileCategories.some((category) => GRAPHIC_ART.test(category)) &&
+      fileCategories
+        .map((category) => category.replace(GRAPHIC_IN_NAME, ''))
+        .some((category) => GRAPHIC.test(category) || GORE.test(category))) ||
     LEAD.test(FIRST_SENTENCE.exec(lead)?.[0] ?? lead)
   );
 }
