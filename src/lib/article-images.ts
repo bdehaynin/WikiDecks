@@ -45,6 +45,10 @@ const WITHHELD_PICTURES = new Set([
   'gloeden, wilhelm von (1856-1931) - n. 2417 - domenico lo giudice.jpg',
 ]);
 
+export function isWithheldPicture(fileName: string): boolean {
+  return WITHHELD_PICTURES.has(fileName.replace(/_/g, ' ').toLowerCase());
+}
+
 /** Recover the original filename from a File: title or Wikimedia thumbnail URL. */
 export function articleImageFileName(value: string): string | null {
   let name = value;
@@ -82,7 +86,7 @@ export function isArticleImage(value: string): boolean {
   return Boolean(
     name &&
     /\.(?:jpe?g|png|webp|gif|svg|avif|tiff?)$/i.test(name) &&
-    !WITHHELD_PICTURES.has(name.toLowerCase()) &&
+    !isWithheldPicture(name) &&
     !UI_IMAGE_PATTERNS.some((pattern) => pattern.test(name)),
   );
 }

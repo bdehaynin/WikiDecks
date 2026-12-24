@@ -49,6 +49,8 @@
  * No I/O, no database - everything here is unit-testable in isolation.
  */
 
+import { isWithheldPicture } from './article-images';
+
 const ADULT =
   /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai\b|pink films?\b|snuff film)/i;
 
@@ -191,6 +193,8 @@ export interface SensitivityInput {
 
 /** True when the card is adult or shows very graphic violence. */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
+  // A card imported before these were refused may still hold one: never clear its blur.
+  if (input.fileName && isWithheldPicture(input.fileName)) return true;
   const title = input.wikiTitle;
   const description = (input.description ?? '').replace(OPPOSED, '');
   const categories = input.categories ?? [];

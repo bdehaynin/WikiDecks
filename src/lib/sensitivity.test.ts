@@ -393,6 +393,11 @@ describe('what a graphic picture shows', () => {
     expect(picture(['PD US'], 'Poster of The Execution of Someone.jpg')).toBe(false);
   });
 
+  it('always blurs a picture no new card may show', () => {
+    expect(picture(['Album covers'], 'Virgin_Killer.jpg')).toBe(true);
+    expect(picture(['SVG drawings'], 'Lolicon Sample.png')).toBe(true);
+  });
+
   it('blurs gory covers and soft-porn films', () => {
     expect(
       isSensitiveArticle({
