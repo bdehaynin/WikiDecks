@@ -272,3 +272,6 @@ One line each, newest last.
 - 2026-12-24: the weekly payout ran as one Serializable transaction over every active player, so any
   coin that moved meanwhile undid it, and with 10 changes a second nobody was paid. For a job that
   writes to many players, write its marker first, pay last in one statement, and use `retryPayout`.
+- 2026-12-24: asking for one card with a rare trait (`findFirst`, `LIMIT 1`) can make PostgreSQL read
+  the whole cards table: opening a pack took 45 s at 7 million cards. Find the rare rows in a
+  `MATERIALIZED` part first, then limit (see `checkCatalogue`).
