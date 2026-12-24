@@ -26,7 +26,7 @@ import { isArticleImage } from '@/lib/article-images';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { primaryCategoryFor } from '@/lib/categories/popular';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
-import { isSensitiveArticle } from '@/lib/sensitivity';
+import { isSensitiveArticle, showsUndressedMinor } from '@/lib/sensitivity';
 import { prisma } from '@/lib/prisma';
 import {
   createWikipediaRequestBudget,
@@ -161,6 +161,9 @@ export async function persistProfile(
     fileCategories,
     extract: profile.extract,
   });
+  const picture = showsUndressedMinor(fileCategories)
+    ? null
+    : (profile.thumbnailUrl ?? profile.imageUrl);
   // No batch context for popularity ranking on demand: the alphabetically
   // first non-maintenance category stands in until the next re-seed ranks
   // the full catalogue properly.
@@ -172,7 +175,7 @@ export async function persistProfile(
       displayTitle: profile.displayTitle,
       snippet,
       extract: profile.extract,
-      imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      imageUrl: picture,
       customImageUrl: profile.customImageUrl,
       isCustomArtwork: profile.isCustomArtwork,
       isSensitive,
@@ -200,7 +203,7 @@ export async function persistProfile(
             displayTitle: profile.displayTitle,
             snippet,
             extract: profile.extract,
-            imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+            imageUrl: picture,
             isSensitive,
           }),
       ...(profile.customImageUrl

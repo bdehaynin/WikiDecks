@@ -31,7 +31,7 @@
  *   the picture's own file categories.
  * - `GRAPHIC`: what the card is about (its title) or what its picture shows.
  *   A film, a novel or a person that merely deals with violence stays clear.
- * - `ADULT_PICTURE`, `GRAPHIC_PICTURE`: what Commons calls an explicit or
+ * - `NUDE_PHOTO`, `ADULT_PICTURE`, `GRAPHIC_PICTURE`: what Commons calls an explicit or
  *   gruesome photo, for articles whose own words are clinical or neutral
  *   (Pre-ejaculate, Nanjing Massacre). File categories only.
  * - `GRAPHIC_CATEGORIES`: the few article categories that are the graphic
@@ -57,8 +57,15 @@ const GORE = /\b(?:gore|corpses?)\b/;
 const GRAPHIC_CATEGORIES =
   /^(?:corpses|bog bodies|executions|execution methods|torture|cannibalism|.*\b(?:instruments of torture|torture devices|gore films|splatter films))$/i;
 
+/** Photos of nude people. A painting or a statue of one stays clear (`ARTWORK`). */
+const NUDE_PHOTO =
+  /^(?:nude|partially nude (?!m[ae]n\b)|(?:[\w -]+ )?photographs of (?:\w+ )?nude|(?:[\w -]+ )?photographs of (?:female toplessness|topless (?:adolescent |pregnant )?(?:women|girls))|topless (?:pregnant )?(?:women|girls|actress))\b(?!.*\b(?:art|statues|sculptures?|paintings|drawings|reliefs|bab(?:y|ies)|beach(?:es)?|calendars|recreation|(?:white|transparent) background)\b)/i;
+
+/** File categories of a painting, a statue or a drawing: the picture is a work of art. */
+const ARTWORK = /\b(?:paintings?|sculptures?|statues?|frescos?|engravings)\b/i;
+
 const ADULT_PICTURE =
-  /^(?:(?:partially )?nude|(?:[\w ]+ )?photographs of nude|topless (?:women|girls|actress)|nude photographs)\b(?!.*\b(?:in art|art|statues|sculptures|paintings|reliefs)\b)|\b(?:erect human|human penis(?:es)?$|human vagina|vulvas?\b|labia\b|scrotums|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag)|montages of nude)/i;
+  /\b(?:erect human|human penis(?:es)?$|human vagina|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag)|montages of nude)/i;
 
 const GRAPHIC_PICTURE =
   /\b(?:lynchings|lynching (?:of|postcards)|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
@@ -78,6 +85,22 @@ const BENIGN_PHRASES = [
   'speculative execution',
   'execution (computing)',
 ] as const;
+
+const UNDRESSED_MINOR =
+  /^(?!.*\bpartially nude\b)(?=.*\b(?:nude|nudes|nudity|naked|erotic)\b)(?=.*\b(?:adolescents?|teenage(?:rs?)?|girls?|boys?|child|children|minors?|toddlers?)\b)|\btopless (?:adolescent |teenage )?girls\b/i;
+
+/**
+ * True for a photo filed under undressed minors: no card may show it, blurred or not. Paintings
+ * and statues stay, and so do newborns ("Nude female babies")
+ * and shirtless boys ("Topless boys").
+ */
+export function showsUndressedMinor(fileCategories: readonly string[] | null | undefined) {
+  const categories = fileCategories ?? [];
+  return (
+    categories.some((category) => UNDRESSED_MINOR.test(category)) &&
+    !categories.some((category) => ARTWORK.test(category))
+  );
+}
 
 export interface SensitivityInput {
   wikiTitle: string;
@@ -111,6 +134,8 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
     (!benignTitle && GRAPHIC.test(title)) ||
     GORE.test(description) ||
     categories.some((category) => GRAPHIC_CATEGORIES.test(category)) ||
+    (!fileCategories.some((category) => ARTWORK.test(category)) &&
+      fileCategories.some((category) => NUDE_PHOTO.test(category))) ||
     fileCategories.some((category) =>
       [GRAPHIC, GORE, ADULT_PICTURE, GRAPHIC_PICTURE].some((signal) =>
         signal.test(category.replace(BAND, '')),

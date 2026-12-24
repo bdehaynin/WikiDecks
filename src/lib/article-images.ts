@@ -12,6 +12,28 @@ const UI_IMAGE_PATTERNS = [
   /^(?:ambox|imbox|ombox|fmbox|tmbox|cmbox|editicon|stubicon)(?:[ _.-]|$)/i,
 ];
 
+/**
+ * Pictures of undressed or sexualised minors, which no card may show, blurred or not. Pictures
+ * whose Commons categories say so are caught by `showsUndressedMinor`; these are not.
+ */
+const WITHHELD_PICTURES = new Set([
+  'virgin killer.jpg',
+  'blindfaithblindfaith.jpg',
+  'immediate family.jpg',
+  'child prostitute - berlin police archives.jpg',
+  'adolescent period average girl 4 to 16 yo.jpg',
+  'precocious thelarche.jpg',
+  'female breasts five tanner stages.jpg',
+  'bundu girls whitened.jpg',
+  'radiant identities.jpg',
+  'maladolescenza poster.jpg',
+  'zeig mal 2nd edition.jpg',
+  'lolicon sample.png',
+  'super forbidden love drawings 09 crop.png',
+  'franz von bayros 012.jpg',
+  'gloeden, wilhelm von (1856-1931) - n. 2417 - domenico lo giudice.jpg',
+]);
+
 /** Recover the original filename from a File: title or Wikimedia thumbnail URL. */
 export function articleImageFileName(value: string): string | null {
   let name = value;
@@ -43,6 +65,7 @@ export function isArticleImage(value: string): boolean {
   return Boolean(
     name &&
     /\.(?:jpe?g|png|webp|gif|svg|avif|tiff?)$/i.test(name) &&
+    !WITHHELD_PICTURES.has(name.toLowerCase()) &&
     !UI_IMAGE_PATTERNS.some((pattern) => pattern.test(name)),
   );
 }

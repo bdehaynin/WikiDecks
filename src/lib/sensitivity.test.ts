@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { isSensitiveArticle } from './sensitivity';
+import { isSensitiveArticle, showsUndressedMinor } from './sensitivity';
 
 describe('isSensitiveArticle', () => {
   it('flags explicit adult signals in any metadata field', () => {
@@ -207,6 +207,12 @@ describe('explicit and gruesome pictures of neutral articles', () => {
     'Killing in Nanjing Massacre',
     'Lynchings in California',
     'Katyń mass graves',
+    'Female human anuses',
+    'Female anogenital area',
+    'Human glans penis',
+    'Close-up photographs of bare female human buttocks',
+    "Close-up photographs of topless women's breasts",
+    'Black and white photographs of ethnographic nude women',
   ])('blurs %s', (category) => expect(withPicture([category])).toBe(true));
 
   it.each([
@@ -220,5 +226,38 @@ describe('explicit and gruesome pictures of neutral articles', () => {
     'Death penalty maps',
     'David Lynch',
     'Prostitution maps',
+    'Nude males in ancient Greek sculpture',
+    'Partially nude men smiling',
+    'Nude female babies',
+    'Nude beach signs in France',
+    'Topless male swimmers',
+    'Anatomy of human scrotum',
   ])('leaves %s clear', (category) => expect(withPicture([category])).toBe(false));
+
+  it('leaves a painting clear even when one of its categories only says "nude"', () => {
+    expect(withPicture(['Nude boys by Henry Scott Tuke', 'Paintings by Henry Scott Tuke'])).toBe(
+      false,
+    );
+    expect(withPicture(['Nude boys by Henry Scott Tuke'])).toBe(true);
+  });
+});
+
+describe('photos of undressed minors', () => {
+  it.each([
+    'Black and white photographs of nude adolescent girls',
+    'Topless girls',
+    'Nude boys on beaches',
+    'Child nudity',
+  ])('withholds a photo filed under %s', (category) =>
+    expect(showsUndressedMinor([category])).toBe(true),
+  );
+
+  it('leaves paintings, newborns and adults to the blur', () => {
+    expect(showsUndressedMinor(['Paintings of nude boys'])).toBe(false);
+    expect(showsUndressedMinor(['Nude female babies'])).toBe(false);
+    expect(showsUndressedMinor(['Nude standing women', 'Women of France'])).toBe(false);
+    expect(showsUndressedMinor(['Girls of Japan'])).toBe(false);
+    expect(showsUndressedMinor(['Topless boys', 'Partially nude boys'])).toBe(false);
+    expect(showsUndressedMinor(null)).toBe(false);
+  });
 });

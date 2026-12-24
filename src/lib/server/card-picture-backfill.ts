@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { CARD_MAP_PATH } from '@/lib/card-map';
-import { isSensitiveArticle } from '@/lib/sensitivity';
+import { isSensitiveArticle, showsUndressedMinor } from '@/lib/sensitivity';
+import { isArticleImage } from '@/lib/article-images';
 import { getFilePageCategoriesBatch, getWikidataArtwork } from '@/lib/wikipedia';
 
 /** Cards per batch: one Wikidata request and one Commons screening request. */
@@ -63,7 +64,12 @@ export async function backfillCardPictures(
     });
     if (withPicture.length > 0) {
       const categories = await fileCategories(withPicture.map(({ picture }) => picture.fileName));
-      const updates = withPicture.map(({ row, picture }) => ({
+      const allowed = withPicture.filter(
+        ({ picture }) =>
+          isArticleImage(picture.fileName) &&
+          !showsUndressedMinor(categories.get(picture.fileName)),
+      );
+      const updates = allowed.map(({ row, picture }) => ({
         id: row.id,
         url: picture.url,
         sensitive:

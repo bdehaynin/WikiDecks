@@ -302,6 +302,14 @@ describe('persistProfile', () => {
     expect(upsertArgs.create.isSensitive).toBe(true);
   });
 
+  it('stores no picture for a photo filed under undressed minors', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    await persistProfile(PROFILE as never, { fileCategories: ['Topless girls'], warmQuiz: false });
+    const call = mockedUpsert.mock.calls.at(-1)![0];
+    expect(call.create.imageUrl).toBeNull();
+    expect(call.update.imageUrl).toBeNull();
+  });
+
   it('skips the quiz warm-up when a bulk import asks it to', async () => {
     mockedUpsert.mockResolvedValue(STORED_ROW as never);
     mockedWarm.mockClear();
