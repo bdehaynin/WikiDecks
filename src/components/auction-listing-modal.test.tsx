@@ -45,5 +45,14 @@ describe('AuctionListingModal', () => {
     );
     expect(vi.mocked(createAuction).mock.calls[0]![0]).not.toHaveProperty('buyoutPrice');
     expect(screen.queryByLabelText(/Buy now/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Use average/ })).toBeNull();
+  });
+
+  it('fills in the average sale price on demand', async () => {
+    vi.mocked(getAverageSalePrice).mockResolvedValue({ cardId: card.id, count: 4, average: 519.6 });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use average: 520' }));
+    expect((screen.getByLabelText('Starting price') as HTMLInputElement).value).toBe('520');
+    expect(screen.queryByRole('button', { name: /Use average/ })).toBeNull();
   });
 });
