@@ -44,8 +44,11 @@ export function weeklyChange(
   return ((mean(thisWeek) - before) / before) * 100;
 }
 
-function relativeDay(iso: string, now = Date.now()): string {
-  const days = Math.floor((now - new Date(iso).getTime()) / DAY_MS);
+/** Counts calendar days, like the date beside it: last night's sale is "Yesterday". */
+export function relativeDay(iso: string, now = Date.now()): string {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  // Rounded: a day with a clock change lasts 23 or 25 hours.
+  const days = Math.round((midnight(now) - midnight(new Date(iso).getTime())) / DAY_MS);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   return `${days} days ago`;

@@ -34,6 +34,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
+import { OFFLINE_ACTION_EVENT } from '@/lib/offline-action';
 import {
   LANDING_KEY,
   REST_PULL,
@@ -231,7 +232,12 @@ export function PullToRefresh({
       track = null;
       cancelAnimationFrame(frame);
       if (!current?.decided) return;
-      if (commit && isArmed(current.distance)) {
+      // Reloading without a connection swaps the page for the browser's error page.
+      const offline = navigator.onLine === false;
+      if (commit && isArmed(current.distance) && offline) {
+        window.dispatchEvent(new Event(OFFLINE_ACTION_EVENT));
+      }
+      if (commit && isArmed(current.distance) && !offline) {
         go('refreshing');
         paint(REST_PULL, true);
         writeLandingStamp();

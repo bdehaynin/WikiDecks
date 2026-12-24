@@ -36,6 +36,21 @@ afterEach(() => {
 });
 
 describe('PullToRefresh', () => {
+  it('keeps the page and says why without a connection', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const onRefresh = vi.fn();
+    const explained = vi.fn();
+    window.addEventListener('wikidecks:offline-action', explained);
+    render(<PullToRefresh onRefresh={onRefresh} />);
+    pull(document.body, 400);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(explained).toHaveBeenCalledTimes(1);
+    expect(phase()).toBe('idle');
+    window.removeEventListener('wikidecks:offline-action', explained);
+    online.mockRestore();
+  });
+
   it('reloads once a long pull is let go at the top of the page', () => {
     const onRefresh = vi.fn();
     render(<PullToRefresh onRefresh={onRefresh} />);
