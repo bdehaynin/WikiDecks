@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { BattleQuizQuestion } from '@/lib/battles';
 import {
   advanceParty,
   PARTY_GRACE_MS,
   articleFactUrl,
-  articleQuiz,
   battleCoins,
-  clozeSentences,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
   expireDefense,
@@ -37,8 +36,15 @@ const card: BattleCard = {
     'Earth is the third planet from the Sun and the only astronomical object known to harbor life. Its surface consists of continents and oceans. The atmosphere protects living organisms from radiation.',
 };
 
+const quiz: BattleQuizQuestion[] = ['planet', 'oceans', 'life'].map((topic, i) => ({
+  id: `article-${topic}`,
+  prompt: `What about its ${topic}?`,
+  options: ['a', 'b', 'c', 'd'],
+  answerIndex: i as 0 | 1 | 2,
+  explanation: `Earth and its ${topic}.`,
+}));
+
 function battle(): BattleState {
-  const quiz = articleQuiz(card, () => 0.5);
   return {
     players: [
       {
@@ -91,236 +97,7 @@ function party(players = 3): PartyState {
   };
 }
 
-/** Repeatable draws. */
-function seeded(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 2 ** 32;
-  };
-}
-/** Every question a text can give, over many draws. */
-function allQuestions(title: string, snippet: string) {
-  return Array.from({ length: 60 }, (_, seed) =>
-    articleQuiz({ title, snippet } as BattleCard, seeded(seed + 1), 3),
-  ).flat();
-}
-const answerOf = (q: { options: readonly string[]; answerIndex: number }) =>
-  q.options[q.answerIndex]!;
-
-describe('questions a player can trust', () => {
-  it('never offers two words that are both true, or the plural of the answer', () => {
-    const questions = [
-      ...allQuestions('Rancirov', 'Rancirov is a municipality in the north of the country there.'),
-      ...allQuestions('Akershus', 'It is a museum located at the old fort by the water there.'),
-      ...allQuestions('Coxheath', 'It is a village with villages of the same sort around it here.'),
-    ];
-    expect(questions.length).toBeGreaterThan(0);
-    for (const { options } of questions) {
-      for (const pair of [
-        ['municipality', 'community'],
-        ['located', 'situated'],
-        ['village', 'villages'],
-      ])
-        expect(pair.every((word) => options.includes(word))).toBe(false);
-    }
-  });
-
-  it('does not ask for the year of a figure, or take a distance for a year', () => {
-    const questions = [
-      ...allQuestions('Tokyo', 'The city had over 14 million residents as of 2023 in total.'),
-      ...allQuestions('Stockham', 'As of the 2020 census, the village had a population of 32.'),
-      ...allQuestions('Runner', 'She is a famous athlete who won the 1000 m race in the capital.'),
-    ];
-    expect(questions.length).toBeGreaterThan(0);
-    for (const q of questions) expect(answerOf(q)).not.toMatch(/^\d+$/);
-  });
-
-  it('offers words of the same kind', () => {
-    const questions = allQuestions('Someone', 'He was a novelist and he lived there for long.');
-    expect(questions.length).toBeGreaterThan(0);
-    for (const { options } of questions)
-      for (const option of options)
-        expect(['located', 'mountains', 'fighting', 'fortress']).not.toContain(option);
-  });
-
-  it('asks different things about a card met again', () => {
-    const answers = new Set(
-      allQuestions(
-        'Someone',
-        'He was a novelist born in 1920. He founded a national museum in 1950. The university elected him in 1961.',
-      ).map(answerOf),
-    );
-    expect(answers.size).toBeGreaterThan(3);
-  });
-});
-
-describe('one-line articles', () => {
-  it('borrows wrong options from the other cards only when the article has too few', () => {
-    const butterfly = {
-      title: 'Neptis matilei',
-      snippet: 'Neptis matilei is a butterfly in the Nymphalidae. It is found in Cameroon.',
-    } as BattleCard;
-    const elsewhere = [
-      'The river crosses Mongolia before it reaches the sea. Many boats from Tanzania and Portugal used it.',
-    ];
-    expect(articleQuiz(butterfly, () => 0.5)).toEqual([]);
-    const [question] = articleQuiz(butterfly, () => 0.5, 1, elsewhere);
-    expect(question!.prompt).toContain('_____');
-    expect(new Set(question!.options).size).toBe(4);
-    expect(butterfly.snippet).toContain(question!.options[question!.answerIndex]);
-  });
-});
-
-describe('a missing country', () => {
-  it('sits among countries, and a nationality among nationalities', () => {
-    const village = {
-      title: 'Kohol',
-      snippet: 'Kohol is a village in Rudqat Rural District, East Azerbaijan Province, Iran.',
-    } as BattleCard;
-    const actor = {
-      title: 'Anil Chatterjee',
-      snippet: 'Anil Chatterjee was an Indian actor in cinema, born in the city.',
-    } as BattleCard;
-    const options = (card: BattleCard, answer: string) => {
-      const question = allQuestions(card.title, card.snippet).find((q) => answerOf(q) === answer);
-      return question?.options.filter((option) => option !== answer) ?? [];
-    };
-    expect(options(village, 'Iran')).toHaveLength(3);
-    for (const option of options(village, 'Iran')) {
-      expect(['Roman', 'Cuban', 'German', 'Korean', 'Indian', 'Iranian']).not.toContain(option);
-    }
-    expect(options(actor, 'Indian')).toHaveLength(3);
-    expect(options(actor, 'Indian')).not.toContain('India');
-  });
-});
-
-describe('blanks the sentence itself would answer', () => {
-  const ask = (snippet: string) =>
-    articleQuiz({ title: 'Someone', snippet } as BattleCard, () => 0.4);
-
-  it('keeps every year option inside a range, and skips a season', () => {
-    const ranges = allQuestions(
-      'Someone',
-      'From 1957 to 1962, he published poems in a small local journal.',
-    ).filter((q) => /^\d{4}$/.test(answerOf(q)));
-    expect(ranges.length).toBeGreaterThan(0);
-    for (const range of ranges) {
-      const years = range.options.map(Number);
-      if (answerOf(range) === '1957') expect(Math.max(...years)).toBeLessThanOrEqual(1962);
-      else expect(Math.min(...years)).toBeGreaterThanOrEqual(1957);
-    }
-    const [season] = ask(
-      'He was the leading scorer of the 2015–16 season in Portugal and Tanzania.',
-    );
-    expect(season?.options[season.answerIndex]).not.toBe('2015');
-  });
-
-  it('never offers two names for the same people', () => {
-    const [question] = ask(
-      'It is a song by English band Kaiser Chiefs. The British and Scottish charts listed it. Swedish and Finnish radio played it.',
-    );
-    const uk = question!.options.filter((o) => ['British', 'English', 'Scottish'].includes(o));
-    expect(uk.length).toBeLessThanOrEqual(1);
-  });
-});
-
-describe('questions whose answer is nearly in the title', () => {
-  it('blanks another word first, and still falls back to it', () => {
-    const fish = {
-      title: 'Pterygoplichthys etentaculatus',
-      snippet: 'Pterygoplichthys etantaculatus is a species of armored catfish.',
-    } as BattleCard;
-    const [question] = articleQuiz(fish, () => 0.5, 1);
-    expect(question!.options[question!.answerIndex]).not.toBe('etantaculatus');
-    const only = { ...fish, snippet: 'Pterygoplichthys etantaculatus is one of them, it was.' };
-    expect(articleQuiz(only, () => 0.5, 1)).toHaveLength(1);
-  });
-});
-
 describe('reference battle rules', () => {
-  it('generates article questions independently of rarity, one per sentence', () => {
-    const quiz = articleQuiz(card, () => 0.5);
-    expect(quiz).toHaveLength(3);
-    expect(new Set(quiz.map((q) => q.id)).size).toBe(3);
-    const sentences = clozeSentences(card.snippet);
-    quiz.forEach((q) => {
-      expect(q.options).toHaveLength(4);
-      expect(new Set(q.options).size).toBe(4);
-      const answer = q.options[q.answerIndex]!;
-      expect(q.prompt).not.toContain(answer);
-      expect(card.snippet).toContain(answer);
-      // Each question blanks its own sentence, so none shows another's answer.
-      const blanked = sentences.filter((s) => q.prompt.includes(s.replace(answer, '_____')));
-      expect(blanked).toHaveLength(1);
-    });
-    expect(articleQuiz({ ...card, rarity: 'LEGENDARY' }, () => 0.5)).toEqual(quiz);
-    expect(articleQuiz({ ...card, snippet: card.snippet.split('.')[0]! }, () => 0.5)).toHaveLength(
-      1,
-    );
-  });
-  it('blanks years and names with the same kind of wrong option from the article', () => {
-    const article = {
-      ...card,
-      title: 'Marie Curie',
-      snippet:
-        'Marie Curie was a physicist who moved from Warsaw to Paris in 1891. ' +
-        'She married Pierre Curie in 1895 after meeting him through Józef Kowalski. ' +
-        'Their daughter Irène Joliot-Curie was born in 1897 and studied with Paul Langevin. ' +
-        'In 1903 she shared a prize with Henri Becquerel.',
-    };
-    expect(articleQuiz(article, seeded(3), 4)).toHaveLength(4);
-    const years = allQuestions(article.title, article.snippet).filter((q) =>
-      /^\d{4}$/.test(answerOf(q)),
-    );
-    expect(years.length).toBeGreaterThan(0);
-    for (const q of years) {
-      // Real years from elsewhere in the article are the preferred wrong options.
-      expect([...q.options].sort()).toEqual(['1891', '1895', '1897', '1903']);
-      // No wrong option is shown elsewhere in the question.
-      for (const option of q.options) {
-        if (option !== answerOf(q)) expect(q.prompt).not.toContain(option);
-      }
-    }
-  });
-  it('never blanks a year the title shows, and matches “a”/“an” before the blank', () => {
-    const season = {
-      ...card,
-      title: '1996 Currie Cup',
-      snippet:
-        'The 1996 Currie Cup was the 58th season of the competition in South Africa. ' +
-        'Natal won the final against Transvaal at Kings Park in Durban.',
-    };
-    for (const q of articleQuiz(season, () => 0.5, 3)) {
-      expect(q.options[q.answerIndex]).not.toBe('1996');
-    }
-    const boxer = {
-      ...card,
-      title: 'Iain Weaver',
-      snippet: 'Iain Weaver is an English professional boxer from the city of Leeds.',
-    };
-    const [question] = articleQuiz(boxer, () => 0.5, 1);
-    expect(question!.prompt).toContain('an _____');
-    for (const option of question!.options) expect(option).toMatch(/^[AEIOU]/);
-  });
-  it('splits sentences at real ends only, not initials or abbreviations', () => {
-    expect(
-      clozeSentences(
-        'Robert W. Merkle, Jr. was a U.S. Attorney in Florida. He ran for governor in 1990.',
-      ),
-    ).toEqual([
-      'Robert W. Merkle, Jr. was a U.S. Attorney in Florida.',
-      'He ran for governor in 1990.',
-    ]);
-    expect(clozeSentences('Made between c. 2500 and c. 800 BCE. It is gold.')).toEqual([
-      'Made between c. 2500 and c. 800 BCE.',
-      'It is gold.',
-    ]);
-  });
-  it('cannot generate a quiz without article text', () => {
-    expect(articleQuiz({ ...card, snippet: '' }, () => 0.5)).toEqual([]);
-    expect(articleQuiz({ ...card, snippet: '' }, () => 0.5, 3, [card.snippet])).toEqual([]);
-  });
   it('waits for all answers, then alternates attacks and spends the card once', () => {
     const state = battle();
     expect(resolveDefense(state)).toBe(false);
@@ -580,12 +357,6 @@ describe('learning recap', () => {
     );
   });
 
-  it('explains a fill-in-the-blank question with its full sentence', () => {
-    const [question] = articleQuiz(card, () => 0.5);
-    expect(question!.explanation).toMatch(/^The summary reads: “.+”$/);
-    expect(question!.explanation).toContain(question!.options[question!.answerIndex]);
-  });
-
   it('keeps each answered question in the turn history', () => {
     const state = battle();
     const quiz = state.quizzes.c1!;
@@ -607,7 +378,7 @@ describe('learning recap', () => {
       chosen: quiz[1]!.options[(quiz[1]!.answerIndex + 1) % 4],
     });
     expect(review[2]).toMatchObject({ correct: true, prompt: quiz[2]!.prompt });
-    expect(review[2]!.explanation).toContain('The summary reads');
+    expect(review[2]!.explanation).toBe('Earth and its life.');
   });
 });
 
@@ -618,6 +389,7 @@ describe('publicBattle deck privacy', () => {
       copyId: 'copy-1',
       title: 'Ada Lovelace',
       snippet: 'secret',
+      description: 'secret too',
     } as unknown as BattleState['players'][number]['deck'][number];
     const state = {
       players: [

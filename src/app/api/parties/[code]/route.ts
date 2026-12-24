@@ -24,7 +24,8 @@ export async function PATCH(request: Request, context: Context) {
     const view = await partyAction(await codeFrom(context), userId, input);
     // A proposed card gets its trivia written while the lobby fills.
     const proposed = view.players.find((p) => p.id === userId)?.card;
-    if (input.action === 'propose' && proposed) requestTriviaFor([proposed.id]);
+    if (input.action === 'propose' && proposed)
+      requestTriviaFor([proposed.id], { viewerId: view.hostId, count: 1 });
     return view;
   });
 }

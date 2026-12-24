@@ -1,7 +1,6 @@
 import { battleHttp, battleActionSchema } from '@/lib/server/wiki-battle-http';
 import { battleAction } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
-import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import { isBotUser, runBotTurns } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
 
@@ -33,15 +32,7 @@ export async function PATCH(request: Request, context: Context) {
         await runBotTurns(id);
         view = await battleAction(id, userId, { action: 'read' });
       }
-      if (input.action === 'submit_deck') {
-        requestTriviaFor(view.players.find((p) => p.id === userId)!.deck.map((card) => card.id));
-      }
       return view;
-    }
-    // A locked deck's cards get their trivia written now, so it is ready
-    // by the time they attack.
-    if (input.action === 'submit_deck') {
-      requestTriviaFor(view.players.find((p) => p.id === userId)!.deck.map((card) => card.id));
     }
     if (
       input.action === 'accept' ||

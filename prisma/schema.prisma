@@ -292,7 +292,7 @@ model Card {
   def                Int      @default(10)
   /// When a duel last asked for this card's trivia to be generated: claims
   /// the card so concurrent requests generate it once, and spaces retries.
-  /// Set in the future when the article has no body to write questions from.
+  /// Set in the future when the article has no text to write questions from.
   triviaRequestedAt DateTime? @map("trivia_requested_at")
   /// 30-day pageview total at the time the card was generated.
   pageviews          Int      @default(0)
