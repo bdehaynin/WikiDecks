@@ -185,6 +185,46 @@ describe('battle player experience', () => {
     expect(screen.getByText(state.quizzes.copy![1]!.prompt)).toBeTruthy();
     expect(updateBattle).toHaveBeenCalledTimes(3);
   });
+  it('keeps the last answer on screen for a moment before the result', async () => {
+    const quiz = state.quizzes.copy!;
+    quiz.length = 1;
+    const only = quiz[0]!;
+    state.pending!.openedAt = Date.now();
+    let status = 'active';
+    vi.mocked(readBattle).mockImplementation(async () => ({ ...matchView(), status }));
+    vi.mocked(updateBattle).mockImplementation(async () => {
+      state.history.push({
+        attackerId: 'a',
+        defenderId: 'b',
+        card,
+        correct: 0,
+        total: 1,
+        damage: 200,
+        hpBefore: 200,
+        hpAfter: 0,
+        review: [
+          {
+            prompt: only.prompt,
+            answer: only.options[only.answerIndex]!,
+            chosen: only.options[(only.answerIndex + 1) % 4]!,
+            correct: false,
+          },
+        ],
+      });
+      state.pending = null;
+      state.winnerId = 'a';
+      state.reason = 'ko';
+      status = 'completed';
+      return { ...matchView(), status };
+    });
+    render(<WikiBattleMatch id="battle" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^A\. / }));
+    expect(await screen.findByText('Incorrect')).toBeTruthy();
+    expect(screen.getByText(only.prompt)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Defeat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next question' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Defeat' }, { timeout: 4000 })).toBeTruthy();
+  });
   it("shows the answer's explanation once it has been answered", async () => {
     state.quizzes.copy![0]!.explanation = 'Fun fact from the article.';
     render(<WikiBattleMatch id="battle" />);

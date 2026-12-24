@@ -12,6 +12,8 @@ import {
   BATTLE_DECK_CARDS,
   battleCoins,
   DEFENSE_QUESTION_MS,
+  LAST_ANSWER_MS,
+  lastAnswerView,
   TIMED_OUT,
   WIKI_BATTLE_WIN_COINS,
   type BattleView,
@@ -35,6 +37,7 @@ import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
 import { useQuestionInView } from '@/components/use-question-in-view';
+import { useBattleSounds } from '@/components/use-battle-sounds';
 import {
   DeckPickerFooter,
   DeckSlots,
@@ -97,12 +100,14 @@ export function WikiBattleMatch({ id }: { id: string }) {
   }, [id]);
   const [signature, setSignature] = useState('');
   const pollMs = useBattlePollInterval(signature, false);
-  const { view, busy, error, missing, act, load } = useBattleResource(
-    read,
-    live,
-    status === 'authenticated',
-    pollMs,
-  );
+  const {
+    view: latest,
+    busy,
+    error,
+    missing,
+    act,
+    load,
+  } = useBattleResource(read, live, status === 'authenticated', pollMs);
   const [deck, setDeck] = useState<DeckCard[]>([]);
   const trending = useTrendingToday();
   const linkedIds = useDeckLinks(deck.map((c) => c.id));
@@ -113,6 +118,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   const [suggesting, setSuggesting] = useState(false);
   const [forfeit, setForfeit] = useState(false);
   const userId = session?.user?.id ?? '';
+  const view = useLastAnswer(latest, userId);
   // Anything that moves the battle along: read quickly for two minutes after.
   const nextSignature = view
     ? [
@@ -128,6 +134,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
     setSignature(nextSignature);
   }, [nextSignature]);
   const defenseHeld = useDefenseHold(view, userId);
+  useBattleSounds(view, userId);
   // The turn history grows above the result, which can end up off screen.
   const result = useRef<HTMLElement>(null);
   const winCoins = useRef<HTMLParagraphElement>(null);
@@ -656,6 +663,28 @@ export function WikiBattleMatch({ id }: { id: string }) {
 }
 
 /**
+ * The battle as the player should see it: after their last answer of a defense,
+ * that question stays a moment with the right answer marked, then the turn's
+ * result comes. Everything that follows (scroll, sounds, coins) waits with it.
+ */
+function useLastAnswer(latest: BattleView | null, userId: string): BattleView | null {
+  const [seen, setSeen] = useState(latest);
+  const [held, setHeld] = useState<BattleView | null>(null);
+  // While rendering, not in an effect: the next screen must not flash first.
+  if (latest !== seen) {
+    setSeen(latest);
+    const answer = seen && latest ? lastAnswerView(seen, latest, userId) : null;
+    if (answer) setHeld(answer);
+  }
+  useEffect(() => {
+    if (!held) return;
+    const timer = setTimeout(() => setHeld(null), LAST_ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
+  return held ?? latest;
+}
+
+/**
  * When an attack lands right after a turn resolves (a bot answers and strikes
  * back at once), hold the new defense for a moment so the player sees the
  * hit first. Skipped when the system asks for reduced motion.
@@ -835,7 +864,7 @@ function DefenseQuiz({
           explanation={explanation}
         />
       ) : null}
-      {defending && !open ? (
+      {defending && !open && answeredCount < pending.total ? (
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
           {answeredCount === 0 ? 'Start defending' : 'Next question'}
         </button>

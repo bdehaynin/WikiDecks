@@ -20,6 +20,7 @@ import type { PartyView } from '@/lib/wiki-battle';
 import { FactExplanation } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { useQuestionInView } from '@/components/use-question-in-view';
+import { usePartySounds } from '@/components/use-battle-sounds';
 
 /**
  * Friends wait here for the host without touching the screen: polling slows
@@ -46,6 +47,7 @@ export function WikiBattleParty({ code }: { code: string }) {
     LOBBY_WAIT_MS,
   );
   const userId = session?.user?.id ?? '';
+  usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));

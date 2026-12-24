@@ -14,7 +14,7 @@ import {
 import { getWholeCollection } from '@/lib/whole-collection';
 import type { DisplayCard } from '@/lib/card-types';
 import { copyTags } from '@/lib/collection-groups';
-import { formatWikicoins } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
 import { AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
@@ -149,6 +149,10 @@ export function AuctionListingModal({
       cancelled = true;
     };
   }, [selectedCardId]);
+
+  const suggestedPrice = averageSale?.count
+    ? Math.min(AUCTION_MAX_STARTING_BID, Math.max(1, Math.round(averageSale.average)))
+    : null;
 
   // Duplicate copies read `#n` so sister instances are distinguishable.
   const copyTagFor = useMemo(
@@ -359,9 +363,20 @@ export function AuctionListingModal({
                 +
               </button>
             </div>
-            <p className="mt-1 text-xs text-ink-muted">
-              From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
-            </p>
+            <div className="mt-1 flex min-h-8 items-center justify-between gap-3">
+              <p className="text-xs text-ink-muted">
+                From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
+              </p>
+              {suggestedPrice !== null && startingBid !== String(suggestedPrice) ? (
+                <button
+                  type="button"
+                  onClick={() => setStartingBid(String(suggestedPrice))}
+                  className="btn-ghost shrink-0 !px-3 !py-1 text-xs"
+                >
+                  Use average: {formatNumber(suggestedPrice)}
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div>

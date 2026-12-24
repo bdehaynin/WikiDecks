@@ -8,6 +8,7 @@ import { isProTier, TIER_LIMITS } from '@/lib/pro';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
   advanceParty,
+  revealIfAllAnswered,
   partyDeadline,
   articleQuiz,
   BATTLE_EXPIRY_MS,
@@ -1318,8 +1319,10 @@ export async function partyAction(
             state.phase = 'question';
             state.endsAt = now + QUESTION_MS;
           } else if (input.action === 'answer') {
+            // The last answer closes the question: sent again after a lost reply, it is not late.
+            const sentAgain = state.phase === 'reveal' && viewerId in state.answers;
             requireRule(
-              state.phase === 'question' && state.index === input.index,
+              (state.phase === 'question' || sentAgain) && state.index === input.index,
               'This question is closed.',
             );
             requireRule(
@@ -1329,6 +1332,7 @@ export async function partyAction(
             );
             // First choice is final; a network retry cannot change it.
             if (!(viewerId in state.answers)) state.answers[viewerId] = input.answer;
+            revealIfAllAnswered(state, now);
           }
         }
         changed = true;
