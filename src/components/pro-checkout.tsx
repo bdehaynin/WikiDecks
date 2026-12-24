@@ -12,6 +12,8 @@
  * as the checkout route; Stripe supplies the final localized payment quote.
  */
 
+import { cn } from '@/lib/cn';
+import { useSession } from 'next-auth/react';
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useEffect, useState } from 'react';
 import { AlertCircle, Crown, Gift, Loader2, PackageOpen, Settings2 } from 'lucide-react';
@@ -47,7 +49,10 @@ function redirectToSession(url: string | null): void {
 
 export function ProCheckout() {
   const { formatPrice, chargeFor } = usePrices();
-  const { isPro, refresh } = usePlayer();
+  const { isPro, coins, refresh } = usePlayer();
+  const { status } = useSession();
+  // Which button is right is only known once the account is read: a member was shown "Subscribe".
+  const reading = coins === null && status !== 'unauthenticated';
   const purchaseLock = usePurchaseLock();
   const paused = purchaseLock !== null;
   const [pending, setPending] = useState<string | null>(null);
@@ -194,8 +199,8 @@ export function ProCheckout() {
             <button
               type="button"
               onClick={() => void subscribe()}
-              disabled={paused || pending !== null}
-              className="btn-primary mt-5"
+              disabled={reading || paused || pending !== null}
+              className={cn('btn-primary mt-5', reading && 'invisible')}
             >
               {pending === 'pro' ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

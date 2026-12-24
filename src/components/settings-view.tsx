@@ -313,9 +313,12 @@ export function SettingsView() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={pendingCheckout !== null || (!isPro && purchaseLock !== null)}
+            disabled={
+              coins === null || pendingCheckout !== null || (!isPro && purchaseLock !== null)
+            }
             onClick={() => void managePro()}
-            className="btn-primary w-full sm:w-auto"
+            // Which label is right is only known once the account is read.
+            className={cn('btn-primary w-full sm:w-auto', coins === null && 'invisible')}
           >
             <Crown className="h-4 w-4" aria-hidden />
             {pendingCheckout === 'pro'
