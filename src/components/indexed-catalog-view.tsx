@@ -1,7 +1,7 @@
 'use client';
 
 import { wikipediaArticleUrl } from '@/lib/card-details';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, BookOpen, Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
@@ -47,12 +47,14 @@ import {
   WishlistSelectCheck,
   WishlistSelectionBar,
   useWishlistBulkRemove,
+  type WishlistBulkRemove,
 } from './wishlist-bulk-remove';
 import {
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
   useCardGridSize,
+  type CardGridSize,
 } from './card-grid-size';
 
 function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
@@ -79,6 +81,59 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
     degraded: [],
   };
 }
+
+/**
+ * One card of the list. Memoized, or each letter typed in the search box draws
+ * the hundreds of cards already loaded again and the letters lag on a phone.
+ */
+const ArticleTile = memo(function ArticleTile({
+  article,
+  gridSize,
+  owned,
+  opening,
+  bulk,
+  onOpen,
+}: {
+  article: IndexedCatalogueArticle;
+  gridSize: CardGridSize;
+  owned: boolean;
+  opening: boolean;
+  /** Set only while the player is selecting cards. */
+  bulk: WishlistBulkRemove | null;
+  onOpen: (article: IndexedCatalogueArticle) => void;
+}) {
+  return (
+    <li className="relative">
+      <WikiCard
+        card={indexedCard(article)}
+        onSelect={() => (bulk ? bulk.toggle(article.wikiTitle) : onOpen(article))}
+        selectLabel={bulk ? `Toggle ${article.wikiTitle} in the selection` : undefined}
+        className={cn(
+          bulk?.selected.has(article.wikiTitle) && 'rounded-xl ring-2 ring-emerald-400',
+        )}
+        action={
+          bulk ? (
+            <WishlistSelectCheck title={article.wikiTitle} bulk={bulk} />
+          ) : owned ? (
+            <CatalogOwnedBadge />
+          ) : undefined
+        }
+        size={cardContentSize(gridSize)}
+        gridDensity={gridSize}
+      />
+      {/* On the card itself: a line at the top is out of sight once scrolled. */}
+      {opening ? (
+        <p
+          role="status"
+          aria-label="Loading card details"
+          className="absolute inset-0 grid place-items-center rounded-2xl bg-black/50 text-white"
+        >
+          <Loader2 aria-hidden className="h-8 w-8 animate-spin" />
+        </p>
+      ) : null}
+    </li>
+  );
+});
 
 /** What Back brings back (see `useKeptPlace`). */
 interface KeptIndex {
@@ -271,6 +326,14 @@ export function IndexedCatalogView({
       if (id === openingId.current) setOpening(null);
     }
   }
+  const latestOpen = useRef(open);
+  useEffect(() => {
+    latestOpen.current = open;
+  });
+  const openTile = useCallback(
+    (article: IndexedCatalogueArticle) => void latestOpen.current(article),
+    [],
+  );
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
       <CatalogStatistics
@@ -389,41 +452,15 @@ export function IndexedCatalogView({
       ) : null}
       <ul className={cardGridClassName(gridSize)}>
         {visibleArticles.map((article) => (
-          <li key={article.card?.id ?? article.pageId} className="relative">
-            <WikiCard
-              card={indexedCard(article)}
-              onSelect={() =>
-                bulk.selecting ? bulk.toggle(article.wikiTitle) : void open(article)
-              }
-              selectLabel={
-                bulk.selecting ? `Toggle ${article.wikiTitle} in the selection` : undefined
-              }
-              className={cn(
-                bulk.selecting &&
-                  bulk.selected.has(article.wikiTitle) &&
-                  'rounded-xl ring-2 ring-emerald-400',
-              )}
-              action={
-                bulk.selecting ? (
-                  <WishlistSelectCheck title={article.wikiTitle} bulk={bulk} />
-                ) : owned.has(article.wikiTitle) ? (
-                  <CatalogOwnedBadge />
-                ) : undefined
-              }
-              size={cardContentSize(gridSize)}
-              gridDensity={gridSize}
-            />
-            {/* On the card itself: a line at the top is out of sight once scrolled. */}
-            {opening === article.pageId ? (
-              <p
-                role="status"
-                aria-label="Loading card details"
-                className="absolute inset-0 grid place-items-center rounded-2xl bg-black/50 text-white"
-              >
-                <Loader2 aria-hidden className="h-8 w-8 animate-spin" />
-              </p>
-            ) : null}
-          </li>
+          <ArticleTile
+            key={article.card?.id ?? article.pageId}
+            article={article}
+            gridSize={gridSize}
+            owned={owned.has(article.wikiTitle)}
+            opening={opening === article.pageId}
+            bulk={bulk.selecting ? bulk : null}
+            onOpen={openTile}
+          />
         ))}
       </ul>
       {page ? (
