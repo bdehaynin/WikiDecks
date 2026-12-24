@@ -9,6 +9,7 @@
  * (notify prefs live there, never here).
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
@@ -65,7 +66,7 @@ function toView(row: {
       displayTitle: row.wikiTitle,
       snippet: '',
       imageUrl: null,
-      pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(row.wikiTitle.replace(/ /g, '_'))}`,
+      pageUrl: wikipediaArticleUrl(row.wikiTitle),
       rarity: 'COMMON',
       rarityLabel: 'Not yet available',
       raritySlug: '',
@@ -90,7 +91,7 @@ function toView(row: {
     snippet: card.snippet,
     extract: card.extract,
     imageUrl: art.url,
-    pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
     rarity: card.rarity,
     rarityLabel: RARITY_LABELS[card.rarity],
     raritySlug: RARITY_SLUGS[card.rarity],

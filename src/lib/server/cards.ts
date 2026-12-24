@@ -24,6 +24,7 @@
 
 import 'server-only';
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import {
   computePower,
   RARITY_LABELS,
@@ -181,7 +182,7 @@ function rowToDisplayCard(row: {
     power: computePower(row.atk, row.def, row.rarity),
     pageviews: row.pageviews,
     categories: row.categories,
-    pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: row.pageUrl ?? wikipediaArticleUrl(row.wikiTitle),
     isFavorite: row.isFavorite,
     isSensitive: row.isSensitive,
     firstPulledByUsername: row.firstPulledBy?.username ?? null,

@@ -9,6 +9,7 @@
  * ladder at a glance.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
 import { Prisma } from '@/generated/prisma/client';
@@ -313,8 +314,7 @@ export async function GET(request: Request) {
             displayTitle: card.displayTitle,
             snippet: cardSummary(card.snippet),
             imageUrl: art.url,
-            pageUrl:
-              card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+            pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
             rarity: card.rarity,
             rarityLabel: RARITY_LABELS[card.rarity],
             raritySlug: RARITY_SLUGS[card.rarity],

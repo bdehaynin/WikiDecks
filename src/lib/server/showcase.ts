@@ -2,6 +2,7 @@
 
 import 'server-only';
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { hasOffensiveWord } from '@/lib/offensive-words';
@@ -81,8 +82,7 @@ function toCardView(row: ShowcaseCopy, power: number): ShowcaseCardView {
     wikiTitle: row.card.wikiTitle,
     snippet: row.card.snippet,
     pageviews: row.card.pageviews,
-    pageUrl:
-      row.card.pageUrl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(row.card.wikiTitle)}`,
+    pageUrl: row.card.pageUrl ?? wikipediaArticleUrl(row.card.wikiTitle),
     variant: { isFullArt: false, isShiny: row.isShiny },
     userCardId: row.id,
     displayTitle: row.card.displayTitle,

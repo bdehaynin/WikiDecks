@@ -8,6 +8,7 @@
  * trending cards in the deck pays a small bonus per card.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { useEffect, useState } from 'react';
 import { Flame } from 'lucide-react';
 
@@ -83,7 +84,7 @@ export function TrendingPanel({ trending }: { trending: TrendingToday | null }) 
         {visible.map((article) => (
           <li key={article.title}>
             <a
-              href={`https://en.wikipedia.org/wiki/${encodeURIComponent(article.title.replace(/ /g, '_'))}`}
+              href={wikipediaArticleUrl(article.title)}
               target="_blank"
               rel="noreferrer"
               className={cn(

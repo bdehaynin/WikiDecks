@@ -22,6 +22,7 @@
  * failing: the player still earned a card.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { sharedCollectionTag, rollCardVariant, type CardVariant } from '@/lib/cards/variants';
@@ -320,8 +321,7 @@ async function craftGroupReward(
       snippet: picked.snippet,
       extract: picked.extract,
       imageUrl: art.url,
-      pageUrl:
-        picked.pageUrl ?? `https://en.wikipedia.org/wiki/${picked.wikiTitle.replace(/ /g, '_')}`,
+      pageUrl: picked.pageUrl ?? wikipediaArticleUrl(picked.wikiTitle),
       rarity: picked.rarity,
       rarityLabel: RARITY_LABELS[picked.rarity],
       raritySlug: RARITY_SLUGS[picked.rarity],

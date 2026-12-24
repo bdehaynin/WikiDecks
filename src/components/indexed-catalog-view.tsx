@@ -1,5 +1,6 @@
 'use client';
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, Loader2, Search } from 'lucide-react';
@@ -69,7 +70,7 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
     imageUrl: article.preview?.imageUrl ?? null,
     isSensitive: article.preview?.isSensitive ?? false,
     categories: [],
-    pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(article.wikiTitle.replace(/ /g, '_'))}`,
+    pageUrl: wikipediaArticleUrl(article.wikiTitle),
     isFavorite: false,
     acquiredAt: null,
     degraded: [],

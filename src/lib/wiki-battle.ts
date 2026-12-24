@@ -1,3 +1,4 @@
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
 import type { RarityTier } from '@/lib/scoring';
 import type { BattleRatingResult } from './battle-rating';
@@ -111,7 +112,7 @@ export interface BattleTurn {
  * answer worded differently in the article, simply open the article.
  */
 export function articleFactUrl(card: Pick<BattleCard, 'title' | 'wikiTitle'>, answer: string) {
-  const page = `https://en.wikipedia.org/wiki/${encodeURIComponent((card.wikiTitle ?? card.title).replace(/ /g, '_'))}`;
+  const page = wikipediaArticleUrl(card.wikiTitle ?? card.title);
   const fragment = answer.trim();
   if (!fragment) return page;
   // `-`, `,` and `&` have meaning inside a text directive.

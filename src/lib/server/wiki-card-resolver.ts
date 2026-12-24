@@ -22,6 +22,7 @@
  * discovery belongs in the catalogue, not the binder).
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { articleImageFileName, isArticleImage } from '@/lib/article-images';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { primaryCategoryFor } from '@/lib/categories/popular';
@@ -104,7 +105,7 @@ function toResolvedCard(row: {
     snippet: row.snippet,
     extract: row.extract,
     imageUrl: art.url,
-    pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: row.pageUrl ?? wikipediaArticleUrl(row.wikiTitle),
     rarity: row.rarity,
     rarityLabel: RARITY_LABELS[row.rarity],
     raritySlug: RARITY_SLUGS[row.rarity],

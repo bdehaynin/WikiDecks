@@ -5,6 +5,7 @@
  * recap shows exactly the same counts, never anything more.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { Prisma } from '@/generated/prisma/client';
 import type { DisplayCard } from '@/lib/card-types';
@@ -57,7 +58,7 @@ export function faceRowToDisplayCard(row: FaceRow, acquiredAt: Date | null): Dis
     power: computePower(row.atk, row.def, row.rarity),
     pageviews: row.pageviews,
     categories: row.categories,
-    pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: row.pageUrl ?? wikipediaArticleUrl(row.wikiTitle),
     isFavorite: false,
     acquiredAt: acquiredAt?.toISOString() ?? null,
     degraded: [],

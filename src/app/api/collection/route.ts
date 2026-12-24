@@ -32,6 +32,7 @@
  *   facets=0             leave out the player's tags and sets (later pages)
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
@@ -305,8 +306,7 @@ export async function GET(request: Request) {
           displayTitle: card.displayTitle,
           snippet: card.snippet,
           imageUrl: art.url,
-          pageUrl:
-            card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+          pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
           rarity: card.rarity,
           rarityLabel: RARITY_LABELS[card.rarity],
           raritySlug: RARITY_SLUGS[card.rarity],

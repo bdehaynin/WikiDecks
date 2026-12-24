@@ -18,6 +18,7 @@
  * page and in the card inspector.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import {
   memo,
   startTransition,
@@ -188,7 +189,7 @@ function myBidFace(bid: MyBid): DisplayCard {
     power: card.power,
     pageviews: card.pageviews,
     categories: card.categories,
-    pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
     isFavorite: false,
     acquiredAt: null,
     degraded: [],

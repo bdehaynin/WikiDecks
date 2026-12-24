@@ -20,6 +20,7 @@
  * success.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -100,7 +101,7 @@ import { onWindowEntry } from './use-back-to-close';
 import { CardDetailsModal } from './cards/card-details-modal';
 
 function wikipediaUrl(wikiTitle: string): string {
-  return `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiTitle.replace(/ /g, '_'))}`;
+  return wikipediaArticleUrl(wikiTitle);
 }
 
 /** Owned first, then rarest-to-commonest, then alphabetical by title. */

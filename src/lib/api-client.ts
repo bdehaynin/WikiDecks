@@ -11,6 +11,7 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
 import { noteServerDate } from '@/lib/server-clock';
 import type { DisplayCard } from './card-types';
@@ -330,7 +331,7 @@ export function toDisplayCard(card: PurchasedCard): DisplayCard {
 }
 
 function wikiPageUrl(wikiTitle: string): string {
-  return `https://en.wikipedia.org/wiki/${wikiTitle.replace(/ /g, '_')}`;
+  return wikipediaArticleUrl(wikiTitle);
 }
 
 /** Adapt a public-inventory row to the shape `WikiCard` renders. */

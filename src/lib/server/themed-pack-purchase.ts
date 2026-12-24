@@ -6,6 +6,7 @@
  * the client. Both openings must charge and grant identically.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { CardVariant } from '@/lib/cards/variants';
 import { prisma } from '@/lib/prisma';
@@ -137,7 +138,7 @@ export function themedSlot(
       extract: card.extract,
       isSensitive: card.isSensitive,
       imageUrl: art.url,
-      pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+      pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
       rarity: card.rarity,
       rarityLabel: RARITY_LABELS[card.rarity],
       raritySlug: RARITY_SLUGS[card.rarity],

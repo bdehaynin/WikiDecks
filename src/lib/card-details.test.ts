@@ -58,6 +58,7 @@ describe('dustValue', () => {
 describe('attribution', () => {
   it('links to the English Wikipedia article with spaces underscored', () => {
     expect(wikipediaArticleUrl('Ada Lovelace')).toBe('https://en.wikipedia.org/wiki/Ada_Lovelace');
+    expect(wikipediaArticleUrl('Slayed?')).toBe('https://en.wikipedia.org/wiki/Slayed%3F');
   });
 
   it('credits CC BY-SA 4.0 with the Wikipedia page as the credit source', () => {
