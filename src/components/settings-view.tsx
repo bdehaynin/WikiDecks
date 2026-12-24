@@ -605,9 +605,9 @@ function ProfileTile({
       )}
     >
       <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
-      <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-ink">
+      <dd className="mt-1 flex items-center gap-1.5 font-mono text-sm tabular-nums text-ink">
         {icon}
-        <span className="truncate">{value}</span>
+        <span className="min-w-0 max-sm:break-words sm:truncate">{value}</span>
       </dd>
     </div>
   );

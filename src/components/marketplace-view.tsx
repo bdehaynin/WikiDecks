@@ -891,7 +891,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               {/* ---------------------------------------------------------- Toolbar */}
               {/* Phones: search, then sort, card size and Sell on one line, then rarities. */}
               <div className="panel flex flex-wrap items-end gap-3 p-4 max-sm:items-center max-sm:gap-x-1.5">
-                <div className="min-w-[13rem] flex-1 max-sm:basis-full">
+                <div className="min-w-[13rem] flex-1 max-sm:min-w-0 max-sm:basis-full">
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"

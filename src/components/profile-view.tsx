@@ -507,7 +507,7 @@ export function ProfileView({
               tabIndex={profileTab === entry.id ? 0 : -1}
               onClick={() => selectTab(entry.id)}
               className={cn(
-                'min-w-0 flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
+                'flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
                 profileTab === entry.id
                   ? 'bg-surface-raised text-ink shadow'
                   : 'text-ink-muted hover:text-ink-body',
