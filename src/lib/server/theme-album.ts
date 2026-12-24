@@ -67,6 +67,9 @@ export async function claimThemeAlbumStep(
     if (existing) return { kind: 'already_claimed' } as const;
 
     await tx.categoryRewardClaim.create({ data: { userId, category, reward: step.coins } });
+    // The title list is read, then written whole: two claims at once would lose a title. NO KEY,
+    // because the claim row above already holds a key lock on the player: FOR UPDATE deadlocks.
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
     const player = await tx.user.findUnique({
       where: { id: userId },
       select: { profileTitle: true, unlockedProfileTitles: true },

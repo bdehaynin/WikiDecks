@@ -62,6 +62,16 @@ describe('theme album claims', () => {
     expect(await claimThemeAlbumStep('me', 'volcanoes', 10)).toEqual({ kind: 'already_claimed' });
   });
 
+  it('locks the player before reading the titles it writes back', async () => {
+    mocks.query.mockResolvedValue([{ owned: 64 }]);
+    await claimThemeAlbumStep('me', 'volcanoes', 50);
+    const lock = mocks.query.mock.calls.findIndex(([sql]) => String(sql).includes('FOR NO KEY'));
+    expect(lock).toBe(1);
+    expect(mocks.query.mock.invocationCallOrder[lock]!).toBeLessThan(
+      mocks.findUser.mock.invocationCallOrder[0]!,
+    );
+  });
+
   it('pays the last step with coins and the theme title', async () => {
     mocks.query.mockResolvedValue([{ owned: 64 }]);
     const result = await claimThemeAlbumStep('me', 'volcanoes', 50);

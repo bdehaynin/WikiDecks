@@ -263,3 +263,6 @@ One line each, newest last.
 - 2026-12-24: a read through the global `prisma` inside a transaction needs a second connection while
   holding one: ten at once and all of them, and the whole site, wait 15 s and fail. Pass `tx` to every
   helper called there, or call it before the transaction.
+- 2026-12-24: two rewards claimed at once each read the title list and wrote it back whole, so a title
+  was lost. Lock the player's row before such a write, with `FOR NO KEY UPDATE` if the transaction
+  already added a row that points to the player: a plain `FOR UPDATE` deadlocks there.
