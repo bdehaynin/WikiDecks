@@ -530,7 +530,7 @@ export function CardDetailsModal({
   }
 
   const articleUrl = wikipediaArticleUrl(card.wikiTitle);
-  const qScore = card.qScore ?? qScoreFromDef(card.def);
+  const qScore = Math.round((card.qScore ?? qScoreFromDef(card.def)) * 10) / 10;
 
   async function saveTags(next: string[]) {
     if (!tagCopyId || tagPending || colorPending || tagLoading || tagReadFailed) return;
@@ -700,6 +700,51 @@ export function CardDetailsModal({
               {tab === 'market' ? findOnMarket : null}
               {tab === 'details' ? (
                 <>
+                  {/* Stats grid */}
+                  <dl className="grid grid-cols-2 gap-2">
+                    <StatTile
+                      label="Attack"
+                      value={formatNumber(card.atk)}
+                      icon={<Swords className="h-4 w-4" aria-hidden fill="currentColor" />}
+                    />
+                    <StatTile
+                      label="Defense"
+                      value={formatNumber(card.def)}
+                      icon={<Shield className="h-4 w-4" aria-hidden fill="currentColor" />}
+                    />
+                  </dl>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <dl
+                      className="min-w-0 space-y-1 text-sm text-ink-muted"
+                      aria-label="Article metrics"
+                    >
+                      <div>
+                        <dt className="inline">Article quality:</dt>{' '}
+                        <dd className="inline">{qScore}</dd>
+                      </div>
+                      <div>
+                        <dt className="inline">Copies owned:</dt>{' '}
+                        <dd className="inline">{ownedCount ?? '-'}</dd>
+                      </div>
+                      <div>
+                        <dt className="inline">Views in 30 days:</dt>{' '}
+                        <dd className="inline">{formatNumber(card.pageviews)}</dd>
+                      </div>
+                    </dl>
+                    {findOnMarket}
+                  </div>
+                  {card.firstPulledByUsername ? (
+                    <p className="text-xs text-ink-muted">
+                      First pulled by{' '}
+                      <span translate="no" className="font-semibold text-ink-secondary">
+                        {card.firstPulledByUsername}
+                      </span>
+                      {card.firstPulledAt
+                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
+                        : ''}
+                    </p>
+                  ) : null}
                   {tagCopyId ? (
                     <section aria-label="Card tags" className="space-y-2">
                       <label
@@ -844,51 +889,6 @@ export function CardDetailsModal({
                       ) : null}
                     </section>
                   ) : null}
-                  {/* Stats grid */}
-                  <dl className="grid grid-cols-2 gap-2">
-                    <StatTile
-                      label="Attack"
-                      value={formatNumber(card.atk)}
-                      icon={<Swords className="h-4 w-4" aria-hidden fill="currentColor" />}
-                    />
-                    <StatTile
-                      label="Defense"
-                      value={formatNumber(card.def)}
-                      icon={<Shield className="h-4 w-4" aria-hidden fill="currentColor" />}
-                    />
-                  </dl>
-
-                  <div className="flex items-center justify-between gap-3">
-                    <dl
-                      className="min-w-0 space-y-1 text-sm text-ink-muted"
-                      aria-label="Article metrics"
-                    >
-                      <div>
-                        <dt className="inline">Article quality:</dt>{' '}
-                        <dd className="inline">{qScore}</dd>
-                      </div>
-                      <div>
-                        <dt className="inline">Copies owned:</dt>{' '}
-                        <dd className="inline">{ownedCount ?? '-'}</dd>
-                      </div>
-                      <div>
-                        <dt className="inline">Views in 30 days:</dt>{' '}
-                        <dd className="inline">{formatNumber(card.pageviews)}</dd>
-                      </div>
-                    </dl>
-                    {findOnMarket}
-                  </div>
-                  {card.firstPulledByUsername ? (
-                    <p className="text-xs text-ink-muted">
-                      First pulled by{' '}
-                      <span translate="no" className="font-semibold text-ink-secondary">
-                        {card.firstPulledByUsername}
-                      </span>
-                      {card.firstPulledAt
-                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
-                        : ''}
-                    </p>
-                  ) : null}
                   {/* A freshly acquired card should be listed, not wished for. */}
                   {packOpening ? (
                     <button
@@ -927,7 +927,7 @@ export function CardDetailsModal({
                         href={card.pageUrl || articleUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-base font-medium text-ink-accent hover:underline"
+                        className="inline-flex items-center gap-1 whitespace-nowrap text-base font-medium text-ink-accent hover:underline max-sm:text-sm"
                       >
                         View article on Wikipedia
                         <ArrowRight className="h-4 w-4" aria-hidden />
@@ -936,7 +936,7 @@ export function CardDetailsModal({
                         <button
                           type="button"
                           onClick={() => void shareCard()}
-                          className="inline-flex items-center gap-1 text-base font-medium text-ink-secondary hover:text-ink-body"
+                          className="inline-flex items-center gap-1 whitespace-nowrap text-base font-medium text-ink-secondary hover:text-ink-body max-sm:text-sm"
                         >
                           <Share2 className="h-4 w-4" aria-hidden />
                           Share card
@@ -1031,7 +1031,9 @@ export function CardDetailsModal({
                       className="btn-primary flex-1 text-center"
                     >
                       <Gavel className="h-4 w-4" aria-hidden />
-                      Sell on Auction House
+                      <span>
+                        Sell <span className="max-sm:sr-only">on Auction House</span>
+                      </span>
                     </button>
                     <button
                       type="button"

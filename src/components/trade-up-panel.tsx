@@ -279,12 +279,6 @@ export function TradeUpPanel() {
       const outcome = await tradeUpCraft(inputs.map((card) => card.userCardId));
       setResult(outcome);
       setResultTier(tier);
-      notify(
-        outcome.inheritedTag
-          ? `You got ${outcome.reward.displayTitle}, from the ${outcome.inheritedTag} collection.`
-          : `You got ${outcome.reward.displayTitle}.`,
-        'success',
-      );
       // Refresh the picker so counts and inputs drop the consumed copies.
       await loadPanel();
     } catch (cause) {
@@ -441,7 +435,11 @@ export function TradeUpPanel() {
             </p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {bulkResult.crafts.slice(0, rewardsShown).map((craft, index) => (
-                <li key={`${craft.reward.id}-${index}`}>
+                <li
+                  key={`${craft.reward.id}-${index}`}
+                  className="motion-safe:animate-reveal-card"
+                  style={{ animationDelay: `${Math.min(index, 8) * 90}ms` }}
+                >
                   <WikiCard
                     card={{
                       ...craft.reward,
@@ -469,9 +467,14 @@ export function TradeUpPanel() {
             <p role="status" className="text-center text-sm text-ink-secondary">
               {result.consumedCount} {RARITY_LABELS[resultTier]} traded for 1{' '}
               {result.reward.rarityLabel}
+              {result.inheritedTag ? `, from the ${result.inheritedTag} collection` : null}
             </p>
-            <div className="mx-auto max-w-[19rem]">
+            <div
+              key={result.reward.id}
+              className="mx-auto max-w-[19rem] motion-safe:animate-reveal-card"
+            >
               <WikiCard
+                size="lg"
                 card={{
                   ...result.reward,
                   isFavorite: false,
@@ -480,6 +483,22 @@ export function TradeUpPanel() {
                 }}
               />
             </div>
+          </div>
+        ) : null}
+        {/* On a wide screen the reward has its own half: show what is at stake until it lands. */}
+        {!result && !bulkResult && successor ? (
+          <div
+            aria-hidden
+            data-testid="trade-up-prize"
+            className={cn(
+              'mx-auto hidden aspect-[5/7] w-full max-w-[19rem] flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-current bg-surface-sunken/60 lg:flex',
+              RARITY_TEXT[successor as RarityTier],
+            )}
+          >
+            <span className="text-8xl font-bold">?</span>
+            <span className="text-lg font-semibold">
+              1 {RARITY_LABELS[successor as RarityTier]}
+            </span>
           </div>
         ) : null}
       </div>

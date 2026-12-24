@@ -102,15 +102,15 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
           ))}
         </div>
       </div>
-      <ul className="grid gap-2 sm:grid-cols-3">
+      <ul className="grid grid-cols-3 gap-2">
         {chest.chests.map((c) => (
           <li
             key={c.tier}
-            className={`flex flex-col gap-2 rounded-xl border p-3 ${TIER_TONE[c.tier] ?? ''} ${
+            className={`flex min-w-0 flex-col gap-2 rounded-xl border p-3 max-sm:gap-1.5 max-sm:p-2.5 ${TIER_TONE[c.tier] ?? ''} ${
               c.reached ? '' : 'opacity-70'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
               <span className="font-semibold">{c.name}</span>
               <span className="text-xs">{formatWikicoins(c.coins)}</span>
             </div>

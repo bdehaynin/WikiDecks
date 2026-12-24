@@ -94,11 +94,12 @@ function PodiumStep({
             size={big ? 64 : 48}
             className={cn('ring-2 ring-offset-2 ring-offset-[var(--panel-solid)]', tone.ring)}
           />
-          <p className="flex w-full min-w-0 items-center justify-center gap-1 text-sm font-semibold text-ink">
+          {/* The tag gets its own line on phones, or it cuts the player's own name. */}
+          <p className="flex w-full min-w-0 items-center justify-center gap-x-1 text-sm font-semibold text-ink max-sm:flex-col">
             <Link
               prefetch={false}
               href={profileHref(entry.userId)}
-              className="truncate hover:underline"
+              className="max-w-full truncate hover:underline"
             >
               {entry.name}
             </Link>
@@ -195,7 +196,7 @@ export function RankedBoard({
   /** Shows the podium (Everyone only) with this offer on free steps. */
   free?: FreeStep;
   /** Shown when nobody is ranked and there is no podium to show. */
-  empty: ReactNode;
+  empty?: ReactNode;
 }) {
   const friendsOnly = scope === 'friends';
   const shown = friendsOnly

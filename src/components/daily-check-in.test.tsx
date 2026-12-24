@@ -86,7 +86,8 @@ describe('DailyCheckInPanel', () => {
     expect(screen.getByText(/In your collection/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Check in · +30 WikiCoins' }));
     await waitFor(() => expect(mocks.setCoins).toHaveBeenCalledWith(530));
-    expect(mocks.notify).toHaveBeenCalledWith('Day 3 done: +30 WikiCoins.', 'success');
+    // The window says it: a toast would sit behind it.
+    expect(mocks.notify).not.toHaveBeenCalled();
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ status: expect.objectContaining({ claimedToday: true }) }),
     );

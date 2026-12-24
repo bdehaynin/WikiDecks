@@ -22,6 +22,7 @@ import {
   type PurchasedCard,
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
+import { cn } from '@/lib/cn';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
@@ -143,16 +144,11 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** Guild actions that are not used every day: edit (leaders) and leave. */
-function GuildMenu({
-  canEdit,
-  onEdit,
-  onLeave,
-}: {
-  canEdit: boolean;
-  onEdit: () => void;
-  onLeave: () => void;
-}) {
+const MENU_ITEM =
+  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none';
+
+/** Open state of a small menu that closes on Escape or a press outside it. */
+function useMenu() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -172,19 +168,96 @@ function GuildMenu({
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
-  const item =
-    'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none';
+  return { open, setOpen, root };
+}
+
+/** What a leader can do to a member. Rare and serious, so not in reach of a stray tap. */
+function MemberMenu({
+  username,
+  disabled,
+  onTransfer,
+  onRemove,
+}: {
+  username: string;
+  disabled: boolean;
+  /** Missing for a member who can't lead. */
+  onTransfer?: () => void;
+  onRemove: () => void;
+}) {
+  const { open, setOpen, root } = useMenu();
   return (
     <div ref={root} className="relative">
       <button
         type="button"
-        className="btn-ghost"
+        className="btn-ghost min-w-11 px-2"
+        aria-label={`Manage ${username}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Ellipsis className="h-4 w-4" aria-hidden />
+      </button>
+      {open ? (
+        <div
+          ref={focusFirstItem}
+          role="menu"
+          onKeyDown={moveInMenu}
+          aria-label={`Manage ${username}`}
+          className="absolute right-0 z-20 mt-1 w-52 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
+        >
+          {onTransfer ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${MENU_ITEM} text-ink`}
+              onClick={() => {
+                setOpen(false);
+                onTransfer();
+              }}
+            >
+              Transfer leadership
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            className={`${MENU_ITEM} text-red-700 dark:text-red-300`}
+            onClick={() => {
+              setOpen(false);
+              onRemove();
+            }}
+          >
+            Remove member
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Guild actions that are not used every day: edit (leaders) and leave. */
+function GuildMenu({
+  canEdit,
+  onEdit,
+  onLeave,
+}: {
+  canEdit: boolean;
+  onEdit: () => void;
+  onLeave: () => void;
+}) {
+  const { open, setOpen, root } = useMenu();
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        className="btn-ghost max-sm:min-w-11 max-sm:px-2"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <Ellipsis className="h-4 w-4" aria-hidden />
-        Guild menu
+        <span className="max-sm:sr-only">Guild menu</span>
       </button>
       {open ? (
         <div
@@ -198,7 +271,7 @@ function GuildMenu({
             <button
               type="button"
               role="menuitem"
-              className={`${item} text-ink`}
+              className={`${MENU_ITEM} text-ink`}
               onClick={() => {
                 setOpen(false);
                 onEdit();
@@ -211,7 +284,7 @@ function GuildMenu({
           <button
             type="button"
             role="menuitem"
-            className={`${item} text-red-700 dark:text-red-300`}
+            className={`${MENU_ITEM} text-red-700 dark:text-red-300`}
             onClick={() => {
               setOpen(false);
               onLeave();
@@ -386,9 +459,9 @@ export function GuildHubDashboard({
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
   return (
     <div className="space-y-4">
-      <header className="panel space-y-3 p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere]">
+      <header className="panel space-y-3 p-5 max-sm:p-4">
+        <div className="flex flex-wrap items-center gap-3 max-sm:flex-nowrap max-sm:gap-2">
+          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:text-lg max-sm:leading-tight">
             <span translate="no">{guild.name}</span>
             {guild.tag ? (
               <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
@@ -397,7 +470,9 @@ export function GuildHubDashboard({
             ) : null}
           </h2>
           <button className="btn-primary" onClick={() => setModal('invite')}>
-            Invite friends
+            <span>
+              Invite <span className="max-sm:sr-only">friends</span>
+            </span>
           </button>
           <GuildMenu
             canEdit={guild.role === 'LEADER'}
@@ -412,8 +487,13 @@ export function GuildHubDashboard({
             }}
           />
         </div>
-        {guild.description ? <p className="text-sm text-ink-muted">{guild.description}</p> : null}
-        <p className="text-xs text-ink-muted">
+        {/* Phones say this on the first tab only, or every tab starts half a screen down. */}
+        {guild.description ? (
+          <p className={cn('text-sm text-ink-muted', tab !== 'home' && 'max-sm:hidden')}>
+            {guild.description}
+          </p>
+        ) : null}
+        <p className={cn('text-xs text-ink-muted', tab !== 'home' && 'max-sm:hidden')}>
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
@@ -426,7 +506,12 @@ export function GuildHubDashboard({
           </p>
         ) : null}
         {guild.isHouse ? (
-          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100">
+          <p
+            className={cn(
+              'flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100',
+              tab !== 'home' && 'max-sm:hidden',
+            )}
+          >
             <HouseBadge />
             <span>
               Starter guild run by the game. It is not ranked on the guild boards, but its weekly
@@ -436,18 +521,21 @@ export function GuildHubDashboard({
         ) : null}
         <nav
           aria-label="Guild sections"
-          className="flex gap-2 max-sm:-mx-1 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
+          className="flex gap-2 max-sm:-mx-1.5 max-sm:gap-1 sm:overflow-x-auto"
         >
           {TABS.map((t) => (
             <button
               key={t}
               onClick={() => selectTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:px-2.5`}
+              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:flex-auto max-sm:px-1.5 max-sm:text-xs`}
             >
-              {t === 'members'
-                ? `Members (${guild.memberCount})`
-                : t.charAt(0).toUpperCase() + t.slice(1)}
+              <span>
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+                {t === 'members' ? (
+                  <span className="max-sm:hidden"> ({guild.memberCount})</span>
+                ) : null}
+              </span>
             </button>
           ))}
         </nav>
@@ -599,7 +687,7 @@ export function GuildHubDashboard({
           {guild.roster.map((m) => (
             <div
               key={m.userId}
-              className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3"
+              className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3 last:border-0 last:pb-0"
             >
               <div className="min-w-0 flex-1 max-sm:basis-full">
                 <Link
@@ -644,32 +732,23 @@ export function GuildHubDashboard({
                     </>
                   )}
                   {guild.role === 'LEADER' ? (
-                    <>
-                      {m.isBot ? null : (
-                        <button
-                          className="btn-ghost"
-                          disabled={busy}
-                          onClick={() =>
-                            setConfirm({
-                              action: 'transfer',
-                              userId: m.userId,
-                              username: m.username,
-                            })
-                          }
-                        >
-                          Transfer leadership
-                        </button>
-                      )}
-                      <button
-                        className="btn-ghost text-red-700 dark:text-red-300"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirm({ action: 'kick', userId: m.userId, username: m.username })
-                        }
-                      >
-                        Remove member
-                      </button>
-                    </>
+                    <MemberMenu
+                      username={m.username}
+                      disabled={busy}
+                      onTransfer={
+                        m.isBot
+                          ? undefined
+                          : () =>
+                              setConfirm({
+                                action: 'transfer',
+                                userId: m.userId,
+                                username: m.username,
+                              })
+                      }
+                      onRemove={() =>
+                        setConfirm({ action: 'kick', userId: m.userId, username: m.username })
+                      }
+                    />
                   ) : null}
                 </>
               ) : null}

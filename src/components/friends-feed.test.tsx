@@ -64,6 +64,22 @@ describe('FriendsFeed', () => {
     expect(cheerFriendMoment).toHaveBeenCalledWith('pull:p1');
   });
 
+  it('keeps a busy week short until the player asks for the rest', async () => {
+    const busy = Array.from({ length: 8 }, (_, i) => ({
+      ...items[1],
+      key: `achievement:b${i}`,
+      subject: `Goal ${i + 1}`,
+    }));
+    vi.mocked(getFriendsFeed).mockResolvedValue({ items: busy } as never);
+    render(<FriendsFeed />);
+    expect(await screen.findByText('Goal 5')).toBeTruthy();
+    expect(screen.queryByText('Goal 6')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 3 more' }));
+    expect(screen.getByText('Goal 8')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByText('Goal 6')).toBeNull();
+  });
+
   it('says what will show up when the week is quiet', async () => {
     vi.mocked(getFriendsFeed).mockResolvedValue({ items: [] });
     render(<FriendsFeed />);

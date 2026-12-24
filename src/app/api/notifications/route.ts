@@ -332,7 +332,8 @@ export async function GET() {
         where: { userId, claimedAt: null },
         select: { id: true, unlockedAt: true, achievement: { select: { code: true } } },
         orderBy: { unlockedAt: 'desc' },
-        take: 10,
+        // All of them: the notice says how many there are.
+        take: 200,
       }),
       prisma.directMessage.groupBy({
         by: ['senderId'],
@@ -699,16 +700,25 @@ export async function GET() {
       });
     }
 
-    for (const ready of readyAchievements) {
+    // One line for all of them: a good evening can unlock a dozen, all claimed
+    // on the same page. It carries the newest one's id, so the next unlock is new.
+    const claimable = readyAchievements.flatMap((ready) => {
       const def = achievementByCode(ready.achievement.code);
-      if (!def || def.rewardWB <= 0) continue;
+      return def && def.rewardWB > 0 ? [{ ready, def }] : [];
+    });
+    if (claimable.length > 0) {
+      const newest = claimable.reduce((a, b) => (b.ready.unlockedAt > a.ready.unlockedAt ? b : a));
+      const coins = claimable.reduce((sum, { def }) => sum + def.rewardWB, 0);
       notifications.push({
-        id: `achievement_ready:${ready.id}`,
+        id: `achievement_ready:${newest.ready.id}`,
         kind: 'achievement_ready',
-        title: `Achievement unlocked: ${def.name}`,
-        detail: `Claim your ${def.rewardWB.toLocaleString('en-US')} WikiCoins on the Achievements page.`,
+        title:
+          claimable.length === 1
+            ? `Achievement unlocked: ${newest.def.name}`
+            : `${claimable.length} achievements unlocked`,
+        detail: `Claim your ${coins.toLocaleString('en-US')} WikiCoins on the Achievements page.`,
         href: '/achievements',
-        createdAt: ready.unlockedAt.toISOString(),
+        createdAt: newest.ready.unlockedAt.toISOString(),
       });
     }
 

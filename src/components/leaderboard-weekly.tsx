@@ -207,11 +207,14 @@ function BattleRace({
   selfId,
   scope,
   friendIds,
+  alreadySaid,
 }: {
   weekly: WeeklyPlayerBoard;
   selfId: string | null;
   scope: LeaderboardScope;
   friendIds: ReadonlySet<string>;
+  /** What "Your week", right above, already tells the player. */
+  alreadySaid: string | null;
 }) {
   const everyone = scope === 'everyone';
   const opportunity = everyone ? weeklyOpportunity(weekly) : null;
@@ -261,7 +264,7 @@ function BattleRace({
         </p>
       ) : null}
 
-      {opportunity ? (
+      {opportunity && opportunity !== alreadySaid ? (
         <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200">
           {opportunity}
         </p>
@@ -278,7 +281,6 @@ function BattleRace({
           href: '/battle',
           label: 'Battle',
         }}
-        empty={<EmptyBoard label="Nobody has scored yet this week. Be the first." />}
       />
 
       <BoardRules summary="Paid in WikiCoins every Monday at 00:00 UTC.">
@@ -384,7 +386,13 @@ export function WeeklyTab({
       {selfId ? <YourWeek weekly={data.weekly} contest={data.contest} /> : null}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         {data.weekly ? (
-          <BattleRace weekly={data.weekly} selfId={selfId} scope={scope} friendIds={friendIds} />
+          <BattleRace
+            weekly={data.weekly}
+            selfId={selfId}
+            scope={scope}
+            friendIds={friendIds}
+            alreadySaid={selfId ? yourWeekPlan(data.weekly, data.contest).text : null}
+          />
         ) : (
           <section className="panel space-y-3 p-4" aria-label="Battle race">
             <EmptyBoard label="The Battle race is unavailable right now. Please try again soon." />

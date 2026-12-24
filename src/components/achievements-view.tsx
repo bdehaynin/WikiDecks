@@ -599,6 +599,10 @@ function AchievementCard({
       : status === 'ready'
         ? entry.target
         : Math.min(entry.progress, entry.target);
+  const progressText =
+    entry.target === null
+      ? null
+      : `${formatNumber(shownProgress)} of ${formatNumber(entry.target)}`;
 
   return (
     <li
@@ -658,9 +662,9 @@ function AchievementCard({
               style={{ width: `${entry.percent}%` }}
             />
           </div>
-          <p className="mt-1.5 text-xs tabular-nums text-ink-secondary">
-            {formatNumber(shownProgress)} of {formatNumber(entry.target)}
-          </p>
+          {status === 'ready' ? (
+            <p className="mt-1.5 text-xs tabular-nums text-ink-secondary">{progressText}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -694,8 +698,8 @@ function AchievementCard({
           </span>
         ) : (
           <>
-            <span className="text-xs text-ink-muted">
-              {status === 'todo' ? 'Not started yet' : `${entry.percent}% done`}
+            <span className="text-xs tabular-nums text-ink-secondary">
+              {showBar ? progressText : null}
             </span>
             <Link
               href={entry.href}

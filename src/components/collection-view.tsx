@@ -41,6 +41,7 @@ import {
   Minus,
   Plus,
   Search,
+  SlidersHorizontal,
   Sparkles,
   StarOff,
   TagPlus,
@@ -164,6 +165,7 @@ export function CollectionView() {
   const [category, setCategory] = useState<CategoryChoice | null>(kept?.category ?? null);
   const [details, setDetails] = useState<CollectionCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [data, setData] = useState<CollectionResponse | null>(kept?.data ?? null);
   const [isLoading, setIsLoading] = useState(false);
@@ -375,6 +377,12 @@ export function CollectionView() {
     tagFilter.length > 0 ||
     category,
   );
+
+  // Shown on the phone's Filters button: how many are set behind it.
+  const activeFilters =
+    rarities.size +
+    tagFilter.length +
+    [favoritesOnly, duplicatesOnly, shinyOnly, category].filter(Boolean).length;
 
   const clearFilters = useCallback(() => {
     setSearch('');
@@ -744,26 +752,13 @@ export function CollectionView() {
           ownsNothing && 'hidden',
         )}
       >
-        {/* Phones skip this line: the statistics panel below gives the same count. */}
-        <p
-          className={cn(
-            'text-sm text-ink-muted',
-            (data === null || (data.stats && ownedCount > 0)) && 'max-sm:hidden',
-          )}
-        >
-          {data === null ? (
-            error ? null : (
-              'Loading your collection…'
-            )
-          ) : ownedCount > 0 ? (
-            <>
-              <span className="font-mono tabular-nums text-ink">{formatNumber(ownedCount)}</span>{' '}
-              card{ownedCount === 1 ? '' : 's'} collected
-            </>
-          ) : (
-            'Nothing collected yet'
-          )}
-        </p>
+        {data === null ? (
+          <p className="text-sm text-ink-muted max-sm:hidden">
+            {error ? null : 'Loading your collection…'}
+          </p>
+        ) : ownsNothing ? null : (
+          <CollectionOrganizer stats={data.stats} onChanged={() => void reload()} />
+        )}
 
         <div className="flex items-center gap-2 text-sm max-sm:w-full max-sm:flex-wrap">
           <div className="relative" ref={cleanupRef}>
@@ -839,7 +834,7 @@ export function CollectionView() {
       </div>
 
       {/* ------------------------------------------------------------ Filters */}
-      {/* Four short lines on phones: search, tags and sort, rarities, favorites and category.
+      {/* Phones show the search and a Filters button, like the Catalog, so the cards start higher.
           Every panel is its own stacking context (backdrop blur), so this one is raised for
           its open menus to cover the statistics and the cards below. */}
       <div
@@ -852,175 +847,194 @@ export function CollectionView() {
           >
             Search
           </label>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-              aria-hidden
-            />
-            <input
-              id="collection-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search card names or summaries…"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                aria-hidden
+              />
+              <input
+                id="collection-search"
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search card names or summaries…"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls="collection-filters"
+              className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border border-surface-border bg-surface-sunken px-3 text-sm text-ink-body sm:hidden"
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+              Filters
+              {activeFilters > 0 ? (
+                <span className="rounded-full bg-sky-500/20 px-1.5 font-mono text-xs text-sky-700 dark:text-sky-300">
+                  {activeFilters}
+                </span>
+              ) : null}
+            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <FilterMenu
-            label="Tags"
-            summary={
-              tagFilter.length === 0
-                ? 'All tags'
-                : tagFilter.length === 1
-                  ? tagFilter[0] === UNTAGGED
-                    ? 'Untagged'
-                    : `#${stripTagHashes(tagFilter[0]!)}`
-                  : `${tagFilter.length} tags`
-            }
-            active={tagFilter.length > 0}
-            align="left"
-          >
-            <div role="group" aria-label="Tag filter" className="space-y-0.5">
-              <TagFilterOption
-                label="Untagged"
-                checked={tagFilter.includes(UNTAGGED)}
-                onToggle={() => toggleTag(UNTAGGED)}
-              />
-              {userTags.map((entry) => {
-                const count = data?.stats?.tagOptions.find(
-                  (option) => option.name.toLocaleLowerCase() === entry.toLocaleLowerCase(),
-                )?.cardCount;
-                return (
-                  <TagFilterOption
-                    key={entry}
-                    label={`#${stripTagHashes(entry)}`}
-                    count={count}
-                    color={tagColor(entry, tagColors)}
-                    checked={tagFilter.includes(entry)}
-                    onToggle={() => toggleTag(entry)}
-                  />
-                );
-              })}
-            </div>
-          </FilterMenu>
-          <FilterMenu
-            label="Sort"
-            showLabel
-            summary={SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? 'Rarity'}
-            align="right"
-          >
-            {(close) => (
-              <div
-                role="radiogroup"
-                aria-label="Sort"
-                onKeyDown={moveInMenu}
-                className="space-y-0.5"
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={sortBy === option.value}
-                    onClick={() => {
-                      setSortBy(option.value);
-                      close();
-                    }}
-                    className={cn(
-                      'flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm',
-                      sortBy === option.value
-                        ? 'bg-surface-sunken font-semibold text-ink'
-                        : 'text-ink-body hover:bg-surface-sunken',
-                    )}
-                  >
-                    {option.label}
-                    {sortBy === option.value ? <Check className="h-4 w-4" aria-hidden /> : null}
-                  </button>
-                ))}
+        <div id="collection-filters" className={cn('space-y-2.5', !filtersOpen && 'max-sm:hidden')}>
+          <div className="grid grid-cols-2 gap-2">
+            <FilterMenu
+              label="Tags"
+              summary={
+                tagFilter.length === 0
+                  ? 'All tags'
+                  : tagFilter.length === 1
+                    ? tagFilter[0] === UNTAGGED
+                      ? 'Untagged'
+                      : `#${stripTagHashes(tagFilter[0]!)}`
+                    : `${tagFilter.length} tags`
+              }
+              active={tagFilter.length > 0}
+              align="left"
+            >
+              <div role="group" aria-label="Tag filter" className="space-y-0.5">
+                <TagFilterOption
+                  label="Untagged"
+                  checked={tagFilter.includes(UNTAGGED)}
+                  onToggle={() => toggleTag(UNTAGGED)}
+                />
+                {userTags.map((entry) => {
+                  const count = data?.stats?.tagOptions.find(
+                    (option) => option.name.toLocaleLowerCase() === entry.toLocaleLowerCase(),
+                  )?.cardCount;
+                  return (
+                    <TagFilterOption
+                      key={entry}
+                      label={`#${stripTagHashes(entry)}`}
+                      count={count}
+                      color={tagColor(entry, tagColors)}
+                      checked={tagFilter.includes(entry)}
+                      onToggle={() => toggleTag(entry)}
+                    />
+                  );
+                })}
               </div>
-            )}
-          </FilterMenu>
-        </div>
+            </FilterMenu>
+            <FilterMenu
+              label="Sort"
+              showLabel
+              summary={SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? 'Rarity'}
+              align="right"
+            >
+              {(close) => (
+                <div
+                  role="radiogroup"
+                  aria-label="Sort"
+                  onKeyDown={moveInMenu}
+                  className="space-y-0.5"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={sortBy === option.value}
+                      onClick={() => {
+                        setSortBy(option.value);
+                        close();
+                      }}
+                      className={cn(
+                        'flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm',
+                        sortBy === option.value
+                          ? 'bg-surface-sunken font-semibold text-ink'
+                          : 'text-ink-body hover:bg-surface-sunken',
+                      )}
+                    >
+                      {option.label}
+                      {sortBy === option.value ? <Check className="h-4 w-4" aria-hidden /> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </FilterMenu>
+          </div>
 
-        <RarityFilters
-          shortOnPhones
-          selected={rarities}
-          onToggle={toggleRarity}
-          onClear={() => setRarities(new Set())}
-        />
+          <RarityFilters
+            shortOnPhones
+            selected={rarities}
+            onToggle={toggleRarity}
+            onClear={() => setRarities(new Set())}
+          />
 
-        {/* `relative` lets the category suggestions use the full row on phones. */}
-        <div className="relative flex items-center gap-2 max-sm:flex-wrap">
-          <button
-            type="button"
-            onClick={() => setFavoritesOnly((only) => !only)}
-            aria-pressed={favoritesOnly}
-            aria-label="Favorites only"
-            className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
-              favoritesOnly
-                ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
-                : 'text-ink-secondary ring-surface-border hover:text-ink',
-            )}
-          >
-            <FavoriteStar filled={favoritesOnly} className="h-3.5 w-3.5" />
-            <span>
-              Favorites<span className="max-sm:hidden"> only</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDuplicatesOnly((only) => !only)}
-            aria-pressed={duplicatesOnly}
-            className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
-              duplicatesOnly
-                ? 'bg-blue-500/15 text-blue-700 ring-blue-400/60 dark:text-blue-200'
-                : 'text-ink-secondary ring-surface-border hover:text-ink',
-            )}
-          >
-            <Copy className="h-3.5 w-3.5" aria-hidden />
-            Duplicates
-          </button>
-          <button
-            type="button"
-            onClick={() => setShinyOnly((only) => !only)}
-            aria-pressed={shinyOnly}
-            className={cn(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
-              shinyOnly
-                ? 'bg-fuchsia-500/15 text-fuchsia-700 ring-fuchsia-400/60 dark:text-fuchsia-200'
-                : 'text-ink-secondary ring-surface-border hover:text-ink',
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden />
-            Shiny
-          </button>
-          {userCollections.length > 0 ? (
-            <CategoryFilter
-              options={userCollections.map((name) => ({
-                name,
-                count: data?.userCollectionCounts?.[name] ?? 0,
-              }))}
-              value={category}
-              onChange={setCategory}
-              className="flex-1 max-sm:order-last max-sm:basis-full sm:max-w-sm"
-            />
-          ) : null}
-          {hasFilters ? (
+          {/* `relative` lets the category suggestions use the full row on phones. */}
+          <div className="relative flex items-center gap-2 max-sm:flex-wrap">
             <button
               type="button"
-              onClick={clearFilters}
-              aria-label="Reset filters"
-              className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 px-1 text-xs font-medium text-ink-secondary hover:text-ink"
+              onClick={() => setFavoritesOnly((only) => !only)}
+              aria-pressed={favoritesOnly}
+              aria-label="Favorites only"
+              className={cn(
+                'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
+                favoritesOnly
+                  ? 'bg-amber-400/15 text-amber-700 ring-amber-400/60 dark:text-amber-300'
+                  : 'text-ink-secondary ring-surface-border hover:text-ink',
+              )}
             >
-              <X className="h-3.5 w-3.5" aria-hidden />
-              <span className="max-sm:sr-only">Reset filters</span>
+              <FavoriteStar filled={favoritesOnly} className="h-3.5 w-3.5" />
+              <span>
+                Favorites<span className="max-sm:hidden"> only</span>
+              </span>
             </button>
-          ) : null}
+            <button
+              type="button"
+              onClick={() => setDuplicatesOnly((only) => !only)}
+              aria-pressed={duplicatesOnly}
+              className={cn(
+                'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
+                duplicatesOnly
+                  ? 'bg-blue-500/15 text-blue-700 ring-blue-400/60 dark:text-blue-200'
+                  : 'text-ink-secondary ring-surface-border hover:text-ink',
+              )}
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden />
+              Duplicates
+            </button>
+            <button
+              type="button"
+              onClick={() => setShinyOnly((only) => !only)}
+              aria-pressed={shinyOnly}
+              className={cn(
+                'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
+                shinyOnly
+                  ? 'bg-fuchsia-500/15 text-fuchsia-700 ring-fuchsia-400/60 dark:text-fuchsia-200'
+                  : 'text-ink-secondary ring-surface-border hover:text-ink',
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              Shiny
+            </button>
+            {userCollections.length > 0 ? (
+              <CategoryFilter
+                options={userCollections.map((name) => ({
+                  name,
+                  count: data?.userCollectionCounts?.[name] ?? 0,
+                }))}
+                value={category}
+                onChange={setCategory}
+                className="flex-1 max-sm:order-last max-sm:basis-full sm:max-w-sm"
+              />
+            ) : null}
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                aria-label="Reset filters"
+                className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 px-1 text-xs font-medium text-ink-secondary hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
+                <span className="max-sm:sr-only">Reset filters</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -1042,9 +1056,6 @@ export function CollectionView() {
           <Link href="/login?callbackUrl=/collection">Sign in again to view your collection.</Link>
         </p>
       ) : null}
-      {ownsNothing || (error && data === null) ? null : (
-        <CollectionOrganizer stats={data?.stats} onChanged={() => void reload()} />
-      )}
       {/* --------------------------------------------------------------- Grid */}
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
@@ -1152,7 +1163,7 @@ export function CollectionView() {
                     <span
                       aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
                       title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute bottom-14 right-2 z-30 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
+                      className="absolute right-2 top-12 z-30 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
                       +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>
