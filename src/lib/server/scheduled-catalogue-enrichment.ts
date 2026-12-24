@@ -246,6 +246,9 @@ export async function runScheduledCatalogueEnrichment(
       connectionTimeoutMillis: 15000,
       query_timeout: 15000,
     });
+  // A connection lost between two queries raises this event, and unheard it stops the process.
+  // The next query fails with the reason instead, and the run ends in order.
+  if (!options.client) client.on('error', () => undefined);
   const profiles = options.profiles ?? getEnvironmentCardProfiles;
   const persist = options.persist ?? persistProfile;
   const imageCategories = options.imageCategories ?? getImageFileCategoriesForProfiles;
