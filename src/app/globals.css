@@ -223,6 +223,11 @@
     -webkit-backdrop-filter: blur(12px);
   }
 
+  /* A window sits on a dark backdrop, which would turn a see-through panel grey. */
+  :where([role='dialog'], [role='alertdialog']).panel {
+    background: var(--panel-solid);
+  }
+
   .panel-header {
     @apply flex items-center justify-between gap-3 px-5 py-4;
     border-bottom: 1px solid var(--border);
