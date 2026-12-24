@@ -94,10 +94,10 @@ const SEX_ACT =
   /\b(?:vaginal (?:intercourse|sex)|anal sex|cunnilingus|fellatio|ejaculat|orgy\b|oral intake of semen|masturbating|(?:fe)?male masturbation(?! toys))/i;
 
 const ADULT_PICTURE =
-  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|clothed (?:fe)?male people with nude)/i;
+  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|femdom|topless porn|clothed (?:fe)?male people with nude)/i;
 
 const GRAPHIC_PICTURE =
-  /\b(?:lynchings|lynching (?:of|postcards)|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+  /\b(?:lynchings|lynching (?:of|postcards|victims)|death by hanging|deceased bab(?:y|ies)|gunshot wounds|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
 
 /**
  * What the picture's own file name says, for pictures Commons files under nothing telling and for
@@ -105,7 +105,7 @@ const GRAPHIC_PICTURE =
  * and album covers.
  */
 const NAMED_BODY =
-  /\b(?:(?:erect|glans|webbed|micro)[ -](?:human )?penis|(?:human|female|male|biological) (?:penis|vulva|vagina|scrotum|buttocks|nipples?)|weibliche brust|(?:close-?up|photo) of (?:a )?(?:female )?(?:breasts?|nipples?|penis|vulva))\b/i;
+  /\b(?:(?:erect|glans|webbed|micro)[ -](?:human )?penis|(?:human|female|male|biological) (?:penis|vulva|vagina|scrotum|buttocks|nipples?)|weibliche brust|erotic (?:scenes?|sculptures?)|(?:close-?up|photo) of (?:a )?(?:female )?(?:breasts?|nipples?|penis|vulva))\b/i;
 const NAMED_NUDE =
   /\b(?:nude|naked|topless) (?:school)?(?:wom[ae]n|girls?|boys?|children|people)\b|\b(?:wom[ae]n|girls?|boys?|children|people) (?:\w+ ){0,2}(?:nude|naked)\b/i;
 const NAMED_OTHERWISE =
@@ -135,7 +135,7 @@ const ADULT_IN_NAME = /graffiti|\blogos\b|\blaws?\b|\banti[- ]|early christian/i
 
 /** Photos Commons may file under nothing telling: "Corpse of George Hughes, Sherman, Texas.jpg". */
 const NAMED_GRAPHIC =
-  /\b(?:corpses? of|dead bod(?:y|ies)|execution (?:of|video)|lynch(?:ing)?\d*|hanging of|beheading of|body at the)\b/i;
+  /^(?!.*\b(?:memorial|monument|plaque|cemetery|museum|map|bribe)\b).*\b(?:corpses? of|dead bodies|dead infant|execution video|lynching(?: of|\d*\.)|body at the)/i;
 
 const LEAD = /\b(?:pornograph|hentai\b|snuff film)/i;
 
