@@ -1149,7 +1149,7 @@ function BidStanding({ auction, className }: { auction: AuctionListing; classNam
   if (auction.isSeller) return null;
   if (auction.isHighestBidder) {
     return (
-      <p className={cn('text-emerald-700 dark:text-emerald-300', className)}>
+      <p className={cn('font-medium text-green-700 dark:text-green-400', className)}>
         You’re the top bidder
       </p>
     );
@@ -1693,9 +1693,8 @@ function AuctionPage({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const { isPro, refresh: refreshPlayer } = usePlayer();
-  const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
-    null,
-  );
+  /** Why the last bid was refused. */
+  const [bidError, setBidError] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState<{
     cardId: string;
     status: 'loading' | 'loaded' | 'error';
@@ -1748,23 +1747,17 @@ function AuctionPage({
   async function submit(onlyMaximum: boolean) {
     const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
     if (!onlyMaximum && (!Number.isInteger(bid) || bid < minimum)) {
-      setFeedback({
-        kind: 'error',
-        text: `Your bid must be at least ${formatWikicoins(minimum)}.`,
-      });
+      setBidError(`Your bid must be at least ${formatWikicoins(minimum)}.`);
       return;
     }
     const maxRaw = maxBid.trim();
     const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
     if (onlyMaximum ? !max || max < bid : max !== undefined && !(max >= bid)) {
-      setFeedback({
-        kind: 'error',
-        text: `Your maximum bid must be at least ${formatWikicoins(bid)}.`,
-      });
+      setBidError(`Your maximum bid must be at least ${formatWikicoins(bid)}.`);
       return;
     }
     setIsSubmitting(true);
-    setFeedback(null);
+    setBidError(null);
     bidsSent.current += 1;
     try {
       const result = await placeAuctionBid(auction.id, bid, max);
@@ -1786,18 +1779,17 @@ function AuctionPage({
       if (result.proxyDefended) {
         const text =
           'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
-        setFeedback({ kind: 'error', text });
+        setBidError(text);
         notify(text);
       } else if (onlyMaximum) {
         setMaxBid('');
-        setFeedback(null);
         notify('Maximum bid saved.', 'success');
       } else {
-        setFeedback({
-          kind: 'success',
-          text: `Bid of ${formatWikicoins(result.amount)} placed - you are the highest bidder.${result.extended ? ' The auction was extended by one minute.' : ''}`,
-        });
-        notify(`Bid of ${formatWikicoins(result.amount)} placed.`, 'success');
+        // The lot itself now says who leads: no second message under the form.
+        notify(
+          `Bid of ${formatWikicoins(result.amount)} placed.${result.extended ? ' The auction was extended by one minute.' : ''}`,
+          'success',
+        );
       }
     } catch (cause) {
       // Refused because the lot moved on, or the answer never came back: the lot
@@ -1817,7 +1809,6 @@ function AuctionPage({
           fresh.currentBid >= bid
         ) {
           const text = `Bid of ${formatWikicoins(fresh.currentBid)} placed.`;
-          setFeedback({ kind: 'success', text });
           notify(text, 'success');
           return;
         }
@@ -1828,7 +1819,7 @@ function AuctionPage({
           : cause instanceof ApiError && cause.status === 410
             ? 'That auction just ended. Your WikiCoins were not moved.'
             : errorMessage(cause, 'Could not place the bid.');
-      setFeedback({ kind: 'error', text: message });
+      setBidError(message);
       notify(message);
     } finally {
       bidsSent.current += 1;
@@ -1858,7 +1849,6 @@ function AuctionPage({
   const wasLeading = useRef(leading);
   useEffect(() => {
     if (wasLeading.current && !leading) {
-      setFeedback((current) => (current?.kind === 'success' ? null : current));
       setMaxBid('');
     }
     wasLeading.current = leading;
@@ -2032,9 +2022,9 @@ function AuctionPage({
                   <span className="font-semibold text-ink-body">
                     {balance === null ? '-' : formatNumber(balance)}
                   </span>{' '}
-                  WikiCoins
+                  <span className="max-sm:sr-only">WikiCoins</span>
                 </span>
-                <span>Minimum bid: {formatNumber(minimum)}</span>
+                <span className="shrink-0">Minimum bid: {formatNumber(minimum)}</span>
               </div>
               {missing > 0 ? (
                 <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
@@ -2074,7 +2064,7 @@ function AuctionPage({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="btn-primary min-w-[8rem] px-6"
+                  className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
                 >
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                   {isSubmitting ? 'Placing bid…' : 'Place bid'}
@@ -2082,7 +2072,7 @@ function AuctionPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label htmlFor="bid-max" className="text-sm text-ink-muted">
+                <label htmlFor="bid-max" className="text-sm text-ink-muted max-sm:w-full">
                   Maximum bid
                   {auction.isHighestBidder ? null : <span className="text-xs"> (optional)</span>}
                 </label>
@@ -2108,7 +2098,7 @@ function AuctionPage({
                     type="button"
                     onClick={() => void submit(true)}
                     disabled={isSubmitting}
-                    className="btn-ghost px-5"
+                    className="btn-ghost px-5 max-sm:px-3"
                   >
                     Set maximum
                   </button>
@@ -2118,16 +2108,12 @@ function AuctionPage({
                 </p>
               </div>
 
-              {feedback ? (
+              {bidError ? (
                 <p
-                  role={feedback.kind === 'error' ? 'alert' : 'status'}
-                  className={
-                    feedback.kind === 'error'
-                      ? 'rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200'
-                      : 'rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200'
-                  }
+                  role="alert"
+                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-200"
                 >
-                  {feedback.text}
+                  {bidError}
                 </p>
               ) : null}
             </form>
