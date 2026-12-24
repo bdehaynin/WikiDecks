@@ -156,10 +156,11 @@ describe('preloadPackSounds', () => {
   it('warms every one-shot asset but not the ambient loop', () => {
     preloadPackSounds();
     const oneShots = Object.entries(AUDIO_PATHS)
-      .filter(([name]) => name !== 'bgm')
+      .filter(([name]) => name !== 'bgm' && !name.startsWith('battle'))
       .map(([, src]) => src);
     expect(played).toEqual(expect.arrayContaining(oneShots));
     expect(played).not.toContain(AUDIO_PATHS.bgm);
+    expect(played).not.toContain(AUDIO_PATHS.battleWin);
   });
 });
 

@@ -902,6 +902,33 @@ export function partyDeadline(state: PartyState): number | null {
   return state.phase === 'question' ? state.endsAt + PARTY_GRACE_MS : state.endsAt;
 }
 
+/** Close the running question: count the answers, pay the points and show the result. */
+function revealAnswer(state: PartyState, now: number): void {
+  const question = state.questions[state.index]!;
+  const counts = [0, 0, 0, 0];
+  for (const answer of Object.values(state.answers)) counts[answer]! += 1;
+  const points = partyPoints(counts[question.quiz.answerIndex]!, state.players.length);
+  for (const player of state.players) {
+    if (state.answers[player.id] === question.quiz.answerIndex) player.score += points;
+  }
+  state.reveal = {
+    correctOption: question.quiz.answerIndex,
+    counts,
+    answeredTotal: Object.keys(state.answers).length,
+    points,
+  };
+  state.phase = 'reveal';
+  state.endsAt = now + REVEAL_MS;
+}
+
+/** Nobody left to wait for: show the result without running down the clock. */
+export function revealIfAllAnswered(state: PartyState, now: number): boolean {
+  if (state.phase !== 'question') return false;
+  if (!state.players.every((player) => player.id in state.answers)) return false;
+  revealAnswer(state, now);
+  return true;
+}
+
 /** Advance by server deadlines, including absent players and disconnected hosts. */
 export function advanceParty(state: PartyState, now: number): boolean {
   let changed = false;
@@ -912,21 +939,7 @@ export function advanceParty(state: PartyState, now: number): boolean {
   ) {
     changed = true;
     if (state.phase === 'question') {
-      const question = state.questions[state.index]!;
-      const counts = [0, 0, 0, 0];
-      for (const answer of Object.values(state.answers)) counts[answer]! += 1;
-      const points = partyPoints(counts[question.quiz.answerIndex]!, state.players.length);
-      for (const player of state.players) {
-        if (state.answers[player.id] === question.quiz.answerIndex) player.score += points;
-      }
-      state.reveal = {
-        correctOption: question.quiz.answerIndex,
-        counts,
-        answeredTotal: Object.keys(state.answers).length,
-        points,
-      };
-      state.phase = 'reveal';
-      state.endsAt = deadline + REVEAL_MS;
+      revealAnswer(state, deadline);
     } else if (state.phase === 'reveal') {
       if (state.index + 1 === state.questions.length) {
         state.phase = 'finished';
@@ -1061,3 +1074,44 @@ export type PartyView = ReturnType<typeof publicParty> & {
   hostAway: boolean;
   serverTime: number;
 };
+
+/** How long the defender's last answer stays on screen before the turn's result. */
+export const LAST_ANSWER_MS = 2_200;
+
+/**
+ * The defender's last answer ends the turn on the server, which sends the next
+ * screen at once. This rebuilds the question with that answer marked, from the
+ * view before it and the turn's review, or null when there is nothing to show.
+ */
+export function lastAnswerView(
+  before: BattleView,
+  after: BattleView,
+  userId: string,
+): BattleView | null {
+  const pending = before.pending;
+  if (!pending || pending.attackerId === userId || pending.openedAt === null) return null;
+  if (after.history.length !== before.history.length + 1) return null;
+  const question = pending.questions[pending.answers.length];
+  const review = after.history.at(-1)?.review?.at(-1);
+  if (!question || !review || review.prompt !== question.prompt) return null;
+  const { explanation } = review;
+  return {
+    ...before,
+    pending: {
+      ...pending,
+      openedAt: null,
+      deadline: null,
+      answers: [
+        ...pending.answers,
+        {
+          questionId: question.id,
+          submitted: review.chosen === null ? TIMED_OUT : question.options.indexOf(review.chosen),
+          correctOption: question.options.indexOf(review.answer),
+        },
+      ],
+      questions: pending.questions.map((q) =>
+        q.id === question.id && explanation ? { ...q, explanation } : q,
+      ),
+    },
+  };
+}

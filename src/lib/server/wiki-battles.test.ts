@@ -837,16 +837,31 @@ describe('group persistence and permissions', () => {
     party.state.phase = 'question';
     party.state.endsAt = Date.now() + 15000;
     party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    party.state.players.push({ id: 'b', username: 'b', card: null, score: 0 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 });
     expect(party.state.answers.a).toBe(1);
     party.state.endsAt = Date.now() - PARTY_GRACE_MS - 1;
     await expect(
-      partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 }),
+      partyAction('ABC234', 'b', { action: 'answer', index: 0, answer: 2 }),
     ).rejects.toThrow('closed');
     await partyAction('ABC234', 'a', { action: 'read' });
     expect(party.state.phase).toBe('reveal');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('shows the result as soon as everyone has answered, and takes the last answer twice', async () => {
+    party.state.phase = 'question';
+    party.state.endsAt = Date.now() + 15000;
+    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    party.state.players.push({ id: 'b', username: 'b', card: null, score: 0 });
+    await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
+    expect(party.state.phase).toBe('question');
+    await partyAction('ABC234', 'b', { action: 'answer', index: 0, answer: 2 });
+    expect(party.state.phase).toBe('reveal');
+    const scores = party.state.players.map((p) => p.score);
+    await partyAction('ABC234', 'b', { action: 'answer', index: 0, answer: 3 });
+    expect(party.state.answers.b).toBe(2);
+    expect(party.state.players.map((p) => p.score)).toEqual(scores);
   });
   it('answers a second Start with the running group', async () => {
     party.state.phase = 'question';

@@ -21,7 +21,14 @@ bigger:
 - `bgm-ambient.wav`: an eight-second, low-level harmonic loop with a smooth
   envelope at the boundary. Unchanged.
 
-Playback is limited to pack reveals and controlled by the sound checkbox in
+Playback is limited to pack reveals and battles, and controlled by the sound checkbox in
 Settings. Background music stops when the page is hidden or sound is muted.
 A new one-shot never cuts off a longer one that is still playing - only
 muting or leaving the opening stops sounds early.
+
+Battle sounds, 22,050 Hz, made by `scripts/make-battle-sounds.py`:
+
+- `battle-right.wav` (0.5s): your answer was right.
+- `battle-wrong.wav` (0.5s): your answer was wrong, or too late.
+- `battle-hit.wav` (0.45s): a card took HP.
+- `battle-win.wav` (1.7s): you won.
