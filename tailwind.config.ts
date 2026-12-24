@@ -96,6 +96,9 @@ function themed(color: string): string {
 
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
+  // A phone keeps the last tapped spot "hovered": the next question seemed to have an answer
+  // picked already. Hover styles are for a mouse only.
+  future: { hoverOnlyWhenSupported: true },
   // Class-based dark mode: the `dark` class is managed by ThemeProvider.
   // Light is the default (`:root` in globals.css); `html.dark` overrides
   // every token, so the same classNames repaint for both themes without

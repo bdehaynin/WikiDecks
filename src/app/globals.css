@@ -230,8 +230,10 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
 
-  .btn-primary:hover {
-    background: linear-gradient(180deg, #0ea5e9, #0284c7);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #0ea5e9, #0284c7);
+    }
   }
 
   /* Same shape as .btn-primary, red fill for destructive confirmations. */
@@ -245,8 +247,10 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
 
-  .btn-danger:hover {
-    background: linear-gradient(180deg, #ef4444, #dc2626);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-danger:hover {
+      background: linear-gradient(180deg, #ef4444, #dc2626);
+    }
   }
 
   /* Quiet surface button with a small raised shadow - never the gold or
@@ -259,9 +263,11 @@
     box-shadow: var(--shadow-btn);
   }
 
-  .btn-ghost:hover {
-    color: var(--ink);
-    background: var(--surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-ghost:hover {
+      color: var(--ink);
+      background: var(--surface-hover);
+    }
   }
 }
 
