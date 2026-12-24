@@ -42,6 +42,7 @@ import { formatClock } from '@/lib/format';
 import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
 import { useToast } from './toast-provider';
+import { useStayAtEnd } from './use-stay-at-end';
 import { UserAvatar } from './user-avatar';
 
 const THREAD_POLL_MS = 10_000;
@@ -374,6 +375,7 @@ function Conversation({
     } else if (last !== lastIdRef.current) setUnseen(true);
     lastIdRef.current = last;
   }, [messages, closedReason]);
+  useStayAtEnd(logRef, atEndRef, messages);
 
   function jumpToEnd() {
     const log = logRef.current;

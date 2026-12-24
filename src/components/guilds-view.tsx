@@ -49,6 +49,7 @@ import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
 import { useDialogControls } from './use-dialog-controls';
+import { useStayAtEnd } from './use-stay-at-end';
 
 const CHAT_POLL_MS = 5_000;
 
@@ -605,6 +606,7 @@ function GuildChat({ guildId }: { guildId: string }) {
     } else if (last !== lastIdRef.current) setUnseen(true);
     lastIdRef.current = last;
   }, [messages]);
+  useStayAtEnd(logRef, atEndRef, messages);
 
   function jumpToEnd() {
     const log = logRef.current;
