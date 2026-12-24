@@ -51,7 +51,7 @@ const REWARD_TITLES: Record<string, string> = {
   'Wings Across Continents': 'Wings Wild Curator',
   'Coral Kingdoms': 'Coral Naturalist',
   'Branches of the Primate Family': 'Primates Wildkeeper',
-  'The Quantum Revolution': 'Quantum Quantum Adept',
+  'The Quantum Revolution': 'Quantum Adept',
   'The Genome Quest': 'Genome Savant',
   'Architects of the Modern Skyline': 'Skyline Maestro',
   'Voices of the Jazz Age': 'Jazz Artisan',
