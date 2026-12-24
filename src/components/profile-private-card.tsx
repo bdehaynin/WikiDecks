@@ -73,7 +73,9 @@ export function ProfilePrivateCard({
         </span>
       </span>
       <div>
-        <h2 className="text-lg font-semibold text-ink">{player.username}</h2>
+        <h2 translate="no" className="text-lg font-semibold text-ink">
+          {player.username}
+        </h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
           {player.username} shows their profile to friends only.
           {tie === 'blocked'

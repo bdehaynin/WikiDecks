@@ -137,7 +137,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                             ) : null}
                             <div className="min-w-0">
                               <p className="truncate text-sm text-ink">
-                                {p.username}
+                                <span translate="no">{p.username}</span>
                                 {p.id === userId ? ' (you)' : ''}
                               </p>
                               <p className="truncate text-xs text-ink-muted">
@@ -253,7 +253,9 @@ export function WikiBattleParty({ code }: { code: string }) {
                       >
                         #{p.rank}
                       </span>
-                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{p.username}</span>
+                      <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        {p.username}
+                      </span>
                       <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
                     </li>
                   ))}

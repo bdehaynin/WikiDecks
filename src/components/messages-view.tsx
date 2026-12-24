@@ -218,7 +218,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       avatarCard={thread.avatarCard}
                       size={24}
                     />
-                    <span className="min-w-0 flex-1 truncate font-medium">{thread.username}</span>
+                    <span translate="no" className="min-w-0 flex-1 truncate font-medium">
+                      {thread.username}
+                    </span>
                     {thread.unread > 0 ? (
                       <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
                         {thread.unread}

@@ -409,7 +409,9 @@ export function TradeProposalModal({
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <h2 className="col-start-1 row-start-1 min-w-0 truncate text-base font-semibold text-ink sm:max-w-[25%]">
             {isCounter ? 'Counter ' : 'Trade with '}
-            <span className="text-blue-700 dark:text-blue-300">{receiverUsername}</span>
+            <span translate="no" className="text-blue-700 dark:text-blue-300">
+              {receiverUsername}
+            </span>
           </h2>
           <p
             className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-center text-xs tabular-nums text-ink-muted sm:absolute sm:left-1/2 sm:top-1/2 sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:max-w-[50%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:pb-0 sm:text-sm"

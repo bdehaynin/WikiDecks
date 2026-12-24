@@ -1213,7 +1213,10 @@ function BidStanding({ auction, className }: { auction: AuctionListing; classNam
   if (!auction.hasBid || !auction.highestBidder) return null;
   return (
     <p className={cn('text-amber-700 dark:text-amber-300', className)}>
-      Outbid by <span className="font-medium">{auction.highestBidder.username}</span>
+      Outbid by{' '}
+      <span translate="no" className="font-medium">
+        {auction.highestBidder.username}
+      </span>
     </p>
   );
 }
@@ -1274,7 +1277,9 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         <p className="truncate text-ink-muted">
           <span className="max-sm:hidden">Listed by</span>
           <span className="sm:hidden">By</span>{' '}
-          <span className="text-ink-secondary">{auction.seller.username}</span>
+          <span translate="no" className="text-ink-secondary">
+            {auction.seller.username}
+          </span>
         </p>
       )}
     </div>
@@ -1423,7 +1428,9 @@ function MyListingsPanel({
                   auction.highestBidder ? (
                     <>
                       Sold to{' '}
-                      <span className="text-ink-secondary">{auction.highestBidder.username}</span>
+                      <span translate="no" className="text-ink-secondary">
+                        {auction.highestBidder.username}
+                      </span>
                     </>
                   ) : null
                 }
@@ -1621,7 +1628,10 @@ function WonBidsSection({
                 amount={bid.currentBid}
                 byLine={
                   <>
-                    Sold by <span className="text-ink-secondary">{bid.seller.username}</span>
+                    Sold by{' '}
+                    <span translate="no" className="text-ink-secondary">
+                      {bid.seller.username}
+                    </span>
                   </>
                 }
               />
@@ -1682,7 +1692,10 @@ function BidHistorySection({
                 amount={isSoldBid(bid) ? bid.currentBid : bid.startingBid}
                 byLine={
                   <>
-                    Sold by <span className="text-ink-secondary">{bid.seller.username}</span>
+                    Sold by{' '}
+                    <span translate="no" className="text-ink-secondary">
+                      {bid.seller.username}
+                    </span>
                   </>
                 }
               />
@@ -2006,7 +2019,10 @@ function AuctionPage({
               ) : (
                 <>
                   Listed by{' '}
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span
+                    translate="no"
+                    className="font-semibold text-emerald-700 dark:text-emerald-300"
+                  >
                     {auction.seller.username}
                   </span>
                 </>

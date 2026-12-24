@@ -395,7 +395,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {view.players.map((p, i) => (
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
-                          <p className="font-semibold text-ink">{p.username}</p>
+                          <p translate="no" className="font-semibold text-ink">
+                            {p.username}
+                          </p>
                           <p className="mt-1 text-amber-700 dark:text-amber-300">
                             {view.practice.includes(p.id)
                               ? 'Practice match: no WikiCoins'

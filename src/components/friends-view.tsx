@@ -317,7 +317,10 @@ export function FriendsView() {
                     />
                   </Link>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-ink-body">
+                    <span
+                      translate="no"
+                      className="block truncate text-sm font-medium text-ink-body"
+                    >
                       {player.username}
                     </span>
                     <span className="block truncate text-xs tabular-nums text-ink-muted">
@@ -388,7 +391,10 @@ export function FriendsView() {
                         src={request.avatar}
                         avatarCard={request.avatarCard}
                       />
-                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink">
+                      <span
+                        translate="no"
+                        className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink"
+                      >
                         {request.username}
                       </span>
                     </Link>
@@ -462,7 +468,10 @@ export function FriendsView() {
                           )}
                         />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink">
+                      <span
+                        translate="no"
+                        className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink"
+                      >
                         {friend.username}
                       </span>
                     </Link>
@@ -533,7 +542,7 @@ export function FriendsView() {
                         src={request.avatar}
                         avatarCard={request.avatarCard}
                       />
-                      <span className="min-w-0 flex-1 truncate hover:text-ink-body">
+                      <span translate="no" className="min-w-0 flex-1 truncate hover:text-ink-body">
                         {request.username}
                       </span>
                     </Link>

@@ -389,7 +389,7 @@ export function GuildHubDashboard({
       <header className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere]">
-            {guild.name}
+            <span translate="no">{guild.name}</span>
             {guild.tag ? (
               <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
                 [{guild.tag}]
@@ -576,7 +576,9 @@ export function GuildHubDashboard({
             <h3 className="font-semibold text-ink">Guild activity</h3>
             {home?.activity.map((a) => (
               <p key={a.id} className="text-sm text-ink-muted">
-                <strong className="text-ink-body">{a.author.username}</strong>{' '}
+                <strong translate="no" className="text-ink-body">
+                  {a.author.username}
+                </strong>{' '}
                 {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
                 {activityLine(a)}{' '}
                 <time className="text-xs" dateTime={String(a.createdAt)}>
@@ -605,7 +607,7 @@ export function GuildHubDashboard({
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}
                   className="font-medium text-ink"
                 >
-                  {m.username}
+                  <span translate="no">{m.username}</span>
                 </Link>
                 <p className="text-xs text-ink-muted">
                   {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
@@ -903,7 +905,7 @@ export function GuildHubDashboard({
             ) : null}
             {matchingFriends.slice(0, INVITES_SHOWN).map((f) => (
               <div key={f.id} className="flex items-center justify-between text-sm text-ink">
-                <span>{f.username}</span>
+                <span translate="no">{f.username}</span>
                 {f.invited ? (
                   <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
                     <Check className="h-3.5 w-3.5" aria-hidden />

@@ -255,7 +255,9 @@ function GuildBrowser({
               <div className="flex items-start gap-3">
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
                 <div className="min-w-0">
-                  <h2 className="truncate text-base font-semibold text-ink">{guild.name}</h2>
+                  <h2 translate="no" className="truncate text-base font-semibold text-ink">
+                    {guild.name}
+                  </h2>
                   {guild.isHouse ? (
                     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       <HouseBadge />
@@ -683,7 +685,7 @@ function GuildChat({ guildId }: { guildId: string }) {
             messages.map((message, index) => (
               <div key={message.id} className="text-sm">
                 <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
-                <span className="font-medium text-blue-700 dark:text-blue-300">
+                <span translate="no" className="font-medium text-blue-700 dark:text-blue-300">
                   {message.author.username}
                 </span>{' '}
                 {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}

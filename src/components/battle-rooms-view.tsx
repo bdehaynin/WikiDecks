@@ -354,7 +354,7 @@ function RoomBoard({
             className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
           >
             <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
-              {member.username}
+              <span translate="no">{member.username}</span>
               {member.isHost ? (
                 <span className="ml-1 text-[11px] text-amber-700 dark:text-amber-300">(host)</span>
               ) : null}
@@ -520,7 +520,7 @@ function RoomBoard({
                   #{entry.place}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-ink-body">
-                  {entry.username}
+                  <span translate="no">{entry.username}</span>
                   {entry.userId === userId ? ' (you)' : ''}
                 </span>
                 <span className="font-mono tabular-nums text-ink-muted">{entry.score} pts</span>

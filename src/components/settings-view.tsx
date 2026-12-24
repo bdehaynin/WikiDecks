@@ -555,7 +555,10 @@ function DangerZone({ username }: { username: string }) {
           <p className="text-xs text-ink-muted">
             This erases your cards, WikiCoins, trades and history for good. If you pay for PRO,
             cancel it first with Manage subscription. Type your exact username (
-            <span className="font-mono text-ink-body">{username}</span>) to confirm.
+            <span translate="no" className="font-mono text-ink-body">
+              {username}
+            </span>
+            ) to confirm.
           </p>
           <div className="flex flex-wrap gap-2">
             <input

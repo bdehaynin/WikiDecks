@@ -881,7 +881,7 @@ export function CardDetailsModal({
                   {card.firstPulledByUsername ? (
                     <p className="text-xs text-ink-muted">
                       First pulled by{' '}
-                      <span className="font-semibold text-ink-secondary">
+                      <span translate="no" className="font-semibold text-ink-secondary">
                         {card.firstPulledByUsername}
                       </span>
                       {card.firstPulledAt

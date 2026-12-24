@@ -394,7 +394,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                     key={f.userId}
                     className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken p-3"
                   >
-                    <span className="text-ink">{f.username}</span>
+                    <span translate="no" className="text-ink">
+                      {f.username}
+                    </span>
                     <button
                       type="button"
                       disabled={busy || !hub || hub.challengeQuota.used >= hub.challengeQuota.limit}

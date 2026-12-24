@@ -399,7 +399,9 @@ function BlockedPlayers() {
       <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
         {players.map((player) => (
           <li key={player.userId} className="flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate text-sm text-ink-secondary">{player.username}</span>
+            <span translate="no" className="min-w-0 truncate text-sm text-ink-secondary">
+              {player.username}
+            </span>
             <BlockPlayerButton
               userId={player.userId}
               username={player.username}

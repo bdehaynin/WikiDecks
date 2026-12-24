@@ -338,7 +338,9 @@ export function ProfileView({
             ) : null}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
+            <h2 translate="no" className="truncate text-xl font-bold text-ink">
+              {profile.user.username}
+            </h2>
             {profile.user.isHouse || profile.user.isBot ? (
               <div className="mt-1 space-y-1">
                 <HouseBadge />
