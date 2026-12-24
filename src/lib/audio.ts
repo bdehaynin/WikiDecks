@@ -1,7 +1,7 @@
 /**
  * lib/audio.ts
  * ---------------------------------------------------------------------------
- * Pack-opening sound effects and ambient music.
+ * Pack-opening sound effects and ambient music, and the battle sounds.
  *
  * Thin wrapper over HTML5 `Audio`: rarity-tiered one-shots for the pack
  * tear and card flips, the legendary sting, plus a looping ambient track
@@ -51,7 +51,7 @@ export function stopAllSounds(): void {
   stopBackgroundMusic();
 }
 
-/** Pack-only audio served from `public/audio/`; no navigation/button sounds. */
+/** Pack and battle audio served from `public/audio/`; no navigation/button sounds. */
 export const AUDIO_PATHS = {
   /** Ambient loop behind the opening sequence. */
   bgm: '/audio/bgm-ambient.wav',
@@ -71,9 +71,25 @@ export const AUDIO_PATHS = {
   cardFlipUltraRare: '/audio/card-flip-ultra-rare.wav',
   /** Dramatic sting for Legendary reveals. */
   legendaryReveal: '/audio/legendary-reveal.wav',
+  /** Your answer was right. */
+  battleRight: '/audio/battle-right.wav',
+  /** Your answer was wrong, or the clock ran out. */
+  battleWrong: '/audio/battle-wrong.wav',
+  /** A card took HP from either player. */
+  battleHit: '/audio/battle-hit.wav',
+  /** You won the battle. */
+  battleWin: '/audio/battle-win.wav',
 } as const;
 
 export type SoundName = keyof typeof AUDIO_PATHS;
+
+const BATTLE_SOUNDS = ['battleRight', 'battleWrong', 'battleHit', 'battleWin'] as const;
+export type BattleSound = (typeof BATTLE_SOUNDS)[number];
+
+/** Every one-shot a pack opening can play. */
+const PACK_SOUNDS = (Object.keys(AUDIO_PATHS) as SoundName[]).filter(
+  (name) => name !== 'bgm' && !(BATTLE_SOUNDS as readonly string[]).includes(name),
+);
 
 /**
  * Per-asset playback volume, gathered in one place so the mix is easy to
@@ -91,6 +107,10 @@ const VOLUMES: Record<Exclude<SoundName, 'bgm'>, number> = {
   cardFlipSuperRare: 0.3,
   cardFlipUltraRare: 0.3,
   legendaryReveal: 0.28,
+  battleRight: 0.22,
+  battleWrong: 0.2,
+  battleHit: 0.3,
+  battleWin: 0.28,
 };
 
 /**
@@ -365,6 +385,17 @@ export function playLegendaryReveal(): Promise<boolean> {
   return playSound('legendaryReveal', VOLUMES.legendaryReveal);
 }
 
+export function playBattleSound(name: BattleSound): Promise<boolean> {
+  return playSound(name, VOLUMES[name]);
+}
+
+/** Fetch and decode the battle sounds (140 KB together) before the first one is due. */
+export function warmBattleSounds(): void {
+  installAudioUnlock();
+  if (!isSoundEnabled()) return;
+  for (const name of BATTLE_SOUNDS) void loadBuffer(AUDIO_PATHS[name]);
+}
+
 /**
  * Start fetching and decoding the three rip sounds (~540KB together) and
  * arm the tap unlock. Call it where packs are picked (the pack page), so
@@ -390,17 +421,14 @@ export function preloadPackSounds(): void {
     warmPackRipSounds();
     const rips = RIP_SOUNDS.map((name) => loadBuffer(AUDIO_PATHS[name]));
     void Promise.all(rips).then(() => {
-      for (const [name, src] of Object.entries(AUDIO_PATHS)) {
-        if (name !== 'bgm') void loadBuffer(src);
-      }
+      for (const name of PACK_SOUNDS) void loadBuffer(AUDIO_PATHS[name]);
     });
     return;
   }
   if (typeof window.Audio === 'undefined') return;
-  for (const [name, src] of Object.entries(AUDIO_PATHS)) {
-    if (name === 'bgm') continue;
+  for (const name of PACK_SOUNDS) {
     try {
-      const element = new window.Audio(src);
+      const element = new window.Audio(AUDIO_PATHS[name]);
       element.preload = 'auto';
       element.load();
     } catch {
