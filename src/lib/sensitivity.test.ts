@@ -242,6 +242,64 @@ describe('explicit and gruesome pictures of neutral articles', () => {
   });
 });
 
+describe('the name of the picture file', () => {
+  const named = (fileName: string, wikiTitle = 'Some article', fileCategories: string[] = []) =>
+    isSensitiveArticle({ wikiTitle, fileName, fileCategories });
+
+  it.each([
+    'Closeup of female breast.jpg',
+    'Weibliche_brust_en.jpg',
+    'A Erect human penis.JPG',
+    'Corona of glans penis closeup.jpg',
+    'Comparing biological vagina (left) with vagina.png',
+    'Boys swimming nude in Regents canal during a heatwave in 1911.jpg',
+    'Topless woman at the 2008 Oregon Country Fair.jpg',
+  ])('blurs %s', (fileName) => expect(named(fileName)).toBe(true));
+
+  it.each([
+    'The Naked Gun Poster.jpg',
+    'Naked Raygun - Jettison.jpg',
+    'Naked mole rat.jpg',
+    'Structure of the human penis.svg',
+    'Drawing of female vulva.png',
+    'Yokohama Chinese Medicine Deer Penis.jpg',
+    'Vagina Museum Logo.png',
+    'Ye Olde Naked Man Cafe.jpg',
+  ])('leaves %s clear', (fileName) => expect(named(fileName)).toBe(false));
+
+  it('leaves a work clear when the file only repeats its title', () => {
+    expect(named('Live nude girls.jpg', 'Live Nude Girls')).toBe(false);
+    expect(named('Naked woman on a street.jpg', 'Live Nude Girls')).toBe(true);
+  });
+
+  it('leaves a painting clear', () => {
+    expect(named('Two nude women.jpg', 'Some painter', ['Paintings by Some Painter'])).toBe(false);
+  });
+});
+
+describe('pictures that name the body without showing it', () => {
+  const filed = (...fileCategories: string[]) =>
+    isSensitiveArticle({ wikiTitle: 'Some article', fileCategories });
+
+  it.each([
+    ['Topless women', 'Mammography'],
+    ["Close-up photographs of topless women's breasts", 'Breast pumps'],
+    ['Human vaginas', 'Text logos', 'Logos of museums'],
+    ['Vulva drawings'],
+    ['Drawings of men by Leonardo da Vinci', 'Erect human penis in art'],
+    ['BDSM aftercare'],
+    ['Lynchings in the United States', 'Title pages'],
+    ['Nude boys by Henry Scott Tuke', 'Artworks digital representation of 2D work'],
+  ])('leaves %s clear', (...categories) => expect(filed(...categories)).toBe(false));
+
+  it.each([
+    ['Topless women', 'Beaches of Spain'],
+    ['Drawings of fellatio'],
+    ['Black and white photographs of nude women', 'Artworks digital representation of 2D work'],
+    ['Black and white photographs of topless adolescent girls'],
+  ])('blurs %s', (...categories) => expect(filed(...categories)).toBe(true));
+});
+
 describe('photos of undressed minors', () => {
   it.each([
     'Black and white photographs of nude adolescent girls',

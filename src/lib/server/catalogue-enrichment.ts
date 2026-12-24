@@ -282,6 +282,7 @@ export function createWikimediaBatchClient(
               category.title.replace(/^Category:/i, ''),
             ),
             fileCategories,
+            fileName: filename,
           }),
         });
       }

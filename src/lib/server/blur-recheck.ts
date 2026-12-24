@@ -71,7 +71,10 @@ export async function recheckBlurredCards(
     const cleared = candidates.filter(({ row, fileName, hasPicture }) => {
       if (!hasPicture) return true;
       const found = fileName ? (categories.get(fileName) ?? []) : [];
-      return found.length > 0 && !isSensitiveArticle({ ...article(row), fileCategories: found });
+      return (
+        found.length > 0 &&
+        !isSensitiveArticle({ ...article(row), fileCategories: found, fileName })
+      );
     });
     if (cleared.length > 0 && !options.dryRun) {
       await client.query(

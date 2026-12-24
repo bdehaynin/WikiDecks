@@ -32,8 +32,10 @@
  * - `GRAPHIC`: what the card is about (its title) or what its picture shows.
  *   A film, a novel or a person that merely deals with violence stays clear.
  * - `NUDE_PHOTO`, `ADULT_PICTURE`, `GRAPHIC_PICTURE`: what Commons calls an explicit or
- *   gruesome photo, for articles whose own words are clinical or neutral
- *   (Pre-ejaculate, Nanjing Massacre). File categories only.
+ *   gruesome photo, for articles whose own words are clinical or neutral (Pre-ejaculate, Nanjing
+ *   Massacre). File categories only, and never a painting, a diagram or a logo (`NOT_A_PHOTO`).
+ * - `SEX_ACT`: the act itself, whether photographed or drawn.
+ * - `NAMED_BODY`, `NAMED_NUDE`: the same, read from the picture's file name.
  * - `GRAPHIC_CATEGORIES`: the few article categories that are the graphic
  *   subject itself.
  * - `LEAD`: the lead mentions far more than the card shows, so only the most
@@ -64,11 +66,43 @@ const NUDE_PHOTO =
 /** File categories of a painting, a statue or a drawing: the picture is a work of art. */
 const ARTWORK = /\b(?:paintings?|sculptures?|statues?|frescos?|engravings)\b/i;
 
+/** Art, diagrams, logos, printed pages and medical scenes: they name the body without showing it. */
+const NOT_A_PHOTO =
+  /\b(?:paintings?|sculptures?|statues?|frescos?|engravings|woodcuts|drawings|pottery|diagrams|pictograms|symbols|logos|textlogo|valid svg|svg|gray's anatomy|anatomy of the|standard anatomical position|microscopic images|histopathology|title pages|hathitrust|sex machines museum|mammography|breast pumps|dog)\b/i;
+
+/** The act itself, blurred as a drawing too. */
+const SEX_ACT =
+  /\b(?:vaginal (?:intercourse|sex)|anal sex|cunnilingus|fellatio|ejaculat|orgy\b|oral intake of semen|masturbating|(?:fe)?male masturbation(?! toys))/i;
+
 const ADULT_PICTURE =
-  /\b(?:erect human|human penis(?:es)?$|human vagina|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|vaginal (?:intercourse|sex)|anal sex|masturbat|cunnilingus|fellatio|ejaculat|orgy|orgies|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag)|montages of nude)/i;
+  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs)/i;
 
 const GRAPHIC_PICTURE =
   /\b(?:lynchings|lynching (?:of|postcards)|mass graves?|killing in nanjing|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+
+/**
+ * What the picture's own file name says, for pictures Commons files under nothing telling and for
+ * those only Wikipedia hosts. Whole phrases only: "naked" and "nude" alone are mostly film posters
+ * and album covers.
+ */
+const NAMED_BODY =
+  /\b(?:(?:erect|glans|webbed|micro)[ -](?:human )?penis|(?:human|female|male|biological) (?:penis|vulva|vagina|scrotum|buttocks|nipples?)|weibliche brust|(?:close-?up|photo) of (?:a )?(?:female )?(?:breasts?|nipples?|penis|vulva))\b/i;
+const NAMED_NUDE =
+  /\b(?:nude|naked|topless) (?:school)?(?:wom[ae]n|girls?|boys?|children|people)\b|\b(?:wom[ae]n|girls?|boys?|children|people) (?:\w+ ){0,2}(?:nude|naked)\b/i;
+const NAMED_OTHERWISE =
+  /\.svg\b|\b(?:poster|cover|film|movie|album|dvd|vhs|logo|titles?|single|band|diagram|drawing|scheme|anatomy|micrograph|gram stain|museum|statue|sculptur\w*|figurines?|painting|oil on|art project|cafe)\b/i;
+
+/** Article categories that say the subject is a book of nude photographs. */
+const NUDE_BOOK = /^(?:books of nude photography|nude photography showing)/i;
+
+function namedAsAdult(fileName: string, wikiTitle: string): boolean {
+  const name = fileName.replace(/_/g, ' ');
+  if (NAMED_OTHERWISE.test(name)) return false;
+  if (NAMED_BODY.test(name)) return true;
+  const nude = NAMED_NUDE.exec(name)?.[0].toLowerCase();
+  // "Live Nude Girls": the file is named after a work, not after what it shows.
+  return Boolean(nude && !wikiTitle.toLowerCase().includes(nude));
+}
 
 /** The band, whose concert photos are not what its name says. */
 const BAND = /cannibal corpse/gi;
@@ -112,6 +146,8 @@ export interface SensitivityInput {
    * category flags the card even when the article metadata is clean.
    */
   fileCategories?: readonly string[] | null;
+  /** Name of the picture's file ("Closeup of female breast.jpg"), judged by whole phrases. */
+  fileName?: string | null;
   /**
    * Article lead (opening paragraphs), judged for the most explicit words
    * only. Evaluated at seed/mint time with everything else - the stored flag
@@ -129,17 +165,28 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
   if ([title, description, ...categories, ...fileCategories].some((text) => ADULT.test(text))) {
     return true;
   }
+  if (categories.some((category) => NUDE_BOOK.test(category))) return true;
+  const photo =
+    !fileCategories.some((category) => NOT_A_PHOTO.test(category)) &&
+    // A scanned work of art, unless Commons says it is an old photograph.
+    (!fileCategories.includes('Artworks digital representation of 2D work') ||
+      fileCategories.some((category) => /photograph/i.test(category)));
+  if (photo && input.fileName && namedAsAdult(input.fileName, title)) return true;
+  if (photo && showsUndressedMinor(fileCategories)) return true;
   const benignTitle = BENIGN_PHRASES.some((phrase) => title.toLowerCase().includes(phrase));
   return (
     (!benignTitle && GRAPHIC.test(title)) ||
     GORE.test(description) ||
     categories.some((category) => GRAPHIC_CATEGORIES.test(category)) ||
-    (!fileCategories.some((category) => ARTWORK.test(category)) &&
-      fileCategories.some((category) => NUDE_PHOTO.test(category))) ||
+    (photo &&
+      fileCategories.some(
+        (category) =>
+          NUDE_PHOTO.test(category) ||
+          ADULT_PICTURE.test(category) ||
+          GRAPHIC_PICTURE.test(category),
+      )) ||
     fileCategories.some((category) =>
-      [GRAPHIC, GORE, ADULT_PICTURE, GRAPHIC_PICTURE].some((signal) =>
-        signal.test(category.replace(BAND, '')),
-      ),
+      [GRAPHIC, GORE, SEX_ACT].some((signal) => signal.test(category.replace(BAND, ''))),
     ) ||
     LEAD.test((input.extract ?? '').replace(OPPOSED, ''))
   );

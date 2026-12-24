@@ -22,7 +22,7 @@
  * discovery belongs in the catalogue, not the binder).
  */
 
-import { isArticleImage } from '@/lib/article-images';
+import { articleImageFileName, isArticleImage } from '@/lib/article-images';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { primaryCategoryFor } from '@/lib/categories/popular';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -159,6 +159,7 @@ export async function persistProfile(
     description: snippet,
     categories: profile.categories,
     fileCategories,
+    fileName: articleImageFileName(profile.thumbnailUrl ?? profile.imageUrl ?? ''),
     extract: profile.extract,
   });
   const picture = showsUndressedMinor(fileCategories)

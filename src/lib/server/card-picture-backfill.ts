@@ -80,6 +80,7 @@ export async function backfillCardPictures(
             extract: row.extract,
             categories: row.categories,
             fileCategories: categories.get(picture.fileName) ?? [],
+            fileName: picture.fileName,
           }),
       }));
       if (!options.dryRun) {
