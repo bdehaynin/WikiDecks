@@ -670,6 +670,7 @@ function GuildChat({ guildId }: { guildId: string }) {
           onScroll={onLogScroll}
           className="flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
           role="log"
+          tabIndex={0}
           aria-live="polite"
           aria-label="Recent messages"
         >

@@ -468,6 +468,7 @@ function Conversation({
           onScroll={onLogScroll}
           className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
           role="log"
+          tabIndex={0}
           aria-live="polite"
           aria-label="Messages"
         >
@@ -492,7 +493,7 @@ function Conversation({
                     className={cn(
                       'break-words rounded-xl px-3 py-1.5',
                       message.isMine
-                        ? 'bg-blue-600/80 text-white'
+                        ? 'bg-blue-700 text-white dark:bg-blue-600/80'
                         : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
                     )}
                   >

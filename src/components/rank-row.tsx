@@ -24,7 +24,15 @@ const MEDAL_TONE: Record<number, string> = {
 const MEDAL_NAME: Record<number, string> = { 1: 'gold', 2: 'silver', 3: 'bronze' };
 
 /** The rank cell: the number, inside a gold, silver or bronze disc when it earns one. */
-export function RankBadge({ rank, medal }: { rank: number | null; medal: boolean }) {
+export function RankBadge({
+  rank,
+  medal,
+  isSelf = false,
+}: {
+  rank: number | null;
+  medal: boolean;
+  isSelf?: boolean;
+}) {
   if (rank === null) {
     return <span className="w-7 shrink-0" aria-hidden />;
   }
@@ -33,7 +41,7 @@ export function RankBadge({ rank, medal }: { rank: number | null; medal: boolean
     <span
       className={cn(
         'flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-sm font-bold tabular-nums',
-        tone ? cn('ring-1 ring-inset', tone) : 'text-ink-muted',
+        tone ? cn('ring-1 ring-inset', tone) : isSelf ? 'text-ink-secondary' : 'text-ink-muted',
       )}
       aria-label={tone ? `Rank ${rank}, ${MEDAL_NAME[rank]} medal` : `Rank ${rank}`}
     >
@@ -44,7 +52,7 @@ export function RankBadge({ rank, medal }: { rank: number | null; medal: boolean
 
 export function YouTag() {
   return (
-    <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+    <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-800 dark:text-blue-200">
       You
     </span>
   );
@@ -102,7 +110,7 @@ export function RankRow({
           isSelf && 'rounded-lg bg-blue-500/10 ring-1 ring-inset ring-blue-500/40',
         )}
       >
-        <RankBadge rank={rank} medal={medal} />
+        <RankBadge rank={rank} medal={medal} isSelf={isSelf} />
         {avatar ? (
           <UserAvatar username={name} src={avatar.src} avatarCard={avatar.avatarCard} />
         ) : null}
@@ -126,7 +134,16 @@ export function RankRow({
             {isSelf ? <YouTag /> : null}
             {extra}
           </p>
-          {detail ? <p className="text-[11px] tabular-nums text-ink-muted">{detail}</p> : null}
+          {detail ? (
+            <p
+              className={cn(
+                'text-[11px] tabular-nums',
+                isSelf ? 'text-ink-secondary' : 'text-ink-muted',
+              )}
+            >
+              {detail}
+            </p>
+          ) : null}
         </div>
         <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
           {score}
