@@ -58,18 +58,16 @@ export async function recheckBlurredCards(
       extract: row.extract,
       categories: row.categories,
     });
-    const candidates = rows
-      .filter((row) => !isSensitiveArticle(article(row)))
-      .map((row) => ({
-        row,
-        // Letters and locator maps have no picture to judge.
-        fileName: row.imageUrl?.startsWith('https://') ? articleImageFileName(row.imageUrl) : null,
-        hasPicture: row.imageUrl?.startsWith('https://') ?? false,
-      }));
+    const candidates = rows.map((row) => ({
+      row,
+      // Letters and locator maps have no picture to judge.
+      fileName: row.imageUrl?.startsWith('https://') ? articleImageFileName(row.imageUrl) : null,
+      hasPicture: row.imageUrl?.startsWith('https://') ?? false,
+    }));
     const names = candidates.flatMap(({ fileName }) => (fileName ? [fileName] : []));
     const categories = names.length ? await fileCategories(names) : new Map<string, string[]>();
     const cleared = candidates.filter(({ row, fileName, hasPicture }) => {
-      if (!hasPicture) return true;
+      if (!hasPicture) return !isSensitiveArticle(article(row));
       const found = fileName ? (categories.get(fileName) ?? []) : [];
       return (
         found.length > 0 &&

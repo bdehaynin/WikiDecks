@@ -280,3 +280,6 @@ One line each, newest last.
 - 2026-12-24: the live Catalog is `IndexedCatalogView` over the full index of 6.8 million articles, not
   `CatalogView`. A local database has no such index, so every local test saw the other view, and a search
   that only found the start of titles went unseen. Test Catalog changes with a small local index.
+- 2026-12-24: the blur judged articles by their words, so maps and portraits blurred while a surgery
+  photo did not. Judge the picture first (`pictureIsSensitive`), and test a change to the rule against
+  the live cards: count what it clears and what it adds, and read both lists.

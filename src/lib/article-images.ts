@@ -43,7 +43,39 @@ const WITHHELD_PICTURES = new Set([
   'super forbidden love drawings 09 crop.png',
   'franz von bayros 012.jpg',
   'gloeden, wilhelm von (1856-1931) - n. 2417 - domenico lo giudice.jpg',
+  'the age of innocence book.jpg',
+  'david hamilton-twenty five years of an artist.jpg',
+  'the last day of summer book.jpg',
+  'coming of age (book).jpg',
+  'santa fe by rie miyazawa.jpg',
+  'laura1979.jpg',
+  'tendres cousines.jpg',
+  'martin van maele - la grande danse macabre des vifs - 04.jpg',
+  'martin van maele - la grande danse macabre des vifs - 11.jpg',
+  'martin van maele - thais 02.jpg',
+  '3 samoan girls-1902.jpg',
+  'oatman girls.jpg',
+  'himba 1769a.jpg',
+  'petit paul.jpeg',
+  'lemon people january 1994 issue cover.jpg',
+  'manga burikko december 1984 issue cover.jpg',
 ]);
+
+/** Adult or gory pictures that neither their name nor their Commons categories give away. */
+const EXPLICIT_PICTURES = new Set([
+  'twovcover.jpg',
+  'no love deep web artwork.png',
+  'imogen and twinka at yosemite - judy dater, 1974.jpg',
+  'tennisgirl thumb.jpg',
+  'golden earring - moontan.jpg',
+  'study naked no1906 villeneuve-164.jpg',
+  'ramallah-lynch01.jpg',
+  'shirtless man whipping two nude women crawling.jpg',
+]);
+
+export function isKnownExplicitPicture(fileName: string): boolean {
+  return EXPLICIT_PICTURES.has(fileName.replace(/_/g, ' ').toLowerCase());
+}
 
 export function isWithheldPicture(fileName: string): boolean {
   return WITHHELD_PICTURES.has(fileName.replace(/_/g, ' ').toLowerCase());

@@ -51,8 +51,13 @@ describe('recheckBlurredCards', () => {
     const result = await recheckBlurredCards(client, { fileCategories });
     expect(updates).toEqual([[['c1', 'c5']]]);
     expect(result).toMatchObject({ checked: 5, cleared: 2, lastId: 'c5' });
-    // The article already decided for the adult film: its picture is not looked up.
-    expect(fileCategories).toHaveBeenCalledWith(['Joan.jpg', 'Venus nude.jpg', 'Gone.jpg']);
+    // Every picture is looked up: a harmless one can clear an article with an adult word.
+    expect(fileCategories).toHaveBeenCalledWith([
+      'Joan.jpg',
+      'Blue.jpg',
+      'Venus nude.jpg',
+      'Gone.jpg',
+    ]);
   });
 
   it('writes nothing on a dry run', async () => {

@@ -408,3 +408,71 @@ describe('what a graphic picture shows', () => {
     expect(isSensitiveArticle({ wikiTitle: 'X', categories: ['1980s pink films'] })).toBe(true);
   });
 });
+
+describe('the picture decides when the words only mention the subject', () => {
+  const card = (input: Partial<Parameters<typeof isSensitiveArticle>[0]>) =>
+    isSensitiveArticle({ wikiTitle: 'Someone', ...input });
+
+  it('clears maps, logos and portraits of adult subjects', () => {
+    const categories = ['Rape by country'];
+    expect(
+      card({ wikiTitle: 'Rape in India', categories, fileCategories: ['Maps of India'] }),
+    ).toBe(false);
+    expect(
+      card({ description: 'Laws criminalising certain sexual acts', fileCategories: ['SVG maps'] }),
+    ).toBe(false);
+    expect(
+      card({ categories: ['1971 births', 'Pornography in Texas'], description: 'American judge' }),
+    ).toBe(false);
+    expect(
+      card({ categories: ['American pornographic film studios'], fileName: 'Aylo logo.svg' }),
+    ).toBe(false);
+  });
+
+  it('keeps the subjects that are adult themselves', () => {
+    const portrait = ['Portraits of women'];
+    expect(
+      card({
+        categories: ['Living people'],
+        description: 'American pornographic actress',
+        fileCategories: portrait,
+      }),
+    ).toBe(true);
+    expect(card({ wikiTitle: 'Erotic massage', fileCategories: ['SVG maps'] })).toBe(true);
+    expect(card({ categories: ['Sexual acts'], fileCategories: ['Nude women', 'Icons'] })).toBe(
+      true,
+    );
+  });
+
+  it('clears the posters of mainstream films, not of explicit ones', () => {
+    const film = (...categories: string[]) => card({ categories, description: 'Film' });
+    expect(film('1992 films', 'American erotic thriller films')).toBe(false);
+    expect(film('2013 films', 'French erotic drama films')).toBe(false);
+    expect(film('1973 films', 'Italian erotic comedy films')).toBe(true);
+    expect(film('2004 films', 'American pornographic films')).toBe(true);
+    expect(film('2003 films', 'Miramax films', 'American splatter films')).toBe(false);
+    expect(film('2006 films', 'American splatter films')).toBe(true);
+    // The categories of a local poster say nothing of what it shows.
+    expect(
+      card({
+        categories: ['2006 films', 'American splatter films'],
+        fileCategories: ['All non-free media', 'American film posters'],
+      }),
+    ).toBe(true);
+  });
+
+  it('tells the tomb and the mug shot from the execution', () => {
+    const picture = (...fileCategories: string[]) => card({ fileCategories });
+    expect(picture('Executions in the United States', 'Mug shots of people')).toBe(false);
+    expect(picture('Executions by shooting in the Cuban Revolution', 'Firing squad')).toBe(true);
+    expect(picture('Portraits of outlaws', 'Black and white photographs of corpses')).toBe(true);
+    expect(picture('Exit gore signs in Cyprus')).toBe(false);
+  });
+
+  it('blurs surgery photos and explicit covers nothing else gives away', () => {
+    expect(card({ fileCategories: ['Women with breast implants'] })).toBe(true);
+    expect(card({ fileCategories: ['Female toplessness in France'] })).toBe(true);
+    expect(card({ fileName: 'TwoVCover.jpg' })).toBe(true);
+    expect(card({ fileName: 'Japanese soldiers mutilating bodies at Port Arthur.jpg' })).toBe(true);
+  });
+});
