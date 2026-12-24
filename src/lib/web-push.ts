@@ -1,3 +1,5 @@
+import { request } from '@/lib/api-client';
+
 export type WebPushState = 'unsupported' | 'denied' | 'unconfigured' | 'disabled' | 'enabled';
 
 export function supportsWebPush(): boolean {
@@ -20,21 +22,21 @@ async function worker(): Promise<ServiceWorkerRegistration> {
   ]);
 }
 
-async function subscriptionRequest(method: string, body?: unknown) {
-  const response = await fetch('/api/push/web-subscription', {
-    method,
-    cache: 'no-store',
-    headers: { 'Content-Type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(3000),
-  });
-  const result = (await response.json()) as {
-    error?: string;
-    publicKey?: string | null;
-    registered?: boolean;
-  };
-  if (!response.ok) throw new Error(result.error ?? 'Could not update notifications.');
-  return result;
+/** A slow phone on a cold server needs more than a moment to turn notifications on. */
+const PATIENT_MS = 15_000;
+/** Signing out never waits long for this. */
+const HURRIED_MS = 3_000;
+
+function subscriptionRequest(method: string, body?: unknown, patience = PATIENT_MS) {
+  return request<{ publicKey?: string | null; registered?: boolean }>(
+    '/api/push/web-subscription',
+    {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(patience),
+    },
+  );
 }
 
 function keyBytes(key: string): Uint8Array<ArrayBuffer> {
@@ -66,10 +68,12 @@ export async function enableWebPush(): Promise<void> {
   const registration = await worker();
   const sub =
     (await registration.pushManager.getSubscription()) ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: keyBytes(publicKey),
-    }));
+    (await registration.pushManager
+      .subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) })
+      .catch(() => {
+        // The browser's own words ("Registration failed - push service error") help nobody.
+        throw new Error('Your browser could not turn on notifications. Try again later.');
+      }));
   try {
     await subscriptionRequest('POST', { subscription: sub.toJSON() });
   } catch (error) {
@@ -102,7 +106,7 @@ export async function detachWebPushBeforeSignOut(): Promise<void> {
     const sub = await (await worker()).pushManager.getSubscription();
     if (!sub) return;
     try {
-      await subscriptionRequest('DELETE', { endpoint: sub.endpoint });
+      await subscriptionRequest('DELETE', { endpoint: sub.endpoint }, HURRIED_MS);
     } finally {
       await sub.unsubscribe();
     }
