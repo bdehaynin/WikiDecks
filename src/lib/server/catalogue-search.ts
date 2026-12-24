@@ -15,6 +15,43 @@ import { capitalForms } from '@/lib/search-text';
 /** Longest one try may take. */
 export const SEARCH_TRY_MS = 2_000;
 
+/** Searches one server runs at once: a server has ten connections, and the other pages need some. */
+export const SEARCH_SLOTS = 4;
+
+/** Longest a search waits for its turn. */
+export const SEARCH_TURN_MS = 5_000;
+
+let running = 0;
+const waiting: Array<() => void> = [];
+
+/** Runs `search` when one of the slots is free; `busy` when none came free in time. */
+export async function takeSearchTurn<T, B>(search: () => Promise<T>, busy: B): Promise<T | B> {
+  if (running >= SEARCH_SLOTS) {
+    const myTurn = await new Promise<boolean>((resolve) => {
+      const start = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        waiting.splice(waiting.indexOf(start), 1);
+        resolve(false);
+      }, SEARCH_TURN_MS);
+      waiting.push(start);
+    });
+    if (!myTurn) return busy;
+  } else {
+    running += 1;
+  }
+  try {
+    return await search();
+  } finally {
+    // The slot goes straight to the next in line, if there is one.
+    const next = waiting.shift();
+    if (next) next();
+    else running -= 1;
+  }
+}
+
 /** True when PostgreSQL stopped a query at its `statement_timeout`. */
 export function tookTooLong(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
@@ -24,7 +61,7 @@ export function tookTooLong(error: unknown): boolean {
 }
 
 /**
- * Runs one read with a time limit; null when it ran out. `inOrder` makes
+ * Runs one read with a time limit; null when it ran out, or when too many searches are running. `inOrder` makes
  * PostgreSQL walk the sorted cards and stop at the end of the page, which is
  * quick exactly when the text index is slow: when many cards match.
  */
@@ -33,14 +70,16 @@ export async function withinTime<T>(
   inOrder = false,
 ): Promise<T | null> {
   try {
-    const [, rows] = await prisma.$transaction([
-      inOrder
-        ? prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true),
-            set_config('enable_bitmapscan', 'off', true), set_config('enable_seqscan', 'off', true)`
-        : prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true)`,
-      query(),
-    ]);
-    return rows;
+    return await takeSearchTurn(async () => {
+      const [, rows] = await prisma.$transaction([
+        inOrder
+          ? prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true),
+              set_config('enable_bitmapscan', 'off', true), set_config('enable_seqscan', 'off', true)`
+          : prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true)`,
+        query(),
+      ]);
+      return rows;
+    }, null);
   } catch (error) {
     if (tookTooLong(error)) return null;
     throw error;

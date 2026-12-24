@@ -12,6 +12,7 @@ import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { PLAIN_TRANSLATE, plainText, titleSpellings } from '@/lib/search-text';
+import { takeSearchTurn } from './catalogue-search';
 
 /** Most cards one search adds, the most read articles first. */
 const MATCH_LIMIT = 500;
@@ -97,15 +98,19 @@ export async function plainMatches(
     ? Prisma.sql`(${title} LIKE ${pattern} OR replace(${title}, ' ', '') LIKE ${pattern})`
     : Prisma.sql`${title} LIKE ${pattern}`;
   try {
-    const [, rows] = await prisma.$transaction([
-      prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(TIME_LIMIT_MS)}, true)`,
-      prisma.$queryRaw<{ id: string }[]>`
+    const search = async () => {
+      const [, rows] = await prisma.$transaction([
+        prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(TIME_LIMIT_MS)}, true)`,
+        prisma.$queryRaw<{ id: string }[]>`
         SELECT c.id FROM cards c
         WHERE ${within} AND ${matches}
           AND c."displayTitle" NOT ILIKE ${pattern}
         ORDER BY c.pageviews DESC LIMIT ${MATCH_LIMIT}`,
-    ]);
-    return rows.map((row) => row.id);
+      ]);
+      return rows.map((row) => row.id);
+    };
+    // A player's own cards or the open lots are few: only a search of all cards waits its turn.
+    return await (scope === 'catalogue' ? takeSearchTurn(search, []) : search());
   } catch (error) {
     console.warn('[plain-search] skipped:', error);
     return [];
