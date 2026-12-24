@@ -55,6 +55,7 @@ import type { PurchaseKind } from '@/lib/contract-email';
 import { PACK_RECHARGE_PACKS } from '@/lib/stripe';
 import { mergeSubscriptionWithGift } from '@/lib/pro-gifts';
 import { grantProGift } from '@/lib/server/pro-gifts';
+import { lockBoosterStock } from '@/lib/server/booster-stock';
 import { getStripe, getWebhookSecret } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -174,11 +175,9 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
       await prisma.$transaction(async (tx) => {
         // Only what fits under the cap is recorded, so that a refund takes back what the
         // purchase added and none of the packs the player already had.
-        const [account] = await tx.$queryRaw<Array<{ boosters: number }>>`
-          SELECT "freeBoosters" AS boosters FROM "users" WHERE "id" = ${userId} FOR UPDATE
-        `;
-        if (!account) throw new Error('Recharge account no longer exists.');
-        const packs = Math.max(0, Math.min(PACK_RECHARGE_PACKS, BOOSTER_CAP - account.boosters));
+        const stock = await lockBoosterStock(tx, userId);
+        if (!stock) throw new Error('Recharge account no longer exists.');
+        const packs = Math.max(0, Math.min(PACK_RECHARGE_PACKS, BOOSTER_CAP - stock.available));
         await tx.packRecharge.create({
           data: {
             userId,
@@ -190,7 +189,10 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
         });
         await tx.user.update({
           where: { id: userId },
-          data: { freeBoosters: { increment: packs } },
+          data: {
+            freeBoosters: stock.available + packs,
+            lastPackRefillAt: stock.lastPackRefillAt,
+          },
         });
       });
     } catch (error) {

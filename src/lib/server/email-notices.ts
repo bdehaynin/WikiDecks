@@ -263,19 +263,19 @@ async function withinDailyLimit(kind: EmailNoticeKind, now: Date): Promise<boole
   const configured = Number(process.env.EMAIL_NOTICES_PER_DAY);
   const limit = configured > 0 ? configured : NOTICE_EMAILS_PER_DAY;
   const createdAt = { gt: new Date(now.getTime() - DAY_MS) };
-  // A reminder may have gone out as a push only.
+  // A reminder may have gone out as a push only, also one past the reminders' own share.
   const reminders = [
     { kind: 'STREAK' as const, user: { emailStreak: true } },
     { kind: 'FREE_PACK' as const, user: { emailFreePack: true } },
   ];
   // The notice being sent is already recorded, so it counts itself.
-  const sent = await prisma.emailNotice.count({
-    where: { createdAt, OR: [{ kind: { in: ['OUTBID', 'SOLD'] } }, ...reminders] },
-  });
-  if (sent > limit) return false;
-  if (kind !== 'STREAK' && kind !== 'FREE_PACK') return true;
-  const reminded = await prisma.emailNotice.count({ where: { createdAt, OR: reminders } });
-  return reminded <= Math.floor(limit * REMINDER_SHARE);
+  const [news, reminded] = await Promise.all([
+    prisma.emailNotice.count({ where: { createdAt, kind: { in: ['OUTBID', 'SOLD'] } } }),
+    prisma.emailNotice.count({ where: { createdAt, OR: reminders } }),
+  ]);
+  const share = Math.floor(limit * REMINDER_SHARE);
+  const isReminder = kind === 'STREAK' || kind === 'FREE_PACK';
+  return news + Math.min(reminded, share) <= limit && (!isReminder || reminded <= share);
 }
 
 /**

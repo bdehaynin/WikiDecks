@@ -121,7 +121,9 @@ export async function getOrCreateProCheckout({
       // the price shown is the price charged. A paid one is left alone.
       if (attempt.stripeSessionId) {
         const prior = await stripe.checkout.sessions.retrieve(attempt.stripeSessionId);
-        if (prior.status === 'complete') return { kind: 'processing' };
+        if (prior.status === 'complete' && !(await subscriptionEnded(stripe, prior))) {
+          return { kind: 'processing' };
+        }
         if (prior.status === 'open') {
           try {
             await stripe.checkout.sessions.expire(prior.id);
@@ -158,18 +160,20 @@ export async function getOrCreateProCheckout({
     const session = await stripe.checkout.sessions.retrieve(sessionId);
     if (session.status === 'open' && session.url) return { kind: 'ready', session };
     let replaceable = session.status === 'expired';
-    if (session.status === 'complete') {
-      const subscriptionId =
-        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
-      if (!subscriptionId) return { kind: 'processing' };
-      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-      replaceable = ['canceled', 'incomplete_expired'].includes(subscription.status);
-      if (!replaceable) return { kind: 'processing' };
-    }
+    if (session.status === 'complete') replaceable = await subscriptionEnded(stripe, session);
     if (!replaceable) return { kind: 'processing' };
     await prisma.proCheckoutAttempt.deleteMany({
       where: { userId, generation: attempt.generation },
     });
   }
   return { kind: 'processing' };
+}
+
+/** Whether the subscription a finished checkout started is over, so that a new one may be sold. */
+async function subscriptionEnded(stripe: Stripe, session: Stripe.Checkout.Session) {
+  const id =
+    typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+  if (!id) return false;
+  const subscription = await stripe.subscriptions.retrieve(id);
+  return ['canceled', 'incomplete_expired'].includes(subscription.status);
 }

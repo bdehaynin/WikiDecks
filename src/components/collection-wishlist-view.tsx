@@ -95,6 +95,11 @@ export function CollectionWishlistView() {
   useEffect(() => {
     void load(0);
   }, [load]);
+  // For an answer that arrives after the player changed the search or the page.
+  const reloadShown = useRef(() => load(pageIndex));
+  useEffect(() => {
+    reloadShown.current = () => load(pageIndex);
+  }, [load, pageIndex]);
 
   function toggle(title: string) {
     setSelected((current) => {
@@ -114,7 +119,7 @@ export function CollectionWishlistView() {
         `${formatNumber(removed)} card${removed === 1 ? '' : 's'} removed from your wishlist.`,
         'success',
       );
-      await load(pageIndex);
+      await reloadShown.current();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update your wishlist.'));
     } finally {

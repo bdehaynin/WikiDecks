@@ -1,14 +1,15 @@
 import { createECDH } from 'node:crypto';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { getCurrentUserId } from '@/lib/auth/session';
+import { getCurrentUser, getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { GET, POST, DELETE } from './route';
 
-vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(), getCurrentUser: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
+    user: { findUnique: vi.fn() },
     webPushSubscription: {
       findFirst: vi.fn(),
       findUnique: vi.fn(),
@@ -28,6 +29,8 @@ const request = (method: string, body: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getCurrentUserId).mockResolvedValue('u1');
+  vi.mocked(getCurrentUser).mockResolvedValue({ id: 'u1', signedInAt: 1_000 } as never);
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({ sessionsValidFrom: null } as never);
   const pair = createECDH('prime256v1');
   pair.generateKeys();
   vi.stubEnv('WEB_PUSH_PUBLIC_KEY', pair.getPublicKey().toString('base64url'));
@@ -44,6 +47,7 @@ describe('push subscription API', () => {
     const response = await GET();
     expect(JSON.stringify(await response.json())).not.toContain(process.env.WEB_PUSH_PRIVATE_KEY);
     vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    vi.mocked(getCurrentUser).mockResolvedValue(null);
     expect((await GET()).status).toBe(401);
     expect((await POST(request('POST', {}))).status).toBe(401);
   });
@@ -57,6 +61,18 @@ describe('push subscription API', () => {
     expect(prisma.webPushSubscription.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ create: expect.objectContaining({ endpoint, userId: 'u1' }) }),
     );
+  });
+  it('refuses a session that was signed out since', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      sessionsValidFrom: new Date(2_000),
+    } as never);
+    const response = await POST(
+      request('POST', {
+        subscription: { endpoint, keys: { p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) } },
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(prisma.webPushSubscription.upsert).not.toHaveBeenCalled();
   });
   it('refuses private-network and foreign endpoints before any write', async () => {
     for (const bad of [

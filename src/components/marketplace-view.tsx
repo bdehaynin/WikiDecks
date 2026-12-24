@@ -720,6 +720,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => document.removeEventListener('visibilitychange', freshen);
   }, [tab, refreshBids]);
 
+  // For an answer that arrives after the player changed the filters.
+  const latestRefresh = useRef(refresh);
+  useEffect(() => {
+    latestRefresh.current = refresh;
+  }, [refresh]);
+
   const cancelListing = useCallback(
     async (auctionId: string) => {
       // Drop it at once so the cancelled lot doesn't linger until the answer comes.
@@ -727,14 +733,14 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       try {
         await cancelAuction(auctionId);
         notify('Listing cancelled.', 'success');
-        await Promise.all([refresh(), refreshListings()]);
+        await Promise.all([latestRefresh.current(), refreshListings()]);
       } catch (cause) {
         notify(errorMessage(cause, 'Could not cancel the listing.'));
         // Still for sale, or gone after all: the lists say which.
-        await Promise.all([refresh(), refreshListings()]);
+        await Promise.all([latestRefresh.current(), refreshListings()]);
       }
     },
-    [refresh, refreshListings, notify],
+    [refreshListings, notify],
   );
 
   if (status === 'loading') {

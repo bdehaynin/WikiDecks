@@ -71,14 +71,18 @@ export function GuildsView() {
   const isSignedIn = Boolean(session?.user);
   const [loaded, setLoaded] = useState(false);
 
+  const requestId = useRef(0);
   const refresh = useCallback(async () => {
+    const id = ++requestId.current;
     try {
       const [mine, browsed] = await Promise.all([getMyGuild(), listGuilds(debouncedSearch)]);
+      if (id !== requestId.current) return;
       setMyGuild(mine.guild);
       setDirectory(browsed.guilds);
       setLoaded(true);
       setError(null);
     } catch (cause) {
+      if (id !== requestId.current) return;
       if (cause instanceof ApiError && cause.status === 401) {
         setMyGuild(null);
         return;

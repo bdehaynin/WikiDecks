@@ -167,6 +167,7 @@ describe('revokeGift', () => {
           giftedProUntil: day('2027-03-20'),
         },
         gift,
+        NOW,
       ),
     ).toEqual({ giftedProUntil: NOW, subscriptionExpiresAt: NOW });
   });
@@ -181,7 +182,19 @@ describe('revokeGift', () => {
           giftedProUntil: day('2027-01-20'),
         },
         gift,
+        NOW,
       ),
     ).toEqual({ giftedProUntil: NOW });
+  });
+
+  it('leaves the time another friend paid for once the gift itself is used up', () => {
+    const state = {
+      subscriptionTier: 'PRO' as const,
+      subscriptionExpiresAt: day('2027-03-01'),
+      giftedProUntil: day('2027-03-01'),
+    };
+    const first = { startsAt: day('2027-01-01'), endsAt: day('2027-02-01') };
+    expect(revokeGift(state, first, day('2027-02-10')).giftedProUntil).toEqual(day('2027-03-01'));
+    expect(revokeGift(state, first, day('2027-01-22')).giftedProUntil).toEqual(day('2027-02-19'));
   });
 });

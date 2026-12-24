@@ -556,10 +556,10 @@ export function CollectionView() {
         'success',
       );
       setSelectedIds(new Set());
-      void reload();
+      void latestReload.current();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update the selected cards.'));
-      void reload();
+      void latestReload.current();
     } finally {
       setBulkBusy(false);
     }
@@ -582,10 +582,10 @@ export function CollectionView() {
       );
       setBulkTagMode(null);
       setSelectedIds(new Set());
-      void reload();
+      void latestReload.current();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update tags on every selected card.'));
-      void reload();
+      void latestReload.current();
     } finally {
       setBulkBusy(false);
     }

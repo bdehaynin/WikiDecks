@@ -127,10 +127,14 @@ export async function ensureOAuthUser(input: {
     // A failure here refuses the sign-in rather than leaving the door open.
     if (!existing.emailVerifiedAt) {
       const now = new Date();
-      await prisma.user.update({
-        where: { id: existing.id },
-        data: { emailVerifiedAt: now, passwordHash: null, sessionsValidFrom: now },
-      });
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: existing.id },
+          data: { emailVerifiedAt: now, passwordHash: null, sessionsValidFrom: now },
+        }),
+        // Their phone would keep getting the owner's notifications.
+        prisma.webPushSubscription.deleteMany({ where: { userId: existing.id } }),
+      ]);
     }
     const { emailVerifiedAt: _verified, ...linked } = existing;
     void _verified;
@@ -198,6 +202,8 @@ export interface SessionUser {
   username: string;
   email: string;
   avatar: string | null;
+  /** When this device signed in, in milliseconds. */
+  signedInAt?: number;
 }
 
 declare module 'next-auth' {
@@ -411,6 +417,7 @@ export const authOptions: NextAuthOptions = {
         session.user.id = token.id;
         session.user.username = token.username ?? session.user.username ?? '';
         session.user.avatar = token.avatar ?? null;
+        session.user.signedInAt = token.signedInAt;
       }
       return session;
     },

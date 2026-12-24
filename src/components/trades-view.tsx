@@ -124,7 +124,19 @@ export function TradesView() {
   const refresh = useCallback(async () => {
     try {
       const next = await listTrades();
-      setBuckets(next);
+      // Older trades the player asked for stay on screen.
+      setBuckets((current) => {
+        const known = new Set(next.history.map((trade) => trade.id));
+        const older = current.history.filter((trade) => !known.has(trade.id));
+        const joined = older.length > 0 && older.length < current.history.length;
+        return joined
+          ? {
+              ...next,
+              history: [...next.history, ...older],
+              historyHasMore: current.historyHasMore,
+            }
+          : next;
+      });
       setLoaded(true);
       setError(null);
       if (!pickedFirstTab.current) {

@@ -32,6 +32,8 @@ vi.mock('@/lib/prisma', () => ({
       return [{ hits, oldest: null }];
     }),
     $executeRaw: vi.fn(),
+    $transaction: vi.fn((work: Promise<unknown>[]) => Promise.all(work)),
+    webPushSubscription: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
   },
 }));
 
@@ -91,6 +93,9 @@ describe('ensureOAuthUser signup grant', () => {
     } as never);
     const result = await ensureOAuthUser({ email: 'a@x' });
     expect(result).toEqual({ id: 'u-7', username: 'Ada', email: 'a@x', avatar: null });
+    expect(prisma.webPushSubscription.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-7' },
+    });
     expect(update).toHaveBeenCalledWith({
       where: { id: 'u-7' },
       data: {
