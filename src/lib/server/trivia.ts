@@ -1,13 +1,13 @@
 /**
  * lib/server/trivia.ts
  * ---------------------------------------------------------------------------
- * Pre-generated trivia questions, cached in Postgres (`TriviaQuestion`) so
- * live duels read from the database instead of calling an LLM on the fly.
+ * Trivia questions written by a model and kept in Postgres (`TriviaQuestion`).
+ * `trivia-on-demand.ts` has new ones written as a battle starts.
  *
  * Two halves live in this file:
  *
  *   - **Generation** (`generateTriviaForCard`): called by
- *     `scripts/generate-trivia.ts`. Builds a grounding prompt from the
+ *     `trivia-on-demand.ts` and `scripts/generate-trivia.ts`. Builds a grounding prompt from the
  *     card's Wikipedia article, asks an injected `TriviaLLMClient` for new
  *     questions in batches, strictly validates them, drops obvious,
  *     repeated and too specific ones (exact dates and figures), and stores only the shortfall needed to reach the
@@ -562,6 +562,8 @@ export function buildTriviaPrompt(
     '- How many days after the video was posted did senators react? (a figure)',
     '- Which contractor supplied the first servers? (a name nobody knows)',
     '- The company was founded in _____ by two students. (not a question)',
+    '- What is the FIFA World Cup? A sporting event / A reptile / A film genre / A',
+    '  saint (everybody knows, and the wrong options are absurd)',
     '',
     'RULES FOR EVERY QUESTION',
     '- A complete question ending in a question mark. Never a sentence with a',
@@ -577,6 +579,8 @@ export function buildTriviaPrompt(
     "- Never make the answer guessable from the card title. Don't ask what the",
     "  subject is called, and don't use a correct answer that repeats a word from",
     '  the title.',
+    '- Never ask what everybody already knows about the subject, such as what kind',
+    '  of thing it is. Even an EASY question needs a second of thought.',
     "- Never put the correct answer, or part of it, in the question's wording.",
     '- Never ask about something that changes with time: an age, a current holder,',
     '  coach or team, a population, a total or record "so far" or "as of" a date.',
@@ -595,7 +599,7 @@ export function buildTriviaPrompt(
     '    qualified option.',
     '  - No joke options, no "all/none of the above", and no two options that',
     '    overlap or mean the same.',
-    '- Difficulty: EASY when most people would get it, MEDIUM when it takes a',
+    '- Difficulty: EASY when most people get it after a thought, MEDIUM when it takes a',
     '  moment of reasoning, HARD when the true answer is the surprising one. Hard',
     '  never means obscure. Spread a batch across all three.',
     '- Never repeat a fact, an answer or a question already asked about this',
@@ -778,6 +782,9 @@ export type TriviaGenerationOutcome =
 /** Most questions asked of the model in one call; larger asks get samey. */
 export const TRIVIA_BATCH_SIZE = 8;
 
+/** Newest stored questions named in the prompt; repeats are checked against all of them. */
+const MAX_LISTED_QUESTIONS = 40;
+
 /**
  * Tops a card's cached trivia up to `perCard` questions. Idempotent: cards
  * that already have enough are skipped without calling the LLM, and a
@@ -804,6 +811,7 @@ export async function generateTriviaForCard(options: {
 
   const stored = await prisma.triviaQuestion.findMany({
     where: { cardId: card.id },
+    orderBy: { createdAt: 'asc' },
     select: { question: true, options: true, correctIndex: true, explanation: true },
   });
   const known: ExistingTriviaQuestion[] = stored.map((row) => ({
@@ -824,10 +832,12 @@ export async function generateTriviaForCard(options: {
       const prompt = buildTriviaPrompt(
         card,
         count,
-        known.map(
-          (question) =>
-            `${question.question} (answer: ${question.options[question.correctIndex] ?? ''})`,
-        ),
+        known
+          .slice(-MAX_LISTED_QUESTIONS)
+          .map(
+            (question) =>
+              `${question.question} (answer: ${question.options[question.correctIndex] ?? ''})`,
+          ),
       );
       const raw = await withRetries(() => client.generate(prompt, count), retry);
       const accepted: ValidatedTriviaQuestion[] = [];
@@ -1043,6 +1053,33 @@ export async function loadTriviaQuizzes(
     );
   }
   return quizzes;
+}
+
+/** How many stored questions of each card this player has never been asked (all, without one). */
+export async function unseenTrivia(
+  cardIds: readonly string[],
+  viewerId?: string | null,
+): Promise<Map<string, number>> {
+  const where = { cardId: { in: [...cardIds] } };
+  const [rows, history] = await Promise.all([
+    prisma.triviaQuestion.findMany({
+      where,
+      select: { id: true, cardId: true, question: true, options: true, correctIndex: true },
+    }),
+    viewerId
+      ? prisma.triviaSeen.findMany({
+          where: { userId: viewerId, ...where },
+          select: { questionId: true },
+        })
+      : [],
+  ]);
+  const seen = new Set(history.map((row) => row.questionId));
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (seen.has(row.id) || tooSpecificReason(row) !== null) continue;
+    counts.set(row.cardId, (counts.get(row.cardId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 const TRIVIA_ID_PREFIX = 'trivia-';

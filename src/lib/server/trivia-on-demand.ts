@@ -1,30 +1,25 @@
 /**
  * lib/server/trivia-on-demand.ts
  * ---------------------------------------------------------------------------
- * Generates a card's trivia the first time it is played, instead of
- * backfilling the whole catalogue up front.
+ * Has a light model write the questions of a battle when that battle starts,
+ * so a card is asked about differently each time it is played (owner's
+ * decision, 2026-12-24).
  *
- * When a player locks a duel deck (or proposes a group card), the request
- * schedules generation with `after()`: the response goes out at once and the
- * function keeps running until the questions are saved. Duels never wait on
- * it. A card's quiz uses the article-built backup questions until its
- * trivia exists; Wiki Battle swaps the trivia in when the card attacks (see
- * `refreshQuizForAttack` in wiki-battles.ts).
+ * When a deck locks (or a group gathers), the request schedules the writing
+ * with `after()`: the response goes out at once and the function keeps
+ * running until the questions are saved. Only what the answering player lacks
+ * is written: enough questions they have never seen, and one to spare. The
+ * model is told what was already asked about the card. A defender who opens
+ * their first question too early waits a few seconds (`waitForTrivia`), then
+ * gets the questions the game builds itself.
  *
- * A card qualifies while it has fewer questions than its rarity's pool, so
- * a pool left short (a run that stopped part way, or questions rejected by
- * the checks) is topped up later; only the missing questions are written.
  * Each card is claimed with one conditional UPDATE on `trivia_requested_at`,
- * so concurrent requests on any instance generate it once. After a run the
- * claim is moved into the future to space the next look at the card:
- * - failed run (timeout, API outage): retried by the next duel after
- *   `TRIVIA_RETRY_MS`;
- * - run the model answered unusably (refusal, cut off, malformed): those
- *   calls are billed and tend to repeat, so `TRIVIA_SHORT_RETRY_MS`;
- * - still short after a run: `TRIVIA_SHORT_RETRY_MS`, so rejections can't
- *   loop on the API;
- * - full for what its article supports, or no text: `TRIVIA_NO_SOURCE_RETRY_MS`.
- * `TRIVIA_ON_DEMAND_DAILY_CARDS` (default 300) caps how many cards can be
+ * so concurrent requests on any instance write for it once. A run that saved
+ * something releases its claim. Otherwise:
+ * - failed run (timeout, API outage): retried after `TRIVIA_RETRY_MS`;
+ * - refused, cut off or malformed answers (billed, and they tend to repeat),
+ *   no text, or an article with nothing left to ask: `TRIVIA_PARKED_MS`.
+ * `TRIVIA_ON_DEMAND_DAILY_CARDS` (default 300) caps how many times a card is
  * written for in 24 hours, which bounds the API spend.
  */
 
@@ -32,32 +27,25 @@ import 'server-only';
 import { after } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
-import {
-  TRIVIA_POOL_PER_RARITY,
-  tacticalQuestionsForRarity,
-  triviaPoolForRarity,
-} from '@/lib/battles';
+import { tacticalQuestionsForRarity } from '@/lib/battles';
 import { getArticlePlainText } from '@/lib/wikipedia';
 import {
   createAnthropicTriviaClient,
   generateTriviaForCard,
-  triviaPoolTarget,
   triviaSource,
+  unseenTrivia,
   type TriviaGenerationOutcome,
   type TriviaLLMClient,
 } from '@/lib/server/trivia';
 
 /** A claim older than this is treated as a failed run and can be retried. */
 export const TRIVIA_RETRY_MS = 15 * 60 * 1000;
-/** How long to wait before topping up a pool a run left short. */
-export const TRIVIA_SHORT_RETRY_MS = 24 * 60 * 60 * 1000;
-/**
- * How long to leave a card whose article has no text, or whose pool is as
- * full as its article supports, before checking it again.
- */
-export const TRIVIA_NO_SOURCE_RETRY_MS = 30 * 24 * 60 * 60 * 1000;
-const RARITIES = Object.keys(TRIVIA_POOL_PER_RARITY);
-const POOLS = Object.values(TRIVIA_POOL_PER_RARITY);
+/** How long to leave a card the model cannot write for, before trying again. */
+export const TRIVIA_PARKED_MS = 24 * 60 * 60 * 1000;
+/** Every this many characters of article hold one more question. */
+const CHARS_PER_QUESTION = 150;
+/** Written on top of what is needed: the checks reject some. */
+const SPARE_QUESTIONS = 1;
 const DEFAULT_DAILY_CARDS = 300;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -66,43 +54,74 @@ function dailyCardLimit(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_DAILY_CARDS;
 }
 
+export interface TriviaRequest {
+  /** The player who will answer: questions they have seen do not count. */
+  viewerId?: string | null;
+  /** Questions wanted per card; one defense's worth for its rarity when left out. */
+  count?: number;
+}
+
+/** How many questions each card still lacks for this player; cards with enough are left out. */
+async function missingQuestions(
+  cardIds: readonly string[],
+  { viewerId, count }: TriviaRequest,
+): Promise<Map<string, number>> {
+  const [cards, unseen] = await Promise.all([
+    prisma.card.findMany({
+      where: { id: { in: [...cardIds] } },
+      select: { id: true, rarity: true },
+    }),
+    unseenTrivia(cardIds, viewerId),
+  ]);
+  return new Map(
+    cards
+      .map(({ id, rarity }): [string, number] => [
+        id,
+        (count ?? tacticalQuestionsForRarity(rarity)) - (unseen.get(id) ?? 0),
+      ])
+      .filter(([, missing]) => missing > 0),
+  );
+}
+
 /**
- * Claims the cards whose trivia pool is below their rarity's size and that
- * have no recent claim, within today's budget. Returns the claimed ids;
- * every other id is already covered.
+ * Claims the cards that lack questions for this player and that nobody is
+ * writing for, within today's budget. Returns how many each one lacks; every
+ * other card is already covered.
  */
 export async function claimCardsForTrivia(
   cardIds: readonly string[],
+  request: TriviaRequest = {},
   now: Date = new Date(),
-): Promise<string[]> {
+): Promise<Map<string, number>> {
   const ids = [...new Set(cardIds)].filter(Boolean);
-  if (!ids.length) return [];
-  const limit = dailyCardLimit();
-  // Today's cards: claimed in the last day, or given questions in it (a
-  // finished run moves its claim into the future, but still counts). Two
-  // index reads: joined with OR they scanned every card, 43 s in Production.
+  const claims = new Map<string, number>();
+  if (!ids.length) return claims;
+  const missing = await missingQuestions(ids, request);
+  if (!missing.size) return claims;
+  // Today's runs: claims still held, and saved ones (one card, one minute). Two index
+  // reads: joined with OR they scanned every card, 43 s in Production.
   const dayAgo = new Date(now.getTime() - DAY_MS);
   const [counted] = await prisma.$queryRaw<Array<{ started: bigint }>>`
-    SELECT count(*) AS started FROM (
-      SELECT c."id" FROM "cards" AS c
+    SELECT (
+      SELECT count(*) FROM "cards" AS c
       WHERE c."trivia_requested_at" > ${dayAgo} AND c."trivia_requested_at" <= ${now}
-      UNION
-      SELECT t."cardId" FROM "trivia_questions" AS t WHERE t."createdAt" > ${dayAgo}
-    ) AS today`;
-  const room = limit - Number(counted?.started ?? 0);
-  if (room <= 0) return [];
+    ) + (
+      SELECT count(DISTINCT (t."cardId", date_trunc('minute', t."createdAt")))
+      FROM "trivia_questions" AS t WHERE t."createdAt" > ${dayAgo}
+    ) AS started`;
+  const room = dailyCardLimit() - Number(counted?.started ?? 0);
+  if (room <= 0) return claims;
+  // Claims further ahead than a card is ever parked date from an older version.
   const claimed = await prisma.$queryRaw<Array<{ id: string }>>`
     UPDATE "cards" AS c SET "trivia_requested_at" = ${now}
-    FROM unnest(${RARITIES}::text[], ${POOLS}::int[]) AS p(rarity, pool)
-    WHERE c."id" = ANY(${ids}::text[])
-      AND p.rarity = c."rarity"::text
+    WHERE c."id" = ANY(${[...missing.keys()]}::text[])
       AND (c."trivia_requested_at" IS NULL
-        OR c."trivia_requested_at" < ${new Date(now.getTime() - TRIVIA_RETRY_MS)})
-      AND (SELECT count(*) FROM "trivia_questions" t WHERE t."cardId" = c."id") < p.pool
+        OR c."trivia_requested_at" < ${new Date(now.getTime() - TRIVIA_RETRY_MS)}
+        OR c."trivia_requested_at" > ${new Date(now.getTime() + TRIVIA_PARKED_MS)})
     RETURNING c."id"`;
   // The budget check and the claim aren't atomic, so a burst can overshoot
   // by a deck or two; release anything past the room left.
-  const kept = claimed.slice(0, room).map((row) => row.id);
+  for (const { id } of claimed.slice(0, room)) claims.set(id, missing.get(id) ?? 1);
   const released = claimed.slice(room).map((row) => row.id);
   if (released.length) {
     await prisma.card.updateMany({
@@ -110,28 +129,26 @@ export async function claimCardsForTrivia(
       data: { triviaRequestedAt: null },
     });
   }
-  return kept;
+  return claims;
 }
 
 /**
- * Tops each claimed card's pool up to what its rarity and article support,
- * saving each batch as it is written, then spaces the card's next claim (see
- * the file header). Never throws: errors are logged and the claim stays, so
- * a later duel retries after `TRIVIA_RETRY_MS`.
+ * Writes the questions each claimed card lacks, then releases or spaces its
+ * claim (see the file header). Never throws: errors are logged and the claim
+ * stays, so a later battle retries after `TRIVIA_RETRY_MS`.
  */
 export async function generateClaimedTrivia(
-  cardIds: readonly string[],
+  claims: ReadonlyMap<string, number>,
   client?: TriviaLLMClient,
 ): Promise<Map<string, TriviaGenerationOutcome>> {
   const outcomes = new Map<string, TriviaGenerationOutcome>();
-  if (!cardIds.length) return outcomes;
+  if (!claims.size) return outcomes;
   const cards = await prisma.card.findMany({
-    where: { id: { in: [...cardIds] } },
+    where: { id: { in: [...claims.keys()] } },
     select: {
       id: true,
       displayTitle: true,
       wikiTitle: true,
-      rarity: true,
       extract: true,
       snippet: true,
       categories: true,
@@ -141,35 +158,31 @@ export async function generateClaimedTrivia(
   await Promise.all(
     cards.map(async (row) => {
       try {
-        const article = await getArticlePlainText(row.wikiTitle);
+        const missing = claims.get(row.id) ?? 1;
+        const [article, stored] = await Promise.all([
+          getArticlePlainText(row.wikiTitle),
+          prisma.triviaQuestion.count({ where: { cardId: row.id } }),
+        ]);
         const card = { ...row, article };
-        const target = triviaPoolTarget(
-          triviaPoolForRarity(row.rarity),
-          tacticalQuestionsForRarity(row.rarity),
-          triviaSource(card).length,
-        );
-        const outcome = await generateTriviaForCard({ card, perCard: target, client: llm });
+        // A short article runs out of things to ask: then its oldest questions come round again.
+        const most = Math.max(missing, Math.floor(triviaSource(card).length / CHARS_PER_QUESTION));
+        const perCard = Math.min(stored + missing + SPARE_QUESTIONS, most);
+        const outcome = await generateTriviaForCard({ card, perCard, client: llm });
         outcomes.set(row.id, outcome);
         if (outcome.status === 'error') {
           console.error('[trivia-on-demand] generation failed', row.id, outcome.error);
           // A 15-minute retry suits outages, but a card the model keeps
-          // answering unusably would be paid for again on every duel.
-          if (outcome.invalidOutput) {
-            await prisma.card.update({
-              where: { id: row.id },
-              data: { triviaRequestedAt: new Date(Date.now() + TRIVIA_SHORT_RETRY_MS) },
-            });
-          }
-          return;
+          // answering unusably would be paid for again on every battle.
+          if (!outcome.invalidOutput) return;
         }
-        let wait = TRIVIA_NO_SOURCE_RETRY_MS;
-        if (outcome.status === 'generated') {
-          const stored = await prisma.triviaQuestion.count({ where: { cardId: row.id } });
-          if (stored < target) wait = TRIVIA_SHORT_RETRY_MS;
-        }
+        // Everything rejected: the claim stays, which spaces the next try.
+        if (outcome.status === 'generated' && !outcome.inserted) return;
         await prisma.card.update({
           where: { id: row.id },
-          data: { triviaRequestedAt: new Date(Date.now() + wait) },
+          data: {
+            triviaRequestedAt:
+              outcome.status === 'generated' ? null : new Date(Date.now() + TRIVIA_PARKED_MS),
+          },
         });
       } catch (error) {
         console.error('[trivia-on-demand] generation failed', row.id, error);
@@ -180,17 +193,16 @@ export async function generateClaimedTrivia(
 }
 
 /**
- * Schedules trivia generation for any of these cards that lack it, after the
- * current response is sent. Safe to call from any request: it does nothing
- * without an API key, and never throws into the caller.
+ * Schedules the writing of any questions these cards lack, after the current
+ * response is sent. Safe to call from any request: it does nothing without an
+ * API key, and never throws into the caller.
  */
-export function requestTriviaFor(cardIds: readonly string[]): void {
+export function requestTriviaFor(cardIds: readonly string[], request: TriviaRequest = {}): void {
   if (!cardIds.length || !process.env.ANTHROPIC_API_KEY) return;
   try {
     after(async () => {
       try {
-        const claimed = await claimCardsForTrivia(cardIds);
-        await generateClaimedTrivia(claimed);
+        await generateClaimedTrivia(await claimCardsForTrivia(cardIds, request));
       } catch (error) {
         console.error('[trivia-on-demand] could not generate trivia', error);
       }
@@ -198,5 +210,35 @@ export function requestTriviaFor(cardIds: readonly string[]): void {
   } catch (error) {
     // Outside a request (scripts, tests): nothing to run after.
     console.error('[trivia-on-demand] could not schedule generation', error);
+  }
+}
+
+/** Longest a defender waits for their questions. */
+export const TRIVIA_WAIT_MS = 12_000;
+const TRIVIA_POLL_MS = 700;
+/** A claim older than this is a run that died, not one still writing. */
+const WRITING_MS = 60_000;
+
+/**
+ * Waits while a card's questions for this player are being written, at most
+ * `TRIVIA_WAIT_MS`. Returns at once when they are ready or nobody is writing.
+ * Call it outside a transaction: it would hold a connection while it waits.
+ */
+export async function waitForTrivia(cardId: string, viewerId: string): Promise<void> {
+  if (!process.env.ANTHROPIC_API_KEY) return;
+  const until = Date.now() + TRIVIA_WAIT_MS;
+  try {
+    while (Date.now() < until) {
+      const card = await prisma.card.findUnique({
+        where: { id: cardId },
+        select: { triviaRequestedAt: true },
+      });
+      const since = Date.now() - (card?.triviaRequestedAt?.getTime() ?? 0);
+      if (since < 0 || since > WRITING_MS) return;
+      if (!(await missingQuestions([cardId], { viewerId })).size) return;
+      await new Promise((resolve) => setTimeout(resolve, TRIVIA_POLL_MS));
+    }
+  } catch (error) {
+    console.error('[trivia-on-demand] could not wait for trivia', error);
   }
 }

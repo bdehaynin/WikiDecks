@@ -3,8 +3,8 @@
  * ---------------------------------------------------------------------------
  * Real questions about an article, built without a network call or an AI
  * model: where is it, what was this person known for, what kind of creature
- * is it. A battle uses them for a card whose written trivia does not exist yet
- * (see `lib/server/trivia.ts`), which is most of the millions of cards.
+ * is it. A battle uses them only when the questions a model writes for it (see
+ * `lib/server/trivia-on-demand.ts`) are late or cannot be written.
  *
  * Owner's rules: never a sentence with a word missing, and never an exact
  * date or figure. A question is only asked when the text states its answer
@@ -13,7 +13,6 @@
 
 import type { BattleQuizQuestion } from '@/lib/battles';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
-import { isTopicalCategory } from '@/lib/categories/popular';
 import {
   COUNTRIES,
   COUNTRY_ALIASES,
@@ -45,8 +44,6 @@ interface Draft {
   wrong: readonly string[];
   /** Words that would hand this answer over if another question showed them. */
   reveals: readonly string[];
-  /** Asked only when the lower ones run out: the higher, the plainer. */
-  tier?: 1 | 2 | 3;
 }
 
 interface Facts {
@@ -57,7 +54,6 @@ interface Facts {
   firstSentence: string;
   /** Everything the card knows, to keep a second right answer out of the options. */
   everything: string;
-  categories: readonly string[];
   isPerson: boolean;
   /** "is" or "was", "does" or "did". */
   be: 'is' | 'was';
@@ -170,15 +166,6 @@ function describe(article: QuestionArticle, firstSentence: string): string {
   return text.replace(/\s*\([^)]*\)/g, '').trim();
 }
 
-/** Housekeeping that `isTopicalCategory` lets through, and topics that are only a date. */
-const NOT_A_TOPIC =
-  /articles|wikipedia|tracking|^cite |wikidata|webarchive|templates?\b|infobox|living people|dynamic lists|with(?:out)? (?:an? )?(?:image|errors|missing)|errors|errata|locally defined|link is|missing|harv|sfn|\d/i;
-/** Nobody's faith, origins, health, private life or crimes make a quiz answer, nor anything lewd. */
-const PRIVATE_OR_LEWD =
-  /porn|erotic|sex|nud(?:e|ity)|lgbt|gay|lesbian|bisexual|trans(?:gender|phobi)|jew|muslim|islam|sunni|shia|christians|catholics|atheis|semiti|descent|african-american|convict|criminal|murder|rape|suicide|killed|abuse|diseases?\b|people with|disorder|addict|nazi|genocide|slave/i;
-const isTopic = (name: string) =>
-  isTopicalCategory(name) && !NOT_A_TOPIC.test(name) && !PRIVATE_OR_LEWD.test(name);
-
 /** The title as a sentence says it: "the Colosseum" when the article opens with "The Colosseum". */
 function spokenName(title: string, firstSentence: string): string {
   const at = firstSentence.toLowerCase().indexOf(`the ${title.toLowerCase()} `);
@@ -218,7 +205,6 @@ function readFacts(
     description,
     firstSentence,
     everything: [article.description, article.snippet, ...categories].join(' '),
-    categories: categories.filter(isTopic),
     isPerson: born || dead || living || personLike(description),
     be:
       dead || (!living && /[–-]\s?\d{3,4}\)|\bdied\b/.test(article.description ?? ''))
@@ -713,6 +699,8 @@ function descriptionQuestion(facts: Facts): Draft | null {
   if (LISTING.test(article.title)) return null;
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
+  // A leftover kind holds anything from a sport to a sauce: no contest.
+  if (!facts.lax && kind === 'thing') return null;
   const picked: string[] = [];
   const pool = shuffled(facts.others, facts.random)
     .map(outline)
@@ -743,42 +731,6 @@ function descriptionQuestion(facts: Facts): Draft | null {
     answer: description,
     wrong: picked,
     reveals: bigWords(description),
-    tier: facts.lax ? 3 : 1,
-  };
-}
-
-/** The most telling category, against categories of other articles. Nearly every card has one. */
-function topicQuestion(facts: Facts): Draft | null {
-  const usable = (name: string, title: string) =>
-    name.length <= 48 && name.includes(' ') && (facts.lax || !sharesWord(name, title));
-  const answer = shuffled(facts.categories, facts.random).find((name) =>
-    usable(name, facts.article.title),
-  );
-  if (!answer) return null;
-  const wrong: string[] = [];
-  // Topics of the same kind of article first: "Almond confectionery" fools nobody about a singer.
-  const kind = descriptionKind(facts.description, facts.isPerson);
-  const near = shuffled(facts.others, facts.random).sort(
-    (a, b) => Number(outline(b).kind === kind) - Number(outline(a).kind === kind),
-  );
-  for (const other of near) {
-    const name = (other.categories ?? []).find(
-      (entry) =>
-        isTopic(entry) &&
-        usable(entry, facts.article.title) &&
-        !sharesWord(entry, facts.everything) &&
-        !wrong.some((taken) => sharesWord(taken, entry)),
-    );
-    if (name) wrong.push(name);
-    if (wrong.length === 3) break;
-  }
-  return {
-    kind: 'topic',
-    prompt: `Which of these lists ${facts.plural ? 'do' : 'does'} ${facts.name} belong on?`,
-    answer,
-    wrong,
-    reveals: bigWords(answer),
-    tier: facts.lax ? 3 : 2,
   };
 }
 
@@ -791,9 +743,6 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   regionQuestion,
   placeQuestion,
   centuryQuestion,
-  kindQuestion,
-  descriptionQuestion,
-  topicQuestion,
 ];
 
 function whole(draft: Draft | null): draft is Draft {
@@ -804,13 +753,16 @@ function whole(draft: Draft | null): draft is Draft {
   );
 }
 
+/** Too easy to ask beside a written question; see the last resort in `articleQuestions`. */
+export const LAST_RESORT_IDS: ReadonlySet<string> = new Set(['article-what', 'article-kind']);
+
 /** Longest explanation shown under an answered question. */
 const EXPLANATION_CHARS = 320;
 
 /**
  * Up to `limit` questions about the article, each on a different fact. Wrong
  * options come from fixed lists of the same kind of thing; `others`, a handful
- * of other articles, allow two more kinds of question.
+ * of other articles, serve the last resort.
  */
 export function articleQuestions(
   article: QuestionArticle,
@@ -823,10 +775,13 @@ export function articleQuestions(
   const usable = shuffled(RULES, random)
     .map((rule) => rule(facts))
     .filter(whole);
-  const lax = { ...facts, lax: true };
-  const drafts = (usable.length ? usable : [descriptionQuestion(lax), topicQuestion(lax)])
-    .filter(whole)
-    .sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0));
+  // "What is it?" is too easy to ask by choice: only when there is nothing else, so that a
+  // battle is never stuck while the model that writes the real questions is down.
+  const lastResort = () =>
+    kindQuestion(facts) ??
+    descriptionQuestion(facts) ??
+    descriptionQuestion({ ...facts, lax: true });
+  const drafts = (usable.length ? usable : [lastResort()]).filter(whole);
   const chosen: Draft[] = [];
   for (const draft of drafts) {
     if (chosen.length >= limit) break;

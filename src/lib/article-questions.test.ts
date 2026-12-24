@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { articleQuestions, articleSentences, type QuestionArticle } from './article-questions';
+import {
+  LAST_RESORT_IDS,
+  articleQuestions,
+  articleSentences,
+  type QuestionArticle,
+} from './article-questions';
 
 /** Repeatable draws. */
 function seeded(seed: number): () => number {
@@ -161,19 +166,17 @@ describe('questions about an article', () => {
     }
   });
 
-  it('falls back to what it is or its topic, then to a question its title hints at', () => {
-    const tide: QuestionArticle = {
+  it('asks what it is only when there is nothing better to ask', () => {
+    const tide = {
       title: 'Tide',
       description: 'Change in sea level due to gravity',
       snippet: 'Tides are the rise and fall of sea levels.',
-      categories: ['All articles with unsourced statements', 'Geophysics topics'],
+      categories: ['Geophysics topics'],
     };
-    const asked = answers(tide);
-    expect(asked['What is Tide?']).toBe('Change in sea level due to gravity');
-    expect(Object.values(asked)).toContain('Geophysics topics');
-    expect(Object.values(asked)).not.toContain('All articles with unsourced statements');
+    expect(answers(tide)).toEqual({ 'What is Tide?': 'Change in sea level due to gravity' });
     const hinted = { title: 'Cave', description: 'Natural cave underground', snippet: 'A cave.' };
     expect(all(hinted).length).toBeGreaterThan(0);
+    expect(all(aldrin).some((q) => LAST_RESORT_IDS.has(q.id))).toBe(false);
   });
 
   it('gives nothing for a card without text', () => {

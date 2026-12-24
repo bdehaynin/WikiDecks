@@ -41,9 +41,9 @@ import {
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { collectionLocks } from '@/lib/server/collection-tools';
-import { articleQuestions, type QuestionArticle } from '@/lib/article-questions';
+import { articleQuestions, LAST_RESORT_IDS, type QuestionArticle } from '@/lib/article-questions';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
-import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
+import { requestTriviaFor, waitForTrivia } from '@/lib/server/trivia-on-demand';
 import {
   TACTICAL_QUESTIONS_PER_RARITY,
   tacticalQuestionsForRarity,
@@ -783,22 +783,36 @@ async function ownedCards(
 }
 
 /**
- * Quizzes are built when both decks lock, often before a card's trivia has
- * been written (see trivia-on-demand.ts). When the card attacks, a quiz made
- * only of backup questions is rebuilt from its trivia if that is ready now,
- * picked against the defender's history.
+ * Quizzes are built when both decks lock, before the model has written this
+ * battle's questions (see trivia-on-demand.ts). When the defender opens the
+ * first one, the quiz is drawn again: questions they have never seen, else
+ * the ones the game built.
  */
-async function refreshQuizForAttack(
+async function freshQuiz(
   card: BattleCard,
   quiz: BattleQuizQuestion[],
   defenderId: string,
   random: () => number,
   tx: Tx,
 ): Promise<BattleQuizQuestion[]> {
-  if (quiz.some((question) => question.id.startsWith('trivia-'))) return quiz;
   const count = tacticalQuestionsForRarity(card.rarity);
   const trivia = (await loadTriviaQuizzes([card.id], count, random, defenderId, tx)).get(card.id);
-  return trivia?.length ? withTrivia(trivia, quiz, count) : quiz;
+  if (!trivia?.length) return quiz;
+  const built = quiz.filter((q) => !q.id.startsWith('trivia-') && !LAST_RESORT_IDS.has(q.id));
+  return withTrivia(trivia, built, count);
+}
+
+/** Gives the model a few seconds to finish the questions a defender is about to open. */
+async function waitForDefenseQuiz(id: string, viewerId: string, copyId: string): Promise<void> {
+  const battle = await prisma.wikiBattle.findUnique({ where: { id }, select: { state: true } });
+  const state = battle?.state as unknown as BattleState | undefined;
+  const pending = state?.pending;
+  if (!pending || pending.attackerId === viewerId || pending.cardId !== copyId) return;
+  if (pending.openedAt || pending.answers.length) return;
+  const players = state.players;
+  if (!players.some((p) => p.id === viewerId && !p.isBot)) return;
+  const card = players.flatMap((p) => p.deck).find((c) => c.copyId === copyId);
+  if (card) await waitForTrivia(card.id, viewerId);
 }
 
 export type BattleAction =
@@ -812,6 +826,7 @@ export async function battleAction(
   viewerId: string,
   input: BattleAction,
 ): Promise<BattleView> {
+  if (input.action === 'open_question') await waitForDefenseQuiz(id, viewerId, input.cardId);
   // Read before the transaction: the trending list and the links between the
   // deck's articles may need network calls.
   const locksDeck = input.action === 'submit_deck';
@@ -939,7 +954,7 @@ export async function battleAction(
               // so a very short summary can give none. Its trivia is written
               // from the full article in the background, so it can be tried
               // again shortly.
-              if (!quiz.length) requestTriviaFor([card.id]);
+              if (!quiz.length) requestTriviaFor([card.id], { viewerId: other.id });
               requireRule(
                 quiz.length >= 1,
                 process.env.ANTHROPIC_API_KEY
@@ -999,14 +1014,6 @@ export async function battleAction(
               answers: [],
               openedAt: null,
             };
-            state.quizzes[input.cardId] = await refreshQuizForAttack(
-              me.deck.find((c) => c.copyId === input.cardId)!,
-              state.quizzes[input.cardId] ?? [],
-              other.id,
-              random,
-              tx,
-            );
-            await markTriviaSeen(other.id, state.quizzes[input.cardId] ?? [], tx);
           } else if (input.action === 'open_question') {
             const pending = state.pending;
             requireRule(
@@ -1014,18 +1021,14 @@ export async function battleAction(
               'There is no attack for you to defend.',
             );
             requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
-            // The trivia may have been finished while the attack was waiting. A player run by the
-            // game has already picked its answer, so its questions stay.
+            // Drawn now, so that the questions written for this battle are in. A player run by
+            // the game has already picked its answers, so its questions stay.
             if (!me.isBot && !pending.answers.length && !pending.openedAt) {
+              const card = other.deck.find((c) => c.copyId === pending.cardId)!;
               const quiz = state.quizzes[pending.cardId] ?? [];
-              const card = other.deck.find((c) => c.copyId === pending.cardId);
-              const fresh = card
-                ? await refreshQuizForAttack(card, quiz, viewerId, random, tx)
-                : quiz;
-              if (fresh !== quiz) {
-                state.quizzes[pending.cardId] = fresh;
-                await markTriviaSeen(viewerId, fresh, tx);
-              }
+              const fresh = await freshQuiz(card, quiz, viewerId, random, tx);
+              state.quizzes[pending.cardId] = fresh;
+              await markTriviaSeen(viewerId, fresh, tx);
             }
             // Opening twice keeps the first clock: reloading never buys time.
             pending.openedAt ??= now;
@@ -1173,10 +1176,17 @@ export async function battleAction(
       { timeout: 15_000 },
     ),
   );
-  // Written now, so that it is ready when the card attacks. Two players run by the game would
-  // spend the day's budget on questions nobody reads.
-  if (locksDeck && view.players.some((player) => !player.isBot)) {
-    requestTriviaFor(view.players.find((p) => p.id === viewerId)!.deck.map((card) => card.id));
+  // The model writes the questions of this battle now, for the player who will answer them:
+  // nobody reads the ones a player run by the game answers. Asked again when the card attacks,
+  // for a run that failed; it does nothing when they are there.
+  const defender = view.players.find((p) => p.id !== viewerId)!;
+  if (!defender.isBot && (locksDeck || input.action === 'submit_attack')) {
+    const deck = view.players.find((p) => p.id === viewerId)!.deck;
+    const cards = locksDeck ? deck : deck.filter((c) => c.copyId === view.pending?.cardId);
+    requestTriviaFor(
+      cards.map((card) => card.id),
+      { viewerId: defender.id },
+    );
   }
   return view;
 }
@@ -1227,7 +1237,7 @@ export async function createParty(hostId: string) {
     }
     throw new BattleError('Could not reserve a group code. Please try again.', 503);
   });
-  requestTriviaFor(filler);
+  requestTriviaFor(filler, { viewerId: hostId, count: 1 });
   return party;
 }
 
@@ -1380,7 +1390,7 @@ export async function partyAction(
               pool.map((entry) => entry.card.id),
               1,
               random,
-              null,
+              viewerId,
               tx,
             );
             state.questions = pool.flatMap((entry) => {
@@ -1399,6 +1409,12 @@ export async function partyAction(
                   ]
                 : [];
             });
+            // The host stands for the group: what they have been asked comes round last.
+            await markTriviaSeen(
+              viewerId,
+              state.questions.map((question) => question.quiz),
+              tx,
+            );
             requireRule(state.questions.length > 0, 'No cards available to generate questions.');
             state.index = 0;
             hostId = viewerId;

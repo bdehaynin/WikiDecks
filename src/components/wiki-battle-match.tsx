@@ -866,7 +866,11 @@ function DefenseQuiz({
       ) : null}
       {defending && !open && answeredCount < pending.total ? (
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
-          {answeredCount === 0 ? 'Start defending' : 'Next question'}
+          {answeredCount > 0
+            ? 'Next question'
+            : busy
+              ? 'Getting your questions ready...'
+              : 'Start defending'}
         </button>
       ) : null}
     </section>
