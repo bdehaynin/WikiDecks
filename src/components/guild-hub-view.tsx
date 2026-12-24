@@ -249,7 +249,7 @@ function GuildMenu({
 }) {
   const { open, setOpen, root } = useMenu();
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative ml-auto">
       <button
         type="button"
         className="btn-ghost max-sm:min-w-11 max-sm:px-2"

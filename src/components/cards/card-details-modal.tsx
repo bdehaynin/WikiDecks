@@ -628,8 +628,8 @@ export function CardDetailsModal({
               shows none. Phones scroll the dialog itself, once. */}
           <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex items-start justify-between gap-3 max-md:flex-wrap">
+                <div className="min-w-0 max-md:flex-[1_1_7rem]">
                   <h2 className="line-clamp-4 text-xl font-bold text-ink [overflow-wrap:anywhere]">
                     {card.displayTitle}
                   </h2>
