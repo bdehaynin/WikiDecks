@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   areFriends: vi.fn(),
   giftFind: vi.fn(),
   giftCreate: vi.fn(),
+  giftClaim: vi.fn(),
   userUpdate: vi.fn(),
   queryRaw: vi.fn(),
 }));
@@ -13,7 +14,11 @@ vi.mock('server-only', () => ({}));
 vi.mock('./social', () => ({ areFriends: mocks.areFriends }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
-    proGift: { findUnique: mocks.giftFind, create: mocks.giftCreate },
+    proGift: {
+      findUnique: mocks.giftFind,
+      create: mocks.giftCreate,
+      updateMany: mocks.giftClaim,
+    },
     user: { findUnique: mocks.findUser, update: mocks.userUpdate },
     $queryRaw: mocks.queryRaw,
   };
@@ -25,7 +30,7 @@ vi.mock('@/lib/prisma', () => {
   };
 });
 
-import { checkGiftRecipient, grantProGift } from './pro-gifts';
+import { checkGiftRecipient, grantProGift, reverseProGift } from './pro-gifts';
 
 const NOW = new Date('2026-12-20T12:00:00Z');
 
@@ -124,5 +129,20 @@ describe('grantProGift', () => {
       await grantProGift({ ...session, metadata: { ...session.metadata, months: '24' } }, NOW),
     ).toBe('invalid');
     expect(mocks.giftCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('reverseProGift', () => {
+  it('takes the time off once when Stripe announces a dispute twice at once', async () => {
+    mocks.giftFind.mockResolvedValue({
+      id: 'g1',
+      recipientId: 'u-friend',
+      startsAt: NOW,
+      endsAt: new Date('2027-01-20T12:00:00Z'),
+    });
+    mocks.giftClaim.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    expect(await reverseProGift('cs')).toBe('u-friend');
+    expect(await reverseProGift('cs')).toBeNull();
+    expect(mocks.userUpdate).toHaveBeenCalledTimes(1);
   });
 });

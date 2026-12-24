@@ -92,6 +92,39 @@ describe('questions about an article', () => {
     expect(asked['In which century was Ada Example born?']).toBe('18th century');
   });
 
+  it('does not take someone from Dominica, or a friar, for a citizen of the Dominican Republic', () => {
+    const player = (snippet: string, category = 'Living people') =>
+      answers({
+        title: 'Joe Example',
+        description: 'Dominican cricketer',
+        snippet,
+        categories: ['1980 births', category],
+      })['Which country does Joe Example come from?'];
+    expect(player('Joe Example is a Dominican cricketer from Roseau, Dominica.')).toBeUndefined();
+    expect(player('Joe Example is a Dominican cricketer.', 'Dominican Republic cricketers')).toBe(
+      'Dominican Republic',
+    );
+  });
+
+  it('does not offer a second school the person went to', () => {
+    const asked = all({
+      title: 'Joe Example',
+      description: 'American lawyer (born 1950)',
+      snippet: 'Joe Example is an American lawyer.',
+      categories: [
+        '1950 births',
+        'Dartmouth College alumni',
+        'Alumni of Balliol College, Oxford',
+        'Harvard Law School alumni',
+      ],
+    }).filter((q) => q.prompt === 'Where did Joe Example study?');
+    expect(asked.length).toBeGreaterThan(0);
+    for (const { options } of asked) {
+      expect(options).not.toContain('University of Oxford');
+      expect(options).not.toContain('Harvard University');
+    }
+  });
+
   it('asks what kind of creature a species is, among creatures of its group', () => {
     const [question] = articleQuestions(
       {

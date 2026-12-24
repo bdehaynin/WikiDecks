@@ -169,6 +169,9 @@ export async function persistProfile(
   // first non-maintenance category stands in until the next re-seed ranks
   // the full catalogue properly.
   const primaryCategory = primaryCategoryFor(profile.categories, new Map());
+  // Every file page has categories (its licence at least), so none means that the lookup failed.
+  // Then the stored picture stays, and so does its blur.
+  const pictureUnread = picture !== null && !profile.isCustomArtwork && fileCategories.length === 0;
   const created = await prisma.card.upsert({
     where: { wikiTitle: profile.wikiTitle },
     create: {
@@ -204,21 +207,26 @@ export async function persistProfile(
             displayTitle: profile.displayTitle,
             snippet,
             extract: profile.extract,
-            imageUrl: picture,
-            isSensitive,
+            ...(pictureUnread ? {} : { imageUrl: picture }),
+            ...(pictureUnread && !isSensitive ? {} : { isSensitive }),
           }),
       ...(profile.customImageUrl
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
         : {}),
       rarity: profile.rarity,
       articleBytes: profile.metrics?.sizeBytes,
-      qScore: profile.qScore ?? 25,
-      qualitySource: profile.qualitySource ?? 'fallback',
+      // Without an answer about quality, the score read last time beats a guess.
+      ...(profile.degraded?.includes('quality')
+        ? {}
+        : {
+            qScore: profile.qScore ?? 25,
+            qualitySource: profile.qualitySource ?? 'fallback',
+            def: profile.def,
+          }),
       revisionId: profile.revisionId ?? null,
       statsVersion: 2,
       statsSourceIndexId: profile.statsSourceIndexId ?? null,
       atk: profile.atk,
-      def: profile.def,
       pageviews: profile.pageviews,
       categories: profile.categories,
       ...(primaryCategory ? { primaryCategory } : {}),

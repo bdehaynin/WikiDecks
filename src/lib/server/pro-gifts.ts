@@ -143,7 +143,13 @@ export async function grantProGift(
 export async function reverseProGift(sessionId: string): Promise<string | null> {
   return prisma.$transaction(async (tx) => {
     const gift = await tx.proGift.findUnique({ where: { stripeSessionId: sessionId } });
-    if (!gift || gift.reversedAt) return null;
+    if (!gift) return null;
+    // Stripe announces one dispute twice, sometimes at once: only the first may take time off.
+    const claimed = await tx.proGift.updateMany({
+      where: { id: gift.id, reversedAt: null },
+      data: { reversedAt: new Date() },
+    });
+    if (claimed.count === 0) return null;
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${gift.recipientId} FOR UPDATE`;
     const recipient = await tx.user.findUnique({
       where: { id: gift.recipientId },
@@ -151,7 +157,6 @@ export async function reverseProGift(sessionId: string): Promise<string | null> 
     });
     if (!recipient) return null;
     await tx.user.update({ where: { id: gift.recipientId }, data: revokeGift(recipient, gift) });
-    await tx.proGift.update({ where: { id: gift.id }, data: { reversedAt: new Date() } });
     return gift.recipientId;
   });
 }

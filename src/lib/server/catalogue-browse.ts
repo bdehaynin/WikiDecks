@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { computeAtk, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { normalizedTitle, type IndexedCatalogueSort } from '@/lib/catalogue-browse';
+import { typedText } from '@/lib/search-text';
 import { getActiveSourceIndex } from './catalogue-source-index';
 
 const tierOrder = [...RARITY_TIERS].reverse();
@@ -95,7 +96,7 @@ export async function browseCatalogue(options: {
   const tiers = tierOrder.filter(
     (tier) => !options.rarities.length || options.rarities.includes(tier),
   );
-  const q = normalizedTitle(options.q.trim());
+  const q = normalizedTitle(typedText(options.q).trim());
   // Search is an indexed title-prefix lookup, never an unbounded blob scan.
   if (q && options.sort.startsWith('atk'))
     throw new CatalogueCursorError('Choose name or rarity sorting when searching article titles.');

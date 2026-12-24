@@ -304,6 +304,10 @@ function originQuestion(facts: Facts): Draft | null {
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
+  // Also the people of Dominica, and the friars.
+  if (country.name === 'Dominican Republic' && !mentions(facts.everything, country.name)) {
+    return null;
+  }
   // "Norse mythology", "English-language": the word must describe the subject itself.
   const word = country.demonyms.find((demonym) => facts.description.startsWith(demonym));
   if (
@@ -714,6 +718,14 @@ function fill(prompt: string, facts: Facts): string {
 }
 
 /** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
+/** Whether the article names the school by its short name ("Oxford", "Berkeley"). */
+function namesSchool(facts: Facts, school: string): boolean {
+  const names = school
+    .replace(/\b(?:University|College|of|at|New York|New|the)\b/g, ' ')
+    .match(/[A-Z]\w{3,}/g);
+  return (names ?? []).some((name) => mentions(facts.everything, name));
+}
+
 function categoryQuestion(facts: Facts): Draft | null {
   for (const fact of shuffled(CATEGORY_FACTS, facts.random)) {
     if ((fact.about === 'person') !== facts.isPerson) continue;
@@ -727,6 +739,8 @@ function categoryQuestion(facts: Facts): Draft | null {
     if (!answer || sharesWord(facts.article.title, answer)) continue;
     const wrong = shuffled(fact.wrong, facts.random)
       .filter((other) => !sharesWord(other, answer) && !mentions(facts.everything, other))
+      // "Balliol College, Oxford" and "Harvard Law School" are Oxford and Harvard too.
+      .filter((other) => fact.kind !== 'study' || !namesSchool(facts, other))
       .slice(0, 3);
     if (wrong.length < 3) continue;
     return {
