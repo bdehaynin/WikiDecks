@@ -263,7 +263,12 @@ export function CatalogView({
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
       {error && cards.length === 0 ? null : (
-        <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
+        <CatalogStatistics
+          counts={countByRarity}
+          total={totalCount}
+          capped={totalCapped}
+          busy={isLoading}
+        />
       )}
 
       <div className="panel space-y-4 p-4">

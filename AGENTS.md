@@ -266,3 +266,6 @@ One line each, newest last.
 - 2026-12-24: two rewards claimed at once each read the title list and wrote it back whole, so a title
   was lost. Lock the player's row before such a write, with `FOR NO KEY UPDATE` if the transaction
   already added a row that points to the player: a plain `FOR UPDATE` deadlocks there.
+- 2026-12-24: the trigram index is slow for words of one or two letters: "of" or "10" in the Catalog
+  took 15 s on the live site. Ask for title starts as ranges (`titleStartsWith()`), and give any
+  search over all cards a time limit with a second way to answer (`withinTime()`).

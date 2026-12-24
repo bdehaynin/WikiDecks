@@ -38,6 +38,43 @@ export function likeLiteral(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
 }
 
+/** Up to this many letters, every mix of capitals is asked for (16 forms). */
+const MIXED_CASE_LETTERS = 4;
+
+/**
+ * The ways a title that starts with `text` can be capitalised. A starts-with that ignores case has
+ * only the trigram index, where "of" is in one title out of ten: 15 s on the live catalogue. Each of
+ * these is a plain range of the title index instead. Long texts get the usual spellings only.
+ */
+export function capitalForms(text: string): string[] {
+  const letters = [...text];
+  const swaps = letters.map((letter) => [
+    ...new Set(
+      [letter.toLowerCase(), letter.toUpperCase()].filter((form) => [...form].length === 1),
+    ),
+  ]);
+  if (swaps.filter((forms) => forms.length > 1).length <= MIXED_CASE_LETTERS) {
+    return swaps.reduce<string[]>(
+      (starts, forms, index) =>
+        starts.flatMap((start) =>
+          (forms.length ? forms : [letters[index]!]).map((form) => start + form),
+        ),
+      [''],
+    );
+  }
+  const lower = text.toLowerCase();
+  const first = (word: string) => word.replace(/^./u, (letter) => letter.toUpperCase());
+  return [
+    ...new Set([
+      text,
+      lower,
+      first(lower),
+      lower.split(' ').map(first).join(' '),
+      text.toUpperCase(),
+    ]),
+  ];
+}
+
 /*
  * The plain form of a title: lower case, no accents or punctuation, and dashes
  * as spaces. "Pokémon", "Spider-Man" and "McDonald's" are "pokemon",

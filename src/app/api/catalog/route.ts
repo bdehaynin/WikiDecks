@@ -29,7 +29,8 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
-import { cardSearch, likeLiteral, searchesInside, typedText } from '@/lib/search-text';
+import { cardSearch, searchesInside, typedText } from '@/lib/search-text';
+import { titleStartsWith, titleStartsWithSql, withinTime } from '@/lib/server/catalogue-search';
 import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
@@ -64,12 +65,19 @@ type RarityBucket = { rarity: RarityTier; count: number };
 /**
  * Per-rarity totals for the filter. A wishlist is small enough to count
  * exactly; rarity alone reads the counters; a text search stops counting at
- * SEARCH_COUNT_CAP.
+ * SEARCH_COUNT_CAP, and gives up (null) when that takes too long.
  */
 async function countMatches(
   where: Prisma.CardWhereInput,
-  filter: { search: string; plain: string[]; wishlistOnly: boolean; rarities: RarityTier[] },
-): Promise<{ counts: RarityBucket[]; capped: boolean }> {
+  filter: {
+    search: string;
+    /** Cards whose title starts with the search, for one too short to look inside texts. */
+    titleStart: Prisma.Sql;
+    plain: string[];
+    wishlistOnly: boolean;
+    rarities: RarityTier[];
+  },
+): Promise<{ counts: RarityBucket[]; capped: boolean } | null> {
   if (filter.wishlistOnly) {
     const buckets = await prisma.card.groupBy({ by: ['rarity'], where, _count: { rarity: true } });
     return {
@@ -92,24 +100,24 @@ async function countMatches(
   // Prisma puts every limited read in id order, and then a common word is looked for card by card
   // instead of in the text indexes. The order does not matter for a count.
   const inside = Prisma.sql`ILIKE ${`%${filter.search}%`}`;
-  const sample = searchesInside(filter.search)
-    ? await prisma.$queryRaw<Array<{ rarity: string }>>(Prisma.sql`
-        SELECT rarity::text AS rarity FROM cards
-        WHERE ("displayTitle" ${inside} OR "wikiTitle" ${inside} OR snippet ${inside}
-          ${filter.plain.length ? Prisma.sql`OR id IN (${Prisma.join(filter.plain)})` : Prisma.empty})
-          ${
-            filter.rarities.length
-              ? // Compared as the enum: a cast to text would skip the rarity index.
-                Prisma.sql`AND rarity IN (${Prisma.join(filter.rarities.map((tier) => Prisma.sql`${tier}::"Rarity"`))})`
-              : Prisma.empty
-          }
-        LIMIT ${SEARCH_COUNT_CAP + 1}
-      `)
-    : await prisma.card.findMany({
-        where,
-        select: { rarity: true },
-        take: SEARCH_COUNT_CAP + 1,
-      });
+  const matching = searchesInside(filter.search)
+    ? Prisma.sql`"displayTitle" ${inside} OR "wikiTitle" ${inside} OR snippet ${inside}`
+    : filter.titleStart;
+  const sample = await withinTime(() =>
+    prisma.$queryRaw<Array<{ rarity: string }>>(Prisma.sql`
+      SELECT rarity::text AS rarity FROM cards
+      WHERE (${matching}
+        ${filter.plain.length ? Prisma.sql`OR id IN (${Prisma.join(filter.plain)})` : Prisma.empty})
+        ${
+          filter.rarities.length
+            ? // Compared as the enum: a cast to text would skip the rarity index.
+              Prisma.sql`AND rarity IN (${Prisma.join(filter.rarities.map((tier) => Prisma.sql`${tier}::"Rarity"`))})`
+            : Prisma.empty
+        }
+      LIMIT ${SEARCH_COUNT_CAP + 1}
+    `),
+  );
+  if (!sample) return null;
   const capped = sample.length > SEARCH_COUNT_CAP;
   const byRarity = new Map<RarityTier, number>();
   for (const row of capped ? sample.slice(0, SEARCH_COUNT_CAP) : sample) {
@@ -160,9 +168,13 @@ export async function GET(request: Request) {
   const search = cardSearch(searchParams.get('q')).slice(0, 200);
   const typed = typedText(searchParams.get('q')).slice(0, 200);
   // Punctuation alone ("!!!") gives the indexes nothing: only the exact title.
-  const titleStart = /[\p{L}\p{N}]/u.test(typed)
-    ? { startsWith: likeLiteral(typed), mode: 'insensitive' as const }
-    : { equals: typed };
+  const written = /[\p{L}\p{N}]/u.test(typed);
+  const titleStart = written
+    ? titleStartsWith(typed)
+    : [{ displayTitle: typed }, { wikiTitle: typed }];
+  const titleStartSql = written
+    ? titleStartsWithSql(typed)
+    : Prisma.sql`"displayTitle" = ${typed} OR "wikiTitle" = ${typed}`;
   const rarities = [
     ...new Set(
       [...(searchParams.get('rarities')?.split(',') ?? []), searchParams.get('rarity') ?? '']
@@ -210,11 +222,7 @@ export async function GET(request: Request) {
       ...(search
         ? {
             OR: !searchesInside(search)
-              ? [
-                  { displayTitle: titleStart },
-                  { wikiTitle: titleStart },
-                  ...(plain.length ? [{ id: { in: plain } }] : []),
-                ]
+              ? [...titleStart, ...(plain.length ? [{ id: { in: plain } }] : [])]
               : [
                   { displayTitle: { contains: search, mode: 'insensitive' as const } },
                   { wikiTitle: { contains: search, mode: 'insensitive' as const } },
@@ -238,19 +246,33 @@ export async function GET(request: Request) {
         const place = new Map(ids.map((id, index) => [id, index]));
         return cards.sort((a, b) => place.get(a.id)! - place.get(b.id)!);
       }
-      return prisma.card.findMany({
-        where,
-        orderBy,
-        skip: offset,
-        take: limit,
-        select: CARD_FACE_SELECT,
-      });
+      const page = (filter: Prisma.CardWhereInput) =>
+        prisma.card.findMany({
+          where: filter,
+          orderBy,
+          skip: offset,
+          take: limit,
+          select: CARD_FACE_SELECT,
+        });
+      if (wishlistOnly || !search) return page(where);
+      return (
+        (await withinTime(() => page(where))) ??
+        (await withinTime(() => page(where), true)) ??
+        page({ ...where, OR: titleStart })
+      );
     };
     const [rows, tally] = await Promise.all([
       offset > MAX_CATALOGUE_OFFSET ? [] : readPage(),
-      countMatches(where, { search, plain, wishlistOnly, rarities }),
+      countMatches(where, { search, titleStart: titleStartSql, plain, wishlistOnly, rarities }),
     ]);
-    const { counts, capped } = tally;
+    // Not counted in time: the cards read so far, and more when the page is full.
+    const { counts, capped } = tally ?? {
+      counts: RARITY_TIERS.map((rarity) => ({
+        rarity,
+        count: rows.filter((row) => row.rarity === rarity).length,
+      })),
+      capped: rows.length === limit,
+    };
 
     // Discovery: when the local catalogue runs thin on a real query,
     // offer live Wikipedia titles the player can mint on demand. Never
@@ -273,7 +295,9 @@ export async function GET(request: Request) {
     for (const bucket of counts) {
       countByRarity[bucket.rarity as RarityTier] = bucket.count;
     }
-    const total = Object.values(countByRarity).reduce((sum, count) => sum + count, 0);
+    const total = tally
+      ? Object.values(countByRarity).reduce((sum, count) => sum + count, 0)
+      : offset + rows.length;
 
     return NextResponse.json(
       {

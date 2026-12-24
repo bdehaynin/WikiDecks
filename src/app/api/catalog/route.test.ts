@@ -23,8 +23,11 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     card: { findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
     $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn((reads: Promise<unknown>[]) => Promise.all(reads)),
   },
 }));
+vi.mock('@/lib/server/plain-search', () => ({ plainMatches: vi.fn(async () => []) }));
 vi.mock('@/lib/wikipedia', () => ({ searchWikipediaTitles: vi.fn() }));
 vi.mock('@/lib/server/catalogue-counts', () => ({ catalogueRarityCounts: vi.fn() }));
 vi.mock('@/lib/server/wishlist-links', () => ({
@@ -195,10 +198,50 @@ describe('GET /api/catalog paging', () => {
     await GET(new Request('http://localhost/api/catalog?q=ad'));
     expect(mockedFind.mock.calls[0]?.[0]?.where).toEqual({
       OR: [
-        { displayTitle: { startsWith: 'ad', mode: 'insensitive' } },
-        { wikiTitle: { startsWith: 'ad', mode: 'insensitive' } },
+        { displayTitle: { gte: 'ad', lt: 'ae' } },
+        { wikiTitle: { gte: 'ad', lt: 'ae' } },
+        { displayTitle: { gte: 'aD', lt: 'aE' } },
+        { wikiTitle: { gte: 'aD', lt: 'aE' } },
+        { displayTitle: { gte: 'Ad', lt: 'Ae' } },
+        { wikiTitle: { gte: 'Ad', lt: 'Ae' } },
+        { displayTitle: { gte: 'AD', lt: 'AE' } },
+        { wikiTitle: { gte: 'AD', lt: 'AE' } },
       ],
     });
+  });
+
+  it('walks the sorted cards when small words keep the text index busy', async () => {
+    const tooLong = Object.assign(new Error('canceling statement due to statement timeout'), {
+      code: 'P2010',
+    });
+    mockedRaw.mockRejectedValue(tooLong);
+    mockedFind.mockRejectedValueOnce(tooLong);
+    mockedFind.mockResolvedValue([
+      { wikiTitle: 'The Office', displayTitle: 'The Office', snippet: '', rarity: 'RARE' },
+    ] as never);
+    const res = await GET(new Request('http://localhost/api/catalog?q=the+of&limit=1'));
+    expect(res.status).toBe(200);
+    expect(mockedFind.mock.calls[1]?.[0]).toEqual(mockedFind.mock.calls[0]?.[0]);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ totalCount: 1, totalCountCapped: true, returnedCount: 1 }),
+    );
+  });
+
+  it('still answers with titles that start with the search when both ways take too long', async () => {
+    const tooLong = new Error('canceling statement due to statement timeout');
+    mockedRaw.mockRejectedValue(tooLong);
+    mockedFind.mockRejectedValueOnce(tooLong).mockRejectedValueOnce(tooLong);
+    const res = await GET(new Request('http://localhost/api/catalog?q=the+of'));
+    expect(res.status).toBe(200);
+    expect(mockedFind.mock.calls[2]?.[0]?.where?.OR).toContainEqual({
+      displayTitle: { gte: 'The Of', lt: 'The Og' },
+    });
+  });
+
+  it('does not hide a real database error', async () => {
+    mockedFind.mockRejectedValue(new Error('connection refused'));
+    const res = await GET(new Request('http://localhost/api/catalog?q=the+of'));
+    expect(res.status).toBe(500);
   });
 });
 

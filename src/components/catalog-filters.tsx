@@ -18,10 +18,13 @@ const TIERS = [...RARITY_TIERS].reverse();
 export function CatalogStatistics({
   counts,
   total,
+  capped = false,
   busy,
 }: {
   counts: Partial<Record<RarityTier, number>>;
   total: number;
+  /** There are more matches than were counted: the split would only cover those counted. */
+  capped?: boolean;
   busy: boolean;
 }) {
   return (
@@ -33,18 +36,20 @@ export function CatalogStatistics({
       <p className="text-sm font-semibold text-ink" role="status">
         {busy
           ? 'Updating cards…'
-          : `${formatNumber(total)} ${total === 1 ? 'card' : 'cards'} found`}
+          : `${formatNumber(total)}${capped ? '+' : ''} ${total === 1 && !capped ? 'card' : 'cards'} found`}
       </p>
-      <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-        {TIERS.map((tier) => (
-          <div key={tier} className="flex items-baseline gap-1">
-            <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
-            <dd className="font-mono tabular-nums text-ink-muted">
-              {busy ? '…' : formatNumber(counts[tier] ?? 0)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {capped && !busy ? null : (
+        <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {TIERS.map((tier) => (
+            <div key={tier} className="flex items-baseline gap-1">
+              <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
+              <dd className="font-mono tabular-nums text-ink-muted">
+                {busy ? '…' : formatNumber(counts[tier] ?? 0)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }
