@@ -36,6 +36,7 @@ import {
 } from '@/lib/api-client';
 import { formatClock, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -43,10 +44,12 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { EmptyState } from './empty-state';
 import { ChatDay } from './chat-day';
 import { LoadError } from './load-error';
+import { NewMessagesButton } from './new-messages-button';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
 import { useDialogControls } from './use-dialog-controls';
+import { useStayAtEnd } from './use-stay-at-end';
 
 const CHAT_POLL_MS = 5_000;
 
@@ -253,7 +256,9 @@ function GuildBrowser({
               <div className="flex items-start gap-3">
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
                 <div className="min-w-0">
-                  <h2 className="truncate text-base font-semibold text-ink">{guild.name}</h2>
+                  <h2 translate="no" className="truncate text-base font-semibold text-ink">
+                    {guild.name}
+                  </h2>
                   {guild.isHouse ? (
                     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       <HouseBadge />
@@ -398,6 +403,15 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
       notify('Your guild is ready. Invite your friends to join.', 'success');
       onCreated();
     } catch (cause) {
+      // Created after all, by this try or by one whose answer was lost: the page shows it.
+      if (
+        answerLost(cause) ||
+        (cause instanceof ApiError && cause.body?.code === 'ALREADY_IN_GUILD')
+      ) {
+        notify(errorMessage(cause, 'Couldn’t create the guild.'));
+        onCreated();
+        return;
+      }
       const message = errorMessage(cause, 'Couldn’t create the guild.');
       setFeedback(message);
       notify(message);
@@ -517,13 +531,6 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 /** Messages per read (`getGuildMessages`): a full page may hide earlier ones. */
 const CHAT_PAGE = 50;
 
-/** Messages by id, oldest first: a poll and a page of history can overlap. */
-function mergeChat(earlier: GuildChatMessage[], later: GuildChatMessage[]): GuildChatMessage[] {
-  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()].sort(
-    (a, b) => a.createdAt.localeCompare(b.createdAt),
-  );
-}
-
 function GuildChat({ guildId }: { guildId: string }) {
   const myId = useSession().data?.user?.id;
   const [messages, setMessages] = useState<GuildChatMessage[]>([]);
@@ -536,23 +543,31 @@ function GuildChat({ guildId }: { guildId: string }) {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const openedRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
+  const lastPage = useRef<GuildChatMessage[]>([]);
+
+  /** Polls read the latest page only: keep the earlier ones already loaded. */
+  const showLatest = useCallback((page: GuildChatMessage[]) => {
+    // Unless a whole page came in between: then start again from the latest.
+    const gap = pageLeavesGap(lastPage.current, page, CHAT_PAGE);
+    lastPage.current = page;
+    setMessages((current) => (gap ? page : mergeChat(current, page)));
+    if (gap) setHasEarlier(true);
+  }, []);
 
   const load = useCallback(async () => {
     try {
       const result = await getGuildMessages(guildId);
-      // Polls read the latest page only: keep the earlier ones already loaded.
-      setMessages((current) => mergeChat(current, result.messages));
+      showLatest(result.messages);
       if (!openedRef.current) {
         openedRef.current = true;
         setOpened('yes');
-        setHasEarlier(result.messages.length >= CHAT_PAGE);
       }
     } catch {
       setOpened((now) => (now === 'yes' ? now : 'failed'));
       // A failed poll keeps the last messages on screen; the next tick
       // retries. Chat must degrade to stale, never to empty.
     }
-  }, [guildId]);
+  }, [guildId, showLatest]);
 
   useVisiblePolling(load, CHAT_POLL_MS);
 
@@ -579,14 +594,30 @@ function GuildChat({ guildId }: { guildId: string }) {
   // Scroll the message box only: scrollIntoView would also move the whole
   // page to the chat on every new message, even while reading the hub.
   const atEndRef = useRef(true);
+  const lastIdRef = useRef<string | undefined>(undefined);
+  const [unseen, setUnseen] = useState(false);
   useEffect(() => {
     const log = logRef.current;
-    if (log && atEndRef.current) log.scrollTop = log.scrollHeight;
+    if (!log) return;
+    const last = messages.at(-1)?.id;
+    if (atEndRef.current) {
+      log.scrollTop = log.scrollHeight;
+      setUnseen(false);
+    } else if (last !== lastIdRef.current) setUnseen(true);
+    lastIdRef.current = last;
   }, [messages]);
+  useStayAtEnd(logRef, atEndRef, messages);
+
+  function jumpToEnd() {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+    setUnseen(false);
+  }
 
   function onLogScroll(event: React.UIEvent<HTMLElement>) {
     const log = event.currentTarget;
     atEndRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    if (atEndRef.current) setUnseen(false);
   }
 
   async function send(event: React.FormEvent) {
@@ -609,7 +640,7 @@ function GuildChat({ guildId }: { guildId: string }) {
       if (answerLost(cause)) {
         const chat = await getGuildMessages(guildId).catch(() => null);
         if (chat) {
-          setMessages((current) => mergeChat(current, chat.messages));
+          showLatest(chat.messages);
           const known = new Set(messages.map((message) => message.id));
           const arrived = chat.messages.some(
             (message) =>
@@ -632,47 +663,50 @@ function GuildChat({ guildId }: { guildId: string }) {
   return (
     <section className="panel flex flex-col p-4" aria-label="Guild chat">
       <h3 className="mb-3 text-sm font-semibold text-ink">Chat</h3>
-      <div
-        ref={logRef}
-        onScroll={onLogScroll}
-        className="mb-3 flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
-        role="log"
-        aria-live="polite"
-        aria-label="Recent messages"
-      >
-        {hasEarlier ? (
-          <button
-            type="button"
-            onClick={() => void loadEarlier()}
-            disabled={loadingEarlier}
-            className="btn-ghost shrink-0 self-center text-xs"
-          >
-            Load earlier
-          </button>
-        ) : null}
-        {messages.length > 0 ? (
-          messages.map((message, index) => (
-            <div key={message.id} className="text-sm">
-              <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
-              <span className="font-medium text-blue-700 dark:text-blue-300">
-                {message.author.username}
-              </span>{' '}
-              {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
-              <span className="text-[11px] tabular-nums text-ink-muted">
-                {formatClock(message.createdAt)}
-              </span>
-              <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
-            </div>
-          ))
-        ) : (
-          <p className="py-6 text-center text-xs text-ink-muted">
-            {opened === 'yes'
-              ? 'Be the first to say hello.'
-              : opened === 'failed'
-                ? 'Could not load the messages. Trying again…'
-                : 'Loading…'}
-          </p>
-        )}
+      <div className="relative mb-3">
+        {unseen ? <NewMessagesButton onClick={jumpToEnd} /> : null}
+        <div
+          ref={logRef}
+          onScroll={onLogScroll}
+          className="flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
+          role="log"
+          aria-live="polite"
+          aria-label="Recent messages"
+        >
+          {hasEarlier ? (
+            <button
+              type="button"
+              onClick={() => void loadEarlier()}
+              disabled={loadingEarlier}
+              className="btn-ghost shrink-0 self-center text-xs"
+            >
+              Load earlier
+            </button>
+          ) : null}
+          {messages.length > 0 ? (
+            messages.map((message, index) => (
+              <div key={message.id} className="text-sm">
+                <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
+                <span translate="no" className="font-medium text-blue-700 dark:text-blue-300">
+                  {message.author.username}
+                </span>{' '}
+                {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
+                <span className="text-[11px] tabular-nums text-ink-muted">
+                  {formatClock(message.createdAt)}
+                </span>
+                <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
+              </div>
+            ))
+          ) : (
+            <p className="py-6 text-center text-xs text-ink-muted">
+              {opened === 'yes'
+                ? 'Be the first to say hello.'
+                : opened === 'failed'
+                  ? 'Could not load the messages. Trying again…'
+                  : 'Loading…'}
+            </p>
+          )}
+        </div>
       </div>
 
       {feedback ? (

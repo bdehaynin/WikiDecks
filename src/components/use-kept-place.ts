@@ -34,6 +34,20 @@ function find(name: string) {
   return (mark && places.get(`${name}:${mark}`)) || null;
 }
 
+/** The mark of this history entry, given now if it has none. */
+function ensureMark(): string {
+  const had = markOf();
+  if (had) return had;
+  const mark = `${Date.now().toString(36)}-${(counter += 1)}`;
+  // The browser's own method: the router's wrapper would render the page again.
+  History.prototype.replaceState.call(
+    window.history,
+    { ...(window.history.state as object | null), [MARK]: mark },
+    '',
+  );
+  return mark;
+}
+
 /** What the list held when it was left, and a way to say what it holds now. */
 export function useKeptPlace<S>(name: string): { kept: S | null; keep: (state: S) => void } {
   const [found] = useState(() => find(name));
@@ -41,16 +55,7 @@ export function useKeptPlace<S>(name: string): { kept: S | null; keep: (state: S
 
   // Layout effect: its cleanup runs before the next page moves the scroll.
   useLayoutEffect(() => {
-    let mark = markOf();
-    if (!mark) {
-      mark = `${Date.now().toString(36)}-${(counter += 1)}`;
-      // The browser's own method: the router's wrapper would render the page again.
-      History.prototype.replaceState.call(
-        window.history,
-        { ...(window.history.state as object | null), [MARK]: mark },
-        '',
-      );
-    }
+    const mark = ensureMark();
     const key = `${name}:${mark}`;
 
     let scroll = found?.scroll ?? window.scrollY;
@@ -85,4 +90,59 @@ export function useKeptPlace<S>(name: string): { kept: S | null; keep: (state: S
   }, []);
 
   return { kept: (found?.state as S | undefined) ?? null, keep };
+}
+
+/** Where each page was left, for the pages that keep nothing else. */
+const scrolls = new Map<string, number>();
+const SCROLLS_LIMIT = 50;
+/** How long a page may take to fill before its old position is given up. */
+const FILL_MS = 5_000;
+const TAKES_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
+/**
+ * Back also returns to the same spot on a page that loads its content after it
+ * opens. The browser tries at once, while the page is still short, and stops
+ * near the top. This follows the page as it fills, until the player scrolls.
+ */
+export function useBackScroll(pathname: string | null) {
+  useLayoutEffect(() => {
+    const mark = ensureMark();
+    const target = scrolls.get(mark) ?? 0;
+    let scroll = target || window.scrollY;
+    let settling = target > 0;
+    let frame = 0;
+    const onScroll = () => {
+      if (!settling) scroll = window.scrollY;
+    };
+    const stop = () => {
+      settling = false;
+      cancelAnimationFrame(frame);
+    };
+    if (settling) {
+      const end = performance.now() + FILL_MS;
+      let tallest = 0;
+      const follow = () => {
+        const most = document.documentElement.scrollHeight - window.innerHeight;
+        if (most > tallest && window.scrollY < target) window.scrollTo(0, Math.min(target, most));
+        tallest = Math.max(tallest, most);
+        if (most >= target || performance.now() > end) settling = false;
+        else frame = requestAnimationFrame(follow);
+      };
+      // The browser and the router apply their own position first.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(follow);
+      });
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    for (const name of TAKES_OVER) window.addEventListener(name, stop, { passive: true });
+    return () => {
+      stop();
+      window.removeEventListener('scroll', onScroll);
+      for (const name of TAKES_OVER) window.removeEventListener(name, stop);
+      scrolls.delete(mark);
+      scrolls.set(mark, scroll);
+      const oldest = scrolls.keys().next();
+      if (scrolls.size > SCROLLS_LIMIT && !oldest.done) scrolls.delete(oldest.value);
+    };
+  }, [pathname]);
 }

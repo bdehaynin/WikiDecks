@@ -7,13 +7,8 @@ vi.mock('@/lib/prisma', () => ({
   prisma: { $queryRaw: mocks.queryRaw, user: { findMany: mocks.findMany } },
 }));
 
-import {
-  clearLeaderboardCache,
-  getGuildBoard,
-  getHallOfFame,
-  LEADERBOARD_CACHE_MS,
-  LEADERBOARD_SIZE,
-} from './guilds';
+import { getGuildBoard, getHallOfFame, LEADERBOARD_CACHE_MS, LEADERBOARD_SIZE } from './guilds';
+import { clearLeaderboardCache } from './board-cache';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const RECENT = new Date('2026-12-19T00:00:00Z');
@@ -87,7 +82,11 @@ describe('getHallOfFame', () => {
     expect(fame.endsAt).toBeNull();
     // The all-time query carries the rarity bonuses and the duel bounty.
     expect(playerCalls()[0]!.slice(1)).toEqual(
-      expect.arrayContaining([expect.arrayContaining(['LEGENDARY']), 250, false]),
+      expect.arrayContaining([
+        expect.objectContaining({ values: expect.arrayContaining(['LEGENDARY']) }),
+        250,
+        false,
+      ]),
     );
   });
 

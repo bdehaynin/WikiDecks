@@ -37,32 +37,44 @@ export function themedPackId(slug: string): string {
   return `themed:${slug}`;
 }
 
+/** Longest rebuild when the caller sets no limit. */
+const REBUILD_TIMEOUT_MS = 240_000;
+
+/** Longest a rebuild waits on a lock held by someone else. */
+export const LOCK_WAIT_MS = 30_000;
+
 /**
  * Rebuild one theme's card list now. Returns the number of cards in it.
  *
  * `timeoutMs` makes PostgreSQL itself give up on the rebuild: a rebuild still
  * running when Vercel stops the job would otherwise keep going on the
  * database with nobody waiting for it. The old list stays when it gives up,
- * because the delete and the insert are one transaction.
+ * because the delete and the insert are one transaction. A rebuild that waits
+ * on a lock gives up after LOCK_WAIT_MS with its own error ("lock timeout"),
+ * so the log tells a blocked rebuild from a slow one.
  */
 export async function rebuildRotatingTheme(
   theme: RotatingThemeDefinition,
-  timeoutMs?: number,
+  timeoutMs = REBUILD_TIMEOUT_MS,
 ): Promise<number> {
-  const rebuild = async (db: Pick<typeof prisma, '$queryRaw'>) => {
-    const rows = await db.$queryRaw<Array<{ written: number }>>`
-      SELECT rebuild_rotating_theme_cards(
-        ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
-      ) AS written
-    `;
-    return Number(rows[0]?.written ?? 0);
-  };
-  if (timeoutMs === undefined) return rebuild(prisma);
   const limit = Math.max(1, Math.floor(timeoutMs));
   return prisma.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(limit)}, true)`;
-      return rebuild(tx);
+      // Shown thousands of category names (3,091 for Video Games), PostgreSQL expects most cards to
+      // match and compares each of the 2.3 million with every name: over 4 minutes. Planned without
+      // them it uses the category index: 7 seconds.
+      await tx.$queryRaw`
+        SELECT set_config('statement_timeout', ${String(limit)}, true),
+          set_config('plan_cache_mode', 'force_generic_plan', true)
+      `;
+      const lockWait = String(Math.min(limit, LOCK_WAIT_MS));
+      await tx.$queryRaw`SELECT set_config('lock_timeout', ${lockWait}, true)`;
+      const rows = await tx.$queryRaw<Array<{ written: number }>>`
+        SELECT rebuild_rotating_theme_cards(
+          ${theme.slug}, ${theme.include}, ${theme.exclude}, ${rotatingThemeRuleHash(theme)}
+        ) AS written
+      `;
+      return Number(rows[0]?.written ?? 0);
     },
     // Prisma gives up on a transaction after 5 s by default, and then undoes a finished rebuild.
     { timeout: limit + 5_000, maxWait: 10_000 },
@@ -302,6 +314,14 @@ export const FRESH_BUILD_HOURS = 20;
  */
 export const MIN_REBUILD_MS = 45_000;
 
+/**
+ * Longest one theme may take. On 23 Dec 2026 at 21:30 UTC the run's first
+ * rebuild (Video Games, 10 s when run alone) was still going when the whole
+ * 240 s budget ran out, and no other theme was built. Capped, one stuck theme
+ * leaves time for the rest.
+ */
+export const MAX_THEME_MS = 75_000;
+
 export type RotatingThemeRefresh =
   | { slug: string; status: 'built'; cards: number }
   | { slug: string; status: 'fresh' }
@@ -343,7 +363,8 @@ async function freshThemes(themes: readonly RotatingThemeDefinition[]): Promise<
  * theme built in the last FRESH_BUILD_HOURS with the same rules is skipped, so
  * the evening catch-up run only builds what the morning run missed. With a
  * deadline, no theme starts without MIN_REBUILD_MS left, and each rebuild is
- * cut off by the database at the deadline; a skipped theme keeps its list.
+ * cut off by the database after MAX_THEME_MS or at the deadline, whichever
+ * comes first; a skipped or cut-off theme keeps its list.
  */
 export async function refreshRotatingThemes(
   now: Date = new Date(),
@@ -370,7 +391,8 @@ export async function refreshRotatingThemes(
       continue;
     }
     try {
-      const cards = await rebuildRotatingTheme(theme, left);
+      const limit = left === undefined ? undefined : Math.min(left, MAX_THEME_MS);
+      const cards = await rebuildRotatingTheme(theme, limit);
       results.push({ slug: theme.slug, status: 'built', cards });
     } catch (error) {
       failure ??= error;

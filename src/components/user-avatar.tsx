@@ -96,6 +96,7 @@ export function UserAvatar({
         textClassName ?? 'text-xs',
         className,
       )}
+      translate="no"
     >
       {username?.charAt(0) || <UserRound className="h-3 w-3" />}
     </span>

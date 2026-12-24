@@ -183,14 +183,18 @@ export function FriendsView() {
   }
 
   const answering = useRef(new Set<string>());
+  const [answeringIds, setAnsweringIds] = useState<ReadonlySet<string>>(new Set());
   async function answer(friendshipId: string, action: 'ACCEPT' | 'REJECT') {
-    // The request stays on screen until the list is read again: a second tap does nothing.
+    // A second tap does nothing.
     if (answering.current.has(friendshipId)) return;
     answering.current.add(friendshipId);
+    setAnsweringIds(new Set(answering.current));
     try {
       await respondFriendRequest(friendshipId, action);
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
-      await refresh();
+      // Reading every loaded page again can take seconds: the row leaves now.
+      setIncoming((current) => current.filter((row) => row.friendshipId !== friendshipId));
+      void refresh();
     } catch (cause) {
       const gone = cause instanceof ApiError && [404, 410].includes(cause.status);
       notify(
@@ -201,6 +205,7 @@ export function FriendsView() {
       if (gone) await refresh();
     } finally {
       answering.current.delete(friendshipId);
+      setAnsweringIds(new Set(answering.current));
     }
   }
 
@@ -312,7 +317,10 @@ export function FriendsView() {
                     />
                   </Link>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-ink-body">
+                    <span
+                      translate="no"
+                      className="block truncate text-sm font-medium text-ink-body"
+                    >
                       {player.username}
                     </span>
                     <span className="block truncate text-xs tabular-nums text-ink-muted">
@@ -383,13 +391,17 @@ export function FriendsView() {
                         src={request.avatar}
                         avatarCard={request.avatarCard}
                       />
-                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink">
+                      <span
+                        translate="no"
+                        className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink"
+                      >
                         {request.username}
                       </span>
                     </Link>
                     <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                       <button
                         type="button"
+                        disabled={answeringIds.has(request.friendshipId)}
                         onClick={() => void answer(request.friendshipId, 'ACCEPT')}
                         className="btn-primary tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
@@ -398,6 +410,7 @@ export function FriendsView() {
                       </button>
                       <button
                         type="button"
+                        disabled={answeringIds.has(request.friendshipId)}
                         onClick={() => void answer(request.friendshipId, 'REJECT')}
                         className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
@@ -455,7 +468,10 @@ export function FriendsView() {
                           )}
                         />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink">
+                      <span
+                        translate="no"
+                        className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink"
+                      >
                         {friend.username}
                       </span>
                     </Link>
@@ -526,7 +542,7 @@ export function FriendsView() {
                         src={request.avatar}
                         avatarCard={request.avatarCard}
                       />
-                      <span className="min-w-0 flex-1 truncate hover:text-ink-body">
+                      <span translate="no" className="min-w-0 flex-1 truncate hover:text-ink-body">
                         {request.username}
                       </span>
                     </Link>

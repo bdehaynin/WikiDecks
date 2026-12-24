@@ -252,7 +252,7 @@ function ShopSection({
                     </span>
                   ) : (
                     <>
-                      {item.owned ? (
+                      {item.owned && (isPro || !item.isProExclusive) ? (
                         <button
                           type="button"
                           onClick={() => onEquip(item)}

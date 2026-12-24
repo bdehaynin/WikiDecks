@@ -66,7 +66,7 @@ import {
 } from '@/lib/pack-opening-resume';
 
 import { usePlayer } from './player-provider';
-import { WikiCard } from './wiki-card';
+import { cardFacts, WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { PackQuickListModal } from './pack-quick-list-modal';
 import { isShareworthyPull, PullShareButton } from './pull-share-button';
@@ -441,8 +441,12 @@ export function PackOpeningExperience({
               ref={cardSlotRef}
               className={cn('relative mx-auto', revealWidth === null && 'w-[min(80vw,18rem)]')}
               style={revealWidth === null ? undefined : { width: revealWidth }}
-              aria-live="polite"
             >
+              <p aria-live="polite" className="sr-only">
+                {activeCard
+                  ? `Card ${active + 1} of ${total}: ${activeCard.displayTitle}. ${cardFacts(activeCard)}${activeCard.newToCollection ? (activeCard.worldFirst ? ', world first' : ', new') : ''}.`
+                  : ''}
+              </p>
               {rarePull ? (
                 <SparkleBurst seed={`${opening.seed}-stack`} count={topPull ? 26 : 10} />
               ) : null}
@@ -547,6 +551,10 @@ export function PackOpeningExperience({
                 ref={nextRef}
                 type="button"
                 onClick={next}
+                // One press, one card: a held Enter would skip the whole pack.
+                onKeyDown={(event) => {
+                  if (event.repeat && event.key === 'Enter') event.preventDefault();
+                }}
                 disabled={pendingPosition !== null}
                 aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
                 className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"

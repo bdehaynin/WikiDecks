@@ -208,7 +208,7 @@ export function BattleLadderBoard({
               >
                 <span className="text-sm text-ink-body">
                   <span className="mr-2 font-mono text-ink-muted">{index + 1}</span>
-                  {champion.username}
+                  <span translate="no">{champion.username}</span>
                 </span>
                 <span className="font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">
                   {formatNumber(champion.rating)}

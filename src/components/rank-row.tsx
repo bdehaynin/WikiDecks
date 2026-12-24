@@ -113,12 +113,15 @@ export function RankRow({
               <Link
                 prefetch={false}
                 href={href}
+                translate="no"
                 className="truncate hover:text-ink hover:underline"
               >
                 {name}
               </Link>
             ) : (
-              <span className="truncate">{name}</span>
+              <span translate="no" className="truncate">
+                {name}
+              </span>
             )}
             {isSelf ? <YouTag /> : null}
             {extra}

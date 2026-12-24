@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@/generated/prisma/client';
+import { guildWeek } from '@/lib/guilds';
 
 /** Called inside the economy transaction. Unique source keys make retries harmless. */
 export async function recordGuildActivity(
@@ -11,6 +12,15 @@ export async function recordGuildActivity(
   at = new Date(),
 ) {
   if (points <= 0) return;
+  if (at < guildWeek().start) {
+    // Closed so late that the prizes of its week are paid: count it now rather than never.
+    const { key } = guildWeek(at.getTime());
+    const paid = await tx.guildSeason.findFirst({
+      where: { month: { in: [`week:${key}`, `players:week:${key}`] } },
+      select: { id: true },
+    });
+    if (paid) at = new Date();
+  }
   await tx.$queryRaw(Prisma.sql`
     INSERT INTO guild_activities (id, "guildId", "userId", "sourceKey", kind, points, "createdAt")
     SELECT ${randomUUID()}, "guildId", "userId", ${sourceKey}, ${kind}, ${points}, ${at}

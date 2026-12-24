@@ -372,6 +372,8 @@ export function playLegendaryReveal(): Promise<boolean> {
  */
 export function warmPackRipSounds(): void {
   installAudioUnlock();
+  // Half a megabyte that a player with the sound off would never hear.
+  if (!isSoundEnabled()) return;
   for (const name of RIP_SOUNDS) void loadBuffer(AUDIO_PATHS[name]);
 }
 
@@ -383,7 +385,7 @@ export function warmPackRipSounds(): void {
  * Web Audio, HTML5 elements warm the HTTP cache instead. SSR-safe.
  */
 export function preloadPackSounds(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !isSoundEnabled()) return;
   if (getAudioContext()) {
     warmPackRipSounds();
     const rips = RIP_SOUNDS.map((name) => loadBuffer(AUDIO_PATHS[name]));

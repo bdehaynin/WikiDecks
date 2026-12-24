@@ -31,6 +31,8 @@ import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
+import { settleDueAuctions } from '@/lib/server/auctions';
+import { keepReachedChests } from '@/lib/server/guild-chest';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
 import { forfeitLiveBattles, handOverParties } from '@/lib/server/wiki-battles';
 import { readBody } from '@/lib/server/read-body';
@@ -98,6 +100,21 @@ async function commitment(
   return biddingElsewhere ? 'highest_bidder' : null;
 }
 
+/** Closes this player's lots and bids whose time is up, so they hold nothing back. */
+async function settleOwnDueAuctions(userId: string): Promise<void> {
+  const now = new Date();
+  const due = await prisma.auction.findMany({
+    where: {
+      status: 'ACTIVE',
+      expiresAt: { lte: now },
+      OR: [{ sellerId: userId }, { highestBidderId: userId }],
+    },
+    select: { id: true },
+    take: 50,
+  });
+  for (const { id } of due) await settleDueAuctions(now, id);
+}
+
 async function deleteUnlessCommitted(
   tx: Prisma.TransactionClient,
   userId: string,
@@ -123,6 +140,13 @@ async function deleteUnlessCommitted(
     await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } });
     await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
   }
+
+  // The chests a guild already won stay won without this member's share.
+  const membership = await tx.guildMember.findUnique({
+    where: { userId },
+    select: { guildId: true },
+  });
+  if (membership) await keepReachedChests(tx, membership.guildId);
 
   await handOverParties(tx, userId);
   await tx.user.delete({ where: { id: userId } });
@@ -207,6 +231,8 @@ export async function DELETE(request: Request) {
       );
     }
 
+    await settleOwnDueAuctions(userId);
+
     // Opponents in a running battle win by forfeit instead of losing the battle with the account.
     const winners = (await commitment(prisma, userId)) ? [] : await forfeitLiveBattles(userId);
     await Promise.allSettled(
@@ -246,6 +272,9 @@ export async function DELETE(request: Request) {
     await expireOpenCheckouts(user.stripeCustomerId);
     return NextResponse.json({ deleted: true });
   } catch (error) {
+    // Confirmed in two tabs at once: the other one already did it.
+    if ((error as { code?: unknown } | null)?.code === 'P2025')
+      return NextResponse.json({ deleted: true });
     console.error('[account] delete failed:', error);
     return fail('Could not delete the account.', 500);
   }

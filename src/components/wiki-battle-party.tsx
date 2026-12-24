@@ -21,6 +21,12 @@ import { FactExplanation } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { useQuestionInView } from '@/components/use-question-in-view';
 
+/**
+ * Friends wait here for the host without touching the screen: polling slows
+ * down much later than on other pages, or they would miss the first question.
+ */
+const LOBBY_WAIT_MS = 20 * 60_000;
+
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
@@ -36,6 +42,8 @@ export function WikiBattleParty({ code }: { code: string }) {
     read,
     live,
     status === 'authenticated',
+    2000,
+    LOBBY_WAIT_MS,
   );
   const userId = session?.user?.id ?? '';
   const me = view?.players.find((p) => p.id === userId);
@@ -80,6 +88,12 @@ export function WikiBattleParty({ code }: { code: string }) {
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}
+        {/* Always here, so a screen reader hears how the game ended. */}
+        <p role="status" className="sr-only">
+          {view?.phase === 'finished' && me
+            ? `The game is over. Your place: ${view.ranking.find((p) => p.id === userId)?.rank} of ${view.players.length}, with ${formatCount(me.score, 'point')}.`
+            : ''}
+        </p>
         {view ? (
           <>
             {view.phase === 'lobby' ? (
@@ -109,7 +123,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       <p className="text-xs text-blue-700 dark:text-blue-300">
                         {formatCount(view.players.filter((p) => p.card).length, 'card')} proposed
                       </p>
-                      <ul className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+                      <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                         {view.players.map((p) => (
                           <li
                             className="flex items-center gap-2 rounded-xl bg-surface-sunken p-3"
@@ -123,7 +137,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                             ) : null}
                             <div className="min-w-0">
                               <p className="truncate text-sm text-ink">
-                                {p.username}
+                                <span translate="no">{p.username}</span>
                                 {p.id === userId ? ' (you)' : ''}
                               </p>
                               <p className="truncate text-xs text-ink-muted">
@@ -239,8 +253,10 @@ export function WikiBattleParty({ code }: { code: string }) {
                       >
                         #{p.rank}
                       </span>
-                      <span className="flex-1 truncate">{p.username}</span>
-                      <span className="font-mono text-sm">{p.score} pts</span>
+                      <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        {p.username}
+                      </span>
+                      <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
                     </li>
                   ))}
                 </ol>
@@ -299,6 +315,8 @@ function PartyQuiz({
   onAnswer: (answer: number) => void;
 }) {
   const [seconds, setSeconds] = useState(0);
+  // Shown as chosen at once: on a slow phone the server's word takes seconds.
+  const [tapped, setTapped] = useState<{ index: number; answer: number } | null>(null);
   useEffect(() => {
     const offset = view.serverTime - Date.now();
     const tick = () =>
@@ -343,24 +361,29 @@ function PartyQuiz({
       </p>
       <QuizOptions
         options={question.quiz.options}
-        chosen={view.myAnswer}
+        chosen={view.myAnswer ?? (busy && tapped?.index === view.index ? tapped.answer : null)}
         correct={correct}
         counts={view.reveal?.counts}
         disabled={busy || reveal || view.myAnswer !== null || seconds === 0}
-        onAnswer={onAnswer}
+        onAnswer={(answer) => {
+          setTapped({ index: view.index, answer });
+          onAnswer(answer);
+        }}
       />
       {reveal ? (
         <p
-          role="status"
           className={
             view.myAnswer === correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'
           }
         >
-          {view.myAnswer === null
-            ? 'No answer'
-            : view.myAnswer === correct
-              ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? '. Fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? '. At most half got it!' : ''}`
-              : 'Incorrect'}{' '}
+          {/* The countdown stays out: a screen reader would read it every second. */}
+          <span role="status">
+            {view.myAnswer === null
+              ? 'No answer'
+              : view.myAnswer === correct
+                ? `+${view.reveal?.points} points${(view.reveal?.points ?? 0) >= 30 ? '. Fewer than 10% got it!' : (view.reveal?.points ?? 0) >= 20 ? '. At most half got it!' : ''}`
+                : 'Incorrect'}
+          </span>{' '}
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>
       ) : null}

@@ -24,7 +24,7 @@ import { discoveryFields } from '@/lib/discoveries';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
 import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
-import { normalizeTitle } from '@/lib/wikipedia';
+import { normalizeTitle, WikipediaBudgetExceededError } from '@/lib/wikipedia';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -50,6 +50,21 @@ export async function GET() {
 /** Candidates built per round: the pack size plus a margin for sensitive or missing pages. */
 const MONTHLY_RESOLVE_BATCH = 8;
 
+/**
+ * Packs one server prepares at a time. Each needs about four seconds of the
+ * single Wikipedia queue, whose work is given up after 25: past this many,
+ * players waited minutes and most of them got an error.
+ */
+const MONTHLY_MAX_AT_ONCE = 5;
+let preparing = 0;
+
+const busy = () =>
+  fail(
+    'Many players are opening monthly boosters right now. You were not charged: try again in a minute.',
+    503,
+    'MONTHLY_BUSY',
+  );
+
 export const POST = timedRoute('pack.monthly', async (request, timer) => {
   const userId = await getCurrentUserId();
   if (!userId) return fail('Sign in to open a monthly booster.', 401);
@@ -59,15 +74,18 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
   const edition = getMonthlyEdition(parsed.data.month);
   if (!edition) return fail('That monthly edition is no longer available.', 404, 'EDITION_EXPIRED');
 
-  const guard = await guardPackAction({
-    userId,
-    token: parsed.data.turnstileToken ?? null,
-    ip: clientIpFromHeaders(request.headers),
-  });
-  if (!guard.allowed) return fail(guard.message, guard.status, guard.code);
-  timer.mark('guard');
+  if (preparing >= MONTHLY_MAX_AT_ONCE) return busy();
 
+  preparing += 1;
   try {
+    const guard = await guardPackAction({
+      userId,
+      token: parsed.data.turnstileToken ?? null,
+      ip: clientIpFromHeaders(request.headers),
+    });
+    if (!guard.allowed) return fail(guard.message, guard.status, guard.code);
+    timer.mark('guard');
+
     const seed = randomUUID();
     const random = createRandom(hashSeed(`monthly:${edition.month}:${seed}`));
     const titles = await getMonthlyPackTitles(edition, random);
@@ -116,6 +134,8 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
     const flagged = await flagDiscoveries(userId, ordered.cards);
     const copyPlan = planPackCopies(userId, flagged, ordered.variants, edition.month);
     timer.mark('draw');
+    // Someone who closed the page while waiting must not pay for a pack they never saw.
+    if (request.signal.aborted) return busy();
     const result = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({
         where: { id: userId, coins: { gte: MONTHLY_PACK_COST } },
@@ -189,7 +209,10 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof WikipediaBudgetExceededError) return busy();
     console.error('[packs/monthly] failed:', error);
-    return fail('Could not open this monthly booster.', 500);
+    return fail('Could not open this monthly booster. You were not charged.', 500);
+  } finally {
+    preparing -= 1;
   }
 });

@@ -155,6 +155,16 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
 
   try {
     timer.mark('draw');
+    // Roll the pack from the server-minted seed over the local catalogue. Read and marked before the
+    // transaction: a read on a second connection inside it can leave ten buyers waiting on each other.
+    const {
+      cards: drawn,
+      deliveredRarities,
+      requestedRarities,
+      variants,
+    } = drawPack(pack, seed, fullCatalogue);
+    const flagged = await flagDiscoveries(userId, drawn);
+
     const result = await prisma.$transaction(async (tx) => {
       /*
        * 5. Deduct coins atomically.
@@ -177,15 +187,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
         return { kind: 'insufficient' as const };
       }
 
-      // 6. Roll the pack from the server-minted seed over the local
-      //    catalogue (drawn identically outside the transaction above).
-      const {
-        cards: drawn,
-        deliveredRarities,
-        requestedRarities,
-        variants,
-      } = drawPack(pack, seed, fullCatalogue);
-
+      // 6. The cards were drawn above, before the transaction.
       if (drawn.length === 0) {
         // Defensive: unreachable given the catalogue check above, but refund
         // rather than charge for nothing.
@@ -199,7 +201,6 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
       // 7. Grant every drawn card as its own instance - duplicates are
       //    real copies now, one row each with its rolled treatment.
       //    Variants persist per copy, index-aligned with `drawn`.
-      const flagged = await flagDiscoveries(userId, drawn);
       const copyPlan = planPackCopies(userId, flagged, variants);
       await markFirstPulls(tx, userId, drawn);
       await tx.userCard.createMany({ data: copyPlan.data });

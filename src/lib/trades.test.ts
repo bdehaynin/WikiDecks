@@ -342,6 +342,7 @@ describe('trade display helpers', () => {
 describe('tradeNotePresets', () => {
   it('greets during the holidays only', () => {
     expect(tradeNotePresets(new Date(2026, 11, 24))[0]).toBe('Merry Christmas!');
+    expect(tradeNotePresets(new Date(2026, 11, 28))[0]).toBe('Happy New Year!');
     expect(tradeNotePresets(new Date(2027, 0, 2))[0]).toBe('Happy New Year!');
     expect(tradeNotePresets(new Date(2027, 0, 7))).not.toContain('Happy New Year!');
   });

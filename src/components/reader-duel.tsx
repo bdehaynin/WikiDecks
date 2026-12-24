@@ -8,7 +8,7 @@
  * request, no reward (rules in `lib/reader-rounds.ts`).
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
@@ -22,6 +22,11 @@ export function ReaderDuel({ rounds }: { rounds: readonly ReaderRound[] }) {
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
+  const firstCard = useRef<HTMLButtonElement>(null);
+  // The "Next round" button is gone after its press: carry on from the new cards.
+  useEffect(() => {
+    if (index > 0) firstCard.current?.focus({ preventScroll: true });
+  }, [index]);
   const round = rounds[index];
   if (!round) return null;
 
@@ -66,6 +71,7 @@ export function ReaderDuel({ rounds }: { rounds: readonly ReaderRound[] }) {
               <WikiCard card={card} interactive={false} action={null} skipArticleFetch />
             </div>
             <button
+              ref={side === 0 ? firstCard : undefined}
               type="button"
               onClick={() => pick(side)}
               aria-disabled={answered}

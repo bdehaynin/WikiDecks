@@ -29,7 +29,7 @@ import {
   WEEKLY_REWARD_MIN_PLAYERS,
   type GuildInput,
 } from '@/lib/guilds';
-import type { Prisma } from '@/generated/prisma/client';
+import { Prisma } from '@/generated/prisma/client';
 import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { ownedCardCounts } from './page-counts';
@@ -41,6 +41,7 @@ import { isActivePlayer } from '@/lib/leaderboard-hints';
 import { seasonBounds, seasonKey, seasonLabel } from '@/lib/battle-rating';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { cachedBoard } from './board-cache';
 import { keepReachedChests } from './guild-chest';
 import { SCORED_GROUP_ROOMS_SQL } from './battle-record';
 
@@ -1014,21 +1015,25 @@ interface RankedPlayerRow {
  * `range` only, no win bounty. Accounts with nothing to rank are left out.
  */
 async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
-  const rarities = Object.keys(RARITY_POWER_BONUS);
-  const bonuses = Object.values(RARITY_POWER_BONUS);
+  // A CASE, not a join on a list of bonuses: comparing the rarity as text for
+  // every copy took 10 seconds at 20,000 players, against 3.
+  const bonus = Prisma.sql`CASE c.rarity ${Prisma.join(
+    Object.entries(RARITY_POWER_BONUS).map(
+      ([rarity, points]) => Prisma.sql`WHEN ${rarity}::"Rarity" THEN ${points}::int`,
+    ),
+    ' ',
+  )} END`;
   const seasonal = range !== null;
   const from = range?.start ?? new Date(0);
   const to = range?.end ?? new Date(0);
   return prisma.$queryRaw<RankedPlayerRow[]>`
     WITH power AS (
       SELECT uc."userId", COUNT(*)::bigint AS card_count,
-        SUM(c.atk + c.def + b.bonus)::bigint AS collection
+        SUM(c.atk + c.def + ${bonus})::bigint AS collection
       FROM user_cards uc
       -- Bots own most copies and never rank: leave their cards unread.
       JOIN users owner ON owner.id = uc."userId" AND NOT owner."isHouse" AND NOT owner."isBot"
       JOIN cards c ON c.id = uc."cardId"
-      JOIN unnest(${rarities}::text[], ${bonuses}::int[]) AS b(rarity, bonus)
-        ON b.rarity = c.rarity::text
       WHERE NOT ${seasonal} OR (uc."acquiredAt" >= ${from} AND uc."acquiredAt" < ${to})
       GROUP BY uc."userId"
     ), wins AS (
@@ -1070,37 +1075,9 @@ interface FameRanking {
   legends: RankedPlayerRow[];
 }
 
-/** Shared, viewer-independent boards, reused for `LEADERBOARD_CACHE_MS`. */
-const boardCache = new Map<string, { at: number; value: Promise<unknown> }>();
-
-/** Drops the cached boards (tests, or after a known large change). */
-export function clearLeaderboardCache(): void {
-  boardCache.clear();
-}
-
-/**
- * Reuse `compute()` for `LEADERBOARD_CACHE_MS` under `key`. Concurrent callers
- * share one in-flight query, and a failed query is not cached.
- */
-function cachedBoard<T>(key: string, now: number, compute: () => Promise<T>): Promise<T> {
-  const hit = boardCache.get(key);
-  if (hit && now - hit.at < LEADERBOARD_CACHE_MS) return hit.value as Promise<T>;
-  // Season keys roll over each month: drop stale entries rather than grow.
-  for (const [stale, entry] of boardCache) {
-    if (now - entry.at >= LEADERBOARD_CACHE_MS) boardCache.delete(stale);
-  }
-  const value = compute();
-  const entry = { at: now, value };
-  boardCache.set(key, entry);
-  value.catch(() => {
-    if (boardCache.get(key) === entry) boardCache.delete(key);
-  });
-  return value;
-}
-
 function fameRanking(period: FamePeriod, season: string, now: number): Promise<FameRanking> {
   const key = period === 'all' ? 'fame:all' : `fame:${season}`;
-  return cachedBoard(key, now, async () => {
+  return cachedBoard(key, now, LEADERBOARD_CACHE_MS, async () => {
     const rows = await queryRankedPlayers(period === 'all' ? null : seasonBounds(season));
     return {
       active: rows.filter((row) => isActivePlayer(row.lastSeen, now)),
@@ -1187,7 +1164,7 @@ export async function getHallOfFame(
  * other shared boards.
  */
 export function getGuildBoard(now: number = Date.now()): Promise<LeaderboardGuild[]> {
-  return cachedBoard('guilds', now, async () => {
+  return cachedBoard('guilds', now, LEADERBOARD_CACHE_MS, async () => {
     const rows = await queryRankedGuilds('', BROWSE_LIMIT, false);
     return rows
       .filter((row) => Number(row.playerCount) >= WEEKLY_REWARD_MIN_PLAYERS)

@@ -169,7 +169,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     slides.push({
       kind: 'card',
       label: 'Your best pull',
-      line: `${counts.bestCard.rarityLabel}, the rarest card you found this year.`,
+      line: `${counts.bestCard.rarityLabel}, the rarest card you found in ${counts.year}.`,
       card: counts.bestCard,
     });
   }

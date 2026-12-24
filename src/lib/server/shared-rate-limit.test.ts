@@ -54,18 +54,17 @@ describe('SharedRateLimiter', () => {
     const shared = store(true);
     const limiter = new SharedRateLimiter('clear', 1, 60_000, shared);
     expect((await limiter.attempt('k')).allowed).toBe(true);
-    expect((await limiter.attempt('k')).allowed).toBe(false);
     await limiter.clear('k');
     expect(shared.clear).toHaveBeenCalledTimes(1);
+    // The count kept for when the store is away starts again too.
+    vi.mocked(shared.hit).mockRejectedValue(new Error('db down'));
     expect((await limiter.attempt('k')).allowed).toBe(true);
   });
 
-  it('stops at the per-instance limit without asking the store', async () => {
-    const shared = store(true);
-    const limiter = new SharedRateLimiter('t', 1, 60_000, shared);
+  it('follows the store when another instance cleared the key', async () => {
+    const limiter = new SharedRateLimiter('t', 1, 60_000, store(true));
     await limiter.attempt('k', 0);
-    expect((await limiter.attempt('k', 1)).allowed).toBe(false);
-    expect(shared.hit).toHaveBeenCalledOnce();
+    expect((await limiter.attempt('k', 1)).allowed).toBe(true);
   });
 
   it('fails open to the per-instance limit when the store errors', async () => {

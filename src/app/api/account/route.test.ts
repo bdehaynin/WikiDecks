@@ -29,14 +29,18 @@ const battles = vi.hoisted(() => ({
   handOverParties: vi.fn(),
 }));
 vi.mock('@/lib/server/wiki-battles', () => battles);
+const keepReachedChests = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/server/guild-chest', () => ({ keepReachedChests }));
+const settleDueAuctions = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions }));
 const push = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/server/web-push', () => ({ sendWebPush: push }));
 vi.mock('@/lib/prisma', () => {
   const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
-    auction: { findFirst: vi.fn() },
+    auction: { findFirst: vi.fn(), findMany: vi.fn(async () => [] as { id: string }[]) },
     guild: { findMany: vi.fn(async () => []), update: vi.fn() },
-    guildMember: { findFirst: vi.fn(), update: vi.fn() },
+    guildMember: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   };
   const $transaction = vi.fn(async (run: (client: typeof tx) => unknown) => run(tx));
   return { prisma: { ...tx, $transaction } };
@@ -74,6 +78,15 @@ describe('DELETE /api/account', () => {
     expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toMatchObject({
       isolationLevel: 'Serializable',
     });
+  });
+
+  it('writes down the chests the guild won before the member goes', async () => {
+    vi.mocked(prisma.guildMember.findUnique).mockResolvedValueOnce({ guildId: 'g' } as never);
+    await DELETE(req({ confirm: 'tester' }));
+    expect(keepReachedChests).toHaveBeenCalledWith(expect.anything(), 'g');
+    expect(keepReachedChests.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDelete.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('forfeits running battles and hands over group battles, but only when it goes through', async () => {
@@ -179,6 +192,21 @@ describe('DELETE /api/account', () => {
       where: { highestBidderId: 'u-1', status: 'ACTIVE' },
       select: { id: true },
     });
+  });
+
+  it('closes the lots and bids whose time is up before it checks them', async () => {
+    vi.mocked(prisma.auction.findMany).mockResolvedValueOnce([{ id: 'over' }] as never);
+    expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
+    expect(settleDueAuctions).toHaveBeenCalledWith(expect.any(Date), 'over');
+    expect(settleDueAuctions.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedAuction.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('answers deleted when another tab got there first', async () => {
+    mockedDelete.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }));
+    const res = await DELETE(req({ confirm: 'tester' }));
+    expect(await res.json()).toEqual({ deleted: true });
   });
 
   it('deletes cleanly once every guard clears', async () => {

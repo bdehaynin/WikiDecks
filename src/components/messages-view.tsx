@@ -32,13 +32,17 @@ import {
   type MessageThreadView,
 } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
+import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { LoadError } from './load-error';
+import { NewMessagesButton } from './new-messages-button';
 import { useToast } from './toast-provider';
+import { useStayAtEnd } from './use-stay-at-end';
 import { UserAvatar } from './user-avatar';
 
 const THREAD_POLL_MS = 10_000;
@@ -80,7 +84,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   const loadThreads = useCallback(async () => {
     try {
-      setThreads((await listThreads()).threads);
+      const { threads: found } = await listThreads();
+      setThreads(found);
+      announceUnreadMessages(found.filter((thread) => thread.unread > 0).length);
       failingRef.current = false;
       loadedRef.current = true;
       setLoadError(null);
@@ -213,7 +219,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       avatarCard={thread.avatarCard}
                       size={24}
                     />
-                    <span className="min-w-0 flex-1 truncate font-medium">{thread.username}</span>
+                    <span translate="no" className="min-w-0 flex-1 truncate font-medium">
+                      {thread.username}
+                    </span>
                     {thread.unread > 0 ? (
                       <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
                         {thread.unread}
@@ -227,6 +235,11 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                 </button>
               </li>
             ))}
+            {listed.length === 0 ? (
+              <li className="px-1 py-4 text-center text-xs text-ink-muted">
+                No conversation matches that name.
+              </li>
+            ) : null}
           </ul>
         ) : (
           <div className="space-y-2 px-1 py-6 text-center">
@@ -266,16 +279,6 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   );
 }
 
-/** Messages by id, oldest first: a poll and a page of history can overlap. */
-function mergeMessages(
-  earlier: DirectMessageView[],
-  later: DirectMessageView[],
-): DirectMessageView[] {
-  return [...new Map([...earlier, ...later].map((message) => [message.id, message])).values()].sort(
-    (a, b) => a.createdAt.localeCompare(b.createdAt),
-  );
-}
-
 function Conversation({
   userId,
   username,
@@ -301,16 +304,28 @@ function Conversation({
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const openedRef = useRef(false);
+  const lastPage = useRef<DirectMessageView[]>([]);
+
+  /** Polls read the latest page only: keep the earlier ones already loaded. */
+  const showLatest = useCallback((page: DirectMessageView[]) => {
+    // Unless a whole page came in between: then start again from the latest.
+    const gap = pageLeavesGap(lastPage.current, page, THREAD_PAGE);
+    lastPage.current = page;
+    setMessages((current) => (gap ? page : mergeChat(current, page)));
+    if (gap) setHasEarlier(true);
+  }, []);
+  const onReadRef = useRef(onSent);
+  onReadRef.current = onSent;
 
   const load = useCallback(async () => {
     try {
       const thread = await getThread(userId);
-      // Polls read the latest page only: keep the earlier ones already loaded.
-      setMessages((current) => mergeMessages(current, thread.messages));
+      showLatest(thread.messages);
       if (!openedRef.current) {
         openedRef.current = true;
         setOpened('yes');
-        setHasEarlier(thread.messages.length >= THREAD_PAGE);
+        // Opening it marked it as read: the list and the menu count follow.
+        onReadRef.current();
       }
       setBlocked(thread.blocked === true);
       setClosedReason(
@@ -323,7 +338,7 @@ function Conversation({
       setOpened((now) => (now === 'yes' ? now : 'failed'));
       // Any other failed poll keeps the last messages; the next tick retries.
     }
-  }, [userId]);
+  }, [userId, showLatest]);
 
   useVisiblePolling(load, OPEN_POLL_MS);
 
@@ -335,7 +350,7 @@ function Conversation({
       const earlier = await getThread(userId, first.createdAt);
       const log = logRef.current;
       const fromBottom = log ? log.scrollHeight - log.scrollTop : 0;
-      flushSync(() => setMessages((current) => mergeMessages(earlier.messages, current)));
+      flushSync(() => setMessages((current) => mergeChat(earlier.messages, current)));
       // Stay on the message the player was reading.
       if (log) log.scrollTop = log.scrollHeight - fromBottom;
       setHasEarlier(earlier.messages.length >= THREAD_PAGE);
@@ -348,14 +363,30 @@ function Conversation({
 
   // Follow new messages, but not while the player reads older ones.
   const atEndRef = useRef(true);
+  const lastIdRef = useRef<string | undefined>(undefined);
+  const [unseen, setUnseen] = useState(false);
   useEffect(() => {
     const log = logRef.current;
-    if (log && atEndRef.current) log.scrollTop = log.scrollHeight;
+    if (!log) return;
+    const last = messages.at(-1)?.id;
+    if (atEndRef.current) {
+      log.scrollTop = log.scrollHeight;
+      setUnseen(false);
+    } else if (last !== lastIdRef.current) setUnseen(true);
+    lastIdRef.current = last;
   }, [messages, closedReason]);
+  useStayAtEnd(logRef, atEndRef, messages);
+
+  function jumpToEnd() {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+    setUnseen(false);
+  }
 
   function onLogScroll(event: React.UIEvent<HTMLElement>) {
     const log = event.currentTarget;
     atEndRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    if (atEndRef.current) setUnseen(false);
   }
 
   async function send(event: React.FormEvent) {
@@ -368,7 +399,7 @@ function Conversation({
       // The next message may already be half typed.
       setDraft((now) => (now.trim() === content ? '' : now));
       atEndRef.current = true;
-      setMessages((current) => mergeMessages(current, [result.message]));
+      setMessages((current) => mergeChat(current, [result.message]));
       onSent();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not send the message.'));
@@ -376,7 +407,7 @@ function Conversation({
       if (answerLost(cause)) {
         const thread = await getThread(userId).catch(() => null);
         if (thread) {
-          setMessages((current) => mergeMessages(current, thread.messages));
+          showLatest(thread.messages);
           const known = new Set(messages.map((message) => message.id));
           const arrived = thread.messages.some(
             (message) => message.isMine && message.content === content && !known.has(message.id),
@@ -420,56 +451,59 @@ function Conversation({
           className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
         />
       </div>
-      <div
-        ref={logRef}
-        onScroll={onLogScroll}
-        className="mb-3 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
-        role="log"
-        aria-live="polite"
-        aria-label="Messages"
-      >
-        {hasEarlier ? (
-          <button
-            type="button"
-            onClick={() => void loadEarlier()}
-            disabled={loadingEarlier}
-            className="btn-ghost shrink-0 self-center text-xs"
-          >
-            Load earlier
-          </button>
-        ) : null}
-        {messages.length > 0 ? (
-          messages.map((message, index) => (
-            <Fragment key={message.id}>
-              <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
-              <div
-                className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
-              >
-                <p
-                  className={cn(
-                    'break-words rounded-xl px-3 py-1.5',
-                    message.isMine
-                      ? 'bg-blue-600/80 text-white'
-                      : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
-                  )}
+      <div className="relative mb-3 flex min-h-0 flex-1 flex-col">
+        {unseen ? <NewMessagesButton onClick={jumpToEnd} /> : null}
+        <div
+          ref={logRef}
+          onScroll={onLogScroll}
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
+          role="log"
+          aria-live="polite"
+          aria-label="Messages"
+        >
+          {hasEarlier ? (
+            <button
+              type="button"
+              onClick={() => void loadEarlier()}
+              disabled={loadingEarlier}
+              className="btn-ghost shrink-0 self-center text-xs"
+            >
+              Load earlier
+            </button>
+          ) : null}
+          {messages.length > 0 ? (
+            messages.map((message, index) => (
+              <Fragment key={message.id}>
+                <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
+                <div
+                  className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
                 >
-                  {message.content}
-                </p>
-                <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
-                  {formatClock(message.createdAt)}
-                </p>
-              </div>
-            </Fragment>
-          ))
-        ) : (
-          <p className="py-6 text-center text-xs text-ink-muted">
-            {opened === 'yes'
-              ? 'No messages yet.'
-              : opened === 'failed'
-                ? closedReason === null && 'Could not load the messages. Trying again…'
-                : 'Loading…'}
-          </p>
-        )}
+                  <p
+                    className={cn(
+                      'break-words rounded-xl px-3 py-1.5',
+                      message.isMine
+                        ? 'bg-blue-600/80 text-white'
+                        : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
+                    )}
+                  >
+                    {message.content}
+                  </p>
+                  <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
+                    {formatClock(message.createdAt)}
+                  </p>
+                </div>
+              </Fragment>
+            ))
+          ) : (
+            <p className="py-6 text-center text-xs text-ink-muted">
+              {opened === 'yes'
+                ? 'No messages yet.'
+                : opened === 'failed'
+                  ? closedReason === null && 'Could not load the messages. Trying again…'
+                  : 'Loading…'}
+            </p>
+          )}
+        </div>
       </div>
 
       {closedReason ? (

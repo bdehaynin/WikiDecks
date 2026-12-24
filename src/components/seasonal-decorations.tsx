@@ -35,7 +35,11 @@ import { useSeasonalThemeEnabled } from '@/lib/settings';
 export function useActiveSeason(): Season | null {
   const [season, setSeason] = useState<Season | null>(null);
   useEffect(() => {
-    setSeason(activeSeason(new Date()));
+    // An installed app can stay open for days: look again each time it is brought back.
+    const look = () => setSeason(activeSeason(new Date()));
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
   }, []);
   return season;
 }
@@ -203,6 +207,11 @@ function Snowfall() {
     let flakes: Flake[] = [];
     let frame = 0;
     let last = 0;
+    let resizing: ReturnType<typeof setTimeout> | undefined;
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    // Flakes fall about a pixel per frame at 30 a second: twice as many frames only warm the
+    // phone. The wait is a timer, because asking for a frame costs one even if nothing is drawn.
+    const slow = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     let color = isDarkMode() ? '255,255,255' : '100,116,139';
 
     const makeFlake = (y: number): Flake => ({
@@ -244,7 +253,8 @@ function Snowfall() {
         ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      frame = window.requestAnimationFrame(draw);
+      if (slow) pause = setTimeout(() => (frame = window.requestAnimationFrame(draw)), 20);
+      else frame = window.requestAnimationFrame(draw);
     };
 
     const start = () => {
@@ -253,8 +263,14 @@ function Snowfall() {
       frame = window.requestAnimationFrame(draw);
     };
     const stop = () => {
+      clearTimeout(pause);
       window.cancelAnimationFrame(frame);
       frame = 0;
+    };
+    // A phone's address bar resizes the window many times while it slides away.
+    const onResize = () => {
+      clearTimeout(resizing);
+      resizing = setTimeout(resize, 200);
     };
     const onVisibility = () => (document.hidden ? stop() : start());
 
@@ -269,12 +285,13 @@ function Snowfall() {
 
     resize();
     start();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stop();
       themeObserver.disconnect();
-      window.removeEventListener('resize', resize);
+      clearTimeout(resizing);
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);

@@ -86,16 +86,20 @@ export function ProfileCollectionTab({
           sort,
           limit: PAGE_LIMIT,
           offset: nextOffset,
+          facets: nextOffset === 0,
         });
         if (currentRequest !== requestId.current) return;
         setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
-        setUserTags(result.userTags);
-        setCategories(
-          (result.userCollections ?? []).map((name) => ({
-            name,
-            count: result.userCollectionCounts?.[name] ?? 0,
-          })),
-        );
+        // Later pages come without the filter menus.
+        if (nextOffset === 0) {
+          setUserTags(result.userTags);
+          setCategories(
+            (result.userCollections ?? []).map((name) => ({
+              name,
+              count: result.userCollectionCounts?.[name] ?? 0,
+            })),
+          );
+        }
         setTotalCount(result.totalCount);
       } catch (cause) {
         if (currentRequest === requestId.current) {
