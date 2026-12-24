@@ -318,3 +318,30 @@ describe('session check', () => {
     await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1', username: 'old' });
   });
 });
+
+describe('Google sign-in', () => {
+  const signIn = (profile: Record<string, unknown>) =>
+    authOptions.callbacks!.signIn!({
+      user: { id: 'google-id', email: 'ada@example.com', name: 'Ada' },
+      account: { provider: 'google', type: 'oauth', providerAccountId: 'google-id' },
+      profile,
+    } as never);
+
+  it('opens the account of an address Google has verified', async () => {
+    mockedFind.mockResolvedValue({
+      id: 'u1',
+      username: 'Ada',
+      email: 'ada@example.com',
+      avatar: null,
+      emailVerifiedAt: new Date(),
+    } as never);
+    expect(await signIn({ email_verified: true })).toBe(true);
+  });
+
+  it('refuses an address Google has not verified, without reading any account', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await signIn({ email_verified: false })).toBe(false);
+    expect(await signIn({})).toBe(false);
+    expect(mockedFind).not.toHaveBeenCalled();
+  });
+});
