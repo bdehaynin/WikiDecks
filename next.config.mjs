@@ -39,6 +39,10 @@ const nextConfig = {
    * Page Summary API, so `next/image` needs to be allowed to optimise those
    * hosts. Without this every card image silently renders unoptimised.
    */
+  // Read from disk while drawing the preview of a shared card, which the build cannot see.
+  outputFileTracingIncludes: {
+    '/card/*/opengraph-image': ['./src/assets/fonts/*.ttf', './public/icons/icon-512.png'],
+  },
   images: {
     remotePatterns: [
       {

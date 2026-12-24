@@ -9,7 +9,6 @@
 
 import { withoutEmptyBrackets } from '@/lib/card-summary';
 import type { DisplayCard } from '@/lib/card-types';
-import { formatNumber } from '@/lib/format';
 
 export const WIKIPEDIA_TEXT_LICENSE = 'https://creativecommons.org/licenses/by-sa/4.0/';
 
@@ -18,19 +17,18 @@ export function summarize(text: string, max = 160): string {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
 }
 
-type SeoCard = Pick<
-  DisplayCard,
-  'id' | 'displayTitle' | 'rarityLabel' | 'atk' | 'def' | 'snippet' | 'pageUrl'
->;
+type SeoCard = Pick<DisplayCard, 'id' | 'displayTitle' | 'rarityLabel' | 'snippet' | 'pageUrl'>;
 
 /** "<Topic> card · Legendary" (the layout appends " · WikiDecks"). */
 export function cardPageTitle(card: SeoCard): string {
   return `${card.displayTitle} card · ${card.rarityLabel}`;
 }
 
+/** Also the text under the link in chat apps: no attack or defense, which mean nothing to a newcomer. */
 export function cardPageDescription(card: SeoCard): string {
-  const lead = summarize(card.snippet, 110);
-  return `${card.displayTitle} as a ${card.rarityLabel} WikiDecks trading card (ATK ${formatNumber(card.atk)}, DEF ${formatNumber(card.def)}).${lead ? ` ${lead}` : ''}`;
+  const lead = summarize(card.snippet, 100);
+  const article = /^[aeiou]/i.test(card.rarityLabel) ? 'an' : 'a';
+  return `${card.displayTitle} is ${article} ${card.rarityLabel} card on WikiDecks, the trading card game made from Wikipedia.${lead ? ` ${lead}` : ''}`;
 }
 
 /** schema.org JSON-LD for the card page. */

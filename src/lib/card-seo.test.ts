@@ -13,8 +13,6 @@ const card = {
   id: 'clx0abc123def456ghi789jk',
   displayTitle: 'Ada Lovelace',
   rarityLabel: 'Legendary',
-  atk: 1234,
-  def: 987,
   snippet:
     'English mathematician   and writer,\nchiefly known for her work on the Analytical Engine.',
   pageUrl: 'https://en.wikipedia.org/wiki/Ada_Lovelace',
@@ -25,10 +23,13 @@ describe('card page text', () => {
     expect(cardPageTitle(card)).toBe('Ada Lovelace card · Legendary');
   });
 
-  it('describes the card with its stats and a tidy lead', () => {
+  it('describes the card in plain words with a tidy lead', () => {
     const description = cardPageDescription(card);
-    expect(description).toContain('Ada Lovelace as a Legendary WikiDecks trading card');
+    expect(description).toContain('Ada Lovelace is a Legendary card on WikiDecks');
     expect(description).toContain('English mathematician and writer, chiefly');
+    expect(cardPageDescription({ ...card, rarityLabel: 'Ultra Rare' })).toContain(
+      'is an Ultra Rare card',
+    );
     expect(description.length).toBeLessThanOrEqual(200);
   });
 
