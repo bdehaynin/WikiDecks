@@ -3,12 +3,18 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import { pickMenuOption } from './select-menu-testing';
-const auth = vi.hoisted(() => ({ signedIn: false }));
+const auth = vi.hoisted(() => ({ signedIn: false, loading: false }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: auth.signedIn ? { user: { id: 'viewer' } } : null }),
+  useSession: () => ({
+    data: auth.signedIn ? { user: { id: 'viewer' } } : null,
+    status: auth.loading ? 'loading' : auth.signedIn ? 'authenticated' : 'unauthenticated',
+  }),
 }));
 vi.mock('@/lib/use-debounced-value', () => ({ useDebouncedValue: (value: string) => value }));
 vi.mock('@/lib/api-client', () => ({
+  ApiError: class extends Error {
+    status = 401;
+  },
   discoverCard: vi.fn(),
   getCatalogue: vi.fn(),
   getOwnedTitles: vi.fn(async () => ({ owned: [] })),
@@ -31,7 +37,13 @@ vi.mock('./wiki-card', () => ({
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ isPro: false }) }));
 vi.mock('./cards/card-details-modal', () => ({ CardDetailsModal: () => null }));
-import { discoverCard, getCatalogue, getOwnedTitles, toDisplayCard } from '@/lib/api-client';
+import {
+  ApiError,
+  discoverCard,
+  getCatalogue,
+  getOwnedTitles,
+  toDisplayCard,
+} from '@/lib/api-client';
 const request = vi.fn();
 const row = (pageId: number, wikiTitle: string) => ({
   pageId,
@@ -51,6 +63,7 @@ const result = (articles: ReturnType<typeof row>[], nextCursor: string | null = 
 beforeEach(() => {
   vi.clearAllMocks();
   auth.signedIn = false;
+  auth.loading = false;
   vi.stubGlobal('fetch', request);
   request.mockResolvedValue(Response.json(result([row(1, 'Dune (novel)')], 'next')));
 });
@@ -91,6 +104,25 @@ it('never writes a new card for a guest and provides an accessible article previ
   expect(discoverCard).not.toHaveBeenCalled();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+it('opens a card tapped before the session is known', async () => {
+  auth.loading = true;
+  vi.mocked(discoverCard).mockResolvedValue({ card: { id: 'created' } } as never);
+  vi.mocked(toDisplayCard).mockReturnValue({ displayTitle: 'Dune (novel)' } as never);
+  render(<IndexedCatalogView />);
+  expect(await screen.findByText('Dune (novel) DEF pending')).toBeTruthy();
+  expect(screen.queryByText('Sign in for your wishlist')).toBeNull();
+  fireEvent.click(screen.getByText('Dune (novel) DEF pending'));
+  expect(await screen.findByText('Dune (novel)')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+it('asks a visitor who tapped before the session was known to sign in', async () => {
+  auth.loading = true;
+  request.mockResolvedValue(Response.json(result([row(7, 'Solaris (novel)')], 'next')));
+  vi.mocked(discoverCard).mockRejectedValue(new ApiError(401, 'Sign in.', null));
+  render(<IndexedCatalogView />);
+  fireEvent.click(await screen.findByText('Solaris (novel) DEF pending'));
+  expect(await screen.findByRole('dialog', { name: 'Solaris (novel)' })).toBeTruthy();
 });
 it('resets paging and chooses indexed name search after changing a title query', async () => {
   render(<IndexedCatalogView />);

@@ -452,7 +452,8 @@ export function CardDetailsModal({
     const previous = wishlist;
     const next = toggleWishlist(wishlist, card.id);
     persist(next);
-    if (!session?.user) return;
+    // Still finding out who this is: send it anyway, or an early tap would be lost.
+    if (!session?.user && sessionStatus !== 'loading') return;
     setWishPending(true);
     try {
       await (isWishlisted(next, card.id) ? wantWishlistCard(card.id) : unwantWishlistCard(card.id));

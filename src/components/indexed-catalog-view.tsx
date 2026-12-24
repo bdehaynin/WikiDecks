@@ -9,7 +9,14 @@ import type {
   IndexedCataloguePage,
   IndexedCatalogueSort,
 } from '@/lib/catalogue-browse';
-import { discoverCard, errorMessage, getCatalogue, request, toDisplayCard } from '@/lib/api-client';
+import {
+  ApiError,
+  discoverCard,
+  errorMessage,
+  getCatalogue,
+  request,
+  toDisplayCard,
+} from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
@@ -88,7 +95,7 @@ export function IndexedCatalogView({
   // The wishlist changes elsewhere, so it is always read again.
   const keptRows = kept && !kept.filters.wishlist && kept.articles.length > 0 ? kept : null;
   const start = kept?.filters ?? initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const { isPro } = usePlayer();
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
@@ -235,7 +242,7 @@ export function IndexedCatalogView({
       setSelected(toDisplayCard(article.card));
       return;
     }
-    if (!session?.user) {
+    if (status === 'unauthenticated') {
       setGuest(indexedCard(article));
       return;
     }
@@ -250,7 +257,10 @@ export function IndexedCatalogView({
         rows.map((row) => (row.pageId === article.pageId ? { ...row, card: result.card } : row)),
       );
     } catch (cause) {
-      if (id === openingId.current) setError(errorMessage(cause, 'Could not load this card.'));
+      if (id !== openingId.current) return;
+      // A visitor who tapped before the page knew whether they are signed in.
+      if (cause instanceof ApiError && cause.status === 401) setGuest(indexedCard(article));
+      else setError(errorMessage(cause, 'Could not load this card.'));
     } finally {
       if (id === openingId.current) setOpening(null);
     }
@@ -310,7 +320,7 @@ export function IndexedCatalogView({
         >
           <CatalogFilterBar
             wishlistOnly={wishlistOnly}
-            canWishlist={Boolean(session?.user)}
+            canWishlist={status !== 'unauthenticated'}
             onWishlist={() => setWishlistOnly((value) => !value)}
             hideOwned={hideOwned}
             onHideOwned={signedIn ? () => setHideOwned((value) => !value) : undefined}
