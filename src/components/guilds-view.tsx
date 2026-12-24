@@ -14,7 +14,7 @@
  * there is no websocket, which is plenty for a low-traffic guild room.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -535,6 +535,23 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 /** Messages per read (`getGuildMessages`): a full page may hide earlier ones. */
 const CHAT_PAGE = 50;
 
+/** Memoized: typing a message must not draw hundreds of loaded ones again. */
+const GuildMessages = memo(function GuildMessages({ messages }: { messages: GuildChatMessage[] }) {
+  return messages.map((message, index) => (
+    <div key={message.id} className="text-sm">
+      <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
+      <span translate="no" className="font-medium text-blue-700 dark:text-blue-300">
+        {message.author.username}
+      </span>{' '}
+      {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
+      <span className="text-[11px] tabular-nums text-ink-muted">
+        {formatClock(message.createdAt)}
+      </span>
+      <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
+    </div>
+  ));
+});
+
 function GuildChat({ guildId }: { guildId: string }) {
   const myId = useSession().data?.user?.id;
   const [messages, setMessages] = useState<GuildChatMessage[]>([]);
@@ -689,19 +706,7 @@ function GuildChat({ guildId }: { guildId: string }) {
             </button>
           ) : null}
           {messages.length > 0 ? (
-            messages.map((message, index) => (
-              <div key={message.id} className="text-sm">
-                <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
-                <span translate="no" className="font-medium text-blue-700 dark:text-blue-300">
-                  {message.author.username}
-                </span>{' '}
-                {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
-                <span className="text-[11px] tabular-nums text-ink-muted">
-                  {formatClock(message.createdAt)}
-                </span>
-                <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
-              </div>
-            ))
+            <GuildMessages messages={messages} />
           ) : (
             <p className="py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'

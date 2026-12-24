@@ -13,7 +13,7 @@
  * friends list.
  */
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -289,6 +289,34 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   );
 }
 
+/** Memoized: typing a message must not draw hundreds of loaded ones again. */
+const ThreadMessages = memo(function ThreadMessages({
+  messages,
+}: {
+  messages: DirectMessageView[];
+}) {
+  return messages.map((message, index) => (
+    <Fragment key={message.id}>
+      <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
+      <div className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}>
+        <p
+          className={cn(
+            'break-words rounded-xl px-3 py-1.5',
+            message.isMine
+              ? 'bg-blue-700 text-white dark:bg-blue-600/80'
+              : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
+          )}
+        >
+          {message.content}
+        </p>
+        <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
+          {formatClock(message.createdAt)}
+        </p>
+      </div>
+    </Fragment>
+  ));
+});
+
 function Conversation({
   userId,
   username,
@@ -483,28 +511,7 @@ function Conversation({
             </button>
           ) : null}
           {messages.length > 0 ? (
-            messages.map((message, index) => (
-              <Fragment key={message.id}>
-                <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
-                <div
-                  className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}
-                >
-                  <p
-                    className={cn(
-                      'break-words rounded-xl px-3 py-1.5',
-                      message.isMine
-                        ? 'bg-blue-700 text-white dark:bg-blue-600/80'
-                        : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
-                    )}
-                  >
-                    {message.content}
-                  </p>
-                  <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
-                    {formatClock(message.createdAt)}
-                  </p>
-                </div>
-              </Fragment>
-            ))
+            <ThreadMessages messages={messages} />
           ) : (
             <p className="py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'
