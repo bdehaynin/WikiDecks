@@ -461,8 +461,8 @@ export function GuildHubDashboard({
   return (
     <div className="space-y-4">
       <header className="panel space-y-3 p-5 max-sm:p-4">
-        <div className="flex flex-wrap items-center gap-3 max-sm:flex-nowrap max-sm:gap-2">
-          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:text-lg max-sm:leading-tight">
+        <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
+          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:basis-[6.5rem] max-sm:text-lg max-sm:leading-tight">
             <span translate="no">{guild.name}</span>
             {guild.tag ? (
               <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
@@ -522,7 +522,7 @@ export function GuildHubDashboard({
         ) : null}
         <nav
           aria-label="Guild sections"
-          className="flex gap-2 max-sm:-mx-1.5 max-sm:gap-1 sm:overflow-x-auto"
+          className="flex gap-2 max-sm:-mx-1.5 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
         >
           {TABS.map((t) => (
             <button

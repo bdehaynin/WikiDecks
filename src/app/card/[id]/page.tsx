@@ -95,7 +95,7 @@ export default async function CardSharePage({ params }: Props) {
         }}
       />
 
-      <section className="flex flex-col items-center gap-5 pt-4 md:min-h-[32rem] md:flex-row md:justify-center md:gap-16">
+      <section className="flex flex-col items-center gap-5 pt-4 max-md:-mx-4 max-md:px-4 max-md:[overflow-x:clip] md:min-h-[32rem] md:flex-row md:justify-center md:gap-16">
         <div className="relative isolate w-60 shrink-0 md:w-80">
           <div
             aria-hidden

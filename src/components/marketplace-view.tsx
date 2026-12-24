@@ -889,7 +889,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   </div>
                 </div>
 
-                <div className="ml-auto flex items-center gap-2 max-sm:min-w-0 max-sm:flex-1">
+                <div className="ml-auto flex items-center gap-2 max-sm:min-w-[5.5rem] max-sm:flex-1">
                   <SelectMenu
                     label="Sort auctions"
                     className="max-sm:flex-1"
