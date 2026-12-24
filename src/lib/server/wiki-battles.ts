@@ -10,7 +10,6 @@ import {
   advanceParty,
   revealIfAllAnswered,
   partyDeadline,
-  articleQuiz,
   BATTLE_EXPIRY_MS,
   battleCoins,
   BATTLE_DECK_CARDS,
@@ -42,6 +41,7 @@ import {
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { collectionLocks } from '@/lib/server/collection-tools';
+import { articleQuestions, type QuestionArticle } from '@/lib/article-questions';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
 import { requestTriviaFor } from '@/lib/server/trivia-on-demand';
 import {
@@ -598,6 +598,7 @@ function cardFace(
     atk: card.atk,
     def: card.def,
     snippet: (card.extract || card.snippet).slice(0, 5000),
+    description: card.snippet.slice(0, 200),
   };
 }
 
@@ -624,12 +625,48 @@ async function wellKnownCards(tx: Pick<Tx, 'packDrawCounter' | 'packDrawSlot'>) 
     },
     select: { card: { select: cardSelect } },
   });
-  return slots.map((slot) => slot.card);
+  const cards = slots.map((slot) => slot.card);
+  for (let i = cards.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1);
+    [cards[i], cards[j]] = [cards[j]!, cards[i]!];
+  }
+  return cards;
 }
 
-/** The article texts of a card's deck mates. */
-function otherTexts(deck: readonly BattleCard[], card: BattleCard): string[] {
-  return deck.filter((mate) => mate.id !== card.id).map((mate) => mate.snippet);
+/** Articles drawn per tier to borrow wrong options from. */
+const OTHER_ARTICLES_PER_TIER = 15;
+
+/**
+ * Random articles whose descriptions and topics serve as wrong options (see
+ * `articleQuestions`), read by primary key from the pack slots. Best effort:
+ * without them a card is asked fewer kinds of question.
+ */
+async function otherArticles(): Promise<QuestionArticle[]> {
+  try {
+    const counters = await prisma.packDrawCounter.findMany({ where: { nextSlot: { gt: 0 } } });
+    if (!counters.length) return [];
+    const slots = await prisma.packDrawSlot.findMany({
+      where: {
+        OR: counters.map(({ rarity, nextSlot }) => ({
+          rarity,
+          slot: { in: Array.from({ length: OTHER_ARTICLES_PER_TIER }, () => randomInt(nextSlot)) },
+        })),
+        card: { isSensitive: false },
+      },
+      select: {
+        card: { select: { displayTitle: true, snippet: true, extract: true, categories: true } },
+      },
+    });
+    return slots.map(({ card }) => ({
+      title: card.displayTitle,
+      snippet: (card.extract || card.snippet).slice(0, 600),
+      description: card.snippet,
+      categories: card.categories,
+    }));
+  } catch (error) {
+    console.error('[wiki-battles] articles for wrong options failed:', error);
+    return [];
+  }
 }
 
 /** A deck lock never waits longer than this for Wikipedia. */
@@ -662,7 +699,11 @@ async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>
  * short to make a quiz question. A new player only has a handful of cards, so
  * a refused one can leave them without a deck. Best effort, like the links.
  */
-async function longerTexts(userId: string, copyIds: string[]): Promise<Map<string, string>> {
+async function longerTexts(
+  userId: string,
+  copyIds: string[],
+  others: readonly QuestionArticle[],
+): Promise<Map<string, string>> {
   const texts = new Map<string, string>();
   try {
     const copies = await prisma.userCard.findMany({
@@ -670,7 +711,7 @@ async function longerTexts(userId: string, copyIds: string[]): Promise<Map<strin
       select: { id: true, card: { select: cardSelect } },
     });
     const short = copies.filter(
-      (copy) => !articleQuiz(cardFace(copy.card, copy.id), Math.random, 1).length,
+      (copy) => !articleQuestions(cardFace(copy.card, copy.id), Math.random, 1, others).length,
     );
     await withDeadline(
       Promise.all(
@@ -776,12 +817,15 @@ export async function battleAction(
   const locksDeck = input.action === 'submit_deck';
   // First on its own: requests to Wikipedia queue up, and a question matters
   // more than a bonus.
-  const longer = locksDeck ? await longerTexts(viewerId, input.cardIds) : new Map<string, string>();
+  const others = locksDeck ? await otherArticles() : [];
+  const longer = locksDeck
+    ? await longerTexts(viewerId, input.cardIds, others)
+    : new Map<string, string>();
   const [trending, linked] = locksDeck
     ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
     : [new Set<string>(), new Set<string>()];
   // Two battles between the same players can end together and lock both in opposite order.
-  return retryOnConflict(() =>
+  const view = await retryOnConflict(() =>
     prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
@@ -888,7 +932,7 @@ export async function battleAction(
               const count = tacticalQuestionsForRarity(card.rarity);
               const quiz = withTrivia(
                 deckTrivia.get(card.id),
-                articleQuiz(card, random, count, otherTexts(deck, card)),
+                articleQuestions(card, random, count, others),
                 count,
               );
               // One question per article sentence keeps answers from leaking,
@@ -927,13 +971,16 @@ export async function battleAction(
                     const count = tacticalQuestionsForRarity(card.rarity);
                     state.quizzes[card.copyId] = withTrivia(
                       trivia.get(card.id),
-                      articleQuiz(card, random, count, otherTexts(player.deck, card)),
+                      articleQuestions(card, random, count, others),
                       count,
                     );
                   }
                 }),
               );
-              for (const card of state.players.flatMap((p) => p.deck)) card.snippet = '';
+              for (const card of state.players.flatMap((p) => p.deck)) {
+                card.snippet = '';
+                delete card.description;
+              }
               status = 'active';
               state.turnUserId = state.players[randomInt(2)]!.id;
             }
@@ -967,6 +1014,19 @@ export async function battleAction(
               'There is no attack for you to defend.',
             );
             requireRule(pending.cardId === input.cardId, 'This attack has already ended.');
+            // The trivia may have been finished while the attack was waiting. A player run by the
+            // game has already picked its answer, so its questions stay.
+            if (!me.isBot && !pending.answers.length && !pending.openedAt) {
+              const quiz = state.quizzes[pending.cardId] ?? [];
+              const card = other.deck.find((c) => c.copyId === pending.cardId);
+              const fresh = card
+                ? await refreshQuizForAttack(card, quiz, viewerId, random, tx)
+                : quiz;
+              if (fresh !== quiz) {
+                state.quizzes[pending.cardId] = fresh;
+                await markTriviaSeen(viewerId, fresh, tx);
+              }
+            }
             // Opening twice keeps the first clock: reloading never buys time.
             pending.openedAt ??= now;
           } else if (input.action === 'submit_single_answer') {
@@ -1113,10 +1173,24 @@ export async function battleAction(
       { timeout: 15_000 },
     ),
   );
+  // Written now, so that it is ready when the card attacks. Two players run by the game would
+  // spend the day's budget on questions nobody reads.
+  if (locksDeck && view.players.some((player) => !player.isBot)) {
+    requestTriviaFor(view.players.find((p) => p.id === viewerId)!.deck.map((card) => card.id));
+  }
+  return view;
 }
 
 export async function createParty(hostId: string) {
-  return prisma.$transaction(async (tx) => {
+  // Drawn now, not at the start, so their trivia is written while the group gathers.
+  // Best effort: the start draws its own when there are none.
+  const filler = await wellKnownCards(prisma)
+    .then((cards) => cards.slice(0, PARTY_QUESTIONS).map((card) => card.id))
+    .catch((error: unknown) => {
+      console.error('[wiki-battles] drawing cards for a group failed:', error);
+      return [];
+    });
+  const party = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${hostId} FOR UPDATE`;
     const allowance = await quota(tx, hostId, 'party');
     requireRule(
@@ -1127,6 +1201,7 @@ export async function createParty(hostId: string) {
     const host = await user(tx, hostId);
     const state: PartyState = {
       players: [{ id: host.id, username: host.username, card: null, score: 0 }],
+      filler,
       questions: [],
       index: 0,
       phase: 'lobby',
@@ -1152,6 +1227,8 @@ export async function createParty(hostId: string) {
     }
     throw new BattleError('Could not reserve a group code. Please try again.', 503);
   });
+  requestTriviaFor(filler);
+  return party;
 }
 
 export type PartyAction =
@@ -1193,6 +1270,8 @@ export async function partyAction(
         serverTime: now,
       };
   }
+  // Read before the transaction, which holds the only connection it may use.
+  const others = ['propose', 'start'].includes(input.action) ? await otherArticles() : [];
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_parties" WHERE "code" = ${code} FOR UPDATE`;
@@ -1237,11 +1316,11 @@ export async function partyAction(
             requireRule(card && partyEligible(card.rarity), 'Propose a Rare or higher card.');
             const proposedTrivia = await loadTriviaQuizzes([card.id], 1, random, null, tx);
             requireRule(
-              proposedTrivia.has(card.id) || articleQuiz(card, random).length > 0,
+              proposedTrivia.has(card.id) || articleQuestions(card, random, 1, others).length > 0,
               'This card is too short to make a question from. Propose another one.',
             );
             // Lobby polls need metadata, not hundreds of full article extracts.
-            me.card = { ...card, snippet: '' };
+            me.card = { ...card, snippet: '', description: undefined };
           } else if (input.action === 'start' && ['question', 'reveal'].includes(state.phase)) {
             // Someone else pressed Start a moment earlier: the game is on, as asked.
           } else if (input.action === 'start') {
@@ -1275,20 +1354,24 @@ export async function partyAction(
               entry.card = {
                 ...entry.card,
                 snippet: article ? (article.extract || article.snippet).slice(0, 5000) : '',
+                description: article?.snippet.slice(0, 200),
               };
             }
             if (pool.length < PARTY_QUESTIONS) {
-              const catalogue = await wellKnownCards(tx);
-              for (let i = catalogue.length - 1; i > 0; i -= 1) {
-                const j = randomInt(i + 1);
-                [catalogue[i], catalogue[j]] = [catalogue[j]!, catalogue[i]!];
-              }
+              const drawn = state.filler?.length
+                ? await tx.card.findMany({
+                    where: { id: { in: state.filler }, isSensitive: false },
+                    select: cardSelect,
+                  })
+                : [];
+              const spare = drawn.length < PARTY_QUESTIONS ? await wellKnownCards(tx) : [];
+              const catalogue = [...drawn, ...spare];
               const selected = new Set(pool.map((p) => p.card.id));
               for (const card of catalogue) {
                 if (pool.length >= PARTY_QUESTIONS) break;
                 if (selected.has(card.id)) continue;
                 const face = cardFace(card, `catalogue:${card.id}`);
-                if (!articleQuiz(face, random).length) continue;
+                if (!articleQuestions(face, random, 1, others).length) continue;
                 pool.push({ card: face, proposedBy: null });
                 selected.add(card.id);
               }
@@ -1302,12 +1385,15 @@ export async function partyAction(
             );
             state.questions = pool.flatMap((entry) => {
               const cached = poolTrivia.get(entry.card.id);
-              const quiz = cached?.length ? cached : articleQuiz(entry.card, random);
+              const quiz = cached?.length
+                ? cached
+                : // Its single best kind of question: the broader ones are for a long duel.
+                  articleQuestions(entry.card, random, 1, others);
               return quiz.length
                 ? [
                     {
                       ...entry,
-                      card: { ...entry.card, snippet: '' },
+                      card: { ...entry.card, snippet: '', description: undefined },
                       quiz: quiz[randomInt(quiz.length)]!,
                     },
                   ]

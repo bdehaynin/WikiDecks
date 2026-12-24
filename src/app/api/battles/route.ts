@@ -7,6 +7,9 @@ import { readBody } from '@/lib/server/read-body';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+/** Room for the trivia of a deck a bot locks here, written after the response. */
+export const maxDuration = 300;
+
 export async function GET() {
   scheduleBotTick();
   return battleHttp(battleHub);

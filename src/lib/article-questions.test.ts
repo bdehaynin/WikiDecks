@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import { articleQuestions, articleSentences, type QuestionArticle } from './article-questions';
+
+/** Repeatable draws. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+const others: QuestionArticle[] = [
+  ['Lasagne', 'Baked pasta dish', 'Pasta dishes'],
+  ['Kabuki', 'Classical Japanese dance-drama', 'Theatre genres'],
+  ['Zinc', 'Chemical element', 'Transition metals'],
+  ['Tsunami', 'Series of water waves', 'Physical oceanography'],
+  ['Usury', 'Unfair lending practice', 'Financial crimes'],
+].map(([title, description, topic]) => ({
+  title: title!,
+  description,
+  snippet: `${title} is well known.`,
+  categories: [topic!],
+}));
+
+/** Every question an article can give, over many draws. */
+function all(article: QuestionArticle, pool = others) {
+  return Array.from({ length: 40 }, (_, seed) =>
+    articleQuestions(article, seeded(seed + 1), 5, pool),
+  ).flat();
+}
+const answers = (article: QuestionArticle) =>
+  Object.fromEntries(all(article).map((q) => [q.prompt, q.options[q.answerIndex]]));
+
+const aldrin: QuestionArticle = {
+  title: 'Buzz Aldrin',
+  description: 'American astronaut (born 1930)',
+  snippet:
+    'Buzz Aldrin is an American former astronaut. He made three spacewalks as pilot of the 1966 Gemini 12 mission.',
+  categories: ['1930 births', 'Living people', 'Apollo program astronauts'],
+};
+
+describe('questions about an article', () => {
+  it('asks who a person is, in whole questions', () => {
+    const asked = answers(aldrin);
+    expect(asked['What is Buzz Aldrin best known as?']).toBe('Astronaut');
+    expect(asked['Which country does Buzz Aldrin come from?']).toBe('United States');
+  });
+
+  it('never leaves a word out, or asks for a date', () => {
+    for (const { prompt, options, answerIndex } of all(aldrin)) {
+      expect(prompt).toMatch(/\?$/);
+      expect(prompt).not.toContain('___');
+      expect(options).toHaveLength(4);
+      expect(new Set(options).size).toBe(4);
+      expect(options[answerIndex]).not.toMatch(/^\d+$/);
+    }
+  });
+
+  it('never offers a second right answer the article mentions', () => {
+    const jobs = all(aldrin).filter((q) => q.id === 'article-job');
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const { options } of jobs) expect(options).not.toContain('Fighter pilot');
+  });
+
+  it('does not let one question or explanation answer the next', () => {
+    for (let seed = 1; seed < 40; seed += 1) {
+      const quiz = articleQuestions(aldrin, seeded(seed), 5, others);
+      quiz.forEach((q, i) => {
+        const shown = `${q.explanation ?? ''} ${q.options[q.answerIndex]}`.toLowerCase();
+        for (const next of quiz.slice(i + 1))
+          if (next.id === 'article-job') expect(shown).not.toContain('astronaut');
+          else if (next.id === 'article-origin') expect(shown).not.toContain('american');
+      });
+    }
+  });
+
+  it('asks about the past of someone who died, and the century long ago', () => {
+    const asked = answers({
+      title: 'Ada Example',
+      description: 'English painter (1712–1790)',
+      snippet: 'Ada Example was an English painter.',
+      categories: ['1712 births', '1790 deaths'],
+    });
+    expect(asked['What was Ada Example best known as?']).toBe('Painter');
+    expect(asked['Which country did Ada Example come from?']).toBe('United Kingdom');
+    expect(asked['In which century was Ada Example born?']).toBe('18th century');
+  });
+
+  it('asks what kind of creature a species is, among creatures of its group', () => {
+    const [question] = articleQuestions(
+      {
+        title: 'Bradina neuralis',
+        description: 'Species of moth',
+        snippet: 'Bradina neuralis is a moth in the family Crambidae.',
+        categories: ['Moths described in 1907'],
+      },
+      seeded(2),
+      1,
+    );
+    expect(question!.prompt).toBe('What kind of living thing is Bradina neuralis?');
+    expect(question!.options[question!.answerIndex]).toBe('A moth');
+  });
+
+  it('asks where a place is, by state in the United States', () => {
+    expect(
+      answers({
+        title: 'Lake Okahumpka',
+        description: 'Lake in Florida, United States',
+        snippet: 'Lake Okahumpka is a lake in Sumter County.',
+      }),
+    ).toMatchObject({ 'In which US state would you find Lake Okahumpka?': 'Florida' });
+    expect(
+      answers({
+        title: 'Port of Oran',
+        description: 'Port in Algeria',
+        snippet: 'The Port of Oran is a harbour.',
+      }),
+    ).toMatchObject({ 'Where in the world is the Port of Oran?': 'Algeria' });
+  });
+
+  it('asks which war a battle belonged to', () => {
+    expect(
+      answers({
+        title: 'Battle of Tolhuis',
+        description: '1672 battle',
+        snippet: 'The Battle of Tolhuis took place during the Franco-Dutch War.',
+      }),
+    ).toMatchObject({ 'Which war was the Battle of Tolhuis part of?': 'Franco-Dutch War' });
+  });
+
+  it('asks which part of the world a country is in', () => {
+    const [question] = all({
+      title: 'Gabon',
+      description: 'Country in Central Africa',
+      snippet: 'Gabon is a country on the Atlantic coast of Central Africa.',
+    });
+    expect(question!.prompt).toBe('Which part of the world is Gabon in?');
+    expect(question!.options[question!.answerIndex]).toBe('Central Africa');
+  });
+
+  it('says are for a plural name, also after an aside', () => {
+    const asked = answers({
+      title: 'Girl soldiers',
+      description: 'Underage recruits',
+      snippet: 'Girl soldiers, also called child soldiers, are minors in armies.',
+    });
+    expect(asked['What are Girl soldiers?']).toBe('Underage recruits');
+  });
+
+  it('skips a nationality that is unclear or no longer a country', () => {
+    for (const description of [
+      'Korean-born American journalist',
+      'Soviet sailor',
+      'British-Irish poet',
+    ]) {
+      const prompts = Object.keys(
+        answers({ title: 'Someone', description, snippet: `Someone was a ${description}.` }),
+      );
+      expect(prompts.some((prompt) => prompt.includes('Which country'))).toBe(false);
+    }
+  });
+
+  it('falls back to what it is or its topic, then to a question its title hints at', () => {
+    const tide: QuestionArticle = {
+      title: 'Tide',
+      description: 'Change in sea level due to gravity',
+      snippet: 'Tides are the rise and fall of sea levels.',
+      categories: ['All articles with unsourced statements', 'Geophysics topics'],
+    };
+    const asked = answers(tide);
+    expect(asked['What is Tide?']).toBe('Change in sea level due to gravity');
+    expect(Object.values(asked)).toContain('Geophysics topics');
+    expect(Object.values(asked)).not.toContain('All articles with unsourced statements');
+    const hinted = { title: 'Cave', description: 'Natural cave underground', snippet: 'A cave.' };
+    expect(all(hinted).length).toBeGreaterThan(0);
+  });
+
+  it('gives nothing for a card without text', () => {
+    expect(articleQuestions({ title: 'Earth', snippet: '' }, () => 0.5, 3, others)).toEqual([]);
+  });
+
+  it('splits sentences at real ends only, not initials or abbreviations', () => {
+    expect(
+      articleSentences('Robert W. Merkle, Jr. was a U.S. Attorney in Florida. He ran in 1990.'),
+    ).toEqual(['Robert W. Merkle, Jr. was a U.S. Attorney in Florida.', 'He ran in 1990.']);
+    expect(articleSentences('Made between c. 2500 and c. 800 BCE. It is gold.')).toHaveLength(2);
+  });
+});

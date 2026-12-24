@@ -8,10 +8,9 @@
  *
  *   - **Generation** (`generateTriviaForCard`): called by
  *     `scripts/generate-trivia.ts`. Builds a grounding prompt from the
- *     body of the card's Wikipedia article (past the lead the card shows),
- *     asks an injected `TriviaLLMClient` for new
- *     questions in batches, strictly validates them, drops obvious and
- *     repeated ones, and stores only the shortfall needed to reach the
+ *     card's Wikipedia article, asks an injected `TriviaLLMClient` for new
+ *     questions in batches, strictly validates them, drops obvious,
+ *     repeated and too specific ones (exact dates and figures), and stores only the shortfall needed to reach the
  *     card's pool size (idempotent re-runs). Pools grow with rarity
  *     (`TRIVIA_POOL_PER_RARITY`) so a card plays differently each time.
  *   - **Reads** (`loadTriviaQuizzes`): called from duel code. One round trip
@@ -29,6 +28,7 @@
 import 'server-only';
 import { z } from 'zod';
 
+import { isTopicalCategory } from '@/lib/categories/popular';
 import { prisma } from '@/lib/prisma';
 import type { Prisma, TriviaDifficulty } from '@/generated/prisma/client';
 import type { BattleQuizQuestion } from '@/lib/battles';
@@ -41,13 +41,12 @@ import type { BattleQuizQuestion } from '@/lib/battles';
 export interface TriviaSourceCard {
   id: string;
   displayTitle: string;
-  /// The card's own text (lead extract, else `snippet`). Players can read it,
-  /// so it is sent to the model only as facts to avoid, never as a source.
+  /// The card's own text (lead extract, else `snippet`): the source when the
+  /// article cannot be fetched. Battles never show it, so it may be asked about.
   extract: string;
   snippet: string;
   categories: readonly string[];
-  /// Full article plain text, fetched by the generator script only. Questions
-  /// come from its body past the lead; never stored.
+  /// Full article plain text, fetched by the generator only; never stored.
   article?: string;
 }
 
@@ -258,6 +257,49 @@ export function obviousQuestionReason(
   return null;
 }
 
+const MONTHS =
+  'january|february|march|april|may|june|july|august|september|october|november|december';
+const NUMBER_WORD =
+  'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|' +
+  'sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|' +
+  'hundred|thousand|million|billion';
+/** Questions that can only be answered with a date or a figure. */
+const ASKS_FOR_FIGURE =
+  /\bhow (?:many|much|long|old|far|tall|big|large|heavy|fast|deep|high|often)\b|\b(?:what|which) (?:exact |specific |calendar )?(?:year|date|day|month|percentage|percent|number|score|distance|price|amount|age)\b(?! long\b)|\bwhen (?:exactly|did|was|were)\b/;
+/** "1911", "12 March 1911", "about 55 percent", "sixteen days"; not "1920s" or "19th century". */
+const FIGURE_ANSWER = new RegExp(
+  `^(?:(?:c|ca|about|around|over|under|nearly|approximately) )?(?:\\d[\\d ]*|(?:(?:${NUMBER_WORD}) ?)+)` +
+    '(?: (?:percent|per cent|years?|months?|weeks?|days?|hours?|minutes?|seconds?|km|kilometres?|' +
+    'kilometers?|miles?|metres?|meters?|feet|kg|tons?|tonnes?|people|times|dollars|euros|pounds|' +
+    'million|billion|thousand|ad|bc|bce|ce))*$',
+);
+const DATE_ANSWER = new RegExp(
+  `^(?:\\d{1,2}(?:st|nd|rd|th)? )?(?:${MONTHS})(?: \\d{1,2}(?:st|nd|rd|th)?)?(?: \\d{3,4})?$`,
+);
+
+/**
+ * Why a question is a memory test rather than a quiz, or null. Owner's rules
+ * (2026-12-24): a real question, never a sentence with a word missing, and
+ * never an exact date or figure nobody could know.
+ */
+export function tooSpecificReason(
+  question: Pick<ValidatedTriviaQuestion, 'question' | 'options' | 'correctIndex'>,
+): string | null {
+  if (/_{2,}|\.{3,}\s*\?|\bfill in\b|\bcomplete (?:the|this)\b/i.test(question.question)) {
+    return 'fill in the blank';
+  }
+  if (!question.question.includes('?')) return 'not a question';
+  const answer = normalize(question.options[question.correctIndex] ?? '');
+  if (
+    ASKS_FOR_FIGURE.test(normalize(question.question)) ||
+    FIGURE_ANSWER.test(answer) ||
+    DATE_ANSWER.test(answer)
+  ) {
+    return 'asks for an exact date or figure';
+  }
+  return null;
+}
+
 // Stand-ins for the subject that read like a form rather than a quiz host.
 // Matched on normalize()d text, so apostrophes are spaces ("subject s").
 // "the subject of a film" and "the passage of the act" are fine.
@@ -382,15 +424,6 @@ export interface TriviaPrompt {
  */
 export const MAX_TRIVIA_SOURCE_CHARS = 24_000;
 
-/**
- * An article without its lead: everything from the first section heading on.
- * The lead is what a card shows (`extract`, `snippet`), so it is left out.
- */
-export function articleBody(article: string): string {
-  const firstHeading = article.search(/^==[^=].*==\s*$/m);
-  return firstHeading >= 0 ? article.slice(firstHeading).trim() : '';
-}
-
 /** A section shorter than this after cutting is dropped rather than kept as a stub. */
 const MIN_SECTION_CHARS = 120;
 
@@ -456,15 +489,19 @@ function fitSections(text: string, budget: number, level: number): string {
     .join('\n');
 }
 
+/** Shorter than this, a text holds nothing to ask that its title does not say. */
+const MIN_SOURCE_CHARS = 100;
+
 /**
- * The Wikipedia text questions are drawn from: the article body past its
- * lead, as fetched by the generator, cut evenly across its sections when it
- * is long. Never the card's own text - players can read that while
- * answering - so a card with no fetched article, or one that is only a lead,
- * has no source and gets no trivia.
+ * The Wikipedia text questions are drawn from: the whole article, cut evenly
+ * across its sections when it is long. Its opening counts: it holds what the
+ * subject is known for, battles never show it, and most articles are nothing
+ * else. Leaving it out made questions obscure and most cards without any.
  */
 export function triviaSource(card: TriviaSourceCard): string {
-  return fitSections(articleBody(card.article ?? ''), MAX_TRIVIA_SOURCE_CHARS, 2);
+  const text = card.article?.trim() || card.extract.trim();
+  if (text.length < MIN_SOURCE_CHARS) return '';
+  return fitSections(text, MAX_TRIVIA_SOURCE_CHARS, 2);
 }
 
 /** Roughly one good question per this many characters of source text. */
@@ -490,61 +527,83 @@ export function buildTriviaPrompt(
   count: number,
   existing: readonly string[] = [],
 ): TriviaPrompt {
-  const categories = card.categories.filter((category) => category.trim().length > 0);
+  const categories = card.categories.filter(isTopicalCategory);
 
   const system = [
-    'You write multiple-choice trivia questions for a trading card game built on',
-    'Wikipedia articles. Players can read the card - its title and CARD TEXT -',
-    'while answering.',
+    'You write the multiple-choice questions for a trading card game built on',
+    'Wikipedia articles. Two players duel, or a group plays together, and each',
+    'question is about the card on the table. Players see its title and picture,',
+    'not its text. Most have never read the article.',
     '',
-    'Rules for every question:',
+    'WHAT MAKES A GOOD QUESTION',
+    '- A curious person who has not read the article has a fair chance: they can',
+    '  half remember it, or reason from what the question and the title tell them.',
+    '  They finish thinking "I should have known that" or "no way, really?",',
+    '  never "how could anyone know that?".',
+    '- It is about what makes this subject worth an article: what it is famous',
+    '  for, why it mattered, how it works, what went wrong, what it led to, what',
+    '  it was mistaken for, who was against it, where its name comes from.',
+    '- Prefer the surprising, the funny, the dramatic and the human. If nobody',
+    '  would repeat the answer to a friend, pick another fact.',
+    '- Mix the shapes in a batch: why something happened, how something works,',
+    '  what someone did next, what two things have in common, which claim about',
+    '  the subject is true. At most a third may start with "Which" or "Who".',
+    '',
+    'GOOD (the style, not the facts, to copy):',
+    '- Why did Thailand block YouTube in 2007?',
+    '  A video insulting the king / A copyright fight / An election / A tax bill',
+    '- What did YouTube once hide inside its video player as a joke?',
+    '  A game of Snake / A secret chat room / A flight simulator / A radio',
+    '- How does an anglerfish lure its prey in the dark?',
+    '  With a glowing bait / By mimicking calls / With sticky webs / By scent',
+    '',
+    'BAD (never write these):',
+    '- On what date did the company open its second office? (a date)',
+    '- How many days after the video was posted did senators react? (a figure)',
+    '- Which contractor supplied the first servers? (a name nobody knows)',
+    '- The company was founded in _____ by two students. (not a question)',
+    '',
+    'RULES FOR EVERY QUESTION',
+    '- A complete question ending in a question mark. Never a sentence with a',
+    '  word missing, never "complete the sentence".',
+    '- Never ask for an exact date, year, age, number, amount, percentage or',
+    '  measurement, and never make one the answer. When the era matters, use',
+    '  decades or centuries, and only if a player could work it out.',
+    '- Never ask for the name of a minor person, firm, committee, street or',
+    '  document. A name may be the answer only if most people have heard it.',
     '- Ask only about facts stated in the ARTICLE TEXT. The question, the correct',
     '  answer and the explanation must all trace back to it. Never use outside',
-    '  knowledge for the correct answer.',
-    '- Never ask about anything the CARD TEXT states or makes guessable: a',
-    '  player could just read the answer off the card.',
+    '  knowledge for the correct answer, and skip anything ambiguous.',
     "- Never make the answer guessable from the card title. Don't ask what the",
     "  subject is called, and don't use a correct answer that repeats a word from",
     '  the title.',
     "- Never put the correct answer, or part of it, in the question's wording.",
-    '- Ask about substance: what the subject is, did, caused or is known for;',
-    '  where, when, who, how or why. A person who knows the topic should be able',
-    '  to answer, or reason their way to the answer from what they know.',
-    '- Make it fun to answer. Prefer facts that are surprising, memorable or',
-    '  tell a story - the kind a player would want to repeat to a friend - over',
-    '  dry statistics, exact measurements and minor dates.',
-    "- Don't ask about the article's wording, about trivial figures only someone",
-    '  who just read the text would remember, or about anything ambiguous.',
-    '- Players have 20 seconds per question, so keep it quick to read: one plain',
-    '  sentence of at most 25 words, with no lead-in clauses, and options of a few',
-    '  words each. Vary how questions start; not every one should be "Which".',
     '- Never ask about something that changes with time: an age, a current holder,',
     '  coach or team, a population, a total or record "so far" or "as of" a date.',
+    '- Players have 15 seconds: one plain sentence of at most 25 words, and',
+    '  options of one to seven words. Use everyday words; explain a technical',
+    '  term or avoid it.',
     '- Never use the em dash. Use a comma, a colon or a plain hyphen instead.',
-    '- Wrong options must be tempting to someone who only half-knows the topic:',
-    '  - The same kind of thing as the answer: a year close to the real one for',
-    '    a year, a nearby or comparable city for a city, a person from the same',
-    '    field and era for a person, a related concept for a concept.',
-    '  - Drawn from the same topic area. Prefer real names, places and dates that',
-    '    are related to the subject but wrong; invent only when nothing real fits.',
+    '- Wrong options must each be believable to someone who only half knows the',
+    '  topic:',
+    '  - The same kind of thing as the answer, from the same field and era, and',
+    '    as likely at first sight. For a "why" or "how", three other sensible',
+    '    explanations.',
     '  - Clearly false according to the article, never partly true.',
     '  - The same length, format and level of detail as the answer, so the',
     "    correct one doesn't stand out as the longest, most specific or only",
     '    qualified option.',
-    '  - No joke options, no "all/none of the above", no options from an',
-    '    unrelated field, and no two options that overlap or mean the same.',
-    '- Label difficulty honestly: EASY for what most people who know the topic',
-    '  would know, MEDIUM for what a fan would know, HARD for what only a',
-    '  specialist would know. Spread a batch across all three levels.',
+    '  - No joke options, no "all/none of the above", and no two options that',
+    '    overlap or mean the same.',
+    '- Difficulty: EASY when most people would get it, MEDIUM when it takes a',
+    '  moment of reasoning, HARD when the true answer is the surprising one. Hard',
+    '  never means obscure. Spread a batch across all three.',
     '- Never repeat a fact, an answer or a question already asked about this',
-    '  subject. Cover a different part of the article instead.',
-    '- Give each question its own story, event or fact. Never ask two questions',
-    '  about the same anecdote, even from different angles, and never let an',
-    "  explanation mention another question's answer.",
-    '- Cover the whole article. Its sections start with lines like "== Early',
-    '  life ==". Take no more than two questions in this batch from any one',
-    '  section, and favour sections that the questions already asked have not',
-    '  covered.',
+    '  subject. Give each question its own story, and never let an explanation',
+    "  mention another question's answer.",
+    '- The article\'s sections start with lines like "== Early life ==". Take the',
+    '  best facts wherever they are, but no more than three questions in this',
+    '  batch from any one section.',
     '- Write like a quiz host talking to friends. Refer to the subject by name,',
     '  or as he, she, it or they once it is clear who you mean - unless the',
     '  name is the answer. Never use stand-ins such as "the subject", "this',
@@ -556,9 +615,6 @@ export function buildTriviaPrompt(
   const user = [
     `Card title: "${card.displayTitle}"`,
     categories.length ? `Categories: ${categories.slice(0, 6).join(', ')}` : null,
-    '',
-    'CARD TEXT (shown to players; do not ask about these facts):',
-    card.extract.trim() || card.snippet.trim() || '(none)',
     '',
     'ARTICLE TEXT:',
     triviaSource(card),
@@ -574,8 +630,7 @@ export function buildTriviaPrompt(
     'different fact. Each needs exactly 4 options (one correct), a 0-based',
     'correctIndex, an explanation and a difficulty of EASY, MEDIUM or HARD.',
     'The explanation is shown to the player right after they answer: in at most',
-    '40 words, confirm the answer and add one related, interesting detail from',
-    "the article that the question didn't mention.",
+    '40 words, confirm the answer and add the detail that makes it memorable.',
   ]
     .filter((line) => line !== null)
     .join('\n');
@@ -727,7 +782,7 @@ export const TRIVIA_BATCH_SIZE = 8;
  * Tops a card's cached trivia up to `perCard` questions. Idempotent: cards
  * that already have enough are skipped without calling the LLM, and a
  * partial existing set only asks for the shortfall rather than regenerating
- * everything. Cards with no article text are skipped.
+ * everything. Cards with too little text are skipped.
  *
  * The shortfall is asked for in batches of at most `TRIVIA_BATCH_SIZE`, each
  * told what is already asked so the pool covers different facts. Questions
@@ -778,6 +833,7 @@ export async function generateTriviaForCard(options: {
       const accepted: ValidatedTriviaQuestion[] = [];
       for (const question of validateTriviaGeneration(raw, count)) {
         const reason =
+          tooSpecificReason(question) ??
           obviousQuestionReason(question, card.displayTitle) ??
           stiffWordingReason(question) ??
           duplicateQuestionReason(question, known);
@@ -975,7 +1031,10 @@ export async function loadTriviaQuizzes(
   const seenAt = new Map(history.map((row) => [row.questionId, row.seenAt.getTime()]));
   const byCard = new Map<string, typeof rows>();
   for (const row of rows) byCard.set(row.cardId, [...(byCard.get(row.cardId) ?? []), row]);
-  for (const [cardId, cardRows] of byCard) {
+  for (const [cardId, stored] of byCard) {
+    // Some pools were written before exact dates and figures were ruled out.
+    const cardRows = stored.filter((row) => tooSpecificReason(row) === null);
+    if (!cardRows.length) continue;
     quizzes.set(
       cardId,
       pickTrivia(cardRows, takeFor(cardId), seenAt, random).map((row) =>

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  articleQuiz,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
   PARTY_GRACE_MS,
@@ -65,12 +64,41 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: vi.fn(),
     wikiParty: { findUnique: vi.fn() },
+    packDrawCounter: { findMany: vi.fn(async () => [{ rarity: 'COMMON', nextSlot: 9 }]) },
+    // Other articles, whose descriptions are the wrong options.
+    packDrawSlot: {
+      findMany: vi.fn(async () =>
+        [
+          'Baked pasta dish made with ground beef',
+          'Chemical element found in volcanic rock',
+          'Series of water waves caused by earthquakes',
+          'Unfair lending practice of some banks',
+        ].map((snippet, n) => ({
+          card: {
+            id: `other-${n}`,
+            displayTitle: `Other ${n}`,
+            snippet,
+            extract: '',
+            categories: [],
+          },
+        })),
+      ),
+    },
     userCard: { findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => ({ blockedWords: [] })),
     },
   },
+}));
+
+/** Three questions of the kind the game builds itself. */
+const built: BattleQuizQuestion[] = [0, 1, 2].map((n) => ({
+  id: `article-${n}`,
+  prompt: `What is Earth, take ${n}?`,
+  options: ['Terrestrial planet', 'Moon of Mars', 'Dwarf star', 'Gas giant'],
+  answerIndex: 0,
+  explanation: 'Earth is a terrestrial planet.',
 }));
 
 const card: BattleCard = {
@@ -462,7 +490,7 @@ describe('battle persistence and permissions', () => {
     battle.state.players[0].deck = [card];
     battle.state.players[1].hp = 10000;
     battle.state.turnUserId = 'a';
-    battle.state.quizzes.c1 = articleQuiz(card, () => 0.5);
+    battle.state.quizzes.c1 = built;
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
     // The defender is the one asked, so their history records the questions.
     expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1, tx);
@@ -495,7 +523,7 @@ describe('battle persistence and permissions', () => {
       player.maxHp = 10000;
     }
     battle.state.turnUserId = 'a';
-    battle.state.quizzes.c1 = articleQuiz(card, () => 0.5, 2);
+    battle.state.quizzes.c1 = built.slice(0, 2);
     battle.state.quizzes.c2 = [cachedQuestion('kept')];
     mockTrivia({ earth: [cachedQuestion('new')], other: [cachedQuestion('unused')] });
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
@@ -836,7 +864,7 @@ describe('group persistence and permissions', () => {
   it('rejects late answers and first-choice rewrites without minting group coins', async () => {
     party.state.phase = 'question';
     party.state.endsAt = Date.now() + 15000;
-    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    party.state.questions = [{ card, proposedBy: 'a', quiz: built[0]! }];
     party.state.players.push({ id: 'b', username: 'b', card: null, score: 0 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 });
@@ -852,7 +880,7 @@ describe('group persistence and permissions', () => {
   it('shows the result as soon as everyone has answered, and takes the last answer twice', async () => {
     party.state.phase = 'question';
     party.state.endsAt = Date.now() + 15000;
-    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    party.state.questions = [{ card, proposedBy: 'a', quiz: built[0]! }];
     party.state.players.push({ id: 'b', username: 'b', card: null, score: 0 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
     expect(party.state.phase).toBe('question');
@@ -866,7 +894,7 @@ describe('group persistence and permissions', () => {
   it('answers a second Start with the running group', async () => {
     party.state.phase = 'question';
     party.state.endsAt = Date.now() + 15000;
-    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    party.state.questions = [{ card, proposedBy: 'a', quiz: built[0]! }];
     const view = await partyAction('ABC234', 'a', { action: 'start' });
     expect(view.phase).toBe('question');
     expect(party.state.questions).toHaveLength(1);

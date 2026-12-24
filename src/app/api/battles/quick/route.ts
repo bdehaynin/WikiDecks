@@ -11,6 +11,8 @@ import { startQuickMatch } from '@/lib/server/bots';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+/** Room for the trivia of the bot's deck, which is written after the response. */
+export const maxDuration = 300;
 
 export async function POST() {
   return battleHttp((userId) => startQuickMatch(userId), 201);

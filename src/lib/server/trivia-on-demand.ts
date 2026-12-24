@@ -23,7 +23,7 @@
  *   calls are billed and tend to repeat, so `TRIVIA_SHORT_RETRY_MS`;
  * - still short after a run: `TRIVIA_SHORT_RETRY_MS`, so rejections can't
  *   loop on the API;
- * - full for what its article supports, or no body: `TRIVIA_NO_SOURCE_RETRY_MS`.
+ * - full for what its article supports, or no text: `TRIVIA_NO_SOURCE_RETRY_MS`.
  * `TRIVIA_ON_DEMAND_DAILY_CARDS` (default 300) caps how many cards can be
  * written for in 24 hours, which bounds the API spend.
  */
@@ -52,7 +52,7 @@ export const TRIVIA_RETRY_MS = 15 * 60 * 1000;
 /** How long to wait before topping up a pool a run left short. */
 export const TRIVIA_SHORT_RETRY_MS = 24 * 60 * 60 * 1000;
 /**
- * How long to leave a card whose article has no body, or whose pool is as
+ * How long to leave a card whose article has no text, or whose pool is as
  * full as its article supports, before checking it again.
  */
 export const TRIVIA_NO_SOURCE_RETRY_MS = 30 * 24 * 60 * 60 * 1000;
