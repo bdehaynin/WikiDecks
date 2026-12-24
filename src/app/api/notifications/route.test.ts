@@ -15,7 +15,7 @@ vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     bid: { findMany: vi.fn() },
-    friendship: { findMany: vi.fn() },
+    friendship: { findMany: vi.fn(), count: vi.fn() },
     trade: { findMany: vi.fn() },
     tacticalDuel: { findMany: vi.fn() },
     wikiBattle: { findMany: vi.fn() },
@@ -136,6 +136,25 @@ describe('GET /api/notifications', () => {
       '/auctions?q=Lost%20Card',
     );
     expect(body.notifications.find((item) => item.id === 'duel:d-1')?.href).toBe('/duels');
+  });
+
+  it('keeps room for news when many friend requests wait for an answer', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedBids.mockResolvedValue([auctionBid('a-out', 100, 'u-rival', 'Lost Card')] as never);
+    mockedFriendships.mockResolvedValueOnce(
+      Array.from({ length: 20 }, (_, index) => ({
+        id: `f-${index}`,
+        createdAt: new Date(Date.UTC(2026, 9, 9, 12, 0, 60 - index)),
+        requester: { username: `Pal${index}` },
+      })) as never,
+    );
+    vi.mocked(prisma.friendship.count).mockResolvedValue(28);
+
+    const body = (await (await GET()).json()) as {
+      notifications: Array<{ id: string; title: string }>;
+    };
+    expect(body.notifications.map((item) => item.id)).toEqual(['friends:f-0', 'outbid:a-out']);
+    expect(body.notifications[0]?.title).toBe('28 friend requests');
   });
 
   it('spells out what each side of an incoming offer holds', async () => {

@@ -378,10 +378,12 @@ export const authOptions: NextAuthOptions = {
      * provisions one. Returning `true` continues the sign-in; `false` would
      * bounce to the error page, so failures here deny access safely.
      */
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       if (account?.provider === 'google') {
         const email = user.email?.trim().toLowerCase();
-        if (!email) {
+        // The address decides which account opens, so Google itself must vouch for it.
+        const vouched = (profile as { email_verified?: unknown } | undefined)?.email_verified;
+        if (!email || (vouched !== true && vouched !== 'true')) {
           console.warn('[auth] Google sign-in without a verified email');
           return false;
         }

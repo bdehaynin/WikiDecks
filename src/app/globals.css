@@ -622,3 +622,8 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
 .fixed.inset-0 {
   margin: 0 !important;
 }
+
+/* Cards off screen keep their shine still (see lib/pause-offscreen.ts). */
+[data-offscreen] .motion-safe\:animate-foil {
+  animation-play-state: paused;
+}

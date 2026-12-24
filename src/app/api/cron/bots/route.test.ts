@@ -72,12 +72,12 @@ describe('/api/cron/bots', () => {
     expect(mockedActivity).not.toHaveBeenCalled();
   });
 
-  it('still runs the market activity when the daily round fails', async () => {
+  it('still runs the market activity when the daily round fails, and reports it', async () => {
     vi.stubEnv('CRON_SECRET', 'cron');
     mockedDaily.mockRejectedValueOnce(new Error('boom'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const res = await GET(tick('GET', 'cron'));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(500);
     expect(mockedActivity).toHaveBeenCalledOnce();
   });
 });

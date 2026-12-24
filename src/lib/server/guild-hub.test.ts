@@ -8,6 +8,8 @@ const tx = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
 }));
 vi.mock('server-only', () => ({}));
+const keepReachedChests = vi.hoisted(() => vi.fn());
+vi.mock('./guild-chest', () => ({ guildChest: vi.fn(), keepReachedChests }));
 const db = vi.hoisted(() => ({
   guildActivity: { findMany: vi.fn() },
   guildChestClaim: { findMany: vi.fn() },
@@ -85,6 +87,11 @@ describe('guild leader and invite permissions', () => {
     expect(tx.guildWishlist.deleteMany).toHaveBeenCalledWith({
       where: { guildId: 'g', userId: 'target' },
     });
+    // The chests the guild already won are written down before the member goes.
+    expect(keepReachedChests).toHaveBeenCalledExactlyOnceWith(tx, 'g');
+    expect(keepReachedChests.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.guildMember.delete.mock.invocationCallOrder[0]!,
+    );
   });
 });
 

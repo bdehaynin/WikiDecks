@@ -29,7 +29,6 @@ import {
   type PublicInventoryCard,
   type TradeOutcome,
 } from '@/lib/api-client';
-import { plainText } from '@/lib/search-text';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
@@ -166,8 +165,12 @@ export function TradeProposalModal({
   const isCounter = counter !== undefined;
   const debouncedSearch = useDebouncedValue(search, 250);
 
+  // Counts the lists asked for: an older "Load more" must not add to a newer search.
+  const listVersion = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
+    listVersion.current += 1;
     void Promise.all([
       getCollection({
         q: debouncedSearch,
@@ -225,6 +228,7 @@ export function TradeProposalModal({
   async function loadMore() {
     const current = tab === 'mine' ? mine : theirs;
     if (!current || isLoadingMore) return;
+    const version = listVersion.current;
     setIsLoadingMore(true);
     try {
       if (tab === 'mine') {
@@ -235,7 +239,9 @@ export function TradeProposalModal({
           sort: 'date-added',
           limit: 200,
           offset: current.length,
+          facets: false,
         });
+        if (version !== listVersion.current) return;
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
         );
@@ -253,6 +259,7 @@ export function TradeProposalModal({
           limit: 200,
           offset: current.length,
         });
+        if (version !== listVersion.current) return;
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
         );
@@ -279,12 +286,12 @@ export function TradeProposalModal({
   }
 
   const visibleMine = useMemo(
-    () => filterEntries(mine ?? [], search, rarity),
-    [mine, search, rarity],
+    () => (mine ?? []).filter((entry) => rarity === null || entry.rarity === rarity),
+    [mine, rarity],
   );
   const visibleTheirs = useMemo(
-    () => filterEntries(theirs ?? [], search, rarity),
-    [theirs, search, rarity],
+    () => (theirs ?? []).filter((entry) => rarity === null || entry.rarity === rarity),
+    [theirs, rarity],
   );
 
   const myCoinsValue = parseCoins(myCoins);
@@ -342,14 +349,25 @@ export function TradeProposalModal({
       onCreated(outcome);
     } catch (cause) {
       const refusedId =
-        cause instanceof ApiError && cause.body?.code === 'CARD_FAVORITED'
-          ? cause.body.userCardId
-          : null;
+        cause instanceof ApiError && cause.body?.userCardId ? cause.body.userCardId : null;
       const refused = [...(mine ?? []), ...(theirs ?? [])].find(
         (entry) => entry.userCardId === refusedId,
       );
+      if (refused) {
+        const without = (current: Set<string>) =>
+          new Set([...current].filter((id) => id !== refused.userCardId));
+        setSelectedMine(without);
+        setSelectedTheirs(without);
+      }
+      const code = cause instanceof ApiError ? cause.body?.code : null;
+      const reason =
+        code === 'CARD_FAVORITED'
+          ? 'is now a favorite'
+          : code === 'LOCKED_IN_AUCTION'
+            ? 'is now in an auction'
+            : 'changed hands';
       const message = refused
-        ? `${refused.displayTitle} is now a favorite and can’t be traded.`
+        ? `${refused.displayTitle} ${reason}, so it was taken out of your offer.`
         : answerLost(cause)
           ? 'The connection was lost. Check your Sent offers before trying again.'
           : cause instanceof ApiError && cause.body?.code === 'ALREADY_OFFERED'
@@ -391,7 +409,9 @@ export function TradeProposalModal({
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <h2 className="col-start-1 row-start-1 min-w-0 truncate text-base font-semibold text-ink sm:max-w-[25%]">
             {isCounter ? 'Counter ' : 'Trade with '}
-            <span className="text-blue-700 dark:text-blue-300">{receiverUsername}</span>
+            <span translate="no" className="text-blue-700 dark:text-blue-300">
+              {receiverUsername}
+            </span>
           </h2>
           <p
             className="col-span-2 row-start-2 min-w-0 truncate pb-2 text-center text-xs tabular-nums text-ink-muted sm:absolute sm:left-1/2 sm:top-1/2 sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:max-w-[50%] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:pb-0 sm:text-sm"
@@ -612,10 +632,12 @@ export function TradeProposalModal({
                   }
                   size={cardSize}
                   emptyHint={
-                    tab === 'mine'
-                      ? `You hold ${formatNumber(mineTotal)} cards - nothing matches those filters.`
-                      : search.trim() || rarity !== null || filter
-                        ? 'Nothing of theirs matches those filters.'
+                    search.trim() || rarity !== null || filter
+                      ? tab === 'mine'
+                        ? 'None of your cards match those filters.'
+                        : 'Nothing of theirs matches those filters.'
+                      : tab === 'mine'
+                        ? 'You own no cards yet.'
                         : 'They own no cards yet.'
                   }
                 />
@@ -732,13 +754,4 @@ export function TradeProposalModal({
       </div>
     </div>
   );
-}
-
-function filterEntries(entries: Entry[], search: string, rarity: RarityTier | null): Entry[] {
-  const needle = plainText(search);
-  return entries.filter((entry) => {
-    if (rarity !== null && entry.rarity !== rarity) return false;
-    if (needle && !plainText(entry.displayTitle).includes(needle)) return false;
-    return true;
-  });
 }

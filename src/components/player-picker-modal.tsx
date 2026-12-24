@@ -171,7 +171,10 @@ export function PlayerPickerModal({
                           />
                         ) : null}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-ink-body">
+                      <span
+                        translate="no"
+                        className="min-w-0 flex-1 truncate text-sm text-ink-body"
+                      >
                         {friend.username}
                       </span>
                     </button>

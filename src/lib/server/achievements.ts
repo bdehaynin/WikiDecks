@@ -287,12 +287,14 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     // Grouped the way categoryKeys fold them, keeping one written name to show.
     // Housekeeping and stub categories are not subjects, so they don't count.
     prisma.$queryRaw<{ name: string; count: number }[]>(Prisma.sql`
-      SELECT min(btrim(k."name")) AS "name", count(*)::int AS "count"
-      FROM "user_cards" uc
-      JOIN "cards" c ON c."id" = uc."cardId"
+      SELECT min(btrim(k."name")) AS "name", sum(owned."copies")::int AS "count"
+      FROM (
+        SELECT "cardId", count(*) AS "copies" FROM "user_cards"
+        WHERE "userId" = ${userId} GROUP BY "cardId"
+      ) owned
+      JOIN "cards" c ON c."id" = owned."cardId"
       CROSS JOIN LATERAL unnest(c."categories") AS k("name")
-      WHERE uc."userId" = ${userId}
-        AND btrim(k."name") <> ''
+      WHERE btrim(k."name") <> ''
         AND NOT (lower(k."name") LIKE ANY (${[...MAINTENANCE_LIKE_PATTERNS]}::text[]))
         AND k."name" !~* '\\mstubs?\\M'
       GROUP BY lower(btrim(k."name"))

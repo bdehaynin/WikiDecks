@@ -157,7 +157,10 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
       setItems(result.notifications);
-      announceUnreadMessages(result.notifications.filter((item) => item.kind === 'message').length);
+      announceUnreadMessages(
+        result.unreadConversations ??
+          result.notifications.filter((item) => item.kind === 'message').length,
+      );
       failingRef.current = false;
     } catch (cause) {
       if (!failingRef.current) {

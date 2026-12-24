@@ -12,7 +12,8 @@
  * Each reminder goes by push to the player's devices and by email when the
  * player turned that email on. A player with neither gets nothing. Every
  * reminder is recorded in `email_notices`, so a retried tick never repeats
- * one. Bots and house accounts are never reminded.
+ * one. A player gets one reminder an evening: the streak goes first, and the
+ * free packs wait for the next day. Bots and house accounts are never reminded.
  */
 
 import 'server-only';
@@ -47,6 +48,10 @@ export const FREE_PACK_AWAY_MS = 20 * HOUR_MS;
 export const FREE_PACK_MAX_AWAY_MS = 30 * DAY_MS;
 /** Players read at a time. */
 const BATCH = 200;
+/** Players pushed to at the same time. One after the other, 1,500 filled the job's 5 minutes. */
+const PUSHES_AT_ONCE = 10;
+/** The job stops starting reminders here. Vercel ends it at 300 s, in the middle of one. */
+const RUN_BUDGET_MS = 270_000;
 
 export interface ReminderRun {
   streak: number;
@@ -99,6 +104,31 @@ async function remind(
   }
 }
 
+/**
+ * Reminds each player and counts those reached. Pushes go out several at a time; players who also
+ * get an email go one by one, for the email service's pace and the daily limit. Whoever is left
+ * when the time is up is reminded by the next run, if the reminder still stands.
+ */
+async function remindEach<T extends NoticeRecipient>(
+  users: T[],
+  kind: EmailNoticeKind,
+  stopAt: number,
+  one: (user: T) => Promise<boolean>,
+): Promise<number> {
+  let sent = 0;
+  const byEmail = users.filter((user) => wantsEmail(user, kind));
+  const pushOnly = users.filter((user) => !wantsEmail(user, kind));
+  for (let start = 0; start < pushOnly.length && Date.now() < stopAt; start += PUSHES_AT_ONCE) {
+    const reached = await Promise.all(pushOnly.slice(start, start + PUSHES_AT_ONCE).map(one));
+    sent += reached.filter(Boolean).length;
+  }
+  for (const user of byEmail) {
+    if (Date.now() >= stopAt) break;
+    if (await one(user)) sent += 1;
+  }
+  return sent;
+}
+
 async function deliverReminder(
   user: NoticeRecipient,
   kind: EmailNoticeKind,
@@ -113,23 +143,26 @@ async function deliverReminder(
   if (!(await claimNotice(user.id, kind, refId))) return false;
   let delivered = false;
   if (hasPush) {
-    await sendWebPush(user.id, { ...push, url: content.path }, pushSeconds);
-    delivered = true;
+    // No device may be left: a removed app keeps its line until a push is refused.
+    delivered = (await sendWebPush(user.id, { ...push, url: content.path }, pushSeconds)) > 0;
   }
   if (email && (await sendNoticeEmail(user, kind, content))) delivered = true;
   if (!delivered) await releaseNotice(user.id, kind, refId);
   return delivered;
 }
 
-export async function sendStreakReminders(now: Date = new Date()): Promise<number> {
+export async function sendStreakReminders(
+  now: Date = new Date(),
+  stopAt = Date.now() + RUN_BUDGET_MS,
+): Promise<number> {
   if (now.getUTCHours() < STREAK_REMINDER_FROM_UTC_HOUR) return 0;
   const today = utcDayStart(now);
   let sent = 0;
   let after: string | undefined;
   for (;;) {
     const candidates = await streakCandidates(today, after);
-    sent += await remindStreaks(candidates, now);
-    if (candidates.length < BATCH) return sent;
+    sent += await remindStreaks(candidates, now, stopAt);
+    if (candidates.length < BATCH || Date.now() >= stopAt) return sent;
     after = candidates.at(-1)!.id;
   }
 }
@@ -159,6 +192,7 @@ function streakCandidates(today: Date, after?: string) {
 async function remindStreaks(
   candidates: Awaited<ReturnType<typeof streakCandidates>>,
   now: Date,
+  stopAt: number,
 ): Promise<number> {
   const today = utcDayStart(now);
   const due = candidates.filter((user) =>
@@ -177,10 +211,9 @@ async function remindStreaks(
   // Midnight UTC is the morning in Asia and the afternoon in America: say how long is left.
   const hours = Math.max(1, Math.round((today.getTime() + DAY_MS - now.getTime()) / 3_600_000));
   const left = hours === 1 ? 'an hour' : `${hours} hours`;
-  let sent = 0;
-  for (const user of due) {
+  return remindEach(due, 'STREAK', stopAt, (user) => {
     const days = user.dailyStreak;
-    const ok = await remind(
+    return remind(
       user,
       'STREAK',
       dayKey,
@@ -199,20 +232,40 @@ async function remindStreaks(
       },
       Math.max(60, Math.floor((today.getTime() + DAY_MS - now.getTime()) / 1000)),
     );
-    if (ok) sent += 1;
-  }
-  return sent;
+  });
 }
 
-export async function sendFreePackReminders(now: Date = new Date()): Promise<number> {
+export async function sendFreePackReminders(
+  now: Date = new Date(),
+  stopAt = Date.now() + RUN_BUDGET_MS,
+): Promise<number> {
   let sent = 0;
   let after: string | undefined;
   for (;;) {
     const candidates = await awayPlayers(now, after);
-    sent += await remindFreePacks(candidates, now);
-    if (candidates.length < BATCH) return sent;
+    const reminded = await remindedOfStreak(candidates, now);
+    sent += await remindFreePacks(
+      candidates.filter((user) => !reminded.has(user.id)),
+      now,
+      stopAt,
+    );
+    if (candidates.length < BATCH || Date.now() >= stopAt) return sent;
     after = candidates.at(-1)!.id;
   }
+}
+
+/** Those among these players who already got tonight's streak reminder. */
+async function remindedOfStreak(players: { id: string }[], now: Date): Promise<Set<string>> {
+  if (players.length === 0) return new Set();
+  const rows = await prisma.emailNotice.findMany({
+    where: {
+      userId: { in: players.map((user) => user.id) },
+      kind: 'STREAK',
+      refId: utcDayStart(now).toISOString().slice(0, 10),
+    },
+    select: { userId: true },
+  });
+  return new Set(rows.map((row) => row.userId));
 }
 
 /** Players away for a while who asked for reminders, in id order, one batch after `after`. */
@@ -243,20 +296,20 @@ function awayPlayers(now: Date, after?: string) {
 async function remindFreePacks(
   candidates: Awaited<ReturnType<typeof awayPlayers>>,
   now: Date,
+  stopAt: number,
 ): Promise<number> {
   const devices = await pushDevices(candidates.map((user) => user.id));
-  let sent = 0;
-  for (const user of candidates) {
-    if (!user.lastSeenAt) continue;
+  return remindEach(candidates, 'FREE_PACK', stopAt, async (user) => {
+    if (!user.lastSeenAt) return false;
     const packs = computeBoosters(
       user.freeBoosters,
       user.lastPackRefillAt,
       now.getTime(),
       limitsForUser(user).freePackCooldownMs,
     ).available;
-    if (packs < 1) continue;
+    if (packs < 1) return false;
     const label = packs === 1 ? '1 free pack is' : `${packs} free packs are`;
-    const ok = await remind(
+    return remind(
       user,
       'FREE_PACK',
       // One reminder per absence: a new visit moves lastSeenAt.
@@ -275,17 +328,15 @@ async function remindFreePacks(
         tag: 'free-packs',
       },
     );
-    if (ok) sent += 1;
-  }
-  return sent;
+  });
 }
 
 export async function runReminders(now: Date = new Date()): Promise<ReminderRun> {
-  // Each on its own: free packs still go out when the streaks fail, then the run reports it.
-  const [streak, freePack] = await Promise.allSettled([
-    sendStreakReminders(now),
-    sendFreePackReminders(now),
-  ]);
+  const stopAt = Date.now() + RUN_BUDGET_MS;
+  // Streaks first, as they end tonight. Free packs still go out when the
+  // streaks fail, then the run reports it.
+  const [streak] = await Promise.allSettled([sendStreakReminders(now, stopAt)]);
+  const [freePack] = await Promise.allSettled([sendFreePackReminders(now, stopAt)]);
   if (streak.status === 'rejected') throw streak.reason;
   if (freePack.status === 'rejected') throw freePack.reason;
   return { streak: streak.value, freePack: freePack.value };

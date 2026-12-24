@@ -89,9 +89,11 @@ export async function getCachedQuiz(
   count: number,
   random: () => number = Math.random,
   viewerId?: string | null,
-  options: { requestTrivia?: boolean } = {},
+  options: { requestTrivia?: boolean; tx?: Prisma.TransactionClient } = {},
 ): Promise<BattleQuizQuestion[]> {
-  const trivia = (await loadTriviaQuizzes([card.id], count, random, viewerId)).get(card.id);
+  const trivia = (await loadTriviaQuizzes([card.id], count, random, viewerId, options.tx)).get(
+    card.id,
+  );
   if ((trivia?.length ?? 0) >= count) return withTrivia(trivia, [], count);
   // Not enough trivia yet: top the pool up for next time; this quiz mixes in
   // the built fallback. Callers that only warm the cache (a card just minted
@@ -687,8 +689,8 @@ export async function playTurn(
     const count = tacticalQuestionsForRarity(copy.card.rarity);
     // The defender answers, so pick against their history and record it.
     const defenderId = userId === duel.challengerId ? duel.opponentId : duel.challengerId;
-    const quiz = await getCachedQuiz(quizCard, count, Math.random, defenderId);
-    await markTriviaSeen(defenderId, quiz);
+    const quiz = await getCachedQuiz(quizCard, count, Math.random, defenderId, { tx });
+    await markTriviaSeen(defenderId, quiz, tx);
     const defenderHp = userId === duel.challengerId ? duel.opponentHp : duel.challengerHp;
 
     await tx.tacticalDuel.update({
@@ -1609,6 +1611,9 @@ export async function launchRoom(
     const quiz = await getCachedQuiz(
       toQuizCard(first),
       tacticalQuestionsForRarity(first.card.rarity),
+      Math.random,
+      null,
+      { tx },
     );
 
     await tx.battleRoom.update({
@@ -1735,7 +1740,13 @@ export async function answerRound(
           ? toCopyFromSnapshot(snapshots.get(nextId)!)
           : await loadCopy(tx, nextId);
         const nextQuiz = next
-          ? await getCachedQuiz(toQuizCard(next), tacticalQuestionsForRarity(next.card.rarity))
+          ? await getCachedQuiz(
+              toQuizCard(next),
+              tacticalQuestionsForRarity(next.card.rarity),
+              Math.random,
+              null,
+              { tx },
+            )
           : [];
         await tx.battleRoom.update({
           where: { id: roomId },

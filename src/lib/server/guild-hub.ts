@@ -11,7 +11,7 @@ import {
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
 import { hasBattleLockedCopy } from './battle-copy-lock';
 import { retryOnConflict } from './transaction-errors';
-import { guildChest } from './guild-chest';
+import { guildChest, keepReachedChests } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
 import { hasOffensiveWord } from '@/lib/offensive-words';
 import { visibleText } from '@/lib/visible-text';
@@ -315,6 +315,8 @@ export async function manageGuild(userId: string, body: Record<string, unknown>)
             if (action === 'transfer' && target.user?.isBot === true)
               throw new GuildActionError('Choose a player to lead the guild.');
             if (action === 'kick') {
+              // The chests already won stay won without this member's share.
+              await keepReachedChests(tx, guildId);
               await tx.guildWishlist.deleteMany({ where: { guildId, userId: targetId } });
               await tx.guildMember.delete({ where: { userId: targetId } });
             } else {

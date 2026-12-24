@@ -36,6 +36,7 @@ import {
   deleteAccount,
   errorMessage,
   getAccount,
+  requestPasswordReset,
   setUserSettings,
   signOutEverywhere,
   startCheckout,
@@ -219,6 +220,10 @@ export function SettingsView() {
     );
   }
 
+  // The account's own name: the session keeps an old one for minutes after a
+  // rename on another device, and deleting asks for the exact name.
+  const username = account?.username ?? session.user.username;
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {purchaseBanner ? (
@@ -257,7 +262,7 @@ export function SettingsView() {
           Account info
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <ProfileTile label="Username" value={session.user.username} />
+          <ProfileTile label="Username" value={username} />
           <ProfileTile label="Email" value={session.user.email} wide />
           <ProfileTile
             label="Member since"
@@ -278,13 +283,14 @@ export function SettingsView() {
           Tier: {coins === null ? '-' : isPro ? 'PRO' : 'FREE'}
         </p>
         <UsernameEditor
-          current={session.user.username}
+          current={username}
           changedAt={account?.usernameChangedAt}
           onRenamed={() => {
             void update();
             void getAccount().then(setAccount);
           }}
         />
+        <ChangePassword email={session.user.email} />
       </section>
 
       {/* ------------------------------------------------------------ PRO hub */}
@@ -410,21 +416,69 @@ export function SettingsView() {
       </section>
 
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Session">
-        <button
-          type="button"
-          onClick={() =>
-            void detachWebPushBeforeSignOut().then(() => signOut({ callbackUrl: '/login' }))
-          }
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 shadow-sm transition-colors hover:bg-red-100 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70 dark:hover:text-red-200 dark:focus-visible:ring-offset-surface"
-        >
-          <LogOut className="h-4 w-4" aria-hidden />
-          Sign out
-        </button>
+        <SignOutButton />
         <SignOutEverywhere />
       </section>
 
-      <DangerZone username={session.user.username} />
+      <DangerZone username={username} />
     </div>
+  );
+}
+
+/** By email, like a forgotten one, so an account made with Google can add a password too. */
+function ChangePassword({ email }: { email: string }) {
+  const { notify } = useToast();
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  async function send() {
+    setState('sending');
+    try {
+      await requestPasswordReset(email);
+      setState('sent');
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not send the email. Please try again.'));
+      setState('idle');
+    }
+  }
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          if (state === 'idle') void send();
+        }}
+        // Not `disabled`: the keyboard would lose its place in the page.
+        aria-disabled={state !== 'idle'}
+        className="btn-ghost w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:w-auto"
+      >
+        {state === 'sending' ? 'Sending…' : 'Change password'}
+      </button>
+      <p role="status" className="text-xs text-ink-muted">
+        {state === 'sent' ? (
+          <span className="mt-2 block">We sent a link to {email}. It works for 1 hour.</span>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
+/** Stopping this device's notifications first can take a few seconds. */
+function SignOutButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void detachWebPushBeforeSignOut()
+          .then(() => signOut({ callbackUrl: '/login' }))
+          .catch(() => setBusy(false));
+      }}
+      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 shadow-sm transition-colors hover:bg-red-100 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-60 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70 dark:hover:text-red-200 dark:focus-visible:ring-offset-surface"
+    >
+      <LogOut className="h-4 w-4" aria-hidden />
+      {busy ? 'Signing out…' : 'Sign out'}
+    </button>
   );
 }
 
@@ -501,7 +555,10 @@ function DangerZone({ username }: { username: string }) {
           <p className="text-xs text-ink-muted">
             This erases your cards, WikiCoins, trades and history for good. If you pay for PRO,
             cancel it first with Manage subscription. Type your exact username (
-            <span className="font-mono text-ink-body">{username}</span>) to confirm.
+            <span translate="no" className="font-mono text-ink-body">
+              {username}
+            </span>
+            ) to confirm.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -563,9 +620,9 @@ function ProfileTile({
       )}
     >
       <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
-      <dd className="mt-1 flex items-center gap-1.5 truncate font-mono text-sm tabular-nums text-ink">
+      <dd className="mt-1 flex items-center gap-1.5 font-mono text-sm tabular-nums text-ink">
         {icon}
-        <span className="truncate">{value}</span>
+        <span className="min-w-0 max-sm:break-words sm:truncate">{value}</span>
       </dd>
     </div>
   );

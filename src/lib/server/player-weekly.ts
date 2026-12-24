@@ -3,6 +3,7 @@ import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { guildWeek } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
+import { boardRowsFor, cachedBoard, WEEKLY_BOARD_CACHE_MS } from './board-cache';
 import type { AvatarCardView } from '@/lib/avatar';
 import {
   WEEKLY_BOARD_SIZE,
@@ -41,37 +42,20 @@ interface RankedRow {
   total: number;
 }
 
-/**
- * Weekly points per player, ranked. Rows are the top of the board plus, when
- * `viewerId` is ranked, the viewer and the two players either side, plus any
- * `includeUserIds` (the viewer's friends, for the Friends filter).
- */
-async function rankedWeek(
-  week: { start: Date; end: Date },
-  viewerId: string | null,
-  includeUserIds: readonly string[] = [],
-) {
-  const viewer = viewerId ?? '';
-  const extra = [...includeUserIds];
-  const rows = await prisma.$queryRaw<RankedRow[]>(Prisma.sql`
+/** Weekly points per player, ranked: everyone with points, best first. */
+function rankedWeek(week: { start: Date; end: Date }) {
+  return prisma.$queryRaw<RankedRow[]>(Prisma.sql`
     WITH weekly AS (
       SELECT a."userId", SUM(a.points)::int AS score
       FROM player_activities a JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
       WHERE a.points > 0
         AND a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
       GROUP BY a."userId"
-    ), ranked AS (
-      SELECT "userId", score, ROW_NUMBER() OVER (ORDER BY score DESC, "userId" ASC)::int AS rank
-      FROM weekly
-    ), me AS (SELECT rank FROM ranked WHERE "userId" = ${viewer})
-    SELECT r."userId", r.score, r.rank, (SELECT COUNT(*) FROM ranked)::int AS total
-    FROM ranked r
-    WHERE r.rank <= ${WEEKLY_BOARD_SIZE}
-      OR r.rank BETWEEN (SELECT rank FROM me) - 2 AND (SELECT rank FROM me) + 2
-      OR r."userId" = ANY(${extra}::text[])
-    ORDER BY r.rank
+    )
+    SELECT "userId", score, ROW_NUMBER() OVER (ORDER BY score DESC, "userId" ASC)::int AS rank
+    FROM weekly
+    ORDER BY rank
   `);
-  return rows;
 }
 
 export async function getWeeklyPlayerBoard(
@@ -80,8 +64,11 @@ export async function getWeeklyPlayerBoard(
   includeUserIds: readonly string[] = [],
 ): Promise<WeeklyPlayerBoard> {
   const week = guildWeek(now);
-  const rows = await rankedWeek(week, viewerId, includeUserIds);
-  const total = rows[0]?.total ?? 0;
+  const ranked = await cachedBoard(`week:${week.key}`, now, WEEKLY_BOARD_CACHE_MS, () =>
+    rankedWeek(week),
+  );
+  const rows = boardRowsFor(ranked, WEEKLY_BOARD_SIZE, viewerId, includeUserIds);
+  const total = ranked.length;
 
   const users = await prisma.user.findMany({
     where: { id: { in: rows.map((row) => row.userId) } },

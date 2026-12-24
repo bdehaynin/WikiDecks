@@ -81,6 +81,11 @@ export const TRADE_UP_PANEL = { counts: CRAFT_COUNTS, successors: SUCCESSORS };
 /** Tiers that can be traded up, cheapest first (Legendary is the ceiling). */
 const CRAFTABLE_TIERS = RARITY_TIERS.filter((entry) => SUCCESSORS[entry]);
 
+/** Copies sent at a time, rounded to whole trade-ups: thousands at once would run out of time. */
+const BULK_COPIES = 800;
+/** New cards drawn at first after a bulk trade-up; a button shows more. */
+const REWARDS_SHOWN = 60;
+
 /** Trying again would use up more cards. */
 const TRADE_UP_LOST =
   'The connection was lost. Your trade-up may have gone through: check your newest cards before you try again.';
@@ -93,10 +98,11 @@ export function TradeUpPanel() {
   // Tier the last single craft consumed; the picker may move on afterwards.
   const [resultTier, setResultTier] = useState<RarityTier>('COMMON');
   const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
+  const [rewardsShown, setRewardsShown] = useState(REWARDS_SHOWN);
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<'one' | 'sweep' | null>(null);
+  const [confirming, setConfirming] = useState<'one' | 'spares' | 'sweep' | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const rewardRef = useRef<HTMLDivElement>(null);
 
@@ -207,7 +213,8 @@ export function TradeUpPanel() {
     [cards, eligible],
   );
   const inputIds = useMemo(() => inputs.map((card) => card.userCardId), [inputs]);
-  const confirmIds = confirming === 'sweep' ? nonFavorites : inputIds;
+  const confirmIds =
+    confirming === 'sweep' ? nonFavorites : confirming === 'spares' ? duplicateExtras : inputIds;
   const cost = useMemo(() => costOf(confirmIds), [confirmIds, costOf]);
 
   function sweepNonFavorites() {
@@ -230,8 +237,24 @@ export function TradeUpPanel() {
     setResult(null);
     setBulkResult(null);
     try {
-      const outcome = await tradeUpBulkCraft(ids);
-      setBulkResult(outcome);
+      const size = Math.max(1, Math.floor(BULK_COPIES / required)) * required;
+      setRewardsShown(REWARDS_SHOWN);
+      let done: TradeUpBulkResult | null = null;
+      for (let start = 0; start < ids.length; start += size) {
+        const part = await tradeUpBulkCraft(ids.slice(start, start + size));
+        done = done
+          ? {
+              ...part,
+              crafts: [...done.crafts, ...part.crafts],
+              craftCount: done.craftCount + part.craftCount,
+              consumedCount: done.consumedCount + part.consumedCount,
+            }
+          : part;
+        // Shown as they come, so a later failure hides nothing already won.
+        setBulkResult(done);
+      }
+      if (done)
+        notify(`${done.craftCount} new card${done.craftCount === 1 ? '' : 's'}.`, 'success');
       await loadPanel();
     } catch (cause) {
       const message = answerLost(cause)
@@ -278,7 +301,7 @@ export function TradeUpPanel() {
       <LoadError message="Could not load your cards" onRetry={loadPanel} />
     ) : (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading your cards</span>
       </div>
     );
@@ -287,7 +310,7 @@ export function TradeUpPanel() {
   if (cards.length === 0) {
     return (
       <EmptyState
-        icon={<FlaskConical className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<FlaskConical className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No cards to trade up yet"
         action={
           <Link href="/pack" className="btn-primary">
@@ -370,7 +393,12 @@ export function TradeUpPanel() {
           </button>
           <button
             type="button"
-            onClick={() => void bulkCraft(duplicateExtras)}
+            // One tap can take thousands of copies: more than one trade-up asks first.
+            onClick={() =>
+              duplicateExtras.length > required
+                ? setConfirming('spares')
+                : void bulkCraft(duplicateExtras)
+            }
             disabled={duplicateExtras.length === 0 || busy}
             aria-label={`Trade up all duplicates (${duplicateExtras.length})`}
             className="btn-ghost min-h-11 px-2 text-xs sm:text-sm"
@@ -402,11 +430,11 @@ export function TradeUpPanel() {
         {bulkResult ? (
           <div className="space-y-2">
             <p role="status" className="text-center text-sm text-ink-secondary">
-              {bulkResult.craftCount} new card{bulkResult.craftCount === 1 ? '' : 's'} from{' '}
-              {bulkResult.consumedCount} copies
+              {formatNumber(bulkResult.craftCount)} new card{bulkResult.craftCount === 1 ? '' : 's'}{' '}
+              from {formatNumber(bulkResult.consumedCount)} copies
             </p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {bulkResult.crafts.map((craft, index) => (
+              {bulkResult.crafts.slice(0, rewardsShown).map((craft, index) => (
                 <li
                   key={`${craft.reward.id}-${index}`}
                   className="motion-safe:animate-reveal-card"
@@ -423,6 +451,15 @@ export function TradeUpPanel() {
                 </li>
               ))}
             </ul>
+            {bulkResult.crafts.length > rewardsShown ? (
+              <button
+                type="button"
+                className="btn-ghost w-full"
+                onClick={() => setRewardsShown(rewardsShown + REWARDS_SHOWN)}
+              >
+                Show more ({formatNumber(bulkResult.crafts.length - rewardsShown)})
+              </button>
+            ) : null}
           </div>
         ) : null}
         {result ? (
@@ -468,13 +505,20 @@ export function TradeUpPanel() {
 
       {confirming ? (
         <ConfirmDialog
-          title={confirming === 'sweep' ? 'Trade up your non-favorites?' : 'Trade up these cards?'}
+          title={
+            confirming === 'sweep'
+              ? 'Trade up your non-favorites?'
+              : confirming === 'spares'
+                ? 'Trade up your duplicates?'
+                : 'Trade up these cards?'
+          }
           confirmLabel={`Trade up ${formatNumber(confirmIds.length)} cards`}
           danger
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
             setConfirming(null);
             if (confirming === 'sweep') void bulkCraft(nonFavorites);
+            else if (confirming === 'spares') void bulkCraft(duplicateExtras);
             else void craft();
           }}
         >

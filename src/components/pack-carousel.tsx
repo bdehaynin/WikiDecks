@@ -442,6 +442,8 @@ export function PackCarousel({
                     else if (!handled) onOpen?.();
                   }}
                   onKeyDown={(event) => {
+                    // Enter still held from the last card must not open another pack.
+                    if (event.repeat && event.key === 'Enter') event.preventDefault();
                     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                       event.preventDefault();
                       const next =

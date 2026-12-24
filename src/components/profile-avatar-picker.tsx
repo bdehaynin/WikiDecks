@@ -248,7 +248,7 @@ export function ProfileAvatarCropModal({
           ) : (
             <span
               aria-hidden
-              className="flex h-48 w-48 items-center justify-center rounded-full bg-blue-600/30 text-5xl font-bold uppercase text-blue-200 ring-2 ring-blue-500/40"
+              className="flex h-48 w-48 items-center justify-center rounded-full bg-blue-600/30 text-5xl font-bold uppercase text-blue-700 ring-2 ring-blue-500/40 dark:text-blue-200"
             >
               {card.displayTitle.charAt(0)}
             </span>

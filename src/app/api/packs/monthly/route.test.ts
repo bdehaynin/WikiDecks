@@ -61,3 +61,26 @@ describe('POST /api/packs/monthly bot gating', () => {
     expect(mock.guard).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/packs/monthly in a crowd', () => {
+  it('prepares five packs at a time and turns the others away uncharged', async () => {
+    mock.guard.mockResolvedValue({ allowed: true });
+    let release = (_titles: string[]) => {};
+    mock.titles.mockReturnValue(
+      new Promise<string[]>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const first = Array.from({ length: 5 }, () => POST(request({ month })));
+    const sixth = await POST(request({ month }));
+    expect(sixth.status).toBe(503);
+    expect(await sixth.json()).toMatchObject({ code: 'MONTHLY_BUSY' });
+    release([]);
+    expect((await Promise.all(first)).map((response) => response.status)).toEqual([
+      409, 409, 409, 409, 409,
+    ]);
+    // A free place again once they are done.
+    expect((await POST(request({ month }))).status).toBe(409);
+    expect(mock.transaction).not.toHaveBeenCalled();
+  });
+});

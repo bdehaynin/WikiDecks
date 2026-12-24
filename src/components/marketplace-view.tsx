@@ -18,7 +18,16 @@
  * page and in the card inspector.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -299,7 +308,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // A lot replaces the list: leaving it returns to the same place in the list.
   const listScroll = useRef(kept?.listScroll ?? 0);
   const lotOpen = bidTarget !== null;
+  const openedLot = useRef(kept?.lot?.id ?? '');
   const openLot = useCallback((lot: AuctionListing) => {
+    openedLot.current = lot.id;
     listScroll.current = window.scrollY;
     setBidTarget(lot);
   }, []);
@@ -307,6 +318,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   useLayoutEffect(() => {
     if (lotOpen === lotWasOpen.current) return;
     lotWasOpen.current = lotOpen;
+    // Back in the list, the keyboard goes on from the lot it opened.
+    if (!lotOpen && document.activeElement === document.body)
+      document
+        .querySelector<HTMLElement>(
+          `[data-lot="${CSS.escape(openedLot.current)}"] [data-wiki-card]`,
+        )
+        ?.focus({ preventScroll: true });
     const target = lotOpen ? 0 : listScroll.current;
     const apply = () => window.scrollTo(0, target);
     apply();
@@ -376,20 +394,20 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
     try {
-      // Settle first so expired listings clear before the board renders.
-      // A failure here is non-fatal: the listing query still works.
+      // Close the lots that are due, without holding up the board: it leaves
+      // ended lots out anyway, and a busy close can take several seconds.
       if (Date.now() - lastSettleRef.current > 30_000) {
         lastSettleRef.current = Date.now();
-        try {
-          const settled = await settleAuctions();
-          if (settled.count > 0 && isSignedInRef.current) {
+        void settleAuctions()
+          .then(async (settled) => {
+            if (settled.count === 0 || !isSignedInRef.current) return;
             setSettledRound((round) => round + 1);
             const balance = await getCollection({ limit: 0 });
             setCoinsRef.current(balance.coins);
-          }
-        } catch {
-          /* offline or anonymous - the board below matters more */
-        }
+          })
+          .catch(() => {
+            /* offline or anonymous - the board below matters more */
+          });
       }
       const pages = await Promise.all(
         Array.from({ length: boardPagesRef.current }, (_, page) =>
@@ -403,14 +421,18 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         ),
       );
       if (request !== boardRequestRef.current) return;
-      setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
-      setBoardHasMore(pages.at(-1)?.hasMore ?? false);
-      setError(null);
+      // Drawing 60 lots at once held up the letters being typed on slow phones.
+      startTransition(() => {
+        setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));
+        setBoardHasMore(pages.at(-1)?.hasMore ?? false);
+        setError(null);
+      });
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
     } finally {
-      if (request === boardRequestRef.current) setIsLoading(false);
+      // With the lots, or an empty board would show for a moment.
+      if (request === boardRequestRef.current) startTransition(() => setIsLoading(false));
     }
   }, [rarity, sort, debouncedSearch]);
 
@@ -700,16 +722,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const cancelListing = useCallback(
     async (auctionId: string) => {
+      // Drop it at once so the cancelled lot doesn't linger until the answer comes.
+      setMyListings((current) => current.filter((listing) => listing.id !== auctionId));
       try {
         await cancelAuction(auctionId);
-        // Drop it at once so the cancelled lot doesn't linger until the reload.
-        setMyListings((current) => current.filter((listing) => listing.id !== auctionId));
         notify('Listing cancelled.', 'success');
         await Promise.all([refresh(), refreshListings()]);
       } catch (cause) {
-        const message = errorMessage(cause, 'Could not cancel the listing.');
-        setError(message);
-        notify(message);
+        notify(errorMessage(cause, 'Could not cancel the listing.'));
+        // Still for sale, or gone after all: the lists say which.
+        await Promise.all([refresh(), refreshListings()]);
       }
     },
     [refresh, refreshListings, notify],
@@ -850,7 +872,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               {/* ---------------------------------------------------------- Toolbar */}
               {/* Phones: search, then sort, card size and Sell on one line, then rarities. */}
               <div className="panel flex flex-wrap items-end gap-3 p-4 max-sm:items-center max-sm:gap-x-1.5">
-                <div className="min-w-[13rem] flex-1 max-sm:basis-full">
+                <div className="min-w-[13rem] flex-1 max-sm:min-w-0 max-sm:basis-full">
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
@@ -914,16 +936,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               ) : auctions.length > 0 ? (
                 <ul className={cardGridClassName(gridSize)}>
                   {auctions.map((auction) => (
-                    <li key={auction.id} className={LISTING_TILE}>
-                      <div className="relative">
-                        <WikiCard
-                          size={cardContentSize(gridSize)}
-                          gridDensity={gridSize}
-                          card={toDisplayCardFromAuctionCard(auction.card)}
-                          onSelect={() => openLot(auction)}
-                        />
-                        <BidBadge auction={auction} />
-                      </div>
+                    <li key={auction.id} className={LISTING_TILE} data-lot={auction.id}>
+                      <LotFace auction={auction} gridSize={gridSize} onOpen={openLot} />
                       <AuctionMeta auction={auction} now={now} />
                     </li>
                   ))}
@@ -1137,6 +1151,29 @@ function SectionTab({
   );
 }
 
+/** Remembered: the countdowns tick every second, the cards above them do not change. */
+const LotFace = memo(function LotFace({
+  auction,
+  gridSize,
+  onOpen,
+}: {
+  auction: AuctionListing;
+  gridSize: CardGridSize;
+  onOpen: (auction: AuctionListing) => void;
+}) {
+  return (
+    <div className="relative">
+      <WikiCard
+        size={cardContentSize(gridSize)}
+        gridDensity={gridSize}
+        card={toDisplayCardFromAuctionCard(auction.card)}
+        onSelect={() => onOpen(auction)}
+      />
+      <BidBadge auction={auction} />
+    </div>
+  );
+});
+
 /** A soft frame per lot, so neighbouring listings read as separate items. */
 const LISTING_TILE =
   'flex flex-col gap-2 rounded-2xl border border-surface-border bg-[var(--panel)] p-2 shadow-sm';
@@ -1157,7 +1194,10 @@ function BidStanding({ auction, className }: { auction: AuctionListing; classNam
   if (!auction.hasBid || !auction.highestBidder) return null;
   return (
     <p className={cn('text-amber-700 dark:text-amber-300', className)}>
-      Outbid by <span className="font-medium">{auction.highestBidder.username}</span>
+      Outbid by{' '}
+      <span translate="no" className="font-medium">
+        {auction.highestBidder.username}
+      </span>
     </p>
   );
 }
@@ -1218,7 +1258,9 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         <p className="truncate text-ink-muted">
           <span className="max-sm:hidden">Listed by</span>
           <span className="sm:hidden">By</span>{' '}
-          <span className="text-ink-secondary">{auction.seller.username}</span>
+          <span translate="no" className="text-ink-secondary">
+            {auction.seller.username}
+          </span>
         </p>
       )}
     </div>
@@ -1367,7 +1409,9 @@ function MyListingsPanel({
                   auction.highestBidder ? (
                     <>
                       Sold to{' '}
-                      <span className="text-ink-secondary">{auction.highestBidder.username}</span>
+                      <span translate="no" className="text-ink-secondary">
+                        {auction.highestBidder.username}
+                      </span>
                     </>
                   ) : null
                 }
@@ -1565,7 +1609,10 @@ function WonBidsSection({
                 amount={bid.currentBid}
                 byLine={
                   <>
-                    Sold by <span className="text-ink-secondary">{bid.seller.username}</span>
+                    Sold by{' '}
+                    <span translate="no" className="text-ink-secondary">
+                      {bid.seller.username}
+                    </span>
                   </>
                 }
               />
@@ -1626,7 +1673,10 @@ function BidHistorySection({
                 amount={isSoldBid(bid) ? bid.currentBid : bid.startingBid}
                 byLine={
                   <>
-                    Sold by <span className="text-ink-secondary">{bid.seller.username}</span>
+                    Sold by{' '}
+                    <span translate="no" className="text-ink-secondary">
+                      {bid.seller.username}
+                    </span>
                   </>
                 }
               />
@@ -1940,7 +1990,10 @@ function AuctionPage({
               ) : (
                 <>
                   Listed by{' '}
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span
+                    translate="no"
+                    className="font-semibold text-emerald-700 dark:text-emerald-300"
+                  >
                     {auction.seller.username}
                   </span>
                 </>

@@ -79,8 +79,8 @@ describe('getWholeCollection', () => {
 
     expect(cards).toHaveLength(600);
     expect(mockedCollection.mock.calls.map(([query]) => query)).toEqual([
-      { q: 'Coral reef', limit: COLLECTION_PAGE_SIZE, offset: 0 },
-      { q: 'Coral reef', limit: COLLECTION_PAGE_SIZE, offset: COLLECTION_PAGE_SIZE },
+      { q: 'Coral reef', facets: false, limit: COLLECTION_PAGE_SIZE, offset: 0 },
+      { q: 'Coral reef', facets: false, limit: COLLECTION_PAGE_SIZE, offset: COLLECTION_PAGE_SIZE },
     ]);
   });
 

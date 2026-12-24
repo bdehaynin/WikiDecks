@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import {
   bulkCollectionAction,
+  favoriteCollectionPile,
   manageCollectionTag,
   TagActionError,
 } from '@/lib/server/collection-tools';
@@ -25,6 +26,19 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Unknown tag action.' }, { status: 400 });
       return NextResponse.json(
         await manageCollectionTag(userId, body.action, body.name, body.nextName, body.color),
+      );
+    }
+    if (body.scope === 'pile') {
+      if (
+        typeof body.cardId !== 'string' ||
+        !body.cardId ||
+        body.cardId.length > 200 ||
+        typeof body.isShiny !== 'boolean' ||
+        typeof body.isFavorite !== 'boolean'
+      )
+        return NextResponse.json({ error: 'Choose a card.' }, { status: 400 });
+      return NextResponse.json(
+        await favoriteCollectionPile(userId, body.cardId, body.isShiny, body.isFavorite),
       );
     }
     if (

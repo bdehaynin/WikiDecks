@@ -76,6 +76,34 @@ export async function favoriteCollectionCopy(userId: string, id: string, isFavor
   });
 }
 
+/** Copies one transaction changes. */
+const PILE_BATCH = 500;
+
+/** Every copy of a card, however many: the page only knows the ones it has loaded. */
+export async function favoriteCollectionPile(
+  userId: string,
+  cardId: string,
+  isShiny: boolean,
+  isFavorite: boolean,
+) {
+  const copies = await prisma.userCard.findMany({
+    where: { userId, cardId, isShiny, isFavorite: !isFavorite },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  });
+  const total = { updated: 0, skipped: 0 };
+  for (let start = 0; start < copies.length; start += PILE_BATCH) {
+    const part = await bulkCollectionAction(
+      userId,
+      copies.slice(start, start + PILE_BATCH).map((copy) => copy.id),
+      isFavorite ? 'favorite' : 'unfavorite',
+    );
+    total.updated += part.updated;
+    total.skipped += part.skipped;
+  }
+  return total;
+}
+
 export async function bulkCollectionAction(
   userId: string,
   ids: string[],
@@ -96,6 +124,8 @@ export async function bulkCollectionAction(
     });
     let updated = 0;
     let coinsCredited = 0;
+    // Copies that were already as asked: neither changed nor skipped.
+    let unchanged = 0;
     if (action === 'discard') {
       // Discarding a pinned copy would silently leave a hole in the showcase.
       const owner = await tx.user.findUnique({
@@ -144,7 +174,10 @@ export async function bulkCollectionAction(
             ).map((c) => c.userCardId)
           : [],
       );
-      const eligible = copies.filter(
+      const wanted = action === 'favorite';
+      const toChange = copies.filter((c) => c.isFavorite !== wanted);
+      unchanged = copies.length - toChange.length;
+      const eligible = toChange.filter(
         (c) => action === 'unfavorite' || (!c.inAuction && !locked.has(c.id)),
       );
       const result = await tx.userCard.updateMany({
@@ -177,7 +210,7 @@ export async function bulkCollectionAction(
     });
     return {
       updated,
-      skipped: ids.length - updated,
+      skipped: ids.length - updated - unchanged,
       coinsCredited,
       coins: owner.coins,
     };

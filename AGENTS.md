@@ -255,3 +255,11 @@ One line each, newest last.
   if the query succeeds later. Give slow work the callback form with an explicit `timeout`.
 - 2026-12-24: the X of the card details window had `tap-area` without `relative`, so its touch area
   covered the top strip of the card and touching there closed the window. Position every `tap-area`.
+- 2026-12-23: a lot or battle can be closed long after its clock ran out. Date its points by `expiresAt`,
+  not by the moment of closing, and call `closeEverythingDue()` before paying a week's prizes.
+- 2026-12-24: given an array of thousands of values, PostgreSQL chose to read every card instead of the
+  index, and the theme job timed out. Run such a query with `plan_cache_mode = force_generic_plan`
+  and check the plan with the real values (see `rebuildRotatingTheme`).
+- 2026-12-24: a read through the global `prisma` inside a transaction needs a second connection while
+  holding one: ten at once and all of them, and the whole site, wait 15 s and fail. Pass `tx` to every
+  helper called there, or call it before the transaction.

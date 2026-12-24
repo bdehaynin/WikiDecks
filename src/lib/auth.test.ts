@@ -20,10 +20,17 @@ import {
   SESSION_RECHECK_MS,
 } from './auth';
 
+/** Stands in for the shared attempts table: one more hit per bucket and call. */
+const attempts = vi.hoisted(() => new Map<unknown, number>());
+
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
-    $queryRaw: vi.fn().mockResolvedValue([{ hits: 0, oldest: null }]),
+    $queryRaw: vi.fn(async (_sql: unknown, bucket: unknown) => {
+      const hits = attempts.get(bucket) ?? 0;
+      attempts.set(bucket, hits + 1);
+      return [{ hits, oldest: null }];
+    }),
     $executeRaw: vi.fn(),
   },
 }));
@@ -230,9 +237,9 @@ describe('loginAttemptAllowed', () => {
     expect(await loginAttemptAllowed('10.9.9.9', email)).toBe(false);
   });
 
-  it('caps one IP after twenty attempts across emails', async () => {
+  it('caps one IP after a hundred attempts across emails', async () => {
     const ip = `192.0.2.${(Number(Date.now() % 200) + 1).toString()}`;
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
       expect(await loginAttemptAllowed(ip, `spray-${Date.now()}-${i}@example.com`)).toBe(true);
     }
     expect(await loginAttemptAllowed(ip, `spray-${Date.now()}-last@example.com`)).toBe(false);
@@ -309,5 +316,32 @@ describe('session check', () => {
   it('keeps players signed in while the database is unreachable', async () => {
     mockedFind.mockRejectedValue(new Error('down'));
     await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1', username: 'old' });
+  });
+});
+
+describe('Google sign-in', () => {
+  const signIn = (profile: Record<string, unknown>) =>
+    authOptions.callbacks!.signIn!({
+      user: { id: 'google-id', email: 'ada@example.com', name: 'Ada' },
+      account: { provider: 'google', type: 'oauth', providerAccountId: 'google-id' },
+      profile,
+    } as never);
+
+  it('opens the account of an address Google has verified', async () => {
+    mockedFind.mockResolvedValue({
+      id: 'u1',
+      username: 'Ada',
+      email: 'ada@example.com',
+      avatar: null,
+      emailVerifiedAt: new Date(),
+    } as never);
+    expect(await signIn({ email_verified: true })).toBe(true);
+  });
+
+  it('refuses an address Google has not verified, without reading any account', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await signIn({ email_verified: false })).toBe(false);
+    expect(await signIn({})).toBe(false);
+    expect(mockedFind).not.toHaveBeenCalled();
   });
 });

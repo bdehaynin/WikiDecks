@@ -14,10 +14,9 @@
  * - Duplicate email/username are reported with `409` and the *specific* field,
  *   because this is a first-party form where the user typed the value; it is
  *   not an enumeration oracle for arbitrary queries.
- * - Registration is rate-limited per IP (10 attempts / 10 min, `429` with a
- *   `Retry-After` hint). The bucket lives in process memory - see
- *   `lib/rate-limit.ts` - so a multi-instance deployment needs a shared
- *   store before this faces real abuse.
+ * - Registration is rate-limited per IP, across servers (60 forms and 10 new
+ *   accounts / 10 min, `429` with a `Retry-After` hint): see
+ *   `lib/server/shared-rate-limit.ts`.
  * - A Cloudflare Turnstile token is required (missing: 400, rejected: 403),
  *   verified before validation so scripts cannot probe the endpoint cheaply.
  *   Local development bypasses verification only when no secret is
@@ -31,8 +30,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sameUsername } from '@/lib/username';
 import { BOOSTER_CAP } from '@/lib/boosters';
-import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { registerLimiter } from '@/lib/server/shared-rate-limit';
+import { clientIpFromHeaders, type RateLimitDecision } from '@/lib/rate-limit';
+import { registerAttemptLimiter, registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
@@ -53,19 +52,22 @@ function fail(message: string, status: number, field?: string) {
   return NextResponse.json({ error: message, field }, { status });
 }
 
+function tooMany(decision: RateLimitDecision) {
+  const minutes = Math.max(1, Math.ceil(decision.retryAfterSeconds / 60));
+  return NextResponse.json(
+    {
+      error: `Too many sign-ups from this network. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+    },
+    { status: 429, headers: { 'Retry-After': String(decision.retryAfterSeconds) } },
+  );
+}
+
 export async function POST(request: Request) {
+  const ip = clientIpFromHeaders(request.headers);
   // Abuse guard first: enumeration and mass-creation cost nothing to attempt,
   // so they must cost little to reject. Runs before JSON parsing on purpose.
-  const decision = await registerLimiter.attempt(clientIpFromHeaders(request.headers));
-  if (!decision.allowed) {
-    return NextResponse.json(
-      { error: 'Too many registration attempts. Try again shortly.' },
-      {
-        status: 429,
-        headers: { 'Retry-After': String(decision.retryAfterSeconds) },
-      },
-    );
-  }
+  const attempt = await registerAttemptLimiter.attempt(ip);
+  if (!attempt.allowed) return tooMany(attempt);
 
   let body: RegisterBody;
   try {
@@ -85,11 +87,7 @@ export async function POST(request: Request) {
   if (!turnstileToken) {
     return fail('Bot verification is required to create an account.', 400, 'turnstileToken');
   }
-  const turnstile = await verifyTurnstileToken(
-    turnstileToken,
-    clientIpFromHeaders(request.headers),
-    { expectedAction: 'signup' },
-  );
+  const turnstile = await verifyTurnstileToken(turnstileToken, ip, { expectedAction: 'signup' });
   if (!turnstile.ok) {
     return fail(
       'Bot verification failed. Complete the challenge and try again.',
@@ -123,6 +121,9 @@ export async function POST(request: Request) {
     }
     return fail('That username is already taken.', 409, 'username');
   }
+
+  const creation = await registerLimiter.attempt(ip);
+  if (!creation.allowed) return tooMany(creation);
 
   const passwordHash = await hashPassword(password);
 

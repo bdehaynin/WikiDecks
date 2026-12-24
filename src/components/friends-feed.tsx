@@ -119,7 +119,7 @@ export function FriendsFeed() {
                       href={`/profile?userId=${item.userId}`}
                       className="font-semibold text-ink hover:underline"
                     >
-                      {item.username}
+                      <span translate="no">{item.username}</span>
                     </Link>
                   )}{' '}
                   {item.verb}

@@ -9,6 +9,7 @@ import { PackageOpen } from 'lucide-react';
 import { getOwnedCardCount } from '@/lib/api-client';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import type { DisplayCard } from '@/lib/card-types';
+import { useKnownPlayer } from '@/lib/known-player';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -38,6 +39,8 @@ export function StartPlayingLink() {
  */
 export function CardPageActions({ card }: { card: DisplayCard }) {
   const { status } = useSession();
+  // A slow connection: this browser's player is offered their own buttons at once.
+  const known = useKnownPlayer();
   const signedIn = status === 'authenticated';
   const { isPro } = usePlayer();
   const { notify } = useToast();
@@ -54,7 +57,7 @@ export function CardPageActions({ card }: { card: DisplayCard }) {
     };
   }, [card.id, signedIn]);
 
-  if (!signedIn) return <StartPlayingLink />;
+  if (!signedIn && !(status === 'loading' && known)) return <StartPlayingLink />;
   return (
     <div className="space-y-4">
       {owned !== null ? (

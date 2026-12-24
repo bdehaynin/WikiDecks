@@ -149,7 +149,13 @@ describe('getCachedQuiz', () => {
       new Map([['card-x', [cached('1'), cached('2')]]]),
     );
     const result = await getCachedQuiz(quizCard, 4, Math.random, 'viewer');
-    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['card-x'], 4, expect.any(Function), 'viewer');
+    expect(loadTriviaQuizzes).toHaveBeenCalledWith(
+      ['card-x'],
+      4,
+      expect.any(Function),
+      'viewer',
+      undefined,
+    );
     expect(result.map((q) => q.id)).toEqual(['trivia-1', 'trivia-2', 'title-word', 'card-atk']);
   });
 

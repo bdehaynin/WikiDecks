@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
 import {
@@ -158,6 +159,9 @@ export function ResetPasswordForm({ expired = false }: { expired?: boolean }) {
     setPending(true);
     try {
       await resetPassword(token, password);
+      // This browser may still be signed in, perhaps to another account, and
+      // "Back to sign in" would open the game with that session.
+      await signOut({ redirect: false }).catch(() => undefined);
       setDone(true);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not change your password. Please try again.'));
@@ -323,7 +327,13 @@ export function VerifyEmailPanel() {
         <button type="button" onClick={() => void confirm()} className="btn-primary w-full">
           Try again
         </button>
-      ) : null}
+      ) : (
+        <p className="text-center text-sm text-ink-muted">
+          <Link href="/settings" className="text-ink-accent hover:underline">
+            Open Settings
+          </Link>
+        </p>
+      )}
     </Frame>
   );
 }

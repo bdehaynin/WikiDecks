@@ -9,12 +9,14 @@
  * trade (friends only), or block them.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2, MessageCircle, Send, Swords, UserPlus } from 'lucide-react';
 
 import {
+  ApiError,
+  answerLost,
   errorMessage,
   sendFriendRequest,
   type ProfileContact,
@@ -52,10 +54,23 @@ export function ProfileActions({
   const [challenging, setChallenging] = useState(false);
   const [trading, setTrading] = useState(false);
 
+  // Leaving while the battle is being made must not pull the player back.
+  const hereRef = useRef(false);
+  useEffect(() => {
+    hereRef.current = true;
+    return () => {
+      hereRef.current = false;
+    };
+  }, []);
+
   async function befriend() {
     setBusy(true);
     try {
-      const result = await sendFriendRequest(userId);
+      const result = await sendFriendRequest(userId).catch((cause: unknown) => {
+        // The first try may have arrived: asking again then says so.
+        if (answerLost(cause)) return sendFriendRequest(userId);
+        throw cause;
+      });
       if (result.status === 'ACCEPTED') {
         onRelationshipChange('friends');
         notify(`You and ${username} are now friends.`, 'success');
@@ -64,6 +79,13 @@ export function ProfileActions({
         notify(`Friend request sent to ${username}.`, 'success');
       }
     } catch (cause) {
+      const code = cause instanceof ApiError ? cause.body?.code : null;
+      if (code === 'ALREADY_PENDING') {
+        onRelationshipChange('pending_outgoing');
+        notify(`Friend request sent to ${username}.`, 'success');
+        return;
+      }
+      if (code === 'ALREADY_FRIENDS') onRelationshipChange('friends');
       notify(errorMessage(cause, 'Could not send the friend request.'), 'error');
     } finally {
       setBusy(false);
@@ -85,7 +107,8 @@ export function ProfileActions({
         { opponentId: userId },
         'POST',
       );
-      router.push(`/battle/${encodeURIComponent(result.id)}`);
+      if (hereRef.current) router.push(`/battle/${encodeURIComponent(result.id)}`);
+      else notify('Your battle is ready on the Battle page.', 'success');
     } catch (cause) {
       notify(errorMessage(cause, 'Could not send the challenge.'), 'error');
       setChallenging(false);
@@ -100,7 +123,13 @@ export function ProfileActions({
 
   if (relationship === 'blocked') {
     return (
-      <BlockPlayerButton userId={userId} username={username} blocked onChange={onBlockedChange} />
+      <BlockPlayerButton
+        userId={userId}
+        username={username}
+        blocked
+        report
+        onChange={onBlockedChange}
+      />
     );
   }
 

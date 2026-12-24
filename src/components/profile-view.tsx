@@ -43,8 +43,9 @@ import {
 } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { type ProfileTab } from '@/lib/profile-tabs';
+import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
 import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
+import { tagTint } from '@/lib/tag-colors';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { EmptyState } from './empty-state';
@@ -124,7 +125,8 @@ export function ProfileView({
   // Opening another profile starts fresh: its loading state, first tab and buttons.
   useEffect(() => {
     setIsLoading(true);
-    setProfileTab(initialTab);
+    // Back shows the page as first fetched, while the address knows the tab it was left on.
+    setProfileTab(parseProfileTab(new URLSearchParams(window.location.search).get('tab')));
     setRelationship(null);
     setContact(null);
     setLocked(null);
@@ -337,7 +339,9 @@ export function ProfileView({
             ) : null}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-xl font-bold text-ink">{profile.user.username}</h2>
+            <h2 translate="no" className="truncate text-xl font-bold text-ink">
+              {profile.user.username}
+            </h2>
             {profile.user.isHouse || profile.user.isBot ? (
               <div className="mt-1 space-y-1">
                 <HouseBadge />
@@ -431,11 +435,7 @@ export function ProfileView({
                 <span
                   key={tag.name}
                   className="rounded-full border px-2.5 py-1 text-xs font-medium"
-                  style={{
-                    color: tag.color,
-                    borderColor: `${tag.color}90`,
-                    backgroundColor: `${tag.color}30`,
-                  }}
+                  style={tagTint(tag.color)}
                 >
                   {tag.name} ×{tag.cardCount}
                 </span>
@@ -507,7 +507,7 @@ export function ProfileView({
               tabIndex={profileTab === entry.id ? 0 : -1}
               onClick={() => selectTab(entry.id)}
               className={cn(
-                'min-w-0 flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
+                'flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
                 profileTab === entry.id
                   ? 'bg-surface-raised text-ink shadow'
                   : 'text-ink-muted hover:text-ink-body',

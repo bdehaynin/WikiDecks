@@ -96,6 +96,9 @@ export interface CollectionResponse {
 export interface CollectionCard extends DisplayCard {
   lockReason?: string | null;
   ownedCopyCount?: number;
+  /** Copies with this copy's treatment (shiny or not), and how many need no star. */
+  pileCount?: number;
+  pileProtected?: number;
   userCardId: string;
   tags: string[];
   /** True while the copy backs an ACTIVE auction (escrow lock). */
@@ -128,6 +131,8 @@ export interface CollectionQuery {
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
   sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
+  /** False leaves out the tags and sets of the filter menus, for later pages. */
+  facets?: boolean;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -167,6 +172,16 @@ const CONNECTION_LOST =
 /** True when no answer came back: what was asked may or may not have been done. */
 export function answerLost(error: unknown): boolean {
   return error instanceof ApiError && error.status === 0;
+}
+
+/** Ask once more when the answer is lost. Only for requests that say what must be, never "do it again". */
+async function askTwice<T>(ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (!answerLost(error)) throw error;
+    return ask();
+  }
 }
 
 /**
@@ -278,6 +293,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.facets === false) params.set('facets', '0');
 
   const qs = params.toString();
   return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
@@ -1047,6 +1063,19 @@ export function openContestPrizePack(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ resultId, ...(turnstileToken ? { turnstileToken } : {}) }),
+  });
+}
+
+/** Star or unstar every copy of a card, including those not on screen. */
+export function setPileFavorite(
+  cardId: string,
+  isShiny: boolean,
+  isFavorite: boolean,
+): Promise<{ updated: number; skipped: number }> {
+  return request<{ updated: number; skipped: number }>('/api/collection/manage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: 'pile', cardId, isShiny, isFavorite }),
   });
 }
 
@@ -2400,8 +2429,12 @@ export interface FeedNotification {
 }
 
 /** Header bell feed: outbids, friend requests, incoming trades. */
-export function getNotifications(): Promise<{ notifications: FeedNotification[] }> {
-  return request<{ notifications: FeedNotification[] }>('/api/notifications');
+export function getNotifications(): Promise<{
+  notifications: FeedNotification[];
+  /** Conversations with an unread message, those without a line of their own included. */
+  unreadConversations?: number;
+}> {
+  return request('/api/notifications');
 }
 
 // ---------------------------------------------------------------------------
@@ -2918,11 +2951,13 @@ export function setUserSettings(input: {
 }): Promise<{
   settings: UserSettings;
 }> {
-  return request<{ settings: UserSettings }>('/api/user/settings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+  return askTwice(() =>
+    request<{ settings: UserSettings }>('/api/user/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }),
+  );
 }
 
 /** Rename the caller's account (OAuth and credentials users alike). */
@@ -2946,6 +2981,8 @@ export interface CatalogueQuery {
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
+  /** False leaves out the filter menus (tags and categories). */
+  facets?: boolean;
 }
 
 export interface WikipediaSuggestionView {
@@ -3084,6 +3121,8 @@ export interface PublicInventoryQuery {
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
+  /** False leaves out the filter menus (tags and categories). */
+  facets?: boolean;
 }
 
 /** The caller's trades: incoming, outgoing and settled history. */
@@ -3184,6 +3223,7 @@ export function getPublicInventory(
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.facets === false) params.set('facets', '0');
   return request<{
     user: { id: string; username: string };
     cards: PublicInventoryCard[];
@@ -3285,11 +3325,13 @@ export function manageCollection(
   });
 }
 export function setProfileVisibility(isPublic: boolean): Promise<{ public: boolean }> {
-  return request('/api/profile/visibility', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ public: isPublic }),
-  });
+  return askTwice(() =>
+    request('/api/profile/visibility', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ public: isPublic }),
+    }),
+  );
 }
 export function renameGallery(index: number, name: string): Promise<{ ok: boolean }> {
   return request('/api/user/showcase/gallery', {

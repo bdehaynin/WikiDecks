@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -85,12 +85,25 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     notify('The connection was lost. If your battle started, it is in the list below.');
   }
 
+  // Leaving while the battle is being made must not pull the player back.
+  const hereRef = useRef(false);
+  useEffect(() => {
+    hereRef.current = true;
+    return () => {
+      hereRef.current = false;
+    };
+  }, []);
+  function enter(path: string) {
+    if (hereRef.current) router.push(path);
+    else notify('Your battle is ready on the Battle page.', 'success');
+  }
+
   async function quickMatch() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await battleRequest<{ id: string }>('/api/battles/quick', {}, 'POST');
-      router.push(`/battle/${result.id}`);
+      enter(`/battle/${result.id}`);
     } catch (cause) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) setNeedCards(true);
       else if (answerLost(cause)) await showRunning();
@@ -106,10 +119,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     try {
       if (opponentId) {
         const result = await battleRequest<{ id: string }>('/api/battles', { opponentId }, 'POST');
-        router.push(`/battle/${result.id}`);
+        enter(`/battle/${result.id}`);
       } else {
         const result = await battleRequest<{ code: string }>('/api/parties', {}, 'POST');
-        router.push(`/battle/group/${result.code}`);
+        enter(`/battle/group/${result.code}`);
       }
     } catch (cause) {
       if (cause instanceof Error && cause.message === NEED_CARDS_MESSAGE) {
@@ -174,6 +187,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       </ul>
     );
   }
+  // Keeps its place while the page loads: appearing later, it pushed "Challenge a friend" down and
+  // took the tap meant for it.
+  const quickMatchShown = hub ? Boolean(hub.quickMatch) : !error;
   return (
     <BattleGate>
       <div className="space-y-6">
@@ -198,11 +214,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
           <div className="mt-5 flex flex-wrap gap-3">
-            {hub?.quickMatch ? (
+            {quickMatchShown ? (
               <button
                 type="button"
                 className="btn-primary"
-                disabled={busy}
+                disabled={busy || !hub}
                 onClick={() => void quickMatch()}
                 data-guide-target="quick-match"
               >
@@ -212,7 +228,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             ) : null}
             <button
               type="button"
-              className={hub?.quickMatch ? 'btn-ghost ring-1 ring-surface-border' : 'btn-primary'}
+              className={quickMatchShown ? 'btn-ghost ring-1 ring-surface-border' : 'btn-primary'}
               onClick={() => setModal('friends')}
             >
               <Swords className="h-4 w-4" aria-hidden />
@@ -380,7 +396,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                     key={f.userId}
                     className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken p-3"
                   >
-                    <span className="text-ink">{f.username}</span>
+                    <span translate="no" className="text-ink">
+                      {f.username}
+                    </span>
                     <button
                       type="button"
                       disabled={busy || !hub || hub.challengeQuota.used >= hub.challengeQuota.limit}

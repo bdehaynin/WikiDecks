@@ -64,6 +64,7 @@ export async function GET(request: Request) {
       ...(categoryText ? { categoryText } : {}),
       ...(rarity ? { rarity } : {}),
       sort,
+      ...(searchParams.get('facets') === '0' ? { facets: false } : {}),
       ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
       ...(Number.isFinite(offsetParam) ? { offset: Math.min(offsetParam, 1_000_000) } : {}),
     });

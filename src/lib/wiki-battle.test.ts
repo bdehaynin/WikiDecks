@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceParty,
+  PARTY_GRACE_MS,
   articleFactUrl,
   articleQuiz,
   battleCoins,
@@ -452,30 +453,30 @@ describe('reference group rules', () => {
     expect(partyEligible('PC')).toBe(false);
     expect(partyEligible('RARE')).toBe(true);
   });
-  it('waits the full fifteen seconds and includes absent players in the denominator', () => {
+  it('waits the full fifteen seconds, a moment for late answers, and includes absent players in the denominator', () => {
     const state = party(11);
     state.answers = { p0: 0, p1: 1 };
-    expect(advanceParty(state, QUESTION_MS - 1)).toBe(false);
-    expect(advanceParty(state, QUESTION_MS)).toBe(true);
+    expect(advanceParty(state, QUESTION_MS + PARTY_GRACE_MS - 1)).toBe(false);
+    expect(advanceParty(state, QUESTION_MS + PARTY_GRACE_MS)).toBe(true);
     expect(state.phase).toBe('reveal');
     expect(state.players[0]!.score).toBe(30);
     expect(state.players[1]!.score).toBe(0);
     expect(state.reveal).toMatchObject({ points: 30, answeredTotal: 2, counts: [1, 1, 0, 0] });
-    advanceParty(state, QUESTION_MS + 1);
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS + 1);
     expect(state.players[0]!.score).toBe(30);
   });
   it('advances without the host, clears answers, and finishes after the last reveal', () => {
     const state = party();
     state.answers.p0 = 0;
-    advanceParty(state, QUESTION_MS + REVEAL_MS);
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS + REVEAL_MS);
     expect(state).toMatchObject({
       phase: 'question',
       index: 1,
       answers: {},
       reveal: null,
-      endsAt: 2 * QUESTION_MS + REVEAL_MS,
+      endsAt: 2 * QUESTION_MS + PARTY_GRACE_MS + REVEAL_MS,
     });
-    advanceParty(state, 2 * (QUESTION_MS + REVEAL_MS));
+    advanceParty(state, 2 * (QUESTION_MS + PARTY_GRACE_MS + REVEAL_MS));
     expect(state.phase).toBe('finished');
     expect(state.endsAt).toBeNull();
     expect(state.players[0]!.score).toBe(20);
@@ -490,7 +491,7 @@ describe('reference group rules', () => {
     const state = party();
     expect(JSON.stringify(publicParty(state, 'p0'))).not.toContain('answerIndex');
     expect(publicParty(state, 'outsider').question).toBeNull();
-    advanceParty(state, QUESTION_MS);
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS);
     expect(publicParty(state, 'p0').reveal!.correctOption).toBe(0);
     expect(publicParty(state, 'outsider').reveal).toBeNull();
   });
@@ -498,7 +499,7 @@ describe('reference group rules', () => {
     const state = party();
     state.questions[0]!.quiz.explanation = 'The answer is a, because the article says so.';
     expect(publicParty(state, 'p0').question!.quiz.explanation).toBeNull();
-    advanceParty(state, QUESTION_MS);
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS);
     expect(publicParty(state, 'p0').question!.quiz.explanation).toBe(
       'The answer is a, because the article says so.',
     );

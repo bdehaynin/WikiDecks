@@ -13,6 +13,7 @@
  * collection rows already carry the `DisplayCard` shape.
  */
 
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
@@ -45,6 +46,11 @@ export function CardPickGrid({
   emptyHint: string;
   size?: CardGridSize;
 }) {
+  const latest = useRef(onToggle);
+  useEffect(() => {
+    latest.current = onToggle;
+  });
+  const toggle = useCallback((id: string) => latest.current(id), []);
   if (entries.length === 0) {
     return (
       <p className="rounded-lg bg-surface-sunken px-3 py-6 text-center text-xs text-ink-muted ring-1 ring-surface-border">
@@ -63,56 +69,76 @@ export function CardPickGrid({
             : 'grid-cols-3 sm:grid-cols-4 lg:grid-cols-5',
       )}
     >
-      {entries.map((entry) => {
-        const active = selected.has(entry.userCardId);
-        const lockLabel = entry.lockLabel ?? null;
-        // A locked copy can still be un-picked (e.g. a counter-offer prefill).
-        const blocked = lockLabel !== null && !active;
-        return (
-          <li key={entry.userCardId} className="relative min-w-0">
-            <button
-              type="button"
-              onClick={() => onToggle(entry.userCardId)}
-              disabled={blocked}
-              aria-pressed={active}
-              aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}${
-                lockLabel ? ` (${lockLabel}, can't be traded)` : ''
-              }`}
-              aria-description={cardFacts(entry.face)}
-              title={lockLabel ? `${lockLabel}: can't be traded` : undefined}
-              className={cn(
-                'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition',
-                active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
-                blocked && 'cursor-not-allowed opacity-45 grayscale hover:ring-transparent',
-              )}
-            >
-              <WikiCard
-                card={entry.face}
-                interactive={false}
-                size={cardContentSize(size)}
-                gridDensity={size}
-                action={null}
-              />
-            </button>
-            {lockLabel ? (
-              <span
-                aria-hidden
-                className="pointer-events-none absolute bottom-2 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow"
-              >
-                {lockLabel}
-              </span>
-            ) : null}
-            {active ? (
-              <span
-                aria-hidden
-                className="absolute left-1/2 top-2 z-30 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow"
-              >
-                <Check className="h-4 w-4" />
-              </span>
-            ) : null}
-          </li>
-        );
-      })}
+      {entries.map((entry) => (
+        <PickTile
+          key={entry.userCardId}
+          entry={entry}
+          active={selected.has(entry.userCardId)}
+          size={size}
+          onToggle={toggle}
+        />
+      ))}
     </ul>
   );
 }
+
+/** Remembered, so one tick redraws one tile and not the thousands around it. */
+const PickTile = memo(function PickTile({
+  entry,
+  active,
+  size,
+  onToggle,
+}: {
+  entry: CardPickEntry;
+  active: boolean;
+  size: CardGridSize;
+  onToggle: (id: string) => void;
+}) {
+  const lockLabel = entry.lockLabel ?? null;
+  // A locked copy can still be un-picked (e.g. a counter-offer prefill).
+  const blocked = lockLabel !== null && !active;
+  return (
+    <li className="relative min-w-0">
+      <button
+        type="button"
+        onClick={() => onToggle(entry.userCardId)}
+        disabled={blocked}
+        aria-pressed={active}
+        aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}${
+          lockLabel ? ` (${lockLabel}, can't be traded)` : ''
+        }`}
+        aria-description={cardFacts(entry.face)}
+        title={lockLabel ? `${lockLabel}: can't be traded` : undefined}
+        className={cn(
+          'block w-full rounded-2xl ring-2 ring-offset-2 ring-offset-surface-sunken transition',
+          active ? 'ring-emerald-400' : 'ring-transparent hover:ring-slate-500',
+          blocked && 'cursor-not-allowed opacity-45 grayscale hover:ring-transparent',
+        )}
+      >
+        <WikiCard
+          card={entry.face}
+          interactive={false}
+          size={cardContentSize(size)}
+          gridDensity={size}
+          action={null}
+        />
+      </button>
+      {lockLabel ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute bottom-2 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow"
+        >
+          {lockLabel}
+        </span>
+      ) : null}
+      {active ? (
+        <span
+          aria-hidden
+          className="absolute left-1/2 top-2 z-30 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow"
+        >
+          <Check className="h-4 w-4" />
+        </span>
+      ) : null}
+    </li>
+  );
+});

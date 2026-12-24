@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
 import { readBody } from '@/lib/server/read-body';
+import { isTransactionConflict } from '@/lib/server/transaction-errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -75,9 +76,13 @@ export async function POST(request: Request) {
           { code: 'FAVORITE', userCardId: result.userCardId },
         );
       case 'insufficient_funds':
-        return fail('One side can no longer cover the WikiCoin stake.', 409, {
-          code: 'INSUFFICIENT_FUNDS',
-        });
+        return fail(
+          result.side === 'RECEIVER'
+            ? 'You do not have enough WikiCoins to accept this offer.'
+            : 'The other player no longer has the WikiCoins they offered.',
+          409,
+          { code: 'INSUFFICIENT_FUNDS' },
+        );
       case 'ok':
         return NextResponse.json({
           tradeId: result.tradeId,
@@ -87,6 +92,8 @@ export async function POST(request: Request) {
         });
     }
   } catch (error) {
+    if (isTransactionConflict(error))
+      return fail('These cards are busy right now. Try again in a moment.', 409, { code: 'BUSY' });
     console.error('[trades/respond] failed:', error);
     return fail('Could not answer the trade.', 500);
   }
