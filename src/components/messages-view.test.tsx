@@ -54,6 +54,13 @@ describe('MessagesView', () => {
     expect(list.className).not.toContain('max-lg:hidden');
   });
 
+  it('starts on the latest conversation on a wide screen', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    render(<MessagesView initialWith={null} />);
+    expect(await screen.findByRole('region', { name: 'Conversation with Ada' })).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
   it('loads earlier messages until there are none left', async () => {
     render(<MessagesView initialWith="ada" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Load earlier' }));
