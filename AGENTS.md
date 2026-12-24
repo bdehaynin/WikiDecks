@@ -277,3 +277,6 @@ One line each, newest last.
   `MATERIALIZED` part first, then limit (see `checkCatalogue`).
 - 2026-12-24: a database connection that drops inside a transaction can raise an error nobody hears, which
   can stop the whole server. Keep the `onConnect` listener in `prisma.ts`, and give a new pool its own.
+- 2026-12-24: the live Catalog is `IndexedCatalogView` over the full index of 6.8 million articles, not
+  `CatalogView`. A local database has no such index, so every local test saw the other view, and a search
+  that only found the start of titles went unseen. Test Catalog changes with a small local index.

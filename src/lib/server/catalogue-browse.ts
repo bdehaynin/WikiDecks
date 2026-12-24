@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { computeAtk, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { normalizedTitle, type IndexedCatalogueSort } from '@/lib/catalogue-browse';
-import { typedText } from '@/lib/search-text';
+import { plainText, typedText } from '@/lib/search-text';
 import { getActiveSourceIndex } from './catalogue-source-index';
 
 const tierOrder = [...RARITY_TIERS].reverse();
@@ -95,6 +95,17 @@ function insideRow({ wikiTitle, pageviews }: TitleMatch): BrowseRow {
   return [key, number, wikiTitle, pageviews, 0];
 }
 
+/**
+ * By rarity, the titles that start with the search come first in each rarity: "Paris" before
+ * "Catacombs of Paris". Then those that start with it written another way ("The Beatles",
+ * "Spider-Man"), then the rest. "~" sorts after every key of the index.
+ */
+function closestFirst(row: BrowseRow, search: string): BrowseRow {
+  const title = plainText(row[2]).replace(/^(the|an?) /, '');
+  const [key, ...rest] = row;
+  return [`~${title.startsWith(search) ? 0 : 1}${key}`, ...rest];
+}
+
 const cursorSchema = z.object({
   snapshot: z.string().regex(/^[a-f0-9]{32}$/),
   filter: z.string().length(64),
@@ -146,7 +157,12 @@ export async function browseCatalogue(options: {
   const inside = (q ? (options.inside ?? []) : [])
     .filter((card) => tiers.includes(card.rarity))
     .map((card) => ({ row: insideRow(card), tier: card.rarity, atk: card.atk }))
-    .filter(({ row }) => row[0] < lower || row[0] >= upper);
+    .filter(({ row }) => row[0] < lower || row[0] >= upper)
+    .map((match) =>
+      options.sort === 'rarity'
+        ? { ...match, row: closestFirst(match.row, plainText(options.q)) }
+        : match,
+    );
   const insideAtk = new Map(inside.map(({ row, atk }) => [row[1], atk]));
   let countByRarity = { ...index.counts };
   if (q) {

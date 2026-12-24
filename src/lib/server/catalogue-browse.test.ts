@@ -174,4 +174,31 @@ describe('indexed catalog paging', () => {
       expect([...titles].sort()).toEqual(['Beta', 'The Beta Band']);
     }
   });
+  it('by rarity, shows the closest titles first', async () => {
+    raw.mockImplementation(async (sql, ...args) =>
+      sql.includes('GROUP BY') || (sql.includes('sort=$2') && args[2] !== 'RARE')
+        ? []
+        : [makeChunk('RARE', 'Paris', 3)],
+    );
+    const page = await browseCatalogue({
+      q: 'paris',
+      rarities: ['RARE'],
+      sort: 'rarity',
+      limit: 10,
+      inside: ['Catacombs of Paris', 'The Paris Review', 'Archbishop of Paris'].map(
+        (wikiTitle) => ({
+          wikiTitle,
+          rarity: 'RARE' as const,
+          pageviews: 1,
+          atk: 1,
+        }),
+      ),
+    });
+    expect(page?.articles.map((article) => article.wikiTitle)).toEqual([
+      'Paris',
+      'The Paris Review',
+      'Archbishop of Paris',
+      'Catacombs of Paris',
+    ]);
+  });
 });
