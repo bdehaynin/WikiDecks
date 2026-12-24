@@ -211,7 +211,7 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
   return (
     <div
       aria-hidden
-      className="relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden"
+      className="relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden tall:max-h-[24rem] tall:max-w-60"
     >
       {flat || !live ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -251,7 +251,7 @@ function PackCover({ item, live = true }: { item: CarouselItem; live?: boolean }
     <div
       aria-hidden
       className={cn(
-        'relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 sm:rounded-2xl',
+        'relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden rounded-xl border border-white/35 bg-gradient-to-br shadow-[0_18px_38px_-14px_rgba(0,0,0,.85)] ring-1 ring-black/30 transition-[filter,box-shadow] duration-500 tall:max-h-[24rem] tall:max-w-60 sm:rounded-2xl',
         style.background,
       )}
     >
@@ -379,7 +379,7 @@ export function PackCarousel({
         <>
           <div
             ref={stageRef}
-            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden sm:h-[25rem] lg:h-[27rem]"
+            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden tall:!h-[33rem] sm:h-[25rem] lg:h-[27rem]"
             role="radiogroup"
             aria-label="Packs"
             onTouchStart={(event) => {
@@ -461,7 +461,7 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 70}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] sm:top-6 sm:h-[calc(100%-3rem)]',
+                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] tall:max-w-60 sm:top-6 sm:h-[calc(100%-3rem)]',
                     active
                       ? 'z-20 opacity-100'
                       : visible
@@ -506,7 +506,7 @@ export function PackCarousel({
             // that gap is (track width)/4 - 126px minus half this button's
             // width; clamped at 0 so it never drifts past the edge on a
             // narrow track.
-            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
+            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 tall:left-[max(0px,calc(25%-160px))] sm:p-3"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </button>
@@ -515,7 +515,7 @@ export function PackCarousel({
             onClick={() => step(1)}
             disabled={items.length < 2}
             aria-label="Next pack"
-            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 sm:p-3"
+            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 tall:right-[max(0px,calc(25%-160px))] sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>

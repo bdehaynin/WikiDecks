@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
 /**
  * Rarity is the single most important visual signal in this game, so each tier has its own
@@ -302,7 +303,12 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // A tablet held upright, or a tall window: room for larger packs.
+    plugin(({ addVariant }) =>
+      addVariant('tall', '@media (min-width: 640px) and (min-height: 950px)'),
+    ),
+  ],
 };
 
 export default config;
