@@ -319,3 +319,58 @@ describe('photos of undressed minors', () => {
     expect(showsUndressedMinor(null)).toBe(false);
   });
 });
+
+describe('cards that only mention an adult or graphic subject', () => {
+  it('reads what the subject is, not every name in the opening paragraphs', () => {
+    const extract =
+      'Carl Newman is a Canadian musician. He fronts the band The New Pornographers and sings.';
+    expect(isSensitiveArticle({ wikiTitle: 'A. C. Newman', extract })).toBe(false);
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Someone',
+        extract: 'Someone (born 1970) is a pornographic film actor. He lives in Ohio.',
+      }),
+    ).toBe(true);
+  });
+
+  it('does not take the Japanese script for hentai', () => {
+    expect(isSensitiveArticle({ wikiTitle: 'Hentaigana' })).toBe(false);
+    expect(isSensitiveArticle({ wikiTitle: 'Hentai' })).toBe(true);
+  });
+
+  it.each([
+    'Films about pornography',
+    'Anti-pornography activists',
+    'Anti–child pornography organizations',
+    'American people convicted of child pornography offenses',
+    'Television episodes about pedophilia',
+    'Nudity in television',
+    'American erotica writers',
+  ])('stays clear in "%s"', (category) => {
+    expect(isSensitiveArticle({ wikiTitle: 'Someone', categories: [category] })).toBe(false);
+  });
+
+  it.each(['1975 pornographic films', 'Erotic photography', '1990s Playboy Playmates'])(
+    'still blurs in "%s"',
+    (category) => {
+      expect(isSensitiveArticle({ wikiTitle: 'Someone', categories: [category] })).toBe(true);
+    },
+  );
+
+  it('leaves songs, committees and laws clear, but not gory covers', () => {
+    const card = (wikiTitle: string, category: string) =>
+      isSensitiveArticle({ wikiTitle, categories: [category] });
+    expect(card('Chalk Dust Torture', '1992 singles, Phish songs')).toBe(false);
+    expect(card('Committee Against Torture', 'United Nations organizations')).toBe(false);
+    expect(card('Tomb of the Mutilated', 'Cannibal Corpse albums')).toBe(true);
+    expect(card('Torture chamber', 'Rooms')).toBe(true);
+  });
+
+  it('tells a corpse from an object that holds one', () => {
+    const card = (description: string) => isSensitiveArticle({ wikiTitle: 'X', description });
+    expect(card('Funerary box for corpses')).toBe(false);
+    expect(card('Cloth in which a corpse is wrapped for burial')).toBe(false);
+    expect(card('Mummified corpse from the Atacama Desert, Chile')).toBe(true);
+    expect(card('Grave containing a number of human corpses')).toBe(true);
+  });
+});

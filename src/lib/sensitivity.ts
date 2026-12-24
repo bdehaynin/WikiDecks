@@ -38,8 +38,9 @@
  * - `NAMED_BODY`, `NAMED_NUDE`: the same, read from the picture's file name.
  * - `GRAPHIC_CATEGORIES`: the few article categories that are the graphic
  *   subject itself.
- * - `LEAD`: the lead mentions far more than the card shows, so only the most
- *   explicit words count there.
+ * - `LEAD`: the lead mentions far more than the card shows, so only its first sentence and the
+ *   most explicit words count.
+ * - `ONLY_ABOUT`, `ONLY_NAMED`: categories that name the subject without showing it.
  *
  * Matching starts at a word start. `Gore` and `Corpse` with a capital are
  * names (Al Gore, Cannibal Corpse) more often than not, so `GORE` only takes
@@ -49,12 +50,27 @@
  */
 
 const ADULT =
-  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai|snuff film)/i;
+  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai\b|snuff film)/i;
 
 const GRAPHIC =
   /\b(?:rape\b|gang rape|mutilat|decapitat|corpses?\b|cadaver|autops|torture|cannibal|executions?\b)/i;
 
-const GORE = /\b(?:gore|corpses?)\b/;
+/** Gore, or a card whose subject is a corpse: a coffin or a shroud only names one. */
+const GORE =
+  /\bgore\b|^(?:(?!(?:for|of|in|to|which|a|by|from)\b)[\w-]+ ){0,3}corpses?\b|^Corpse\b|\b(?:containing (?:[\w-]+ ){0,4}|decaying |whose )corpses?\b/;
+
+/**
+ * Article categories that mention an adult subject without the card showing one: films about the
+ * trade, people convicted of it, those who fight it, and the portraits of writers.
+ */
+const ONLY_ABOUT =
+  /\babout (?:child )?(?:pornograph|pedophil|snuff|erotic)|\b(?:convicted of|anti|against|opposition to|victims of)\b|activis|genital mutilation|\bnudity in television\b|\berotic(?:a)? (?:fiction )?(?:writers|poets)\b|\b(?:laws?|legislation|case law|offen[cs]es|crimes?|scandals?|ethics|studies)\b/i;
+
+/** A work or an institution with a graphic word in its name: a song, a band, a committee, a law. */
+/** Covers that often are as gory as the title. */
+const GORY_COVER = /cannibal corpse albums|\b(?:death metal|goregrind|grindcore)\b/i;
+const ONLY_NAMED =
+  /\b(?:albums|songs|singles|ballads|musical (?:groups|duos|trios|quartets|quintets)|bands|episodes|organi[sz]ations|committees|conventions|treaties|legislation|case law|radio programs|instruction set|computing|philosophy of law)\b/i;
 
 const GRAPHIC_CATEGORIES =
   /^(?:corpses|bog bodies|executions|execution methods|torture|cannibalism|.*\b(?:instruments of torture|torture devices|gore films|splatter films))$/i;
@@ -107,7 +123,10 @@ function namedAsAdult(fileName: string, wikiTitle: string): boolean {
 /** The band, whose concert photos are not what its name says. */
 const BAND = /cannibal corpse/gi;
 
-const LEAD = /\b(?:pornograph|hentai|snuff film)/i;
+const LEAD = /\b(?:pornograph|hentai\b|snuff film)/i;
+
+/** What the subject is. Further on, the lead also names a band, a law or an old job. */
+const FIRST_SENTENCE = /^[\s\S]*?[\p{L}\d)"”']{2}\.(?=\s|$)/u;
 
 /** "All non-pornographic films", "anti-pornography groups": the opposite of an adult card. */
 const OPPOSED = /\b(?:non|anti)[- ]?pornograph/gi;
@@ -162,7 +181,10 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
   const description = (input.description ?? '').replace(OPPOSED, '');
   const categories = input.categories ?? [];
   const fileCategories = input.fileCategories ?? [];
-  if ([title, description, ...categories, ...fileCategories].some((text) => ADULT.test(text))) {
+  const subjects = categories
+    .filter((category) => !ONLY_ABOUT.test(category))
+    .map((category) => category.replace(OPPOSED, ''));
+  if ([title, description, ...subjects, ...fileCategories].some((text) => ADULT.test(text))) {
     return true;
   }
   if (categories.some((category) => NUDE_BOOK.test(category))) return true;
@@ -173,7 +195,11 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
       fileCategories.some((category) => /photograph/i.test(category)));
   if (photo && input.fileName && namedAsAdult(input.fileName, title)) return true;
   if (photo && showsUndressedMinor(fileCategories)) return true;
-  const benignTitle = BENIGN_PHRASES.some((phrase) => title.toLowerCase().includes(phrase));
+  const benignTitle =
+    BENIGN_PHRASES.some((phrase) => title.toLowerCase().includes(phrase)) ||
+    (categories.some((category) => ONLY_NAMED.test(category)) &&
+      !categories.some((category) => GORY_COVER.test(category)));
+  const lead = (input.extract ?? '').replace(OPPOSED, '');
   return (
     (!benignTitle && GRAPHIC.test(title)) ||
     GORE.test(description) ||
@@ -188,6 +214,6 @@ export function isSensitiveArticle(input: SensitivityInput): boolean {
     fileCategories.some((category) =>
       [GRAPHIC, GORE, SEX_ACT].some((signal) => signal.test(category.replace(BAND, ''))),
     ) ||
-    LEAD.test((input.extract ?? '').replace(OPPOSED, ''))
+    LEAD.test(FIRST_SENTENCE.exec(lead)?.[0] ?? lead)
   );
 }
