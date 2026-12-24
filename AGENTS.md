@@ -275,3 +275,5 @@ One line each, newest last.
 - 2026-12-24: asking for one card with a rare trait (`findFirst`, `LIMIT 1`) can make PostgreSQL read
   the whole cards table: opening a pack took 45 s at 7 million cards. Find the rare rows in a
   `MATERIALIZED` part first, then limit (see `checkCatalogue`).
+- 2026-12-24: a database connection that drops inside a transaction can raise an error nobody hears, which
+  can stop the whole server. Keep the `onConnect` listener in `prisma.ts`, and give a new pool its own.

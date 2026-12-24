@@ -105,6 +105,11 @@ function resolveClient(): PrismaClient {
     // request until Vercel killed it at 300 s. Fail fast with an error
     // instead; the route answers 5xx and the player can retry.
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+    // A connection cut while a transaction holds it (a database restart) can report its error
+    // when nobody listens, and an unheard error can stop the whole server, not one request.
+    onConnect: (client) => {
+      client.on('error', () => undefined);
+    },
     // Long-lived processes (the catalogue worker runs for hours) can set this so pooled
     // connections are replaced before they get old. Unset keeps pg's default: no limit.
     ...poolMaxLifetime(process.env.PG_POOL_MAX_LIFETIME_SECONDS),

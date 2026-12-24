@@ -92,8 +92,10 @@ export async function POST(request: Request) {
         return fail('That copy is already listed.', 409);
       case 'capped':
         return fail(
-          `Listing limit reached (${result.activeCount}/${result.cap} active). ` +
-            `PRO members get ${TIER_LIMITS.PRO.maxActiveAuctions} slots.`,
+          `Listing limit reached (${result.activeCount}/${result.cap} active).` +
+            (result.cap < TIER_LIMITS.PRO.maxActiveAuctions
+              ? ` PRO members get ${TIER_LIMITS.PRO.maxActiveAuctions} slots.`
+              : ''),
           403,
           { code: 'AUCTION_LIMIT', limit: result.cap, upgradeUrl: '/pro' },
         );
