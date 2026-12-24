@@ -98,7 +98,8 @@ export function stageForView(
     pastFirstPack:
       view.steps.some((step) => step.claimed || (step.id !== 'open_pack' && step.done)) ||
       view.bonusClaimed,
-    memory,
+    // No quick match to send them to: straight to the Auction House.
+    memory: view.quickMatch === false ? { ...memory, battled: true } : memory,
   });
 }
 

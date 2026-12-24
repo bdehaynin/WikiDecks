@@ -52,6 +52,10 @@ describe('stageForView', () => {
     expect(stageForView(view({ open_pack: true }, ['open_pack']), {})).toBeNull();
     expect(stageForView(view({ open_pack: true, join_guild: true }), {})).toBeNull();
   });
+
+  it('skips the battle step while there is no quick match', () => {
+    expect(stageForView({ ...view({ open_pack: true }), quickMatch: false }, {})).toBe('market');
+  });
 });
 
 describe('FirstVisitStrip', () => {

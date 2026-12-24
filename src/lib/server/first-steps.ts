@@ -15,6 +15,7 @@ import {
   type FirstStepsProgress,
   type FirstStepsView,
 } from '@/lib/first-steps';
+import { botsEnabledFlag } from '@/lib/bots';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@/generated/prisma/client';
 
@@ -51,13 +52,14 @@ export async function getFirstSteps(
 ): Promise<FirstStepsView | null> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
   if (!user) return null;
-  return buildFirstStepsView({
+  const view = buildFirstStepsView({
     progress: await readFirstStepsProgress(prisma, userId),
     claimed: user.firstStepsClaimed,
     dismissed: user.firstStepsDismissedAt !== null,
     createdAt: user.createdAt,
     now,
   });
+  return { ...view, quickMatch: botsEnabledFlag(process.env.BOTS_ENABLED) };
 }
 
 export type FirstStepClaimResult =
