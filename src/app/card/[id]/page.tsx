@@ -77,8 +77,8 @@ export default async function CardSharePage({ params }: Props) {
     .map((other) => ({ ...other, categories: [] }));
   const rounds = readerRounds(card, others);
   const played = new Set(rounds.flat().map((other) => other.wikiTitle));
-  // One card per tier, so the fan shows what the rarities look like.
   const reportHref = reportCardHref(card);
+  // One card per tier, so the fan shows what the rarities look like.
   const fan = (['RARE', 'SUPER_RARE', 'LEGENDARY', 'ULTRA_RARE'] as const).flatMap(
     (rarity) =>
       others.find((other) => other.rarity === rarity && !played.has(other.wikiTitle)) ?? [],
