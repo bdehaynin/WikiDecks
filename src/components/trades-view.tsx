@@ -66,6 +66,7 @@ import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
+import { useKeptPlace } from './use-kept-place';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
 import type { RarityTier } from '@/lib/scoring';
@@ -84,6 +85,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function TradesView() {
   const { data: session, status } = useSession();
 
+  // The open tab and how far it was unfolded come back with Back.
+  const { kept, keep } = useKeptPlace<{ tab: Tab; shown: number }>('trades');
   const [loaded, setLoaded] = useState(false);
   const [buckets, setBuckets] = useState<TradeBuckets>({
     incoming: [],
@@ -91,11 +94,11 @@ export function TradesView() {
     history: [],
     historyHasMore: false,
   });
-  const [shownCount, setShownCount] = useState(TRADES_PAGE);
+  const [shownCount, setShownCount] = useState(kept?.shown ?? TRADES_PAGE);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('incoming');
+  const [tab, setTab] = useState<Tab>(kept?.tab ?? 'incoming');
   const [proposeTarget, setProposeTarget] = useState<{ id: string; username: string } | null>(null);
   const [counterTarget, setCounterTarget] = useState<TradeView | null>(null);
   const [showLookup, setShowLookup] = useState(false);
@@ -116,7 +119,7 @@ export function TradesView() {
 
   // The first load opens the first tab with something in it, so a player
   // with only sent offers does not land on an empty Received list.
-  const pickedFirstTab = useRef(false);
+  const pickedFirstTab = useRef(kept !== null);
 
   const refresh = useCallback(async () => {
     try {
@@ -159,7 +162,13 @@ export function TradesView() {
     window.history.replaceState(window.history.state, '', '/trades');
   }, [askedHistory]);
 
-  useEffect(() => setShownCount(TRADES_PAGE), [tab]);
+  const shownTab = useRef(tab);
+  useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    setShownCount(TRADES_PAGE);
+  }, [tab]);
+  useEffect(() => keep({ tab, shown: shownCount }), [keep, tab, shownCount]);
 
   async function showMore() {
     if (shownCount < buckets[tab].length) {

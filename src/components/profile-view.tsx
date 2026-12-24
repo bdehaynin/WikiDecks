@@ -43,7 +43,7 @@ import {
 } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
-import { type ProfileTab } from '@/lib/profile-tabs';
+import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
 import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -124,7 +124,8 @@ export function ProfileView({
   // Opening another profile starts fresh: its loading state, first tab and buttons.
   useEffect(() => {
     setIsLoading(true);
-    setProfileTab(initialTab);
+    // Back shows the page as first fetched, while the address knows the tab it was left on.
+    setProfileTab(parseProfileTab(new URLSearchParams(window.location.search).get('tab')));
     setRelationship(null);
     setContact(null);
     setLocked(null);

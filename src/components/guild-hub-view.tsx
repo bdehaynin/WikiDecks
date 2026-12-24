@@ -373,7 +373,7 @@ export function GuildHubDashboard({
   const lastPlayer = players <= 1 && !guild.isHouse;
   function selectTab(next: Tab) {
     setTab(next);
-    window.history.replaceState(null, '', `/guilds?tab=${next}`);
+    window.history.replaceState(window.history.state, '', `/guilds?tab=${next}`);
   }
   const home = data?.home;
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
