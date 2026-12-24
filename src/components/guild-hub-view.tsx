@@ -144,16 +144,11 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** Guild actions that are not used every day: edit (leaders) and leave. */
-function GuildMenu({
-  canEdit,
-  onEdit,
-  onLeave,
-}: {
-  canEdit: boolean;
-  onEdit: () => void;
-  onLeave: () => void;
-}) {
+const MENU_ITEM =
+  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none';
+
+/** Open state of a small menu that closes on Escape or a press outside it. */
+function useMenu() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -173,8 +168,85 @@ function GuildMenu({
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
-  const item =
-    'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none';
+  return { open, setOpen, root };
+}
+
+/** What a leader can do to a member. Rare and serious, so not in reach of a stray tap. */
+function MemberMenu({
+  username,
+  disabled,
+  onTransfer,
+  onRemove,
+}: {
+  username: string;
+  disabled: boolean;
+  /** Missing for a member who can't lead. */
+  onTransfer?: () => void;
+  onRemove: () => void;
+}) {
+  const { open, setOpen, root } = useMenu();
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        className="btn-ghost min-w-11 px-2"
+        aria-label={`Manage ${username}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Ellipsis className="h-4 w-4" aria-hidden />
+      </button>
+      {open ? (
+        <div
+          ref={focusFirstItem}
+          role="menu"
+          onKeyDown={moveInMenu}
+          aria-label={`Manage ${username}`}
+          className="absolute right-0 z-20 mt-1 w-52 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
+        >
+          {onTransfer ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${MENU_ITEM} text-ink`}
+              onClick={() => {
+                setOpen(false);
+                onTransfer();
+              }}
+            >
+              Transfer leadership
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            className={`${MENU_ITEM} text-red-700 dark:text-red-300`}
+            onClick={() => {
+              setOpen(false);
+              onRemove();
+            }}
+          >
+            Remove member
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Guild actions that are not used every day: edit (leaders) and leave. */
+function GuildMenu({
+  canEdit,
+  onEdit,
+  onLeave,
+}: {
+  canEdit: boolean;
+  onEdit: () => void;
+  onLeave: () => void;
+}) {
+  const { open, setOpen, root } = useMenu();
   return (
     <div ref={root} className="relative">
       <button
@@ -199,7 +271,7 @@ function GuildMenu({
             <button
               type="button"
               role="menuitem"
-              className={`${item} text-ink`}
+              className={`${MENU_ITEM} text-ink`}
               onClick={() => {
                 setOpen(false);
                 onEdit();
@@ -212,7 +284,7 @@ function GuildMenu({
           <button
             type="button"
             role="menuitem"
-            className={`${item} text-red-700 dark:text-red-300`}
+            className={`${MENU_ITEM} text-red-700 dark:text-red-300`}
             onClick={() => {
               setOpen(false);
               onLeave();
@@ -604,7 +676,7 @@ export function GuildHubDashboard({
           {guild.roster.map((m) => (
             <div
               key={m.userId}
-              className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3"
+              className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3 last:border-0 last:pb-0"
             >
               <div className="min-w-0 flex-1 max-sm:basis-full">
                 <Link
@@ -649,32 +721,23 @@ export function GuildHubDashboard({
                     </>
                   )}
                   {guild.role === 'LEADER' ? (
-                    <>
-                      {m.isBot ? null : (
-                        <button
-                          className="btn-ghost"
-                          disabled={busy}
-                          onClick={() =>
-                            setConfirm({
-                              action: 'transfer',
-                              userId: m.userId,
-                              username: m.username,
-                            })
-                          }
-                        >
-                          Transfer leadership
-                        </button>
-                      )}
-                      <button
-                        className="btn-ghost text-red-700 dark:text-red-300"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirm({ action: 'kick', userId: m.userId, username: m.username })
-                        }
-                      >
-                        Remove member
-                      </button>
-                    </>
+                    <MemberMenu
+                      username={m.username}
+                      disabled={busy}
+                      onTransfer={
+                        m.isBot
+                          ? undefined
+                          : () =>
+                              setConfirm({
+                                action: 'transfer',
+                                userId: m.userId,
+                                username: m.username,
+                              })
+                      }
+                      onRemove={() =>
+                        setConfirm({ action: 'kick', userId: m.userId, username: m.username })
+                      }
+                    />
                   ) : null}
                 </>
               ) : null}
