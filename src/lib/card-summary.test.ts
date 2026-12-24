@@ -11,6 +11,22 @@ describe('cardSummary', () => {
     );
   });
 
+  it.each([
+    ['Ada (; born 1950) is a singer.', 'Ada (born 1950) is a singer.'],
+    ['Smosh (; , ) is a duo.', 'Smosh is a duo.'],
+    ['Olawale Abiola , also known as M. K. O.', 'Olawale Abiola, also known as M. K. O.'],
+    [
+      'Pronounced . It shines on .NET and so . . . on',
+      'Pronounced. It shines on .NET and so . . . on',
+    ],
+    [
+      "The Bible's [[Book of Judges]] and [[Paris|the city]]",
+      "The Bible's Book of Judges and the city",
+    ],
+  ])('mends the gaps left in "%s"', (raw, mended) => {
+    expect(withoutEmptyBrackets(raw)).toBe(mended);
+  });
+
   it('prefers the concise description and removes markup, rules and citation markers', () => {
     expect(cardSummary('<p>Computing pioneer.[2]</p>\n---\n', 'A long article.')).toBe(
       'Computing pioneer.',

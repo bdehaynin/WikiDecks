@@ -42,10 +42,16 @@ function firstSentenceOf(text: string): string | null {
 
 /**
  * Wikipedia's plain text drops pronunciations and leaves their brackets behind:
- * "id Software LLC () is an American video game developer".
+ * "id Software LLC () is an American video game developer". Also what is left of
+ * a bracket that lost only its start, "(; born 1950)", the gap before a comma
+ * where something was dropped, and the odd "[[link]]".
  */
 export function withoutEmptyBrackets(text: string): string {
-  return text.replace(/\s+\(\s*\)/g, '');
+  return text
+    .replace(/\s+\([\s;,]*\)/g, '')
+    .replace(/\(\s*[;,]\s*/g, '(')
+    .replace(/([\p{L}\d)"”]) +([,.])(?=\s(?!\s*\.)|$)/gu, '$1$2')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1');
 }
 
 /** Plain, compact card-face copy. Article leads belong in the inspector. */
