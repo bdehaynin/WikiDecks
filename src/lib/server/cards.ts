@@ -417,6 +417,7 @@ export async function getPackDrawPool(options: {
       source: 'database',
       totalCount: rows.length,
       notice: null,
+      stockByTier: Object.fromEntries(countByRarity),
     };
   }
 

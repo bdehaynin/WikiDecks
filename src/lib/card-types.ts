@@ -84,4 +84,6 @@ export interface CardCollection {
   totalCount: number;
   /** Present when the database was expected but unusable. */
   notice: string | null;
+  /** Pack draws only: cards in the whole catalogue per tier, not just the sample dealt from. */
+  stockByTier?: Partial<Record<RarityTier, number>>;
 }

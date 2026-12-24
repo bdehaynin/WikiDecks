@@ -4,7 +4,9 @@ import 'server-only';
 
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
+import { hasOffensiveWord } from '@/lib/offensive-words';
 import { prisma } from '@/lib/prisma';
+import { visibleText } from '@/lib/visible-text';
 import type { Prisma } from '@/generated/prisma/client';
 import {
   SHOWCASE_DEFAULT_THEME,
@@ -306,6 +308,9 @@ export async function unlockShowcaseSlot(userId: string): Promise<UnlockSlotResu
 }
 
 export async function renameShowcaseGallery(userId: string, index: number, name: string) {
+  // Visitors read these names on the profile.
+  const clean = visibleText(name).trim();
+  if (!clean || clean.length > 40 || hasOffensiveWord(clean)) return { ok: false };
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const user = await tx.user.findUniqueOrThrow({
@@ -313,19 +318,13 @@ export async function renameShowcaseGallery(userId: string, index: number, name:
       select: { showcaseGalleryNames: true },
     });
     const count = await tx.userCard.count({ where: { userId } });
-    if (
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= galleryCountForCards(count) ||
-      !name.trim() ||
-      name.trim().length > 40
-    )
+    if (!Number.isInteger(index) || index < 0 || index >= galleryCountForCards(count))
       return { ok: false };
     const names = Array.from(
       { length: Math.max(index + 1, user.showcaseGalleryNames.length) },
       (_, i) => user.showcaseGalleryNames[i] || `Gallery ${i + 1}`,
     );
-    names[index] = name.trim();
+    names[index] = clean;
     await tx.user.update({ where: { id: userId }, data: { showcaseGalleryNames: names } });
     return { ok: true };
   });

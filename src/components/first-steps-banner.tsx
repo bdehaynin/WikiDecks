@@ -40,8 +40,7 @@ export function FirstStepsBanner() {
     try {
       setView(await getFirstSteps());
     } catch {
-      // A nudge, never a gate: stay hidden if it can't load.
-      setView(null);
+      // A nudge, never a gate: stay hidden if it can't load, or as it was.
     }
   }, []);
 
