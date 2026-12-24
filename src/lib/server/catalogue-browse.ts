@@ -76,6 +76,25 @@ export async function isCatalogueBrowseReady(snapshotId: string): Promise<boolea
   }
 }
 
+/** A card found by its title rather than in the index. */
+export interface TitleMatch {
+  wikiTitle: string;
+  rarity: RarityTier;
+  pageviews: number;
+  atk: number;
+}
+
+/** A key and a number of its own: cards do not hold the page number, and real ones are positive. */
+function insideRow({ wikiTitle, pageviews }: TitleMatch): BrowseRow {
+  const hash = createHash('sha256').update(wikiTitle).digest().readUInt32BE(0);
+  const number = -(hash % 2_147_483_647) - 1;
+  const key =
+    Buffer.from(normalizedTitle(wikiTitle.replace(/_/g, ' ')), 'utf8').toString('hex') +
+    '!' +
+    number;
+  return [key, number, wikiTitle, pageviews, 0];
+}
+
 const cursorSchema = z.object({
   snapshot: z.string().regex(/^[a-f0-9]{32}$/),
   filter: z.string().length(64),
@@ -90,6 +109,8 @@ export async function browseCatalogue(options: {
   sort: IndexedCatalogueSort;
   limit: number;
   cursor?: string | null;
+  /** Playable cards that hold the search anywhere in the title (see `catalogue-title-matches.ts`). */
+  inside?: readonly TitleMatch[];
 }) {
   const index = await getActiveSourceIndex();
   if (!index || !(await isCatalogueBrowseReady(index.id))) return null;
@@ -97,7 +118,8 @@ export async function browseCatalogue(options: {
     (tier) => !options.rarities.length || options.rarities.includes(tier),
   );
   const q = normalizedTitle(typedText(options.q).trim());
-  // Search is an indexed title-prefix lookup, never an unbounded blob scan.
+  // The index looks titles up by their start, never by an unbounded blob scan. Playable cards with
+  // the search further on come in `inside`.
   if (q && options.sort.startsWith('atk'))
     throw new CatalogueCursorError('Choose name or rarity sorting when searching article titles.');
   const sort = options.sort.startsWith('atk') ? 'atk' : 'name';
@@ -121,6 +143,11 @@ export async function browseCatalogue(options: {
   }
   const lower = Buffer.from(q, 'utf8').toString('hex');
   const upper = lower + 'g';
+  const inside = (q ? (options.inside ?? []) : [])
+    .filter((card) => tiers.includes(card.rarity))
+    .map((card) => ({ row: insideRow(card), tier: card.rarity, atk: card.atk }))
+    .filter(({ row }) => row[0] < lower || row[0] >= upper);
+  const insideAtk = new Map(inside.map(({ row, atk }) => [row[1], atk]));
   let countByRarity = { ...index.counts };
   if (q) {
     const interior = await prisma.$queryRawUnsafe<{ rarity: RarityTier; count: number }[]>(
@@ -144,6 +171,7 @@ export async function browseCatalogue(options: {
       countByRarity[chunk.rarity] += decodeBrowseChunk(chunk).filter(
         (row) => row[0] >= lower && row[0] < upper,
       ).length;
+    for (const { tier } of inside) countByRarity[tier] += 1;
   }
   const candidates: { row: BrowseRow; tier: RarityTier }[] = [];
   for (const tier of tiers) {
@@ -166,13 +194,15 @@ export async function browseCatalogue(options: {
       q ? lower : null,
       upper,
     );
+    const isAfter = (row: BrowseRow) => !key || (descending ? row[0] < key : row[0] > key);
     const rows = chunks
       .flatMap(decodeBrowseChunk)
-      .filter(
-        (row) =>
-          (!key || (descending ? row[0] < key : row[0] > key)) &&
-          (!q || (row[0] >= lower && row[0] < upper)),
-      );
+      .filter((row) => isAfter(row) && (!q || (row[0] >= lower && row[0] < upper)));
+    const others = inside.filter((match) => match.tier === tier && isAfter(match.row));
+    if (others.length) {
+      rows.push(...others.map((match) => match.row));
+      rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    }
     if (descending) rows.reverse();
     for (const row of rows.slice(0, limit + 1)) candidates.push({ row, tier });
   }
@@ -195,7 +225,7 @@ export async function browseCatalogue(options: {
       wikiTitle: row[2],
       rarity: tier,
       pageviews: row[3],
-      atk: computeAtk(row[4], tier),
+      atk: insideAtk.get(row[1]) ?? computeAtk(row[4], tier),
       card: null,
     })),
     nextCursor:
