@@ -53,3 +53,29 @@ export async function artDataUrl(url: string | null): Promise<string | null> {
     return null;
   }
 }
+
+/** What the bundled Outfit files can draw; other scripts need the renderer's own font. */
+const OUTFIT_TEXT =
+  /^[\u0020-\u007e\u00a0-\u00ac\u00ae-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2026]*$/;
+
+const FONT_DIR = path.join(process.cwd(), 'src/assets/fonts');
+
+/**
+ * The site's heading font for a preview, or undefined (the renderer's plain
+ * default) when `text` holds a letter it lacks or the files cannot be read.
+ */
+export async function shareFonts(text: string) {
+  if (!OUTFIT_TEXT.test(text)) return undefined;
+  try {
+    const [medium, bold] = await Promise.all([
+      readFile(path.join(FONT_DIR, 'Outfit-Medium.ttf')),
+      readFile(path.join(FONT_DIR, 'Outfit-ExtraBold.ttf')),
+    ]);
+    return [
+      { name: 'Outfit', data: medium, weight: 500 as const, style: 'normal' as const },
+      { name: 'Outfit', data: bold, weight: 800 as const, style: 'normal' as const },
+    ];
+  } catch {
+    return undefined;
+  }
+}
