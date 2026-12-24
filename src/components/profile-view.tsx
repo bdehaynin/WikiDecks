@@ -45,6 +45,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
 import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
+import { tagTint } from '@/lib/tag-colors';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { EmptyState } from './empty-state';
@@ -434,11 +435,7 @@ export function ProfileView({
                 <span
                   key={tag.name}
                   className="rounded-full border px-2.5 py-1 text-xs font-medium"
-                  style={{
-                    color: tag.color,
-                    borderColor: `${tag.color}90`,
-                    backgroundColor: `${tag.color}30`,
-                  }}
+                  style={tagTint(tag.color)}
                 >
                   {tag.name} ×{tag.cardCount}
                 </span>

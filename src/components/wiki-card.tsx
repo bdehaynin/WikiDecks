@@ -670,7 +670,8 @@ export function WikiCard({
               {tags.map((entry) => (
                 <span
                   key={entry}
-                  style={tagColorStyle(entry, tagColors)}
+                  // The card's paper is light in both themes.
+                  style={tagColorStyle(entry, tagColors, '#0f172a')}
                   className="rounded-full border px-[2cqw] py-[0.5cqw] text-[clamp(4px,5cqw,9px)] font-medium leading-tight sm:px-2 sm:py-0.5 sm:text-[10px]"
                 >
                   {stripTagHashes(entry)}
