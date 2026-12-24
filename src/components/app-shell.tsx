@@ -511,7 +511,9 @@ function SidebarBody({
     };
   };
   const homeHref = homeHrefFor(status);
-  const { isPro } = usePlayer();
+  const { isPro, coins } = usePlayer();
+  // Until the account is read, only "Pro": a member should not be asked to go PRO on every page.
+  const sellsPro = !isPro && (coins !== null || status === 'unauthenticated');
   const proLink = (
     <Link
       href="/pro"
@@ -529,7 +531,13 @@ function SidebarBody({
             // tint instead of a black box.
             'border border-amber-500/40 bg-gradient-to-br from-amber-100 via-rose-50 to-violet-100 text-[var(--ink)] shadow-[0_6px_16px_-10px_rgba(109,40,217,.3)] hover:border-amber-500/70 dark:border-amber-400/30 dark:from-[#1b1530] dark:via-[#241a3d] dark:to-[#120f22] dark:shadow-[0_6px_16px_-8px_rgba(0,0,0,.6)] dark:hover:border-amber-400/60',
       )}
-      title={isPro ? 'WikiDecks PRO - manage subscription' : 'Get WikiDecks PRO'}
+      title={
+        isPro
+          ? 'WikiDecks PRO - manage subscription'
+          : sellsPro
+            ? 'Get WikiDecks PRO'
+            : 'WikiDecks PRO'
+      }
     >
       {/* Same foil-sweep recipe as the PRO upsell card, tuned lighter for the
           light-mode tint so it still reads on white instead of washing out. */}
@@ -546,7 +554,7 @@ function SidebarBody({
         )}
         aria-hidden
       />
-      <span className="relative">{isPro ? 'Pro' : 'Go Pro'}</span>
+      <span className="relative">{sellsPro ? 'Go Pro' : 'Pro'}</span>
     </Link>
   );
   return (
