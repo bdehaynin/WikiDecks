@@ -134,7 +134,10 @@ export function ProfileActions({
   }
 
   return (
-    <div className="flex flex-wrap gap-2" aria-label={`Actions for ${username}`}>
+    <div
+      className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+      aria-label={`Actions for ${username}`}
+    >
       {canChallenge ? (
         <button
           type="button"

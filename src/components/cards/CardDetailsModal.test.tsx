@@ -232,6 +232,20 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/SpiritedMichelle/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
   });
+  it('shows the article quality with one decimal at most', () => {
+    render(
+      <CardDetailsModal
+        card={testCard({ qScore: 24.77847158908844 })}
+        owner={OWNER}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.getByText('Article quality:').parentElement?.textContent).toBe(
+      'Article quality: 24.8',
+    );
+  });
   it('renders the header, rarity pill and stat grid', () => {
     render(
       <CardDetailsModal
@@ -254,7 +268,7 @@ describe('CardDetailsModal details', () => {
     expect(screen.getAllByText('127')).toHaveLength(2); // DEF
     expect(screen.getByText('12,400')).toBeDefined(); // views
     // Legacy payload without a stored quality score uses the inverse curve.
-    expect(screen.getByText('0.07')).toBeDefined();
+    expect(screen.getByText('0.1')).toBeDefined();
   });
 
   it('closes on Escape and on backdrop click', () => {

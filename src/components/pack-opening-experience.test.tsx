@@ -364,6 +364,19 @@ describe('PackOpeningExperience', () => {
     ).toBeTruthy();
   });
 
+  it('keeps new cards a surprise until each one is on screen', async () => {
+    const opening = testOpening();
+    opening.cards = opening.cards.map((card) => ({ ...card, newToCollection: true }));
+    render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+    await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+    const second = screen.getByRole('button', { name: 'Card 2 of 2' });
+    expect(second.hasAttribute('data-new')).toBe(false);
+    expect(screen.queryByTestId('new-cards-line')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+    expect(second.hasAttribute('data-new')).toBe(true);
+    expect(screen.getByTestId('new-cards-line').textContent).toContain('2 new cards');
+  });
+
   it('jumps straight to a dotted card', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });

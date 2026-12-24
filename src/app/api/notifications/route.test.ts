@@ -421,6 +421,21 @@ it('lists achievements reached but not claimed, and skips retired codes', async 
   });
 });
 
+it('sums up several unlocked achievements in one line', async () => {
+  mockedUserId.mockResolvedValue('u-me');
+  vi.mocked(prisma.userAchievement.findMany).mockResolvedValue([
+    { id: 'ua1', unlockedAt: new Date('2026-12-20T01:00:00Z'), achievement: { code: 'WINS_5' } },
+    { id: 'ua3', unlockedAt: new Date('2026-12-21T01:00:00Z'), achievement: { code: 'WINS_25' } },
+  ] as never);
+  const result = await (await GET()).json();
+  const ready = result.notifications.filter(
+    (item: { kind: string }) => item.kind === 'achievement_ready',
+  );
+  expect(ready).toEqual([
+    expect.objectContaining({ id: 'achievement_ready:ua3', title: '2 achievements unlocked' }),
+  ]);
+});
+
 it('has one line per player who wrote something still unread', async () => {
   mockedUserId.mockResolvedValue('u-me');
   vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([

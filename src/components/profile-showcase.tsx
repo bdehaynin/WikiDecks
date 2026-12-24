@@ -64,6 +64,13 @@ export function ProfileShowcaseComponent({
       index,
       name: `Gallery ${index + 1}`,
     }));
+  const cardAt = (slot: number) => showcase.cards.find((c, i) => (c.slotIndex ?? i) === slot);
+  // Visitors see the cards, not the owner's empty places.
+  const shownGalleries = isSelf
+    ? galleries
+    : galleries.filter((gallery) =>
+        [0, 1, 2, 3].some((offset) => cardAt(gallery.index * 4 + offset)),
+      );
   return (
     <section className="panel overflow-hidden p-0" aria-label="Card showcase">
       <div
@@ -79,12 +86,12 @@ export function ProfileShowcaseComponent({
             </button>
           ) : null}
         </div>
-        {galleries.map((gallery) => (
+        {shownGalleries.map((gallery) => (
           <div key={gallery.index} className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               {editing === gallery.index ? (
                 <form
-                  className="flex gap-2"
+                  className="flex min-w-0 flex-wrap gap-2"
                   onSubmit={async (event) => {
                     event.preventDefault();
                     if (!onRename || saving) return;
@@ -102,7 +109,7 @@ export function ProfileShowcaseComponent({
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink"
+                    className="min-w-0 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink"
                   />
                   <button className="btn-primary" disabled={saving || !name.trim()}>
                     Save name
@@ -113,10 +120,12 @@ export function ProfileShowcaseComponent({
                 </form>
               ) : (
                 <>
-                  <h4 className="font-medium text-white">{gallery.name}</h4>
+                  <h4 className="min-w-0 font-medium text-white [overflow-wrap:anywhere]">
+                    {gallery.name}
+                  </h4>
                   {isSelf && onRename ? (
                     <button
-                      className="btn-ghost"
+                      className="btn-ghost shrink-0"
                       onClick={() => {
                         setName(gallery.name);
                         setEditing(gallery.index);
@@ -133,7 +142,8 @@ export function ProfileShowcaseComponent({
                 { length: Math.min(4, showcase.slots - gallery.index * 4) },
                 (_, offset) => {
                   const index = gallery.index * 4 + offset;
-                  const card = showcase.cards.find((c, i) => (c.slotIndex ?? i) === index);
+                  const card = cardAt(index);
+                  if (!card && !isSelf) return null;
                   return (
                     <li key={index} className="relative min-w-0">
                       {card ? (
@@ -162,7 +172,7 @@ export function ProfileShowcaseComponent({
                             </button>
                           ) : null}
                         </>
-                      ) : isSelf ? (
+                      ) : (
                         <button
                           className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-400 hover:border-emerald-400 hover:text-emerald-300"
                           onClick={() => onPickSlot?.(index)}
@@ -171,10 +181,6 @@ export function ProfileShowcaseComponent({
                           <Plus className="h-6 w-6" />
                           <span>Choose a card</span>
                         </button>
-                      ) : (
-                        <div className="flex aspect-[5/7] items-center justify-center rounded-2xl border border-dashed border-white/20 text-sm text-slate-400">
-                          Empty slot
-                        </div>
                       )}
                     </li>
                   );

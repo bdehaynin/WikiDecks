@@ -62,8 +62,8 @@ export function CollectionOrganizer({
   const preview = stripTagHashes(name.trim()) || 'tag name';
 
   return (
-    <section className="panel space-y-3 p-4 max-sm:p-3" aria-label="Collection statistics">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="min-w-0 space-y-1 max-sm:w-full" aria-label="Collection statistics">
+      <div className="flex items-center gap-x-3 max-sm:justify-between">
         <p className="text-sm text-ink-secondary max-sm:text-xs">
           {stats ? (
             <>
@@ -75,7 +75,7 @@ export function CollectionOrganizer({
           )}
         </p>
         <button
-          className="btn-ghost max-sm:min-h-9 max-sm:px-2.5 max-sm:text-xs"
+          className="tap-area relative shrink-0 text-sm font-medium text-ink-accent hover:underline max-sm:text-xs"
           onClick={() => {
             pick();
             setOpen(true);
@@ -85,7 +85,7 @@ export function CollectionOrganizer({
         </button>
       </div>
       {stats ? (
-        <div className="flex flex-wrap gap-3 text-xs text-ink-muted max-sm:hidden">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted max-sm:hidden">
           {/* Common to Legendary, the order used everywhere else. */}
           {RARITY_TIERS.filter((tier) => stats.rarityCounts[tier] !== undefined).map((tier) => (
             <span key={tier}>

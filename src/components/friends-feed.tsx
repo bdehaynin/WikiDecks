@@ -25,6 +25,9 @@ import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { RarityLabel } from './rarity-badge';
 
+/** One friend's evening can fill the week: the rest waits behind a button. */
+const SHOWN_FIRST = 5;
+
 const ICONS = { pull: Sparkles, win: Swords, achievement: Trophy } as const;
 
 function isRarity(value: string | null): value is RarityTier {
@@ -40,6 +43,7 @@ export function FriendsFeed() {
   const [items, setItems] = useState<FriendsFeedItem[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -98,7 +102,7 @@ export function FriendsFeed() {
       ) : null}
       {items?.length ? (
         <ul className="space-y-2">
-          {items.map((item) => {
+          {(showAll ? items : items.slice(0, SHOWN_FIRST)).map((item) => {
             const Icon = ICONS[item.kind];
             return (
               <li
@@ -169,6 +173,16 @@ export function FriendsFeed() {
             );
           })}
         </ul>
+      ) : null}
+      {items && items.length > SHOWN_FIRST ? (
+        <button
+          type="button"
+          className="btn-ghost w-full !py-2 text-sm"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((current) => !current)}
+        >
+          {showAll ? 'Show less' : `Show ${items.length - SHOWN_FIRST} more`}
+        </button>
       ) : null}
     </section>
   );

@@ -145,6 +145,16 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     if (active) setActiveName(null);
   }, [active]);
 
+  // A wide screen shows the list and a conversation side by side: start on the latest one
+  // instead of an empty box. Once only, so Back can still return to the list.
+  const startedRef = useRef(initialWith !== null);
+  const latest = threads[0]?.userId;
+  useEffect(() => {
+    if (startedRef.current || !latest) return;
+    startedRef.current = true;
+    if (window.matchMedia?.('(min-width: 1024px)').matches) setActiveId((now) => now ?? latest);
+  }, [latest]);
+
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
@@ -422,8 +432,8 @@ function Conversation({
 
   return (
     <section
-      // On phones it fills the screen between the page title and the tab bar.
-      className="panel flex min-h-96 flex-col p-4 max-lg:h-[calc(100dvh-15.5rem)] max-lg:min-h-72"
+      // It fills the screen under the page title, down to the tab bar on phones.
+      className="panel flex h-[calc(100dvh-13rem)] min-h-72 flex-col p-4 lg:h-[calc(100dvh-10.5rem)] lg:min-h-96 lg:[&_[role=log]]:max-h-none"
       aria-label={`Conversation with ${username}`}
     >
       <div className="mb-3 flex items-center gap-2">

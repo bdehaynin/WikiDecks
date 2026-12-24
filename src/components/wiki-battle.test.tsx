@@ -134,6 +134,18 @@ describe('battle player experience', () => {
     expect(screen.getByRole('button', { name: 'Rematch' })).toBeTruthy();
   });
 
+  it('shows only what the player earned after beating a player run by the game', async () => {
+    state.players[0].isBot = true;
+    state.winnerId = 'b';
+    state.reason = 'ko';
+    vi.mocked(readBattle).mockImplementation(async () => ({ ...matchView(), status: 'completed' }));
+    render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('heading', { name: 'Victory!' })).toBeTruthy();
+    expect(screen.getAllByText(/^\+\d+ WikiCoins$/)).toHaveLength(1);
+    expect(screen.queryByText('+0 WikiCoins')).toBeNull();
+    expect(screen.queryByText(/0 perfect defenses/)).toBeNull();
+  });
+
   it('shows each question only once it is opened, saves the first click, and offers the next', async () => {
     vi.mocked(updateBattle).mockImplementation(async (_id, action) => {
       if (action.action === 'open_question') state.pending!.openedAt ??= Date.now();

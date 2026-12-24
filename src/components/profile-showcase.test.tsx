@@ -96,3 +96,21 @@ it('shows the price of a locked theme on the button that buys it', () => {
   fireEvent.click(screen.getByRole('button', { name: /Buy for 1,500/ }));
   expect(save).toHaveBeenCalledWith('ocean_depths');
 });
+
+it('shows visitors the cards, not the empty places or empty galleries', () => {
+  render(
+    <ProfileShowcaseComponent
+      showcase={{
+        ...showcase,
+        slots: 8,
+        maxSlots: 8,
+        cards: showcase.cards.map((card) => ({ ...card, slotIndex: 2 })),
+      }}
+      isSelf={false}
+    />,
+  );
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: 'Gallery 1' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Gallery 2' })).toBeNull();
+  expect(screen.queryByText('Empty slot')).toBeNull();
+});

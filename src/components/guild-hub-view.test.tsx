@@ -192,7 +192,9 @@ describe('guild dashboard flows', () => {
     );
     const confirm = vi.spyOn(window, 'confirm');
     expect(screen.getByText('0 pts this week · 2 cards · 0 battle wins')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Transfer leadership' }));
+    expect(screen.queryByText('Remove member')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Friend' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Transfer leadership' }));
     const transfer = screen.getByRole('dialog', { name: 'Transfer leadership?' });
     expect(within(transfer).getByText(/Friend becomes the leader of Keepers/)).toBeTruthy();
     expect(manageGuild).not.toHaveBeenCalled();

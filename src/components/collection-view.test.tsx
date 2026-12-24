@@ -122,9 +122,14 @@ it('keeps the top of the collection short on phones', async () => {
   });
   render(<CollectionView />);
 
-  // The statistics panel already gives the count, so phones hide this line.
-  const summary = (await screen.findByText('cards collected', { exact: false })).closest('p');
-  expect(summary?.className).toContain('max-sm:hidden');
+  // One line gives the count, and phones fold the filters behind a button.
+  await screen.findByText(/157 copies · 127 unique/);
+  const filters = document.getElementById('collection-filters');
+  const toggle = screen.getByRole('button', { name: 'Filters' });
+  expect(filters?.className).toContain('max-sm:hidden');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(filters?.className).not.toContain('max-sm:hidden');
   // The search label is read aloud but not drawn on phones; tags and sort share
   // the next line, so the filters stay short.
   expect(screen.getByText('Search', { selector: 'label' }).className).toContain('max-sm:sr-only');

@@ -96,6 +96,9 @@ function themed(color: string): string {
 
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
+  // A phone keeps the last tapped spot "hovered": the next question seemed to have an answer
+  // picked already. Hover styles are for a mouse only.
+  future: { hoverOnlyWhenSupported: true },
   // Class-based dark mode: the `dark` class is managed by ThemeProvider.
   // Light is the default (`:root` in globals.css); `html.dark` overrides
   // every token, so the same classNames repaint for both themes without
@@ -175,11 +178,23 @@ const config: Config = {
           'inset 1px 1px 0 rgba(255,255,255,.7), 10px 14px 28px -12px rgba(55,65,130,.45)',
       },
       keyframes: {
+        // The right answer of a battle question gives a small jump.
+        'answer-pop': {
+          '0%': { transform: 'scale(1)' },
+          '45%': { transform: 'scale(1.035)' },
+          '100%': { transform: 'scale(1)' },
+        },
         // Album "Complete" stamp: lands slightly rotated, like a rubber stamp.
         'stamp-in': {
           '0%': { transform: 'rotate(-12deg) scale(1.8)', opacity: '0' },
           '60%': { transform: 'rotate(-12deg) scale(0.92)', opacity: '1' },
           '100%': { transform: 'rotate(-12deg) scale(1)', opacity: '1' },
+        },
+        // The winner's trophy at the end of a battle: drops in, upright.
+        'trophy-land': {
+          '0%': { transform: 'scale(1.9)', opacity: '0' },
+          '60%': { transform: 'scale(0.9)', opacity: '1' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
         },
         'reveal-card': {
           '0%': {
@@ -300,6 +315,8 @@ const config: Config = {
         },
       },
       animation: {
+        'answer-pop': 'answer-pop 320ms ease-out',
+        'trophy-land': 'trophy-land 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'stamp-in': 'stamp-in 520ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'reveal-card': 'reveal-card 700ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'float-slow': 'float-slow 6s ease-in-out infinite',
