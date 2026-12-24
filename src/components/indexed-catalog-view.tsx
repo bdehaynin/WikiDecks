@@ -3,7 +3,7 @@
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { ArrowUpDown, Loader2, Search } from 'lucide-react';
+import { ArrowUpDown, BookOpen, Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
 import type {
   IndexedCatalogueArticle,
@@ -36,7 +36,9 @@ import { useOwnedTitles } from './use-owned-titles';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
 import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { CardDetailsModal } from './cards/card-details-modal';
+import { EmptyState } from './empty-state';
 import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
 import { useKeptPlace } from './use-kept-place';
 import {
@@ -98,6 +100,7 @@ export function IndexedCatalogView({
   const start = kept?.filters ?? initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
   const { data: session, status } = useSession();
   const { isPro } = usePlayer();
+  const { notify } = useToast();
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
   const address = initialState?.q ?? initialQuery;
@@ -249,7 +252,6 @@ export function IndexedCatalogView({
     }
     const id = ++openingId.current;
     setOpening(article.pageId);
-    setError(null);
     try {
       const result = await discoverCard(article.wikiTitle);
       if (id !== openingId.current) return;
@@ -261,7 +263,7 @@ export function IndexedCatalogView({
       if (id !== openingId.current) return;
       // A visitor who tapped before the page knew whether they are signed in.
       if (cause instanceof ApiError && cause.status === 401) setGuest(indexedCard(article));
-      else setError(errorMessage(cause, 'Could not load this card.'));
+      else notify(errorMessage(cause, 'Could not load this card.'));
     } finally {
       if (id === openingId.current) setOpening(null);
     }
@@ -281,9 +283,7 @@ export function IndexedCatalogView({
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-ink"
               type="search"
               aria-label="Search article titles"
-              placeholder={
-                wishlistOnly ? 'Search your wishlist…' : 'Search article titles from the beginning…'
-              }
+              placeholder={wishlistOnly ? 'Search your wishlist…' : 'Search article titles…'}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -363,25 +363,29 @@ export function IndexedCatalogView({
           </button>
         </p>
       ) : null}
-      {opening !== null ? (
-        <p role="status" className="flex items-center gap-2 text-ink-secondary">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading card details…
-        </p>
-      ) : null}
       {busy && !articles.length ? (
         <p role="status" className="py-12 text-center text-ink-muted">
           Loading catalog…
         </p>
       ) : null}
       {!busy && !articles.length && !error ? (
-        <p className="panel p-8 text-ink-muted">
-          No matching articles. Try a different title or rarity.
-        </p>
+        <EmptyState
+          icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
+          title={
+            wishlistOnly && !q.trim() && !rarities.size && !unplayable
+              ? 'Your wishlist is empty'
+              : 'No matching articles'
+          }
+          description={
+            wishlistOnly && !q.trim() && !rarities.size
+              ? undefined
+              : 'Try a different title or rarity.'
+          }
+        />
       ) : null}
       <ul className={cardGridClassName(gridSize)}>
         {visibleArticles.map((article) => (
-          <li key={article.card?.id ?? article.pageId}>
+          <li key={article.card?.id ?? article.pageId} className="relative">
             <WikiCard
               card={indexedCard(article)}
               onSelect={() =>
@@ -405,6 +409,16 @@ export function IndexedCatalogView({
               size={cardContentSize(gridSize)}
               gridDensity={gridSize}
             />
+            {/* On the card itself: a line at the top is out of sight once scrolled. */}
+            {opening === article.pageId ? (
+              <p
+                role="status"
+                aria-label="Loading card details"
+                className="absolute inset-0 grid place-items-center rounded-2xl bg-black/50 text-white"
+              >
+                <Loader2 aria-hidden className="h-8 w-8 animate-spin" />
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>
