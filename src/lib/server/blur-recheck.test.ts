@@ -40,7 +40,13 @@ const fileCategories = vi.fn(
     new Map(
       names.map((name) => [
         name,
-        name === 'Venus nude.jpg' ? ['Nudity in art'] : name === 'Gone.jpg' ? [] : ['Paintings'],
+        name === 'Venus nude.jpg'
+          ? ['Nudity in art']
+          : name === 'Gone.jpg'
+            ? []
+            : name === 'Blue.jpg'
+              ? ['1969 in film']
+              : ['Paintings'],
       ]),
     ),
 );

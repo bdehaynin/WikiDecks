@@ -475,4 +475,50 @@ describe('the picture decides when the words only mention the subject', () => {
     expect(card({ fileName: 'TwoVCover.jpg' })).toBe(true);
     expect(card({ fileName: 'Japanese soldiers mutilating bodies at Port Arthur.jpg' })).toBe(true);
   });
+
+  it('reads a drawn file as a drawing, never as a photo', () => {
+    const diagram = { wikiTitle: 'Vulvectomy', description: 'Partial removal of the vulva' };
+    expect(isSensitiveArticle({ ...diagram, fileName: 'Diagram of a vulvectomy.svg' })).toBe(false);
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Poison',
+        description: 'Substance that causes harm to organs',
+        categories: ['Execution methods', 'Poisons'],
+        fileName: 'GHS-pictogram-skull.svg',
+      }),
+    ).toBe(false);
+    // The drawing of an act is still one.
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'Autofellatio',
+        description: "Oral stimulation of one's own penis",
+        fileName: 'Autofel.svg',
+        fileCategories: ['Drawings of autofellatio'],
+      }),
+    ).toBe(true);
+  });
+
+  it('tells a mass grave from the memorial or the headline that recalls it', () => {
+    const picture = (fileName: string, ...fileCategories: string[]) =>
+      isSensitiveArticle({ wikiTitle: 'A war', fileName, fileCategories });
+    expect(picture('Mass grave in Chechnya.jpg', 'Mass graves in Chechnya')).toBe(true);
+    expect(
+      picture('Mass grave in Yelnya.jpg', 'Mass graves in Smolensk Oblast', 'Memorials in Yelnya'),
+    ).toBe(false);
+    expect(picture('Slocum Massacre headline.jpg', 'Lynchings in Texas')).toBe(false);
+    expect(picture('Paraguayan corpses in the battlefield.jpg', 'Army of Paraguay')).toBe(true);
+    expect(picture('Amorphophallus titanum (corpse flower).jpg', 'Amorphophallus')).toBe(false);
+  });
+
+  it('clears the lists of Playboy Playmates and actresses shown in a plain portrait', () => {
+    expect(
+      isSensitiveArticle({
+        wikiTitle: 'List of Playboy Playmates of 1981',
+        description: 'The following is a list of Playboy Playmates of 1981',
+        categories: ['Playboy Playmates by year'],
+        fileName: 'Shannon Tweed 2007.jpg',
+        fileCategories: ['Shannon Tweed'],
+      }),
+    ).toBe(false);
+  });
 });

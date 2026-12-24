@@ -95,13 +95,17 @@ const GRAPHIC_ART = /\b(?:in art|miniatures?|mosaics|illustrations)\b/i;
 
 /** The act itself, blurred as a drawing too. */
 const SEX_ACT =
-  /\b(?:vaginal (?:intercourse|sex)|anal sex|cunnilingus|fellatio|ejaculat|orgy\b|oral intake of semen|masturbating|(?:fe)?male masturbation(?! toys))/i;
+  /\b(?:vaginal (?:intercourse|sex)|anal sex|cunnilingus|(?:auto)?fellatio|ejaculat|orgy\b|oral intake of semen|masturbating|(?:fe)?male masturbation(?! toys))/i;
 
 const ADULT_PICTURE =
-  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|femdom|topless porn|clothed (?:fe)?male people with nude|women with breast implants|before-and-after photographs of breast|breast reconstruction|paget's disease of the breast|nipple piercings|nudes by|nudist events|topless female people|penile fracture|vaginal evisceration|female toplessness in)/i;
+  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|femdom|topless porn|clothed (?:fe)?male people with nude|women with breast implants|before-and-after photographs of breast|breast reconstruction|paget's disease of the breast|nipple piercings|nudes by|nudist events|topless female people|penile fracture|vaginal evisceration|female toplessness in|surface anatomy of female breasts|before-and-after photographs of mammaplasty|breast after mastectomy|accessory breasts|areolar glands?$|neovagina|autocunnilingus|crotchless|vaginal discharge|vulvodynia|lumpectomy|ptosis \(breasts\)|capsular contracture|world naked (?:bike ride|gardening)|(?:fournier|gas) gangrene|topless (?:fe)?male humans|naked yoga)/i;
 
 const GRAPHIC_PICTURE =
-  /\b(?:lynchings|lynching (?:of|postcards|victims?\b)|death by hanging|deceased bab(?:y|ies)|gunshot wounds|mass graves?|killing in nanjing|exhumations of|war wounds|wound dehiscence|self harm wounds|murders of children|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+  /\b(?:lynchings|lynching (?:of|postcards|victims?\b)|death by hanging|deceased bab(?:y|ies)|gunshot wounds|mass graves?|killing in nanjing|exhumations of|war wounds|wound dehiscence|self harm wounds|murders of children|victims of acid|dead (?:people|bodies|children|soldiers)|post-?mortem photograph|beheading of (?!.*\b(?:st\.?|saints?|john|paul|in art|by)\b)|mass shooting$)/i;
+
+/** The map, the headline or the memorial of a lynching or a mass grave, which shows no body. */
+const ONLY_RECALLS =
+  /\b(?:maps?|headlines?|cartoons?|memorials?|monuments?|markers?|headstones?|tombstones?|sites?|funeral|cemeter(?:y|ies)|plaques?|baby home)\b/i;
 
 /**
  * What the picture's own file name says, for pictures Commons files under nothing telling and for
@@ -136,11 +140,11 @@ const GRAPHIC_IN_NAME =
 
 /** File categories with an adult word on a picture that is not one. */
 const ADULT_IN_NAME =
-  /graffiti|\btrips in erotica|\b(?:lepidoptera|insect|spider|beetle|bird|animal|mollus[ck]) genital|\blogos\b|\blaws?\b|\banti[- ]|early christian/i;
+  /graffiti|\btrips in erotica|\b(?:lepidoptera|insect|spider|beetle|bird|animal|mollus[ck]) genital|\blogos\b|\blaws?\b|\bflags\b|\banti[- ]|early christian/i;
 
 /** Photos Commons may file under nothing telling: "Corpse of George Hughes, Sherman, Texas.jpg". */
 const NAMED_GRAPHIC =
-  /^(?!.*\b(?:memorial|monument|plaque|cemetery|headstone|museum|map|bribe|buys)\b).*\b(?:corpses? of|dead bodies|mutilating bodies|massacre victims|execution of .*\b(?:19|20)\d\d\b|execution in|dead infant|execution video|lynching(?: of|\d*\.)|body at the)/i;
+  /^(?!.*\b(?:memorial|monument|plaque|cemetery|headstone|museum|map|bribe|buys)\b).*\b(?:corpses? of|dead bodies|mutilating bodies|massacre victims|bodies (?:of the deceased|piled)|charred \w+ victims|uprising corpses|corpses (?:in|found)|corpse at|dead (?:\w+ )?soldiers|execution of .*\b(?:19|20)\d\d\b|execution in|dead infant|execution video|lynching(?: of|\d*\.)|body at the)/i;
 
 /** A relative, a banner or a tomb, filed with the killing it recalls. */
 const SHOWS_THE_LIVING = /\b(?:family of|flag|necropolis|was lynched yesterday)\b/i;
@@ -150,7 +154,7 @@ const SHOWS_THE_LIVING = /\b(?:family of|flag|necropolis|was lynched yesterday)\
  * stays blurred all the same.
  */
 const RECALLS_A_DEATH =
-  /\b(?:mug ?shots?|portraits?|headshots?|memorials?|monuments?|(?:historical )?markers?|plaques|graves? of|headstones?|logos?|posters|banners|maps?|documents|newspapers|buildings|politicians)\b/i;
+  /\b(?:mug ?shots?|portraits?|headshots?|memorials?|monuments?|(?:historical )?markers?|plaques|graves? of|headstones?|logos?|posters|banners|maps?|documents|newspapers|buildings|politicians|demonstrations|protests)\b/i;
 const SHOWS_A_BODY = /\b(?:corpses?|cadaver|mutilat|decapitat|autops)/i;
 
 const LEAD = /\b(?:pornograph|hentai\b|snuff film)/i;
@@ -210,7 +214,7 @@ const PERSON = /^(?:(?:possibly )?living people|\d{1,4}s? (?:bc )?(?:births|deat
 
 /** People who are themselves the adult subject. */
 const ADULT_PERFORMER =
-  /\bporn(?:ographic)? (?:film |movie )?(?:act|perform|model|star)|\b(?:erotic|adult|glamou?r) (?:film )?(?:act|model|danc|perform)|\bplaymate|\bav idol|\bstripper/i;
+  /\bporn(?:ographic)? (?:film |movie )?(?:act|perform|model|star)|\b(?:erotic|adult|glamou?r) (?:film )?(?:act|model|danc|perform)|\bav idol|\bstripper/i;
 
 const FILM = /\bfilms?\b/i;
 /** "American erotic thriller films": a genre. The film's poster is as tame as any other. */
@@ -238,14 +242,19 @@ const DRY_SUBJECT =
 
 /** What Commons calls a picture that cannot be adult or gory. */
 const HARMLESS_PICTURE =
-  /\b(?:portraits?|headshots?|mug ?shots?|maps?|flags?|logos?|textlogo|wordmarks|icons|coats? of arms|seals of|emblems|buildings?|courthouses|parliaments?|streets?|squares|churches|castles|palaces|houses|hotels|theatres?|theaters?|museums?|cemeteries|monuments?|memorials?|plaques|graves of|signs?|banners|title pages|books|newspapers|documents|manuscripts|letters|charts|graphs|statistics|pie charts|timelines|microscopic images|micrographs|histopathology|histology|electron microscop\w+|gram stain\w*|x-rays?|ct images|mri|ultrasound images|chemical structures|structural formulas|molecul\w+|proteins?|pills|tablets|syringes|packag\w+|surgical instruments|medical equipment|demonstrations|protests|rall(?:y|ies)|marches|press conferences|politicians|writers|actors|actresses|singers|directors|conventions|expos?|people with microphones|vehicles|aircraft|ships|animals|birds|mammals|insects|plants|flora|fungi|landscapes|views of|exterior|interiors? of|skylines|coins|stamps|gray's anatomy|anatomical charts|valid svg|svg \w+)\b/i;
+  /\b(?:portraits?|headshots?|mug ?shots?|maps?|flags?|logos?|textlogo|wordmarks|icons|coats? of arms|seals of|emblems|buildings?|courthouses|parliaments?|streets?|squares|churches|castles|palaces|houses|hotels|theatres?|theaters?|museums?|cemeteries|monuments?|memorials?|plaques|graves of|signs?|banners|title pages|books|newspapers|documents|manuscripts|letters|charts|graphs|statistics|pie charts|timelines|microscopic images|micrographs|histopathology|histology|electron microscop\w+|gram stain\w*|x-rays?|ct images|mri|ultrasound images|chemical structures|structural formulas|molecul\w+|proteins?|pills|tablets|syringes|packag\w+|surgical instruments|medical equipment|demonstrations|protests|rall(?:y|ies)|marches|press conferences|politicians|writers|actors|actresses|singers|directors|conventions|expos?|people with microphones|vehicles|aircraft|ships|animals|birds|mammals|insects|plants|flora|fungi|landscapes|views of|exterior|interiors? of|skylines|coins|stamps|gray's anatomy|anatomical charts|anatomy images|openstax|blausen medical|calligraphy|electroencephalogram|paintings|valid svg|svg \w+)\b/i;
 /** Beside one of those, words that say the picture may still be adult. */
 const DOUBTFUL_PICTURE =
   /\b(?:nud(?:e|es|ity|ism|ists?)|naked|erotic\w*|sex(?:ual\w*)?|bdsm|fetish\w*|bondage|porn\w*|lingerie|topless\w*|bottomless\w*|penis\w*|vulva\w*|vagina\w*|breasts?|nipples?|buttocks|genital\w*|genitalia|clitor\w*|scrot\w*|test(?:is|icles?)|masturbat\w*|zoophil\w*|condoms? on|corpses?|dead|execut\w+|tortur\w+|lynch\w*|wounds?|mutilat\w*|cannibal\w*|decapitat\w*|skulls?|autops\w*)\b/i;
 
 /** Subjects whose photo may show them: only a plainly harmless picture clears these. */
 const INTIMATE_SUBJECT =
-  /\b(?:genital\w*|penis|penile|vulv\w*|vagin\w*|clitor\w*|scrot\w*|testic\w*|foreskin|nud(?:e|es|ity|ism|ists?)|naked\w*|topless\w*|erotic\w*|sexual (?:acts?|intercourse|practice\w*|fetish\w*|arousal)|sex (?:toys?|positions?|acts?)|fetish\w*|bdsm|bondage|masturbat\w*|piercings?|strip(?:tease|pers?)|playboy|corpses?|cadavers?|mutilat\w*|decapitat\w*|autops\w*|torture (?:methods|instruments|devices))\b/i;
+  /\b(?:genital\w*|penis|penile|vulv\w*|vagin\w*|clitor\w*|scrot\w*|testic\w*|foreskin|nud(?:e|es|ity|ism|ists?)|naked\w*|topless\w*|erotic\w*|sexual (?:acts?|intercourse|practice\w*|fetish\w*|arousal)|sex (?:toys?|positions?|acts?)|fetish\w*|bdsm|bondage|masturbat\w*|piercings?|strip(?:tease|pers?)|corpses?|cadavers?|mutilat\w*|decapitat\w*|autops\w*|torture (?:methods|instruments|devices))\b/i;
+
+/** A drawn file: a logo, a map or a diagram, never a photo. Only the drawing of an act stays blurred. */
+const DRAWN_FILE = /\.svg(?:\.png)?$/i;
+const NAMES_AN_ACT =
+  /\b(?:sex(?:ual)? (?:acts?|positions?|practices?)|(?:oral|anal) sex|erotic|masturbat\w*|autofellatio|bondage|infibulation|genital mutilation)\b/i;
 
 /** A cover only Wikipedia hosts is filed under its genre, never under what it shows. */
 function knownToCommons(fileCategories: readonly string[]): boolean {
@@ -260,6 +269,14 @@ function knownToCommons(fileCategories: readonly string[]): boolean {
 function pictureSaysHarmless(input: SensitivityInput): boolean {
   const { fileName } = input;
   const fileCategories = input.fileCategories ?? [];
+  if (
+    DRAWN_FILE.test(fileName ?? '') &&
+    ![input.wikiTitle, input.description ?? '', fileName ?? ''].some((text) =>
+      NAMES_AN_ACT.test(text),
+    )
+  ) {
+    return true;
+  }
   if (fileCategories.some((category) => DOUBTFUL_PICTURE.test(category))) return false;
   if (fileCategories.some((category) => HARMLESS_PICTURE.test(category))) return true;
   // Commons knows the picture and names nothing adult or gory: enough, unless the subject is a body.
@@ -286,7 +303,7 @@ function pictureIsSensitive(input: SensitivityInput): boolean {
   if ([fileName ?? '', ...fileCategories].some((text) => SEX_ACT.test(text))) return true;
   // "Pompeii - Lupanar - Erotic Scenes.jpg", unless the article is a work of that name.
   if (fileName && /\berotic\b/i.test(fileName.replace(/_/g, ' ')) && !/\berotic/i.test(wikiTitle)) {
-    if (!/\b(?:poster|cover|logo|album|dvd|museum)\b/i.test(fileName.replace(/_/g, ' ')))
+    if (!/\b(?:poster|cover|logo|album|dvd|museum|slide)\b/i.test(fileName.replace(/_/g, ' ')))
       return true;
   }
   const photo =
@@ -310,7 +327,12 @@ function pictureIsSensitive(input: SensitivityInput): boolean {
     !SHOWS_THE_LIVING.test((fileName ?? '').replace(/_/g, ' ')) &&
     fileCategories.some(
       (category) =>
-        NUDE_PHOTO.test(category) || ADULT_PICTURE.test(category) || GRAPHIC_PICTURE.test(category),
+        NUDE_PHOTO.test(category) ||
+        (ADULT_PICTURE.test(category) && !ADULT_IN_NAME.test(category)) ||
+        (GRAPHIC_PICTURE.test(category) &&
+          ![fileName?.replace(/_/g, ' ') ?? '', ...fileCategories].some((text) =>
+            ONLY_RECALLS.test(text),
+          )),
     )
   ) {
     return true;
