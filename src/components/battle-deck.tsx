@@ -13,6 +13,7 @@ import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { formatCount } from '@/lib/format';
 import { TrendingFlame } from '@/components/wiki-battle-shared';
+import { usePictureFailed } from '@/components/use-picture-failed';
 import type { DeckCard } from '@/components/saved-decks';
 
 /** Catalogue ids of the chosen cards linked to another chosen card. */
@@ -121,11 +122,16 @@ function SlotArt({ card, className }: { card: DeckCard; className?: string }) {
     blur &&
     (('isSensitive' in card && Boolean(card.isSensitive)) ||
       matchesBlockedWords(words, card.displayTitle));
-  return card.imageUrl ? (
+  const { failed, picture } = usePictureFailed(card.imageUrl);
+  return card.imageUrl && !failed ? (
     <div className={cn('overflow-hidden', className)}>
-      <div
-        className={cn('h-full w-full bg-cover bg-center', blurred && 'scale-110 blur-[8px]')}
-        style={{ backgroundImage: `url(${JSON.stringify(card.imageUrl)})` }}
+      {/* eslint-disable-next-line @next/next/no-img-element -- Wikimedia artwork URL */}
+      <img
+        {...picture}
+        src={card.imageUrl}
+        alt=""
+        draggable={false}
+        className={cn('h-full w-full object-cover', blurred && 'scale-110 blur-[8px]')}
       />
     </div>
   ) : (

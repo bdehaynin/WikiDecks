@@ -20,6 +20,7 @@ import { avatarObjectPosition, type AvatarCardView } from '@/lib/avatar';
 import { cn } from '@/lib/cn';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
+import { usePictureFailed } from './use-picture-failed';
 
 interface UserAvatarProps {
   username: string;
@@ -58,11 +59,13 @@ export function UserAvatar({
         ...(avatarCard.categories ?? []),
       ));
   const url = cardUrl ?? src ?? null;
+  const { failed, picture } = usePictureFailed(url);
 
-  if (url) {
+  if (url && !failed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- user-supplied remote URL
       <img
+        {...picture}
         src={url}
         alt=""
         width={size}
