@@ -265,7 +265,7 @@ function GuildMenu({
           role="menu"
           onKeyDown={moveInMenu}
           aria-label="Guild menu"
-          className="absolute left-0 z-20 mt-1 w-48 max-w-[calc(100vw-2rem)] rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
+          className="absolute right-0 z-20 mt-1 w-48 max-w-[calc(100vw-2rem)] rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
         >
           {canEdit ? (
             <button
