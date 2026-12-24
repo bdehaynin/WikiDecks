@@ -9,7 +9,6 @@ import { NewcomerOnly } from '@/components/newcomer-only';
 import { ReaderDuel } from '@/components/reader-duel';
 import { WikiCard } from '@/components/wiki-card';
 import { APP_NAME } from '@/lib/brand';
-import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
 import {
   cardPageDescription,
@@ -19,11 +18,9 @@ import {
   summarize,
   WIKIPEDIA_TEXT_LICENSE,
 } from '@/lib/card-seo';
-import { formatNumber } from '@/lib/format';
-import { packOddsForTier, STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
+import { rarityOddsLine } from '@/lib/packs/odds';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { readerRounds } from '@/lib/reader-rounds';
-import { isRarityAtLeast } from '@/lib/scoring';
 import { getLandingCards, getShareCard } from '@/lib/server/cards';
 import { SHARE_SKIN } from '@/lib/server/share-image';
 import { siteOrigin } from '@/lib/site';
@@ -62,13 +59,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-/** A drop of the card's rarity, for tiers rare enough to brag about. */
-function rarityOdds(card: DisplayCard): string | null {
-  if (!isRarityAtLeast(card.rarity, 'SUPER_RARE')) return null;
-  const packs = Math.round(100 / packOddsForTier(STANDARD_BOOSTER_DEFINITION, card.rarity));
-  return `Found in 1 of ${formatNumber(packs)} packs`;
-}
-
 /**
  * Public share page for one card, written for someone who has never played:
  * the card, a round of play, then what the game offers. Anyone can open it
@@ -91,7 +81,7 @@ export default async function CardSharePage({ params }: Props) {
     (rarity) =>
       others.find((other) => other.rarity === rarity && !played.has(other.wikiTitle)) ?? [],
   );
-  const odds = rarityOdds(card);
+  const odds = rarityOddsLine(card.rarity);
   const colors = RARITY_COLORS[card.rarity];
 
   return (
