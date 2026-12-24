@@ -186,7 +186,8 @@ function MemberMenu({
 }) {
   const { open, setOpen, root } = useMenu();
   return (
-    <div ref={root} className="relative">
+    // At the right edge: the menu opens to the left, and off the side of a phone from anywhere else.
+    <div ref={root} className="relative ml-auto">
       <button
         type="button"
         className="btn-ghost min-w-11 px-2"
@@ -265,7 +266,7 @@ function GuildMenu({
           role="menu"
           onKeyDown={moveInMenu}
           aria-label="Guild menu"
-          className="absolute left-0 z-20 mt-1 w-48 max-w-[calc(100vw-2rem)] rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
+          className="absolute right-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
         >
           {canEdit ? (
             <button
