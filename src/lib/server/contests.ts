@@ -57,22 +57,32 @@ export interface WeeklyContestBoard {
   } | null;
 }
 
+/** Weeks about things and places. One card in four to seven was a person. */
+const NO_PEOPLE_THEMES = new Set([
+  'places-travel',
+  'built-world-transport',
+  'food-everyday-culture',
+]);
+
 /**
  * SQL condition on `c` (cards) for the week's theme.
  *
- * Wikipedia's tree of categories puts "1998 births" as near to Nature as to History, so every
- * footballer and singer with nothing nearer carries both. In a week about animals, plants and
- * landscapes those people do not count; naturalists do, since their own subjects are nearer.
+ * The themes come from Wikipedia's tree of categories, which ties people to almost anything:
+ * "1998 births" is as near to Nature as to History, "20th-century American people" leads to
+ * Places. Actors and footballers do not count in a week about animals, cities, bridges or food.
+ * Naturalists and famous animals still count for Nature, since their own subjects are nearer
+ * than their year of birth.
  */
 function themeCondition(theme: ContestTheme) {
   const inTheme = Prisma.sql`c."themedPackKeys" @> ARRAY[${theme.slug}]::text[]`;
+  const person = Prisma.sql`EXISTS (
+    SELECT 1 FROM unnest(c.categories) AS category
+    WHERE category ~ '^[0-9]+s?( BC)? (births|deaths)$|^Living people$'
+  )`;
+  if (NO_PEOPLE_THEMES.has(theme.slug)) return Prisma.sql`${inTheme} AND NOT ${person}`;
   if (theme.slug !== 'nature-environment') return inTheme;
   return Prisma.sql`${inTheme} AND NOT (
-    c."themedPackKeys" @> ARRAY['history-society']::text[]
-    AND EXISTS (
-      SELECT 1 FROM unnest(c.categories) AS category
-      WHERE category ~ '^[0-9]+s?( BC)? (births|deaths)$'
-    )
+    c."themedPackKeys" @> ARRAY['history-society']::text[] AND ${person}
   )`;
 }
 
