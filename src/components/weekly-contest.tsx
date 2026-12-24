@@ -64,7 +64,7 @@ function rankTone(rank: number): string {
   if (rank === 1) return 'text-amber-700 dark:text-amber-300';
   if (rank === 2) return 'text-ink-secondary';
   if (rank === 3) return 'text-amber-600';
-  return 'text-slate-500';
+  return 'text-ink-muted';
 }
 
 export function ThemeContest({
@@ -166,11 +166,11 @@ export function ThemeContest({
             </li>
           ))}
           <li className="flex items-start justify-between gap-3">
-            <span className="font-semibold text-slate-500">#4 to #{CONTEST_TOP_TEN_RANKS}</span>
+            <span className="font-semibold text-ink-muted">#4 to #{CONTEST_TOP_TEN_RANKS}</span>
             <span className="text-right">{prizeSummary(CONTEST_TOP_TEN_PRIZE)}</span>
           </li>
           <li className="flex items-start justify-between gap-3">
-            <span className="font-semibold text-slate-500">
+            <span className="font-semibold text-ink-muted">
               Everyone with {formatNumber(CONTEST_MIN_POINTS)}+ points
             </span>
             <span className="text-right">{prizeSummary(CONTEST_PARTICIPATION_PRIZE)}</span>

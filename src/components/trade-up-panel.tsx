@@ -307,7 +307,7 @@ export function TradeUpPanel() {
       <LoadError message="Could not load your cards" onRetry={loadPanel} />
     ) : (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
         <span className="sr-only">Loading your cards</span>
       </div>
     );
@@ -316,7 +316,7 @@ export function TradeUpPanel() {
   if (cards.length === 0) {
     return (
       <EmptyState
-        icon={<FlaskConical className="h-9 w-9 text-slate-600" aria-hidden />}
+        icon={<FlaskConical className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No cards to trade up yet"
         action={
           <Link href="/pack" className="btn-primary">

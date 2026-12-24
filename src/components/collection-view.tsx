@@ -709,8 +709,8 @@ export function CollectionView() {
   if (status === 'loading') {
     return (
       <div className="panel flex h-48 items-center justify-center gap-2" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
-        <span className="text-sm text-slate-500">Checking your session…</span>
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+        <span className="text-sm text-ink-muted">Checking your session…</span>
       </div>
     );
   }
@@ -718,7 +718,7 @@ export function CollectionView() {
   if (!isSignedIn) {
     return (
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <BookMarked className="h-10 w-10 text-slate-600" aria-hidden />
+        <BookMarked className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to see your collection</h2>
         </div>
@@ -854,7 +854,7 @@ export function CollectionView() {
           </label>
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
             />
             <input
@@ -863,7 +863,7 @@ export function CollectionView() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search card names or summaries…"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
         </div>
@@ -1048,7 +1048,7 @@ export function CollectionView() {
       {/* --------------------------------------------------------------- Grid */}
       {isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading your collection</span>
         </div>
       ) : cards.length > 0 ? (
@@ -1162,7 +1162,7 @@ export function CollectionView() {
             })}
           </ul>
 
-          <p className="text-center text-xs text-slate-500">
+          <p className="text-center text-xs text-ink-muted">
             Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
             {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
             {formatNumber(ownedCount)} collected.
@@ -1559,7 +1559,7 @@ function CollectionEmptyState({
 
   return (
     <EmptyState
-      icon={<BookMarked className="h-9 w-9 text-slate-600" aria-hidden />}
+      icon={<BookMarked className="h-9 w-9 text-ink-muted" aria-hidden />}
       title="Your collection is empty"
       description="Free packs refill over time."
       action={
@@ -1684,7 +1684,7 @@ function BulkTagModal({
               maxLength={TAG_MAX_LENGTH}
               placeholder="Enter a tag"
               aria-label="Tag name"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           ) : (
             <SelectMenu
@@ -1697,7 +1697,7 @@ function BulkTagModal({
             />
           )}
           {mode === 'remove' && tags.length === 0 ? (
-            <p className="text-xs text-slate-500">The selected cards have no tags to remove.</p>
+            <p className="text-xs text-ink-muted">The selected cards have no tags to remove.</p>
           ) : null}
           <button type="submit" className="btn-primary w-full" disabled={!ready || isSaving}>
             {isSaving
