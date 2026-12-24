@@ -54,7 +54,7 @@
 import { isKnownExplicitPicture, isWithheldPicture } from './article-images';
 
 const ADULT =
-  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|strip club|playboy playmate|hentai\b|pink films?\b|snuff film)/i;
+  /\b(?:pornograph|erotic|nudity|nude art|sexual content|sexual acts?\b|sexual intercourse|genital|pedophil|bestiality|zoophilia|strip club|playboy playmate|hentai\b|pink films?\b|snuff film)/i;
 
 const GRAPHIC =
   /\b(?:rape\b|gang rape|mutilat|decapitat|corpses?\b|cadaver|autops|torture|cannibal|executions?\b)/i;
@@ -98,10 +98,10 @@ const SEX_ACT =
   /\b(?:vaginal (?:intercourse|sex)|anal sex|cunnilingus|fellatio|ejaculat|orgy\b|oral intake of semen|masturbating|(?:fe)?male masturbation(?! toys))/i;
 
 const ADULT_PICTURE =
-  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|femdom|topless porn|clothed (?:fe)?male people with nude|women with breast implants|before-and-after photographs of breast|breast reconstruction|paget's disease of the breast|nipple piercings|nudes by|female toplessness in)/i;
+  /\b(?:erect human|human penis(?:es)?$|human vaginas?|vulvas?\b|labia\b|scrotums|female human (?:anuses|nipples)|anogenital area|human (?:glans penis|foreskins?)|(?:buried|micro) ?penis|peyronie's disease|(?:bare|naked) (?:(?:fe)?male )?(?:human )?buttocks|vagina interiors|inside vaginas|dildos?\b|maithuna|(?:breast|rope) bondage|bdsm (?!pride|at |flag|aftercare|furniture|cages)|montages of nude|photographs of nude adult|orientalist nude photographs|femdom|topless porn|clothed (?:fe)?male people with nude|women with breast implants|before-and-after photographs of breast|breast reconstruction|paget's disease of the breast|nipple piercings|nudes by|nudist events|topless female people|penile fracture|vaginal evisceration|female toplessness in)/i;
 
 const GRAPHIC_PICTURE =
-  /\b(?:lynchings|lynching (?:of|postcards|victims?\b)|death by hanging|deceased bab(?:y|ies)|gunshot wounds|mass graves?|killing in nanjing|exhumations of|war wounds|wound dehiscence|murders of children|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
+  /\b(?:lynchings|lynching (?:of|postcards|victims?\b)|death by hanging|deceased bab(?:y|ies)|gunshot wounds|mass graves?|killing in nanjing|exhumations of|war wounds|wound dehiscence|self harm wounds|murders of children|victims of acid|wounded children|dead (?:people|bodies|children|soldiers)|post-?mortem photograph)/i;
 
 /**
  * What the picture's own file name says, for pictures Commons files under nothing telling and for
@@ -241,16 +241,36 @@ const HARMLESS_PICTURE =
   /\b(?:portraits?|headshots?|mug ?shots?|maps?|flags?|logos?|textlogo|wordmarks|icons|coats? of arms|seals of|emblems|buildings?|courthouses|parliaments?|streets?|squares|churches|castles|palaces|houses|hotels|theatres?|theaters?|museums?|cemeteries|monuments?|memorials?|plaques|graves of|signs?|banners|title pages|books|newspapers|documents|manuscripts|letters|charts|graphs|statistics|pie charts|timelines|microscopic images|micrographs|histopathology|histology|electron microscop\w+|gram stain\w*|x-rays?|ct images|mri|ultrasound images|chemical structures|structural formulas|molecul\w+|proteins?|pills|tablets|syringes|packag\w+|surgical instruments|medical equipment|demonstrations|protests|rall(?:y|ies)|marches|press conferences|politicians|writers|actors|actresses|singers|directors|conventions|expos?|people with microphones|vehicles|aircraft|ships|animals|birds|mammals|insects|plants|flora|fungi|landscapes|views of|exterior|interiors? of|skylines|coins|stamps|gray's anatomy|anatomical charts|valid svg|svg \w+)\b/i;
 /** Beside one of those, words that say the picture may still be adult. */
 const DOUBTFUL_PICTURE =
-  /\b(?:nud(?:e|es|ity|ism|ists?)|naked|erotic\w*|sex(?:ual\w*)?|bdsm|fetish\w*|bondage|porn\w*|lingerie|topless\w*|bottomless\w*|penis\w*|vulva\w*|vagina\w*|breasts?|nipples?|buttocks|genital\w*|genitalia|clitor\w*|scrot\w*|test(?:is|icles?)|masturbat\w*|condoms? on|corpses?|dead|execut\w+|tortur\w+|lynch\w*|wounds?|mutilat\w*|cannibal\w*|decapitat\w*|skulls?|autops\w*)\b/i;
+  /\b(?:nud(?:e|es|ity|ism|ists?)|naked|erotic\w*|sex(?:ual\w*)?|bdsm|fetish\w*|bondage|porn\w*|lingerie|topless\w*|bottomless\w*|penis\w*|vulva\w*|vagina\w*|breasts?|nipples?|buttocks|genital\w*|genitalia|clitor\w*|scrot\w*|test(?:is|icles?)|masturbat\w*|zoophil\w*|condoms? on|corpses?|dead|execut\w+|tortur\w+|lynch\w*|wounds?|mutilat\w*|cannibal\w*|decapitat\w*|skulls?|autops\w*)\b/i;
+
+/** Subjects whose photo may show them: only a plainly harmless picture clears these. */
+const INTIMATE_SUBJECT =
+  /\b(?:genital\w*|penis|penile|vulv\w*|vagin\w*|clitor\w*|scrot\w*|testic\w*|foreskin|nud(?:e|es|ity|ism|ists?)|naked\w*|topless\w*|erotic\w*|sexual (?:acts?|intercourse|practice\w*|fetish\w*|arousal)|sex (?:toys?|positions?|acts?)|fetish\w*|bdsm|bondage|masturbat\w*|piercings?|strip(?:tease|pers?)|playboy|corpses?|cadavers?|mutilat\w*|decapitat\w*|autops\w*|torture (?:methods|instruments|devices))\b/i;
+
+/** A cover only Wikipedia hosts is filed under its genre, never under what it shows. */
+function knownToCommons(fileCategories: readonly string[]): boolean {
+  return fileCategories.length > 0 && !fileCategories.some((c) => /non-free/i.test(c));
+}
 
 /**
  * The words make a card suspect; the picture decides. A map of rape laws or the portrait of a
  * painter of nudes has nothing to hide. The titles that name pornography itself stay blurred, and so
  * do the people who perform in it: they are adult cards whatever the picture.
  */
-function pictureSaysHarmless(fileCategories: readonly string[], fileName?: string | null) {
+function pictureSaysHarmless(input: SensitivityInput): boolean {
+  const { fileName } = input;
+  const fileCategories = input.fileCategories ?? [];
   if (fileCategories.some((category) => DOUBTFUL_PICTURE.test(category))) return false;
   if (fileCategories.some((category) => HARMLESS_PICTURE.test(category))) return true;
+  // Commons knows the picture and names nothing adult or gory: enough, unless the subject is a body.
+  if (
+    knownToCommons(fileCategories) &&
+    ![input.wikiTitle, input.description ?? '', ...(input.categories ?? [])].some((text) =>
+      INTIMATE_SUBJECT.test(text),
+    )
+  ) {
+    return true;
+  }
   return /\b(?:logo|map|flag|wordmark|seal of|coat of arms)\b/i.test(
     (fileName ?? '').replace(/_/g, ' '),
   );
@@ -264,6 +284,10 @@ function pictureIsSensitive(input: SensitivityInput): boolean {
   if (fileName && (isWithheldPicture(fileName) || isKnownExplicitPicture(fileName))) return true;
   if (fileCategories.some((c) => !ADULT_IN_NAME.test(c) && ADULT.test(c))) return true;
   if (fileCategories.some((category) => SEX_ACT.test(category))) return true;
+  // "Pompeii - Lupanar - Erotic Scenes.jpg", unless the article is a work of that name.
+  if (fileName && /\berotic\b/i.test(fileName.replace(/_/g, ' ')) && !/\berotic/i.test(wikiTitle)) {
+    if (!/\b(?:poster|cover|logo|album|dvd)\b/i.test(fileName.replace(/_/g, ' '))) return true;
+  }
   const photo =
     !fileCategories.some((category) => NOT_A_PHOTO.test(category)) &&
     // A scanned work of art, unless Commons says it is an old photograph.
@@ -357,9 +381,7 @@ function graphicByWords(input: SensitivityInput, harmless: boolean): boolean {
   // A studio film's poster is as tame as its rating allows.
   if (harmless || categories.some((category) => MAJOR_STUDIO.test(category))) return false;
   if (GORE.test(description)) return true;
-  // A cover or a poster only Wikipedia hosts is filed under its genre, never under what it shows.
-  const files = input.fileCategories ?? [];
-  const known = files.length > 0 && !files.some((category) => /non-free/i.test(category));
+  const known = knownToCommons(input.fileCategories ?? []);
   if (
     categories.some(
       (category) => GRAPHIC_CATEGORIES.test(category) && (!known || /films$/i.test(category)),
@@ -382,6 +404,6 @@ function graphicByWords(input: SensitivityInput, harmless: boolean): boolean {
 /** True when the card is adult or shows very graphic violence. */
 export function isSensitiveArticle(input: SensitivityInput): boolean {
   if (pictureIsSensitive(input)) return true;
-  const harmless = pictureSaysHarmless(input.fileCategories ?? [], input.fileName);
+  const harmless = pictureSaysHarmless(input);
   return adultByWords(input, harmless) || graphicByWords(input, harmless);
 }

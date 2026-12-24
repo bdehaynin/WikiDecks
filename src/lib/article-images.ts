@@ -70,6 +70,7 @@ const EXPLICIT_PICTURES = new Set([
   'golden earring - moontan.jpg',
   'study naked no1906 villeneuve-164.jpg',
   'ramallah-lynch01.jpg',
+  'pussyhook-drawing-bw.svg',
   'shirtless man whipping two nude women crawling.jpg',
 ]);
 
