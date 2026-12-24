@@ -1,3 +1,4 @@
+import { isInterfaceGraphic } from '@/lib/article-images';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { browseCatalogue, CatalogueCursorError } from '@/lib/server/catalogue-browse';
@@ -45,7 +46,11 @@ export async function GET(request: Request) {
     const previewByPage = new Map(
       previews.map((row) => [
         row.page_id,
-        { snippet: row.snippet, imageUrl: row.image_url, isSensitive: row.is_sensitive },
+        {
+          snippet: row.snippet,
+          imageUrl: row.image_url && !isInterfaceGraphic(row.image_url) ? row.image_url : null,
+          isSensitive: row.is_sensitive,
+        },
       ]),
     );
     const cards = new Map(

@@ -54,6 +54,46 @@ describe('isMaintenanceCategory', () => {
   });
 });
 
+describe('whole words', () => {
+  it('keeps subjects that only contain a housekeeping word', () => {
+    for (const name of [
+      "Men's association football midfielders",
+      "American men's basketball players",
+      'English football managers',
+      'All-American college football players',
+      'All Elite Wrestling personnel',
+      'House plants',
+      'Members of the House of Commons of Canada',
+      'Fictional characters who use magic',
+      'Software using the MIT license',
+      'Lists of minor planets by number',
+      'Languages of Kenya',
+      'Songs with lyrics by Bernie Taupin',
+    ])
+      expect(isMaintenanceCategory(name), name).toBe(false);
+  });
+
+  it('drops housekeeping that names no article or page', () => {
+    for (const name of [
+      'Album chart called without album',
+      'Single chart usages for Billboardhot100',
+      'Certification Table Entry usages for Japan',
+      'Rotten Tomatoes ID same as Wikidata',
+      'Taxonbars with 20–24 taxon IDs',
+      'Year of birth unknown',
+      'Place of death missing',
+      'Infobox road maps tracking category',
+      "S-aft: 'after' parameter includes the word 'incumbent'",
+      'Drugs missing an ATC code',
+      'Incomplete lists from August 2008',
+      'Works with IMSLP links',
+      'All accuracy disputes',
+      'Noindexed articles',
+    ])
+      expect(isMaintenanceCategory(name), name).toBe(true);
+  });
+});
+
 describe('isCollectionSetCategory', () => {
   it('allows only the curated, reviewed set titles', () => {
     expect(isCollectionSetCategory('21st-century American Jews')).toBe(false);

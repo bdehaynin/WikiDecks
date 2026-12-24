@@ -18,50 +18,67 @@ import { CURATED_COLLECTION_SET_TITLE_KEYS } from './curated-sets';
  */
 
 /**
- * Case-insensitive substrings marking administrative or maintenance
- * categories. These describe curation state (sourcing, dates, births),
- * not subject matter, so they must never become collection sets.
+ * What marks an administrative or maintenance category: curation state
+ * (sourcing, dates, births), not subject matter. Whole words only, or "Football
+ * players" would match "all " and "House plants" "use ". One pattern for the code
+ * and for PostgreSQL (`~*`), so only syntax both read the same way: no \b, no \w.
  */
-export const MAINTENANCE_PATTERNS: readonly string[] = [
-  'articles ',
-  'articles with',
-  'all ',
-  'pages ',
-  'use ',
-  'cs1:',
-  'cs1',
-  'births',
-  'deaths',
-  'established in',
-  'disestablished in',
-  'use dmy dates',
-  'use british english',
-  'use american english',
-  'commons category',
-  'commons link',
-  'coordinates on wikidata',
-  'biography with signature',
-  'official website',
-  'short description',
-  'year of birth missing',
-  'place of birth missing',
-  'source attribution',
-  'nrisref',
+const MAINTENANCE_SOURCES: readonly string[] = [
+  '(^| )articles( |$)',
+  '(^| )pages( |$)',
+  '^all .*(disputes|statements|cleanup|verification|templates|lists)( |$)',
+  '^use (dmy|mdy|list-defined|shortened|.*(dates|english|spelling)( |$))',
+  '^cs1',
+  '(^| )births( |$)',
+  '(^| )deaths( |$)',
+  '(^| )(dis)?established in( |$)',
+  '^commons (category|link)',
+  'wikidata',
+  'wikipedia( |$)',
+  '^biography with signature',
+  '^official website',
+  '^short description',
+  '^(year|date|place) of (birth|death) ',
+  '^living people',
+  '^source attribution',
+  '^free-content attribution',
+  '^nrisref',
   'potentially dated statements',
-  'living people',
-  'template ',
-  'deprecated ',
-  'webarchive',
-  'all articles',
-  'pages with',
-  'pages using',
-  'good articles',
-  'featured articles',
-  'spoken articles',
-  'articles needing',
-  'articles lacking',
-  'wikipedia ',
+  '(^| )templates?([ :]|$)',
+  '^deprecated ',
+  '^(webarchive|harv and sfn|cite |citation overkill|subscription required)',
+  '^(incomplete|dynamic|featured) .*lists?( |$)',
+  '^lists (of coordinates|with |of lists )',
+  '^geographic coordinate lists',
+  '^(accuracy|neutrality|npov) disputes',
+  '^data missing from',
+  '^untranslated ',
+  '^(album|single) chart ',
+  '^certification (table|cite) ',
+  '^track listings with ',
+  '^episode lists? (using|with) ',
+  '^taxo(nbars?|box) ',
+  '(^| )infobox(es)?( |$)',
+  '^(chembox|drugboxes|sidebars) ',
+  '^(chemicals using indexlabels|multiple chemicals )',
+  '^drugs (with (no|non-standard) legal|missing an|not assigned an) ',
+  '^flora without expected ',
+  '^languages with(out| neither) .*(code|iso)',
+  '^(elections using electoral votes|long stubs with |location maps with |mapframe)',
+  '^(s-aft|s-bef|s-ttl): ',
+  ' with (imslp links|missing cover|long url)$',
+  ' needing confirmation$',
+  ' (tracking category|microformats?)( |$)',
+  ' isbn errors$',
+  '^united states-centric$',
 ];
+
+/** For PostgreSQL's `~*` operator. */
+export const MAINTENANCE_CATEGORY_PATTERN = MAINTENANCE_SOURCES.map((source) => `(${source})`).join(
+  '|',
+);
+
+const MAINTENANCE_CATEGORY = new RegExp(MAINTENANCE_CATEGORY_PATTERN, 'i');
 
 /** Sets need enough cards to make completing one a meaningful hunt. */
 export const MIN_COLLECTION_SET_SIZE = 20;
@@ -78,8 +95,7 @@ export const EXCLUDED_COLLECTION_SET_PATTERNS: readonly RegExp[] = [
 
 /** True when a category name is administrative rather than topical. */
 export function isMaintenanceCategory(category: string): boolean {
-  const lower = category.toLowerCase();
-  return MAINTENANCE_PATTERNS.some((pattern) => lower.includes(pattern));
+  return MAINTENANCE_CATEGORY.test(category.trim());
 }
 
 /**
