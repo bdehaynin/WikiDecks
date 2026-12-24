@@ -230,3 +230,53 @@ describe('next release of a theme', () => {
     expect(nextReleaseOf('no-such-theme', new Date('2026-12-16T12:00:00Z'))).toBeNull();
   });
 });
+
+describe('theme rules', () => {
+  const belongs = (slug: string, category: string) => {
+    const theme = getRotatingThemeDefinition(slug)!;
+    return (
+      new RegExp(theme.include, 'i').test(category) &&
+      !new RegExp(theme.exclude, 'i').test(category)
+    );
+  };
+
+  it.each([
+    ['ancient-rome', 'Ancient Roman gladiators'],
+    ['ancient-rome', 'Gladiators'],
+    ['ancient-rome', 'Battles involving the Roman Republic'],
+    ['volcanoes', 'Active volcanoes'],
+    ['volcanoes', 'Plinian eruptions'],
+    ['volcanoes', 'Volcanic eruptions in Japan'],
+    ['video-games', 'Female characters in video games'],
+    ['ancient-egypt', 'Pyramids in Egypt'],
+    ['robots-ai', 'Robotics stubs'],
+    ['robots-ai', 'Fiction about biorobotics'],
+    ['robots-ai', 'American robot films'],
+    ['greek-mythology', 'Argonauts'],
+    ['space', 'Spiral galaxies'],
+  ])('%s takes "%s"', (slug, category) => {
+    expect(belongs(slug, category)).toBe(true);
+  });
+
+  it.each([
+    ['ancient-rome', 'Quetta Gladiators cricketers'],
+    ['ancient-rome', 'Las Vegas Gladiators players'],
+    ['ancient-rome', 'Fictional gladiators'],
+    ['ancient-rome', 'Nero and the Gladiators members'],
+    ['ancient-rome', 'Battles involving Roman Republic (1849–1850)'],
+    ['volcanoes', 'Drug eruptions'],
+    ['volcanoes', 'Acneiform eruptions'],
+    ['volcanoes', 'Salem-Keizer Volcanoes players'],
+    ['volcanoes', 'Billings Volcanos players'],
+    ['volcanoes', 'Birds of the Trans-Mexican Volcanic Belt'],
+    ['video-games', 'Television shows adapted into video games'],
+    ['ancient-egypt', 'Pyramids FC players'],
+    ['robots-ai', 'Mr. Robot episodes'],
+    ['robots-ai', 'History of Ostrobothnia (administrative region)'],
+    ['greek-mythology', 'Toronto Argonauts players'],
+    ['space', 'Works originally published in Galaxy Science Fiction'],
+    ['space', 'Guardians of the Galaxy characters'],
+  ])('%s leaves out "%s"', (slug, category) => {
+    expect(belongs(slug, category)).toBe(false);
+  });
+});
