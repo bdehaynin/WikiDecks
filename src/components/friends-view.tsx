@@ -11,7 +11,7 @@
  * outright, so a future request starts clean.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
@@ -46,7 +46,7 @@ const EMPTY_NEXT_CURSORS: Record<FriendListKind, string | null> = {
   outgoing: null,
 };
 
-export function FriendsView() {
+export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
 
@@ -576,6 +576,8 @@ export function FriendsView() {
           ) : null}
         </>
       )}
+      {/* Shown with the lists: arriving first, it would be pushed off screen by them. */}
+      {children ? <div hidden={isLoading}>{children}</div> : null}
       {unfriending ? (
         <ConfirmDialog
           title={`Remove ${unfriending.username} from your friends?`}
