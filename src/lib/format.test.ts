@@ -44,8 +44,8 @@ describe('formatCountdownShort', () => {
 
 describe('formatBidTime', () => {
   it('renders UTC stamps as English short dates', () => {
-    expect(formatBidTime('2026-10-09T21:31:00.000Z')).toBe('09 Oct, 21:31');
-    expect(formatBidTime(new Date('2026-01-02T03:04:00.000Z'))).toBe('02 Jan, 03:04');
+    expect(formatBidTime(new Date(2026, 9, 9, 21, 31).toISOString())).toBe('09 Oct, 21:31');
+    expect(formatBidTime(new Date(2026, 0, 2, 3, 4))).toBe('02 Jan, 03:04');
   });
 
   it('degrades garbage to an em dash', () => {

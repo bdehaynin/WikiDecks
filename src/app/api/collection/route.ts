@@ -29,16 +29,16 @@
  *                        card's collection name
  *   limit=<n>            capped at 500
  *   offset=<n>           skip the first N matches of the same filter (paging)
+ *   facets=0             leave out the player's tags and sets (later pages)
  */
 
-import { isTopicalCategory } from '@/lib/categories/popular';
 import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
+import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { tagCasings } from '@/lib/server/tag-casings';
-import { uniqueTags } from '@/lib/tags';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
@@ -259,45 +259,25 @@ export async function GET(request: Request) {
     });
     const rows = rankByTags ? rankByTagMatches(found, tags).slice(offset, offset + limit) : found;
 
-    // Return only the distinct facet values needed by the dropdowns. The
-    // former query transferred every owned copy and all of its tags to the
-    // Function, making each collection page O(copies) in network payload.
-    // Keep the unnest/join/dedup work in Postgres and return only unique labels.
-    const facets = await prisma.$queryRaw<
-      { kind: 'tag' | 'category'; value: string; count: number }[]
-    >(Prisma.sql`
-      SELECT 'tag'::text AS kind, tag AS value, COUNT(*)::int AS count
-      FROM "user_cards" AS uc
-      CROSS JOIN LATERAL unnest(uc."tags") AS tag
-      WHERE uc."userId" = ${userId}
-      GROUP BY tag
-      UNION ALL
-      SELECT 'category'::text AS kind, c."primaryCategory" AS value, COUNT(*)::int AS count
-      FROM "user_cards" AS uc
-      JOIN "cards" AS c ON c."id" = uc."cardId"
-      WHERE uc."userId" = ${userId}
-        AND c."primaryCategory" IS NOT NULL
-      GROUP BY c."primaryCategory"
-    `);
-    const userTags = uniqueTags(
-      facets
-        .filter((facet) => facet.kind === 'tag')
-        .map((facet) => facet.value)
-        .sort((a, b) => a.localeCompare(b)),
-    );
-    const categoryFacets = facets.filter(
-      (facet) => facet.kind === 'category' && isTopicalCategory(facet.value),
-    );
-    const userCollections = categoryFacets
-      .map((facet) => facet.value)
-      .sort((a, b) => a.localeCompare(b));
+    // The filter menus' content: large for a big collection, so callers that
+    // only want more cards leave it out.
+    const facets = searchParams.get('facets') === '0' ? NO_FACETS : await collectionFacets(userId);
 
-    const counts = rows.length
-      ? await prisma.$queryRaw<Array<{ cardId: string; count: number }>>(Prisma.sql`
-      SELECT "cardId", COUNT(*)::int AS count FROM user_cards WHERE "userId" = ${userId}
-      AND "cardId" IN (${Prisma.join([...new Set(rows.map((r) => r.cardId))])}) GROUP BY "cardId"
-    `)
+    const piles = rows.length
+      ? await prisma.$queryRaw<
+          Array<{ cardId: string; isShiny: boolean; count: number; protected: number }>
+        >(Prisma.sql`
+          SELECT "cardId", "isShiny", COUNT(*)::int AS count,
+            COUNT(*) FILTER (WHERE "isFavorite" OR "inAuction")::int AS protected
+          FROM user_cards WHERE "userId" = ${userId}
+            AND "cardId" IN (${Prisma.join([...new Set(rows.map((r) => r.cardId))])})
+          GROUP BY "cardId", "isShiny"
+        `)
       : [];
+    const ownedOf = new Map<string, number>();
+    for (const pile of piles)
+      ownedOf.set(pile.cardId, (ownedOf.get(pile.cardId) ?? 0) + pile.count);
+    const pileOf = new Map(piles.map((pile) => [`${pile.cardId}:${pile.isShiny}`, pile]));
     const locks = await collectionLocks(
       prisma,
       rows.map((r) => r.id),
@@ -318,7 +298,9 @@ export async function GET(request: Request) {
           // identifies the article; this identifies the player's owned copy,
           // which is what auction listings reference.
           userCardId: row.id,
-          ownedCopyCount: counts.find((c) => c.cardId === card.id)?.count ?? 1,
+          ownedCopyCount: ownedOf.get(card.id) ?? 1,
+          pileCount: pileOf.get(`${card.id}:${row.isShiny}`)?.count ?? 1,
+          pileProtected: pileOf.get(`${card.id}:${row.isShiny}`)?.protected ?? 0,
           wikiTitle: card.wikiTitle,
           displayTitle: card.displayTitle,
           snippet: card.snippet,
@@ -353,11 +335,7 @@ export async function GET(request: Request) {
       }),
       filteredCount,
       returnedCount: rows.length,
-      userTags,
-      userCollections,
-      userCollectionCounts: Object.fromEntries(
-        categoryFacets.map((facet) => [facet.value, facet.count]),
-      ),
+      ...facets,
       ...account,
     });
   } catch (error) {

@@ -42,12 +42,14 @@ export function validPushEndpoint(endpoint: string): boolean {
 /** A phone that was off all night still hears about it. */
 export const PUSH_KEEP_SECONDS = 24 * 60 * 60;
 
+/** Sends to each of the player's devices; answers how many push services took it. */
 export async function sendWebPush(
   userId: string,
   message: { title: string; body: string; url: string; tag: string },
   keepSeconds = PUSH_KEEP_SECONDS,
-): Promise<void> {
-  if (!pushPublicKey()) return;
+): Promise<number> {
+  if (!pushPublicKey()) return 0;
+  let accepted = 0;
   try {
     const subscriptions = await prisma.webPushSubscription.findMany({
       where: { userId },
@@ -57,6 +59,7 @@ export async function sendWebPush(
       subscriptions.map(async (sub) => {
         try {
           const status = await deliverPush(sub, JSON.stringify(message), keepSeconds);
+          if (status >= 200 && status < 300) accepted += 1;
           if ([404, 410].includes(status)) {
             await prisma.webPushSubscription.deleteMany({ where: { id: sub.id, userId } });
           }
@@ -68,4 +71,5 @@ export async function sendWebPush(
   } catch {
     /* Billing/game actions remain successful when delivery is unavailable. */
   }
+  return accepted;
 }

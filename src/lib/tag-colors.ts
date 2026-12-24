@@ -24,7 +24,18 @@ export function tagColor(tag: string, colors: Record<string, string> = {}): stri
   for (const char of key) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
   return PALETTE[hash % PALETTE.length]!;
 }
-export function tagColorStyle(tag: string, colors: Record<string, string> = {}) {
-  const color = tagColor(tag, colors);
-  return { color, backgroundColor: color + '20', borderColor: color + '70' };
+/**
+ * A tag's look. Its text leans towards `ink`, the text color around it: players pick any color,
+ * and yellow on white or navy on slate cannot be read. A browser without `color-mix` keeps the
+ * surrounding text color.
+ */
+export function tagTint(color: string, ink = 'var(--ink)') {
+  return {
+    color: `color-mix(in srgb, ${color} 45%, ${ink})`,
+    backgroundColor: color + '20',
+    borderColor: color + '70',
+  };
+}
+export function tagColorStyle(tag: string, colors: Record<string, string> = {}, ink?: string) {
+  return tagTint(tagColor(tag, colors), ink);
 }

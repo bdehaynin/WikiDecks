@@ -50,12 +50,14 @@ import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
 import { KeepFocus } from '@/components/keep-focus';
+import { useBackScroll } from '@/components/use-kept-place';
 import { usePlayer } from './player-provider';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
 import { NotificationBell } from './notification-bell';
 import { MobileInstallBanner } from './mobile-install-banner';
 import { NotificationPrompt } from './notification-prompt';
+import { WelcomeNameBubble } from './welcome-name-bubble';
 import { WikicoinIcon } from './wikicoin-icon';
 import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
@@ -145,6 +147,7 @@ function desktopLayoutSnapshot() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useBackScroll(pathname);
   const { status } = useSession();
   const homeHref = homeHrefFor(status);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -255,6 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <main id="content" tabIndex={-1} className="pb-16 pt-4 outline-none lg:pt-2">
+            <WelcomeNameBubble />
             {children}
           </main>
 
@@ -493,11 +497,25 @@ function SidebarBody({
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
+  // The computer's side menu shows every link at once. Fetching them all with
+  // each page made up a third of a visit's requests, so a link is fetched when
+  // the pointer or the keyboard reaches it, still before the click.
+  const [reached, setReached] = useState<readonly string[]>([]);
+  const early = (href: string) => {
+    if (mobileMore) return {};
+    const reach = () => setReached((was) => (was.includes(href) ? was : [...was, href]));
+    return {
+      prefetch: reached.includes(href) ? null : false,
+      onPointerEnter: reach,
+      onFocus: reach,
+    };
+  };
   const homeHref = homeHrefFor(status);
   const { isPro } = usePlayer();
   const proLink = (
     <Link
       href="/pro"
+      {...early('/pro')}
       onClick={onNavigate}
       className={cn(
         'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
@@ -578,6 +596,7 @@ function SidebarBody({
               ) : null}
               <Link
                 href={item.href}
+                {...early(item.href)}
                 onClick={onNavigate}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(

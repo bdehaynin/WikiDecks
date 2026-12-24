@@ -31,6 +31,14 @@ const unavailableChallenge = async (): Promise<string> => {
 /** False in local development (no site key): the server bypasses verification. */
 export const isTurnstileConfigured = TURNSTILE_SITE_KEY.length > 0;
 
+/** Silent waiting looks broken after this long; past the second, it is most likely blocked. */
+const CHECK_SLOW_MS = 4_000;
+const CHECK_BLOCKED_MS = 20_000;
+/** A pack waits this long for the check to appear before it says why nothing happens. */
+const CHALLENGE_LOAD_MS = 20_000;
+const BLOCKED_MESSAGE =
+  'The security check did not load. An ad blocker or a strict network can stop it: allow challenges.cloudflare.com or try another browser, then reload the page.';
+
 export function TurnstileWidget({
   onVerify,
   resetSignal,
@@ -40,6 +48,20 @@ export function TurnstileWidget({
 }) {
   const ref = useRef<TurnstileInstance | null>(null);
   const primed = useRef(false);
+  // The parent's button stays off until the token arrives, so say what it waits for.
+  const [state, setState] = useState<'waiting' | 'slow' | 'blocked' | 'interactive' | 'done'>(
+    'waiting',
+  );
+  const waiting = state === 'waiting' || state === 'slow';
+
+  useEffect(() => {
+    if (!isTurnstileConfigured || !waiting) return;
+    const timer = window.setTimeout(
+      () => setState(state === 'waiting' ? 'slow' : 'blocked'),
+      state === 'waiting' ? CHECK_SLOW_MS : CHECK_BLOCKED_MS - CHECK_SLOW_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [state, waiting]);
 
   // Reset for a fresh token whenever the parent bumps the signal (after
   // every attempt). Skipped on mount: there is nothing to invalidate yet.
@@ -50,21 +72,46 @@ export function TurnstileWidget({
     }
     ref.current?.reset();
     onVerify(null);
+    setState('waiting');
   }, [resetSignal, onVerify]);
 
   if (!isTurnstileConfigured) return null;
 
   return (
-    <div hidden={isTurnstileTestKey}>
-      <Turnstile
-        ref={ref}
-        siteKey={TURNSTILE_SITE_KEY}
-        options={{ theme: 'dark', appearance: 'interaction-only', action: 'signup' }}
-        onSuccess={(token) => onVerify(token)}
-        onExpire={() => onVerify(null)}
-        onError={() => onVerify(null)}
-      />
-    </div>
+    <>
+      <div hidden={isTurnstileTestKey}>
+        <Turnstile
+          ref={ref}
+          siteKey={TURNSTILE_SITE_KEY}
+          options={{ theme: 'dark', appearance: 'interaction-only', action: 'signup' }}
+          scriptOptions={{ onError: () => setState('blocked') }}
+          onBeforeInteractive={() => setState('interactive')}
+          onSuccess={(token) => {
+            setState('done');
+            onVerify(token);
+          }}
+          onExpire={() => {
+            setState('waiting');
+            onVerify(null);
+          }}
+          onError={() => {
+            setState('blocked');
+            onVerify(null);
+          }}
+          onUnsupported={() => setState('blocked')}
+        />
+      </div>
+      {state === 'slow' ? (
+        <p role="status" className="text-xs text-ink-muted">
+          Checking your browser…
+        </p>
+      ) : null}
+      {state === 'blocked' ? (
+        <p role="alert" className="text-xs text-amber-700 dark:text-amber-200">
+          {BLOCKED_MESSAGE}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -138,6 +185,16 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
     else reject?.(new Error('Your security check expired. Please try again.'));
   }, []);
 
+  // The check never appeared: without this the pack stage stayed covered for two minutes.
+  useEffect(() => {
+    if (!isChecking || isWidgetReady) return;
+    const timer = window.setTimeout(
+      () => settle(null, new Error(BLOCKED_MESSAGE)),
+      CHALLENGE_LOAD_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isChecking, isWidgetReady, settle]);
+
   useEffect(() => () => rejectRef.current?.(new Error('The security check was cancelled.')), []);
 
   return (
@@ -176,6 +233,9 @@ export function TurnstileChallengeProvider({ children }: { children: ReactNode }
                       appearance: 'interaction-only',
                       execution: 'execute',
                       action: 'pack_open',
+                    }}
+                    scriptOptions={{
+                      onError: () => settle(null, new Error(BLOCKED_MESSAGE)),
                     }}
                     onWidgetLoad={() => {
                       setIsWidgetReady(true);

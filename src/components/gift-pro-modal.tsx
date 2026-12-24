@@ -203,7 +203,9 @@ export function GiftProModal({
                         avatarCard={entry.avatarCard}
                         size={28}
                       />
-                      <span className="min-w-0 flex-1 truncate font-medium">{entry.username}</span>
+                      <span translate="no" className="min-w-0 flex-1 truncate font-medium">
+                        {entry.username}
+                      </span>
                       {selected ? (
                         <Check className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden />
                       ) : null}

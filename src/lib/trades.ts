@@ -346,9 +346,10 @@ const TRADE_NOTE_PRESETS: readonly string[] = [
 
 /** The starters on `date`: a greeting comes first while the holiday season runs. */
 export function tradeNotePresets(date: Date): readonly string[] {
-  return activeSeason(date)?.id === 'holidays'
-    ? [date.getMonth() === 0 ? 'Happy New Year!' : 'Merry Christmas!', ...TRADE_NOTE_PRESETS]
-    : TRADE_NOTE_PRESETS;
+  if (activeSeason(date)?.id !== 'holidays') return TRADE_NOTE_PRESETS;
+  // Two days after Christmas, people wish each other the new year.
+  const newYear = date.getMonth() === 0 || date.getDate() >= 27;
+  return [newYear ? 'Happy New Year!' : 'Merry Christmas!', ...TRADE_NOTE_PRESETS];
 }
 
 /**

@@ -40,6 +40,21 @@ const LEFT_BATTLE_MS = 2 * 60_000;
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const FEED_SIZE = 30;
+const FRIEND_REQUESTS_READ = 20;
+/** Places kept for news, so a pile of unanswered requests never hides an outbid or a sale. */
+const NEWS_KEPT = 12;
+/** More friend requests than this share one line. */
+const FRIEND_LINES = 3;
+/** Conversations with their own line. */
+const MESSAGE_LINES = 10;
+/** Unread conversations counted for the menu. */
+const MESSAGE_COUNT_CAP = 100;
+
+/** These run out in hours: ahead of every other notice when the list is full. */
+const ON_A_CLOCK: ReadonlySet<NotificationItem['kind']> = new Set<NotificationItem['kind']>([
+  'duel_challenge',
+  'battle_turn',
+]);
 
 /** Notices that wait for an answer: plain news never pushes them out of a full list. */
 const NEEDS_ANSWER: ReadonlySet<NotificationItem['kind']> = new Set<NotificationItem['kind']>([
@@ -150,7 +165,7 @@ export async function GET() {
           requester: { select: { username: true } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 20,
+        take: FRIEND_REQUESTS_READ,
       }),
       prisma.trade.findMany({
         where: { receiverId: userId, status: 'PENDING' },
@@ -197,7 +212,8 @@ export async function GET() {
         take: 20,
       }),
       prisma.roomInvite.findMany({
-        where: { inviteeId: userId, status: 'PENDING' },
+        // An invite to a room that has started or closed leads nowhere.
+        where: { inviteeId: userId, status: 'PENDING', room: { status: 'LOBBY' } },
         select: {
           id: true,
           createdAt: true,
@@ -324,7 +340,7 @@ export async function GET() {
         _count: { _all: true },
         _max: { createdAt: true },
         orderBy: { _max: { createdAt: 'desc' } },
-        take: 10,
+        take: MESSAGE_COUNT_CAP,
       }),
       prisma.wikiBattle.findMany({
         where: {
@@ -474,7 +490,22 @@ export async function GET() {
       });
     }
 
-    for (const request of friendRequests) {
+    const newestRequest = friendRequests[0];
+    if (newestRequest && friendRequests.length > FRIEND_LINES) {
+      const count =
+        friendRequests.length < FRIEND_REQUESTS_READ
+          ? friendRequests.length
+          : await prisma.friendship.count({ where: { addresseeId: userId, status: 'PENDING' } });
+      notifications.push({
+        id: `friends:${newestRequest.id}`,
+        kind: 'friend_request',
+        title: `${count.toLocaleString('en-US')} friend requests`,
+        detail: `The latest is from ${newestRequest.requester.username}. Answer them on the Friends page.`,
+        href: '/friends',
+        createdAt: newestRequest.createdAt.toISOString(),
+      });
+    }
+    for (const request of friendRequests.length > FRIEND_LINES ? [] : friendRequests) {
       notifications.push({
         id: `friend:${request.id}`,
         kind: 'friend_request',
@@ -682,14 +713,15 @@ export async function GET() {
     }
 
     // One line per sender, so a long chat never fills the list.
-    const senders = unreadMessages.length
+    const messageLines = unreadMessages.slice(0, MESSAGE_LINES);
+    const senders = messageLines.length
       ? await prisma.user.findMany({
-          where: { id: { in: unreadMessages.map((row) => row.senderId) } },
+          where: { id: { in: messageLines.map((row) => row.senderId) } },
           select: { id: true, username: true },
         })
       : [];
     const senderNames = new Map(senders.map((sender) => [sender.id, sender.username]));
-    for (const row of unreadMessages) {
+    for (const row of messageLines) {
       const username = senderNames.get(row.senderId);
       const latest = row._max.createdAt;
       if (!username || !latest) continue;
@@ -708,10 +740,16 @@ export async function GET() {
       a.createdAt < b.createdAt ? 1 : -1;
     notifications.sort(newestFirst);
     const waiting = notifications.filter((item) => NEEDS_ANSWER.has(item.kind));
+    waiting.sort((a, b) => Number(ON_A_CLOCK.has(b.kind)) - Number(ON_A_CLOCK.has(a.kind)));
     const news = notifications.filter((item) => !NEEDS_ANSWER.has(item.kind));
-    const feed = [...waiting, ...news].slice(0, FEED_SIZE).sort(newestFirst);
+    const feed = [...waiting.slice(0, FEED_SIZE - Math.min(NEWS_KEPT, news.length)), ...news]
+      .slice(0, FEED_SIZE)
+      .sort(newestFirst);
 
-    return NextResponse.json({ notifications: feed });
+    return NextResponse.json({
+      notifications: feed,
+      unreadConversations: unreadMessages.length,
+    });
   } catch (error) {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });

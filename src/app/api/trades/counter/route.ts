@@ -18,6 +18,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { counterTrade } from '@/lib/server/trades';
 import { parseTradeProposal, TRADE_PENDING_PER_PLAYER, TRADE_PENDING_TOTAL } from '@/lib/trades';
 import { readBody } from '@/lib/server/read-body';
+import { isTransactionConflict } from '@/lib/server/transaction-errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -116,6 +117,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ trade: result.trade }, { status: 201 });
     }
   } catch (error) {
+    if (isTransactionConflict(error))
+      return fail('These cards are busy right now. Try again in a moment.', 409, { code: 'BUSY' });
     console.error('[trades/counter] failed:', error);
     return fail('Could not send the counter-offer.', 500);
   }

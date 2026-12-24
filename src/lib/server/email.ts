@@ -25,6 +25,8 @@ export interface OutgoingEmail {
   html: string;
   /** Extra headers, such as `List-Unsubscribe` on notification emails. */
   headers?: Record<string, string>;
+  /** The same key on a second try: Resend then never delivers the message twice. */
+  idempotencyKey?: string;
 }
 
 export interface SendResult {
@@ -62,6 +64,7 @@ export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
+        ...(message.idempotencyKey ? { 'Idempotency-Key': message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: process.env.EMAIL_FROM,

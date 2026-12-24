@@ -9,6 +9,7 @@ import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import { AppShell } from '@/components/app-shell';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast-provider';
+import { TranslationGuard } from '@/components/translation-guard';
 
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { siteOrigin } from '@/lib/site';
@@ -117,6 +118,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `CollectionView` and `PackPurchasePanel` - a runtime crash, caught
           here by prerendering `/collection`.
         */}
+        <TranslationGuard />
         <AuthProvider>
           <PlayerProvider>
             <ToastProvider>

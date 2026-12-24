@@ -11,7 +11,7 @@
 
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
-import type { Prisma } from '@/generated/prisma/client';
+import { Prisma } from '@/generated/prisma/client';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
 import { countUnplayableWishes, linkWishlistCards } from '@/lib/server/wishlist-links';
@@ -68,7 +68,7 @@ type RarityBucket = { rarity: RarityTier; count: number };
  */
 async function countMatches(
   where: Prisma.CardWhereInput,
-  filter: { search: string; wishlistOnly: boolean; rarities: RarityTier[] },
+  filter: { search: string; plain: string[]; wishlistOnly: boolean; rarities: RarityTier[] },
 ): Promise<{ counts: RarityBucket[]; capped: boolean }> {
   if (filter.wishlistOnly) {
     const buckets = await prisma.card.groupBy({ by: ['rarity'], where, _count: { rarity: true } });
@@ -89,11 +89,27 @@ async function countMatches(
       capped: false,
     };
   }
-  const sample = await prisma.card.findMany({
-    where,
-    select: { rarity: true },
-    take: SEARCH_COUNT_CAP + 1,
-  });
+  // Prisma puts every limited read in id order, and then a common word is looked for card by card
+  // instead of in the text indexes. The order does not matter for a count.
+  const inside = Prisma.sql`ILIKE ${`%${filter.search}%`}`;
+  const sample = searchesInside(filter.search)
+    ? await prisma.$queryRaw<Array<{ rarity: string }>>(Prisma.sql`
+        SELECT rarity::text AS rarity FROM cards
+        WHERE ("displayTitle" ${inside} OR "wikiTitle" ${inside} OR snippet ${inside}
+          ${filter.plain.length ? Prisma.sql`OR id IN (${Prisma.join(filter.plain)})` : Prisma.empty})
+          ${
+            filter.rarities.length
+              ? // Compared as the enum: a cast to text would skip the rarity index.
+                Prisma.sql`AND rarity IN (${Prisma.join(filter.rarities.map((tier) => Prisma.sql`${tier}::"Rarity"`))})`
+              : Prisma.empty
+          }
+        LIMIT ${SEARCH_COUNT_CAP + 1}
+      `)
+    : await prisma.card.findMany({
+        where,
+        select: { rarity: true },
+        take: SEARCH_COUNT_CAP + 1,
+      });
   const capped = sample.length > SEARCH_COUNT_CAP;
   const byRarity = new Map<RarityTier, number>();
   for (const row of capped ? sample.slice(0, SEARCH_COUNT_CAP) : sample) {
@@ -104,6 +120,39 @@ async function countMatches(
     counts: [...byRarity].map(([rarity, count]) => ({ rarity, count })),
     capped,
   };
+}
+
+/** Above this many cards of the chosen rarities, walking the sorted index is the faster way. */
+const MAX_SORTED_IN_MEMORY = 150_000;
+
+/**
+ * One page of chosen rarities by attack or defense. Read in index order, the strongest commons
+ * come before the first weak Legendary: 1.8 million cards skipped. `+ 0` keeps Postgres off that
+ * index, so it reads the few cards of those rarities and sorts them.
+ */
+async function rarePage(
+  rarities: RarityTier[],
+  sort: string,
+  offset: number,
+  limit: number,
+): Promise<string[] | null> {
+  const [stat, direction] = sort.split('-');
+  if (!rarities.length || (stat !== 'atk' && stat !== 'def')) return null;
+  // The strongest cards are the rarest: read from the top, the index meets them at once.
+  if (direction === 'desc' && (rarities.includes('LEGENDARY') || rarities.includes('ULTRA_RARE')))
+    return null;
+  const size = (await catalogueCounts())
+    .filter((bucket) => rarities.includes(bucket.rarity))
+    .reduce((sum, bucket) => sum + bucket.count, 0);
+  if (size > MAX_SORTED_IN_MEMORY) return null;
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT id FROM cards
+    WHERE rarity IN (${Prisma.join(rarities.map((rarity) => Prisma.sql`${rarity}::"Rarity"`))})
+    ORDER BY ${stat === 'atk' ? Prisma.sql`atk + 0` : Prisma.sql`def + 0`}
+      ${direction === 'desc' ? Prisma.sql`DESC` : Prisma.sql`ASC`}, id
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+  return rows.map((row) => row.id);
 }
 
 export async function GET(request: Request) {
@@ -176,17 +225,30 @@ export async function GET(request: Request) {
         : {}),
     };
 
+    const readPage = async () => {
+      const ids =
+        search || wishlistOnly || !Object.hasOwn(SORT_ORDERS, sort)
+          ? null
+          : await rarePage(rarities, sort, offset, limit);
+      if (ids) {
+        const cards = await prisma.card.findMany({
+          where: { id: { in: ids } },
+          select: CARD_FACE_SELECT,
+        });
+        const place = new Map(ids.map((id, index) => [id, index]));
+        return cards.sort((a, b) => place.get(a.id)! - place.get(b.id)!);
+      }
+      return prisma.card.findMany({
+        where,
+        orderBy,
+        skip: offset,
+        take: limit,
+        select: CARD_FACE_SELECT,
+      });
+    };
     const [rows, tally] = await Promise.all([
-      offset > MAX_CATALOGUE_OFFSET
-        ? []
-        : prisma.card.findMany({
-            where,
-            orderBy,
-            skip: offset,
-            take: limit,
-            select: CARD_FACE_SELECT,
-          }),
-      countMatches(where, { search, wishlistOnly, rarities }),
+      offset > MAX_CATALOGUE_OFFSET ? [] : readPage(),
+      countMatches(where, { search, plain, wishlistOnly, rarities }),
     ]);
     const { counts, capped } = tally;
 

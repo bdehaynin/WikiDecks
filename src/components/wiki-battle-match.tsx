@@ -62,7 +62,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   }, [id]);
   const [signature, setSignature] = useState('');
   const pollMs = useBattlePollInterval(signature, false);
-  const { view, busy, error, act, load } = useBattleResource(
+  const { view, busy, error, missing, act, load } = useBattleResource(
     read,
     live,
     status === 'authenticated',
@@ -159,16 +159,28 @@ export function WikiBattleMatch({ id }: { id: string }) {
         <Link href="/battle" className="text-sm text-ink-muted hover:text-ink">
           ← Back to battles
         </Link>
-        {error ? (
+        {missing && view ? (
+          // Battles only disappear with the account of a player.
+          <section role="status" className="panel p-8 text-center">
+            <h1 className="text-xl font-semibold text-ink">Your opponent left the game</h1>
+            <p className="mt-2 text-sm text-ink-muted">
+              {['completed', 'cancelled', 'pending'].includes(view.status)
+                ? 'Their account was deleted, and this battle with it.'
+                : 'Their account was deleted, so you win this battle by forfeit.'}
+            </p>
+          </section>
+        ) : error ? (
           <p role="alert" className="panel p-5 text-red-600 dark:text-red-300">
             {error}{' '}
-            <button type="button" onClick={() => void load()} className="underline">
-              Retry
-            </button>
+            {missing ? null : (
+              <button type="button" onClick={() => void load()} className="underline">
+                Retry
+              </button>
+            )}
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}
-        {view && me && other ? (
+        {view && me && other && !missing ? (
           <>
             <header className="flex items-center gap-3">
               <div className="flex-1">
@@ -332,6 +344,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 {/* Always here, so a screen reader hears each result as it lands. */}
                 <p role="status" className="sr-only">
                   {turnResult(view, userId)}
+                  {view.status === 'completed'
+                    ? ` ${view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat.' : 'The battle is a draw.'}`
+                    : ''}
                 </p>
                 <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   {[...view.players]
@@ -380,7 +395,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {view.players.map((p, i) => (
                         <div key={p.id} className="rounded-xl bg-surface-sunken p-4">
-                          <p className="font-semibold text-ink">{p.username}</p>
+                          <p translate="no" className="font-semibold text-ink">
+                            {p.username}
+                          </p>
                           <p className="mt-1 text-amber-700 dark:text-amber-300">
                             {view.practice.includes(p.id)
                               ? 'Practice match: no WikiCoins'

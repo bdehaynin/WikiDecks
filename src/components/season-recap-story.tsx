@@ -323,7 +323,9 @@ export function RecapSummary({
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">
           {recap.heading}
         </p>
-        <p className="mt-1 text-2xl font-black">{recap.username}</p>
+        <p translate="no" className="mt-1 text-2xl font-black">
+          {recap.username}
+        </p>
         <p className="text-sm font-semibold text-amber-200">{recap.persona.title}</p>
         <dl className="mt-4 grid grid-cols-2 gap-3">
           {stats.map(([label, value]) => (

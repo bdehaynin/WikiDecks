@@ -22,6 +22,8 @@ import { getCollection, type CollectionCard, type CollectionQuery } from '@/lib/
 export const COLLECTION_PAGE_SIZE = 500;
 /** Stop after this many pages (100,000 copies) whatever the server says. */
 const MAX_COLLECTION_PAGES = 200;
+/** Pages asked for together after the first one. */
+const PAGES_AT_ONCE = 4;
 
 const inFlight = new Map<string, Promise<CollectionCard[]>>();
 
@@ -41,16 +43,24 @@ export function getWholeCollection(
 async function readEveryPage(
   query: Omit<CollectionQuery, 'limit' | 'offset'>,
 ): Promise<CollectionCard[]> {
-  const cards: CollectionCard[] = [];
-  for (let page = 0; page < MAX_COLLECTION_PAGES; page += 1) {
-    const payload = await getCollection({
+  const readPage = (page: number) =>
+    getCollection({
       ...query,
+      // The filter menus' content outweighs the cards in a big collection.
+      facets: false,
       limit: COLLECTION_PAGE_SIZE,
-      offset: cards.length,
+      offset: page * COLLECTION_PAGE_SIZE,
     });
-    cards.push(...payload.cards);
-    const total = payload.filteredCount ?? payload.totalCount;
-    if (payload.cards.length < COLLECTION_PAGE_SIZE || cards.length >= total) break;
+  const first = await readPage(0);
+  const cards = [...first.cards];
+  if (first.cards.length < COLLECTION_PAGE_SIZE) return cards;
+  const total = first.filteredCount ?? first.totalCount;
+  const pages = Math.min(Math.ceil(total / COLLECTION_PAGE_SIZE), MAX_COLLECTION_PAGES);
+  for (let page = 1; page < pages; page += PAGES_AT_ONCE) {
+    const batch = await Promise.all(
+      Array.from({ length: Math.min(PAGES_AT_ONCE, pages - page) }, (_, i) => readPage(page + i)),
+    );
+    for (const payload of batch) cards.push(...payload.cards);
   }
   return cards;
 }

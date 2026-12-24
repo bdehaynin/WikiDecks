@@ -11,7 +11,7 @@
  * articles they already have and can hide them.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, BookOpen, Loader2, Search, Sparkles } from 'lucide-react';
 
@@ -176,18 +176,22 @@ export function CatalogView({
           offset: nextOffset,
         });
         if (id !== requestId.current) return;
-        setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
-        setCountByRarity(result.countByRarity);
-        setTotalCount(result.totalCount);
-        setTotalCapped(Boolean(result.totalCountCapped));
-        // Live Wikipedia titles only ride the first page: deeper pages are
-        // catalogue territory, not discovery territory.
-        setSuggestions(append ? [] : (result.suggestions ?? []));
+        // Drawing 60 cards at once held up the letters being typed on slow phones.
+        startTransition(() => {
+          setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
+          setCountByRarity(result.countByRarity);
+          setTotalCount(result.totalCount);
+          setTotalCapped(Boolean(result.totalCountCapped));
+          // Live Wikipedia titles only ride the first page: deeper pages are
+          // catalogue territory, not discovery territory.
+          setSuggestions(append ? [] : (result.suggestions ?? []));
+        });
       } catch (cause) {
         if (id !== requestId.current) return;
         setError(errorMessage(cause, 'Could not load the catalog.'));
       } finally {
-        if (id === requestId.current) setIsLoading(false);
+        // With the cards, or an empty list would show for a moment.
+        if (id === requestId.current) startTransition(() => setIsLoading(false));
       }
     },
     [debouncedSearch, rarities, sort, wishedOnly],

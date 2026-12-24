@@ -717,7 +717,8 @@ describe('settleOneAuction race guard', () => {
       .mockResolvedValue(dueAuction());
     tx.auction.updateMany.mockResolvedValue({ count: 1 });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { settled } = await settleDueAuctions(new Date());
+    const { settled, failed } = await settleDueAuctions(new Date());
+    expect(failed).toBe(1);
     expect(settled).toHaveLength(1);
     expect(settled[0]).toMatchObject({ auctionId: 'a-1', outcome: 'sold' });
     logged.mockRestore();

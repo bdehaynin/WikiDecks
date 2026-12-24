@@ -11,14 +11,21 @@ const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 /**
  * Poll only a visible, online page; wait for each read before scheduling another.
  * A page left open slows down, and catches up on the next touch.
+ * `idleAfterMs`: how long without a touch before it slows, for pages that are
+ * watched rather than used.
  */
-export function useVisiblePolling(task: () => Promise<void>, intervalMs: number, enabled = true) {
+export function useVisiblePolling(
+  task: () => Promise<void>,
+  intervalMs: number,
+  enabled = true,
+  idleAfterMs = IDLE_AFTER_MS,
+) {
   useEffect(() => {
     if (!enabled) return;
     let disposed = false;
     let running = false;
     let lastInput = Date.now();
-    const idle = () => Date.now() - lastInput > IDLE_AFTER_MS;
+    const idle = () => Date.now() - lastInput > idleAfterMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const visible = () =>
       !disposed && document.visibilityState !== 'hidden' && navigator.onLine !== false;
@@ -66,5 +73,5 @@ export function useVisiblePolling(task: () => Promise<void>, intervalMs: number,
       window.removeEventListener('online', sync);
       window.removeEventListener('offline', sync);
     };
-  }, [task, intervalMs, enabled]);
+  }, [task, intervalMs, enabled, idleAfterMs]);
 }

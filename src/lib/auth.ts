@@ -38,7 +38,8 @@ import { BOOSTER_CAP } from '@/lib/boosters';
 import { SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
-import { usernameBlocked, sameUsername } from '@/lib/username';
+import { neutralUsernames } from '@/lib/neutral-username';
+import { sameUsername } from '@/lib/username';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -100,39 +101,17 @@ export const isGoogleAuthConfigured =
   process.env.GOOGLE_CLIENT_SECRET.length > 0;
 
 /**
- * Derive a valid username from an OAuth profile (no database involved).
- *
- * Strips everything outside `[a-zA-Z0-9_-]`, falls back to the email local
- * part and finally to `"trainer"`, then truncates to 24 chars. Uniqueness
- * is handled by the caller (`ensureOAuthUser` appends a numeric suffix),
- * so this stays pure and unit-testable.
- */
-export function sanitizeOAuthUsername(name: string | null | undefined, email: string): string {
-  const localPart = email.split('@')[0] ?? '';
-  const raw = (name ?? '').trim() || localPart;
-  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  // Same rules as a chosen name: no bot label, no staff or game names.
-  const allowed = (candidate: string) =>
-    candidate.length >= 3 && !usernameBlocked(candidate, process.env.USERNAME_BLOCKED_WORDS);
-  if (allowed(cleaned)) return cleaned;
-  const fromEmail = localPart.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  if (allowed(fromEmail)) return fromEmail;
-  return 'trainer';
-}
-
-/**
  * Find-or-create for OAuth sign-ins, keyed by verified email.
  *
  * An existing row (credentials or prior OAuth) is linked by returning it -
  * duplicate emails never throw, they just sign into the same account.
- * Fresh accounts get a unique username (`base`, `base-2`, …), the Google
+ * Fresh accounts get a neutral name (never the real one Google shares), the Google
  * avatar when present, no local password, and a zero coin starting
  * balance. A taken username moves on to the next candidate, and a lost
  * race on the email signs into the row that won.
  */
 export async function ensureOAuthUser(input: {
   email: string;
-  name?: string | null;
   avatar?: string | null;
 }): Promise<{ id: string; username: string; email: string; avatar: string | null }> {
   const email = input.email.trim().toLowerCase();
@@ -158,8 +137,7 @@ export async function ensureOAuthUser(input: {
     return linked;
   }
 
-  const base = sanitizeOAuthUsername(input.name, email);
-  for (const username of oauthUsernameCandidates(base)) {
+  for (const username of neutralUsernames()) {
     // Usernames are unique regardless of letter case everywhere else
     // (register, settings, lookups), so skip a name that only differs by
     // case instead of creating a look-alike account.
@@ -205,26 +183,6 @@ export async function ensureOAuthUser(input: {
   });
   if (!fallback) throw new Error('[auth] could not provision OAuth user');
   return fallback;
-}
-
-/** Longest username the register form accepts. */
-const OAUTH_USERNAME_MAX = 24;
-
-/**
- * Usernames to try for a new OAuth account, in order: the clean base, then
- * `base-2` … `base-25`, then a few random 4-digit suffixes so a crowded name
- * (many "trainer"s) still finds a free slot. Suffixed names are trimmed so
- * they stay within the 24-character limit.
- */
-export function oauthUsernameCandidates(base: string, random = Math.random): string[] {
-  const withSuffix = (suffix: string) =>
-    `${base.slice(0, OAUTH_USERNAME_MAX - suffix.length - 1)}-${suffix}`;
-  const candidates = [base];
-  for (let n = 2; n <= 25; n += 1) candidates.push(withSuffix(String(n)));
-  for (let i = 0; i < 5; i += 1) {
-    candidates.push(withSuffix(String(1000 + Math.floor(random() * 9000))));
-  }
-  return candidates;
 }
 
 /** True for a Prisma unique-constraint error (P2002). */
@@ -378,17 +336,18 @@ export const authOptions: NextAuthOptions = {
      * provisions one. Returning `true` continues the sign-in; `false` would
      * bounce to the error page, so failures here deny access safely.
      */
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       if (account?.provider === 'google') {
         const email = user.email?.trim().toLowerCase();
-        if (!email) {
+        // The address decides which account opens, so Google itself must vouch for it.
+        const vouched = (profile as { email_verified?: unknown } | undefined)?.email_verified;
+        if (!email || (vouched !== true && vouched !== 'true')) {
           console.warn('[auth] Google sign-in without a verified email');
           return false;
         }
         try {
           const linked = await ensureOAuthUser({
             email,
-            name: user.name,
             avatar: user.image,
           });
           user.id = linked.id;

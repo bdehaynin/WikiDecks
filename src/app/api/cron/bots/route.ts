@@ -43,15 +43,17 @@ async function handle(request: Request) {
 
   const now = new Date();
   let daily: Awaited<ReturnType<typeof runDailyBotTick>> | null = null;
+  let dailyFailed = false;
   try {
     daily = await runDailyBotTick(now);
   } catch (error) {
-    // The daily round failing must not stop the market activity.
+    // The daily round failing must not stop the market activity, only show in the answer.
+    dailyFailed = true;
     console.error('[cron/bots] daily routine failed:', error);
   }
   try {
     const activity = await runBotActivity(now);
-    return NextResponse.json({ daily, activity });
+    return NextResponse.json({ daily, activity }, { status: dailyFailed ? 500 : 200 });
   } catch (error) {
     console.error('[cron/bots] market activity failed:', error);
     return NextResponse.json({ error: 'Bot activity failed.' }, { status: 500 });

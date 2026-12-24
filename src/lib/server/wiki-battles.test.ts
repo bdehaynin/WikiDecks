@@ -3,6 +3,7 @@ import {
   articleQuiz,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
+  PARTY_GRACE_MS,
   TIMED_OUT,
   type BattleCard,
   type BattleState,
@@ -464,7 +465,7 @@ describe('battle persistence and permissions', () => {
     battle.state.quizzes.c1 = articleQuiz(card, () => 0.5);
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
     // The defender is the one asked, so their history records the questions.
-    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1, tx);
     const q = battle.state.quizzes.c1![0]!;
     const answer = {
       action: 'submit_single_answer' as const,
@@ -500,8 +501,8 @@ describe('battle persistence and permissions', () => {
     await battleAction('match', 'a', { action: 'submit_attack', cardId: 'c1' });
     // Trivia first, then the backup questions, up to the rarity's count.
     expect(battle.state.quizzes.c1!.map((q) => q.id)).toEqual(['trivia-new', 'article-0']);
-    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['earth'], 2, expect.any(Function), 'b');
-    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1);
+    expect(loadTriviaQuizzes).toHaveBeenCalledWith(['earth'], 2, expect.any(Function), 'b', tx);
+    expect(markTriviaSeen).toHaveBeenCalledWith('b', battle.state.quizzes.c1, tx);
     // A quiz that already has trivia is left as it is.
     vi.mocked(loadTriviaQuizzes).mockClear();
     battle.state.pending = null;
@@ -588,7 +589,7 @@ describe('battle persistence and permissions', () => {
     ]);
     // The win also scores for the winner's guild and the weekly board, once.
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
-      [tx, 'b', 'wikibattle:match', 'BATTLE', 500],
+      [tx, 'b', 'wikibattle:match', 'BATTLE', 500, expect.any(Date)],
     ]);
     // Rated once, inside the completing transaction, and stored on the battle.
     expect(applyBattleRating).toHaveBeenCalledOnce();
@@ -620,7 +621,7 @@ describe('battle persistence and permissions', () => {
       [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
     ]);
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
-      [tx, 'a', 'wikibattle:match', 'BATTLE', 100],
+      [tx, 'a', 'wikibattle:match', 'BATTLE', 100, expect.any(Date)],
     ]);
   });
   it('makes bot battles past the daily rewarded ones practice: no coins, no points', async () => {
@@ -693,7 +694,8 @@ describe('battle persistence and permissions', () => {
       [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
     ]);
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
-      [tx, 'a', 'wikibattle:match', 'BATTLE', 500],
+      // Dated when the clock ran out, not when the battle was closed.
+      [tx, 'a', 'wikibattle:match', 'BATTLE', 500, new Date(0)],
     ]);
     await battleAction('match', 'b', { action: 'read' });
     expect(tx.user.update).toHaveBeenCalledOnce();
@@ -724,10 +726,11 @@ describe('battle persistence and permissions', () => {
 describe('group persistence and permissions', () => {
   it('charges only group creation, never joining', async () => {
     await createParty('a');
-    expect(tx.wikiParty.count).toHaveBeenCalledOnce();
+    // The groups made today, less those handed over by a leaving host.
+    expect(tx.wikiParty.count).toHaveBeenCalledTimes(2);
     await partyAction('ABC234', 'b', { action: 'join' });
     expect(party.state.players).toHaveLength(2);
-    expect(tx.wikiParty.count).toHaveBeenCalledOnce();
+    expect(tx.wikiParty.count).toHaveBeenCalledTimes(2);
     expect(tx.user.update).not.toHaveBeenCalled();
   });
   it('checks host authority, minimum size, membership, and rarity', async () => {
@@ -837,13 +840,21 @@ describe('group persistence and permissions', () => {
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 1 });
     await partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 });
     expect(party.state.answers.a).toBe(1);
-    party.state.endsAt = Date.now() - 1;
+    party.state.endsAt = Date.now() - PARTY_GRACE_MS - 1;
     await expect(
       partyAction('ABC234', 'a', { action: 'answer', index: 0, answer: 2 }),
     ).rejects.toThrow('closed');
     await partyAction('ABC234', 'a', { action: 'read' });
     expect(party.state.phase).toBe('reveal');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('answers a second Start with the running group', async () => {
+    party.state.phase = 'question';
+    party.state.endsAt = Date.now() + 15000;
+    party.state.questions = [{ card, proposedBy: 'a', quiz: articleQuiz(card, () => 0.5)[0]! }];
+    const view = await partyAction('ABC234', 'a', { action: 'start' });
+    expect(view.phase).toBe('question');
+    expect(party.state.questions).toHaveLength(1);
   });
   it('reads a live group without a transaction or write lock', async () => {
     await partyAction('ABC234', 'b', { action: 'read' });

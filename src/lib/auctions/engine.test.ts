@@ -344,7 +344,7 @@ describe('resolveExpiredAuction', () => {
   });
 
   it('reports not_due when the auction is live or already settled', async () => {
-    mockedSettle.mockResolvedValue({ settled: [] });
+    mockedSettle.mockResolvedValue({ settled: [], failed: 0 });
     const now = new Date('2026-10-07T12:00:00Z');
     const result = await resolveExpiredAuction({ auctionId: 'a-1' }, now);
     expect(mockedSettle).toHaveBeenCalledWith(now, 'a-1');
@@ -353,6 +353,7 @@ describe('resolveExpiredAuction', () => {
 
   it('maps a sold settlement through', async () => {
     mockedSettle.mockResolvedValue({
+      failed: 0,
       settled: [{ auctionId: 'a-1', outcome: 'sold', price: 150, winnerId: 'b-1' }],
     });
     const result = await resolveExpiredAuction({ auctionId: 'a-1' });
@@ -364,6 +365,7 @@ describe('resolveExpiredAuction', () => {
 
   it('maps a bidless expiry through (card returns to seller)', async () => {
     mockedSettle.mockResolvedValue({
+      failed: 0,
       settled: [{ auctionId: 'a-1', outcome: 'expired', price: null, winnerId: null }],
     });
     const result = await resolveExpiredAuction({ auctionId: 'a-1' });
