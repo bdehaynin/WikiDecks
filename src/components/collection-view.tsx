@@ -1163,7 +1163,7 @@ export function CollectionView() {
                     <span
                       aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
                       title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute right-2 top-12 z-30 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
+                      className="absolute right-2 top-[45%] z-30 -translate-y-[calc(100%+4px)] rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
                       +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>
