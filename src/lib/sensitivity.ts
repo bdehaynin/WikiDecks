@@ -88,7 +88,7 @@ const ARTWORK = /\b(?:paintings?|sculptures?|statues?|frescos?|engravings)\b/i;
 
 /** Art, diagrams, logos, printed pages and medical scenes: they name the body without showing it. */
 const NOT_A_PHOTO =
-  /\b(?:paintings?|sculptures?|statues?|frescos?|engravings|woodcuts|drawings|pottery|diagrams|pictograms|symbols|logos|textlogo|valid svg|svg|gray's anatomy|anatomy of the|standard anatomical position|microscopic images|histopathology|title pages|hathitrust|sex machines museum|mammography|breast pumps|dog)\b/i;
+  /\b(?:paintings?|sculptures?|statues?|frescos?|engravings|woodcuts|drawings|pottery|diagrams|pictograms|symbols|logos|textlogo|valid svg|svg|gray's anatomy|anatomy of the|standard anatomical position|microscopic images|histopathology|title pages|hathitrust|sex machines museum|mammography|breast pumps|dog|nude mice|works by)\b/i;
 
 /** Old pictures of an execution: a miniature, a print, a history painting. */
 const GRAPHIC_ART = /\b(?:in art|miniatures?|mosaics|illustrations)\b/i;
@@ -140,7 +140,7 @@ const ADULT_IN_NAME =
 
 /** Photos Commons may file under nothing telling: "Corpse of George Hughes, Sherman, Texas.jpg". */
 const NAMED_GRAPHIC =
-  /^(?!.*\b(?:memorial|monument|plaque|cemetery|museum|map|bribe|buys)\b).*\b(?:corpses? of|dead bodies|mutilating bodies|massacre victims|executions? of|execution in|dead infant|execution video|lynching(?: of|\d*\.)|body at the)/i;
+  /^(?!.*\b(?:memorial|monument|plaque|cemetery|headstone|museum|map|bribe|buys)\b).*\b(?:corpses? of|dead bodies|mutilating bodies|massacre victims|execution of .*\b(?:19|20)\d\d\b|execution in|dead infant|execution video|lynching(?: of|\d*\.)|body at the)/i;
 
 /** A relative, a banner or a tomb, filed with the killing it recalls. */
 const SHOWS_THE_LIVING = /\b(?:family of|flag|necropolis|was lynched yesterday)\b/i;
@@ -283,10 +283,11 @@ function pictureIsSensitive(input: SensitivityInput): boolean {
   // A card imported before these were refused may still hold one: never clear its blur.
   if (fileName && (isWithheldPicture(fileName) || isKnownExplicitPicture(fileName))) return true;
   if (fileCategories.some((c) => !ADULT_IN_NAME.test(c) && ADULT.test(c))) return true;
-  if (fileCategories.some((category) => SEX_ACT.test(category))) return true;
+  if ([fileName ?? '', ...fileCategories].some((text) => SEX_ACT.test(text))) return true;
   // "Pompeii - Lupanar - Erotic Scenes.jpg", unless the article is a work of that name.
   if (fileName && /\berotic\b/i.test(fileName.replace(/_/g, ' ')) && !/\berotic/i.test(wikiTitle)) {
-    if (!/\b(?:poster|cover|logo|album|dvd)\b/i.test(fileName.replace(/_/g, ' '))) return true;
+    if (!/\b(?:poster|cover|logo|album|dvd|museum)\b/i.test(fileName.replace(/_/g, ' ')))
+      return true;
   }
   const photo =
     !fileCategories.some((category) => NOT_A_PHOTO.test(category)) &&
