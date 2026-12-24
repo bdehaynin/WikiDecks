@@ -410,20 +410,20 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
     try {
-      // Settle first so expired listings clear before the board renders.
-      // A failure here is non-fatal: the listing query still works.
+      // Close the lots that are due, without holding up the board: it leaves
+      // ended lots out anyway, and a busy close can take several seconds.
       if (Date.now() - lastSettleRef.current > 30_000) {
         lastSettleRef.current = Date.now();
-        try {
-          const settled = await settleAuctions();
-          if (settled.count > 0 && isSignedInRef.current) {
+        void settleAuctions()
+          .then(async (settled) => {
+            if (settled.count === 0 || !isSignedInRef.current) return;
             setSettledRound((round) => round + 1);
             const balance = await getCollection({ limit: 0 });
             setCoinsRef.current(balance.coins);
-          }
-        } catch {
-          /* offline or anonymous - the board below matters more */
-        }
+          })
+          .catch(() => {
+            /* offline or anonymous - the board below matters more */
+          });
       }
       const pages = await Promise.all(
         Array.from({ length: boardPagesRef.current }, (_, page) =>

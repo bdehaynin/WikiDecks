@@ -237,9 +237,9 @@ describe('loginAttemptAllowed', () => {
     expect(await loginAttemptAllowed('10.9.9.9', email)).toBe(false);
   });
 
-  it('caps one IP after twenty attempts across emails', async () => {
+  it('caps one IP after a hundred attempts across emails', async () => {
     const ip = `192.0.2.${(Number(Date.now() % 200) + 1).toString()}`;
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
       expect(await loginAttemptAllowed(ip, `spray-${Date.now()}-${i}@example.com`)).toBe(true);
     }
     expect(await loginAttemptAllowed(ip, `spray-${Date.now()}-last@example.com`)).toBe(false);

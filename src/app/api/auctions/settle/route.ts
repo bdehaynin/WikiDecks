@@ -19,6 +19,16 @@ import { settleDueAuctions } from '@/lib/server/auctions';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** Everyone who opens the board at a close asks for the same lots: one run answers them all. */
+let running: ReturnType<typeof settleDueAuctions> | null = null;
+
+function settleBoard() {
+  running ??= settleDueAuctions(new Date()).finally(() => {
+    running = null;
+  });
+  return running;
+}
+
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -42,7 +52,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { settled } = await settleDueAuctions(new Date(), auctionId);
+    const { settled } = await (auctionId
+      ? settleDueAuctions(new Date(), auctionId)
+      : settleBoard());
     return NextResponse.json({ settled, count: settled.length });
   } catch (error) {
     console.error('[auctions/settle] failed:', error);

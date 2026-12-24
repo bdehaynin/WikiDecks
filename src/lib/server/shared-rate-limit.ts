@@ -110,16 +110,21 @@ export class SharedRateLimiter {
   }
 }
 
-/** Registration abuse guard: 10 accounts per 10 minutes per IP. */
+/**
+ * Sign-up forms sent, right or wrong, per IP. Loose, because a taken name or a
+ * short password is not abuse, and one school or office shares one address.
+ */
+export const registerAttemptLimiter = new SharedRateLimiter('register-try', 60, 10 * 60 * 1000);
+/** Registration abuse guard: 10 accounts created per 10 minutes per IP. */
 export const registerLimiter = new SharedRateLimiter('register', 10, 10 * 60 * 1000);
 
 /**
- * Credential-stuffing guards for sign-in: 20 attempts per 10 minutes per
- * IP (roomy enough for shared NAT, tight enough to blunt spraying) plus 10
+ * Credential-stuffing guards for sign-in: 100 attempts per 10 minutes per
+ * IP (right passwords count too, and a class signs in from one address) plus 10
  * attempts per 15 minutes per email (blunts targeted guessing even when the
  * attacker rotates addresses). Either ceiling denies the attempt.
  */
-export const loginIpLimiter = new SharedRateLimiter('login-ip', 20, 10 * 60 * 1000);
+export const loginIpLimiter = new SharedRateLimiter('login-ip', 100, 10 * 60 * 1000);
 export const loginEmailLimiter = new SharedRateLimiter('login-email', 10, 15 * 60 * 1000);
 
 /** Password reset requests: per IP and per address, so one inbox is not flooded. */

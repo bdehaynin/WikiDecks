@@ -12,6 +12,7 @@ import {
 } from '@/lib/contests';
 import { guildWeek } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
+import { boardRowsFor, cachedBoard, WEEKLY_BOARD_CACHE_MS } from './board-cache';
 import { RARITY_TIERS, rarityRank } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { CARD_FACE_SELECT } from './card-face-select';
@@ -185,19 +186,12 @@ export async function getWeeklyContestBoard(
 ): Promise<WeeklyContestBoard> {
   const week = guildWeek(now);
   const theme = contestThemeForWeek(week.start.getTime());
-  const viewer = viewerId ?? '';
+  const ranked = await cachedBoard(`contest:${week.key}`, now, WEEKLY_BOARD_CACHE_MS, () =>
+    prisma.$queryRaw<RankedRow[]>(Prisma.sql`${scoresSql(week, theme)} ORDER BY rank`),
+  );
   // Friends' rows ride along so the Friends filter can show them anywhere.
-  const extra = [...includeUserIds];
-  const rows = await prisma.$queryRaw<RankedRow[]>(Prisma.sql`
-    WITH ranked AS (${scoresSql(week, theme)}),
-    me AS (SELECT rank FROM ranked WHERE "userId" = ${viewer})
-    SELECT * FROM ranked r
-    WHERE r.rank <= ${CONTEST_BOARD_SIZE}
-      OR r.rank BETWEEN (SELECT rank FROM me) - 2 AND (SELECT rank FROM me) + 2
-      OR r."userId" = ANY(${extra}::text[])
-    ORDER BY r.rank
-  `);
-  const total = rows[0]?.total ?? 0;
+  const rows = boardRowsFor(ranked, CONTEST_BOARD_SIZE, viewerId, includeUserIds);
+  const total = ranked.length;
 
   const users = await prisma.user.findMany({
     where: { id: { in: rows.map((row) => row.userId) } },
@@ -306,13 +300,13 @@ export async function settleContestWeek(now = Date.now()) {
           let coins = 0;
           let proPacks = 0;
           const results: Prisma.ContestResultCreateManyInput[] = [];
+          // One write per prize amount, not per player: thousands of single writes
+          // would run past the transaction's time limit and nobody would be paid.
+          const byAmount = new Map<number, string[]>();
           for (const row of rows) {
             const prize = contestPrize(row.rank, row.score);
             if (prize.coins > 0) {
-              await tx.user.update({
-                where: { id: row.userId },
-                data: { coins: { increment: prize.coins } },
-              });
+              byAmount.set(prize.coins, [...(byAmount.get(prize.coins) ?? []), row.userId]);
             }
             coins += prize.coins;
             if (prize.proPack) proPacks += 1;
@@ -325,6 +319,12 @@ export async function settleContestWeek(now = Date.now()) {
               coins: prize.coins,
               // The winner opens the PRO pack later, from the Packs page.
               proPack: prize.proPack,
+            });
+          }
+          for (const [amount, ids] of byAmount) {
+            await tx.user.updateMany({
+              where: { id: { in: ids } },
+              data: { coins: { increment: amount } },
             });
           }
           if (results.length > 0) {
