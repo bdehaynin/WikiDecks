@@ -126,6 +126,18 @@ describe('questions a player can trust', () => {
     }
   });
 
+  it('leaves out a second right answer the article itself supplies', () => {
+    const text =
+      'The shooting happened at a dance studio in the evening. The attack occurred after the ' +
+      'festival. The gunman injured nine people. He was disarmed by a bystander.';
+    const questions = allQuestions('Studio attack', text).filter((q) =>
+      ['happened', 'occurred'].includes(answerOf(q)),
+    );
+    expect(questions.length).toBeGreaterThan(0);
+    for (const { options } of questions)
+      expect(options.includes('happened') && options.includes('occurred')).toBe(false);
+  });
+
   it('does not ask for the year of a figure, or take a distance for a year', () => {
     const questions = [
       ...allQuestions('Tokyo', 'The city had over 14 million residents as of 2023 in total.'),
