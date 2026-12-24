@@ -179,6 +179,40 @@ describe('questions about an article', () => {
     expect(all(aldrin).some((q) => LAST_RESORT_IDS.has(q.id))).toBe(false);
   });
 
+  it('asks what the categories state, against famous names of the same sort', () => {
+    const film: QuestionArticle = {
+      title: 'Tenet (film)',
+      description: '2020 film',
+      snippet: 'Tenet is a science fiction film.',
+      categories: ['2020 films', 'Films directed by Christopher Nolan', 'Films set in Mumbai'],
+    };
+    expect(answers(film)).toEqual({
+      'Who directed Tenet?': 'Christopher Nolan',
+      'Where does the story of Tenet take place?': 'Mumbai',
+      'In which decade did Tenet first come out?': 'The 2020s',
+    });
+    expect(
+      answers({
+        title: 'Hathor',
+        description: '',
+        snippet: 'Hathor.',
+        categories: ['Egyptian goddesses'],
+      }),
+    ).toEqual({ 'Which mythology does Hathor come from?': 'Egyptian' });
+  });
+
+  it('never offers a second right answer when the list of categories was cut', () => {
+    const player = (more: string[]) => ({
+      title: 'Someone',
+      description: 'Swedish footballer',
+      snippet: 'Someone is a footballer.',
+      categories: ['Living people', 'AFC Ajax players', ...more],
+    });
+    const asks = (article: QuestionArticle) => all(article).some((q) => q.prompt.includes('clubs'));
+    expect(asks(player([]))).toBe(true);
+    expect(asks(player(Array.from({ length: 18 }, (_, n) => `Topic ${n}`)))).toBe(false);
+  });
+
   it('gives nothing for a card without text', () => {
     expect(articleQuestions({ title: 'Earth', snippet: '' }, () => 0.5, 3, others)).toEqual([]);
   });

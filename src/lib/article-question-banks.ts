@@ -221,3 +221,189 @@ export const WARS: ReadonlyArray<readonly [string, number]> = [
   ['Falklands War', 1982],
   ['Gulf War', 1990],
 ];
+
+const list = (names: string) => names.split('|');
+
+/**
+ * Facts that Wikipedia states in a category name ("Films directed by Christopher Nolan"). The
+ * bracketed part of `category` is the answer; `wrong` is the same kind of thing, famous enough
+ * to be believed. The article's own names are left out of it when a question is made.
+ */
+export interface CategoryFact {
+  kind: string;
+  category: RegExp;
+  about: 'person' | 'thing';
+  /** `{name}` is the article. */
+  prompt: string;
+  wrong: readonly string[];
+  /** There can be several right answers, so the whole list of categories is needed. */
+  many?: true;
+}
+
+export const CATEGORY_FACTS: readonly CategoryFact[] = [
+  {
+    kind: 'director',
+    category: /^(?:\w+ )?[Ff]ilms directed by (.+)$/,
+    about: 'thing',
+    prompt: 'Who directed {name}?',
+    wrong: list(
+      'Steven Spielberg|Martin Scorsese|Christopher Nolan|Quentin Tarantino|Alfred Hitchcock|Stanley Kubrick|Ridley Scott|James Cameron|Tim Burton|David Fincher|Peter Jackson|Francis Ford Coppola|Clint Eastwood|Denis Villeneuve|Greta Gerwig|Wes Anderson|Spike Lee|Kathryn Bigelow|Ron Howard|Danny Boyle|Guillermo del Toro|Sofia Coppola|Akira Kurosawa|Satyajit Ray|David Lynch|Michael Mann|Robert Zemeckis|Sam Raimi',
+    ),
+  },
+  {
+    kind: 'composer',
+    category: /^Films scored by (.+)$/,
+    about: 'thing',
+    prompt: 'Who wrote the music for {name}?',
+    wrong: list(
+      'Hans Zimmer|John Williams|Ennio Morricone|Danny Elfman|James Horner|Howard Shore|Alan Silvestri|Jerry Goldsmith|A. R. Rahman|Bernard Herrmann|Randy Newman|Alexandre Desplat|Thomas Newman|Ludwig Göransson|James Newton Howard|Vangelis',
+    ),
+  },
+  {
+    kind: 'author',
+    category: /^(?:.+ )?based on (?:works|novels|short stories|books) by (.+)$/,
+    about: 'thing',
+    prompt: 'Whose writing is {name} based on?',
+    wrong: list(
+      'Stephen King|Jane Austen|Charles Dickens|Agatha Christie|Philip K. Dick|H. G. Wells|Jules Verne|Ernest Hemingway|Roald Dahl|Arthur Conan Doyle|Edgar Allan Poe|Leo Tolstoy|William Shakespeare|Ian Fleming|Michael Crichton|John Grisham|Victor Hugo|Mark Twain',
+    ),
+  },
+  {
+    kind: 'network',
+    category: /^((?!.*language).+) original programming$/,
+    about: 'thing',
+    prompt: 'Which channel or service first showed {name}?',
+    wrong: list(
+      'HBO|Netflix|BBC One|BBC Two|ITV|Channel 4|NBC|ABC|CBS|Fox|AMC|FX|Showtime|Hulu|Disney+|Amazon Prime Video|Apple TV+|Comedy Central|Cartoon Network|Nickelodeon',
+    ),
+  },
+  {
+    kind: 'label',
+    many: true,
+    category: /^(.+ Records) (?:artists|albums|singles|soundtracks|EPs)$/,
+    about: 'thing',
+    prompt: 'Which record label released {name}?',
+    wrong: list(
+      'Atlantic Records|Columbia Records|Capitol Records|Island Records|Motown Records|Def Jam Recordings|Interscope Records|Epic Records|Virgin Records|Sub Pop Records|Decca Records|Geffen Records|Mercury Records|Elektra Records|Arista Records|Sun Records',
+    ),
+  },
+  {
+    kind: 'study',
+    many: true,
+    category:
+      /^(?:Alumni of (?:the )?((?:University|[^,]+(?:University|College)).*)|((?:University|[^,]+(?:University|College)).*) alumni)$/,
+    about: 'person',
+    prompt: 'Where did {name} study?',
+    wrong: list(
+      'Harvard University|Yale University|Princeton University|Stanford University|Columbia University|University of Oxford|University of Cambridge|University of Edinburgh|University of Chicago|University of Michigan|University of California, Berkeley|New York University|Northwestern University|Cornell University|Brown University|Duke University|University of Toronto|McGill University|University of Sydney|Trinity College Dublin|University of Manchester|University of Texas at Austin|Boston University|University of Tokyo|Heidelberg University|University of Vienna',
+    ),
+  },
+  {
+    kind: 'club',
+    many: true,
+    category:
+      /^((?:AFC|AS|FC|AC|SS|RC|SV) .+|(?:.+ )?(?:F\.C\.|FC|C\.F\.|CF|A\.F\.C\.|SC|SFC|United|Inter Milan|AC Milan).*) players$/,
+    about: 'person',
+    prompt: 'Which of these clubs has {name} played for?',
+    wrong: list(
+      'Manchester United F.C.|Liverpool F.C.|Arsenal F.C.|Chelsea F.C.|Everton F.C.|Real Madrid CF|FC Barcelona|Atlético Madrid|FC Bayern Munich|Borussia Dortmund|Juventus FC|AC Milan|Inter Milan|AS Roma|AFC Ajax|FC Porto|S.L. Benfica|Celtic F.C.|Paris Saint-Germain FC|Olympique de Marseille|Newcastle United F.C.|Tottenham Hotspur F.C.|Leeds United F.C.|Aston Villa F.C.',
+    ),
+  },
+  {
+    kind: 'nobel',
+    many: true,
+    category:
+      /^Nobel laureates in (Physics|Chemistry|Literature|Physiology or Medicine|Economics)$/,
+    about: 'person',
+    prompt: 'For which of these did {name} win a Nobel Prize?',
+    wrong: list('Physics|Chemistry|Literature|Physiology or Medicine|Economics|Peace'),
+  },
+  {
+    kind: 'planet',
+    category: /^Moons of (Mars|Jupiter|Saturn|Uranus|Neptune|Pluto)$/,
+    about: 'thing',
+    prompt: 'Which world does {name} orbit?',
+    wrong: list('Mars|Jupiter|Saturn|Uranus|Neptune|Pluto'),
+  },
+  {
+    kind: 'stars',
+    category: /^(\p{Lu}[\p{L} ]+) \(constellation\)$/u,
+    about: 'thing',
+    prompt: 'In which constellation would you find {name}?',
+    wrong: list(
+      'Orion|Cassiopeia|Andromeda|Ursa Major|Cygnus|Lyra|Scorpius|Leo|Virgo|Pegasus|Perseus|Taurus|Gemini|Aquila|Centaurus|Draco|Hydra|Sagittarius',
+    ),
+  },
+  {
+    kind: 'myth',
+    category:
+      /^(Greek|Roman|Norse|Egyptian|Hindu|Celtic|Irish|Mesopotamian|Aztec|Maya|Inca|Slavic|Chinese|Japanese|Phoenician|Etruscan|Hawaiian|Māori) (?:\w+ )?(?:gods|goddesses|deities|legendary creatures|mythology|deity)$/,
+    about: 'thing',
+    prompt: 'Which mythology does {name} come from?',
+    wrong: list(
+      'Greek|Roman|Norse|Egyptian|Hindu|Celtic|Mesopotamian|Aztec|Maya|Inca|Slavic|Chinese|Japanese',
+    ),
+  },
+  {
+    kind: 'instrument',
+    category: /^(?:.* )?(string|percussion|brass|woodwind|keyboard) instruments(?: by .*)?$/i,
+    about: 'thing',
+    prompt: 'What kind of instrument is {name}?',
+    wrong: list('String|Percussion|Brass|Woodwind|Keyboard'),
+  },
+];
+
+/** Categories that end in a place: which question it answers. */
+export const CATEGORY_PLACES: ReadonlyArray<{
+  kind: string;
+  category: RegExp;
+  about: 'person' | 'thing';
+  prompt: string;
+  /** Its neighbours may well be right too (animals, languages), so take far ones. */
+  spreads?: true;
+}> = [
+  {
+    kind: 'setting',
+    category:
+      /^(?:.+ )?(?:films|Films|shows|series|Novels|novels|Plays|Musicals|Operas|games|Works|Fiction) set in (?:the )?(.+)$/,
+    about: 'thing',
+    prompt: 'Where does the story of {name} take place?',
+  },
+  {
+    kind: 'filming',
+    category: /^(?:Films|Television shows|Television series) (?:shot|filmed) in (?:the )?(.+)$/,
+    about: 'thing',
+    prompt: 'Where was {name} filmed?',
+  },
+  {
+    kind: 'hometown',
+    category:
+      /^(?:People|Actors|Actresses|Musicians|Singers|Writers|Politicians|Male actors|Sportspeople) from (?:the )?(.+)$/,
+    about: 'person',
+    prompt: 'Where is {name} from?',
+  },
+  {
+    // Only what lives nowhere else: the lists of what else lives where are never complete.
+    kind: 'habitat',
+    category:
+      /^Endemic (?:fauna|flora|birds|mammals|fish|reptiles|insects|amphibians|trees|plants|orchids|molluscs|spiders|frogs) of (?:the )?(.+)$/i,
+    about: 'thing',
+    prompt: 'In which of these countries does {name} live in the wild?',
+    spreads: true,
+  },
+  {
+    kind: 'spoken',
+    category: /^(?:\w+ )?[Ll]anguages of (?:the )?(.+)$/,
+    about: 'thing',
+    prompt: 'In which of these countries is {name} spoken?',
+    spreads: true,
+  },
+];
+
+/** Categories that start with a nationality and say what kind of food it is. */
+export const FOODS =
+  /^(\p{Lu}[\p{L} ]+?) (?:cuisine|dishes|desserts|cheeses|breads|sauces|soups|stews|drinks|cakes|pastries|sausages|snack foods|confectionery|inventions)$/u;
+
+export const CITIES: readonly string[] = list(
+  'London|Paris|New York City|Los Angeles|Chicago|San Francisco|Tokyo|Berlin|Rome|Madrid|Barcelona|Vienna|Prague|Amsterdam|Moscow|Istanbul|Dublin|Edinburgh|Sydney|Melbourne|Toronto|Mumbai|Delhi|Shanghai|Hong Kong|Boston|Philadelphia|Miami|Seattle|New Orleans|Las Vegas|Washington, D.C.|Detroit|Venice|Lisbon|Stockholm|Copenhagen|Budapest|Athens|Cairo',
+);

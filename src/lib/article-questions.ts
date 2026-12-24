@@ -14,9 +14,13 @@
 import type { BattleQuizQuestion } from '@/lib/battles';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
 import {
+  CATEGORY_FACTS,
+  CATEGORY_PLACES,
+  CITIES,
   COUNTRIES,
   COUNTRY_ALIASES,
   FEATURES,
+  FOODS,
   LIVING_THINGS,
   OCCUPATIONS,
   SPORTS,
@@ -626,6 +630,152 @@ function warQuestion(facts: Facts): Draft | null {
 }
 
 // ---------------------------------------------------------------------------
+// What the categories state
+// ---------------------------------------------------------------------------
+
+const withoutBrackets = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
+
+/** Cards keep this many categories: past it, one that is missing may still be true. */
+const MOST_CATEGORIES = 20;
+const knowsAll = (facts: Facts) => (facts.article.categories ?? []).length < MOST_CATEGORIES;
+
+/** The prompt about this article, with its verb in the right tense and number. */
+function fill(prompt: string, facts: Facts): string {
+  const text = prompt.replace('Where is {name} from', `Where ${facts.be} {name} from`);
+  const plural = text.replace(' is {name}', ' are {name}').replace(' does {name}', ' do {name}');
+  return (facts.plural ? plural : text).replace('{name}', facts.name);
+}
+
+/** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
+function categoryQuestion(facts: Facts): Draft | null {
+  for (const fact of shuffled(CATEGORY_FACTS, facts.random)) {
+    if ((fact.about === 'person') !== facts.isPerson) continue;
+    if (fact.many && !knowsAll(facts)) continue;
+    const answers = (facts.article.categories ?? []).flatMap((name) => {
+      const match = fact.category.exec(name);
+      const answer = match && withoutBrackets(match.slice(1).find(Boolean) ?? '');
+      return answer && !/\d/.test(answer) ? [capital(answer)] : [];
+    });
+    const answer = shuffled(answers, facts.random)[0];
+    if (!answer || sharesWord(facts.article.title, answer)) continue;
+    const wrong = shuffled(fact.wrong, facts.random)
+      .filter((other) => !sharesWord(other, answer) && !mentions(facts.everything, other))
+      .slice(0, 3);
+    if (wrong.length < 3) continue;
+    return {
+      kind: fact.kind,
+      prompt: fill(fact.prompt, facts),
+      answer,
+      wrong,
+      reveals: [answer],
+    };
+  }
+  return null;
+}
+
+/** Three places of the same sort as `answer`, or null when it is none we know. */
+function otherPlaces(facts: Facts, answer: string, spreads: boolean): string[] | null {
+  const absent = (place: string) => place !== answer && !mentions(facts.everything, place);
+  const country = COUNTRIES.find((entry) => entry.name === answer);
+  if (country) {
+    if (!spreads) return otherCountries(facts, country);
+    const regions = new Set([country.region]);
+    const far: string[] = [];
+    for (const other of shuffled(COUNTRIES, facts.random)) {
+      if (regions.has(other.region) || TOO_SMALL.has(other.name)) continue;
+      if (![other.name, ...other.demonyms].every(absent)) continue;
+      regions.add(other.region);
+      far.push(other.name);
+    }
+    return far.slice(0, 3);
+  }
+  if (spreads) return null;
+  for (const bank of [US_STATES, CITIES]) {
+    if (bank.includes(answer)) return shuffled(bank, facts.random).filter(absent).slice(0, 3);
+  }
+  return null;
+}
+
+/** "Films set in Paris", "Fauna of Kenya", "People from Texas". */
+function categoryPlaceQuestion(facts: Facts): Draft | null {
+  // A film can be set in two cities, a person come from three.
+  if (!knowsAll(facts)) return null;
+  for (const rule of shuffled(CATEGORY_PLACES, facts.random)) {
+    if ((rule.about === 'person') !== facts.isPerson) continue;
+    for (const name of shuffled(facts.article.categories ?? [], facts.random)) {
+      const found = withoutBrackets(rule.category.exec(name)?.[1] ?? '');
+      const answer = COUNTRY_ALIASES[found] ?? found;
+      if (!answer || sharesWord(facts.article.title, answer)) continue;
+      const country = COUNTRIES.find((entry) => entry.name === answer);
+      if (country && countryTerms(country).some((term) => sharesWord(facts.article.title, term)))
+        continue;
+      const wrong = otherPlaces(facts, answer, rule.spreads === true);
+      if (!wrong || wrong.length < 3) continue;
+      return {
+        kind: rule.kind,
+        prompt: fill(rule.prompt, facts),
+        answer,
+        wrong,
+        reveals: country ? countryTerms(country) : [answer],
+      };
+    }
+  }
+  return null;
+}
+
+/** "Italian desserts", "Scottish inventions": one country only, or it is a quarrel. */
+function madeInQuestion(facts: Facts): Draft | null {
+  if (facts.isPerson) return null;
+  const made = (facts.article.categories ?? []).filter((name) => FOODS.test(name));
+  const countries = new Set(
+    made.flatMap((name) => {
+      const word = FOODS.exec(name)![1]!;
+      return COUNTRIES.filter((entry) => entry.demonyms.includes(word));
+    }),
+  );
+  const [country] = countries;
+  if (!country || countries.size > 1) return null;
+  if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
+  return {
+    kind: 'origin',
+    prompt: `Which country ${facts.plural ? 'do' : 'does'} ${facts.name} come from?`,
+    answer: country.name,
+    wrong: otherCountries(facts, country),
+    reveals: countryTerms(country),
+  };
+}
+
+/** The decade a film, song or game came out: a guess anyone can reason about, unlike the year. */
+function decadeQuestion(facts: Facts): Draft | null {
+  if (facts.isPerson) return null;
+  const years = (facts.article.categories ?? []).flatMap((name) => {
+    const year =
+      /^(\d{4}) (?:[\p{L}-]+ )*(?:films|songs|singles|albums|debut albums|novels|plays|video games|television series debuts|comics debuts|musicals)$/u.exec(
+        name,
+      )?.[1];
+    return year ? [Number(year)] : [];
+  });
+  const year = Math.min(...years);
+  if (!Number.isFinite(year) || year < 1900 || /\d{4}/.test(facts.article.title)) return null;
+  const decade = Math.floor(year / 10) * 10;
+  // The answer sits anywhere among four decades in a row.
+  const newest = Math.floor(new Date().getFullYear() / 10) * 10;
+  const starts = [0, 1, 2, 3]
+    .map((back) => decade - back * 10)
+    .filter((start) => start >= 1900 && start + 30 <= newest);
+  const start = shuffled(starts, facts.random)[0] ?? newest - 30;
+  return {
+    kind: 'decade',
+    prompt: `In which decade did ${facts.name} first come out?`,
+    answer: `The ${decade}s`,
+    wrong: [0, 10, 20, 30]
+      .map((step) => `The ${start + step}s`)
+      .filter((d) => d !== `The ${decade}s`),
+    reveals: years.map(String),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Questions whose wrong options come from other articles
 // ---------------------------------------------------------------------------
 
@@ -743,6 +893,10 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   regionQuestion,
   placeQuestion,
   centuryQuestion,
+  categoryQuestion,
+  categoryPlaceQuestion,
+  madeInQuestion,
+  decadeQuestion,
 ];
 
 function whole(draft: Draft | null): draft is Draft {
