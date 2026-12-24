@@ -20,6 +20,7 @@ import {
 } from '@/lib/card-seo';
 import { rarityOddsLine } from '@/lib/packs/odds';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
+import { reportCardHref } from '@/lib/report-card';
 import { readerRounds } from '@/lib/reader-rounds';
 import { getLandingCards, getShareCard } from '@/lib/server/cards';
 import { SHARE_SKIN } from '@/lib/server/share-image';
@@ -77,6 +78,7 @@ export default async function CardSharePage({ params }: Props) {
   const rounds = readerRounds(card, others);
   const played = new Set(rounds.flat().map((other) => other.wikiTitle));
   // One card per tier, so the fan shows what the rarities look like.
+  const reportHref = reportCardHref(card);
   const fan = (['RARE', 'SUPER_RARE', 'LEGENDARY', 'ULTRA_RARE'] as const).flatMap(
     (rarity) =>
       others.find((other) => other.rarity === rarity && !played.has(other.wikiTitle)) ?? [],
@@ -164,7 +166,12 @@ export default async function CardSharePage({ params }: Props) {
           >
             CC BY-SA 4.0
           </a>
-          .
+          .{' '}
+          {reportHref ? (
+            <a className="whitespace-nowrap underline" href={reportHref}>
+              Report this card
+            </a>
+          ) : null}
         </p>
       ) : null}
     </div>

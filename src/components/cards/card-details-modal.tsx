@@ -89,6 +89,7 @@ import { moveWithArrows } from '@/components/keyboard-groups';
 import { MarketInsights } from '@/components/cards/market-insights';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
+import { reportCardHref } from '@/lib/report-card';
 import { TIER_LIMITS } from '@/lib/pro';
 import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
@@ -530,6 +531,7 @@ export function CardDetailsModal({
   }
 
   const articleUrl = wikipediaArticleUrl(card.wikiTitle);
+  const reportHref = isShareableCardId(card.id) ? reportCardHref(card) : null;
   const qScore = Math.round((card.qScore ?? qScoreFromDef(card.def)) * 10) / 10;
 
   async function saveTags(next: string[]) {
@@ -943,7 +945,17 @@ export function CardDetailsModal({
                         </button>
                       ) : null}
                     </div>
-                    <p>{attributionText()}</p>
+                    <p>
+                      {attributionText()}{' '}
+                      {reportHref ? (
+                        <a
+                          href={reportHref}
+                          className="whitespace-nowrap underline hover:text-ink-body"
+                        >
+                          Report this card
+                        </a>
+                      ) : null}
+                    </p>
                     {artwork ? (
                       <div className="space-y-1">
                         <p>Artwork: {artwork.credit}. Cropped for card display.</p>
