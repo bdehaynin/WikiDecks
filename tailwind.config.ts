@@ -1,42 +1,11 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * Rarity is the single most important visual signal in this game, so each tier
- * gets a dedicated token pair (`*-base` / `*-glow`) instead of being assembled
- * ad-hoc in components. The palette runs cool -> hot as rarity climbs, and
- * matches each tier's card-frame colour in the design handoff (`WikiCard.dc.html`)
- * so a rarity badge elsewhere in the app reads as the same colour as the card
- * itself. Theme-invariant: cards keep one frame colour in light and dark.
- *
- * These values are mirrored by the `RARITY_*` constants in `src/lib/scoring.ts`,
- * which is the source of truth for tier names and ordering.
+ * Rarity is the single most important visual signal in this game, so each tier has its own
+ * token. The hues follow the card faces (green, blue, violet, pink, orange, gold), and
+ * `globals.css` gives each theme a shade that can be read as text on its panels.
  */
-const rarityPalette = {
-  common: {
-    base: '#4fae7c',
-    glow: 'rgba(79, 174, 124, 0.35)',
-  },
-  pc: {
-    base: '#5ea2e8',
-    glow: 'rgba(94, 162, 232, 0.35)',
-  },
-  rare: {
-    base: '#9a7ff0',
-    glow: 'rgba(154, 127, 240, 0.4)',
-  },
-  'super-rare': {
-    base: '#ec7fbf',
-    glow: 'rgba(236, 127, 191, 0.45)',
-  },
-  'ultra-rare': {
-    base: '#eda72e',
-    glow: 'rgba(237, 167, 46, 0.5)',
-  },
-  legendary: {
-    base: '#e29a12',
-    glow: 'rgba(226, 154, 18, 0.55)',
-  },
-} as const;
+const RARITY_TOKENS = ['common', 'pc', 'rare', 'super-rare', 'ultra-rare', 'legendary'] as const;
 
 /**
  * The new accent is a single sky-blue family (Tailwind's own stock `sky`
@@ -108,10 +77,7 @@ const config: Config = {
     extend: {
       colors: {
         rarity: Object.fromEntries(
-          Object.entries(rarityPalette).map(([tier, colors]) => [
-            tier,
-            { DEFAULT: colors.base, glow: colors.glow },
-          ]),
+          RARITY_TOKENS.map((tier) => [tier, themed(`var(--rarity-${tier})`)]),
         ),
         surface: {
           DEFAULT: themed('var(--surface)'),
