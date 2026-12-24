@@ -57,9 +57,23 @@ export interface WeeklyContestBoard {
   } | null;
 }
 
-/** SQL condition on `c` (cards) for the week's theme. */
+/**
+ * SQL condition on `c` (cards) for the week's theme.
+ *
+ * Wikipedia's tree of categories puts "1998 births" as near to Nature as to History, so every
+ * footballer and singer with nothing nearer carries both. In a week about animals, plants and
+ * landscapes those people do not count; naturalists do, since their own subjects are nearer.
+ */
 function themeCondition(theme: ContestTheme) {
-  return Prisma.sql`c."themedPackKeys" @> ARRAY[${theme.slug}]::text[]`;
+  const inTheme = Prisma.sql`c."themedPackKeys" @> ARRAY[${theme.slug}]::text[]`;
+  if (theme.slug !== 'nature-environment') return inTheme;
+  return Prisma.sql`${inTheme} AND NOT (
+    c."themedPackKeys" @> ARRAY['history-society']::text[]
+    AND EXISTS (
+      SELECT 1 FROM unnest(c.categories) AS category
+      WHERE category ~ '^[0-9]+s?( BC)? (births|deaths)$'
+    )
+  )`;
 }
 
 const pointsCase = Prisma.raw(
