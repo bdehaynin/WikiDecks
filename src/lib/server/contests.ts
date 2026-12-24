@@ -17,7 +17,7 @@ import { RARITY_TIERS, rarityRank } from '@/lib/scoring';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { CARD_FACE_SELECT } from './card-face-select';
 import { faceRowToDisplayCard } from './season-recap';
-import { isTransactionConflict } from './transaction-errors';
+import { retryPayout } from './transaction-errors';
 
 type Week = ReturnType<typeof guildWeek>;
 
@@ -278,75 +278,67 @@ export async function settleContestWeek(now = Date.now()) {
     create: { weekKey: previous.key, theme: theme.slug },
     update: {},
   });
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          const contest = await tx.weeklyContest.findUniqueOrThrow({
-            where: { weekKey: previous.key },
-          });
-          if (contest.settledAt) {
-            return {
-              alreadySettled: true,
-              week: previous.key,
-              participants: 0,
-              coins: 0,
-              proPacks: 0,
-            };
-          }
-          const rows = await tx.$queryRaw<RankedRow[]>(Prisma.sql`
+  return retryPayout(() =>
+    prisma.$transaction(
+      async (tx) => {
+        // A second tick waits here, then finds the week settled.
+        await tx.$queryRaw`SELECT 1 FROM weekly_contests WHERE "weekKey" = ${previous.key} FOR UPDATE`;
+        const contest = await tx.weeklyContest.findUniqueOrThrow({
+          where: { weekKey: previous.key },
+        });
+        if (contest.settledAt) {
+          return {
+            alreadySettled: true,
+            week: previous.key,
+            participants: 0,
+            coins: 0,
+            proPacks: 0,
+          };
+        }
+        const rows = await tx.$queryRaw<RankedRow[]>(Prisma.sql`
             ${scoresSql(previous, theme)} ORDER BY rank
           `);
-          let coins = 0;
-          let proPacks = 0;
-          const results: Prisma.ContestResultCreateManyInput[] = [];
-          // One write per prize amount, not per player: thousands of single writes
-          // would run past the transaction's time limit and nobody would be paid.
-          const byAmount = new Map<number, string[]>();
-          for (const row of rows) {
-            const prize = contestPrize(row.rank, row.score);
-            if (prize.coins > 0) {
-              byAmount.set(prize.coins, [...(byAmount.get(prize.coins) ?? []), row.userId]);
-            }
-            coins += prize.coins;
-            if (prize.proPack) proPacks += 1;
-            results.push({
-              userId: row.userId,
-              weekKey: previous.key,
-              theme: theme.slug,
-              rank: row.rank,
-              score: row.score,
-              coins: prize.coins,
-              // The winner opens the PRO pack later, from the Packs page.
-              proPack: prize.proPack,
-            });
-          }
-          for (const [amount, ids] of byAmount) {
-            await tx.user.updateMany({
-              where: { id: { in: ids } },
-              data: { coins: { increment: amount } },
-            });
-          }
-          if (results.length > 0) {
-            await tx.contestResult.createMany({ data: results, skipDuplicates: true });
-          }
-          await tx.weeklyContest.update({
-            where: { weekKey: previous.key },
-            data: { theme: theme.slug, settledAt: new Date(now) },
-          });
-          return {
-            alreadySettled: false,
-            week: previous.key,
+        let coins = 0;
+        let proPacks = 0;
+        const results: Prisma.ContestResultCreateManyInput[] = [];
+        for (const row of rows) {
+          const prize = contestPrize(row.rank, row.score);
+          coins += prize.coins;
+          if (prize.proPack) proPacks += 1;
+          results.push({
+            userId: row.userId,
+            weekKey: previous.key,
             theme: theme.slug,
-            participants: results.length,
-            coins,
-            proPacks,
-          };
-        },
-        { isolationLevel: 'Serializable', timeout: 120_000 },
-      );
-    } catch (error) {
-      if (attempt >= 2 || !isTransactionConflict(error)) throw error;
-    }
-  }
+            rank: row.rank,
+            score: row.score,
+            coins: prize.coins,
+            // The winner opens the PRO pack later, from the Packs page.
+            proPack: prize.proPack,
+          });
+        }
+        if (results.length > 0) {
+          await tx.contestResult.createMany({ data: results });
+        }
+        await tx.weeklyContest.update({
+          where: { weekKey: previous.key },
+          data: { theme: theme.slug, settledAt: new Date(now) },
+        });
+        // Last and in one go: everyone paid is locked until the transaction ends.
+        await tx.$executeRaw`
+            UPDATE users u SET coins = u.coins + r.coins, "updatedAt" = CURRENT_TIMESTAMP
+            FROM contest_results r
+            WHERE r."weekKey" = ${previous.key} AND r."userId" = u.id AND r.coins > 0
+          `;
+        return {
+          alreadySettled: false,
+          week: previous.key,
+          theme: theme.slug,
+          participants: results.length,
+          coins,
+          proPacks,
+        };
+      },
+      { timeout: 120_000 },
+    ),
+  );
 }

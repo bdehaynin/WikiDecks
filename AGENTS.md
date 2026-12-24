@@ -269,3 +269,6 @@ One line each, newest last.
 - 2026-12-24: the trigram index is slow for words of one or two letters: "of" or "10" in the Catalog
   took 15 s on the live site. Ask for title starts as ranges (`titleStartsWith()`), and give any
   search over all cards a time limit with a second way to answer (`withinTime()`).
+- 2026-12-24: the weekly payout ran as one Serializable transaction over every active player, so any
+  coin that moved meanwhile undid it, and with 10 changes a second nobody was paid. For a job that
+  writes to many players, write its marker first, pay last in one statement, and use `retryPayout`.

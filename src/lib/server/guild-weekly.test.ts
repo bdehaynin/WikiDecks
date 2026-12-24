@@ -3,7 +3,7 @@ import { guildWeek } from '@/lib/guilds';
 
 const tx = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
-  guildSeason: { findUnique: vi.fn(), create: vi.fn() },
+  guildSeason: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   guildMember: { findMany: vi.fn() },
   user: { updateMany: vi.fn() },
 }));
@@ -71,12 +71,15 @@ describe('weekly guild competition', () => {
       where: { id: { in: ['one', 'two'] } },
       data: { coins: { increment: 100 } },
     });
-    expect(tx.guildSeason.create).toHaveBeenCalledWith({
-      data: { month: 'week:2026-10-12', payouts: result.payouts },
+    expect(tx.guildSeason.create.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.user.updateMany.mock.invocationCallOrder[0]!,
+    );
+    expect(tx.guildSeason.update).toHaveBeenCalledWith({
+      where: { month: 'week:2026-10-12' },
+      data: { payouts: result.payouts },
     });
-    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
-      isolationLevel: 'Serializable',
-    });
+    // Any coin that moved meanwhile would undo a Serializable payout.
+    expect(transaction.mock.calls[0]![1]).not.toHaveProperty('isolationLevel');
   });
 
   it('pays scorers who have left the guild, and not members who scored nothing', async () => {

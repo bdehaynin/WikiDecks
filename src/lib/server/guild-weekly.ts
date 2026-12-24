@@ -2,7 +2,7 @@ import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { guildWeek, WEEKLY_GUILD_REWARDS, WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
-import { isTransactionConflict } from './transaction-errors';
+import { retryPayout } from './transaction-errors';
 
 export interface WeeklyGuildEntry {
   guildId: string;
@@ -68,50 +68,45 @@ export async function weeklyGuildBoard(tx: Prisma.TransactionClient = prisma, no
 export async function settleGuildWeek(now = Date.now()) {
   const previous = guildWeek(guildWeek(now).start.getTime() - 1);
   const key = `week:${previous.key}`;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          const settled = await tx.guildSeason.findUnique({ where: { month: key } });
-          if (settled)
-            return { alreadySettled: true, week: previous.key, payouts: settled.payouts };
-          const { entries } = await weeklyGuildBoard(tx, previous.start.getTime());
-          const payouts = [];
-          // Places go to the best guilds with enough players; smaller ones are skipped.
-          const eligible = entries.filter(
-            (entry) => (entry.playerCount ?? 0) >= WEEKLY_REWARD_MIN_PLAYERS,
-          );
-          for (const [index, entry] of eligible.slice(0, 3).entries()) {
-            const coins = WEEKLY_GUILD_REWARDS[index]!;
-            // Paid to everyone who scored for this guild during the week, even
-            // if they have left it since; members who scored nothing get nothing.
-            const scorers = await tx.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
+  return retryPayout(() =>
+    prisma.$transaction(
+      async (tx) => {
+        const settled = await tx.guildSeason.findUnique({ where: { month: key } });
+        if (settled) return { alreadySettled: true, week: previous.key, payouts: settled.payouts };
+        // The marker first: a second tick waits for it, then finds the week settled.
+        await tx.guildSeason.create({ data: { month: key } });
+        const { entries } = await weeklyGuildBoard(tx, previous.start.getTime());
+        const payouts = [];
+        // Places go to the best guilds with enough players; smaller ones are skipped.
+        const eligible = entries.filter(
+          (entry) => (entry.playerCount ?? 0) >= WEEKLY_REWARD_MIN_PLAYERS,
+        );
+        for (const [index, entry] of eligible.slice(0, 3).entries()) {
+          const coins = WEEKLY_GUILD_REWARDS[index]!;
+          // Paid to everyone who scored for this guild during the week, even
+          // if they have left it since; members who scored nothing get nothing.
+          const scorers = await tx.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
               SELECT a."userId" FROM guild_activities a
               JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
               WHERE a."guildId" = ${entry.guildId}
                 AND a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
               GROUP BY a."userId" HAVING SUM(a.points) >= 1
             `);
-            await tx.user.updateMany({
-              where: { id: { in: scorers.map((s) => s.userId) } },
-              data: { coins: { increment: coins } },
-            });
-            payouts.push({
-              guildId: entry.guildId,
-              place: index + 1,
-              coins,
-              members: scorers.length,
-            });
-          }
-          await tx.guildSeason.create({ data: { month: key, payouts } });
-          return { alreadySettled: false, week: previous.key, payouts };
-        },
-        { isolationLevel: 'Serializable' },
-      );
-    } catch (error) {
-      const uniqueRace =
-        typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
-      if (attempt >= 2 || (!isTransactionConflict(error) && !uniqueRace)) throw error;
-    }
-  }
+          await tx.user.updateMany({
+            where: { id: { in: scorers.map((s) => s.userId) } },
+            data: { coins: { increment: coins } },
+          });
+          payouts.push({
+            guildId: entry.guildId,
+            place: index + 1,
+            coins,
+            members: scorers.length,
+          });
+        }
+        await tx.guildSeason.update({ where: { month: key }, data: { payouts } });
+        return { alreadySettled: false, week: previous.key, payouts };
+      },
+      { timeout: 60_000 },
+    ),
+  );
 }
