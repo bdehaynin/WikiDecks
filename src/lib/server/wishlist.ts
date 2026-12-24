@@ -186,10 +186,16 @@ export async function removeWishlist(
   userId: string,
   input: { cardId?: string; wikiTitle?: string },
 ): Promise<{ removed: boolean }> {
+  // A want added before the article had a card carries only its title.
+  const card = input.cardId
+    ? await prisma.card.findUnique({ where: { id: input.cardId }, select: { wikiTitle: true } })
+    : null;
   const result = await prisma.profileWishlist.deleteMany({
     where: {
       userId,
-      ...(input.cardId ? { cardId: input.cardId } : { wikiTitle: input.wikiTitle }),
+      ...(input.cardId
+        ? { OR: [{ cardId: input.cardId }, ...(card ? [{ wikiTitle: card.wikiTitle }] : [])] }
+        : { wikiTitle: input.wikiTitle }),
     },
   });
   return { removed: result.count > 0 };

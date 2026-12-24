@@ -140,6 +140,8 @@ export async function saveBattleDeck(userId: string, input: DeckInput): Promise<
   if (owned !== input.userCardIds.length) return { kind: 'not_owned' };
 
   return prisma.$transaction(async (tx) => {
+    // Saves sent together would each count the decks before the others were added.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const existing = await tx.battleDeck.findUnique({
       where: { userId_name: { userId, name: input.name } },
       select: { id: true },

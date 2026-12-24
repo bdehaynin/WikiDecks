@@ -418,7 +418,32 @@ export async function canBuildBattleDeck(tx: Tx, userId: string): Promise<boolea
       .filter((lock) => BATTLE_UNAVAILABLE_LOCKS.includes(lock.reason))
       .map((lock) => lock.userCardId),
   );
-  return copies.filter((copy) => !locked.has(copy.id)).length >= BATTLE_DECK_CARDS;
+  const free = copies.length - locked.size;
+  if (free >= BATTLE_DECK_CARDS || locked.size === 0) return free >= BATTLE_DECK_CARDS;
+  // Another copy of an article whose first copy is taken serves just as well.
+  const spares = await tx.userCard.findMany({
+    where: {
+      userId,
+      inAuction: false,
+      id: { notIn: [...locked] },
+      cardId: { in: copies.filter((copy) => locked.has(copy.id)).map((copy) => copy.cardId) },
+    },
+    take: DECK_CHECK_SAMPLE,
+    select: { id: true, cardId: true },
+  });
+  if (spares.length === 0) return false;
+  const taken = new Set(
+    (
+      await collectionLocks(
+        tx,
+        spares.map((copy) => copy.id),
+      )
+    )
+      .filter((lock) => BATTLE_UNAVAILABLE_LOCKS.includes(lock.reason))
+      .map((lock) => lock.userCardId),
+  );
+  const again = new Set(spares.filter((copy) => !taken.has(copy.id)).map((copy) => copy.cardId));
+  return free + again.size >= BATTLE_DECK_CARDS;
 }
 
 export async function createPendingBattle(tx: Tx, challengerId: string, opponentId: string) {
