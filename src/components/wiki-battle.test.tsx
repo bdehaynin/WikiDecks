@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
+import type { BattleQuizQuestion } from '@/lib/battles';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiBattleMatch } from '@/components/wiki-battle-match';
 import { WikiBattleParty } from '@/components/wiki-battle-party';
 import { readBattle, readParty, updateBattle, updateParty } from '@/lib/wiki-battle-client';
 import {
-  articleQuiz,
   publicBattle,
   publicParty,
   type BattleCard,
@@ -36,6 +36,15 @@ vi.mock('@/lib/use-visible-polling', async () => {
     },
   };
 });
+
+/** Three questions of the kind the game builds itself. */
+const built: BattleQuizQuestion[] = [0, 1, 2].map((n) => ({
+  id: `article-${n}`,
+  prompt: `What is Earth, take ${n}?`,
+  options: ['Terrestrial planet', 'Moon of Mars', 'Dwarf star', 'Gas giant'],
+  answerIndex: 0,
+  explanation: 'Earth is a terrestrial planet.',
+}));
 
 const card: BattleCard = {
   id: 'article',
@@ -78,7 +87,7 @@ beforeEach(() => {
       { id: 'b', username: 'Beta', deck: [], hp: 200, maxHp: 200, used: [] },
     ],
     turnUserId: 'a',
-    quizzes: { copy: articleQuiz(card, () => 0.5) },
+    quizzes: { copy: structuredClone(built) },
     pending: { cardId: 'copy', attackerId: 'a', answers: [] },
     history: [],
     winnerId: null,
@@ -90,7 +99,7 @@ beforeEach(() => {
       { id: 'b', username: 'Beta', card: null, score: 0 },
       { id: 'c', username: 'Gamma', card: null, score: 0 },
     ],
-    questions: [{ card, proposedBy: 'Alpha', quiz: articleQuiz(card, () => 0.5)[0]! }],
+    questions: [{ card, proposedBy: 'Alpha', quiz: built[0]! }],
     index: 0,
     phase: 'question',
     endsAt: Date.now() + 15000,

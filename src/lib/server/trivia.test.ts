@@ -14,7 +14,6 @@ vi.mock('@/lib/prisma', () => ({
 
 import { prisma } from '@/lib/prisma';
 import {
-  articleBody,
   buildTriviaPrompt,
   duplicateQuestionReason,
   generateTriviaForCard,
@@ -28,6 +27,7 @@ import {
   loadTriviaQuizzes,
   obviousQuestionReason,
   stiffWordingReason,
+  tooSpecificReason,
   MAX_TRIVIA_SOURCE_CHARS,
   MAX_OPTION_WORDS,
   MAX_QUESTION_WORDS,
@@ -155,28 +155,24 @@ describe('validateTriviaGeneration', () => {
 });
 
 describe('buildTriviaPrompt', () => {
-  it('grounds the prompt in the article body and asks for the exact count', () => {
+  it('grounds the prompt in the whole article and asks for the exact count', () => {
     const prompt = buildTriviaPrompt(card, 3);
     const article = prompt.user.slice(prompt.user.indexOf('ARTICLE TEXT:'));
     expect(article).toContain('Ordovician limestone');
     expect(article).toContain('first confirmed ascent in 1953');
-    // The lead is the card's own text: it is not a source for questions.
-    expect(article).not.toContain("Earth's highest mountain above sea level");
+    // The opening holds what the subject is known for, and battles never show it.
+    expect(article).toContain("Earth's highest mountain above sea level");
     expect(prompt.user).toContain('exactly 3');
     expect(prompt.user).toContain('Mountains of Nepal');
     expect(prompt.system).toMatch(/Never make the answer guessable from the card title/);
-    expect(prompt.system).toMatch(/A person who knows the topic/);
+    expect(prompt.system).toMatch(/has a fair chance/);
   });
 
-  it('lists the card text as facts to avoid, since players can read it', () => {
-    const prompt = buildTriviaPrompt(card, 1);
-    const cardText = prompt.user.slice(
-      prompt.user.indexOf('CARD TEXT'),
-      prompt.user.indexOf('ARTICLE TEXT:'),
-    );
-    expect(cardText).toContain(card.extract);
-    expect(prompt.system).toMatch(/Never ask about anything the CARD TEXT states/);
-    expect(buildTriviaPrompt({ ...card, extract: '' }, 1).user).toContain(card.snippet);
+  it('rules out missing words, exact dates and figures, and obscure names', () => {
+    const { system } = buildTriviaPrompt(card, 1);
+    expect(system).toMatch(/Never a sentence with a\s+word missing/);
+    expect(system).toMatch(/Never ask for an exact date, year/);
+    expect(system).toMatch(/Never ask for the name of a minor person/);
   });
 });
 
@@ -273,6 +269,38 @@ describe('obviousQuestionReason', () => {
   });
 });
 
+describe('tooSpecificReason', () => {
+  const ask = (text: string, answer = 'Himalayas') =>
+    tooSpecificReason({ question: text, options: [answer, 'b', 'c', 'd'], correctIndex: 0 });
+
+  it.each([
+    ['How many crew did this seaplane carry?', 'Four'],
+    ['What percentage of ad revenue goes to the uploader?', '55 percent'],
+    ['On what date did the company open?', '4 July 1911'],
+    ['When did the company open its doors?', 'July 1911'],
+    ['Which anniversary did it mark?', '1911'],
+    ['The delay before the vote lasted what?', 'Sixteen days'],
+  ])('refuses "%s"', (text, answer) => {
+    expect(ask(text, answer)).toBe('asks for an exact date or figure');
+  });
+
+  it('refuses a sentence with a word missing', () => {
+    expect(ask('Everest stands in the _____ of Asia.')).toBe('fill in the blank');
+    expect(ask('Complete the sentence: Everest stands in?')).toBe('fill in the blank');
+    expect(ask('Everest stands in this range.')).toBe('not a question');
+  });
+
+  it.each([
+    ['Why did Thailand block YouTube in 2007?', 'A video insulting the king'],
+    ['In which decade did it become popular?', '1920s'],
+    ['What did AlphaFold learn to predict?', 'The 3D structure of a protein'],
+    ['Which novel gave the film its plot?', '1984 by George Orwell'],
+    ['Which month-long festival inspired it?', 'Ramadan'],
+  ])('accepts "%s"', (text, answer) => {
+    expect(ask(text, answer)).toBeNull();
+  });
+});
+
 describe('withRetries', () => {
   it('retries transient failures and returns the eventual result', async () => {
     const fn = vi
@@ -296,15 +324,31 @@ describe('generateTriviaForCard quality rules', () => {
     return { generate: vi.fn(async () => response) };
   }
 
-  it.each([
-    ['no fetched article', { ...card, article: undefined }],
-    ['an article that is only a lead', { ...card, article: card.extract }],
-  ])('skips a card with %s, never falling back to its own text', async (_label, source) => {
+  it('skips a card with next to no text', async () => {
     const llm = client({ questions: [] });
-    const outcome = await generateTriviaForCard({ card: source, perCard: 3, client: llm });
+    const empty = { ...card, article: '', extract: 'A mountain.' };
+    const outcome = await generateTriviaForCard({ card: empty, perCard: 3, client: llm });
     expect(outcome).toEqual({ status: 'no_source' });
     expect(llm.generate).not.toHaveBeenCalled();
     expect(mock.triviaQuestion.findMany).not.toHaveBeenCalled();
+  });
+
+  it('drops a question that asks for a date', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
+    const dated = question({
+      question: 'In which year was the summit first reached?',
+      options: ['1953', '1951', '1956', '1949'],
+    });
+    const outcome = await generateTriviaForCard({
+      card,
+      perCard: 1,
+      client: client({ questions: [dated] }),
+      retry: noSleep,
+    });
+    expect(outcome).toMatchObject({
+      inserted: 0,
+      rejected: [expect.stringContaining('asks for an exact date or figure')],
+    });
   });
 
   it('drops questions that give their answer away and stores the rest', async () => {
@@ -623,16 +667,16 @@ describe('replayable pools', () => {
     expect(triviaPoolTarget(5, 1, 200)).toBe(1);
   });
 
-  it('uses the article past its lead, capped, and never the card text', () => {
-    expect(triviaSource(card).startsWith('== Geology ==')).toBe(true);
+  it('uses the whole article, capped, and the card text only without one', () => {
+    expect(triviaSource(card).startsWith("Mount Everest is Earth's highest")).toBe(true);
     const long = `Lead.\n\n== History ==\n${'x '.repeat(20_000)}`;
     expect(triviaSource({ ...card, article: long }).length).toBeLessThanOrEqual(
       MAX_TRIVIA_SOURCE_CHARS,
     );
-    expect(triviaSource({ ...card, article: 'Only a lead paragraph.' })).toBe('');
-    expect(triviaSource({ ...card, article: undefined })).toBe('');
-    // A level-3 heading alone doesn't start the body; the first section does.
-    expect(articleBody('Lead.\n=== Sub ===\nx\n== Main ==\ny')).toBe('== Main ==\ny');
+    // Most articles are only an opening: they get questions too.
+    expect(triviaSource({ ...card, article: card.extract })).toBe(card.extract);
+    expect(triviaSource({ ...card, article: undefined })).toBe(card.extract);
+    expect(triviaSource({ ...card, article: 'A stub.' })).toBe('');
   });
 
   it('cuts a long article evenly across its sections instead of keeping only the start', () => {
@@ -709,8 +753,7 @@ describe('replayable pools', () => {
 
   it('asks for questions spread across sections, in natural wording', () => {
     const { system } = buildTriviaPrompt(card, 4);
-    expect(system).toContain('Cover the whole article');
-    expect(system).toContain('no more than two questions in this batch from any one');
+    expect(system).toMatch(/no more than three questions in this\s+batch from any one section/);
     expect(system).toContain('"the subject"');
   });
 
