@@ -8,11 +8,15 @@
 
 /** A search as typed: straight quotes, single spaces, no space around it. */
 export function typedText(value: string | null | undefined): string {
-  return (value ?? '')
-    .replace(/[\u2018\u2019\u02BC\u2032]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    (value ?? '')
+      // PostgreSQL refuses a null character in any text.
+      .replaceAll('\0', '')
+      .replace(/[\u2018\u2019\u02BC\u2032]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 /**
