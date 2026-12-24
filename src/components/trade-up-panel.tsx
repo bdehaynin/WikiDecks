@@ -448,6 +448,22 @@ export function TradeUpPanel() {
             </div>
           </div>
         ) : null}
+        {/* On a wide screen the reward has its own half: show what is at stake until it lands. */}
+        {!result && !bulkResult && successor ? (
+          <div
+            aria-hidden
+            data-testid="trade-up-prize"
+            className={cn(
+              'mx-auto hidden aspect-[5/7] w-full max-w-[19rem] flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-current bg-surface-sunken/60 lg:flex',
+              RARITY_TEXT[successor as RarityTier],
+            )}
+          >
+            <span className="text-8xl font-bold">?</span>
+            <span className="text-lg font-semibold">
+              1 {RARITY_LABELS[successor as RarityTier]}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {confirming ? (
