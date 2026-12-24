@@ -22,6 +22,8 @@
  * 4. Credit the license, not a photographer name you haven't confirmed.
  */
 
+import { isInterfaceGraphic } from './article-images';
+
 export interface ArtworkOverride {
   /** Verified thumbnail URL (HTTP 200, image/jpeg at time of writing). */
   url: string;
@@ -136,5 +138,7 @@ export function resolveCardImage(input: CardImageInput): ResolvedCardImage {
   if (override) {
     return { url: override.url, isCustom: true, credit: override.credit };
   }
-  return { url: input.imageUrl ?? null, isCustom: false, credit: null };
+  // Older imports kept table icons and invisible spacers: such a card shows as one without a picture.
+  const url = input.imageUrl && !isInterfaceGraphic(input.imageUrl) ? input.imageUrl : null;
+  return { url, isCustom: false, credit: null };
 }

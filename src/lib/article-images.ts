@@ -10,6 +10,17 @@ const UI_IMAGE_PATTERNS = [
   /^(?:information[ _-]icon|commons[ _-]logo|wikimedia[ _-]logo|wikipedia[ _-]logo|wikispecies[ _-]logo|wikidata[ _-]logo)(?:[ _.-]|$)/i,
   /^symbol[ _-](?:support|oppose|neutral|question|delete|keep|comment|vote)(?:[ _.-]|$)/i,
   /^(?:ambox|imbox|ombox|fmbox|tmbox|cmbox|editicon|stubicon)(?:[ _.-]|$)/i,
+  // Table marks: empty spacers, cards, arrows, ticks, injuries, padlocks and medal dots.
+  /^(?:hd[ _-])?(?:transparent[ _-]?(?:placeholder|picture)?|placeholder|blank|spacer|county[ _-]blank)\.(?:svg|png|gif)$/i,
+  /^(?:(?:double[ _-])?(?:red|yellow)|yellow[ _-]red)[ _-]cards?\.(?:svg|png|gif)$/i,
+  /^(?:\d?(?:up|down|left|right)[ _-]?arrow|(?:green|red|blue|yellow|black|gr[ae]y)[ _-]arrow|arrow[ _-](?:green|red|blue|yellow|black|gr[ae]y)|greenbutton)(?:[ _-](?:up|down|left|right|green|red|blue|darker|rightarrow|\d+))*\.(?:svg|png|gif)$/i,
+  /^(?:blue|orange|red|black|green)[ _-]x\.svg$/i,
+  /^(?:(?:yes|x|green|red|b)[ _-](?:check|mark|tick)|check[ _-][\w-]+|\d*tick)\.(?:svg|png|gif)$/i,
+  /^(?:injury[ _-]icon(?:[ _-]\d)?|tv-icon-\d|icon[ _-]tools|soccerball(?:[ _-]shade)?|soccer[ _-]field[ _-]transparant|fireicon|bullseye\d?)\.(?:svg|png|gif)$/i,
+  /^(?:button(?:blue|black|red|green|yellow)|disc[ _-]plain[ _-]\w+|solid[ _-](?:blue|red|green|yellow|black|white|orange|gr[ae]y)|home and visitor team legend)\.(?:svg|png|gif)$/i,
+  /^(?:action[ _-]lock[ _-]|lock-(?:gr[ae]y|red|green|blue|yellow))/i,
+  /^(?:gold|silver|bronze)[ _-]medal(?:[ _-](?:blank|icon|with cup|with_cup|world centered-2|world_centered-2|\(\w+\)))?\.svg$/i,
+  /^(?:flag[ _-]of[ _-]none|\d+flag\(plain\)w|legislation\.gov\.uk[ _-]external|(?:wikisource|wiktionary|wikiquote|wikivoyage)-logo)\.(?:svg|png|gif)$/i,
 ];
 
 /**
@@ -59,6 +70,12 @@ export function articleImageFileName(value: string): string | null {
   );
 }
 
+/** An icon Wikipedia uses in tables and notices, or an empty spacer: never what a card is about. */
+export function isInterfaceGraphic(value: string): boolean {
+  const name = articleImageFileName(value);
+  return name !== null && UI_IMAGE_PATTERNS.some((pattern) => pattern.test(name));
+}
+
 /** Allow real image formats, including SVG diagrams, but exclude maintenance graphics. */
 export function isArticleImage(value: string): boolean {
   const name = articleImageFileName(value);
@@ -74,6 +91,12 @@ export function isArticleImage(value: string): boolean {
 export function articleImagePriority(value: string): number {
   const name = articleImageFileName(value) ?? '';
   if (/(?:^|[ -])(?:flag|coat of arms)(?:[ .-]|$)/i.test(name)) return 2;
+  // Decorations of results tables: county and jockey colours, cycling jerseys, ensigns, badges.
+  if (
+    /^(?:flagge|colou?rs of|jersey|owner|lang status|youtube)[ _.-]/i.test(name) ||
+    /(?:^|[ -])(?:ensign|colou?rs|silhouette)(?:[ .-]|$)/i.test(name)
+  )
+    return 2;
   if (/(?:^|[ -])(?:map|locator|location|pictogram|icon)(?:[ .-]|$)/i.test(name)) return 1;
   return 0;
 }

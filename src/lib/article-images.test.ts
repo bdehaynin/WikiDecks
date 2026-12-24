@@ -3,6 +3,7 @@ import {
   articleImageFileName,
   articleImagePriority,
   isArticleImage,
+  isInterfaceGraphic,
   isArticleImageReferenced,
 } from './article-images';
 
@@ -89,4 +90,58 @@ it('withholds the listed pictures, as a file name or a thumbnail address', () =>
       'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Bundu_girls_whitened.jpg/330px-Bundu_girls_whitened.jpg?utm_source=x',
     ),
   ).toBe(false);
+});
+
+it('knows the icons and empty spacers of results tables', () => {
+  for (const name of [
+    'TransparentPlaceholder.png',
+    'Blank.svg',
+    'Red_card.svg',
+    'Double_yellow_card.svg',
+    '1downarrow_red.svg',
+    'Green_Arrow_Up.svg',
+    'Green_Arrow_Up_Darker.svg',
+    'Right_arrow.svg',
+    'Injury_icon_2.svg',
+    'TV-icon-2.svg',
+    'Soccerball_shade.svg',
+    'Blue_x.svg',
+    'Yes_check.svg',
+    '031tick.png',
+    'Action_lock_2_-_orange.svg',
+    'Lock-gray-alt-2.svg',
+    'Bronze_medal_blank.svg',
+    'Gold_medal_with_cup.svg',
+    'Bronze_medal_(Americas).svg',
+    'Flag_of_None.svg',
+    '23Flag(Plain)W.svg',
+    'HD_transparent_picture.png',
+    'Solid_blue.svg',
+  ])
+    expect(isInterfaceGraphic(name), name).toBe(true);
+  expect(
+    isInterfaceGraphic(
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Red_card.svg/1280px-Red_card.svg.png?utm_source=en.wikipedia.org',
+    ),
+  ).toBe(true);
+  for (const name of [
+    'YouTube_2024.svg',
+    'Christian_cross.svg',
+    'Blank_vowel_trapezoid.svg',
+    'Arrow_Lakes_Generating_Station.jpg',
+    'Tick.jpg',
+    'Solid_Snake.png',
+    'Solid_oxide_fuel_cell.svg',
+    'Placeholder_(band).jpg',
+    'Red_X_(film).jpg',
+    'Icon_Aircraft.jpg',
+    'Green_Arrow.jpg',
+    'Lock-in_amplifier.svg',
+    'Evers_baseball_card.jpg',
+    '/card-map/48.850,2.350.svg',
+  ])
+    expect(isInterfaceGraphic(name), name).toBe(false);
+  expect(articleImagePriority('Colours_of_Cork.svg')).toBeGreaterThan(
+    articleImagePriority('Cork_final_2009.jpg'),
+  );
 });
