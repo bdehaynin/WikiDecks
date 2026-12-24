@@ -15,10 +15,10 @@ import {
   ensureOAuthUser,
   ipFromSignInRequest,
   loginAttemptAllowed,
-  oauthUsernameCandidates,
-  sanitizeOAuthUsername,
   SESSION_RECHECK_MS,
 } from './auth';
+import { isNeutralUsername, neutralUsernames } from './neutral-username';
+import { parseUsername } from './username';
 
 /** Stands in for the shared attempts table: one more hit per bucket and call. */
 const attempts = vi.hoisted(() => new Map<unknown, number>());
@@ -45,34 +45,6 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('sanitizeOAuthUsername', () => {
-  it('keeps clean names, trimming spaces', () => {
-    expect(sanitizeOAuthUsername('Ada Lovelace', 'ada@example.com')).toBe('AdaLovelace');
-    expect(sanitizeOAuthUsername('  taylor-swift_13  ', 't@example.com')).toBe('taylor-swift_13');
-  });
-
-  it('falls back to the email local part when the name is missing', () => {
-    expect(sanitizeOAuthUsername(null, 'grace.hopper@example.com')).toBe('gracehopper');
-    expect(sanitizeOAuthUsername('', 'alan@turing.test')).toBe('alan');
-  });
-
-  it('falls back to trainer when nothing usable remains', () => {
-    expect(sanitizeOAuthUsername('!!!', '!!!@example.com')).toBe('trainer');
-    expect(sanitizeOAuthUsername(null, 'ab@example.com')).toBe('trainer');
-  });
-
-  it('skips a Google name that could pass for the game or its staff', () => {
-    expect(sanitizeOAuthUsername('WikiDecks Team', 'sam.lee@example.com')).toBe('samlee');
-    expect(sanitizeOAuthUsername('Admin', 'admin@example.com')).toBe('trainer');
-  });
-
-  it('truncates to the 24-character register limit', () => {
-    expect(
-      sanitizeOAuthUsername('averylongdisplaynamethatkeepsgoing', 'x@example.com').length,
-    ).toBeLessThanOrEqual(24);
-  });
-});
-
 describe('ensureOAuthUser signup grant', () => {
   it('starts fresh OAuth accounts at zero WikiCoins with a full 10-pack pile', async () => {
     mockedFind.mockResolvedValue(null);
@@ -82,7 +54,7 @@ describe('ensureOAuthUser signup grant', () => {
       email: 'a@x',
       avatar: null,
     } as never);
-    await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    await ensureOAuthUser({ email: 'a@x' });
     expect(mockedCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ coins: 0, freeBoosters: BOOSTER_CAP }),
@@ -99,7 +71,7 @@ describe('ensureOAuthUser signup grant', () => {
       avatar: null,
       emailVerifiedAt: new Date('2026-12-01T00:00:00Z'),
     } as never);
-    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    const result = await ensureOAuthUser({ email: 'a@x' });
     expect(result.id).toBe('u-9');
     // No provision, no reset: the stored balance and refill clock survive login.
     // (`prisma.user` here exposes no `update` at all, so any write attempt
@@ -117,7 +89,7 @@ describe('ensureOAuthUser signup grant', () => {
       avatar: null,
       emailVerifiedAt: null,
     } as never);
-    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    const result = await ensureOAuthUser({ email: 'a@x' });
     expect(result).toEqual({ id: 'u-7', username: 'Ada', email: 'a@x', avatar: null });
     expect(update).toHaveBeenCalledWith({
       where: { id: 'u-7' },
@@ -131,7 +103,7 @@ describe('ensureOAuthUser signup grant', () => {
   });
 });
 
-describe('ensureOAuthUser when the Google name is taken', () => {
+describe('ensureOAuthUser when the neutral name is taken', () => {
   const uniqueError = () =>
     Object.assign(new Error('Unique constraint failed on the constraint: `users_username_key`'), {
       code: 'P2002',
@@ -139,9 +111,7 @@ describe('ensureOAuthUser when the Google name is taken', () => {
 
   it('skips a name owned by someone else, in any letter case, and takes the next one', async () => {
     mockedFind.mockResolvedValue(null);
-    mockedFindFirst.mockImplementation((async (args: {
-      where: { username: { equals: string } };
-    }) => (args.where.username.equals === 'Ada' ? { id: 'other' } : null)) as never);
+    mockedFindFirst.mockResolvedValueOnce({ id: 'other' } as never).mockResolvedValueOnce(null);
     mockedCreate.mockImplementation((async (args: { data: { username: string } }) => ({
       id: 'u-2',
       username: args.data.username,
@@ -149,12 +119,13 @@ describe('ensureOAuthUser when the Google name is taken', () => {
       avatar: null,
     })) as never);
 
-    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    const result = await ensureOAuthUser({ email: 'a@x' });
 
-    expect(result.username).toBe('Ada-2');
-    expect(mockedFindFirst).toHaveBeenCalledWith(
+    expect(isNeutralUsername(result.username)).toBe(true);
+    expect(mockedFindFirst).toHaveBeenCalledTimes(2);
+    expect(mockedFindFirst).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { username: { equals: 'Ada', mode: 'insensitive' } },
+        where: { username: { equals: result.username, mode: 'insensitive' } },
       }),
     );
     expect(mockedCreate).toHaveBeenCalledTimes(1);
@@ -172,9 +143,11 @@ describe('ensureOAuthUser when the Google name is taken', () => {
       avatar: null,
     })) as never);
 
-    const result = await ensureOAuthUser({ email: 'a@x', name: 'Ada' });
+    const result = await ensureOAuthUser({ email: 'a@x' });
 
-    expect(result).toEqual({ id: 'u-3', username: 'Ada-2', email: 'a@x', avatar: null });
+    expect(result).toMatchObject({ id: 'u-3', email: 'a@x' });
+    expect(isNeutralUsername(result.username)).toBe(true);
+    expect(mockedCreate).toHaveBeenCalledTimes(2);
   });
 
   it('signs into the row that won when the same email was created concurrently', async () => {
@@ -183,7 +156,7 @@ describe('ensureOAuthUser when the Google name is taken', () => {
     mockedFindFirst.mockResolvedValue(null);
     mockedCreate.mockRejectedValueOnce(uniqueError());
 
-    await expect(ensureOAuthUser({ email: 'a@x', name: 'Ada' })).resolves.toEqual(winner);
+    await expect(ensureOAuthUser({ email: 'a@x' })).resolves.toEqual(winner);
     expect(mockedCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -192,24 +165,19 @@ describe('ensureOAuthUser when the Google name is taken', () => {
     mockedFindFirst.mockResolvedValue(null);
     mockedCreate.mockRejectedValueOnce(new Error('connection lost'));
 
-    await expect(ensureOAuthUser({ email: 'a@x', name: 'Ada' })).rejects.toThrow('connection lost');
+    await expect(ensureOAuthUser({ email: 'a@x' })).rejects.toThrow('connection lost');
   });
 });
 
-describe('oauthUsernameCandidates', () => {
-  it('starts with the base name, then numbered names, then random ones', () => {
-    const list = oauthUsernameCandidates('Ada', () => 0);
-    expect(list.slice(0, 3)).toEqual(['Ada', 'Ada-2', 'Ada-3']);
-    expect(list).toContain('Ada-25');
-    expect(list.at(-1)).toBe('Ada-1000');
-    expect(new Set(list.slice(0, 25)).size).toBe(25);
-  });
-
-  it('keeps every candidate within 24 characters', () => {
-    const base = 'x'.repeat(24);
-    for (const name of oauthUsernameCandidates(base, () => 0.999)) {
-      expect(name.length).toBeLessThanOrEqual(24);
+describe('neutralUsernames', () => {
+  it('gives numbered names that players could have chosen and the welcome bubble knows', () => {
+    for (const random of [() => 0, () => 0.9999999, Math.random]) {
+      for (const name of neutralUsernames(random)) {
+        expect(isNeutralUsername(name)).toBe(true);
+        expect(parseUsername(name).ok).toBe(true);
+      }
     }
+    expect(isNeutralUsername('PlayerOne')).toBe(false);
   });
 });
 

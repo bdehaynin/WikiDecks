@@ -57,6 +57,7 @@ import { ThemeIconButton } from './theme-provider';
 import { NotificationBell } from './notification-bell';
 import { MobileInstallBanner } from './mobile-install-banner';
 import { NotificationPrompt } from './notification-prompt';
+import { WelcomeNameBubble } from './welcome-name-bubble';
 import { WikicoinIcon } from './wikicoin-icon';
 import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
@@ -257,6 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <main id="content" tabIndex={-1} className="pb-16 pt-4 outline-none lg:pt-2">
+            <WelcomeNameBubble />
             {children}
           </main>
 

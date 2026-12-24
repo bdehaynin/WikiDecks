@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Download, EyeOff, Loader2, Lock, Mail, Moon, Snowflake, Sun, X } from 'lucide-react';
 import {
   ApiError,
@@ -51,6 +51,13 @@ export function UsernameEditor({
   useEffect(() => {
     setDraft(current);
   }, [current]);
+  // The welcome bubble links straight to this field.
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== '#account-username') return;
+    field.current?.scrollIntoView({ block: 'center' });
+    field.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     setAvailability('');
     setFeedback('');
@@ -122,6 +129,7 @@ export function UsernameEditor({
       </label>
       <div className="flex flex-wrap gap-2">
         <input
+          ref={field}
           id="account-username"
           autoComplete="username"
           value={draft}
