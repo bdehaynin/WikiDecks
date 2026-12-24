@@ -1,3 +1,4 @@
+/* Browsers from before 2023 get plainer values from postcss-older-browsers.cjs. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

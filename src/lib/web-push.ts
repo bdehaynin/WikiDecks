@@ -34,7 +34,8 @@ function subscriptionRequest(method: string, body?: unknown, patience = PATIENT_
       method,
       headers: { 'Content-Type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(patience),
+      // Browsers from before 2022 have no such clock: they wait as long as it takes.
+      signal: AbortSignal.timeout?.(patience),
     },
   );
 }
