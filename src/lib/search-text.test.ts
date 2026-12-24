@@ -39,6 +39,11 @@ describe('plain titles', () => {
     expect(plainText(title)).toBe(plain);
   });
 
+  it('reads bracketed hints the way players type them', () => {
+    expect(plainText('Batman (1989 film)')).toBe('batman 1989 film');
+    expect(plainText('Spy × Family')).toBe('spy x family');
+  });
+
   it('keeps the SQL form in step: what `to` lacks is only punctuation to drop', () => {
     const { from, to } = PLAIN_TRANSLATE;
     expect(new Set(from).size).toBe(from.length);

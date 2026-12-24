@@ -9,6 +9,7 @@
  * ladder at a glance.
  */
 
+import { withDeadline } from '@/lib/with-deadline';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
@@ -130,6 +131,11 @@ async function countMatches(
     capped,
   };
 }
+
+/** Longest the found cards wait for Wikipedia's titles, which can take over 3 s. */
+const SUGGESTIONS_WAIT_MS = 600;
+/** With no card at all, those titles are the answer. */
+const ONLY_SUGGESTIONS_WAIT_MS = 2_500;
 
 /** Above this many cards of the chosen rarities, walking the sorted index is the faster way. */
 const MAX_SORTED_IN_MEMORY = 150_000;
@@ -279,10 +285,15 @@ export async function GET(request: Request) {
     // offer live Wikipedia titles the player can mint on demand. Never
     // fails the catalogue - suggestions are a bonus, not the payload.
     let suggestions: WikipediaSuggestion[] = [];
-    if (!wishlistOnly && search.trim().length >= 2 && offset === 0 && rows.length < 5) {
+    const suggest = !wishlistOnly && searchParams.get('suggest') !== '0';
+    if (suggest && search.trim().length >= 2 && offset === 0 && rows.length < 5) {
       try {
         const known = new Set(rows.map((row) => row.wikiTitle.toLowerCase()));
-        const live = await searchWikipediaTitles(typed, 5);
+        const live = await withDeadline(
+          searchWikipediaTitles(typed, 5),
+          rows.length ? SUGGESTIONS_WAIT_MS : ONLY_SUGGESTIONS_WAIT_MS,
+          [],
+        );
         suggestions = live.filter((hit) => !known.has(hit.title.toLowerCase())).slice(0, 5);
       } catch (error) {
         console.warn('[catalog] live suggestions failed:', error);

@@ -98,12 +98,15 @@ const ACCENTED: Readonly<Record<string, string>> = {
   r: 'ř',
   s: 'šśş',
   u: 'úùûüūů',
+  // "Spy × Family"
+  x: '×',
   y: 'ý',
   z: 'žźż',
 };
 
 const SPACES = '-_/\u2010\u2011\u2012\u2013\u2014\u2015\u2212';
-const DROPPED = '\'.,:!?&"\u2018\u2019\u201C\u201D';
+/** With brackets, so that "batman 1989 film" finds "Batman (1989 film)". */
+const DROPPED = '\'.,:!?&"()\u2018\u2019\u201C\u201D';
 
 /**
  * For SQL `translate`: each letter of `from` becomes the one at the same place

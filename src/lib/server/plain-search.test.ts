@@ -6,7 +6,7 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 import { prisma } from '@/lib/prisma';
-import { plainMatches, plainPattern, writtenForms } from './plain-search';
+import { otherWords, plainMatches, plainPattern, writtenForms } from './plain-search';
 
 const transaction = vi.mocked(prisma.$transaction);
 
@@ -41,7 +41,23 @@ describe('writtenForms', () => {
   });
 });
 
+describe('otherWords', () => {
+  it('keeps the words that narrow a search, without its longest', () => {
+    expect(otherWords(['david', 'lee', 'football'])).toEqual(['david', 'lee']);
+    expect(otherWords(['house', 'of', 'the', 'dragon'])).toEqual(['house', 'the']);
+    expect(otherWords(['pokemon'])).toEqual([]);
+  });
+});
+
 describe('plainMatches', () => {
+  it('asks again more loosely when the strict search finds nothing', async () => {
+    transaction
+      .mockResolvedValueOnce([1, []] as never)
+      .mockResolvedValueOnce([1, []] as never)
+      .mockResolvedValueOnce([1, [{ id: 'avenue' }]] as never);
+    await expect(plainMatches('champs elysees', 'catalogue')).resolves.toEqual(['avenue']);
+  });
+
   it('returns the cards found, in the catalogue or one list', async () => {
     await expect(plainMatches('pokemon', 'catalogue')).resolves.toEqual(['card1']);
     await expect(plainMatches('pokemon', { ownedBy: 'u1' })).resolves.toEqual(['card1']);

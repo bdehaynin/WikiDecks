@@ -1056,7 +1056,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     setLoadingMore(false);
     setError('');
     setCards([]);
-    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0 })
+    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0, suggest: false })
       .then((r) => {
         if (active) {
           setCards(r.cards);

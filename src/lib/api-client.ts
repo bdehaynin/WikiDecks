@@ -2984,6 +2984,8 @@ export interface CatalogueQuery {
   offset?: number;
   /** False leaves out the filter menus (tags and categories). */
   facets?: boolean;
+  /** False skips the Wikipedia titles offered when few cards match: they take a second. */
+  suggest?: boolean;
 }
 
 export interface WikipediaSuggestionView {
@@ -3030,6 +3032,7 @@ export function getCatalogue(query: CatalogueQuery = {}): Promise<CatalogueResul
   if (query.wishlistOnly) params.set('wishlistOnly', '1');
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.suggest === false) params.set('suggest', '0');
   const qs = params.toString();
   return request<CatalogueResult>(`/api/catalog${qs ? `?${qs}` : ''}`);
 }

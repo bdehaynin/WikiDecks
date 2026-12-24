@@ -292,6 +292,22 @@ describe('GET /api/catalog discovery', () => {
     expect(mockedSearch).toHaveBeenCalledTimes(1);
   });
 
+  it('asks Wikipedia nothing for a list that does not show its titles', async () => {
+    mockedFind.mockResolvedValue([]);
+    await GET(new Request('http://localhost/api/catalog?q=ada&suggest=0'));
+    expect(mockedSearch).not.toHaveBeenCalled();
+  });
+
+  it('answers without the titles when Wikipedia is slow', async () => {
+    vi.useFakeTimers();
+    mockedFind.mockResolvedValue([]);
+    mockedSearch.mockReturnValue(new Promise(() => undefined));
+    const answer = GET(new Request('http://localhost/api/catalog?q=ada'));
+    await vi.advanceTimersByTimeAsync(2_600);
+    expect(await (await answer).json()).toEqual(expect.objectContaining({ suggestions: [] }));
+    vi.useRealTimers();
+  });
+
   it('degrades to no suggestions instead of failing the catalogue', async () => {
     mockedFind.mockResolvedValue([]);
     mockedSearch.mockRejectedValue(new Error('upstream down'));

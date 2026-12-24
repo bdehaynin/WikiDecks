@@ -18,7 +18,7 @@ import { takeSearchTurn } from './catalogue-search';
 const MATCH_LIMIT = 500;
 /** With this many titles as typed in the catalogue, the search already works. */
 const ENOUGH_AS_TYPED = 60;
-/** These matches are a bonus: the search itself never waits longer for them. */
+/** These matches are a bonus: the search itself never waits longer for them, all tries together. */
 const TIME_LIMIT_MS = 1_500;
 
 /** Where to look: the whole catalogue, or the few cards a list can show. */
@@ -60,7 +60,26 @@ export function writtenForms(words: readonly string[]): string[] {
   if (longest.length < 3 && words.length < 2) return [];
   if (words.length === 1) return [...titleSpellings(longest), ...splitForms(longest)];
   if (longest.length >= 5) return [longest, ...titleSpellings(longest)];
-  return [...SEPARATORS.map((separator) => words.join(separator)), ...titleSpellings(longest)];
+  // "paul e funk" is "Paul E. Funk".
+  const initials = words.map((word) => (/^[a-z]$/.test(word) ? `${word}.` : word)).join(' ');
+  return [
+    ...SEPARATORS.map((separator) => words.join(separator)),
+    ...(words.some((word) => /^[a-z]$/.test(word)) ? [initials] : []),
+    ...titleSpellings(longest),
+  ];
+}
+
+/**
+ * The other words of a search, as the title index can look for them. With only its longest word,
+ * "david lee football" read all 34,656 football titles (4 s on the live catalogue); with "david" too
+ * it is instant. A title that writes a word in some other way ("O'Brien") is missed, so a search
+ * that finds nothing asks again without them.
+ */
+export function otherWords(words: readonly string[]): string[] {
+  return [...new Set(words)]
+    .filter((word) => word.length >= 3)
+    .sort((a, b) => b.length - a.length)
+    .slice(1, 4);
 }
 
 function scopeSql(scope: PlainScope, pattern: string): Prisma.Sql | null {
@@ -97,17 +116,35 @@ export async function plainMatches(
   const matches = /^%[a-z0-9]{6,}%$/.test(pattern)
     ? Prisma.sql`(${title} LIKE ${pattern} OR replace(${title}, ' ', '') LIKE ${pattern})`
     : Prisma.sql`${title} LIKE ${pattern}`;
+  const others = scope === 'catalogue' ? otherWords(pattern.match(/[a-z0-9]+/g) ?? []) : [];
+  const allWords = others.map((word) => {
+    const spellings = [word, ...titleSpellings(word)].map((text) => `%${text}%`);
+    return Prisma.sql` AND c."displayTitle" ILIKE ANY (${spellings})`;
+  });
   try {
-    const search = async () => {
+    let until = 0;
+    const ask = async (extra: Prisma.Sql, among = within) => {
+      const left = Math.max(until - Date.now(), 100);
       const [, rows] = await prisma.$transaction([
-        prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(TIME_LIMIT_MS)}, true)`,
+        prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(left)}, true)`,
         prisma.$queryRaw<{ id: string }[]>`
         SELECT c.id FROM cards c
-        WHERE ${within} AND ${matches}
+        WHERE ${among}${extra} AND ${matches}
           AND c."displayTitle" NOT ILIKE ${pattern}
         ORDER BY c.pageviews DESC LIMIT ${MATCH_LIMIT}`,
       ]);
       return rows.map((row) => row.id);
+    };
+    const search = async () => {
+      until = Date.now() + TIME_LIMIT_MS;
+      let found = others.length ? await ask(Prisma.join(allWords, '')) : [];
+      if (!found.length) found = await ask(Prisma.empty);
+      // "Champs-Élysées" has two accents in its longest word: its other word finds it.
+      const second = others[0];
+      if (!found.length && second && second.length >= 5) {
+        found = await ask(Prisma.empty, Prisma.sql`c."displayTitle" ILIKE ${`%${second}%`}`);
+      }
+      return found;
     };
     // A player's own cards or the open lots are few: only a search of all cards waits its turn.
     return await (scope === 'catalogue' ? takeSearchTurn(search, []) : search());

@@ -127,7 +127,7 @@ export function SearchPalette() {
     setActive(0);
     void Promise.allSettled([
       searchPlayers(debounced),
-      getCatalogue({ q: debounced, limit: MAX_PER_SECTION }),
+      getCatalogue({ q: debounced, limit: MAX_PER_SECTION, suggest: false }),
       listCollectionSets(),
     ]).then(([players, catalogue, sets]) => {
       if (cancelled) return;

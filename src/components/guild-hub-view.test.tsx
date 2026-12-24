@@ -353,6 +353,7 @@ describe('guild dashboard flows', () => {
       sort: 'rarity',
       limit: 30,
       offset: 0,
+      suggest: false,
     });
     expect(screen.getByRole('group', { name: 'Card size' })).toBeTruthy();
     fireEvent.click(
@@ -368,6 +369,7 @@ describe('guild dashboard flows', () => {
         sort: 'rarity',
         limit: 30,
         offset: 0,
+        suggest: false,
       }),
     );
 
