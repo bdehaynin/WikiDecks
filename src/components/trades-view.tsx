@@ -588,8 +588,11 @@ function TradeCard({
 
       <div
         className={cn(
-          'grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4',
-          oneForOne ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : 'grid-cols-1',
+          'grid gap-3 lg:gap-4',
+          // One card for one card: on a wide screen the two sit close, either side of the arrow.
+          oneForOne
+            ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:grid-cols-[10rem_auto_10rem] sm:justify-center sm:gap-6 lg:gap-8'
+            : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
         )}
       >
         <SideColumn
@@ -814,7 +817,7 @@ function SideColumn({
             roomy
               ? 'grid grid-cols-2 gap-3'
               : single
-                ? 'grid max-w-[8rem]'
+                ? 'grid max-w-[8rem] sm:max-w-none'
                 : 'grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-3 lg:gap-3 min-[1400px]:grid-cols-4'
           }
         >

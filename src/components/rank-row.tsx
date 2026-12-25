@@ -96,7 +96,7 @@ export function RankRow({
     <li
       className={cn(
         sticky &&
-          'sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 rounded-lg bg-surface shadow-[var(--shadow-raised-lg)] xl:bottom-4',
+          'sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 rounded-lg bg-surface [box-shadow:var(--shadow-raised-lg)] xl:bottom-4',
       )}
     >
       {gapBefore ? (

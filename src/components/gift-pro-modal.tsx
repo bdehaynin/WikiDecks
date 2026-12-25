@@ -123,7 +123,7 @@ export function GiftProModal({
                 'flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center transition-colors',
                 selected
                   ? 'border border-amber-500/60 bg-[var(--pro-chip-bg)] ring-1 ring-inset ring-amber-500/40 dark:border-amber-400/50 dark:ring-amber-300/30'
-                  : 'border border-[var(--border)] bg-[var(--well)] shadow-[var(--shadow-well)] hover:bg-[var(--surface-hover)]',
+                  : 'border border-[var(--border)] bg-[var(--well)] [box-shadow:var(--shadow-well)] hover:bg-[var(--surface-hover)]',
               )}
             >
               <span className="font-display text-sm font-bold text-ink">
@@ -164,7 +164,7 @@ export function GiftProModal({
           </p>
         ) : (
           <>
-            <label className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 shadow-[var(--shadow-well)] focus-within:border-amber-500/60">
+            <label className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 [box-shadow:var(--shadow-well)] focus-within:border-amber-500/60">
               <Search className="h-4 w-4 text-ink-muted" aria-hidden />
               <input
                 type="search"
@@ -236,7 +236,7 @@ export function GiftProModal({
             setNote(Array.from(event.target.value).slice(0, PRO_GIFT_NOTE_MAX).join(''))
           }
           placeholder={activeSeason(new Date()) ? 'Happy holidays!' : 'Enjoy!'}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink shadow-[var(--shadow-well)] outline-none placeholder:text-ink-muted focus:border-amber-500/60"
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink [box-shadow:var(--shadow-well)] outline-none placeholder:text-ink-muted focus:border-amber-500/60"
         />
       </label>
 

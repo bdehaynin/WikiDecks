@@ -34,7 +34,7 @@ export default async function PackPage() {
     <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col">
       <FirstStepsBanner />
       <PackHelpProvider>
-        <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--stage-bg)] shadow-[var(--shadow-raised-lg)] sm:rounded-3xl">
+        <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] [background:var(--stage-bg)] [box-shadow:var(--shadow-raised-lg)] sm:rounded-3xl">
           {/* The theme's diagonal lavender split, spanning the full stage.
             The radial glow lives in PackCarousel instead, scoped to the
             carousel's own box - this card is much taller than that track

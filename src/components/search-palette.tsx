@@ -234,7 +234,7 @@ export function SearchPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Search people, cards and sets"
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)]"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border2)] bg-[var(--panel-solid)] [box-shadow:var(--shadow-raised-lg)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-4">

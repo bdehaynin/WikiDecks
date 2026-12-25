@@ -612,7 +612,7 @@ export function CardDetailsModal({
               type="button"
               onClick={onClose}
               aria-label="Close details"
-              className="tap-area pointer-events-auto relative rounded-full bg-[var(--panel-solid)] p-2 text-ink-secondary shadow-[var(--shadow-raised)] ring-1 ring-surface-border transition-colors hover:text-ink-body"
+              className="tap-area pointer-events-auto relative rounded-full bg-[var(--panel-solid)] p-2 text-ink-secondary [box-shadow:var(--shadow-raised)] ring-1 ring-surface-border transition-colors hover:text-ink-body"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>

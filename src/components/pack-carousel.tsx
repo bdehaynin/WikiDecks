@@ -506,7 +506,7 @@ export function PackCarousel({
             // that gap is (track width)/4 - 126px minus half this button's
             // width; clamped at 0 so it never drifts past the edge on a
             // narrow track.
-            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 tall:left-[max(0px,calc(25%-160px))] sm:p-3"
+            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary [box-shadow:var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 tall:left-[max(0px,calc(25%-160px))] sm:p-3"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </button>
@@ -515,7 +515,7 @@ export function PackCarousel({
             onClick={() => step(1)}
             disabled={items.length < 2}
             aria-label="Next pack"
-            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary shadow-[var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 tall:right-[max(0px,calc(25%-160px))] sm:p-3"
+            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary [box-shadow:var(--shadow-btn)] backdrop-blur transition-colors hover:text-ink disabled:opacity-30 tall:right-[max(0px,calc(25%-160px))] sm:p-3"
           >
             <ChevronRight className="h-5 w-5" aria-hidden />
           </button>
