@@ -467,7 +467,7 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => openSearchPalette()}
-      aria-label="Search people, cards and sets"
+      aria-label="Search cards, players and sets"
       title="Search (/ or Ctrl+K)"
       className="rounded-lg p-1.5 text-[var(--text2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]"
     >

@@ -38,6 +38,7 @@ import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { cn } from '@/lib/cn';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { SelectMenu } from './select-menu';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -504,7 +505,7 @@ export function TradeProposalModal({
             className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:500px)]:flex-none"
           >
             <div
-              className="grid grid-cols-2 border-b border-surface-border"
+              className={cn(SECTION_TABS, 'shrink-0 sm:w-full')}
               role="tablist"
               aria-label="Trade sides"
               onKeyDown={moveWithArrows}
@@ -532,12 +533,7 @@ export function TradeProposalModal({
                     setFilter('');
                     setIsCoinEditorOpen(false);
                   }}
-                  className={cn(
-                    'border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-                    tab === entry.id
-                      ? 'border-emerald-400 text-emerald-700 dark:text-emerald-300'
-                      : 'border-transparent text-ink-muted hover:text-ink-body',
-                  )}
+                  className={cn(sectionTab(tab === entry.id), 'sm:flex-1')}
                 >
                   {entry.label}
                   {entry.count > 0 ? (
