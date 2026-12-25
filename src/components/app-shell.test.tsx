@@ -90,6 +90,7 @@ describe('AppShell top bar', () => {
     sessionState = { status: 'unauthenticated', data: null };
     shell();
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign up' }).getAttribute('href')).toBe('/register');
   });
 });
 
@@ -252,6 +253,44 @@ describe('AppShell bottom navigation', () => {
       expect(screen.getByText('page body')).toBeTruthy();
     },
   );
+});
+
+describe('AppShell on a tablet', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('min-width: 768px'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  });
+
+  it('puts most destinations in the bar and only the others behind More', () => {
+    currentPath = '/guilds';
+    shell();
+    const nav = within(screen.getByRole('navigation', { name: /primary/i }));
+    expect(nav.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/pack',
+      '/battle',
+      '/achievements',
+      '/collection',
+      '/catalog',
+      '/trades',
+      '/auctions',
+      '/guilds',
+      '/friends',
+    ]);
+    expect(nav.getByRole('link', { name: 'Guilds' }).getAttribute('aria-current')).toBe('page');
+    const more = nav.getByRole('button', { name: /more navigation/i });
+    expect(more.getAttribute('data-active')).toBeNull();
+    fireEvent.click(more);
+    const menu = screen.getByRole('dialog', { name: /more navigation/i });
+    expect(
+      within(menu)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/leaderboard', '/messages', '/profile', '/settings', '/pro']);
+  });
 });
 
 describe('AppShell rewards badge', () => {

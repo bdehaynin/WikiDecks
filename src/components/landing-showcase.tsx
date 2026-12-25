@@ -83,8 +83,8 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
         The encyclopedia becomes your playground.
       </h1>
       <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-secondary">
-        Every card comes from a real article. Its readership sets its rarity, its length its attack,
-        its quality its defense.
+        A free trading card game made from Wikipedia. Every card is a real article: open packs,
+        build your collection and win battles with what you know.
       </p>
       {/* Wide screens show the form beside the headline. */}
       <div className="mt-5 flex gap-3 lg:hidden">
@@ -99,7 +99,7 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
         </Link>
       </div>
       <p className="mt-4 text-xs text-ink-muted">
-        Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
+        Encyclopedia content from Wikipedia, under free license (CC BY-SA).
       </p>
     </div>
   );

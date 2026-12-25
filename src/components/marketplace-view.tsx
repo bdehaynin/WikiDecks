@@ -97,6 +97,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
+import { EarnCoinsLink } from './earn-coins-link';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { ConfirmDialog } from './confirm-dialog';
@@ -963,7 +964,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 onRetry={() => setMarketStatsRetry((value) => value + 1)}
               />
               {/* ---------------------------------------------------------- Toolbar */}
-              {/* Phones: search, then sort, card size and Sell on one line, then rarities. */}
+              {/* Phones: search, then sort, card size and Sell on one line, then rarities.
+                  Tablets: all of the first two on one line. */}
               <div className="panel flex flex-wrap items-end gap-3 p-4 max-sm:items-center max-sm:gap-x-1.5">
                 <div className="min-w-[13rem] flex-1 max-sm:min-w-0 max-sm:basis-full">
                   <div className="relative">
@@ -997,8 +999,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     ]}
                   />
                 </div>
-                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 max-sm:contents">
-                  <div className="w-full min-w-0 max-sm:order-last sm:w-auto sm:flex-1">
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 max-lg:contents">
+                  <div className="w-full min-w-0 max-lg:order-last lg:w-auto lg:flex-1">
                     <RarityFilters
                       selected={new Set(rarity ? [rarity] : [])}
                       onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
@@ -1055,7 +1057,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title="No auctions right now"
-                  description="List a card to start one."
+                  description="Sell a card to start one."
                 />
               )}
               {boardHasMore && auctions.length > 0 ? (
@@ -1096,6 +1098,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'bids' ? (
             <LiveBidsSection
+              onBrowse={() => setTab('market')}
               gridSize={gridSize}
               bids={bids?.active ?? null}
               isLoading={bidsLoading}
@@ -1109,6 +1112,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'won' ? (
             <WonBidsSection
+              onBrowse={() => setTab('market')}
               gridSize={gridSize}
               bids={bids === null ? null : wonBids(bids)}
               isLoading={bidsLoading}
@@ -1121,6 +1125,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'history' ? (
             <BidHistorySection
+              onBrowse={() => setTab('market')}
               gridSize={gridSize}
               bids={bids?.history ?? null}
               isLoading={bidsLoading}
@@ -1156,6 +1161,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
       {showCreate && !createCard ? (
         <OwnedCardPicker
+          title="Choose a card to sell"
           forSale
           excludedIds={listedCopyIds}
           onClose={() => setShowCreate(false)}
@@ -1562,7 +1568,9 @@ function LiveBidsSection({
   onLoadMore,
   now,
   onOpenBid,
+  onBrowse,
 }: {
+  onBrowse: () => void;
   gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
@@ -1578,7 +1586,11 @@ function LiveBidsSection({
       <EmptyState
         icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No active bids"
-        description="Place a bid on the Market tab to see it here."
+        action={
+          <button type="button" className="btn-primary" onClick={onBrowse}>
+            Browse the market
+          </button>
+        }
       />
     );
   }
@@ -1649,7 +1661,9 @@ function WonBidsSection({
   isLoadingMore,
   onLoadMore,
   onOpenDetails,
+  onBrowse,
 }: {
+  onBrowse: () => void;
   gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
@@ -1664,6 +1678,11 @@ function WonBidsSection({
       <EmptyState
         icon={<Trophy className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction wins yet"
+        action={
+          <button type="button" className="btn-primary" onClick={onBrowse}>
+            Browse the market
+          </button>
+        }
       />
     );
   }
@@ -1714,7 +1733,9 @@ function BidHistorySection({
   isLoadingMore,
   onLoadMore,
   onOpenDetails,
+  onBrowse,
 }: {
+  onBrowse: () => void;
   gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
@@ -1729,6 +1750,11 @@ function BidHistorySection({
       <EmptyState
         icon={<Timer className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction results yet"
+        action={
+          <button type="button" className="btn-primary" onClick={onBrowse}>
+            Browse the market
+          </button>
+        }
       />
     );
   }
@@ -2156,7 +2182,7 @@ function AuctionPage({
               </div>
               {missing > 0 ? (
                 <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  You need {formatNumber(missing)} more WikiCoins to bid.
+                  You need {formatNumber(missing)} more WikiCoins to bid. <EarnCoinsLink />
                 </p>
               ) : null}
 
@@ -2191,7 +2217,7 @@ function AuctionPage({
                 </div>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || missing > 0}
                   className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
                 >
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}

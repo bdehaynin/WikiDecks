@@ -517,7 +517,7 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors max-xl:py-2.5',
         active
           ? 'bg-ink text-[var(--panel-solid)] ring-transparent'
           : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink',

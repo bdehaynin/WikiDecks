@@ -753,9 +753,9 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={changed}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /sell on auction house/i }));
+    fireEvent.click(screen.getByRole('button', { name: /sell at auction/i }));
     await screen.findByRole('button', { name: 'Start auction' });
-    expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /sell at auction/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '3 days' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
     await waitFor(() =>
@@ -781,7 +781,7 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={onChanged}
       />,
     );
-    expect(screen.getByRole('button', { name: /sell on auction house/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /sell at auction/i })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /discard \(\+/i }));
     const dialog = screen.getByRole('dialog', { name: /discard this copy/i });
@@ -837,7 +837,7 @@ describe('CardDetailsModal owner actions', () => {
     );
     expect(screen.queryByText(/remove this card from favorites/i)).toBeNull();
     // The server refuses both for a favorite.
-    expect(screen.getByRole('button', { name: /sell on auction house/i })).toHaveProperty(
+    expect(screen.getByRole('button', { name: /sell at auction/i })).toHaveProperty(
       'disabled',
       true,
     );
@@ -854,7 +854,7 @@ describe('CardDetailsModal owner actions', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.queryByRole('link', { name: /sell on auction house/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /sell at auction/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /discard/i })).toBeNull();
   });
 });

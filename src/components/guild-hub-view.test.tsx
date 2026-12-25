@@ -355,7 +355,7 @@ describe('guild dashboard flows', () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Request a card' }));
-    expect(await screen.findByRole('dialog', { name: 'Choose a card' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Request a card' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Select Earth' })).toBeTruthy();
     expect(getCatalogue).toHaveBeenCalledWith({
       q: '',
@@ -390,7 +390,9 @@ describe('guild dashboard flows', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(setGuildWishlist).toHaveBeenCalledWith('card-earth'));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose a card' })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Request a card' })).toBeNull(),
+    );
   });
 
   it('accepts an invitation link and clears it from the URL', async () => {

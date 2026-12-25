@@ -396,11 +396,11 @@ describe('MarketplaceView auction listing dialog', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getAllByRole('button', { name: /sell a card/i })[0]!);
-    await screen.findByRole('dialog', { name: 'Choose a card' });
+    await screen.findByRole('dialog', { name: 'Choose a card to sell' });
     expect(screen.queryByRole('button', { name: /start auction/i })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Grace Hopper' }));
     await screen.findByRole('button', { name: /start auction/i });
-    expect(screen.queryByRole('dialog', { name: 'Choose a card' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Choose a card to sell' })).toBeNull();
     expect(screen.getByText('Grace Hopper', { selector: 'p' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /start auction/i }));

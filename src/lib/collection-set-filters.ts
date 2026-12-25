@@ -32,7 +32,7 @@ export const SET_SORTS = [
 export type SetSort = (typeof SET_SORTS)[number];
 
 export const SET_SORT_LABELS: Record<SetSort, string> = {
-  recommended: 'Recommended',
+  recommended: 'Suggested',
   name: 'Name A to Z',
   progress: 'Most complete',
   smallest: 'Fewest cards',
@@ -129,7 +129,7 @@ export function setThemes(sets: readonly FilterableSet[]): string[] {
 const SIZE_ORDER: Record<string, number> = { Medium: 0, Large: 1, Apex: 2 };
 
 /**
- * Apply the filters, then the sort. "Recommended" keeps the server's order
+ * Apply the filters, then the sort. "Suggested" keeps the server's order
  * (sets ready to claim first, then the most advanced), which is also the
  * only order a visitor sees for progress-based sorts.
  */

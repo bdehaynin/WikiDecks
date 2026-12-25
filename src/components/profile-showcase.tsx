@@ -174,7 +174,7 @@ export function ProfileShowcaseComponent({
                         </>
                       ) : (
                         <button
-                          className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-400 hover:border-emerald-400 hover:text-emerald-300"
+                          className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-200 hover:border-emerald-400 hover:text-emerald-300"
                           onClick={() => onPickSlot?.(index)}
                           aria-label={`Choose card for showcase slot ${index + 1}`}
                         >
