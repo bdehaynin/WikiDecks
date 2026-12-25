@@ -663,7 +663,7 @@ describe('CardDetailsModal wishlist', () => {
     );
 
     expect(screen.queryByRole('button', { name: /add to wishlist/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /list on the market/i }));
+    fireEvent.click(screen.getByRole('button', { name: /sell at auction/i }));
     expect(onListOnMarket).toHaveBeenCalledTimes(1);
   });
 });

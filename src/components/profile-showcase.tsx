@@ -74,7 +74,7 @@ export function ProfileShowcaseComponent({
   return (
     <section className="panel overflow-hidden p-0" aria-label="Card showcase">
       <div
-        className={cn('space-y-5 bg-zinc-950 bg-gradient-to-br p-4', theme.frameClass)}
+        className={cn('space-y-5 bg-slate-700 bg-gradient-to-br p-4', theme.frameClass)}
         style={showcaseFrameStyle(theme)}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">

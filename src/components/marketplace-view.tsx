@@ -830,7 +830,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Store className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to enter the Auction House</h2>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/login?callbackUrl=/auctions" className="btn-primary">
