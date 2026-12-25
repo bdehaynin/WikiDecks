@@ -236,7 +236,7 @@ export function GiftProModal({
             setNote(Array.from(event.target.value).slice(0, PRO_GIFT_NOTE_MAX).join(''))
           }
           placeholder={activeSeason(new Date()) ? 'Happy holidays!' : 'Enjoy!'}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink [box-shadow:var(--shadow-well)] outline-none placeholder:text-ink-muted focus:border-amber-500/60"
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink outline-none [box-shadow:var(--shadow-well)] placeholder:text-ink-muted focus:border-amber-500/60"
         />
       </label>
 

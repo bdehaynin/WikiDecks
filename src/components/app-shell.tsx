@@ -200,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
-      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 [box-shadow:var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
+      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 backdrop-blur-xl [box-shadow:var(--shadow-raised-lg)] xl:flex">
         {desktopLayout ? (
           <SidebarBody
             onNavigate={() => undefined}
