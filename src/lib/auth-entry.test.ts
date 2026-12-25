@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { authLandingUrl, inviteLine } from './auth-entry';
+import { authLandingUrl, inviteLine, signInLine } from './auth-entry';
 
 it('keeps sign-in entry points on the landing page while preserving the intended destination', () => {
   expect(authLandingUrl('login')).toBe('/?auth=login#account');
@@ -17,5 +17,13 @@ it('recognises the links players send to friends', () => {
   expect(inviteLine('/profile?userId=abc')).toContain('shared their profile');
   for (const path of [null, '/', '/guilds', '/battle', '/battle/abc', '/profile', '/trades?a=b']) {
     expect(inviteLine(path)).toBeNull();
+  }
+});
+
+it('says which page asked for the sign-in', () => {
+  expect(signInLine('/leaderboard')).toBe('Sign in to see the leaderboard.');
+  expect(signInLine('/battle/abc?x=1')).toBe('Sign in to battle.');
+  for (const path of [null, '/', '/card/abc', '/guilds?invite=abc', '/profile?userId=abc']) {
+    expect(signInLine(path)).toBeNull();
   }
 });

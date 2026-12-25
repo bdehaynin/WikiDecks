@@ -858,7 +858,7 @@ export function CollectionView() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search card names or summaries…"
+                placeholder="Search your cards…"
                 className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
@@ -1164,7 +1164,7 @@ export function CollectionView() {
                     <span
                       aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
                       title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute right-2 top-12 z-30 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
+                      className="absolute right-2 top-[45%] z-30 -translate-y-[calc(100%+4px)] rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
                     >
                       +{(card.ownedCopyCount ?? stack.copies.length) - 1}
                     </span>

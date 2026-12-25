@@ -19,7 +19,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
-import { inviteLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
+import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
@@ -63,6 +63,8 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
 export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const searchParams = useSearchParams();
   const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
+  // The form falls back to a page of its own when nobody asked for one.
+  const reason = searchParams.get('callbackUrl') ? signInLine(callbackUrl) : null;
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -226,6 +228,8 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
           {inviteLine(callbackUrl) ??
             'New accounts start with 10 packs. Earn WikiCoins through play.'}
         </p>
+      ) : reason ? (
+        <p className="mt-1 text-sm text-ink-muted">{reason}</p>
       ) : null}
 
       <form

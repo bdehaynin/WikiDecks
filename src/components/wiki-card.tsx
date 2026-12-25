@@ -84,14 +84,14 @@ const CARD_TYPE: Record<
   }
 > = {
   small: {
-    title: 'text-[clamp(6px,8cqw,12px)] sm:text-xs',
-    summary: 'text-[clamp(5px,6cqw,10px)] leading-snug sm:text-[10px]',
+    title: 'text-[clamp(6px,9.5cqw,12px)] sm:text-xs',
+    summary: 'text-[clamp(5px,7.5cqw,10px)] leading-snug sm:text-[10px]',
     excerpt: 'text-[10px] leading-[1.4]',
     summaryLines: [2, 2],
   },
   medium: {
-    title: 'text-[clamp(6px,8cqw,14px)] sm:text-sm',
-    summary: 'text-[clamp(5px,6cqw,12px)] leading-snug sm:text-xs',
+    title: 'text-[clamp(6px,9.5cqw,14px)] sm:text-sm',
+    summary: 'text-[clamp(5px,7.5cqw,12px)] leading-snug sm:text-xs',
     excerpt: 'text-xs leading-[1.4] sm:text-[13px]',
     summaryLines: [3, 2],
     // The narrowest desktop cards (Auctions) have room for one line less.

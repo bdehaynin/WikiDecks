@@ -785,7 +785,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           setShowCreate(true);
         }}
         aria-label="Sell a card"
-        className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-bold text-emerald-950 shadow-[0_8px_24px_-12px_rgba(52,211,153,0.75)] transition hover:from-emerald-300 hover:to-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-surface max-sm:gap-1 max-sm:px-2.5"
+        className="btn-primary min-h-9 gap-1.5 whitespace-nowrap px-4 py-0 text-sm max-sm:gap-1 max-sm:px-2.5"
       >
         <Plus className="h-4 w-4" aria-hidden />
         <span>

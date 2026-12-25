@@ -52,3 +52,29 @@ export function inviteLine(callbackUrl: string | null): string | null {
           : null;
   return kind && `${INVITE_LINES[kind]}, the card game made from Wikipedia. Start with 10 packs.`;
 }
+
+const PAGE_LINES: Record<string, string> = {
+  '/pack': 'open packs',
+  '/battle': 'battle',
+  '/collection': 'see your collection',
+  '/auctions': 'enter the Auction House',
+  '/trades': 'trade cards',
+  '/friends': 'see your friends',
+  '/messages': 'read your messages',
+  '/guilds': 'see the guilds',
+  '/leaderboard': 'see the leaderboard',
+  '/achievements': 'see your achievements',
+  '/shop': 'visit the shop',
+  '/pro': 'see PRO',
+  '/settings': 'change your settings',
+  '/profile': 'see your profile',
+  '/recap': 'see your recap',
+};
+
+/** Why a signed-out visitor landed on the form, or null when they came to it themselves. */
+export function signInLine(callbackUrl: string | null): string | null {
+  if (!callbackUrl || inviteLine(callbackUrl)) return null;
+  const [, section = ''] = callbackUrl.split(/[?#]/)[0]!.split('/');
+  const line = PAGE_LINES[`/${section}`];
+  return line ? `Sign in to ${line}.` : null;
+}

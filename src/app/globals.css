@@ -58,6 +58,13 @@
     --pro-bg: linear-gradient(180deg, #fffdf5, #fff);
     --pro-btn: #fbbf24;
     --pro-text: #92400e;
+    /* Rarity names and chips, dark enough to read on light panels. */
+    --rarity-common: #1f7349;
+    --rarity-pc: #1c66b0;
+    --rarity-rare: #6a4bd0;
+    --rarity-super-rare: #b9307f;
+    --rarity-ultra-rare: #b64a12;
+    --rarity-legendary: #875c00;
     --pro-chip-bg: #fef3c7;
     --pro-action-bg: #fbbf24;
     --pro-action-hover: #f59e0b;
@@ -117,6 +124,12 @@
     --pro-bg: linear-gradient(180deg, #3b3a33, #343b42);
     --pro-btn: #4a4332;
     --pro-text: #fcd34d;
+    --rarity-common: #62c48f;
+    --rarity-pc: #74b4f3;
+    --rarity-rare: #b5a1f8;
+    --rarity-super-rare: #f28fca;
+    --rarity-ultra-rare: #fb9661;
+    --rarity-legendary: #efb530;
     --pro-chip-bg: #4a4332;
     --pro-action-bg: rgba(251, 191, 36, 0.2);
     --pro-action-hover: rgba(251, 191, 36, 0.3);
@@ -209,6 +222,11 @@
     box-shadow: var(--shadow-raised-lg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* A window sits on a dark backdrop, which would turn a see-through panel grey. */
+  :where([role='dialog'], [role='alertdialog']).panel {
+    background: var(--panel-solid);
   }
 
   .panel-header {

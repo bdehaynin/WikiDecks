@@ -10,9 +10,9 @@
  * colour. Every class below is therefore a complete, literal string in a file
  * the scanner reads, and lookups go through these maps.
  *
- * The colours mirror the `rarityPalette` in `tailwind.config.ts`. The card
+ * Text shades live in `globals.css` (`--rarity-*`), one set per theme. The card
  * face itself (`wiki-card.tsx`) carries its own pastel skins; these tokens
- * serve badges, chips, pickers and filter lists across the app.
+ * serve badges, chips, pickers and filter lists across the app, in the same hues.
  */
 
 import type { RarityTier } from './scoring';
@@ -22,13 +22,14 @@ export interface RarityColors {
   glow: string;
 }
 
+/** Dots, frames and lights: the same hue as the tier's card face, in both themes. */
 export const RARITY_COLORS: Record<RarityTier, RarityColors> = {
-  COMMON: { base: '#64748b', glow: 'rgba(100, 116, 139, 0.35)' },
-  PC: { base: '#10b981', glow: 'rgba(16, 185, 129, 0.35)' },
-  RARE: { base: '#3b82f6', glow: 'rgba(59, 130, 246, 0.4)' },
-  SUPER_RARE: { base: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.45)' },
-  ULTRA_RARE: { base: '#ec4899', glow: 'rgba(236, 72, 153, 0.5)' },
-  LEGENDARY: { base: '#f59e0b', glow: 'rgba(245, 158, 11, 0.55)' },
+  COMMON: { base: '#4fae7c', glow: 'rgba(79, 174, 124, 0.35)' },
+  PC: { base: '#5ea2e8', glow: 'rgba(94, 162, 232, 0.35)' },
+  RARE: { base: '#9a7ff0', glow: 'rgba(154, 127, 240, 0.4)' },
+  SUPER_RARE: { base: '#ec7fbf', glow: 'rgba(236, 127, 191, 0.45)' },
+  ULTRA_RARE: { base: '#f0803c', glow: 'rgba(240, 128, 60, 0.5)' },
+  LEGENDARY: { base: '#e2a012', glow: 'rgba(226, 160, 18, 0.55)' },
 };
 
 /** Text colour for the tier name. */
@@ -54,14 +55,16 @@ export const RARITY_CHIP: Record<RarityTier, string> = {
     'bg-rarity-legendary/15 text-rarity-legendary ring-1 ring-inset ring-rarity-legendary/40',
 };
 
-/**
- * Inline CSS custom properties consumed by `.card-frame` in `globals.css` to
- * tint the border and inner glow. Passed via `style` rather than Tailwind
- * arbitrary properties because the values contain commas.
- */
+/** Colour of the holographic sweep that crosses a card, per tier with a holographic border. */
+const HOLO_SWEEP: Partial<Record<RarityTier, string>> = {
+  SUPER_RARE: 'rgba(139, 92, 246, 0.45)',
+  ULTRA_RARE: 'rgba(236, 72, 153, 0.5)',
+  LEGENDARY: 'rgba(245, 158, 11, 0.55)',
+};
+
+/** `--rarity-glow` for the `holo-border` overlay in `wiki-card.tsx`. */
 export function rarityStyle(rarity: RarityTier): Record<string, string> {
-  const colors = RARITY_COLORS[rarity];
-  return { '--rarity': colors.base, '--rarity-glow': colors.glow };
+  return { '--rarity-glow': HOLO_SWEEP[rarity] ?? RARITY_COLORS[rarity].glow };
 }
 
 /**
