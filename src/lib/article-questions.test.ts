@@ -199,6 +199,63 @@ describe('questions about an article', () => {
     }
   });
 
+  it.each<[string, QuestionArticle, RegExp]>([
+    [
+      'a fighter as an artist',
+      {
+        title: 'Carlos Prates',
+        description: 'Brazilian mixed martial artist (born 1993)',
+        snippet: 'Carlos Prates is a Brazilian mixed martial artist.',
+        categories: ['1993 births'],
+      },
+      /best known as/,
+    ],
+    [
+      'the decade of a meme for that of its subject',
+      {
+        title: 'Deepfake',
+        description: 'Realistic artificially generated media',
+        snippet: 'Deepfakes are images or videos edited with artificial intelligence.',
+        categories: ['Internet memes introduced in 2020'],
+      },
+      /decade/,
+    ],
+    [
+      'the decade of an adaptation',
+      {
+        title: 'The Lottery',
+        description: '1948 short story by Shirley Jackson',
+        snippet: 'The Lottery is a short story by Shirley Jackson.',
+        categories: ['1969 plays'],
+      },
+      /decade/,
+    ],
+    [
+      'a royal title as a country of origin',
+      {
+        title: 'Victoria, Princess Royal',
+        description: 'German Empress in 1888',
+        snippet: 'Victoria was German Empress and Queen of Prussia.',
+        categories: ['1840 births'],
+      },
+      /country/,
+    ],
+    [
+      'where a trial comes from',
+      {
+        title: 'Michael Peterson trial',
+        description: 'American murder trial',
+        snippet: 'The Michael Peterson trial was a murder trial.',
+        categories: [],
+      },
+      /country/,
+    ],
+  ])('does not ask %s', (_, article, wrong) => {
+    for (let seed = 1; seed < 6; seed += 1)
+      for (const question of articleQuestions(article, seeded(seed), 9))
+        expect(question.prompt).not.toMatch(wrong);
+  });
+
   it('asks the kind used least when a card has several', () => {
     const film: QuestionArticle = {
       title: 'Tenet (film)',

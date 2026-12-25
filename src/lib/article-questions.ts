@@ -299,10 +299,16 @@ const LISTING = /^(?:Lists?|Bibliography|Index|Timeline|Outline|Glossary)\b/i;
 const FORMER_STATE =
   /\b(?:Soviet|Ottoman|Roman|Byzantine|Yugoslav|Czechoslovak|Austro-Hungarian|Prussian|Ancient|Medieval|empire|kingdom|colonial|born|emigrant|descent)\b|\p{L}-(?=\p{Lu})/iu;
 
+const EVENT_TITLE =
+  /\b(?:trial|case|murders?|killing|affair|scandal|controversy|shootings?|bombing)\b/i;
+const ROYAL = '(?:Empress|Emperor|Queen|King|Consort|Princess|Prince|Grand Duchess|Duchess|Duke)';
+
 /** Where a person, band, film or company comes from. */
 function originQuestion(facts: Facts): Draft | null {
   const opening = `${facts.description} ${facts.firstSentence}`;
   if (FORMER_STATE.test(opening) || LISTING.test(facts.article.title)) return null;
+  // A trial or an attack does not "come from" anywhere.
+  if (EVENT_TITLE.test(facts.article.title)) return null;
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
@@ -327,6 +333,9 @@ function originQuestion(facts: Facts): Draft | null {
   )
     return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
+  // "German Empress" is a title somebody can marry into, not where they were from.
+  if (country.demonyms.some((demonym) => new RegExp(`\\b${demonym} ${ROYAL}\\b`).test(opening)))
+    return null;
   const place =
     descriptionKind(facts.description, facts.isPerson) === 'place' ||
     /\b(?:archipelago|territory|province|dependency)\b/i.test(facts.description);
@@ -457,11 +466,16 @@ function personLike(description: string): boolean {
   return job !== null && nationalities(job.head).length > 0;
 }
 
+const OTHER_ARTISTS =
+  /\b(?:martial|make-?up|tattoo|con|escape|voice|recording|drag|trapeze|circus|scam|hip[- ]hop|rap)[- ]artist$/i;
+
 function jobQuestion(facts: Facts): Draft | null {
   if (!facts.isPerson) return null;
   const found = firstJob(facts.description);
   if (!found) return null;
   const { job } = found;
+  // A martial or make-up artist is not the painter kind.
+  if (job.name === 'artist' && OTHER_ARTISTS.test(found.head)) return null;
   if (sharesWord(facts.article.title, job.names.join(' '))) return null;
   // Someone can be a poet and a translator: nothing the article mentions may be a wrong answer.
   const wrong = shuffled(job.field, facts.random).filter(
@@ -519,7 +533,8 @@ function beginningQuestion(facts: Facts): Draft | null {
   for (const [category, verb] of BEGINNINGS) {
     const years = new Set(
       (facts.article.categories ?? []).flatMap((name) => {
-        const match = category.exec(name);
+        // "Internet memes introduced in 2020" dates the meme, not its subject.
+        const match = /\bmemes\b/i.test(name) ? null : category.exec(name);
         return match ? [Number(match.slice(1).find(Boolean))] : [];
       }),
     );
@@ -862,6 +877,9 @@ function decadeQuestion(facts: Facts): Draft | null {
   });
   const year = Math.min(...years);
   if (!Number.isFinite(year) || year < 1900 || /\d{4}/.test(facts.article.title)) return null;
+  // "1948 short story" listed under 1960s plays: the categories date an adaptation.
+  const described = /\b(?:1[5-9]|20)\d\d\b/.exec(facts.description)?.[0];
+  if (described && Math.floor(Number(described) / 10) !== Math.floor(year / 10)) return null;
   return {
     kind: 'decade',
     prompt: `In which decade did ${facts.name} first come out?`,
