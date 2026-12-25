@@ -209,7 +209,9 @@ function readFacts(
     description,
     firstSentence,
     everything: [article.description, article.snippet, ...categories].join(' '),
-    isPerson: born || dead || living || personLike(description),
+    // An article about a crime carries its victim's "1977 births".
+    isPerson:
+      !isEvent(article.title, description) && (born || dead || living || personLike(description)),
     be:
       dead || (!living && /[–-]\s?\d{3,4}\)|\bdied\b/.test(article.description ?? ''))
         ? 'was'
@@ -300,7 +302,13 @@ const FORMER_STATE =
   /\b(?:Soviet|Ottoman|Roman|Byzantine|Yugoslav|Czechoslovak|Austro-Hungarian|Prussian|Ancient|Medieval|empire|kingdom|colonial|born|emigrant|descent)\b|\p{L}-(?=\p{Lu})/iu;
 
 const EVENT_TITLE =
-  /\b(?:trial|case|murders?|killing|affair|scandal|controversy|shootings?|bombing)\b/i;
+  /\b(?:trial|case|murders?|killing|affair|scandal|controversy|shootings?|bombing|disappearance|kidnapping|death of|assassination|suicide of|execution of)\b/i;
+
+/** Whether an article is about something that happened, not a person who happens to be in it. */
+function isEvent(title: string, description: string): boolean {
+  // "Steve Case" is a businessman.
+  return EVENT_TITLE.test(title) && !personLike(description);
+}
 const ROYAL = '(?:Empress|Emperor|Queen|King|Consort|Princess|Prince|Grand Duchess|Duchess|Duke)';
 
 /** Where a person, band, film or company comes from. */
@@ -308,7 +316,7 @@ function originQuestion(facts: Facts): Draft | null {
   const opening = `${facts.description} ${facts.firstSentence}`;
   if (FORMER_STATE.test(opening) || LISTING.test(facts.article.title)) return null;
   // A trial or an attack does not "come from" anywhere.
-  if (EVENT_TITLE.test(facts.article.title)) return null;
+  if (isEvent(facts.article.title, facts.description)) return null;
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
@@ -559,7 +567,7 @@ function bornQuestion(facts: Facts): Draft | null {
   const year = Number(
     facts.article.categories?.map((c) => /^(\d{4}) births$/.exec(c)?.[1]).find(Boolean),
   );
-  if (!year || year < 1800 || /\d/.test(facts.article.title)) return null;
+  if (!facts.isPerson || !year || year < 1800 || /\d/.test(facts.article.title)) return null;
   return {
     kind: 'born',
     prompt: `In which decade was ${facts.name} born?`,
@@ -569,6 +577,7 @@ function bornQuestion(facts: Facts): Draft | null {
 }
 
 function centuryQuestion(facts: Facts): Draft | null {
+  if (!facts.isPerson) return null;
   const year = Number(
     facts.article.categories?.map((c) => /^(\d{3,4}) births$/.exec(c)?.[1]).find(Boolean),
   );

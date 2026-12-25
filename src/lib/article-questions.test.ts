@@ -250,6 +250,16 @@ describe('questions about an article', () => {
       },
       /country/,
     ],
+    [
+      "a crime as if it had its victim's birthday",
+      {
+        title: 'Killing of Chandra Levy',
+        description: '2001 homicide in Washington, D.C.',
+        snippet: 'Chandra Levy was an American intern who disappeared in 2001.',
+        categories: ['1977 births', '2001 deaths'],
+      },
+      /born/,
+    ],
   ])('does not ask %s', (_, article, wrong) => {
     for (let seed = 1; seed < 6; seed += 1)
       for (const question of articleQuestions(article, seeded(seed), 9))
