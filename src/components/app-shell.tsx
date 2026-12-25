@@ -510,6 +510,10 @@ function SidebarBody({
       onFocus: reach,
     };
   };
+  const badgeClass = cn(
+    'ml-auto rounded-full bg-amber-400 px-1.5 font-bold text-amber-950',
+    mobileMore ? 'text-[10px] leading-4' : 'text-[0.8em] leading-[1.6]',
+  );
   const homeHref = homeHrefFor(status);
   const { isPro, coins } = usePlayer();
   // Until the account is read, only "Pro": a member should not be asked to go PRO on every page.
@@ -520,8 +524,10 @@ function SidebarBody({
       {...early('/pro')}
       onClick={onNavigate}
       className={cn(
-        'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 py-2 text-xs font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
-        mobileMore && 'w-full',
+        'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
+        mobileMore
+          ? 'w-full py-2 text-xs'
+          : 'py-[clamp(8px,calc(4vh-19px),12px)] text-[clamp(12px,1.9vh,14px)]',
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
           : // Same holo-foil idea in both themes, but the base tone flips: a
@@ -549,7 +555,8 @@ function SidebarBody({
       ) : null}
       <Crown
         className={cn(
-          'relative h-3.5 w-3.5',
+          'relative',
+          mobileMore ? 'h-3.5 w-3.5' : 'h-[1.15em] w-[1.15em]',
           isPro ? 'text-black' : 'text-amber-600 dark:text-amber-300',
         )}
         aria-hidden
@@ -572,12 +579,10 @@ function SidebarBody({
         className={cn(
           mobileMore
             ? 'flex flex-col space-y-0.5 py-1'
-            : cn(
-                'overflow-y-auto py-1',
-                sheet
-                  ? 'space-y-0.5'
-                  : 'flex-1 space-y-0.5 px-0.5 [@media(max-height:740px)]:space-y-0',
-              ),
+            : // On a computer the rows share the height of the window (up to a limit), and
+              // the text grows with it. The smallest sizes let a short laptop window show
+              // every link without scrolling.
+              'flex min-h-0 flex-1 flex-col gap-[clamp(0px,calc(1vh-7px),2px)] overflow-y-auto px-0.5 py-1',
         )}
       >
         {NAV_ITEMS.filter(
@@ -593,10 +598,10 @@ function SidebarBody({
               {startsGroup ? (
                 <p
                   className={cn(
-                    'px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
+                    'px-2.5 font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
                     mobileMore
-                      ? 'pb-0.5 pt-2 first:pt-0'
-                      : 'pb-0.5 pt-2.5 first:pt-0.5 [@media(max-height:740px)]:pb-0 [@media(max-height:740px)]:pt-1.5',
+                      ? 'pb-0.5 pt-2 text-[10.5px] first:pt-0'
+                      : 'shrink-0 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] first:pt-0.5',
                   )}
                 >
                   {item.group}
@@ -612,8 +617,7 @@ function SidebarBody({
                     'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
                     mobileMore
                       ? 'min-h-9 gap-2 px-2 py-1 text-xs'
-                      : // A laptop screen is short: closer rows keep Profile and Settings in sight.
-                        'min-h-10 gap-2.5 px-2.5 py-1.5 text-[13.5px] [@media(max-height:740px)]:min-h-7 [@media(max-height:740px)]:py-0.5 [@media(min-height:741px)_and_(max-height:860px)]:min-h-8 [@media(min-height:741px)_and_(max-height:860px)]:py-1',
+                      : 'max-h-[46px] min-h-7 flex-1 gap-3 px-2.5 text-[clamp(13.5px,2.3vh,17px)]',
                   ),
                   isActive
                     ? 'font-semibold text-[var(--accent-text)]'
@@ -630,17 +634,14 @@ function SidebarBody({
                 }
               >
                 <Icon
-                  className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[18px] w-[18px]')}
+                  className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[1.3em] w-[1.3em]')}
                   aria-hidden
                   strokeWidth={isActive ? 2 : 1.75}
                 />
                 {item.label}
                 {item.href === '/achievements' && readyRewards > 0 ? (
                   <>
-                    <span
-                      aria-hidden
-                      className="ml-auto rounded-full bg-amber-400 px-1.5 text-[10px] font-bold leading-4 text-amber-950"
-                    >
+                    <span aria-hidden className={badgeClass}>
                       {readyRewards}
                     </span>
                     <span className="sr-only">
@@ -650,10 +651,7 @@ function SidebarBody({
                 ) : null}
                 {item.href === '/messages' && unreadMessages > 0 ? (
                   <>
-                    <span
-                      aria-hidden
-                      className="ml-auto rounded-full bg-amber-400 px-1.5 text-[10px] font-bold leading-4 text-amber-950"
-                    >
+                    <span aria-hidden className={badgeClass}>
                       {unreadMessages}
                     </span>
                     <span className="sr-only">, unread</span>
