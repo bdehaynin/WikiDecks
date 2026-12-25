@@ -1014,6 +1014,10 @@ function whole(draft: Draft | null): draft is Draft {
   );
 }
 
+/** What a player would call the same sort of question: the key to count `used` by. */
+export const questionKind = (id: string) =>
+  id.replace(/-us$/, '').replace(/-(?:beginning|born)$/, '-decade');
+
 /** Too easy to ask beside a written question; see the last resort in `articleQuestions`. */
 export const LAST_RESORT_IDS: ReadonlySet<string> = new Set([
   'article-what',
@@ -1052,7 +1056,7 @@ export function articleQuestions(
     descriptionQuestion(facts) ??
     descriptionQuestion({ ...facts, lax: true });
   const rank = (draft: Draft) =>
-    (EASE[draft.kind] ?? 0) * 1000 + (used.get(`article-${draft.kind}`) ?? 0);
+    (EASE[draft.kind] ?? 0) * 1000 + (used.get(questionKind(`article-${draft.kind}`)) ?? 0);
   const drafts = (usable.length ? usable : [lastResort()])
     .filter(whole)
     .sort((a, b) => rank(a) - rank(b));

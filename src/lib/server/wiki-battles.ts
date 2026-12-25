@@ -41,7 +41,12 @@ import {
 } from '@/lib/wiki-battle';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { collectionLocks } from '@/lib/server/collection-tools';
-import { articleQuestions, LAST_RESORT_IDS, type QuestionArticle } from '@/lib/article-questions';
+import {
+  articleQuestions,
+  LAST_RESORT_IDS,
+  questionKind,
+  type QuestionArticle,
+} from '@/lib/article-questions';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
 import { requestTriviaFor, waitForTrivia } from '@/lib/server/trivia-on-demand';
 import {
@@ -1461,9 +1466,10 @@ export async function partyAction(
                   const id = articleQuestions(face, random, 1, others, built)[0]?.id;
                   if (!id) continue;
                   if (LAST_RESORT_IDS.has(id)) plain.push(face);
-                  else if ((built.get(id) ?? 0) >= PARTY_SAME_KIND) repeats.push(face);
+                  else if ((built.get(questionKind(id)) ?? 0) >= PARTY_SAME_KIND)
+                    repeats.push(face);
                   else {
-                    built.set(id, (built.get(id) ?? 0) + 1);
+                    built.set(questionKind(id), (built.get(questionKind(id)) ?? 0) + 1);
                     add(face);
                   }
                 }
@@ -1489,7 +1495,8 @@ export async function partyAction(
               const quiz = cached?.length
                 ? cached
                 : articleQuestions(entry.card, random, 1, others, asked);
-              for (const { id } of quiz) asked.set(id, (asked.get(id) ?? 0) + 1);
+              for (const { id } of quiz)
+                asked.set(questionKind(id), (asked.get(questionKind(id)) ?? 0) + 1);
               return quiz.length
                 ? [
                     {
