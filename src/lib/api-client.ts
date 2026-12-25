@@ -19,6 +19,7 @@ import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
 import type { ContestTheme } from './contests';
+import type { BadgeInfo, PinnedBadge, ProfileCustomization } from './profile-customization';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { WeeklyQuestBoard } from './server/weekly-quests';
@@ -2670,6 +2671,10 @@ export interface PlayerProfileView {
     /** A player run by the game (labelled; takes no messages). */
     isBot?: boolean;
   };
+  /** Card picture across the top; `focalY` is the part shown. */
+  cover?: AvatarCardView | null;
+  /** Up to three badges the player pinned. */
+  badges?: PinnedBadge[];
   /** What a game-run account does; null for players. */
   houseNote?: string | null;
   stats: {
@@ -2905,6 +2910,27 @@ export function setUserAvatar(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ cardId, focalX, focalY }),
+  });
+}
+
+/** The titles, badges and frames the caller has earned. */
+export interface CustomizationOptions {
+  /** `from` is the finished set, null for a title won elsewhere. */
+  titles: { title: string; from: string | null }[];
+  badges: BadgeInfo[];
+  worldFirsts: number;
+  frames: string[];
+}
+
+export function getCustomizationOptions(): Promise<CustomizationOptions> {
+  return request<CustomizationOptions>('/api/user/profile/customize');
+}
+
+export function saveCustomization(input: ProfileCustomization): Promise<{ ok: true }> {
+  return request<{ ok: true }>('/api/user/profile/customize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
   });
 }
 

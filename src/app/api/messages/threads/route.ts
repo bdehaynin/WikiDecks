@@ -74,6 +74,7 @@ export async function GET() {
         avatarCardId: true,
         avatarFocalX: true,
         avatarFocalY: true,
+        avatarFrame: true,
         avatarCard: { select: avatarCardSelect },
       },
     });

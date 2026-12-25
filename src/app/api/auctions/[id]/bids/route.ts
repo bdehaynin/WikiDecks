@@ -51,6 +51,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             avatarCardId: true,
             avatarFocalX: true,
             avatarFocalY: true,
+            avatarFrame: true,
             avatarCard: { select: avatarCardSelect },
           },
         },

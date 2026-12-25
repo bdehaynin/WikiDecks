@@ -84,10 +84,21 @@ model User {
   /// Rendered as CSS `object-position: X% Y%` inside the circular viewport.
   avatarFocalX          Int                 @default(50)
   avatarFocalY          Int                 @default(50)
+  /// Frame around the profile picture, by the achievement that unlocks it
+  /// (see `lib/profile-customization.ts`). Null = no frame.
+  avatarFrame           String?
+  /// Picture across the top of the profile: a card the player owned when
+  /// choosing it. `coverFocalY` is the part shown, 0 (top) to 100 (bottom).
+  coverCardId           String?
+  coverCard             Card?               @relation("UserCoverCard", fields: [coverCardId], references: [id], onDelete: SetNull)
+  coverFocalY           Int                 @default(50)
+  /// Up to three achievements shown under the name, by code.
+  pinnedBadges          String[]            @default([])
   /// Named four-slot galleries: snapshots freeze stats; capacity comes from collection size.
   /// Legacy slot/card fields remain readable for old clients and migrated pins.
   profilePublic         Boolean             @default(true)
-  /// Set-completion title shown beside the player's name.
+  /// Set-completion title shown beside the player's name. Null = none earned
+  /// yet, so the first one shows by itself; empty = the player hides it.
   profileTitle          String?
   unlockedProfileTitles String[]            @default([])
   showcaseSnapshots     Json?
@@ -248,6 +259,7 @@ model User {
 
   @@index([createdAt])
   @@index([isBot])
+  @@index([coverCardId])
   @@map("users")
 }
 
@@ -332,6 +344,7 @@ model Card {
   sales           MarketSale[]
   auctions        Auction[]
   avatarUsers     User[]             @relation("UserAvatarCard")
+  coverUsers      User[]             @relation("UserCoverCard")
   firstPulledBy   User?              @relation("CardFirstPuller", fields: [firstPulledByUserId], references: [id], onDelete: SetNull)
   firstPulledByUserId String?
   firstPulledAt   DateTime?

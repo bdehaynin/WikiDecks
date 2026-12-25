@@ -156,6 +156,7 @@ const entrySelect = {
       avatarCardId: true,
       avatarFocalX: true,
       avatarFocalY: true,
+      avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
     },
   },

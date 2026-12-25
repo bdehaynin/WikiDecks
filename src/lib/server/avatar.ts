@@ -30,6 +30,7 @@ export async function getUserAvatar(userId: string): Promise<{ avatar: AvatarCar
       avatarCardId: true,
       avatarFocalX: true,
       avatarFocalY: true,
+      avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
     },
   });
@@ -71,6 +72,7 @@ export async function setUserAvatar(
       avatarCardId: true,
       avatarFocalX: true,
       avatarFocalY: true,
+      avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
     },
   });

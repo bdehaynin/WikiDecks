@@ -136,7 +136,10 @@ const MAX_PARTY_PHOTOS = 30;
 async function partyPhotos(tx: Pick<Tx, 'user'>, state: PartyState) {
   if (state.players.length > MAX_PARTY_PHOTOS) return {};
   const rows = await tx.user.findMany({
-    where: { id: { in: state.players.map((p) => p.id) }, avatarCardId: { not: null } },
+    where: {
+      id: { in: state.players.map((p) => p.id) },
+      OR: [{ avatarCardId: { not: null } }, { avatarFrame: { not: null } }],
+    },
     select: photoSelect,
   });
   return Object.fromEntries(rows.map((row) => [row.id, toAvatarCardView(row)]));
@@ -296,6 +299,7 @@ const photoSelect = {
   avatarCardId: true,
   avatarFocalX: true,
   avatarFocalY: true,
+  avatarFrame: true,
   avatarCard: { select: avatarCardSelect },
 } as const;
 

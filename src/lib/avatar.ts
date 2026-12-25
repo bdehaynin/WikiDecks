@@ -93,11 +93,14 @@ export interface AvatarCardView {
   isSensitive?: boolean;
   snippet?: string;
   categories?: string[];
-  cardId: string;
+  /** Null when the player has a frame but no card photo. */
+  cardId: string | null;
   displayTitle: string;
   imageUrl: string | null;
   focalX: number;
   focalY: number;
+  /** Frame around the picture (see `lib/profile-customization.ts`). */
+  frame?: string | null;
 }
 
 /** Prisma select fragment for the photo's artwork (spread into user selects). */
@@ -150,9 +153,23 @@ export function toAvatarCardView(input: {
   avatarCardId: string | null;
   avatarFocalX: number;
   avatarFocalY: number;
+  avatarFrame?: string | null;
   avatarCard: AvatarCardRow | null;
 }): AvatarCardView | null {
-  if (!input.avatarCardId || !input.avatarCard) return null;
+  const frame = input.avatarFrame ?? null;
+  if (!input.avatarCardId || !input.avatarCard) {
+    // The frame goes around the initial too.
+    return frame
+      ? {
+          cardId: null,
+          displayTitle: '',
+          imageUrl: null,
+          focalX: AVATAR_FOCAL_DEFAULT,
+          focalY: AVATAR_FOCAL_DEFAULT,
+          frame,
+        }
+      : null;
+  }
   const art = resolveCardImage({
     wikiTitle: input.avatarCard.wikiTitle,
     customImageUrl: input.avatarCard.customImageUrl,
@@ -171,6 +188,7 @@ export function toAvatarCardView(input: {
       : { categories: input.avatarCard.categories }),
     focalX: clampAvatarFocal(input.avatarFocalX),
     focalY: clampAvatarFocal(input.avatarFocalY),
+    ...(frame ? { frame } : {}),
   };
 }
 
