@@ -136,11 +136,6 @@ export function ThemeContest({
           href: '/pack',
           label: 'Open packs',
         }}
-        empty={
-          <p className="rounded-lg bg-surface-sunken px-4 py-6 text-center text-sm text-ink-muted ring-1 ring-surface-border">
-            Nobody has scored yet this week. Be the first.
-          </p>
-        }
       />
 
       <BoardRules
