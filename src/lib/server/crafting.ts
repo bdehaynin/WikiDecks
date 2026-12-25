@@ -344,7 +344,10 @@ async function craftGroupReward(
   };
 }
 
-/** Hundreds of crafts go one after the other: the default 5 seconds are too short. */
+/**
+ * The default 5 seconds are too short: hundreds of crafts go one after the other, and a single
+ * one can have to count the cards of a wide category.
+ */
 const TRADE_UP_TIME = { timeout: 30_000 };
 
 async function loadAndGuard(
@@ -435,7 +438,7 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
         consumedCount: userCardIds.length,
         inheritedTag: crafted.inheritedTag,
       } as const;
-    });
+    }, TRADE_UP_TIME);
   } catch (error) {
     if (error instanceof CraftExhausted) return { kind: 'exhausted' } as const;
     throw error;

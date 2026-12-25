@@ -1,6 +1,7 @@
 import 'server-only';
 import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
+import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
   giftDayKey,
   GUILD_DESCRIPTION_MAX_LENGTH,
@@ -13,6 +14,7 @@ import { hasBattleLockedCopy } from './battle-copy-lock';
 import { retryOnConflict } from './transaction-errors';
 import { guildChest, keepReachedChests } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
+import { copiesToGive } from '@/lib/guild-gift';
 import { hasOffensiveWord } from '@/lib/offensive-words';
 import { visibleText } from '@/lib/visible-text';
 
@@ -110,7 +112,9 @@ export async function guildHub(userId: string) {
           id: true,
           displayTitle: true,
           rarity: true,
+          wikiTitle: true,
           imageUrl: true,
+          customImageUrl: true,
           isSensitive: true,
           snippet: true,
           categories: true,
@@ -119,7 +123,8 @@ export async function guildHub(userId: string) {
       user: { select: { username: true } },
     },
   });
-  const [copies, activity, lifetime, weekly, friends, receipts, chest] = await Promise.all([
+  const [owner, copies, activity, lifetime, weekly, friends, receipts, chest] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { showcaseCards: true } }),
     prisma.userCard.findMany({
       where: { userId, cardId: { in: wishes.map((w) => w.cardId) } },
       select: {
@@ -127,6 +132,7 @@ export async function guildHub(userId: string) {
         cardId: true,
         inAuction: true,
         isFavorite: true,
+        isShiny: true,
         tradeCards: { where: { trade: { status: 'PENDING' } }, select: { id: true } },
       },
     }),
@@ -171,22 +177,13 @@ export async function guildHub(userId: string) {
   ]);
   const invitedFriends = new Set(pendingInvites.map((invite) => invite.inviteeId));
   const friendsInGuild = new Set(guildFriends.map((membership) => membership.userId));
-  const eligibleCopies: typeof copies = [];
-  const copyCounts = new Map<string, number>();
-  for (const copy of copies) copyCounts.set(copy.cardId, (copyCounts.get(copy.cardId) ?? 0) + 1);
-  const requested = new Set(wishes.map((w) => w.cardId));
-  for (const copy of copies) {
-    if (eligibleCopies.some((c) => c.cardId === copy.cardId)) continue;
-    if (
-      !requested.has(copy.cardId) ||
-      copy.inAuction ||
-      copy.isFavorite ||
-      copy.tradeCards.length ||
-      (copyCounts.get(copy.cardId) ?? 0) < 2
-    )
-      continue;
-    if (!(await hasBattleLockedCopy(prisma, [copy.id]))) eligibleCopies.push(copy);
-  }
+  const eligibleCopies = await copiesToGive(
+    copies.map(({ tradeCards, ...copy }) => ({
+      ...copy,
+      taken: tradeCards.length > 0 || (owner?.showcaseCards ?? []).includes(copy.id),
+    })),
+    (id) => hasBattleLockedCopy(prisma, [id]),
+  );
   return {
     invitations,
     board,
@@ -216,7 +213,7 @@ export async function guildHub(userId: string) {
         const receivedToday =
           receipts.some((r) => r.userId === w.userId) ||
           (receiver?.lastGiftDay === giftDayKey() && receiver.cardsReceivedToday >= 1);
-        const copy = eligibleCopies.find((c) => c.cardId === w.cardId);
+        const copyId = eligibleCopies.get(w.cardId) ?? null;
         return {
           id: w.id,
           userId: w.userId,
@@ -227,7 +224,7 @@ export async function guildHub(userId: string) {
           picture: {
             cardId: w.cardId,
             displayTitle: w.card.displayTitle,
-            imageUrl: w.card.imageUrl,
+            imageUrl: resolveCardImage(w.card).url,
             isSensitive: w.card.isSensitive,
             snippet: w.card.snippet,
             categories: w.card.categories,
@@ -235,7 +232,7 @@ export async function guildHub(userId: string) {
             focalY: 30,
           },
           receivedToday: Boolean(receivedToday),
-          copyId: !receivedToday && w.userId !== userId ? (copy?.id ?? null) : null,
+          copyId: !receivedToday && w.userId !== userId ? copyId : null,
         };
       }),
     },
