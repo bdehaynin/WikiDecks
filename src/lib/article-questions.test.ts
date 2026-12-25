@@ -199,6 +199,21 @@ describe('questions about an article', () => {
     }
   });
 
+  it('asks the kind used least when a card has several', () => {
+    const film: QuestionArticle = {
+      title: 'Tenet (film)',
+      description: '2020 film',
+      snippet: 'Tenet is a science fiction film.',
+      categories: ['2020 films', 'Films directed by Christopher Nolan', 'Films set in Mumbai'],
+    };
+    const every = articleQuestions(film, seeded(1), 9).map((q) => q.id);
+    expect(every.length).toBeGreaterThan(1);
+    for (const spared of every) {
+      const used = new Map(every.filter((id) => id !== spared).map((id) => [id, 1]));
+      expect(articleQuestions(film, seeded(1), 1, [], used)[0]!.id).toBe(spared);
+    }
+  });
+
   it('asks what it is only when there is nothing better to ask', () => {
     const tide = {
       title: 'Tide',

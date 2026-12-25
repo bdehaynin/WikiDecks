@@ -660,6 +660,9 @@ function cardFace(
   };
 }
 
+/** Built questions of one kind a group game takes before it looks for another kind. */
+const PARTY_SAME_KIND = 3;
+
 /** Cards drawn per tier when a group's proposals leave questions to fill. */
 const FILLER_CARDS_PER_TIER = 30;
 
@@ -1441,6 +1444,8 @@ export async function partyAction(
                 tx,
               );
               const plain: PartyState['questions'][number]['card'][] = [];
+              const repeats: typeof plain = [];
+              const built = new Map<string, number>();
               const add = (face: (typeof plain)[number]) => {
                 if (pool.length >= PARTY_QUESTIONS || selected.has(face.id)) return;
                 pool.push({ card: face, proposedBy: null });
@@ -1449,15 +1454,24 @@ export async function partyAction(
               const addAll = (cards: typeof drawn) => {
                 for (const card of cards) {
                   const face = cardFace(card, `catalogue:${card.id}`);
-                  const built = articleQuestions(face, random, 1, others)[0];
-                  if (written.get(card.id)?.length || (built && !LAST_RESORT_IDS.has(built.id)))
+                  if (written.get(card.id)?.length) {
                     add(face);
-                  else if (built) plain.push(face);
+                    continue;
+                  }
+                  const id = articleQuestions(face, random, 1, others, built)[0]?.id;
+                  if (!id) continue;
+                  if (LAST_RESORT_IDS.has(id)) plain.push(face);
+                  else if ((built.get(id) ?? 0) >= PARTY_SAME_KIND) repeats.push(face);
+                  else {
+                    built.set(id, (built.get(id) ?? 0) + 1);
+                    add(face);
+                  }
                 }
               };
               addAll(drawn);
               if (pool.length < PARTY_QUESTIONS) addAll(await wellKnownCards(tx));
-              // Cards that only have an easy question come in when nothing else is left.
+              // Then more of the same kinds, and last the cards with only an easy question.
+              repeats.forEach(add);
               plain.forEach(add);
             }
             const poolTrivia = await loadTriviaQuizzes(
@@ -1467,12 +1481,15 @@ export async function partyAction(
               viewerId,
               tx,
             );
+            // Fifteen questions built the same way read as one: each card asks the kind
+            // the game has used least.
+            const asked = new Map<string, number>();
             state.questions = pool.flatMap((entry) => {
               const cached = poolTrivia.get(entry.card.id);
               const quiz = cached?.length
                 ? cached
-                : // Its single best kind of question: the broader ones are for a long duel.
-                  articleQuestions(entry.card, random, 1, others);
+                : articleQuestions(entry.card, random, 1, others, asked);
+              for (const { id } of quiz) asked.set(id, (asked.get(id) ?? 0) + 1);
               return quiz.length
                 ? [
                     {

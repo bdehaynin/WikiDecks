@@ -331,8 +331,9 @@ function originQuestion(facts: Facts): Draft | null {
     descriptionKind(facts.description, facts.isPerson) === 'place' ||
     /\b(?:archipelago|territory|province|dependency)\b/i.test(facts.description);
   const did = facts.be === 'was' ? 'did' : facts.plural ? 'do' : 'does';
+  // Most famous people and works are American: that answer is the first one anybody tries.
   return {
-    kind: 'origin',
+    kind: country.name === 'United States' ? 'origin-us' : 'origin',
     prompt: `Which country ${did} ${facts.name} ${place ? 'belong to' : 'come from'}?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
@@ -1002,6 +1003,8 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
 
 /** What a star is famous for, or a club plays, is no challenge: asked after everything else. */
 const EASY_RULES: typeof RULES = [jobQuestion, sportQuestion];
+/** How late a kind comes when a card has several: the higher, the easier it is to guess. */
+const EASE: Readonly<Record<string, number>> = { 'origin-us': 1, job: 2, sport: 2 };
 
 function whole(draft: Draft | null): draft is Draft {
   return (
@@ -1033,6 +1036,8 @@ export function articleQuestions(
   random: Random,
   limit = 3,
   others: readonly QuestionArticle[] = [],
+  /** How often each question id was asked already, so that a long game is not one question. */
+  used: ReadonlyMap<string, number> = new Map(),
 ): BattleQuizQuestion[] {
   if (!article.snippet.trim() && !article.description?.trim()) return [];
   const facts = readFacts(article, random, others);
@@ -1046,7 +1051,11 @@ export function articleQuestions(
     kindQuestion(facts) ??
     descriptionQuestion(facts) ??
     descriptionQuestion({ ...facts, lax: true });
-  const drafts = (usable.length ? usable : [lastResort()]).filter(whole);
+  const rank = (draft: Draft) =>
+    (EASE[draft.kind] ?? 0) * 1000 + (used.get(`article-${draft.kind}`) ?? 0);
+  const drafts = (usable.length ? usable : [lastResort()])
+    .filter(whole)
+    .sort((a, b) => rank(a) - rank(b));
   const chosen: Draft[] = [];
   for (const draft of drafts) {
     if (chosen.length >= limit) break;
