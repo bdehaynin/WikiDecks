@@ -59,6 +59,7 @@ const WITHHELD_PICTURES = new Set([
   'petit paul.jpeg',
   'lemon people january 1994 issue cover.jpg',
   'manga burikko december 1984 issue cover.jpg',
+  'nude people at praia do abricó.jpg',
 ]);
 
 /** Adult or gory pictures that neither their name nor their Commons categories give away. */

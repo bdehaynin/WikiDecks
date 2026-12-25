@@ -87,6 +87,11 @@ it('withholds the listed pictures, as a file name or a thumbnail address', () =>
   expect(isArticleImage('File:Virgin_Killer.jpg')).toBe(false);
   expect(
     isArticleImage(
+      'https://upload.wikimedia.org/wikipedia/commons/0/03/Nude_people_at_Praia_do_Abric%C3%B3.jpg',
+    ),
+  ).toBe(false);
+  expect(
+    isArticleImage(
       'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Bundu_girls_whitened.jpg/330px-Bundu_girls_whitened.jpg?utm_source=x',
     ),
   ).toBe(false);
