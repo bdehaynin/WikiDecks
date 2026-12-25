@@ -15,14 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  BookOpen,
-  CornerDownLeft,
-  Loader2,
-  RectangleVertical,
-  Search,
-  UserRound,
-} from 'lucide-react';
+import { BookOpen, CornerDownLeft, Loader2, Search } from 'lucide-react';
 
 import {
   getCatalogue,
@@ -35,7 +28,9 @@ import { plainText } from '@/lib/search-text';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { useBackToClose } from './use-back-to-close';
+import { UserAvatar } from './user-avatar';
 
 /** Window event that opens the palette (sidebar buttons use this too). */
 export const OPEN_SEARCH_EVENT = 'wikidecks:open-search';
@@ -231,7 +226,7 @@ export function SearchPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-[12dvh]"
       onClick={() => setOpen(false)}
       role="presentation"
     >
@@ -269,7 +264,7 @@ export function SearchPalette() {
               id="search-palette-list"
               role="listbox"
               aria-label="Suggestions"
-              className="max-h-80 overflow-y-auto p-2"
+              className="max-h-[min(26rem,60dvh)] overflow-y-auto p-2"
             >
               {suggestions.map((suggestion, index) => (
                 <li
@@ -287,18 +282,54 @@ export function SearchPalette() {
                       index === active ? 'bg-black/5 dark:bg-white/10' : 'bg-transparent',
                     )}
                   >
-                    <span aria-hidden className="text-ink-muted">
+                    <span aria-hidden className="shrink-0">
                       {suggestion.kind === 'person' ? (
-                        <UserRound className="h-4 w-4" />
+                        <UserAvatar
+                          username={suggestion.match.username}
+                          src={suggestion.match.avatar}
+                          avatarCard={suggestion.match.avatarCard}
+                          size={36}
+                          textClassName="text-sm"
+                        />
                       ) : suggestion.kind === 'card' ? (
-                        <RectangleVertical className="h-4 w-4" />
+                        <span
+                          className="block rounded-lg border-2"
+                          style={{ borderColor: RARITY_COLORS[suggestion.card.rarity].base }}
+                        >
+                          <UserAvatar
+                            username={suggestion.card.displayTitle}
+                            avatarCard={
+                              suggestion.card.imageUrl
+                                ? {
+                                    ...suggestion.card,
+                                    imageUrl: suggestion.card.imageUrl,
+                                    cardId: suggestion.card.id,
+                                    focalX: 50,
+                                    focalY: 30,
+                                  }
+                                : null
+                            }
+                            size={32}
+                            roundedClass="rounded-md"
+                            textClassName="text-sm"
+                          />
+                        </span>
                       ) : (
-                        <BookOpen className="h-4 w-4" />
+                        <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface-sunken text-ink-muted">
+                          <BookOpen className="h-4 w-4" />
+                        </span>
                       )}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-ink">
-                      {suggestion.label}
-                      <span className="ml-2 truncate text-xs text-ink-muted">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-ink">{suggestion.label}</span>
+                      <span
+                        className={cn(
+                          'block truncate text-xs',
+                          suggestion.kind === 'card'
+                            ? RARITY_TEXT[suggestion.card.rarity]
+                            : 'text-ink-muted',
+                        )}
+                      >
                         {suggestion.detail}
                       </span>
                     </span>
@@ -320,7 +351,7 @@ export function SearchPalette() {
           </p>
         )}
 
-        <p className="hidden border-t border-[var(--border)] px-4 py-2.5 text-xs text-ink-muted sm:block">
+        <p className="hidden border-t border-[var(--border)] px-4 py-2.5 text-xs text-ink-muted sm:block [@media(pointer:coarse)]:hidden">
           ↑↓ move · Enter go · Esc close · / or ⌘K opens this anywhere
         </p>
       </div>

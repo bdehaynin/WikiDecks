@@ -26,6 +26,7 @@ vi.mock('@/lib/prisma', () => ({
     contestResult: { findMany: vi.fn() },
     card: { findMany: vi.fn() },
     guildGiftReceipt: { findMany: vi.fn() },
+    guildActivity: { findMany: vi.fn() },
     userAchievement: { findMany: vi.fn() },
     directMessage: { groupBy: vi.fn() },
     user: { findMany: vi.fn() },
@@ -74,6 +75,7 @@ beforeEach(() => {
   vi.mocked(prisma.proGift.findMany).mockResolvedValue([]);
   vi.mocked(prisma.contestResult.findMany).mockResolvedValue([]);
   vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.guildActivity.findMany).mockResolvedValue([]);
   vi.mocked(prisma.userAchievement.findMany).mockResolvedValue([]);
   vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([] as never);
 });
@@ -380,19 +382,37 @@ describe('weekly contest prizes', () => {
   });
 });
 
-it('tells a player when a guildmate gifted them a requested card', async () => {
-  mockedUserId.mockResolvedValue('u-me');
-  vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([
-    { id: 'receipt', userId: 'u-me', day: '2026-12-19', createdAt: new Date() },
-  ] as never);
-  const result = await (await GET()).json();
-  expect(result.notifications).toContainEqual(
-    expect.objectContaining({
-      kind: 'guild_gift',
-      href: '/collection',
-      title: 'A guildmate gifted you a card',
-    }),
-  );
+describe('a card gifted by a guildmate', () => {
+  beforeEach(() => {
+    mockedUserId.mockResolvedValue('u-me');
+    vi.mocked(prisma.guildGiftReceipt.findMany).mockResolvedValue([
+      { id: 'receipt', userId: 'u-me', day: '2026-12-19', createdAt: new Date() },
+    ] as never);
+  });
+
+  it('names the giver', async () => {
+    vi.mocked(prisma.guildActivity.findMany).mockResolvedValue([
+      { sourceKey: 'gift:receipt', userId: 'u-giver' },
+    ] as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([
+      { id: 'u-giver', username: 'maya' },
+    ] as never);
+    const result = await (await GET()).json();
+    expect(result.notifications).toContainEqual(
+      expect.objectContaining({
+        kind: 'guild_gift',
+        href: '/collection',
+        title: 'maya gifted you a card',
+      }),
+    );
+  });
+
+  it('still tells the player when the giver is not known', async () => {
+    const result = await (await GET()).json();
+    expect(result.notifications).toContainEqual(
+      expect.objectContaining({ title: 'A guildmate gifted you a card' }),
+    );
+  });
 });
 
 it('lists achievements reached but not claimed, and skips retired codes', async () => {

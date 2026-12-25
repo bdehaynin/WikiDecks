@@ -234,34 +234,13 @@ export function SettingsView() {
           {purchaseBanner}
         </p>
       ) : null}
-      {/* -------------------------------------------------------------- Audio */}
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Audio">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          {soundOn ? (
-            <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden />
-          ) : (
-            <VolumeX className="h-4 w-4 text-ink-muted" aria-hidden />
-          )}
-          Audio
-        </h2>
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-surface-border">
-          <span className="text-sm text-ink-body">Sounds</span>
-          <Switch
-            label="Sound effects"
-            checked={soundOn}
-            disabled={soundSaving}
-            onChange={() => void toggleSound()}
-          />
-        </div>
-      </section>
-
       {/* -------------------------------------------------------- Account info */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Account info">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+        <h2 className="flex items-center gap-2 font-semibold text-ink">
           <UserRound className="h-4 w-4 text-blue-400" aria-hidden />
           Account info
         </h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <ProfileTile label="Username" value={username} />
           <ProfileTile label="Email" value={session.user.email} wide />
           <ProfileTile
@@ -277,11 +256,9 @@ export function SettingsView() {
             value={coins === null ? '-' : formatNumber(coins)}
             icon={<WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />}
           />
+          <ProfileTile label="Account" value={coins === null ? '-' : isPro ? 'PRO' : 'Free'} />
         </dl>
         <EmailVerificationNotice verified={account?.emailVerified} />
-        <p className="text-xs text-ink-muted">
-          Tier: {coins === null ? '-' : isPro ? 'PRO' : 'FREE'}
-        </p>
         <UsernameEditor
           current={username}
           changedAt={account?.usernameChangedAt}
@@ -293,9 +270,39 @@ export function SettingsView() {
         <ChangePassword email={session.user.email} />
       </section>
 
+      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Appearance and sound">
+        <h2 className="flex items-center gap-2 font-semibold text-ink">
+          <Palette className="h-4 w-4 text-violet-400" aria-hidden />
+          Appearance and sound
+        </h2>
+        <AppearanceSwitch />
+        <SeasonalThemeSwitch />
+        <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
+          <span className="inline-flex items-center gap-2">
+            {soundOn ? (
+              <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden />
+            ) : (
+              <VolumeX className="h-4 w-4 text-ink-muted" aria-hidden />
+            )}
+            Sounds
+          </span>
+          <Switch
+            label="Sound effects"
+            checked={soundOn}
+            disabled={soundSaving}
+            onChange={() => void toggleSound()}
+          />
+        </div>
+      </section>
+
+      <NotificationSettings />
+      <EmailSettings />
+      <PrivacySettings />
+      <ContentPreferences />
+
       {/* ------------------------------------------------------------ PRO hub */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+        <h2 className="flex items-center gap-2 font-semibold text-ink">
           <Crown className="h-4 w-4 text-amber-400" aria-hidden />
           WikiDecks PRO hub
         </h2>
@@ -345,7 +352,7 @@ export function SettingsView() {
 
       {/* --------------------------------------------------------- Wikicoin store */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiCoin store">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+        <h2 className="flex items-center gap-2 font-semibold text-ink">
           <WikicoinIcon />
           WikiCoin store
         </h2>
@@ -387,7 +394,7 @@ export function SettingsView() {
       {/* --------------------------------------- Community */}
       {DISCORD_URL ? (
         <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
-          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+          <h2 className="flex items-center gap-2 font-semibold text-ink">
             <MessagesSquare className="h-4 w-4 text-green-400" aria-hidden />
             Community
           </h2>
@@ -402,21 +409,6 @@ export function SettingsView() {
           </a>
         </section>
       ) : null}
-
-      <NotificationSettings />
-      <EmailSettings />
-      <PrivacySettings />
-      <ContentPreferences />
-
-      {/* ---------------------------------------------- Appearance & account */}
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Appearance">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          <Palette className="h-4 w-4 text-violet-400" aria-hidden />
-          Appearance
-        </h2>
-        <AppearanceSwitch />
-        <SeasonalThemeSwitch />
-      </section>
 
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Session">
         <SignOutButton />
@@ -544,7 +536,7 @@ function DangerZone({ username }: { username: string }) {
       className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/5 p-4"
       aria-label="Danger zone"
     >
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
+      <h2 className="flex items-center gap-2 font-semibold text-red-700 dark:text-red-300">
         <ShieldAlert className="h-4 w-4" aria-hidden />
         Danger zone
       </h2>
@@ -612,14 +604,14 @@ function ProfileTile({
   label: string;
   value: string;
   icon?: React.ReactNode;
-  /** Takes the full row on phones, first, so a long value is not cut. */
+  /** Two columns wide, and first on phones, so a long value is not cut. */
   wide?: boolean;
 }) {
   return (
     <div
       className={cn(
         'rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
-        wide && 'max-sm:order-first max-sm:col-span-2',
+        wide && 'col-span-2 max-sm:order-first',
       )}
     >
       <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>

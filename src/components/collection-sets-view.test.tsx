@@ -217,6 +217,20 @@ describe('CollectionSetsView filters', () => {
     expect(screen.getByText('24 more to go')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Claim/ })).toBeNull();
   });
+
+  it('claims a finished set from its window too', async () => {
+    const { sets } = await mocks.listCollectionSets();
+    mocks.listCollectionSets.mockResolvedValue({
+      sets: [{ ...sets[0], owned: 25, percent: 100, complete: true }],
+    });
+    mocks.claimSetReward.mockResolvedValue({ coins: 600, reward: 100, rewardTitle: 'Keeper' });
+    render(<CollectionSetsView />);
+    fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World: view/ }));
+    const popup = await screen.findByRole('dialog');
+    fireEvent.click(within(popup).getByRole('button', { name: 'Claim 100' }));
+    await waitFor(() => expect(mocks.setCoins).toHaveBeenCalledWith(600));
+    expect(mocks.claimSetReward).toHaveBeenCalledWith('Pantheons of the World');
+  });
 });
 
 describe('CollectionSetsView for visitors', () => {

@@ -308,6 +308,8 @@ const config: Config = {
     plugin(({ addVariant }) =>
       addVariant('tall', '@media (min-width: 640px) and (min-height: 950px)'),
     ),
+    // A phone held sideways.
+    plugin(({ addVariant }) => addVariant('short', '@media (max-height: 500px)')),
   ],
 };
 

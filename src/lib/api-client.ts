@@ -558,6 +558,7 @@ export interface AuctionBidView {
   amount: number;
   bidder: string;
   bidderId: string;
+  avatarCard?: AvatarCardView | null;
   createdAt: string;
 }
 
@@ -1889,6 +1890,8 @@ export interface GuildRosterEntry {
   duelsWon: number;
   score: number;
   isBot?: boolean;
+  avatar?: string | null;
+  avatarCard?: AvatarCardView | null;
 }
 
 export interface MyGuild {
@@ -2245,6 +2248,8 @@ export interface CollectionSetView {
   rarities: RarityTier[];
   /** Articles of this set on the caller's wishlist. */
   wishlisted: number;
+  /** Pictures of its most read articles, for the cover. */
+  covers?: Array<{ title: string; imageUrl: string }>;
 }
 
 /** Every category set with the caller's progress and claim state. */

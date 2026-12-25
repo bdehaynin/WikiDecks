@@ -61,7 +61,16 @@ export interface CollectionSetView {
   rarities: RarityTier[];
   /** Articles of this set on the caller's wishlist. */
   wishlisted: number;
+  /** Pictures of its most read articles, for the cover. */
+  covers: SetCover[];
 }
+
+export interface SetCover {
+  title: string;
+  imageUrl: string;
+}
+
+const SET_COVERS = 3;
 
 export interface CollectionSetCardPage {
   cards: SetCardView[];
@@ -122,6 +131,13 @@ const setCatalogue = unstable_cache(
       rarity: RarityTier | null;
       total: number;
       available: number;
+      art: Array<{
+        wikiTitle: string;
+        title: string;
+        views: number;
+        imageUrl: string | null;
+        customImageUrl: string | null;
+      }> | null;
     }>
   >`
     SELECT d.title AS category,
@@ -131,7 +147,15 @@ const setCatalogue = unstable_cache(
            d.difficulty_tier AS "difficultyTier",
            c.rarity::text AS rarity,
            d.member_count::int AS total,
-           COUNT(DISTINCT c.id)::int AS available
+           COUNT(DISTINCT c.id)::int AS available,
+           TO_JSON((ARRAY_AGG(
+             JSON_BUILD_OBJECT(
+               'wikiTitle', c."wikiTitle", 'title', c."displayTitle", 'views', c.pageviews,
+               'imageUrl', c."imageUrl", 'customImageUrl', c."customImageUrl"
+             ) ORDER BY c.pageviews DESC, c.id
+           ) FILTER (
+             WHERE NOT c."isSensitive" AND COALESCE(c."customImageUrl", c."imageUrl") IS NOT NULL
+           ))[1:3]) AS art
     FROM collection_set_state state
     JOIN collection_set_definitions d ON d.snapshot_id = state.active_snapshot_id
     LEFT JOIN collection_set_members m
@@ -140,7 +164,7 @@ const setCatalogue = unstable_cache(
     WHERE state.id = 1
     GROUP BY d.title, d.family, d.description, d.target_count, d.difficulty_tier, d.member_count, c.rarity
   `,
-  ['collection-set-catalogue-v1'],
+  ['collection-set-catalogue-v2'],
   { revalidate: 600 },
 );
 
@@ -234,6 +258,14 @@ export async function getCollectionSets(
         claimedAt: claimedAt?.toISOString() ?? null,
         rarities: [...new Set(members.flatMap((group) => (group.rarity ? [group.rarity] : [])))],
         wishlisted: Math.min(wishlistedBy.get(category) ?? 0, total),
+        covers: members
+          .flatMap((group) => group.art ?? [])
+          .sort((a, b) => b.views - a.views)
+          .flatMap(({ title, ...card }) => {
+            const { url } = resolveCardImage(card);
+            return url ? [{ title, imageUrl: url }] : [];
+          })
+          .slice(0, SET_COVERS),
       };
     })
     .filter((set) => set.total >= MIN_COLLECTION_SET_SIZE);

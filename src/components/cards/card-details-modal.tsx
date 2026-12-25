@@ -100,6 +100,7 @@ import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 import { ConfirmDialog } from '../confirm-dialog';
 import { useDialogControls } from '../use-dialog-controls';
+import { UserAvatar } from '../user-avatar';
 import { LinkedCardsSection } from './linked-cards';
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
@@ -404,6 +405,23 @@ export function CardDetailsModal({
     };
   }, [tab, card.id, historyRetry]);
 
+  // On a phone the card fills the window and the prices open below it, out of sight.
+  const marketShown =
+    tab === 'market' && historyState?.cardId === card.id && historyState.status === 'loaded';
+  const detailsColumn = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroller = panel.current;
+    const column = detailsColumn.current;
+    if (!marketShown || !scroller || !column) return;
+    if (!window.matchMedia?.('(max-width: 767px)').matches) return;
+    const below = column.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    // Already scrolled down to it.
+    if (below < 120) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The X keeps its corner above the title.
+    scroller.scrollBy({ top: below - 56, behavior: still ? 'auto' : 'smooth' });
+  }, [marketShown]);
+
   function persist(next: WishlistEntry[]) {
     setWishlist(next);
     try {
@@ -627,7 +645,10 @@ export function CardDetailsModal({
           {/* On desktop this column is the only thing that can scroll (and
               only on short windows); its scrollbar is hidden so the dialog
               shows none. Phones scroll the dialog itself, once. */}
-          <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
+          <div
+            ref={detailsColumn}
+            className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0"
+          >
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3 max-md:flex-wrap">
                 <div className="min-w-0 max-md:flex-[1_1_7rem]">
@@ -1155,7 +1176,18 @@ export function AuctionBidHistory({
               key={bid.id}
               className="flex items-center gap-3 rounded-lg bg-surface-sunken px-3 py-1.5 ring-1 ring-surface-border"
             >
-              <span className="min-w-0 flex-1 truncate text-sm text-ink-body">{bid.bidder}</span>
+              <span className="flex min-w-0 flex-1">
+                <Link
+                  href={`/profile?userId=${encodeURIComponent(bid.bidderId)}`}
+                  prefetch={false}
+                  className="flex min-w-0 items-center gap-2 text-sm text-ink-body hover:text-ink hover:underline"
+                >
+                  <UserAvatar username={bid.bidder} avatarCard={bid.avatarCard} size={24} />
+                  <span translate="no" className="min-w-0 truncate">
+                    {bid.bidder}
+                  </span>
+                </Link>
+              </span>
               <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                 {formatBidTime(bid.createdAt)}
               </span>

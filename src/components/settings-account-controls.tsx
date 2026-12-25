@@ -623,7 +623,6 @@ export function AppearanceSwitch() {
         label="Dark mode"
         checked={dark}
         onChange={() => setPreference(dark ? 'light' : 'dark')}
-        onTrackClassName="bg-violet-500"
       />
     </div>
   );
@@ -646,12 +645,7 @@ export function SeasonalThemeSwitch() {
           {season.description} Saved on this device.
         </span>
       </span>
-      <Switch
-        label={season.label}
-        checked={enabled}
-        onChange={() => setEnabled(!enabled)}
-        onTrackClassName="bg-sky-500"
-      />
+      <Switch label={season.label} checked={enabled} onChange={() => setEnabled(!enabled)} />
     </div>
   );
 }

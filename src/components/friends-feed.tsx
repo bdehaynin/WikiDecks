@@ -19,7 +19,7 @@ import {
   getFriendsFeed,
   type FriendsFeedItem,
 } from '@/lib/api-client';
-import { timeAgo } from '@/lib/friends-feed';
+import { foldWins, timeAgo } from '@/lib/friends-feed';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -81,6 +81,8 @@ export function FriendsFeed() {
   // Never loaded: the friends list below it already says so.
   if (items === null && error) return null;
 
+  const rows = foldWins(items ?? []);
+
   return (
     <section className="panel space-y-3 p-4" aria-label="This week with friends">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -100,9 +102,9 @@ export function FriendsFeed() {
       {items?.length === 0 ? (
         <p className="text-sm text-ink-muted">Nothing yet this week.</p>
       ) : null}
-      {items?.length ? (
+      {rows.length ? (
         <ul className="space-y-2">
-          {(showAll ? items : items.slice(0, SHOWN_FIRST)).map((item) => {
+          {(showAll ? rows : rows.slice(0, SHOWN_FIRST)).map((item) => {
             const Icon = ICONS[item.kind];
             return (
               <li
@@ -123,6 +125,7 @@ export function FriendsFeed() {
                     </Link>
                   )}{' '}
                   {item.verb}
+                  {item.times > 1 ? ` ${item.times} times` : ''}
                   {item.subject ? ' ' : ''}
                   {item.kind === 'pull' && item.cardId ? (
                     <>
@@ -174,14 +177,14 @@ export function FriendsFeed() {
           })}
         </ul>
       ) : null}
-      {items && items.length > SHOWN_FIRST ? (
+      {rows.length > SHOWN_FIRST ? (
         <button
           type="button"
           className="btn-ghost w-full !py-2 text-sm"
           aria-expanded={showAll}
           onClick={() => setShowAll((current) => !current)}
         >
-          {showAll ? 'Show less' : `Show ${items.length - SHOWN_FIRST} more`}
+          {showAll ? 'Show less' : `Show ${rows.length - SHOWN_FIRST} more`}
         </button>
       ) : null}
     </section>

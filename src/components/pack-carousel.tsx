@@ -379,7 +379,7 @@ export function PackCarousel({
         <>
           <div
             ref={stageRef}
-            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden tall:!h-[33rem] sm:h-[25rem] lg:h-[27rem]"
+            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden tall:!h-[33rem] short:!h-[13rem] sm:h-[25rem] lg:h-[27rem]"
             role="radiogroup"
             aria-label="Packs"
             onTouchStart={(event) => {
@@ -461,7 +461,7 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 70}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] tall:max-w-60 sm:top-6 sm:h-[calc(100%-3rem)]',
+                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] tall:max-w-60 short:!top-1 short:!h-[calc(100%-.75rem)] short:max-w-28 sm:top-6 sm:h-[calc(100%-3rem)]',
                     active
                       ? 'z-20 opacity-100'
                       : visible
@@ -476,7 +476,7 @@ export function PackCarousel({
                       names. `invisible` keeps every cover at the same height. */}
                   <span
                     className={cn(
-                      'mt-2 block w-full truncate text-xs font-bold text-ink sm:text-sm',
+                      'mt-2 block w-full truncate text-xs font-bold text-ink short:w-44 sm:text-sm',
                       !active && 'invisible',
                     )}
                   >
@@ -484,7 +484,7 @@ export function PackCarousel({
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted sm:text-[10px]',
+                      'mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted short:w-44 sm:text-[10px]',
                       !active && 'invisible',
                     )}
                   >

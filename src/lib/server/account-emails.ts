@@ -11,26 +11,17 @@ import 'server-only';
 import { getAppUrl } from '@/lib/stripe';
 import { issueAuthToken, TOKEN_TTL_MS } from '@/lib/server/auth-tokens';
 import { sendEmail, type SendResult } from '@/lib/server/email';
-import { emailDocument } from '@/lib/email-document';
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { brandedEmail, escapeHtml } from '@/lib/email-document';
 
 function layout(heading: string, body: string, cta: string, link: string, footer: string): string {
-  return emailDocument(
-    480,
-    `<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
-<h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(heading)}</h1>
-<p style="font-size:14px;line-height:1.6;margin:0 0 24px">${escapeHtml(body)}</p>
-<p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px">${escapeHtml(cta)}</a></p>
-<p style="font-size:12px;line-height:1.6;color:#94a3b8;margin:0 0 8px">Or paste this link into your browser:<br>${escapeHtml(link)}</p>
-<p style="font-size:12px;line-height:1.6;color:#94a3b8;margin:0">${escapeHtml(footer)}</p>`,
-  );
+  return brandedEmail({
+    appUrl: new URL(link).origin,
+    heading,
+    body,
+    cta,
+    link,
+    smallPrint: `Or paste this link into your browser:<br>${escapeHtml(link)}<br><br>${escapeHtml(footer)}`,
+  });
 }
 
 export async function sendVerificationEmail(

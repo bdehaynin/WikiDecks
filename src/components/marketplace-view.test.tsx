@@ -538,4 +538,27 @@ describe('Auction tiles and auction page', () => {
     fireEvent.click(screen.getByRole('button', { name: /view details for albert einstein/i }));
     expect(await screen.findByRole('dialog', { name: 'Details: Albert Einstein' })).toBeTruthy();
   });
+
+  it.each([
+    ['the winner', { isHighestBidder: true, hasBid: true }, 'You won Albert Einstein!'],
+    ['the seller', { isSeller: true }, 'Sold!'],
+    ['anyone else', {}, 'Rival won the card.'],
+  ])('tells %s how the auction ended', async (_who, mine, text) => {
+    mockedList.mockResolvedValue({
+      auctions: [
+        {
+          ...auction,
+          ...mine,
+          status: 'COMPLETED',
+          currentBid: 40,
+          highestBidder: { id: 'u-rival', username: 'Rival' },
+          expiresAt: new Date(Date.now() - 1000).toISOString(),
+        },
+      ],
+    } as never);
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /place bid|cancel listing/i })).toBeNull();
+  });
 });

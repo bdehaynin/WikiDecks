@@ -54,6 +54,27 @@ export function cardContentSize(size: CardGridSize): 'md' | 'lg' {
   return size === 'large' ? 'lg' : 'md';
 }
 
+/** Card shapes in place of the grid while it loads, so the cards arrive where the eye already is. */
+export function CardGridLoading({ size, label }: { size: CardGridSize; label: string }) {
+  return (
+    <div aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden className={cardGridClassName(size, 'motion-safe:animate-pulse')}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <div
+            key={i}
+            className="aspect-[5/7] overflow-hidden rounded-2xl border border-[var(--border2)] bg-surface-raised"
+          >
+            <div className="h-[45%] bg-[var(--border2)]" />
+            <div className="mx-auto mt-[10%] h-2 w-3/5 rounded-full bg-[var(--border2)]" />
+            <div className="mx-auto mt-[6%] h-1.5 w-4/5 rounded-full bg-[var(--border2)]" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function CardGridSizeControl({
   size,
   onChange,

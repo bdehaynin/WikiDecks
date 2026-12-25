@@ -44,7 +44,7 @@ export function useBattleResource<T>(
     } catch (cause) {
       if (current === version.current) {
         setError(cause instanceof Error ? cause.message : 'Could not load battle.');
-        setMissing(cause instanceof ApiError && cause.status === 404);
+        setMissing(cause instanceof ApiError && [400, 404].includes(cause.status));
       }
     }
   }, [read]);

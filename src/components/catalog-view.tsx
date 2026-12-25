@@ -58,6 +58,7 @@ import {
   useWishlistBulkRemove,
 } from './wishlist-bulk-remove';
 import {
+  CardGridLoading,
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
@@ -352,10 +353,7 @@ export function CatalogView({
       ) : null}
 
       {isLoading && cards.length === 0 ? (
-        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-          <span className="sr-only">Loading catalog</span>
-        </div>
+        <CardGridLoading size={gridSize} label="Loading catalog" />
       ) : cards.length > 0 ? (
         <>
           <ul

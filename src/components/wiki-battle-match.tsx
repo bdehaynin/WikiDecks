@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { updateFirstVisitMemory } from '@/components/first-visit-guide';
-import { Link2, Loader2, Shield, Sparkles, Trophy } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
+import { LoadError } from '@/components/load-error';
+import { Link2, Loader2, Shield, Sparkles, Trophy, Swords } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
 import { getCollection, errorMessage } from '@/lib/api-client';
 import { battleAttack } from '@/lib/linked-cards';
@@ -220,14 +222,26 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 : 'Their account was deleted, so you win this battle by forfeit.'}
             </p>
           </section>
+        ) : error && missing ? (
+          <div role="alert">
+            <EmptyState
+              icon={<Swords className="h-9 w-9 text-ink-muted" aria-hidden />}
+              title={error}
+              action={
+                <Link href="/battle" className="btn-primary mt-1">
+                  Go to battles
+                </Link>
+              }
+            />
+          </div>
+        ) : error && !view ? (
+          <LoadError message={error} onRetry={load} />
         ) : error ? (
-          <p role="alert" className="panel p-5 text-red-600 dark:text-red-300">
+          <p role="alert" className="panel p-5 text-red-700 dark:text-red-300">
             {error}{' '}
-            {missing ? null : (
-              <button type="button" onClick={() => void load()} className="underline">
-                Retry
-              </button>
-            )}
+            <button type="button" className="underline" onClick={() => void load()}>
+              Retry
+            </button>
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}
@@ -287,7 +301,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
               </section>
             ) : null}
             {view.status === 'deck_selection' ? (
-              <section className="panel space-y-4 p-4 sm:p-6">
+              <section className="panel flex flex-col gap-4 p-4 sm:p-6">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-3">
                     <h2 className="min-w-0 flex-1 text-xl font-semibold text-ink">
@@ -355,13 +369,16 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         {deckNote}
                       </p>
                     ) : null}
-                    <SavedDecks
-                      deck={deck}
-                      onLoad={(cards, note) => {
-                        setDeck(cards.slice(0, 3));
-                        setDeckNote(note);
-                      }}
-                    />
+                    {/* Last on wide screens, so the lock button stays in view above it. */}
+                    <div className="sm:order-1">
+                      <SavedDecks
+                        deck={deck}
+                        onLoad={(cards, note) => {
+                          setDeck(cards.slice(0, 3));
+                          setDeckNote(note);
+                        }}
+                      />
+                    </div>
                     {/* On a phone the lock button stays in reach above the tab bar. */}
                     <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                       <button
@@ -821,8 +838,16 @@ function DefenseQuiz({
         ) : null}
       </div>
       {defending && !open && answeredCount === 0 ? (
-        <div className="max-w-[15rem]">
-          <BattleCardFace card={card} />
+        <div className="space-y-5 sm:flex sm:items-center sm:gap-6 sm:space-y-0">
+          <div className="max-w-[15rem] sm:w-[15rem]">
+            <BattleCardFace card={card} />
+          </div>
+          <div className="space-y-5">
+            <p className="text-ink-muted">Wrong or late answers add to the damage.</p>
+            <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
+              {busy ? 'Getting your questions ready...' : 'Start defending'}
+            </button>
+          </div>
         </div>
       ) : null}
       {question ? (
@@ -838,9 +863,7 @@ function DefenseQuiz({
             onAnswer={(answer) => onAnswer(question.id, answer)}
           />
         </>
-      ) : (
-        defending && <p className="text-ink-muted">Wrong or late answers add to the damage.</p>
-      )}
+      ) : null}
       {answered ? (
         <p
           role="status"
@@ -864,13 +887,9 @@ function DefenseQuiz({
           explanation={explanation}
         />
       ) : null}
-      {defending && !open && answeredCount < pending.total ? (
+      {defending && !open && answeredCount > 0 && answeredCount < pending.total ? (
         <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
-          {answeredCount > 0
-            ? 'Next question'
-            : busy
-              ? 'Getting your questions ready...'
-              : 'Start defending'}
+          Next question
         </button>
       ) : null}
     </section>

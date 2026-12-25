@@ -11,6 +11,7 @@ import {
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { usePlayer } from './player-provider';
+import { WikicoinIcon } from './wikicoin-icon';
 
 type Chest = NonNullable<NonNullable<GuildHome['home']>['chest']>;
 
@@ -112,7 +113,11 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <span className="font-semibold">{c.name}</span>
-              <span className="text-xs">{formatWikicoins(c.coins)}</span>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums">
+                <WikicoinIcon className="h-3.5 w-3.5" />
+                {formatNumber(c.coins)}
+                <span className="sr-only"> WikiCoins</span>
+              </span>
             </div>
             <span className="text-xs">
               At {formatNumber(c.needed)} {unit(chest, c.needed)}

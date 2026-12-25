@@ -59,6 +59,7 @@ import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileActions } from './profile-actions';
 import { ProfilePrivateCard } from './profile-private-card';
+import { ProfileTopCards } from './profile-top-cards';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
@@ -304,6 +305,11 @@ export function ProfileView({
       <EmptyState
         icon={<UserRound className="h-9 w-9 text-ink-muted" aria-hidden />}
         title={error ?? 'Player not found.'}
+        action={
+          <Link href="/friends" className="btn-primary">
+            Find players
+          </Link>
+        }
       />
     );
   }
@@ -365,11 +371,8 @@ export function ProfileView({
             </p>
             <p className="mt-0.5 text-sm text-ink-muted">
               {formatCount(profile.stats.cards, 'card')} ·{' '}
-              {formatCount(
-                profile.collectionStats?.totalUnique ?? profile.completion.owned,
-                'unique card',
-              )}{' '}
-              collected
+              {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}{' '}
+              unique
             </p>
           </div>
           {isSelf ? (
@@ -551,32 +554,36 @@ export function ProfileView({
           </div>
 
           {/* ----------------------------------------------------------- Showcase */}
-          <ProfileShowcaseComponent
-            showcase={profile.showcase}
-            isSelf={isSelf}
-            onEdit={SHOWCASE_THEMES_OPEN ? () => setEditingShowcase(true) : undefined}
-            onPickSlot={(slot) => {
-              if (!isSavingShowcase) setShowcaseSlot(slot);
-            }}
-            onRemoveSlot={(slot) => {
-              const picks = Array.from({ length: profile.showcase.slots }, () => '');
-              profile.showcase.cards.forEach((c, i) => {
-                picks[c.slotIndex ?? i] = c.userCardId;
-              });
-              picks[slot] = '';
-              void saveShowcase(picks, profile.showcase.theme);
-            }}
-            onRename={async (index, name) => {
-              try {
-                await renameGallery(index, name);
-                await load();
-                return true;
-              } catch (e) {
-                notify(errorMessage(e, 'Could not rename the gallery.'));
-                return false;
-              }
-            }}
-          />
+          {isSelf || profile.showcase.cards.length > 0 ? (
+            <ProfileShowcaseComponent
+              showcase={profile.showcase}
+              isSelf={isSelf}
+              onEdit={SHOWCASE_THEMES_OPEN ? () => setEditingShowcase(true) : undefined}
+              onPickSlot={(slot) => {
+                if (!isSavingShowcase) setShowcaseSlot(slot);
+              }}
+              onRemoveSlot={(slot) => {
+                const picks = Array.from({ length: profile.showcase.slots }, () => '');
+                profile.showcase.cards.forEach((c, i) => {
+                  picks[c.slotIndex ?? i] = c.userCardId;
+                });
+                picks[slot] = '';
+                void saveShowcase(picks, profile.showcase.theme);
+              }}
+              onRename={async (index, name) => {
+                try {
+                  await renameGallery(index, name);
+                  await load();
+                  return true;
+                } catch (e) {
+                  notify(errorMessage(e, 'Could not rename the gallery.'));
+                  return false;
+                }
+              }}
+            />
+          ) : ownerId ? (
+            <ProfileTopCards userId={ownerId} onSeeAll={() => selectTab('collection')} />
+          ) : null}
 
           {/* --------------------------------------------------------- Completion */}
           <section className="panel space-y-2 p-4" aria-label="Collection completion">

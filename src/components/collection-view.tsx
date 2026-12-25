@@ -91,6 +91,7 @@ import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies, pickCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import {
+  CardGridLoading,
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
@@ -1059,10 +1060,7 @@ export function CollectionView() {
       {/* --------------------------------------------------------------- Grid */}
       {/* Nothing read yet counts as loading: the first frame called a full collection empty. */}
       {cards.length === 0 && (isLoading || (data === null && !error && !sessionExpired)) ? (
-        <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-          <span className="sr-only">Loading your collection</span>
-        </div>
+        <CardGridLoading size={gridSize} label="Loading your collection" />
       ) : cards.length > 0 ? (
         <>
           <div ref={gridTop} aria-hidden className="scroll-mt-20" />

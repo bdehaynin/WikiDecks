@@ -52,6 +52,7 @@ import {
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { trendingKey } from '@/lib/trending';
 import { trendingTitleKeys } from '@/lib/server/trending';
+import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
 import { withDeadline } from '@/lib/with-deadline';
 import { getArticlePlainText } from '@/lib/wikipedia';
 import { linkedTitles } from '@/lib/server/linked-cards';
@@ -126,7 +127,19 @@ async function visibleParty(tx: Pick<Tx, 'user' | 'card'>, state: PartyState, vi
     (card): card is NonNullable<typeof card> => !!card,
   );
   await applyContentPreferences(tx, viewerId, cards);
-  return view;
+  return { ...view, photos: await partyPhotos(tx, state) };
+}
+
+/** Every poll carries the photos, so only groups small enough to look through get them. */
+const MAX_PARTY_PHOTOS = 30;
+
+async function partyPhotos(tx: Pick<Tx, 'user'>, state: PartyState) {
+  if (state.players.length > MAX_PARTY_PHOTOS) return {};
+  const rows = await tx.user.findMany({
+    where: { id: { in: state.players.map((p) => p.id) }, avatarCardId: { not: null } },
+    select: photoSelect,
+  });
+  return Object.fromEntries(rows.map((row) => [row.id, toAvatarCardView(row)]));
 }
 
 export class BattleError extends Error {
@@ -277,6 +290,15 @@ export async function settleIdleParties({
   }
 }
 
+/** What it takes to show a player's photo. */
+const photoSelect = {
+  id: true,
+  avatarCardId: true,
+  avatarFocalX: true,
+  avatarFocalY: true,
+  avatarCard: { select: avatarCardSelect },
+} as const;
+
 /** The newest battles the hub lists. */
 const HUB_BATTLES = 100;
 
@@ -321,7 +343,13 @@ export async function battleHub(userId: string) {
     live.length
       ? prisma.wikiBattle.findMany({
           where: { id: { in: live } },
-          select: { id: true, state: true },
+          select: {
+            id: true,
+            state: true,
+            expiresAt: true,
+            challenger: { select: photoSelect },
+            opponent: { select: photoSelect },
+          },
         })
       : [],
     done.length
@@ -331,11 +359,13 @@ export async function battleHub(userId: string) {
         `
       : [],
   ]);
-  const stateOf = new Map(states.map((row) => [row.id, row.state as unknown as BattleState]));
+  const liveOf = new Map(states.map((row) => [row.id, row]));
   const winnerOf = new Map(winners.map((row) => [row.id, row.winnerId]));
   return {
     battles: battles.map((b) => {
-      const state = stateOf.get(b.id);
+      const running = liveOf.get(b.id);
+      const state = running?.state as unknown as BattleState | undefined;
+      const rival = running?.challenger.id === userId ? running.opponent : running?.challenger;
       return {
         id: b.id,
         status: b.status,
@@ -344,6 +374,9 @@ export async function battleHub(userId: string) {
         yourMove: state ? owesMove(b.status, state, userId) : false,
         winnerId: winnerOf.get(b.id) ?? null,
         createdAt: b.createdAt.toISOString(),
+        /** Only while it runs: when the clock stops, and the opponent's photo. */
+        expiresAt: running?.expiresAt.toISOString() ?? null,
+        opponentPhoto: rival ? toAvatarCardView(rival) : null,
       };
     }),
     parties: parties.map((p) => ({ code: p.code, status: p.status, players: p.memberIds.length })),

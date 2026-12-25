@@ -51,6 +51,12 @@ export function formatCount(value: number, singular: string, plural = `${singula
   return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
 }
 
+/** `1` -> `1st`, `12` -> `12th`, `23` -> `23rd`. */
+export function formatPlace(place: number): string {
+  const teen = place % 100 >= 11 && place % 100 <= 13;
+  return `${formatNumber(place)}${teen ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] ?? 'th')}`;
+}
+
 /** `1.5 MB`, `812 KB`, `430 B` - used for article-size readouts. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -70,6 +76,16 @@ export function formatDate(value: string | Date): string {
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date);
+}
+
+/** "Dec 23", with the year only when it is not this one. */
+export function formatDayShort(value: string | Date, now = new Date()): string {
+  const day = new Date(value);
+  return day.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(day.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
 }
 
 /** `5:03 AM`, in the reader's time zone: for text drawn in the browser only. */

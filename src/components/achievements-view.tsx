@@ -335,7 +335,7 @@ export function AchievementsView() {
       <SummaryCard summary={summary} />
 
       {readyCount > 0 ? (
-        <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3">
+        <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 dark:bg-amber-400/10">
           <p
             role="status"
             className="flex items-center gap-2 text-sm text-amber-800 dark:text-amber-200"
@@ -609,7 +609,7 @@ function AchievementCard({
       className={cn(
         'relative flex flex-col gap-3 rounded-xl p-4 ring-1',
         status === 'ready'
-          ? 'bg-amber-400/10 ring-amber-400/40'
+          ? 'bg-amber-50 ring-amber-400/40 dark:bg-amber-400/10'
           : 'bg-surface-sunken ring-surface-border',
       )}
     >

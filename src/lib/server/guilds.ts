@@ -411,6 +411,8 @@ export interface GuildRosterEntry {
   score: number;
   /** A game-run player: it reads no messages and can't lead the guild. */
   isBot?: boolean;
+  avatar: string | null;
+  avatarCard: AvatarCardView | null;
 }
 
 export interface MyGuild {
@@ -471,6 +473,11 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
               id: true,
               username: true,
               isBot: true,
+              avatar: true,
+              avatarCardId: true,
+              avatarFocalX: true,
+              avatarFocalY: true,
+              avatarCard: { select: avatarCardSelect },
             },
           },
         },
@@ -497,6 +504,8 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
       .filter((w) => w.userId === entry.user.id)
       .reduce((total, w) => total + w._sum.points, 0),
     isBot: entry.user.isBot,
+    avatar: entry.user.avatar,
+    avatarCard: toAvatarCardView(entry.user),
   }));
 
   return {

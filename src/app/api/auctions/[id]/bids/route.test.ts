@@ -25,13 +25,13 @@ const BIDS = [
     id: 'b-2',
     amount: 150,
     createdAt: new Date('2026-10-09T21:31:00.000Z'),
-    bidder: { id: 'u-2', username: 'Rival' },
+    bidder: { id: 'u-2', username: 'Rival', avatarCardId: null, avatarCard: null },
   },
   {
     id: 'b-1',
     amount: 120,
     createdAt: new Date('2026-10-09T20:02:00.000Z'),
-    bidder: { id: 'u-3', username: 'Pal' },
+    bidder: { id: 'u-3', username: 'Pal', avatarCardId: null, avatarCard: null },
   },
 ];
 
@@ -79,6 +79,7 @@ describe('GET /api/auctions/[id]/bids', () => {
           amount: 150,
           bidder: 'Rival',
           bidderId: 'u-2',
+          avatarCard: null,
           createdAt: '2026-10-09T21:31:00.000Z',
         },
         {
@@ -86,6 +87,7 @@ describe('GET /api/auctions/[id]/bids', () => {
           amount: 120,
           bidder: 'Pal',
           bidderId: 'u-3',
+          avatarCard: null,
           createdAt: '2026-10-09T20:02:00.000Z',
         },
       ],

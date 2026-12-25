@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { formatCompact, formatNumber, formatWikicoins } from '@/lib/format';
 
@@ -9,12 +9,12 @@ export interface PriceHistoryPoint {
   soldAt: string;
 }
 
-const W = 360;
+/** Width drawn until the real one is measured. */
+const DEFAULT_W = 360;
 const H = 176;
 const PAD = { top: 14, right: 50, bottom: 24, left: 38 };
 /** Above this many sales the dots crowd the line: only the hovered one shows. */
 const MAX_DOTS = 14;
-const PLOT_W = W - PAD.left - PAD.right;
 const PLOT_H = H - PAD.top - PAD.bottom;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -91,6 +91,20 @@ export function PriceHistoryChart({
   const gradientId = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement>(null);
   const [active, setActive] = useState<number | null>(null);
+  // Drawn at its real width: a chart that is stretched instead gets huge letters
+  // and fills the screen on a tablet.
+  const [W, setW] = useState(DEFAULT_W);
+  const PLOT_W = W - PAD.left - PAD.right;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry?.contentRect.width ?? 0);
+      if (width > 0) setW(Math.max(width, 240));
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
   const start = now - windowDays * DAY_MS;
   const sales = [...points]
     .map((point) => ({ ...point, at: new Date(point.soldAt).getTime() }))

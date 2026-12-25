@@ -36,7 +36,8 @@ describe('PackQuickListModal', () => {
   it('shows realised average and lists the exact fresh pull without searching for another copy', async () => {
     const listed = vi.fn();
     render(<PackQuickListModal card={card} onClose={() => {}} onListed={listed} />);
-    await screen.findByText(/120 wikicoins/i);
+    // The coin beside it is a picture, so the average is a bare number.
+    expect(await screen.findByText('120')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Starting price'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start auction' }));
     await waitFor(() =>

@@ -309,6 +309,28 @@ describe('battle player experience', () => {
     await screen.findByText(/Answer saved/);
     expect(updateParty).toHaveBeenCalledTimes(1);
   });
+  it('sends friends a link to the group, and only while they can still join', async () => {
+    party.phase = 'lobby';
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const { unmount } = render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/battle/group/ABC234`),
+    );
+    unmount();
+    party.phase = 'question';
+    render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText(/Question 1\/1/);
+    expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy code' })).toBeNull();
+  });
+  it('ends a group game on your own result', async () => {
+    party.phase = 'finished';
+    render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText(/^(You won!|You finished \d)/);
+    expect(screen.queryByText(/Your place: #/)).toBeNull();
+  });
   it('closes the card chooser when the group game starts, so the timed question is in view', async () => {
     party.phase = 'lobby';
     const hosting = () => ({ ...partyView(), hostId: 'b' });

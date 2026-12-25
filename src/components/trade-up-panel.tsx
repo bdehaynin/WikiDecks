@@ -90,6 +90,21 @@ const REWARDS_SHOWN = 60;
 const TRADE_UP_LOST =
   'The connection was lost. Your trade-up may have gone through: check your newest cards before you try again.';
 
+/** The same card won several times takes one place, with a count. */
+function stackRewards(crafts: TradeUpBulkResult['crafts']) {
+  const stacks = new Map<
+    string,
+    { reward: TradeUpBulkResult['crafts'][number]['reward']; count: number }
+  >();
+  for (const { reward } of crafts) {
+    const key = `${reward.id}-${reward.variant.isShiny}-${reward.variant.isFullArt}`;
+    const stack = stacks.get(key);
+    if (stack) stack.count += 1;
+    else stacks.set(key, { reward, count: 1 });
+  }
+  return [...stacks].map(([key, stack]) => ({ key, ...stack }));
+}
+
 export function TradeUpPanel() {
   const { notify } = useToast();
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
@@ -98,6 +113,7 @@ export function TradeUpPanel() {
   // Tier the last single craft consumed; the picker may move on afterwards.
   const [resultTier, setResultTier] = useState<RarityTier>('COMMON');
   const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
+  const rewards = useMemo(() => stackRewards(bulkResult?.crafts ?? []), [bulkResult]);
   const [rewardsShown, setRewardsShown] = useState(REWARDS_SHOWN);
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
@@ -253,8 +269,6 @@ export function TradeUpPanel() {
         // Shown as they come, so a later failure hides nothing already won.
         setBulkResult(done);
       }
-      if (done)
-        notify(`${done.craftCount} new card${done.craftCount === 1 ? '' : 's'}.`, 'success');
       await loadPanel();
     } catch (cause) {
       const message = answerLost(cause)
@@ -434,30 +448,35 @@ export function TradeUpPanel() {
               from {formatNumber(bulkResult.consumedCount)} copies
             </p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {bulkResult.crafts.slice(0, rewardsShown).map((craft, index) => (
+              {rewards.slice(0, rewardsShown).map(({ key, reward, count }, index) => (
                 <li
-                  key={`${craft.reward.id}-${index}`}
-                  className="motion-safe:animate-reveal-card"
+                  key={key}
+                  className="relative motion-safe:animate-reveal-card"
                   style={{ animationDelay: `${Math.min(index, 8) * 90}ms` }}
                 >
                   <WikiCard
                     card={{
-                      ...craft.reward,
+                      ...reward,
                       isFavorite: false,
                       acquiredAt: null,
                       degraded: [],
                     }}
                   />
+                  {count > 1 ? (
+                    <span className="absolute right-2 top-2 z-30 rounded-md bg-black/75 px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+                      ×{formatNumber(count)}
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>
-            {bulkResult.crafts.length > rewardsShown ? (
+            {rewards.length > rewardsShown ? (
               <button
                 type="button"
                 className="btn-ghost w-full"
                 onClick={() => setRewardsShown(rewardsShown + REWARDS_SHOWN)}
               >
-                Show more ({formatNumber(bulkResult.crafts.length - rewardsShown)})
+                Show more ({formatNumber(rewards.length - rewardsShown)})
               </button>
             ) : null}
           </div>

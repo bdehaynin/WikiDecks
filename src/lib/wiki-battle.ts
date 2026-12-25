@@ -1,3 +1,4 @@
+import type { AvatarCardView } from '@/lib/avatar';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
 import type { RarityTier } from '@/lib/scoring';
@@ -529,6 +530,8 @@ export type PartyView = ReturnType<typeof publicParty> & {
   hostId: string;
   /** The host closed the waiting room: any player may start the game. */
   hostAway: boolean;
+  /** Player id to photo; empty in a large group. */
+  photos?: Record<string, AvatarCardView | null>;
   serverTime: number;
 };
 

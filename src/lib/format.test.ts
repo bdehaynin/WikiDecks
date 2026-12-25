@@ -11,11 +11,13 @@ import { describe, expect, it } from 'vitest';
 import {
   chatDay,
   formatClock,
+  formatDayShort,
   formatProgressPercent,
   formatBidTime,
   formatCount,
   formatCountdownShort,
   formatNumber,
+  formatPlace,
   formatWikicoins,
 } from './format';
 
@@ -62,6 +64,14 @@ describe('formatCount', () => {
   });
 });
 
+describe('formatPlace', () => {
+  it('says a place the way people do', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 102, 111].map(formatPlace)).toEqual(
+      '1st 2nd 3rd 4th 11th 12th 13th 21st 102nd 111th'.split(' '),
+    );
+  });
+});
+
 describe('formatProgressPercent', () => {
   it('never shows a started set at 0%', () => {
     expect(formatProgressPercent(1, 0)).toBe('<1%');
@@ -82,5 +92,13 @@ describe('chat times', () => {
     expect(chatDay(at(3, 9))).toBe('Dec 3, 2026');
     expect(chatDay(at(3, 17), at(3, 9))).toBeNull();
     expect(chatDay(at(4, 0), at(3, 23))).toBe('Dec 4, 2026');
+  });
+});
+
+describe('formatDayShort', () => {
+  const now = new Date(2026, 11, 24);
+  it('leaves out this year and names any other', () => {
+    expect(formatDayShort(new Date(2026, 11, 23), now)).toBe('Dec 23');
+    expect(formatDayShort(new Date(2025, 0, 5), now)).toBe('Jan 5, 2025');
   });
 });

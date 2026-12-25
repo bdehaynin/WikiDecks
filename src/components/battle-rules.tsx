@@ -1,0 +1,121 @@
+import type { ReactNode } from 'react';
+
+import { cardSkin } from '@/components/wiki-card';
+import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { tacticalQuestionsForRarity } from '@/lib/battles';
+import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-ink">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Points({ children }: { children: ReactNode }) {
+  return <ul className="list-disc space-y-1.5 pl-5">{children}</ul>;
+}
+
+/** What a player needs for a first battle, short; the finer rules stay folded below. */
+export function BattleRules() {
+  return (
+    <div className="space-y-5 text-sm text-ink-secondary">
+      <Section title="The battle">
+        <Points>
+          <li>Each player picks three cards. Your HP is the sum of their DEF.</li>
+          <li>
+            Take turns attacking with a card. The other player answers questions about its Wikipedia
+            article, 20 seconds each.
+          </li>
+          <li>Each wrong answer lets part of the ATK through. No mistakes, no damage.</li>
+          <li>Bring the other player to 0 HP, or have the larger share left after six attacks.</li>
+        </Points>
+      </Section>
+      <Section title="Questions per card">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {RARITY_TIERS.map((tier) => (
+            <li
+              key={tier}
+              className="flex items-center justify-between gap-2 rounded-lg bg-surface-sunken px-2.5 py-2"
+            >
+              <span
+                className={`truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold ${cardSkin(tier).pill}`}
+              >
+                {RARITY_LABELS[tier]}
+              </span>
+              <span className="font-semibold tabular-nums text-ink">
+                {tacticalQuestionsForRarity(tier)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Time and rewards">
+        <Points>
+          <li>You have 24 hours for each move. Run out of time and you lose.</li>
+          <li>The winner earns 50 WikiCoins, the loser 10. A player who forfeits earns nothing.</li>
+        </Points>
+      </Section>
+      <Section title="Quick match">
+        <Points>
+          <li>You play at once against a player run by the game.</li>
+          <li>
+            It uses no daily challenge. The first ones each day, as many as your daily challenges,
+            pay WikiCoins, and a win scores 100 guild and weekly points instead of 500. The rest are
+            practice.
+          </li>
+        </Points>
+      </Section>
+      <Section title="Group battle">
+        <Points>
+          <li>3 to 300 players answer up to 15 shared questions, 15 seconds each.</li>
+          <li>
+            A correct answer earns 10 points, 20 if at most half got it, 30 if fewer than 10% did.
+          </li>
+          <li>Just for fun: no WikiCoins, no ranking.</li>
+        </Points>
+      </Section>
+      <details className="rounded-lg bg-surface-sunken p-3">
+        <summary className="cursor-pointer font-medium text-ink">The finer rules</summary>
+        <div className="mt-3">
+          <Points>
+            <li>The three cards must be about three different articles. Each attacks once.</li>
+            <li>Damage = ATK × wrong answers ÷ questions, rounded.</li>
+            <li>
+              A card linked on Wikipedia to another card in the same deck, one article linking to
+              the other, attacks with +10% ATK.
+            </li>
+            <li>
+              After six attacks, the higher percentage of HP left wins, then the higher HP. An exact
+              tie goes to the last defender.
+            </li>
+            <li>A forfeit before the first attack is answered pays no one and is not rated.</li>
+            <li>
+              If the clock runs out before anyone has attacked, the battle is a draw with no reward.
+              An invitation not accepted within 24 hours is cancelled.
+            </li>
+            <li>
+              You can challenge a friend, or any player from their profile if they accept
+              challenges.
+            </li>
+            <li>
+              Finished battles count on the monthly ladder: beating a higher-rated player gains
+              more. The same two players count up to {RATED_GAMES_PER_PAIR} times a month. Quick
+              matches never count.
+            </li>
+          </Points>
+        </div>
+      </details>
+      <Section title="Players run by the game">
+        <p>
+          WikiDecks includes some, so there is always someone to play or trade with. They accept
+          friend requests, battle challenges and trade offers that are fair to them. They never send
+          messages, never appear in rankings, never bid on a lot you bid on, and never bid above the
+          fair price.
+        </p>
+      </Section>
+    </div>
+  );
+}
