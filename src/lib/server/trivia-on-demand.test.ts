@@ -14,7 +14,7 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/wikipedia', () => ({ getArticlePlainText: vi.fn() }));
 vi.mock('@/lib/server/trivia', async (importOriginal) => ({
   ...(await importOriginal<typeof TriviaModule>()),
-  createAnthropicTriviaClient: vi.fn(() => ({ generate: vi.fn() })),
+  createAnthropicTriviaClient: vi.fn(() => ({ generate: vi.fn(), check: vi.fn() })),
   generateTriviaForCard: vi.fn(),
   unseenTrivia: vi.fn(async () => new Map()),
 }));
@@ -111,7 +111,7 @@ describe('generateClaimedTrivia', () => {
     vi.mocked(getArticlePlainText).mockResolvedValue(body(12_000));
     vi.mocked(prisma.triviaQuestion.count).mockResolvedValue(10);
     vi.mocked(generateTriviaForCard).mockResolvedValue(generated(4));
-    await generateClaimedTrivia(new Map([['a', 3]]), { generate: vi.fn() });
+    await generateClaimedTrivia(new Map([['a', 3]]), { generate: vi.fn(), check: vi.fn() });
     expect(vi.mocked(generateTriviaForCard).mock.calls[0]![0].perCard).toBe(14);
     expect(prisma.card.update).toHaveBeenCalledWith({
       where: { id: 'a' },
@@ -123,7 +123,7 @@ describe('generateClaimedTrivia', () => {
     vi.mocked(getArticlePlainText).mockResolvedValue(body(700));
     vi.mocked(prisma.triviaQuestion.count).mockResolvedValue(3);
     vi.mocked(generateTriviaForCard).mockResolvedValue(generated(1));
-    await generateClaimedTrivia(new Map([['a', 3]]), { generate: vi.fn() });
+    await generateClaimedTrivia(new Map([['a', 3]]), { generate: vi.fn(), check: vi.fn() });
     expect(vi.mocked(generateTriviaForCard).mock.calls[0]![0].perCard).toBe(4);
   });
   it('parks what cannot be written, and keeps the claim of a failed run', async () => {
@@ -143,7 +143,7 @@ describe('generateClaimedTrivia', () => {
     const claims = ['empty', 'refused', 'timeout', 'rejected', 'offline'].map(
       (id): [string, number] => [id, 1],
     );
-    await generateClaimedTrivia(new Map(claims), { generate: vi.fn() });
+    await generateClaimedTrivia(new Map(claims), { generate: vi.fn(), check: vi.fn() });
     const updates = vi.mocked(prisma.card.update).mock.calls.map(([args]) => args);
     expect(updates.map((args) => args.where.id).sort()).toEqual(['empty', 'refused']);
     for (const { data } of updates) {

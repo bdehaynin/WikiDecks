@@ -14,6 +14,7 @@ vi.mock('@/lib/prisma', () => ({
 
 import { prisma } from '@/lib/prisma';
 import {
+  buildTriviaCheckPrompt,
   buildTriviaPrompt,
   duplicateQuestionReason,
   generateTriviaForCard,
@@ -37,7 +38,6 @@ import {
   TriviaValidationError,
   validateTriviaGeneration,
   withRetries,
-  type TriviaLLMClient,
   type TriviaSourceCard,
 } from './trivia';
 
@@ -319,10 +319,40 @@ describe('withRetries', () => {
   });
 });
 
+/** A second reading that agrees with whatever `generate` marked as right. */
+function agreeing(generate: ReturnType<typeof vi.fn>) {
+  return vi.fn(async (prompt: { user: string }) => {
+    const replies = await Promise.all(generate.mock.results.map((result) => result.value));
+    const written = replies.flatMap(
+      (reply) => (reply as { questions: TriviaQuestion[] }).questions,
+    );
+    const lines = prompt.user.split('\n');
+    return {
+      answers: lines.flatMap((line, at) => {
+        const asked = /^Question (\d+): (.*)$/.exec(line);
+        if (!asked) return [];
+        const made = written.find((q) => q.question === asked[2])!;
+        const shown = lines.slice(at + 1, at + 5).map((option) => option.slice(5));
+        return [
+          {
+            question: Number(asked[1]),
+            correct: [shown.indexOf(made.options[made.correctIndex]!)],
+          },
+        ];
+      }),
+    };
+  });
+}
+
+type TriviaQuestion = { question: string; options: string[]; correctIndex: number };
+
+function fakeClient(response: unknown) {
+  const generate = vi.fn(async () => response);
+  return { generate, check: agreeing(generate) };
+}
+
 describe('generateTriviaForCard quality rules', () => {
-  function client(response: unknown): TriviaLLMClient & { generate: ReturnType<typeof vi.fn> } {
-    return { generate: vi.fn(async () => response) };
-  }
+  const client = fakeClient;
 
   it('skips a card with next to no text', async () => {
     const llm = client({ questions: [] });
@@ -389,9 +419,7 @@ describe('generateTriviaForCard quality rules', () => {
 });
 
 describe('generateTriviaForCard', () => {
-  function client(response: unknown): TriviaLLMClient & { generate: ReturnType<typeof vi.fn> } {
-    return { generate: vi.fn(async () => response) };
-  }
+  const client = fakeClient;
 
   it('skips cards that already have enough questions without calling the LLM', async () => {
     mock.triviaQuestion.findMany.mockResolvedValue(stored(5));
@@ -463,7 +491,7 @@ describe('generateTriviaForCard', () => {
 
   it('retries LLM failures, then reports an error without throwing', async () => {
     mock.triviaQuestion.findMany.mockResolvedValue(stored(0));
-    const llm = { generate: vi.fn().mockRejectedValue(new Error('overloaded')) };
+    const llm = { generate: vi.fn().mockRejectedValue(new Error('overloaded')), check: vi.fn() };
     const outcome = await generateTriviaForCard({
       card,
       perCard: 1,
@@ -738,11 +766,9 @@ describe('replayable pools', () => {
 
   it('drops a generated question with stiff wording', async () => {
     mock.triviaQuestion.findMany.mockResolvedValue([]);
-    const client = {
-      generate: vi.fn().mockResolvedValue({
-        questions: [question({ question: 'In which range does the subject sit?' })],
-      }),
-    };
+    const client = fakeClient({
+      questions: [question({ question: 'In which range does the subject sit?' })],
+    });
     const outcome = await generateTriviaForCard({ card, perCard: 1, client, dryRun: true });
     expect(outcome).toEqual({
       status: 'generated',
@@ -818,7 +844,7 @@ describe('replayable pools', () => {
       ' ',
     );
     let made = 0;
-    const llm = {
+    const writer = {
       generate: vi.fn(async (_prompt: unknown, count: number) => ({
         questions: Array.from({ length: count }, () => {
           const topic = topics[made]!;
@@ -830,6 +856,7 @@ describe('replayable pools', () => {
         }),
       })),
     };
+    const llm = { ...writer, check: agreeing(writer.generate) };
     const outcome = await generateTriviaForCard({
       card,
       perCard: TRIVIA_BATCH_SIZE + 3,
@@ -841,6 +868,55 @@ describe('replayable pools', () => {
     const secondPrompt = llm.generate.mock.calls[1]![0] as { user: string };
     expect(secondPrompt.user).toContain('ALREADY ASKED');
     expect(secondPrompt.user).toContain('What shaped the glacier and its glacierside?');
+  });
+});
+
+describe('the second reading of new questions', () => {
+  const marked = { ...question({}), difficulty: 'EASY' as const };
+
+  function reading(correct: (right: number) => number[]) {
+    const writer = fakeClient({ questions: [marked] });
+    return {
+      generate: writer.generate,
+      check: vi.fn(async (prompt: { user: string }) => {
+        const agreed = await writer.check(prompt);
+        return {
+          answers: agreed.answers.map((a) => ({ ...a, correct: correct(a.correct[0]!) })),
+        };
+      }),
+    };
+  }
+
+  it('does not tell the checker which option was marked, or why', () => {
+    const { user } = buildTriviaCheckPrompt(card, [marked], () => 0);
+    for (const option of marked.options) expect(user).toContain(option);
+    expect(user).not.toContain(marked.explanation);
+  });
+
+  it.each([
+    ['another option', (right: number) => [(right + 1) % 4]],
+    ['two options', (right: number) => [right, (right + 1) % 4]],
+    ['no option', () => []],
+  ])('drops a question when it finds %s', async (_name, correct) => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    const outcome = await generateTriviaForCard({ card, perCard: 1, client: reading(correct) });
+    expect(outcome).toEqual({
+      status: 'generated',
+      inserted: 0,
+      rejected: [`failed the answer check: ${marked.question}`],
+    });
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when the check cannot be read, without parking the card', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    const llm = { ...fakeClient({ questions: [marked] }), check: vi.fn(async () => ({})) };
+    const outcome = await generateTriviaForCard({ card, perCard: 1, client: llm, retry: noSleep });
+    expect(outcome).toEqual({
+      status: 'error',
+      error: 'Answer check failed: The answer check returned an unreadable reply',
+    });
+    expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
   });
 });
 
