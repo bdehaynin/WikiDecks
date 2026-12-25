@@ -1,6 +1,6 @@
 /**
- * Gives cards back the subjects that imports before 2026-12-23 cut off, so they join the themes
- * and sets they belong to (see src/lib/server/category-repair.ts).
+ * Gives cards back the subjects that imports before 2026-12-23 cut off, so they join the themed
+ * packs and contests they belong to (see src/lib/server/category-repair.ts).
  *
  *   npx tsx scripts/repair-card-categories.ts --dry-run [--limit 1000]
  *   npx tsx scripts/repair-card-categories.ts --rarity LEGENDARY,ULTRA_RARE,SUPER_RARE

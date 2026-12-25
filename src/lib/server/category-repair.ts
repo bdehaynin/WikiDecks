@@ -55,7 +55,7 @@ export function mayHaveLostSubjects(categories: readonly string[]): boolean {
 
 /**
  * Gives cards back the subjects an earlier import cut off, and a main category to cards that
- * have none but could. The triggers on `cards` then put them in their themes and set totals.
+ * have none but could. The triggers on `cards` then put them in their themed packs and contests.
  *
  * Cards are rewritten 50 at a time, each batch its own statement, with a plain VACUUM now and
  * then so the table does not swell. A card changed meanwhile is left alone: safe while the
