@@ -1,9 +1,19 @@
 'use client';
 
+import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { ArrowUpDown, Check, Ellipsis, Loader2, LogOut, Pencil } from 'lucide-react';
+import {
+  ArrowUpDown,
+  Check,
+  Ellipsis,
+  Loader2,
+  LogOut,
+  MessageCircle,
+  Pencil,
+  UserPlus,
+} from 'lucide-react';
 import {
   ApiError,
   sendFriendRequest,
@@ -307,15 +317,12 @@ type GuildActivityEvent = NonNullable<GuildHome['home']>['activity'][number];
 
 /** One line of the guild's activity feed, after the member's name. */
 function activityLine(event: GuildActivityEvent): string {
-  if (event.kind === 'CHEST')
-    return `opened the ${event.chest} · +${formatNumber(event.amount)} WikiCoins`;
-  const what =
-    event.kind === 'BATTLE'
-      ? 'won a battle'
-      : event.kind === 'AUCTION'
-        ? 'sold a card at auction'
-        : 'gifted a card';
-  return `${what} · +${formatNumber(event.amount)} pts`;
+  if (event.kind === 'CHEST') return `opened the ${event.chest}`;
+  return event.kind === 'BATTLE'
+    ? 'won a battle'
+    : event.kind === 'AUCTION'
+      ? 'sold a card at auction'
+      : 'gifted a card';
 }
 
 /** An invite list this short needs no search field. */
@@ -527,16 +534,13 @@ export function GuildHubDashboard({
             </span>
           </p>
         ) : null}
-        <nav
-          aria-label="Guild sections"
-          className="flex gap-2 max-sm:-mx-1.5 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
-        >
+        <nav aria-label="Guild sections" className={SECTION_TABS}>
           {TABS.map((t) => (
             <button
               key={t}
               onClick={() => selectTab(t)}
               aria-current={tab === t ? 'page' : undefined}
-              className={`${tab === t ? 'btn-primary' : 'btn-ghost'} shrink-0 whitespace-nowrap max-sm:flex-auto max-sm:px-1.5 max-sm:text-xs`}
+              className={cn(sectionTab(tab === t), 'max-sm:text-[13px]')}
             >
               <span>
                 {t.charAt(0).toUpperCase() + t.slice(1)}
@@ -572,14 +576,14 @@ export function GuildHubDashboard({
               </span>
             </div>
             <table className="w-full text-left text-sm text-ink-body">
-              <thead>
+              <thead className="text-xs text-ink-muted">
                 <tr>
-                  <th>Activity</th>
-                  <th>Guild points</th>
-                  <th>Your points</th>
+                  <th className="pb-2 font-medium">Activity</th>
+                  <th className="pb-2 text-right font-medium">Guild</th>
+                  <th className="pb-2 text-right font-medium">You</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-surface-border border-t border-surface-border tabular-nums [&_td:not(:first-child)]:text-right [&_td]:py-2">
                 <tr>
                   <td>Battle wins</td>
                   <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
@@ -601,9 +605,12 @@ export function GuildHubDashboard({
               {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
               {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
             </p>
-            <p className="text-xs text-emerald-700 dark:text-emerald-300">
-              {home?.donors.map((d) => `${d.username}: ${formatNumber(d.points)}`).join(' · ')}
-            </p>
+            {home?.donors.length ? (
+              <p className="text-xs text-ink-muted">
+                Most points from gifts:{' '}
+                {home.donors.map((d) => `${d.username} (${formatNumber(d.points)})`).join(', ')}
+              </p>
+            ) : null}
           </section>
           <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -692,7 +699,7 @@ export function GuildHubDashboard({
                       avatarCard={guild.roster.find((m) => m.userId === a.author.id)?.avatarCard}
                       size={32}
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p>
                         <strong translate="no" className="text-ink-body">
                           {a.author.username}
@@ -704,6 +711,9 @@ export function GuildHubDashboard({
                         {timeAgo(a.createdAt)}
                       </time>
                     </div>
+                    <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-ink-body">
+                      +{formatNumber(a.amount)} {a.kind === 'CHEST' ? 'WikiCoins' : 'pts'}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -718,9 +728,8 @@ export function GuildHubDashboard({
           {guild.roster.map((m) => (
             <div
               key={m.userId}
-              className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3 last:border-0 last:pb-0"
+              className="flex items-center gap-2 border-b border-surface-border pb-3 last:border-0 last:pb-0"
             >
-              {/* On phones the buttons go under both. */}
               <UserAvatar
                 username={m.username}
                 src={m.avatar}
@@ -728,16 +737,16 @@ export function GuildHubDashboard({
                 size={44}
                 textClassName="text-base"
               />
-              <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
+              <div className="min-w-0 flex-1">
                 <Link
                   prefetch={false}
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}
-                  className="font-medium text-ink"
+                  className="block truncate font-medium text-ink"
                 >
                   <span translate="no">{m.username}</span>
                 </Link>
                 <p className="text-xs text-ink-muted">
-                  {m.role === 'LEADER' ? 'Leader' : 'Member'} · Member since{' '}
+                  {m.role === 'LEADER' ? 'Leader · ' : ''}Joined{' '}
                   {new Date(m.joinedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </p>
                 <p className="text-xs text-ink-muted">{memberStats(m)}</p>
@@ -752,20 +761,28 @@ export function GuildHubDashboard({
                       <Link
                         prefetch={false}
                         href={`/messages?with=${encodeURIComponent(m.userId)}`}
-                        className="btn-ghost"
+                        className="btn-ghost shrink-0 max-sm:px-2.5"
                       >
-                        Message
+                        <MessageCircle className="h-4 w-4 sm:hidden" aria-hidden />
+                        <span className="max-sm:sr-only">Message</span>
                       </Link>
                       {home?.friends.some((friend) => friend.id === m.userId) ? (
-                        <span className="px-2 text-xs text-ink-muted">Friends</span>
+                        <span className="px-2 text-xs text-ink-muted max-sm:hidden">Friends</span>
                       ) : home ? (
                         <button
                           type="button"
-                          className="btn-ghost"
+                          className="btn-ghost shrink-0 max-sm:px-2.5"
                           disabled={busy || asked.includes(m.userId)}
                           onClick={() => void befriend(m.userId, m.username)}
                         >
-                          {asked.includes(m.userId) ? 'Request sent' : 'Add friend'}
+                          {asked.includes(m.userId) ? (
+                            <Check className="h-4 w-4 sm:hidden" aria-hidden />
+                          ) : (
+                            <UserPlus className="h-4 w-4 sm:hidden" aria-hidden />
+                          )}
+                          <span className="max-sm:sr-only">
+                            {asked.includes(m.userId) ? 'Request sent' : 'Add friend'}
+                          </span>
                         </button>
                       ) : null}
                     </>

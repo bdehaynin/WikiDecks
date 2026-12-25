@@ -66,11 +66,11 @@ export function formatBytes(bytes: number): string {
   return `${trimZero(scaled.toFixed(exponent === 0 ? 0 : 1))} ${units[exponent]}`;
 }
 
-/** `2026-03-14` -> `14 Mar 2026`. */
+/** `2026-03-14` -> `Mar 14, 2026`. */
 export function formatDate(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return '-';
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat('en-US', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -120,7 +120,7 @@ const EN_MONTHS = [
 ] as const;
 
 /**
- * Bid-history timestamp in the reader's own time: `09 Oct, 21:31`.
+ * Bid-history timestamp in the reader's own time: `Oct 9, 9:31 PM`, like every other date on the site.
  *
  * Hand-rolled against a fixed month table rather than `Intl` so every
  * environment renders the identical English string the spec pins.
@@ -128,11 +128,10 @@ const EN_MONTHS = [
 export function formatBidTime(value: string | Date): string {
   const date = typeof value === 'string' ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return '-';
-  const day = String(date.getDate()).padStart(2, '0');
   const month = EN_MONTHS[date.getMonth()] ?? '';
-  const hours = String(date.getHours()).padStart(2, '0');
+  const hours = date.getHours() % 12 || 12;
   const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${day} ${month}, ${hours}:${minutes}`;
+  return `${month} ${date.getDate()}, ${hours}:${minutes} ${date.getHours() < 12 ? 'AM' : 'PM'}`;
 }
 
 /** `90_000` -> `1:30` (compact badge form of the refill countdown). */

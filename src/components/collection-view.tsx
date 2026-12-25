@@ -717,9 +717,9 @@ export function CollectionView() {
   // ------------------------------------------------------------- signed out
   if (status === 'loading') {
     return (
-      <div className="panel flex h-48 items-center justify-center gap-2" aria-busy="true">
+      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="text-sm text-ink-muted">Checking your session…</span>
+        <span className="sr-only">Checking your session</span>
       </div>
     );
   }
@@ -839,13 +839,13 @@ export function CollectionView() {
           Every panel is its own stacking context (backdrop blur), so this one is raised for
           its open menus to cover the statistics and the cards below. */}
       <div
-        className={cn('panel relative z-20 space-y-2.5 p-4 max-sm:p-3', ownsNothing && 'hidden')}
+        className={cn(
+          'panel relative z-20 flex flex-wrap items-center gap-2.5 p-4 max-sm:p-3',
+          ownsNothing && 'hidden',
+        )}
       >
-        <div className="min-w-0">
-          <label
-            htmlFor="collection-search"
-            className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted max-sm:sr-only"
-          >
+        <div className="min-w-0 flex-1 max-sm:basis-full sm:min-w-[24rem]">
+          <label htmlFor="collection-search" className="sr-only">
             Search
           </label>
           <div className="flex items-center gap-2">
@@ -881,8 +881,12 @@ export function CollectionView() {
           </div>
         </div>
 
-        <div id="collection-filters" className={cn('space-y-2.5', !filtersOpen && 'max-sm:hidden')}>
-          <div className="grid grid-cols-2 gap-2">
+        {/* On a wide screen the menus join the search on one line, and the chips share the next. */}
+        <div
+          id="collection-filters"
+          className={cn('w-full space-y-2.5 sm:contents', !filtersOpen && 'max-sm:hidden')}
+        >
+          <div className="grid grid-cols-2 gap-2 sm:w-[22rem]">
             <FilterMenu
               label="Tags"
               summary={

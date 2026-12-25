@@ -130,9 +130,9 @@ it('keeps the top of the collection short on phones', async () => {
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(filters?.className).not.toContain('max-sm:hidden');
-  // The search label is read aloud but not drawn on phones; tags and sort share
+  // The search label is read aloud but not drawn; tags and sort share
   // the next line, so the filters stay short.
-  expect(screen.getByText('Search', { selector: 'label' }).className).toContain('max-sm:sr-only');
+  expect(screen.getByText('Search', { selector: 'label' }).className).toContain('sr-only');
   const tags = screen.getByRole('button', { name: 'Tags: All tags' });
   const sort = screen.getByRole('button', { name: 'Sort: Rarity' });
   expect(tags.closest('.grid')).toBe(sort.closest('.grid'));

@@ -67,6 +67,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
 import { ModalShell } from './modal-shell';
 import { LoadError } from './load-error';
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { useKeptPlace } from './use-kept-place';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
@@ -253,44 +254,44 @@ export function TradesView() {
 
   return (
     <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-1 p-2 sm:gap-2 sm:p-3">
-        {TABS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => {
-              pickedFirstTab.current = true;
-              setTab(entry.id);
-            }}
-            aria-pressed={tab === entry.id}
-            className={cn(
-              'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm transition-colors sm:px-3',
-              tab === entry.id
-                ? 'bg-surface-raised text-ink ring-1 ring-surface-border'
-                : 'text-ink-muted hover:bg-surface-raised/60 hover:text-ink-body',
-            )}
-          >
-            {entry.id === 'incoming' ? (
-              <Inbox className="hidden h-4 w-4 sm:block" aria-hidden />
-            ) : entry.id === 'outgoing' ? (
-              <SendHorizontal className="hidden h-4 w-4 sm:block" aria-hidden />
-            ) : (
-              <Check className="hidden h-4 w-4 sm:block" aria-hidden />
-            )}
-            {entry.label}
-            {buckets[entry.id].length > 0 ? (
-              <span className="font-mono text-xs tabular-nums opacity-70">
-                {buckets[entry.id].length}
-                {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
-              </span>
-            ) : null}
-          </button>
-        ))}
+      <div className="flex items-center gap-2 sm:justify-between">
+        <div className={cn(SECTION_TABS, 'min-w-0')}>
+          {TABS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => {
+                pickedFirstTab.current = true;
+                setTab(entry.id);
+              }}
+              aria-pressed={tab === entry.id}
+              className={cn(
+                sectionTab(tab === entry.id),
+                'inline-flex items-center justify-center gap-1.5',
+              )}
+            >
+              {entry.id === 'incoming' ? (
+                <Inbox className="hidden h-4 w-4 sm:block" aria-hidden />
+              ) : entry.id === 'outgoing' ? (
+                <SendHorizontal className="hidden h-4 w-4 sm:block" aria-hidden />
+              ) : (
+                <Check className="hidden h-4 w-4 sm:block" aria-hidden />
+              )}
+              {entry.label}
+              {buckets[entry.id].length > 0 ? (
+                <span className="font-mono text-xs tabular-nums opacity-70">
+                  {buckets[entry.id].length}
+                  {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={() => setShowLookup(true)}
           aria-label="New trade"
-          className="btn-primary ml-auto gap-1.5 whitespace-nowrap max-sm:px-3"
+          className="btn-primary shrink-0 gap-1.5 whitespace-nowrap max-sm:px-3"
         >
           <Plus className="h-4 w-4" aria-hidden />
           New<span className="max-sm:hidden">trade</span>

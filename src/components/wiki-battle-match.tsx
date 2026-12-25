@@ -35,6 +35,7 @@ import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { flyCoins } from '@/components/coin-flight';
+import { cn } from '@/lib/cn';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
@@ -157,6 +158,25 @@ export function WikiBattleMatch({ id }: { id: string }) {
       clearTimeout(coins);
     };
   }, [view?.status]);
+  // Each new step starts with the banner. On a phone it is often scrolled away by then.
+  const turn = useRef<HTMLDivElement>(null);
+  const step =
+    view?.status === 'active'
+      ? [view.history.length, view.pending?.cardId ?? '', view.turnUserId, defenseHeld].join('|')
+      : '';
+  const lastStep = useRef(step);
+  useEffect(() => {
+    const moved = lastStep.current !== '' && step !== '' && lastStep.current !== step;
+    lastStep.current = step;
+    if (!moved) return;
+    const frame = requestAnimationFrame(() => {
+      const banner = turn.current;
+      if (banner && banner.getBoundingClientRect().top < 64) {
+        banner.scrollIntoView?.({ block: 'start' });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
   const openPicker = () => {
     setDraft(deck);
     setDraftNote(null);
@@ -410,7 +430,11 @@ export function WikiBattleMatch({ id }: { id: string }) {
             ) : null}
             {['active', 'completed'].includes(view.status) ? (
               <>
-                {view.status === 'active' ? <TurnBanner view={view} userId={userId} /> : null}
+                {view.status === 'active' ? (
+                  <div ref={turn} className="scroll-mt-[4.5rem] sm:scroll-mt-24">
+                    <TurnBanner view={view} userId={userId} defenseHeld={defenseHeld} />
+                  </div>
+                ) : null}
                 {/* Always here, so a screen reader hears each result as it lands. */}
                 <p role="status" className="sr-only">
                   {turnResult(view, userId)}
@@ -475,11 +499,20 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         return (
                           <div
                             key={p.id}
-                            className="min-w-[15rem] flex-1 rounded-xl bg-surface-sunken p-4"
+                            className={cn(
+                              'min-w-[15rem] rounded-xl bg-surface-sunken p-4',
+                              !other.isBot && 'flex-1',
+                            )}
                           >
-                            <p translate="no" className="font-semibold text-ink">
-                              {p.username}
-                            </p>
+                            {/* Against a player run by the game, yours is the only box. */}
+                            {other.isBot ? null : (
+                              <p
+                                translate={p.id === userId ? undefined : 'no'}
+                                className="mb-1 font-semibold text-ink"
+                              >
+                                {p.id === userId ? 'You' : p.username}
+                              </p>
+                            )}
                             <p
                               ref={
                                 p.id === userId &&
@@ -489,7 +522,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                                   ? winCoins
                                   : undefined
                               }
-                              className="mt-1 font-semibold text-amber-700 dark:text-amber-300"
+                              className={cn(
+                                'font-semibold text-amber-700 dark:text-amber-300',
+                                other.isBot && 'text-lg',
+                              )}
                             >
                               {view.practice.includes(p.id)
                                 ? 'Practice match: no WikiCoins'
@@ -519,12 +555,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   <BattleRecap history={view.history} players={view.players} />
                 ) : null}
                 {view.status === 'active' && (defenseHeld || view.history.length > 0) ? (
-                  <TurnImpact view={view} userId={userId} />
-                ) : null}
-                {view.status === 'active' && view.pending && defenseHeld ? (
-                  <p role="status" className="panel p-5 text-sm text-ink-secondary">
-                    {other.username} attacks next. Get ready to defend…
-                  </p>
+                  // Seen by the time the next defense comes up, which needs the room on a phone.
+                  <div className={cn(view.pending && !defenseHeld && 'max-sm:hidden')}>
+                    <TurnImpact view={view} userId={userId} />
+                  </div>
                 ) : null}
                 {view.status === 'active' && !view.pending ? (
                   <section className="panel space-y-4 p-5">
@@ -579,7 +613,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         <li key={i} className="flex gap-x-3 rounded-lg bg-surface-sunken p-3">
                           <span className="text-ink-muted">{i + 1}.</span>
                           <span className="min-w-0 flex-1 text-ink-body">
-                            {view.players.find((p) => p.id === turn.attackerId)?.username} ·{' '}
+                            {turn.attackerId === userId ? 'You' : other.username} ·{' '}
                             {turn.card.title}
                           </span>
                           {/* Side by side on a wide screen, one above the other on a phone. */}
@@ -588,12 +622,19 @@ export function WikiBattleMatch({ id }: { id: string }) {
                               {turn.correct}/{turn.total} defended
                             </span>
                             {turn.damage > 0 ? (
-                              <strong className="whitespace-nowrap font-mono text-red-600 dark:text-red-300">
+                              <strong
+                                className={cn(
+                                  'whitespace-nowrap font-mono',
+                                  turn.attackerId === userId
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-red-600 dark:text-red-300',
+                                )}
+                              >
                                 −{turn.damage.toLocaleString('en-US')} HP
                               </strong>
                             ) : (
-                              <strong className="whitespace-nowrap font-mono text-emerald-700 dark:text-emerald-300">
-                                No damage
+                              <strong className="whitespace-nowrap font-mono text-ink-muted">
+                                Blocked
                               </strong>
                             )}
                           </span>
@@ -793,7 +834,7 @@ function DefenseQuiz({
     onAnswer(question.id, TIMED_OUT);
   }, [defending, open, question, seconds, busy, onAnswer]);
   return (
-    <section ref={panelRef} className="panel space-y-5 p-6">
+    <section ref={panelRef} className="panel space-y-4 p-4 sm:space-y-5 sm:p-6">
       {open ? (
         // Zero height and sticky: the clock stays on screen under a long question.
         <div className="sticky top-20 z-20 flex h-0 justify-end">
@@ -838,12 +879,15 @@ function DefenseQuiz({
         ) : null}
       </div>
       {defending && !open && answeredCount === 0 ? (
-        <div className="space-y-5 sm:flex sm:items-center sm:gap-6 sm:space-y-0">
-          <div className="max-w-[15rem] sm:w-[15rem]">
-            <BattleCardFace card={card} />
+        // Side by side on a phone too, or the button sits below the screen.
+        <div className="flex items-center gap-4 sm:gap-6">
+          <div className="w-28 shrink-0 sm:w-[15rem]">
+            <BattleCardFace card={card} compact />
           </div>
-          <div className="space-y-5">
-            <p className="text-ink-muted">Wrong or late answers add to the damage.</p>
+          <div className="space-y-4 sm:space-y-5">
+            <p className="text-ink-muted max-sm:text-sm">
+              Wrong or late answers add to the damage.
+            </p>
             <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
               {busy ? 'Getting your questions ready...' : 'Start defending'}
             </button>

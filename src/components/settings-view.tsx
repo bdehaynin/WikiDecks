@@ -57,7 +57,6 @@ import {
 import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
 import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
 import { cn } from '@/lib/cn';
-import { formatNumber } from '@/lib/format';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
@@ -240,8 +239,7 @@ export function SettingsView() {
           <UserRound className="h-4 w-4 text-blue-400" aria-hidden />
           Account info
         </h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <ProfileTile label="Username" value={username} />
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <ProfileTile label="Email" value={session.user.email} wide />
           <ProfileTile
             label="Member since"
@@ -250,11 +248,6 @@ export function SettingsView() {
                 ? new Date(account.memberSince).toLocaleDateString('en-US', { dateStyle: 'medium' })
                 : '-'
             }
-          />
-          <ProfileTile
-            label="WikiCoins"
-            value={coins === null ? '-' : formatNumber(coins)}
-            icon={<WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />}
           />
           <ProfileTile label="Account" value={coins === null ? '-' : isPro ? 'PRO' : 'Free'} />
         </dl>
@@ -598,25 +591,22 @@ function DangerZone({ username }: { username: string }) {
 function ProfileTile({
   label,
   value,
-  icon,
   wide = false,
 }: {
   label: string;
   value: string;
-  icon?: React.ReactNode;
-  /** Two columns wide, and first on phones, so a long value is not cut. */
+  /** Two columns wide, so a long value is not cut. */
   wide?: boolean;
 }) {
   return (
     <div
       className={cn(
         'rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
-        wide && 'col-span-2 max-sm:order-first',
+        wide && 'col-span-2',
       )}
     >
       <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
       <dd className="mt-1 flex items-center gap-1.5 font-mono text-sm tabular-nums text-ink">
-        {icon}
         <span className="min-w-0 max-sm:break-words sm:truncate">{value}</span>
       </dd>
     </div>

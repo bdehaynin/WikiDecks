@@ -61,12 +61,24 @@ export function TurnClock({
 }
 
 /** Says whose move it is, in one line at the top of a running battle. */
-export function TurnBanner({ view, userId }: { view: BattleView; userId: string }) {
+export function TurnBanner({
+  view,
+  userId,
+  defenseHeld = false,
+}: {
+  view: BattleView;
+  userId: string;
+  /** The last hit is still on screen: the next defense has not come up yet. */
+  defenseHeld?: boolean;
+}) {
   const other = view.players.find((p) => p.id !== userId);
   const pending = view.pending;
   let tone: 'act' | 'defend' | 'wait';
   let text: string;
-  if (pending && pending.attackerId !== userId) {
+  if (pending && pending.attackerId !== userId && defenseHeld) {
+    tone = 'wait';
+    text = `${other?.username ?? 'Your opponent'} attacks next`;
+  } else if (pending && pending.attackerId !== userId) {
     tone = 'defend';
     text = `Defend now: ${pending.total} ${pending.total === 1 ? 'question' : 'questions'}`;
   } else if (pending) {
@@ -166,7 +178,7 @@ export function HpPanel({
       {hit ? (
         <span
           aria-hidden
-          className="battle-damage-pop pointer-events-none absolute right-4 top-2 font-mono text-lg font-extrabold text-red-600 dark:text-red-300"
+          className="battle-damage-pop pointer-events-none absolute -top-3 right-3 z-10 rounded-full bg-red-600 px-2.5 py-0.5 font-mono text-sm font-extrabold text-white shadow-lg"
         >
           −{hit.damage.toLocaleString('en-US')}
         </span>
@@ -232,7 +244,7 @@ export function TurnImpact({ view, userId }: { view: BattleView; userId: string 
       </div>
       <strong
         className={cn(
-          'font-mono text-2xl font-extrabold',
+          'whitespace-nowrap font-mono text-xl font-extrabold sm:text-2xl',
           last.damage > 0
             ? youAttacked
               ? 'text-emerald-700 dark:text-emerald-300'

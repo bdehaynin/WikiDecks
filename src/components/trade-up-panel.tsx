@@ -42,6 +42,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
+import { UserAvatar } from './user-avatar';
 import { WikiCard } from './wiki-card';
 
 // Tier mirrors of `TRADE_UP_INPUT_COUNTS` / `TRADE_UP_SUCCESSORS` in
@@ -234,7 +235,7 @@ export function TradeUpPanel() {
         (cards ?? []).filter((card) => !taken.has(card.userCardId)).map((card) => card.id),
       );
       const lost = new Map(
-        going.filter((card) => !kept.has(card.id)).map((card) => [card.id, card.displayTitle]),
+        going.filter((card) => !kept.has(card.id)).map((card) => [card.id, card]),
       );
       return {
         lost: [...lost.values()],
@@ -575,8 +576,28 @@ export function TradeUpPanel() {
               {cost.lost.length === 1
                 ? '1 of these cards is your only copy, so it will leave your collection'
                 : `${formatNumber(cost.lost.length)} of these cards are your only copy, so they will leave your collection`}
-              {confirming === 'one' ? `: ${cost.lost.join(', ')}` : ''}.
+              .
             </p>
+          ) : null}
+          {confirming === 'one' && cost.lost.length > 0 ? (
+            <ul className="mt-3 grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
+              {cost.lost.map((card) => (
+                <li
+                  key={card.id}
+                  className="flex min-w-0 items-center gap-2.5 rounded-lg bg-surface-sunken p-1.5 leading-tight"
+                >
+                  <UserAvatar
+                    username={card.displayTitle}
+                    avatarCard={{ ...card, cardId: card.id, focalX: 50, focalY: 50 }}
+                    size={36}
+                    roundedClass="rounded-md"
+                  />
+                  <span className="line-clamp-2 min-w-0 break-words text-ink-body">
+                    {card.displayTitle}
+                  </span>
+                </li>
+              ))}
+            </ul>
           ) : null}
           {cost.shiny > 0 ? (
             <p className="mt-2">

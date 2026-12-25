@@ -399,6 +399,7 @@ export function WeeklyTab({
             selfId={selfId}
             scope={scope}
             friendIds={friendIds}
+            alreadySaid={selfId ? yourWeekPlan(data.weekly, data.contest).text : null}
           />
         ) : (
           <section className="panel space-y-3 p-4" aria-label="Theme contest">

@@ -228,7 +228,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       <div className="space-y-6">
         <FirstVisitGuide page="battle" />
         <header className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold text-ink">Battle</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Battle</h1>
           <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-700 dark:text-blue-300">
             BETA
           </span>

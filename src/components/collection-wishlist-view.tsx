@@ -207,10 +207,7 @@ export function CollectionWishlistView() {
 
       {total > 0 || search || debouncedSearch ? (
         <div className="panel p-4">
-          <label
-            htmlFor="wishlist-search"
-            className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
-          >
+          <label htmlFor="wishlist-search" className="sr-only">
             Search
           </label>
           <div className="relative">

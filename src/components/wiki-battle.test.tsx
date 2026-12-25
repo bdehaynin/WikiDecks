@@ -139,7 +139,7 @@ describe('battle player experience', () => {
     render(<WikiBattleMatch id="battle" />);
     expect(await screen.findByRole('heading', { name: 'Highlights' })).toBeTruthy();
     expect(screen.getByText('Decisive card')).toBeTruthy();
-    expect(screen.getByText('1 right answer in a row')).toBeTruthy();
+    expect(screen.getByText('1 right answer')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Rematch' })).toBeTruthy();
   });
 
