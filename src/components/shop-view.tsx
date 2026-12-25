@@ -274,6 +274,11 @@ function ShopSection({
                           onClick={() => onBuy(item)}
                           disabled={unavailable || busy !== null || !signedIn}
                           title={!signedIn && !unavailable ? 'Sign in to buy' : undefined}
+                          aria-label={
+                            unavailable || busyBuy
+                              ? undefined
+                              : `Buy ${item.name} for ${priceLabel(item, formatPrice)}`
+                          }
                           className="btn-primary flex-1"
                         >
                           {(item.priceCents ?? 0) > 0 ? (
@@ -281,11 +286,7 @@ function ShopSection({
                           ) : (
                             <WikicoinIcon />
                           )}
-                          {unavailable
-                            ? purchaseLock?.label
-                            : busyBuy
-                              ? 'Working…'
-                              : `Buy · ${priceLabel(item, formatPrice)}`}
+                          {unavailable ? purchaseLock?.label : busyBuy ? 'Working…' : 'Buy'}
                         </button>
                       )}
                     </>

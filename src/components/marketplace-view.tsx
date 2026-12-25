@@ -846,9 +846,24 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   // Card size and Sell sit with the filters on the market tab, and under the
   // tabs elsewhere, so the top of the page starts straight with the tabs.
+  // With no card in the tab, there is nothing for the size buttons to change.
+  const shownCards =
+    tab === 'listings'
+      ? listingView === 'sales'
+        ? (pastSales?.length ?? 0)
+        : myListings.length
+      : tab === 'bids'
+        ? (bids?.active.length ?? 0)
+        : tab === 'won'
+          ? bids
+            ? wonBids(bids).length
+            : 0
+          : tab === 'history'
+            ? (bids?.history.length ?? 0)
+            : 1;
   const listingControls = (
     <div className="flex items-center gap-2">
-      <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+      {shownCards > 0 ? <CardGridSizeControl size={gridSize} onChange={setGridSize} /> : null}
       <button
         type="button"
         onClick={() => {
@@ -1600,7 +1615,7 @@ function LiveBidsSection({
                 </div>
                 {bid.winning ? (
                   // The current bid above is theirs: no need to say the number twice.
-                  <p className="font-semibold text-emerald-700 dark:text-emerald-300">Winning</p>
+                  <p className="font-semibold text-green-700 dark:text-green-400">Top bidder</p>
                 ) : (
                   <p className="flex flex-wrap items-center justify-between gap-x-2 text-ink-muted">
                     <span className="font-semibold text-red-600 dark:text-red-300">Outbid</span>

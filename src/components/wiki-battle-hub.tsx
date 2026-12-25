@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { CircleHelp, Swords, Users, Zap } from 'lucide-react';
+import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
 import { formatCount } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
@@ -43,6 +43,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
     friend ? 'friends' : null,
   );
   const [friends, setFriends] = useState<FriendView[]>([]);
+  const [friendsRead, setFriendsRead] = useState(false);
   const [search, setSearch] = useState(friend);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,9 +70,13 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           all.push(...result.friends);
           cursor = result.nextCursors.friends ?? undefined;
         } while (cursor && !cancelled);
-        if (!cancelled) setFriends(all);
+        if (cancelled) return;
+        setFriends(all);
+        setFriendsRead(true);
       } catch {
-        if (!cancelled) notify('Could not load your friends.');
+        if (cancelled) return;
+        setFriendsRead(true);
+        notify('Could not load your friends.');
       }
     }
     void loadFriends();
@@ -356,14 +361,20 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'friends' ? (
           <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
-            <input
-              type="search"
-              aria-label="Search friends"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search friends…"
-              className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 text-ink"
-            />
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                aria-hidden
+              />
+              <input
+                type="search"
+                aria-label="Search friends"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search friends…"
+                className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 pl-9 text-ink"
+              />
+            </div>
             <ul className="max-h-80 space-y-2 overflow-y-auto">
               {friends
                 .filter((f) => f.username.toLowerCase().includes(search.toLowerCase()))
@@ -408,7 +419,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 at midnight UTC
               </p>
             ) : null}
-            {!friends.length ? (
+            {!friends.length && !friendsRead ? (
+              <p role="status" className="flex justify-center py-6 text-ink-muted">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                <span className="sr-only">Loading friends</span>
+              </p>
+            ) : !friends.length ? (
               <p className="text-sm text-ink-muted">
                 <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">
                   Find friends

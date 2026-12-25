@@ -45,14 +45,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const PAGE_LIMIT = 60;
 
-export function ProfileCollectionTab({
-  userId,
-  isSelf = false,
-}: {
-  userId: string;
-  /** The viewer's own profile: the search box says "your" instead of "their". */
-  isSelf?: boolean;
-}) {
+export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
@@ -123,7 +116,7 @@ export function ProfileCollectionTab({
     <div className="space-y-4">
       {/* Raised so the category suggestions cover the cards below. */}
       <div className="panel relative z-20 flex flex-wrap gap-2 p-4">
-        <div className="relative min-w-0 flex-1 basis-48">
+        <div className="relative min-w-0 flex-1 basis-32 sm:basis-48">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
@@ -132,7 +125,7 @@ export function ProfileCollectionTab({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder={isSelf ? 'Search your collection…' : 'Search their collection…'}
+            placeholder="Search cards…"
             aria-label="Search this collection"
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />

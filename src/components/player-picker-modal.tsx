@@ -167,7 +167,7 @@ export function PlayerPickerModal({
                             role="img"
                             aria-label="Online"
                             title="Online"
-                            className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface-raised bg-emerald-400"
+                            className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface-raised bg-green-500"
                           />
                         ) : null}
                       </span>

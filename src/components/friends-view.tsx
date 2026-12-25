@@ -464,7 +464,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                           title={friend.online ? 'Online' : 'Offline'}
                           className={cn(
                             'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-sunken',
-                            friend.online ? 'bg-emerald-400' : 'bg-slate-600',
+                            friend.online ? 'bg-green-500' : 'bg-slate-600',
                           )}
                         />
                       </span>

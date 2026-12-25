@@ -157,7 +157,7 @@ export function FriendsFeed() {
                 ) : (
                   <button
                     type="button"
-                    className={`${item.cheered ? 'btn-ghost' : 'btn-primary'} shrink-0 !px-3 !py-1.5 text-xs`}
+                    className={`btn-ghost shrink-0 !px-3 !py-1.5 text-xs`}
                     disabled={item.cheered || busy !== null}
                     aria-pressed={item.cheered}
                     aria-label={

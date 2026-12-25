@@ -275,6 +275,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={active.userId}
           userId={active.userId}
           username={active.username}
+          avatar={active}
           onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
@@ -327,11 +328,14 @@ const ThreadMessages = memo(function ThreadMessages({
 function Conversation({
   userId,
   username,
+  avatar,
   onBack,
   onSent,
 }: {
   userId: string;
   username: string;
+  /** Unknown until the list has the conversation. */
+  avatar?: Pick<MessageThreadView, 'avatar' | 'avatarCard'>;
   /** Phones show the list or the conversation, never both. */
   onBack: () => void;
   onSent: () => void;
@@ -483,9 +487,17 @@ function Conversation({
         <h2 className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
           <Link
             href={`/profile?userId=${encodeURIComponent(userId)}`}
-            className="hover:text-ink-accent"
+            className="flex items-center gap-2 hover:text-ink-accent"
           >
-            {username}
+            <UserAvatar
+              username={username}
+              src={avatar?.avatar}
+              avatarCard={avatar?.avatarCard}
+              size={28}
+            />
+            <span translate="no" className="min-w-0">
+              {username}
+            </span>
           </Link>
         </h2>
         <BlockPlayerButton

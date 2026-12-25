@@ -90,6 +90,7 @@ import {
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
+  CardGridLoading,
   useCardGridSize,
   type CardGridSize,
 } from './card-grid-size';
@@ -648,7 +649,7 @@ function SetCardsPopup({
 
   const sorted = sortSetCards(cards);
   const slotCounts = countAlbumSlots(sorted);
-  const visible = filterAlbumSlots(sorted, slotFilter);
+  const visible = filterAlbumSlots(sorted, set.complete ? 'all' : slotFilter);
 
   async function openCard(card: SetCardView) {
     // Loading a full card can create it, which needs an account.
@@ -687,22 +688,24 @@ function SetCardsPopup({
           <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">{set.description}</p>
         ) : null}
         {signedIn ? (
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="font-mono text-xs tabular-nums text-ink-muted">
-                {set.owned} / {set.total} collected ·{' '}
-                {formatProgressPercent(set.owned, set.percent)}
-              </p>
-              <p className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />
-                {albumMilestoneLine(set.owned, set.total)}
-              </p>
+          <div className="flex items-center gap-4">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <p className="font-mono text-xs tabular-nums text-ink-muted">
+                  {set.owned} / {set.total} collected ·{' '}
+                  {formatProgressPercent(set.owned, set.percent)}
+                </p>
+                <p className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-500" aria-hidden />
+                  {albumMilestoneLine(set.owned, set.total)}
+                </p>
+              </div>
+              <AlbumProgressBar
+                percent={set.percent}
+                complete={set.complete}
+                label={`${set.category}: ${formatNumber(set.owned)} of ${formatNumber(set.total)} collected`}
+              />
             </div>
-            <AlbumProgressBar
-              percent={set.percent}
-              complete={set.complete}
-              label={`${set.category}: ${formatNumber(set.owned)} of ${formatNumber(set.total)} collected`}
-            />
             {set.complete && !set.claimed ? (
               <ClaimSetButton
                 set={set}
@@ -747,7 +750,8 @@ function SetCardsPopup({
             <CardGridSizeControl size={gridSize} onChange={setGridSize} />
           </div>
         </div>
-        {signedIn ? (
+        {/* A finished set has nothing missing to filter by. */}
+        {signedIn && !set.complete ? (
           <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
         ) : null}
 
@@ -768,9 +772,8 @@ function SetCardsPopup({
         ) : null}
 
         {isLoading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-ink-muted" aria-busy="true">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            Loading cards…
+          <div className="max-h-[60vh] overflow-hidden p-1">
+            <CardGridLoading size={gridSize} label="Loading cards…" />
           </div>
         ) : visible.length > 0 ? (
           <ul className={cardGridClassName(gridSize, 'max-h-[60vh] overflow-y-auto p-1')}>
@@ -778,7 +781,8 @@ function SetCardsPopup({
               <li key={card.cardId} className="min-w-0">
                 <CollectionSetCard
                   card={card}
-                  guest={!signedIn}
+                  // On a finished set, "Owned" would repeat on every card.
+                  guest={!signedIn || set.complete}
                   gridSize={gridSize}
                   busy={discovering.has(card.wikiTitle)}
                   onSelect={() => void openCard(card)}
@@ -856,7 +860,7 @@ export function CollectionSetCard({
   onSelect,
 }: {
   card: SetCardView;
-  /** A visitor owns nothing, so cards show plain, with no Owned / Missing tag. */
+  /** For visitors and finished sets: plain cards, with no Owned / Missing tag. */
   guest?: boolean;
   gridSize?: CardGridSize;
   busy?: boolean;

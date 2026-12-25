@@ -66,8 +66,9 @@ export default async function PackPage() {
           </header>
 
           {/* -------------------------------------------------- Stage + carousel */}
-          {/* On an upright tablet the packs and the cards sit lower, not all at the top. */}
-          <div className="relative flex flex-1 flex-col px-4 pb-3 pt-2 tall:!pt-[calc((100dvh-55rem)*.38)] sm:px-6 sm:pb-4 sm:pt-3">
+          {/* On an upright tablet the packs and the cards sit lower, not all at the top.
+              On a wide screen the revealed cards do too: they are shorter than the packs. */}
+          <div className="relative flex flex-1 flex-col px-4 pb-3 pt-2 tall:!pt-[calc((100dvh-55rem)*.38)] sm:px-6 sm:pb-4 sm:pt-3 lg:group-has-[[data-pack-reveal]]/stage:pt-[max(0.75rem,calc((100dvh-40rem)*.4))]">
             <PackShowcase
               themes={CORE_THEMED_PACKS_ON_SALE ? CORE_THEMED_PACKS : rotatingPacksOnSale()}
               monthlyEditions={getMonthlyEditions()}
