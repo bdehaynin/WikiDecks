@@ -283,6 +283,20 @@ describe('reference group rules', () => {
   });
 });
 
+describe('group recap', () => {
+  it('gives the answers only once the game is over, and only to who played', () => {
+    const state = party();
+    state.phase = 'reveal';
+    expect(publicParty(state, 'p0').recap).toEqual([]);
+    state.phase = 'finished';
+    expect(publicParty(state, 'outsider').recap).toEqual([]);
+    const recap = publicParty(state, 'p0').recap;
+    expect(recap).toHaveLength(state.questions.length);
+    const { quiz } = state.questions[0]!;
+    expect(recap[0]).toMatchObject({ answer: quiz.options[quiz.answerIndex] });
+  });
+});
+
 describe('battleCoins', () => {
   const attack = [{}];
   it('pays 50 to the winner and 10 to the loser of a played-out battle', () => {

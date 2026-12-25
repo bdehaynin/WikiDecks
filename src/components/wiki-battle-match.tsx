@@ -363,7 +363,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       ) : null}
                       <button
                         type="button"
-                        className="btn-ghost ml-auto text-sm"
+                        className={cn('btn-ghost ml-auto text-sm', !deck.length && 'hidden')}
                         disabled={suggesting}
                         onClick={() => void suggestDeck()}
                       >
@@ -401,21 +401,38 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     </div>
                     {/* On a phone the lock button stays in reach above the tab bar. */}
                     <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-                      <button
-                        type="button"
-                        className="btn-primary w-full sm:w-auto"
-                        disabled={deck.length !== BATTLE_DECK_CARDS || busy}
-                        onClick={() =>
-                          void mutate({
-                            action: 'submit_deck',
-                            cardIds: deck.map((c) => c.userCardId),
-                          })
-                        }
-                      >
-                        {deck.length === BATTLE_DECK_CARDS
-                          ? 'Lock deck and fight'
-                          : `Choose ${BATTLE_DECK_CARDS - deck.length} more ${BATTLE_DECK_CARDS - deck.length === 1 ? 'card' : 'cards'}`}
-                      </button>
+                      {deck.length ? (
+                        <button
+                          type="button"
+                          className="btn-primary w-full sm:w-auto"
+                          disabled={deck.length !== BATTLE_DECK_CARDS || busy}
+                          onClick={() =>
+                            void mutate({
+                              action: 'submit_deck',
+                              cardIds: deck.map((c) => c.userCardId),
+                            })
+                          }
+                        >
+                          {deck.length === BATTLE_DECK_CARDS
+                            ? 'Lock deck and fight'
+                            : `Choose ${BATTLE_DECK_CARDS - deck.length} more ${BATTLE_DECK_CARDS - deck.length === 1 ? 'card' : 'cards'}`}
+                        </button>
+                      ) : (
+                        // Nothing picked yet: one tap gets a newcomer playing.
+                        <button
+                          type="button"
+                          className="btn-primary w-full sm:w-auto"
+                          disabled={suggesting}
+                          onClick={() => void suggestDeck()}
+                        >
+                          {suggesting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                          ) : (
+                            <Sparkles className="h-4 w-4" aria-hidden />
+                          )}
+                          Suggest a deck
+                        </button>
+                      )}
                     </div>
                   </>
                 )}
