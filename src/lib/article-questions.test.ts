@@ -113,7 +113,7 @@ describe('questions about an article', () => {
       snippet: 'Joe Example is an American lawyer.',
       categories: [
         '1950 births',
-        'Dartmouth College alumni',
+        'Yale University alumni',
         'Alumni of Balliol College, Oxford',
         'Harvard Law School alumni',
       ],

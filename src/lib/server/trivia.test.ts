@@ -337,6 +337,7 @@ function agreeing(generate: ReturnType<typeof vi.fn>) {
           {
             question: Number(asked[1]),
             correct: [shown.indexOf(made.options[made.correctIndex]!)],
+            giveaways: [] as number[],
           },
         ];
       }),
@@ -906,6 +907,27 @@ describe('the second reading of new questions', () => {
       rejected: [`failed the answer check: ${marked.question}`],
     });
     expect(mock.triviaQuestion.createMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [1, 1],
+    [2, 0],
+  ])('keeps a question with %i giveaway(s): %i saved', async (count, saved) => {
+    mock.triviaQuestion.findMany.mockResolvedValue([]);
+    mock.triviaQuestion.createMany.mockImplementation(async ({ data }) => ({ count: data.length }));
+    const writer = fakeClient({ questions: [marked] });
+    const check = vi.fn(async (prompt: { user: string }) => {
+      const agreed = await writer.check(prompt);
+      return {
+        answers: agreed.answers.map((a) => ({
+          ...a,
+          giveaways: [0, 1, 2, 3].filter((n) => n !== a.correct[0]).slice(0, count),
+        })),
+      };
+    });
+    const client = { generate: writer.generate, check };
+    const outcome = await generateTriviaForCard({ card, perCard: 1, client });
+    expect(outcome).toMatchObject({ status: 'generated', inserted: saved });
   });
 
   it('saves nothing when the check cannot be read, without parking the card', async () => {

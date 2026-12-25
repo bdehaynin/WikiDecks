@@ -278,7 +278,9 @@ function otherCountries(facts: Facts, answer: Country): string[] {
     ENGLISH_SPEAKING.has(answer.name)
       ? ENGLISH_SPEAKING.has(country.name)
       : country.region === answer.region;
-  return [...pool.filter(near), ...pool.filter((country) => !near(country))]
+  // Too few neighbours means no question: a far country fools nobody.
+  return pool
+    .filter(near)
     .slice(0, 3)
     .map((country) => country.name);
 }
@@ -766,8 +768,12 @@ function categoryQuestion(facts: Facts): Draft | null {
     });
     const answer = shuffled(answers, facts.random)[0];
     if (!answer || sharesWord(facts.article.title, answer)) continue;
+    // Beside Spielberg and Scorsese, a director few have heard of is the odd one out.
+    if (!fact.wrong.includes(answer)) continue;
     const wrong = shuffled(fact.wrong, facts.random)
-      .filter((other) => !sharesWord(other, answer) && !mentions(facts.everything, other))
+      .filter((other) => other !== answer && !mentions(facts.everything, other))
+      // Every school shares "University"; elsewhere a shared word gives two right-looking names.
+      .filter((other) => fact.kind === 'study' || !sharesWord(other, answer))
       // "Balliol College, Oxford" and "Harvard Law School" are Oxford and Harvard too.
       .filter((other) => fact.kind !== 'study' || !namesSchool(facts, other))
       .slice(0, 3);
@@ -784,22 +790,10 @@ function categoryQuestion(facts: Facts): Draft | null {
 }
 
 /** Three places of the same sort as `answer`, or null when it is none we know. */
-function otherPlaces(facts: Facts, answer: string, spreads: boolean): string[] | null {
-  const absent = (place: string) => place !== answer && !mentions(facts.everything, place);
+function otherPlaces(facts: Facts, answer: string): string[] | null {
   const country = COUNTRIES.find((entry) => entry.name === answer);
-  if (country) {
-    if (!spreads) return otherCountries(facts, country);
-    const regions = new Set([country.region]);
-    const far: string[] = [];
-    for (const other of shuffled(COUNTRIES, facts.random)) {
-      if (regions.has(other.region) || TOO_SMALL.has(other.name)) continue;
-      if (![other.name, ...other.demonyms].every(absent)) continue;
-      regions.add(other.region);
-      far.push(other.name);
-    }
-    return far.slice(0, 3);
-  }
-  if (spreads) return null;
+  if (country) return otherCountries(facts, country);
+  const absent = (place: string) => place !== answer && !mentions(facts.everything, place);
   for (const bank of [US_STATES, CITIES]) {
     if (bank.includes(answer)) return shuffled(bank, facts.random).filter(absent).slice(0, 3);
   }
@@ -819,7 +813,7 @@ function categoryPlaceQuestion(facts: Facts): Draft | null {
       const country = COUNTRIES.find((entry) => entry.name === answer);
       if (country && countryTerms(country).some((term) => sharesWord(facts.article.title, term)))
         continue;
-      const wrong = otherPlaces(facts, answer, rule.spreads === true);
+      const wrong = otherPlaces(facts, answer);
       if (!wrong || wrong.length < 3) continue;
       return {
         kind: rule.kind,

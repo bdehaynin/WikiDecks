@@ -38,8 +38,8 @@ The reference does not disclose its quiz generator. Wikidecks generates
 real questions about the article (AI-written trivia when it exists, else
 `articleQuestions`), with four shuffled options and no exact dates or figures; decks without sufficient text are rejected with
 an actionable message. Before an AI question is saved, a second model call answers it
-from the article without the marked key, and any disagreement drops it
-(`confirmedQuestions`). Questions do not ask about card stats. All deck quizzes
+from the article without the marked key; any disagreement, or two wrong
+options anyone could dismiss, drops it (`secondReading`). Questions do not ask about card stats. All deck quizzes
 are prepared synchronously after both decks lock, so there is no separate
 long-running `generating_quizzes` screen. Groups can run fewer than 15 questions
 if the available catalogue is small.
