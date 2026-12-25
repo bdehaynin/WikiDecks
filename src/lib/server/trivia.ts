@@ -643,6 +643,71 @@ export function buildTriviaPrompt(
 }
 
 // ---------------------------------------------------------------------------
+// Second reading
+// ---------------------------------------------------------------------------
+
+/**
+ * The prompt for a second reading of new questions: answer each from the article
+ * without being told which option was marked. The model that writes a question
+ * sometimes marks the wrong answer, and a player would lose on the right one.
+ * `orders[i][n]` is the stored index of the option shown n-th for question i.
+ */
+export function buildTriviaCheckPrompt(
+  card: TriviaSourceCard,
+  questions: readonly ValidatedTriviaQuestion[],
+  random: () => number = Math.random,
+): TriviaPrompt & { orders: number[][] } {
+  const orders = questions.map((q) =>
+    shuffle(
+      q.options.map((_, index) => index),
+      random,
+    ),
+  );
+  const system = [
+    'You check multiple-choice quiz questions against a Wikipedia article.',
+    'Answer each one yourself, using only the ARTICLE TEXT. For every question,',
+    'list the number of every option the article shows to be a right answer.',
+    'Read the exact wording: how something was done, when and by whom all',
+    'matter. If the article supports none of the options, give an empty list.',
+  ].join('\n');
+  const user = [
+    `Card title: "${card.displayTitle}"`,
+    '',
+    'ARTICLE TEXT:',
+    triviaSource(card),
+    '',
+    'QUESTIONS:',
+    ...questions.flatMap((q, i) => [
+      `Question ${i}: ${q.question}`,
+      ...orders[i]!.map((stored, shown) => `  ${shown}. ${q.options[stored]}`),
+    ]),
+  ].join('\n');
+  return { system, user, orders };
+}
+
+const triviaCheckSchema = z.object({
+  answers: z.array(z.object({ question: z.number().int(), correct: z.array(z.number().int()) })),
+});
+
+/** For each question, whether the second reading found the marked answer and no other. */
+export function confirmedQuestions(
+  raw: unknown,
+  questions: readonly ValidatedTriviaQuestion[],
+  orders: readonly (readonly number[])[],
+): boolean[] {
+  // Not a `TriviaValidationError`: that parks the card for a day, and here only the check failed.
+  const parsed = triviaCheckSchema.safeParse(raw);
+  if (!parsed.success) throw new Error('The answer check returned an unreadable reply');
+  return questions.map((q, i) => {
+    const found = parsed.data.answers.filter((answer) => answer.question === i);
+    const [shown] = found[0]?.correct ?? [];
+    return (
+      found.length === 1 && found[0]!.correct.length === 1 && orders[i]?.[shown!] === q.correctIndex
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------
 // LLM client seam
 // ---------------------------------------------------------------------------
 
@@ -653,6 +718,8 @@ export function buildTriviaPrompt(
  */
 export interface TriviaLLMClient {
   generate(prompt: TriviaPrompt, count: number): Promise<unknown>;
+  /** Answers new questions again, for `confirmedQuestions`. */
+  check(prompt: TriviaPrompt): Promise<unknown>;
 }
 
 /** JSON schema for the model's answer (structured outputs subset). */
@@ -679,6 +746,26 @@ const TRIVIA_OUTPUT_SCHEMA = {
   },
 };
 
+const TRIVIA_CHECK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['answers'],
+  properties: {
+    answers: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['question', 'correct'],
+        properties: {
+          question: { type: 'integer' },
+          correct: { type: 'array', items: { type: 'integer' } },
+        },
+      },
+    },
+  },
+};
+
 /** Default generation model; override with `TRIVIA_GENERATION_MODEL`. */
 export const DEFAULT_TRIVIA_MODEL = 'claude-sonnet-5-5';
 
@@ -698,38 +785,41 @@ export function createAnthropicTriviaClient(options?: {
   }
   const model = options?.model ?? process.env.TRIVIA_GENERATION_MODEL ?? DEFAULT_TRIVIA_MODEL;
 
-  return {
-    async generate(prompt, count) {
-      // Imported lazily: keeps the SDK out of every module that merely reads
-      // cached trivia (see the module doc comment above).
-      const { default: Anthropic } = await import('@anthropic-ai/sdk');
-      const client = new Anthropic({ apiKey });
-      // Structured JSON output: current models reject forced tool use. The
-      // schema fixes the shape; counts and ranges are checked afterwards by
-      // `validateTriviaGeneration`, since structured outputs don't enforce them.
-      const response = await client.messages.create({
-        model,
-        // Room for adaptive thinking plus up to 20 questions.
-        max_tokens: 16000,
-        system: prompt.system,
-        messages: [{ role: 'user', content: prompt.user }],
-        output_config: { format: { type: 'json_schema', schema: TRIVIA_OUTPUT_SCHEMA } },
-      });
+  /** One structured reply: current models reject forced tool use. */
+  async function ask(prompt: TriviaPrompt, schema: Record<string, unknown>, doing: string) {
+    // Imported lazily: keeps the SDK out of every module that merely reads
+    // cached trivia (see the module doc comment above).
+    const { default: Anthropic } = await import('@anthropic-ai/sdk');
+    const client = new Anthropic({ apiKey });
+    const response = await client.messages.create({
+      model,
+      // Room for adaptive thinking plus up to 20 questions.
+      max_tokens: 16000,
+      system: prompt.system,
+      messages: [{ role: 'user', content: prompt.user }],
+      output_config: { format: { type: 'json_schema', schema } },
+    });
 
-      if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') {
-        throw new TriviaValidationError(
-          `Model stopped early (${response.stop_reason}) while writing ${count} question(s)`,
-        );
-      }
-      const text = response.content
-        .map((block) => (block.type === 'text' ? block.text : ''))
-        .join('');
-      try {
-        return JSON.parse(text) as unknown;
-      } catch {
-        throw new TriviaValidationError('Model response was not valid JSON');
-      }
-    },
+    if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') {
+      throw new TriviaValidationError(
+        `Model stopped early (${response.stop_reason}) while ${doing}`,
+      );
+    }
+    const text = response.content
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join('');
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      throw new TriviaValidationError('Model response was not valid JSON');
+    }
+  }
+
+  return {
+    // The schema fixes the shape; counts and ranges are checked afterwards by
+    // `validateTriviaGeneration`, since structured outputs don't enforce them.
+    generate: (prompt, count) => ask(prompt, TRIVIA_OUTPUT_SCHEMA, `writing ${count} question(s)`),
+    check: (prompt) => ask(prompt, TRIVIA_CHECK_SCHEMA, 'checking answers'),
   };
 }
 
@@ -853,6 +943,24 @@ export async function generateTriviaForCard(options: {
           accepted.push(question);
           known.push(question);
         }
+      }
+      if (!accepted.length) continue;
+      const check = buildTriviaCheckPrompt(card, accepted);
+      let confirmed: boolean[];
+      try {
+        const reading = await withRetries(() => client.check(check), retry);
+        confirmed = confirmedQuestions(reading, accepted, check.orders);
+      } catch (error) {
+        // Nothing unchecked is saved, and the card is not parked for it.
+        throw new Error(
+          `Answer check failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      for (let i = accepted.length - 1; i >= 0; i -= 1) {
+        if (confirmed[i]) continue;
+        rejected.push(`failed the answer check: ${accepted[i]!.question}`);
+        known.splice(known.indexOf(accepted[i]!), 1);
+        accepted.splice(i, 1);
       }
       if (!accepted.length) continue;
       if (dryRun) {

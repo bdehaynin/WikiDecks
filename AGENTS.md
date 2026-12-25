@@ -283,3 +283,5 @@ One line each, newest last.
 - 2026-12-24: the blur judged articles by their words, so maps and portraits blurred while a surgery
   photo did not. Judge the picture first (`pictureIsSensitive`), and test a change to the rule against
   the live cards: count what it clears and what it adds, and read both lists.
+- 2026-12-25: a model writing quiz questions can mark the wrong answer (1 of 26 in the first live test). Save AI
+  questions only after a second reading, not told the key, finds the same answer and no other.
