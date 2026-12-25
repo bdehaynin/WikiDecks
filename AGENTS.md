@@ -287,3 +287,7 @@ One line each, newest last.
   questions only after a second reading, not told the key, finds the same answer and no other.
 - 2026-12-25: Tailwind reads `shadow-[var(--x)]` as a colour and `bg-[var(--x)]` cannot hold a gradient, so
   both draw nothing. Write `[box-shadow:var(--x)]` and `[background:var(--x)]`.
+- 2026-12-25: at 3 million cards, one save in tens of thousands passes the import worker's 15 s limit, and
+  that single error ended whole runs (6 hours lost). Try a timed-out save again (`tookTooLong`).
+- 2026-12-25: fixing how new cards are imported left 500,000 older ones damaged for two days. With an
+  import fix, count the cards already stored that need it, and ship their repair in the same PR.

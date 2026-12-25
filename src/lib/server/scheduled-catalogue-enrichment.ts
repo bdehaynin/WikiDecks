@@ -5,6 +5,7 @@ import { RARITY_TIERS } from '@/lib/scoring';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse';
 import { getActiveSourceIndex } from './catalogue-source-index';
 import { assertSourceIndexTarget } from './source-index-import-guard';
+import { tookTooLong } from './transaction-errors';
 import type { ArticlePreview } from './catalogue-enrichment';
 import { CATALOGUE_GROWTH_BYTES_SQL, hasCatalogueStorageHeadroom } from './catalogue-storage';
 import { getEnvironmentCardProfiles, type CardProfileHints } from './environment-card-profiles';
@@ -131,7 +132,7 @@ export function isConnectionFailure(error: unknown): boolean {
   }
   return false;
 }
-/** How long a run waits after a dropped database connection before it resumes. */
+/** How long a run waits after a dropped or overloaded database before it resumes. */
 export const CONNECTION_RETRY_MS = 2 * 60000;
 type Status =
   | 'disabled'
@@ -202,6 +203,8 @@ export async function runScheduledCatalogueEnrichment(
     seedThemeImports?: (client: Client) => Promise<ThemeSeedResult[]>;
     /** Waits between retries of a batch that failed upstream. Default: two for the worker. */
     batchRetryDelaysMs?: readonly number[];
+    /** Wait before saving a card again after the database took too long. */
+    slowSaveDelayMs?: number;
     client?: Client;
   } = {},
 ): Promise<EnrichmentTickResult> {
@@ -253,6 +256,7 @@ export async function runScheduledCatalogueEnrichment(
   const persist = options.persist ?? persistProfile;
   const imageCategories = options.imageCategories ?? getImageFileCategoriesForProfiles;
   const batchRetryDelays = options.batchRetryDelaysMs ?? (external ? [15000, 60000] : []);
+  const slowSaveDelayMs = options.slowSaveDelayMs ?? 5000;
   const timings = { selectMs: 0, wikipediaMs: 0, persistMs: 0, commitMs: 0 };
   // True while a batch's commit transaction is open on the session connection.
   let inTransaction = false;
@@ -530,8 +534,11 @@ export async function runScheduledCatalogueEnrichment(
         try {
           return await persist(profile, prefetched);
         } catch (error) {
-          if (attempt >= 3 || !isConcurrentWriteConflict(error)) throw error;
-          const delay = 50 + Math.random() * 200 * (attempt + 1);
+          // Now and then a save meets the index upkeep of 3 million cards and passes the worker's
+          // 15 s limit. Nothing was written, and the next try is normally quick.
+          const slow = tookTooLong(error);
+          if (attempt >= 3 || !(slow || isConcurrentWriteConflict(error))) throw error;
+          const delay = slow ? slowSaveDelayMs : 50 + Math.random() * 200 * (attempt + 1);
           await new Promise((resolve) => setTimeout(resolve, delay));
         }
       }
@@ -940,7 +947,8 @@ export async function runScheduledCatalogueEnrichment(
           error instanceof Error ? describeBatchError(error) : 'Unknown error',
         );
       const connection = isConnectionFailure(error);
-      const retryAt = new Date(Date.now() + (connection ? CONNECTION_RETRY_MS : 3600000));
+      const slow = !connection && tookTooLong(error);
+      const retryAt = new Date(Date.now() + (connection || slow ? CONNECTION_RETRY_MS : 3600000));
       await client.query(
         `UPDATE catalogue_enrichment_state SET status=$2,retry_at=$3,last_error=$4,updated_at=NOW() WHERE snapshot_id=$1`,
         [
@@ -949,7 +957,9 @@ export async function runScheduledCatalogueEnrichment(
           retryAt,
           connection
             ? 'Database connection failed; the import resumes after a short pause.'
-            : 'Card import stopped before advancing its cursor; inspect server logs.',
+            : slow
+              ? 'The database took too long to answer; the import resumes after a short pause.'
+              : 'Card import stopped before advancing its cursor; inspect server logs.',
         ],
       );
       return {
@@ -957,12 +967,21 @@ export async function runScheduledCatalogueEnrichment(
         status: 'backoff',
         retryAt: retryAt.toISOString(),
         ...(connection ? { stoppedReason: 'database-connection' } : {}),
+        ...(slow ? { stoppedReason: 'database-slow' } : {}),
       };
     }
     throw error;
   } finally {
     await client.end();
   }
+}
+
+/** True when a run stopped on a passing database problem and can go on after its short pause. */
+export function canResumeSoon(result: EnrichmentTickResult): boolean {
+  return (
+    result.status === 'backoff' &&
+    (result.stoppedReason === 'database-connection' || result.stoppedReason === 'database-slow')
+  );
 }
 
 /** Adds the counts of a resumed run to the earlier part of the same job; the latest status wins. */

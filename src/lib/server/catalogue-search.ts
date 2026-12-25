@@ -10,6 +10,7 @@ import 'server-only';
 
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { tookTooLong } from './transaction-errors';
 import { capitalForms } from '@/lib/search-text';
 
 /** Longest one try may take. */
@@ -50,14 +51,6 @@ export async function takeSearchTurn<T, B>(search: () => Promise<T>, busy: B): P
     if (next) next();
     else running -= 1;
   }
-}
-
-/** True when PostgreSQL stopped a query at its `statement_timeout`. */
-export function tookTooLong(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const { message, code, meta, cause } = error as Record<string, unknown>;
-  if (code === '57014' || /statement timeout|57014/.test(String(message ?? ''))) return true;
-  return /57014/.test(JSON.stringify([meta, cause]) ?? '');
 }
 
 /**
