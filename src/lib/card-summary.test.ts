@@ -14,6 +14,10 @@ describe('cardSummary', () => {
   it.each([
     ['Ada (; born 1950) is a singer.', 'Ada (born 1950) is a singer.'],
     ['Smosh (; , ) is a duo.', 'Smosh is a duo.'],
+    ['School in Parma, , Ohio, United States', 'School in Parma, Ohio, United States'],
+    ["Speech in '''the''' play ''Hamlet''", 'Speech in the play Hamlet'],
+    ["Species (''Capparis spinosa'')", 'Species (Capparis spinosa)'],
+    ["Between 5''2 and 6''3 long", "Between 5''2 and 6''3 long"],
     ['Olawale Abiola , also known as M. K. O.', 'Olawale Abiola, also known as M. K. O.'],
     [
       'Pronounced . It shines on .NET and so . . . on',

@@ -47,6 +47,9 @@ export async function GET() {
       }),
     );
     const next = nextRotatingTheme(now);
+    // Never past Monday's change: a kept answer would offer a pack that just left.
+    const untilChange = next ? new Date(next.startsAt).getTime() - now.getTime() : 300_000;
+    const fresh = Math.max(1, Math.min(300, Math.floor(untilChange / 1000)));
     return NextResponse.json(
       {
         themes,
@@ -55,7 +58,7 @@ export async function GET() {
           : null,
         pityPacks: SUPER_RARE_PITY_PACKS,
       },
-      { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300' } },
+      { headers: { 'Cache-Control': `public, max-age=${Math.min(60, fresh)}, s-maxage=${fresh}` } },
     );
   } catch (error) {
     console.error('[packs/rotation] failed:', error);

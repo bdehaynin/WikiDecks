@@ -92,6 +92,39 @@ describe('questions about an article', () => {
     expect(asked['In which century was Ada Example born?']).toBe('18th century');
   });
 
+  it('does not take someone from Dominica, or a friar, for a citizen of the Dominican Republic', () => {
+    const player = (snippet: string, category = 'Living people') =>
+      answers({
+        title: 'Joe Example',
+        description: 'Dominican cricketer',
+        snippet,
+        categories: ['1980 births', category],
+      })['Which country does Joe Example come from?'];
+    expect(player('Joe Example is a Dominican cricketer from Roseau, Dominica.')).toBeUndefined();
+    expect(player('Joe Example is a Dominican cricketer.', 'Dominican Republic cricketers')).toBe(
+      'Dominican Republic',
+    );
+  });
+
+  it('does not offer a second school the person went to', () => {
+    const asked = all({
+      title: 'Joe Example',
+      description: 'American lawyer (born 1950)',
+      snippet: 'Joe Example is an American lawyer.',
+      categories: [
+        '1950 births',
+        'Dartmouth College alumni',
+        'Alumni of Balliol College, Oxford',
+        'Harvard Law School alumni',
+      ],
+    }).filter((q) => q.prompt === 'Where did Joe Example study?');
+    expect(asked.length).toBeGreaterThan(0);
+    for (const { options } of asked) {
+      expect(options).not.toContain('University of Oxford');
+      expect(options).not.toContain('Harvard University');
+    }
+  });
+
   it('asks what kind of creature a species is, among creatures of its group', () => {
     const [question] = articleQuestions(
       {
@@ -242,5 +275,35 @@ describe('questions about an article', () => {
       articleSentences('Robert W. Merkle, Jr. was a U.S. Attorney in Florida. He ran in 1990.'),
     ).toEqual(['Robert W. Merkle, Jr. was a U.S. Attorney in Florida.', 'He ran in 1990.']);
     expect(articleSentences('Made between c. 2500 and c. 800 BCE. It is gold.')).toHaveLength(2);
+  });
+
+  it('asks about a war without a second right answer', () => {
+    const wars = (article: QuestionArticle) =>
+      all(article).filter((question) => question.id === 'article-war');
+    const battle = wars({
+      title: 'Battle of Zaoyang–Yichang',
+      description: '1940 battle in China',
+      snippet: 'The battle was fought in the Second Sino-Japanese War.',
+    });
+    expect(battle.length).toBeGreaterThan(0);
+    expect(battle.every((q) => !q.options.includes('World War II'))).toBe(true);
+
+    const soldier = wars({
+      title: 'William Gill',
+      description: 'United States Army general',
+      snippet: 'William Gill was a general of the United States Army in World War II.',
+      categories: ['1886 births', '1976 deaths'],
+    });
+    expect(soldier.length).toBeGreaterThan(0);
+    expect(soldier[0]!.prompt).toBe('Which war did William Gill take part in?');
+    expect(soldier.every((q) => !q.options.includes('World War I'))).toBe(true);
+
+    expect(
+      wars({
+        title: 'Operation Paperclip',
+        description: 'American intelligence program',
+        snippet: 'It brought scientists to the United States after the end of World War II.',
+      }),
+    ).toEqual([]);
   });
 });

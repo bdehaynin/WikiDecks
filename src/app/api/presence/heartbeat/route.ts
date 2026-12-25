@@ -23,10 +23,10 @@ export async function POST() {
   }
 
   try {
-    await prisma.user.update({
+    // updateMany: a session can outlive its account by a few minutes, which is not an error.
+    await prisma.user.updateMany({
       where: { id: userId },
       data: { lastSeenAt: new Date() },
-      select: { id: true },
     });
     return NextResponse.json({ ok: true });
   } catch (error) {

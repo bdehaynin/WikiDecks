@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
+import { request } from '@/lib/api-client';
 import {
   EMAIL_PREFERENCE_KEYS,
   EMAIL_PREFERENCE_LABELS,
@@ -33,13 +34,11 @@ export function UnsubscribePanel() {
     setPending(scope);
     setError(null);
     try {
-      const response = await fetch('/api/email/unsubscribe', {
+      await request('/api/email/unsubscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ t: token, k: scope === 'ALL' ? 'ALL' : kind }),
       });
-      const result = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Could not update your email settings.');
       setDone(scope);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update your email settings.');

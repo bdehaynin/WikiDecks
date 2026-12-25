@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { isArticleImage, articleImageFileName } from '@/lib/article-images';
 import { cardSummary } from '@/lib/card-summary';
-import { isSensitiveArticle } from '@/lib/sensitivity';
+import { isSensitiveArticle, showsUndressedMinor } from '@/lib/sensitivity';
 
 export interface EnrichmentCandidate {
   pageId: number;
@@ -247,10 +247,14 @@ export function createWikimediaBatchClient(
         );
         const filename = page.pageimage ?? articleImageFileName(page.thumbnail?.source ?? '');
         const categories = filename ? files.get(normalize(filename)) : undefined;
+        const fileCategories = (categories ?? []).map((category) =>
+          category.title.replace(/^Category:/i, ''),
+        );
         let imageUrl: string | null = null;
         if (
           screened &&
           categories &&
+          !showsUndressedMinor(fileCategories) &&
           page.thumbnail?.source &&
           isArticleImage(page.thumbnail.source)
         ) {
@@ -277,9 +281,8 @@ export function createWikimediaBatchClient(
             categories: (page.categories ?? []).map((category) =>
               category.title.replace(/^Category:/i, ''),
             ),
-            fileCategories: (categories ?? []).map((category) =>
-              category.title.replace(/^Category:/i, ''),
-            ),
+            fileCategories,
+            fileName: filename,
           }),
         });
       }

@@ -200,4 +200,18 @@ describe('openStandardBooster dealing', () => {
     expect(opening.cards).toHaveLength(STANDARD_BOOSTER_CARD_COUNT);
     await vi.waitFor(() => expect(mockedRestock).toHaveBeenCalled());
   });
+
+  it('restocks by the size of the catalogue, not of the few cards drawn', async () => {
+    mockedPool.mockResolvedValue({
+      ...catalogue(poolOf([['COMMON', 5]])),
+      stockByTier: { COMMON: 500_000, LEGENDARY: 3 },
+    });
+    await openStandardBooster('large-catalogue');
+    await vi.waitFor(() => expect(mockedRestock).toHaveBeenCalled());
+    expect(mockedRestock.mock.calls[0]?.[1]).toMatchObject({
+      COMMON: 500_000,
+      LEGENDARY: 3,
+      RARE: 0,
+    });
+  });
 });

@@ -77,6 +77,8 @@ export interface FirstStepsView {
   doneCount: number;
   bonus: number;
   bonusClaimed: boolean;
+  /** False while the players run by the game are off: there is no quick match to offer. */
+  quickMatch?: boolean;
 }
 
 /** The bonus is stored as its own claim so it can only ever pay once. */

@@ -90,7 +90,7 @@ export function CatalogView({
   const keptRows = kept && !kept.filters.wishlist && kept.cards.length > 0 ? kept : null;
   const start = kept?.filters ?? initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
   const { isPro } = usePlayer();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const requestId = useRef(0);
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const [cards, setCards] = useState<PurchasedCard[]>(keptRows?.cards ?? []);
@@ -263,7 +263,12 @@ export function CatalogView({
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
       {error && cards.length === 0 ? null : (
-        <CatalogStatistics counts={countByRarity} total={totalCount} busy={isLoading} />
+        <CatalogStatistics
+          counts={countByRarity}
+          total={totalCount}
+          capped={totalCapped}
+          busy={isLoading}
+        />
       )}
 
       <div className="panel space-y-4 p-4">
@@ -314,7 +319,7 @@ export function CatalogView({
         >
           <CatalogFilterBar
             wishlistOnly={wishlistOnly}
-            canWishlist={Boolean(session?.user)}
+            canWishlist={status !== 'unauthenticated'}
             onWishlist={() => setWishlistOnly((value) => !value)}
             hideOwned={hideOwned}
             onHideOwned={signedIn ? () => setHideOwned((value) => !value) : undefined}

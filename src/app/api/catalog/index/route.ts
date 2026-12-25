@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { isInterfaceGraphic } from '@/lib/article-images';
 import { browseCatalogue, CatalogueCursorError } from '@/lib/server/catalogue-browse';
+import { catalogueTitleMatches } from '@/lib/server/catalogue-title-matches';
 import { prisma } from '@/lib/prisma';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
@@ -25,13 +27,27 @@ export async function GET(request: Request) {
   if (!parsed.success)
     return NextResponse.json({ error: 'Invalid catalog filters.' }, { status: 400 });
   try {
-    const page = await browseCatalogue(parsed.data);
+    const { q, rarities } = parsed.data;
+    const page = await browseCatalogue({
+      ...parsed.data,
+      inside: q ? await catalogueTitleMatches(q, rarities) : [],
+    });
     if (!page)
       return NextResponse.json({ error: 'The full catalog is not ready yet.' }, { status: 503 });
     const known = await prisma.card.findMany({
       where: {
-        wikiTitle: { in: page.articles.map((article) => article.wikiTitle) },
-        statsSourceIndexId: page.snapshotId,
+        OR: [
+          {
+            wikiTitle: { in: page.articles.map((article) => article.wikiTitle) },
+            statsSourceIndexId: page.snapshotId,
+          },
+          // Found among the cards themselves, so its rarity is the card's own.
+          {
+            wikiTitle: {
+              in: page.articles.flatMap((article) => (article.pageId < 0 ? article.wikiTitle : [])),
+            },
+          },
+        ],
       },
       select: CARD_FACE_SELECT,
     });
@@ -40,12 +56,16 @@ export async function GET(request: Request) {
     >(
       'SELECT page_id,snippet,image_url,is_sensitive FROM catalogue_article_previews WHERE snapshot_id=$1 AND page_id=ANY($2::int[])',
       page.snapshotId,
-      page.articles.map((article) => article.pageId),
+      page.articles.flatMap((article) => (article.pageId > 0 ? article.pageId : [])),
     );
     const previewByPage = new Map(
       previews.map((row) => [
         row.page_id,
-        { snippet: row.snippet, imageUrl: row.image_url, isSensitive: row.is_sensitive },
+        {
+          snippet: row.snippet,
+          imageUrl: row.image_url && !isInterfaceGraphic(row.image_url) ? row.image_url : null,
+          isSensitive: row.is_sensitive,
+        },
       ]),
     );
     const cards = new Map(

@@ -15,6 +15,7 @@ import {
   type FirstStepsProgress,
   type FirstStepsView,
 } from '@/lib/first-steps';
+import { botsEnabledFlag } from '@/lib/bots';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@/generated/prisma/client';
 
@@ -51,13 +52,14 @@ export async function getFirstSteps(
 ): Promise<FirstStepsView | null> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
   if (!user) return null;
-  return buildFirstStepsView({
+  const view = buildFirstStepsView({
     progress: await readFirstStepsProgress(prisma, userId),
     claimed: user.firstStepsClaimed,
     dismissed: user.firstStepsDismissedAt !== null,
     createdAt: user.createdAt,
     now,
   });
+  return { ...view, quickMatch: botsEnabledFlag(process.env.BOTS_ENABLED) };
 }
 
 export type FirstStepClaimResult =
@@ -70,6 +72,8 @@ export async function claimFirstStep(
   now: Date = new Date(),
 ): Promise<FirstStepClaimResult> {
   return prisma.$transaction(async (tx) => {
+    // The last two steps claimed together would each miss the other, and the bonus with it.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const user = await tx.user.findUnique({ where: { id: userId }, select: userSelect });
     if (!user) return { ok: false, code: 'NOT_FOUND' } as const;
     const progress = await readFirstStepsProgress(tx, userId);

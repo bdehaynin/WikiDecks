@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => {
   const client = {
+    $queryRaw: () => Promise.resolve([]),
     user: {
       findUnique: mocks.findUnique,
       findUniqueOrThrow: mocks.findUniqueOrThrow,

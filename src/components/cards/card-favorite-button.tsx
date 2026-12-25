@@ -32,6 +32,12 @@ export function CardFavoriteButton({
   const [error, setError] = useState<string | null>(null);
   const lock = useRef(false);
   useEffect(() => setFavoriteState(isFavorite), [isFavorite, userCardId]);
+  // The message sits on the card's artwork: take it away once it has been read.
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 5_000);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   async function toggle() {
     if (lock.current) return;

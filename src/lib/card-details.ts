@@ -45,9 +45,9 @@ export function dustValue(rarity: RarityTier): number {
   return DUST_COINS_BY_RARITY[rarity] ?? DUST_COINS;
 }
 
-/** Canonical English Wikipedia article URL for a card title. */
+/** Canonical English Wikipedia article URL for a card title ("What's Up, Doc?" keeps its "?"). */
 export function wikipediaArticleUrl(wikiTitle: string): string {
-  return `https://en.wikipedia.org/wiki/${wikiTitle.replace(/ /g, '_')}`;
+  return `https://en.wikipedia.org/wiki/${encodeURIComponent(wikiTitle.replace(/ /g, '_'))}`;
 }
 
 /** CC BY-SA 4.0 attribution line shown under every card's article text. */

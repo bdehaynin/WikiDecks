@@ -221,8 +221,8 @@ export function AuctionListingModal({
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2">
+            <div className="min-w-0 flex-[1_1_9rem]">
               <p className="text-xs text-ink-muted">
                 Your card stays reserved until the auction ends.
               </p>
@@ -322,7 +322,7 @@ export function AuctionListingModal({
             >
               Starting price
             </label>
-            <div className="grid grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+            <div className="grid grid-cols-[44px_minmax(0,1fr)_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
               <button
                 type="button"
                 aria-label="Decrease starting price"
@@ -345,7 +345,7 @@ export function AuctionListingModal({
                   step={1}
                   value={startingBid}
                   onChange={(event) => setStartingBid(event.target.value)}
-                  className="w-28 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-ink [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  className="w-28 min-w-0 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-ink [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </div>
               <button

@@ -9,6 +9,7 @@
  * (notify prefs live there, never here).
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
@@ -65,7 +66,7 @@ function toView(row: {
       displayTitle: row.wikiTitle,
       snippet: '',
       imageUrl: null,
-      pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(row.wikiTitle.replace(/ /g, '_'))}`,
+      pageUrl: wikipediaArticleUrl(row.wikiTitle),
       rarity: 'COMMON',
       rarityLabel: 'Not yet available',
       raritySlug: '',
@@ -90,7 +91,7 @@ function toView(row: {
     snippet: card.snippet,
     extract: card.extract,
     imageUrl: art.url,
-    pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
     rarity: card.rarity,
     rarityLabel: RARITY_LABELS[card.rarity],
     raritySlug: RARITY_SLUGS[card.rarity],
@@ -186,10 +187,16 @@ export async function removeWishlist(
   userId: string,
   input: { cardId?: string; wikiTitle?: string },
 ): Promise<{ removed: boolean }> {
+  // A want added before the article had a card carries only its title.
+  const card = input.cardId
+    ? await prisma.card.findUnique({ where: { id: input.cardId }, select: { wikiTitle: true } })
+    : null;
   const result = await prisma.profileWishlist.deleteMany({
     where: {
       userId,
-      ...(input.cardId ? { cardId: input.cardId } : { wikiTitle: input.wikiTitle }),
+      ...(input.cardId
+        ? { OR: [{ cardId: input.cardId }, ...(card ? [{ wikiTitle: card.wikiTitle }] : [])] }
+        : { wikiTitle: input.wikiTitle }),
     },
   });
   return { removed: result.count > 0 };

@@ -20,6 +20,7 @@ import {
 } from '@/lib/card-seo';
 import { rarityOddsLine } from '@/lib/packs/odds';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
+import { reportCardHref } from '@/lib/report-card';
 import { readerRounds } from '@/lib/reader-rounds';
 import { getLandingCards, getShareCard } from '@/lib/server/cards';
 import { SHARE_SKIN } from '@/lib/server/share-image';
@@ -76,6 +77,7 @@ export default async function CardSharePage({ params }: Props) {
     .map((other) => ({ ...other, categories: [] }));
   const rounds = readerRounds(card, others);
   const played = new Set(rounds.flat().map((other) => other.wikiTitle));
+  const reportHref = reportCardHref(card);
   // One card per tier, so the fan shows what the rarities look like.
   const fan = (['RARE', 'SUPER_RARE', 'LEGENDARY', 'ULTRA_RARE'] as const).flatMap(
     (rarity) =>
@@ -93,7 +95,7 @@ export default async function CardSharePage({ params }: Props) {
         }}
       />
 
-      <section className="flex flex-col items-center gap-5 pt-4 md:min-h-[32rem] md:flex-row md:justify-center md:gap-16">
+      <section className="flex flex-col items-center gap-5 pt-4 max-md:-mx-4 max-md:px-4 max-md:[overflow-x:clip] md:min-h-[32rem] md:flex-row md:justify-center md:gap-16">
         <div className="relative isolate w-60 shrink-0 md:w-80">
           <div
             aria-hidden
@@ -164,7 +166,12 @@ export default async function CardSharePage({ params }: Props) {
           >
             CC BY-SA 4.0
           </a>
-          .
+          .{' '}
+          {reportHref ? (
+            <a className="whitespace-nowrap underline" href={reportHref}>
+              Report this card
+            </a>
+          ) : null}
         </p>
       ) : null}
     </div>

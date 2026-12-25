@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getCurrentUserId } from '@/lib/auth/session';
+import { getCurrentUser, getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { pushPublicKey, validPushEndpoint } from '@/lib/server/web-push';
 import { readBody } from '@/lib/server/read-body';
@@ -25,7 +25,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const userId = await getCurrentUserId();
+  const user = await getCurrentUser();
+  const userId = user?.id;
   if (!userId) return reply({ error: 'Your session has expired. Sign in again.' }, 401);
   try {
     const body = await readBody(request);
@@ -41,6 +42,14 @@ export async function POST(request: Request) {
     const parsed = subscription.parse(body?.subscription);
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR UPDATE`;
+      // A session that was signed out lives on for a few minutes. It must not leave behind a
+      // subscription that never ends.
+      const account = await tx.user.findUnique({
+        where: { id: userId },
+        select: { sessionsValidFrom: true },
+      });
+      if (!account || (account.sessionsValidFrom?.getTime() ?? 0) > (user.signedInAt ?? 0))
+        throw new Error('SIGNED_OUT');
       const existing = await tx.webPushSubscription.findUnique({
         where: { endpoint: parsed.endpoint },
         select: { id: true, userId: true },
@@ -60,6 +69,8 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof z.ZodError || error instanceof SyntaxError)
       return reply({ error: 'Invalid notification subscription.' }, 400);
+    if (error instanceof Error && error.message === 'SIGNED_OUT')
+      return reply({ error: 'Your session has expired. Sign in again.' }, 401);
     return reply(
       {
         error:

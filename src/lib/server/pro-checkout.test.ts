@@ -160,6 +160,16 @@ describe('persistent PRO checkout generations', () => {
     expect(createSession).not.toHaveBeenCalled();
   });
 
+  it('sells again after a cancelled subscription, also at another price or currency', async () => {
+    await getOrCreateProCheckout(input);
+    retrieveSession
+      .mockResolvedValueOnce({ id: 'cs', status: 'complete', subscription: 'sub' })
+      .mockResolvedValue({ id: 'cs2', status: 'open', url: 'https://checkout.stripe.com/cs2' });
+    retrieveSubscription.mockResolvedValue({ status: 'canceled' });
+    const charge = { currency: 'CAD', minor: 1132 };
+    expect((await getOrCreateProCheckout({ ...input, charge })).kind).toBe('ready');
+  });
+
   it('bills in the shown local currency on the same product, without adaptive pricing', async () => {
     const result = await getOrCreateProCheckout({
       ...input,

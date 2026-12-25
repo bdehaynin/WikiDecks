@@ -18,6 +18,7 @@
  * page and in the card inspector.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import {
   memo,
   startTransition,
@@ -188,7 +189,7 @@ function myBidFace(bid: MyBid): DisplayCard {
     power: card.power,
     pageviews: card.pageviews,
     categories: card.categories,
-    pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
     isFavorite: false,
     acquiredAt: null,
     degraded: [],
@@ -720,6 +721,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => document.removeEventListener('visibilitychange', freshen);
   }, [tab, refreshBids]);
 
+  // For an answer that arrives after the player changed the filters.
+  const latestRefresh = useRef(refresh);
+  useEffect(() => {
+    latestRefresh.current = refresh;
+  }, [refresh]);
+
   const cancelListing = useCallback(
     async (auctionId: string) => {
       // Drop it at once so the cancelled lot doesn't linger until the answer comes.
@@ -727,14 +734,14 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       try {
         await cancelAuction(auctionId);
         notify('Listing cancelled.', 'success');
-        await Promise.all([refresh(), refreshListings()]);
+        await Promise.all([latestRefresh.current(), refreshListings()]);
       } catch (cause) {
         notify(errorMessage(cause, 'Could not cancel the listing.'));
         // Still for sale, or gone after all: the lists say which.
-        await Promise.all([refresh(), refreshListings()]);
+        await Promise.all([latestRefresh.current(), refreshListings()]);
       }
     },
-    [refresh, refreshListings, notify],
+    [refreshListings, notify],
   );
 
   if (status === 'loading') {
@@ -889,7 +896,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                   </div>
                 </div>
 
-                <div className="ml-auto flex items-center gap-2 max-sm:min-w-0 max-sm:flex-1">
+                <div className="ml-auto flex items-center gap-2 max-sm:min-w-[5.5rem] max-sm:flex-1">
                   <SelectMenu
                     label="Sort auctions"
                     className="max-sm:flex-1"

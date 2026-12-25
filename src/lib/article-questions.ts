@@ -304,6 +304,10 @@ function originQuestion(facts: Facts): Draft | null {
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
+  // Also the people of Dominica, and the friars.
+  if (country.name === 'Dominican Republic' && !mentions(facts.everything, country.name)) {
+    return null;
+  }
   // "Norse mythology", "English-language": the word must describe the subject itself.
   const word = country.demonyms.find((demonym) => facts.description.startsWith(demonym));
   if (
@@ -652,9 +656,19 @@ function kindQuestion(facts: Facts): Draft | null {
   return null;
 }
 
+/** Wars that hold one another: the smaller one's battles belong to both. */
+const PARTS_OF_ONE_WAR: ReadonlyArray<readonly string[]> = [
+  ['Second Sino-Japanese War', 'World War II'],
+  ['Peninsular War', 'Napoleonic Wars', 'French Revolutionary Wars', 'War of 1812'],
+  ['World War I', 'Russian Civil War'],
+];
+
+/** Two wars this close may both be in one soldier's life. */
+const SOLDIER_YEARS = 40;
+
 function warQuestion(facts: Facts): Draft | null {
   if (
-    !/\b(?:battle|siege|campaign|operation|raid|offensive|treaty|army|regiment|division|brigade)\b/i.test(
+    !/\b(?:battle|siege|campaign|operation|raid|offensive|army|regiment|division|brigade)\b/i.test(
       `${facts.article.title} ${facts.description}`,
     )
   )
@@ -680,14 +694,33 @@ function warQuestion(facts: Facts): Draft | null {
     )
   )
     return null;
-  // The eight wars nearest in time, so the era alone does not answer it.
+  // "Delivery After Raid" is a photograph, and Operation Paperclip came after its war.
+  if (
+    /\b(?:photo\w*|painting|film|book|novel|memorial|assessment)\b/i.test(
+      `${facts.article.title} ${facts.description}`,
+    )
+  )
+    return null;
+  if (
+    /\b(?:after|following|aftermath|(?:end|ending) of)\b[^.]{0,40}\bWar\b/.test(facts.firstSentence)
+  )
+    return null;
+  // The wars nearest in time, so the era alone does not answer it. A soldier may well have fought
+  // in the next war too, and one war can be a part of another.
   const near = [...WARS]
-    .filter((other) => other !== war)
+    .filter(
+      (other) =>
+        other !== war &&
+        !PARTS_OF_ONE_WAR.some((wars) => wars.includes(other[0]) && wars.includes(war[0])) &&
+        !(facts.isPerson && Math.abs(other[1] - war[1]) < SOLDIER_YEARS),
+    )
     .sort((a, b) => Math.abs(a[1] - war[1]) - Math.abs(b[1] - war[1]))
     .slice(0, 6);
   return {
     kind: 'war',
-    prompt: `Which war was ${facts.name} part of?`,
+    prompt: facts.isPerson
+      ? `Which war did ${facts.name} take part in?`
+      : `Which war was ${facts.name} part of?`,
     answer: war[0],
     wrong: shuffled(near, facts.random)
       .slice(0, 3)
@@ -714,6 +747,14 @@ function fill(prompt: string, facts: Facts): string {
 }
 
 /** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
+/** Whether the article names the school by its short name ("Oxford", "Berkeley"). */
+function namesSchool(facts: Facts, school: string): boolean {
+  const names = school
+    .replace(/\b(?:University|College|of|at|New York|New|the)\b/g, ' ')
+    .match(/[A-Z]\w{3,}/g);
+  return (names ?? []).some((name) => mentions(facts.everything, name));
+}
+
 function categoryQuestion(facts: Facts): Draft | null {
   for (const fact of shuffled(CATEGORY_FACTS, facts.random)) {
     if ((fact.about === 'person') !== facts.isPerson) continue;
@@ -727,6 +768,8 @@ function categoryQuestion(facts: Facts): Draft | null {
     if (!answer || sharesWord(facts.article.title, answer)) continue;
     const wrong = shuffled(fact.wrong, facts.random)
       .filter((other) => !sharesWord(other, answer) && !mentions(facts.everything, other))
+      // "Balliol College, Oxford" and "Harvard Law School" are Oxford and Harvard too.
+      .filter((other) => fact.kind !== 'study' || !namesSchool(facts, other))
       .slice(0, 3);
     if (wrong.length < 3) continue;
     return {
@@ -904,6 +947,14 @@ function descriptionQuestion(facts: Facts): Draft | null {
   if (words < 2 || words > LONGEST_DESCRIPTION_WORDS) return null;
   if (!facts.lax && sharesWord(article.title, description)) return null;
   if (LISTING.test(article.title)) return null;
+  // "Telephone numbers in Lesotho" and "From 1870 to World War II" say what nothing is.
+  if (description.toLowerCase().startsWith(facts.name.toLowerCase())) return null;
+  if (
+    /^(from|since|between|during|until|before|after|c\.)\s|^\d{1,4}\s*(to|–|-)\s*\d/i.test(
+      description,
+    )
+  )
+    return null;
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.

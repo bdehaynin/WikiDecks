@@ -106,7 +106,14 @@ describe('reverseCheckoutSession', () => {
   });
 
   it('holds on a dispute even when the balance covers it', async () => {
-    rows({ total: 10, done: 0 }, 10);
+    rows({ total: 10, done: 0 });
+    // Nothing stored since the last opening: the clock has filled the stock again.
+    tx.user.findUnique.mockResolvedValueOnce({
+      freeBoosters: 0,
+      lastPackRefillAt: new Date(Date.now() - 86_400_000),
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+    });
     const outcome = await reverseCheckoutSession(
       { id: 'cs_2', metadata: { kind: 'packs', userId: 'u1' } },
       1,
@@ -119,7 +126,7 @@ describe('reverseCheckoutSession', () => {
     });
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      data: { freeBoosters: { decrement: 10 } },
+      data: { freeBoosters: 0, lastPackRefillAt: expect.any(Date) },
     });
   });
 

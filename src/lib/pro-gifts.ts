@@ -178,18 +178,18 @@ export function applyGift(
 }
 
 /**
- * Columns to write when a refunded or disputed gift is taken back: the gift's
- * length comes off the recipient's gift end, and their expiry follows when it
+ * Columns to write when a refunded or disputed gift is taken back: the part of the gift
+ * still ahead (another friend's gift may follow it) comes off the recipient's gift end, and their expiry follows when it
  * was set by gifts. A live subscription is re-applied by its next webhook.
  */
 export function revokeGift(
   state: GiftRecipientState,
   gift: { startsAt: Date; endsAt: Date },
+  now: Date = new Date(),
 ): { giftedProUntil: Date | null; subscriptionExpiresAt?: Date | null } {
   if (!state.giftedProUntil) return { giftedProUntil: null };
-  const length = gift.endsAt.getTime() - gift.startsAt.getTime();
-  const reduced = new Date(state.giftedProUntil.getTime() - Math.max(0, length));
-  const giftUntil = reduced.getTime() > gift.startsAt.getTime() ? reduced : gift.startsAt;
+  const ahead = gift.endsAt.getTime() - Math.max(gift.startsAt.getTime(), now.getTime());
+  const giftUntil = new Date(state.giftedProUntil.getTime() - Math.max(0, ahead));
   const giftDrivenExpiry =
     state.subscriptionExpiresAt?.getTime() === state.giftedProUntil.getTime();
   return giftDrivenExpiry

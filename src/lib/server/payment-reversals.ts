@@ -30,6 +30,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { lockBoosterStock } from './booster-stock';
 import { reverseProGift } from './pro-gifts';
 
 export type ReversalReason = 'refund' | 'dispute';
@@ -186,12 +187,12 @@ async function reverseBalance(
     const delta = target - purchase.done;
     let shortfall = 0;
     if (delta > 0) {
+      const stock = kind === 'coins' ? null : await lockBoosterStock(tx, purchase.userId);
       const [balance] =
         kind === 'coins'
           ? await tx.$queryRaw<Array<{ value: number }>>`
               SELECT "coins" AS value FROM "users" WHERE "id" = ${purchase.userId} FOR UPDATE`
-          : await tx.$queryRaw<Array<{ value: number }>>`
-              SELECT "freeBoosters" AS value FROM "users" WHERE "id" = ${purchase.userId} FOR UPDATE`;
+          : [{ value: stock?.available ?? 0 }];
       const taken = Math.min(delta, Math.max(0, balance?.value ?? 0));
       shortfall = delta - taken;
       const now = new Date();
@@ -211,7 +212,10 @@ async function reverseBalance(
         });
         await tx.user.update({
           where: { id: purchase.userId },
-          data: { freeBoosters: { decrement: taken } },
+          data: {
+            freeBoosters: (stock?.available ?? 0) - taken,
+            lastPackRefillAt: stock?.lastPackRefillAt,
+          },
         });
       }
     }

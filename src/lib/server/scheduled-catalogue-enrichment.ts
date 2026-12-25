@@ -1,5 +1,6 @@
 import { Client } from 'pg';
 import { explicitPostgresTls } from '../postgres-connection';
+import { showsUndressedMinor } from '@/lib/sensitivity';
 import { RARITY_TIERS } from '@/lib/scoring';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse';
 import { getActiveSourceIndex } from './catalogue-source-index';
@@ -245,6 +246,9 @@ export async function runScheduledCatalogueEnrichment(
       connectionTimeoutMillis: 15000,
       query_timeout: 15000,
     });
+  // A connection lost between two queries raises this event, and unheard it stops the process.
+  // The next query fails with the reason instead, and the run ends in order.
+  if (!options.client) client.on('error', () => undefined);
   const profiles = options.profiles ?? getEnvironmentCardProfiles;
   const persist = options.persist ?? persistProfile;
   const imageCategories = options.imageCategories ?? getImageFileCategoriesForProfiles;
@@ -709,7 +713,9 @@ export async function runScheduledCatalogueEnrichment(
                 pageId: candidate.pageId,
                 wikiTitle: profile.wikiTitle,
                 snippet: profile.description,
-                imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+                imageUrl: showsUndressedMinor(fileCategories[position])
+                  ? null
+                  : (profile.thumbnailUrl ?? profile.imageUrl),
                 isSensitive: saved[position]!.isSensitive,
                 artworkChecked: true,
                 revisionId: profile.revisionId ?? null,

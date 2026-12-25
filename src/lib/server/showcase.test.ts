@@ -52,7 +52,7 @@ it('preserves sensitive flags and owned printing variants without loading full a
     snippet: 'Short summary',
     isSensitive: true,
     variant: { isFullArt: false, isShiny: true },
-    pageUrl: 'https://en.wikipedia.org/wiki/Example%20article',
+    pageUrl: 'https://en.wikipedia.org/wiki/Example_article',
   });
   expect(result.cards[0]).not.toHaveProperty('extract');
 });

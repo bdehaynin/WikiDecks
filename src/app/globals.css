@@ -1,3 +1,4 @@
+/* Browsers from before 2023 get plainer values from postcss-older-browsers.cjs. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -590,6 +591,9 @@ html[data-guide-active='quick-match'] [data-guide-target='quick-match']:not(:dis
   }
   .phone-top-bar > * {
     margin-inline: -0.5rem;
+  }
+  .phone-top-bar > .ml-auto {
+    margin-inline: auto -0.5rem;
   }
 }
 

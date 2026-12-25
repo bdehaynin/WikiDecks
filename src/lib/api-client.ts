@@ -11,6 +11,7 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
 import { noteServerDate } from '@/lib/server-clock';
 import type { DisplayCard } from './card-types';
@@ -330,7 +331,7 @@ export function toDisplayCard(card: PurchasedCard): DisplayCard {
 }
 
 function wikiPageUrl(wikiTitle: string): string {
-  return `https://en.wikipedia.org/wiki/${wikiTitle.replace(/ /g, '_')}`;
+  return wikipediaArticleUrl(wikiTitle);
 }
 
 /** Adapt a public-inventory row to the shape `WikiCard` renders. */
@@ -2983,6 +2984,8 @@ export interface CatalogueQuery {
   offset?: number;
   /** False leaves out the filter menus (tags and categories). */
   facets?: boolean;
+  /** False skips the Wikipedia titles offered when few cards match: they take a second. */
+  suggest?: boolean;
 }
 
 export interface WikipediaSuggestionView {
@@ -3029,6 +3032,7 @@ export function getCatalogue(query: CatalogueQuery = {}): Promise<CatalogueResul
   if (query.wishlistOnly) params.set('wishlistOnly', '1');
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
+  if (query.suggest === false) params.set('suggest', '0');
   const qs = params.toString();
   return request<CatalogueResult>(`/api/catalog${qs ? `?${qs}` : ''}`);
 }

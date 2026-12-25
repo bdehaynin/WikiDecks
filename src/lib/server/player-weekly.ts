@@ -12,7 +12,7 @@ import {
   type WeeklyStanding,
 } from '@/lib/weekly-board';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
-import { isTransactionConflict } from './transaction-errors';
+import { retryPayout } from './transaction-errors';
 
 export interface WeeklyPlayerRow {
   rank: number;
@@ -125,75 +125,63 @@ export async function getWeeklyPlayerBoard(
 
 /**
  * Settle the week that just ended: rank everyone who scored, pay the rewards
- * and store each player's result. A `GuildSeason` marker makes a retried or
- * double-fired tick settle each week at most once.
+ * and store each player's result. The week's `GuildSeason` marker is written
+ * first, so a second tick waits for this one and then finds the week settled.
  */
 export async function settlePlayerWeek(now = Date.now()) {
   const previous = guildWeek(guildWeek(now).start.getTime() - 1);
   const marker = `players:week:${previous.key}`;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          if (await tx.guildSeason.findUnique({ where: { month: marker } })) {
-            return { alreadySettled: true, week: previous.key, participants: 0, coins: 0 };
-          }
-          const rows = await tx.$queryRaw<Array<{ userId: string; score: number; rank: number }>>(
-            Prisma.sql`
-              WITH weekly AS (
-                SELECT a."userId", SUM(a.points)::int AS score
-                FROM player_activities a
-                JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
-                WHERE a.points > 0
-                  AND a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
-                GROUP BY a."userId"
-              )
-              SELECT "userId", score,
-                ROW_NUMBER() OVER (ORDER BY score DESC, "userId" ASC)::int AS rank
-              FROM weekly ORDER BY rank
-            `,
-          );
-          const results = rows.map((row) => ({
-            userId: row.userId,
-            weekKey: previous.key,
-            rank: row.rank,
-            score: row.score,
-            coins: weeklyPlayerReward(row.rank, rows.length, row.score),
-          }));
-          const byAmount = new Map<number, string[]>();
-          for (const result of results) {
-            if (result.coins <= 0) continue;
-            byAmount.set(result.coins, [...(byAmount.get(result.coins) ?? []), result.userId]);
-          }
-          for (const [coins, ids] of byAmount) {
-            await tx.user.updateMany({
-              where: { id: { in: ids } },
-              data: { coins: { increment: coins } },
-            });
-          }
-          if (results.length > 0) {
-            await tx.playerWeeklyResult.createMany({ data: results, skipDuplicates: true });
-          }
-          const paid = results.reduce((sum, result) => sum + result.coins, 0);
-          await tx.guildSeason.create({
-            data: {
-              month: marker,
-              payouts: { participants: results.length, rewarded: paid > 0, coins: paid },
-            },
-          });
-          return {
-            alreadySettled: false,
-            week: previous.key,
-            participants: results.length,
-            coins: paid,
-          };
-        },
-        { isolationLevel: 'Serializable', timeout: 60_000 },
-      );
-    } catch (error) {
-      const uniqueRace =
-        typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
-      if (attempt >= 2 || (!isTransactionConflict(error) && !uniqueRace)) throw error;
-    }
-  }
+  return retryPayout(() =>
+    prisma.$transaction(
+      async (tx) => {
+        if (await tx.guildSeason.findUnique({ where: { month: marker } })) {
+          return { alreadySettled: true, week: previous.key, participants: 0, coins: 0 };
+        }
+        await tx.guildSeason.create({ data: { month: marker } });
+        const rows = await tx.$queryRaw<Array<{ userId: string; score: number; rank: number }>>(
+          Prisma.sql`
+            WITH weekly AS (
+              SELECT a."userId", SUM(a.points)::int AS score
+              FROM player_activities a
+              JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
+              WHERE a.points > 0
+                AND a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
+              GROUP BY a."userId"
+            )
+            SELECT "userId", score,
+              ROW_NUMBER() OVER (ORDER BY score DESC, "userId" ASC)::int AS rank
+            FROM weekly ORDER BY rank
+          `,
+        );
+        const results = rows.map((row) => ({
+          userId: row.userId,
+          weekKey: previous.key,
+          rank: row.rank,
+          score: row.score,
+          coins: weeklyPlayerReward(row.rank, rows.length, row.score),
+        }));
+        const paid = results.reduce((sum, result) => sum + result.coins, 0);
+        if (results.length > 0) {
+          await tx.playerWeeklyResult.createMany({ data: results });
+        }
+        await tx.guildSeason.update({
+          where: { month: marker },
+          data: { payouts: { participants: results.length, rewarded: paid > 0, coins: paid } },
+        });
+        // Last and in one go: everyone paid is locked until the transaction ends.
+        await tx.$executeRaw`
+          UPDATE users u SET coins = u.coins + r.coins, "updatedAt" = CURRENT_TIMESTAMP
+          FROM player_weekly_results r
+          WHERE r."weekKey" = ${previous.key} AND r."userId" = u.id AND r.coins > 0
+        `;
+        return {
+          alreadySettled: false,
+          week: previous.key,
+          participants: results.length,
+          coins: paid,
+        };
+      },
+      { timeout: 60_000 },
+    ),
+  );
 }

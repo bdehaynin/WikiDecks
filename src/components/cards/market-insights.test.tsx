@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { MarketInsights, weeklyChange } from './market-insights';
+import { MarketInsights, relativeDay, weeklyChange } from './market-insights';
 
 afterEach(cleanup);
 
@@ -44,5 +44,15 @@ describe('MarketInsights', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: /show all 7 sales/i }));
     expect(screen.getAllByRole('listitem')).toHaveLength(7);
+  });
+});
+
+describe('relativeDay', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour);
+  it('counts calendar days, not 24-hour spans', () => {
+    const now = at(24, 9).getTime();
+    expect(relativeDay(at(24, 1).toISOString(), now)).toBe('Today');
+    expect(relativeDay(at(23, 22).toISOString(), now)).toBe('Yesterday');
+    expect(relativeDay(at(22, 1).toISOString(), now)).toBe('2 days ago');
   });
 });

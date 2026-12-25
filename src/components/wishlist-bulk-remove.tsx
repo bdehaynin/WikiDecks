@@ -15,7 +15,7 @@
  * changes: cards, copies and coins are never touched.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ListChecks, Loader2, Trash2, X } from 'lucide-react';
 
 import { errorMessage, getCatalogue, listWishlist, unwantWishlistBulk } from '@/lib/api-client';
@@ -83,9 +83,11 @@ export function useWishlistBulkRemove({
 
   // A new search or rarity filter starts a new selection.
   const filterKey = `${filters.q}|${filters.rarities.join(',')}`;
+  const latestFilter = useRef<string | null>(null);
   useEffect(() => {
+    latestFilter.current = active ? filterKey : null;
     setSelected(new Set());
-  }, [filterKey]);
+  }, [active, filterKey]);
 
   const toggle = useCallback((title: string) => {
     setSelected((previous) => {
@@ -138,13 +140,14 @@ export function useWishlistBulkRemove({
         }
         offset += page.cards.length;
       }
-      setSelected(titles);
+      // The search changed meanwhile: these cards are no longer on screen.
+      if (latestFilter.current === filterKey) setSelected(titles);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not select every card.'));
     } finally {
       setSelectingAll(false);
     }
-  }, [filters.q, filters.rarities, totalCount, visibleTitles]);
+  }, [filterKey, filters.q, filters.rarities, totalCount, visibleTitles]);
 
   const remove = useCallback(async () => {
     const mode = confirm;

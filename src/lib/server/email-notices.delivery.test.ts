@@ -36,7 +36,7 @@ const content = soldEmail({ price: 10, buyerName: 'Lumen', cardTitle: 'Mount Fuj
 /** Today's notices: `reminders` of them reminders, `all` in total. */
 function sentToday(all: number, reminders: number) {
   mocks.notice.count.mockImplementation(async ({ where }: { where: { OR?: unknown[] } }) =>
-    where.OR === undefined ? 0 : where.OR.length === 3 ? all : reminders,
+    where.OR ? reminders : all - reminders,
   );
 }
 

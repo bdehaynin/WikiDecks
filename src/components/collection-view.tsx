@@ -556,10 +556,10 @@ export function CollectionView() {
         'success',
       );
       setSelectedIds(new Set());
-      void reload();
+      void latestReload.current();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update the selected cards.'));
-      void reload();
+      void latestReload.current();
     } finally {
       setBulkBusy(false);
     }
@@ -582,10 +582,10 @@ export function CollectionView() {
       );
       setBulkTagMode(null);
       setSelectedIds(new Set());
-      void reload();
+      void latestReload.current();
     } catch (cause) {
       notify(errorMessage(cause, 'Could not update tags on every selected card.'));
-      void reload();
+      void latestReload.current();
     } finally {
       setBulkBusy(false);
     }
@@ -1057,7 +1057,8 @@ export function CollectionView() {
         </p>
       ) : null}
       {/* --------------------------------------------------------------- Grid */}
-      {isLoading && cards.length === 0 ? (
+      {/* Nothing read yet counts as loading: the first frame called a full collection empty. */}
+      {cards.length === 0 && (isLoading || (data === null && !error && !sessionExpired)) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading your collection</span>
@@ -1312,7 +1313,7 @@ export function CollectionView() {
         </>
       ) : error && data === null ? (
         <LoadError message={error} onRetry={() => load()} />
-      ) : (
+      ) : data === null ? null : (
         <CollectionEmptyState hasFilters={hasFilters} onClear={clearFilters} />
       )}
 

@@ -6,6 +6,10 @@ import {
 } from './monthly-pack-source';
 
 const { fetchSource } = vi.hoisted(() => ({ fetchSource: vi.fn() }));
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock('./after-response', () => ({
+  afterResponse: vi.fn((_label: string, task: () => Promise<unknown>) => task()),
+}));
 vi.mock('@/lib/wikipedia', () => ({
   fetchMediaWikiJson: (...args: unknown[]) => fetchSource(...args),
 }));
@@ -41,10 +45,10 @@ describe('getMonthlyPackTitles', () => {
     expect(params).not.toHaveProperty('list', 'recentchanges');
   });
 
-  it('samples hours spread across the whole month, never outside it', async () => {
+  it('samples places spread across the whole month, and reads one more for a later pack', async () => {
     fetchSource.mockResolvedValue({ query: { logevents: [] } });
-    await getMonthlyPackTitles(september, sequence(0, 0.5, 0.999));
-    expect(fetchSource).toHaveBeenCalledTimes(MONTHLY_SAMPLE_POINTS);
+    await getMonthlyPackTitles(september, sequence(0, 0.5, 0.999, 0.3));
+    expect(fetchSource).toHaveBeenCalledTimes(MONTHLY_SAMPLE_POINTS + 1);
     const starts = fetchSource.mock.calls.map((call) => Date.parse(call[0].lestart)).sort();
     const days = starts.map((time) => new Date(time).getUTCDate());
     // From the first day to the last, not bunched at the end of the month.

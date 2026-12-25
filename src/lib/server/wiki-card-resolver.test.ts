@@ -112,6 +112,28 @@ describe('a Wikipedia summary that did not arrive', () => {
   });
 });
 
+describe('a lookup that failed', () => {
+  const stored = async (profile: object, fileCategories: string[]) => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    await persistProfile({ ...PROFILE, ...profile } as never, { warmQuiz: false, fileCategories });
+    return mockedUpsert.mock.calls.at(-1)![0].update;
+  };
+
+  it('keeps the stored picture and its blur when the picture categories are missing', async () => {
+    const update = await stored({}, []);
+    expect(update).not.toHaveProperty('isSensitive');
+    expect(update).not.toHaveProperty('imageUrl');
+    expect(await stored({}, ['CC-BY-SA-2.0'])).toMatchObject({ isSensitive: false });
+  });
+
+  it('keeps the last quality score when a new one could not be read', async () => {
+    const update = await stored({ degraded: ['quality'] }, ['CC-BY-SA-2.0']);
+    for (const field of ['qScore', 'qualitySource', 'def'])
+      expect(update).not.toHaveProperty(field);
+    expect(update).toHaveProperty('atk');
+  });
+});
+
 describe('getOrCreateWikiCard', () => {
   it('returns stored cards without touching Wikipedia', async () => {
     mockedFind.mockResolvedValue(STORED_ROW as never);
@@ -300,6 +322,14 @@ describe('persistProfile', () => {
       create: { isSensitive: boolean };
     };
     expect(upsertArgs.create.isSensitive).toBe(true);
+  });
+
+  it('stores no picture for a photo filed under undressed minors', async () => {
+    mockedUpsert.mockResolvedValue(STORED_ROW as never);
+    await persistProfile(PROFILE as never, { fileCategories: ['Topless girls'], warmQuiz: false });
+    const call = mockedUpsert.mock.calls.at(-1)![0];
+    expect(call.create.imageUrl).toBeNull();
+    expect(call.update.imageUrl).toBeNull();
   });
 
   it('skips the quiz warm-up when a bulk import asks it to', async () => {

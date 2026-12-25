@@ -27,6 +27,7 @@ export function isTransactionConflict(error: unknown): boolean {
 /** Tries for a transaction that keeps colliding with others. */
 const CONFLICT_ATTEMPTS = 7;
 const UNIQUE_ATTEMPTS = 3;
+const PAYOUT_ATTEMPTS = 5;
 const FIRST_WAIT_MS = 15;
 const LONGEST_WAIT_MS = 400;
 
@@ -57,6 +58,27 @@ export async function retryOnConflict<T>(
       if (attempt >= (conflict ? CONFLICT_ATTEMPTS : UNIQUE_ATTEMPTS)) throw error;
       const ceiling = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);
       await new Promise((resolve) => setTimeout(resolve, Math.random() * ceiling));
+    }
+  }
+}
+
+/** The key is already taken, or the row it points to has just been deleted. */
+const RACE_CODES = new Set(['P2002', 'P2003']);
+
+/**
+ * Runs a weekly payout, starting over when another tick took the week first or
+ * a ranked player deleted their account meanwhile. Payouts stay out of
+ * Serializable: they touch every active player, so any coin that moved in the
+ * meantime would undo them, and on a busy Monday nobody would be paid.
+ */
+export async function retryPayout<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      const raced = typeof code === 'string' && RACE_CODES.has(code);
+      if (attempt >= PAYOUT_ATTEMPTS || (!raced && !isTransactionConflict(error))) throw error;
     }
   }
 }

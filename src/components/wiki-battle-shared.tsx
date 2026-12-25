@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { Check, Flame, Link2, Loader2, X } from 'lucide-react';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
+import { usePictureFailed } from '@/components/use-picture-failed';
 import { useToast } from '@/components/toast-provider';
 import type { BattleCard } from '@/lib/wiki-battle';
 import { ApiError } from '@/lib/api-client';
@@ -113,6 +114,7 @@ export function BattleCardFace({
   const blurred =
     blur &&
     (card.isSensitive || matchesBlockedWords(words, card.title, ...(card.categories ?? [])));
+  const { failed, picture } = usePictureFailed(card.image);
   return (
     <div
       className={cn(
@@ -120,14 +122,18 @@ export function BattleCardFace({
         selected ? 'border-emerald-400' : 'border-surface-border',
       )}
     >
-      {card.image ? (
-        <div
+      {card.image && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element -- Wikimedia artwork URL
+        <img
+          {...picture}
+          src={card.image}
+          alt=""
+          draggable={false}
           className={cn(
-            'bg-cover bg-center',
+            'w-full object-cover',
             compact ? 'aspect-[4/3] sm:aspect-auto sm:h-28' : 'h-28',
             blurred && 'scale-110 blur-[8px]',
           )}
-          style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
         />
       ) : (
         <div

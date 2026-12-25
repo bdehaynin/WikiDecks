@@ -49,6 +49,7 @@ import type { BattleState } from '@/lib/wiki-battle';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
 
 import { notifyWishlisters, placeBid, settleDueAuctions } from './auctions';
+import { catalogueRarityCounts } from './catalogue-counts';
 import { planPackCopies } from './pack-copies';
 import { openStandardBooster } from './pack-opener';
 import { respondTrade } from './trades';
@@ -75,18 +76,10 @@ interface CatalogueSize {
   byTier: Partial<Record<RarityTier, number>>;
 }
 
-/** Card counts per tier, from the rarity index (cheap even on a large catalogue). */
+/** Card counts per tier, from the pack-draw counters: counting reads every card. */
 async function catalogueSize(): Promise<CatalogueSize> {
-  const rows = await prisma.$queryRaw<Array<{ rarity: string; n: number }>>`
-    SELECT rarity::text AS rarity, COUNT(*)::int AS n FROM cards GROUP BY rarity
-  `;
-  const byTier: Partial<Record<RarityTier, number>> = {};
-  let total = 0;
-  for (const row of rows) {
-    byTier[row.rarity as RarityTier] = row.n;
-    total += row.n;
-  }
-  return { total, byTier };
+  const byTier = await catalogueRarityCounts();
+  return { total: Object.values(byTier).reduce((sum, n) => sum + n, 0), byTier };
 }
 
 /**

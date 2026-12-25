@@ -134,4 +134,71 @@ describe('indexed catalog paging', () => {
     expect(() => decodeBrowseChunk({ ...chunk, raw_bytes: 1 })).toThrow('length');
     expect(() => decodeBrowseChunk({ ...chunk, first_key: 'wrong' })).toThrow('ordering');
   });
+  it('adds cards found further on in the title, once each, on every page', async () => {
+    const beta = makeChunk('RARE', 'Beta', 3);
+    raw.mockImplementation(async (sql, ...args) => {
+      if (sql.includes('GROUP BY')) return [];
+      if (sql.includes('sort=$2'))
+        return args[2] === 'RARE' &&
+          (!args[3] ||
+            (sql.includes('first_key < $4')
+              ? beta.first_key < String(args[3])
+              : beta.last_key > String(args[3])))
+          ? [beta]
+          : [];
+      return [beta];
+    });
+    const inside = [
+      { wikiTitle: 'The Beta Band', rarity: 'RARE' as const, pageviews: 50, atk: 777 },
+      { wikiTitle: 'Beta', rarity: 'LEGENDARY' as const, pageviews: 60, atk: 888 },
+      { wikiTitle: 'Alpha beta', rarity: 'COMMON' as const, pageviews: 5, atk: 11 },
+    ];
+    for (const sort of ['rarity', 'name-asc', 'name-desc'] as const) {
+      const titles: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await browseCatalogue({
+          q: 'beta',
+          rarities: ['RARE'],
+          sort,
+          limit: 1,
+          cursor,
+          inside,
+        });
+        expect(page?.totalCount).toBe(2);
+        titles.push(...page!.articles.map((article) => article.wikiTitle));
+        if (page!.articles[0]?.wikiTitle === 'The Beta Band')
+          expect(page!.articles[0]).toMatchObject({ atk: 777, rarity: 'RARE' });
+        cursor = page!.nextCursor;
+      } while (cursor);
+      expect([...titles].sort()).toEqual(['Beta', 'The Beta Band']);
+    }
+  });
+  it('by rarity, shows the closest titles first', async () => {
+    raw.mockImplementation(async (sql, ...args) =>
+      sql.includes('GROUP BY') || (sql.includes('sort=$2') && args[2] !== 'RARE')
+        ? []
+        : [makeChunk('RARE', 'Paris', 3)],
+    );
+    const page = await browseCatalogue({
+      q: 'paris',
+      rarities: ['RARE'],
+      sort: 'rarity',
+      limit: 10,
+      inside: ['Catacombs of Paris', 'The Paris Review', 'Archbishop of Paris'].map(
+        (wikiTitle) => ({
+          wikiTitle,
+          rarity: 'RARE' as const,
+          pageviews: 1,
+          atk: 1,
+        }),
+      ),
+    });
+    expect(page?.articles.map((article) => article.wikiTitle)).toEqual([
+      'Paris',
+      'The Paris Review',
+      'Archbishop of Paris',
+      'Catacombs of Paris',
+    ]);
+  });
 });

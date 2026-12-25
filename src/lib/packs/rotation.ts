@@ -145,8 +145,8 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'ancient-rome',
     'Ancient Rome',
     'Emperors, legions and the city that ruled the Mediterranean.',
-    String.raw`ancient rome|roman empire|roman republic|roman emperors|roman (consuls|generals|gods|legions|legionaries|temples|amphitheatres|roads|forts)|gladiators|julio-claudian`,
-    `holy roman|catholic|romania|${MEDIA}`,
+    String.raw`ancient rome|roman empire|roman republic|roman emperors|roman (consuls|generals|gods|legions|legionaries|temples|amphitheatres|roads|forts)|^gladiators$|roman gladiators|gladiatorial|about gladiators|julio-claudian`,
+    `holy roman|catholic|romania|roman republic \\(1|${MEDIA}`,
   ),
   rule(
     'dinosaurs',
@@ -167,21 +167,22 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Volcanoes',
     'Eruptions, calderas and the mountains that breathe fire.',
     String.raw`volcan|eruptions|calderas|lava (domes|lakes|flows)|stratovolcano`,
-    String.raw`mars|venus|(^|\W)io(\W|$)|` + MEDIA,
+    String.raw`mars|venus|(^|\W)io(\W|$)|(drug|acneiform|lichenoid|plantar|pustular|skin) eruptions|(birds|flora|fauna) of|volcano(e)?s (players|coaches)|salem-keizer|volcano (entertainment|choir|suns)|supergroup|` +
+      MEDIA,
   ),
   rule(
     'video-games',
     'Video Games',
     'Classics, blockbusters and the worlds players live in.',
     String.raw`(^|\W)video games(\W|$)`,
-    `companies|developers|publishers|designers|people|journalists|critics|players|streamers|youtubers|esports|composers|voice actors`,
+    `companies|developers|publishers|designers|people|journalists|critics|players|streamers|youtubers|esports|composers|voice actors|adapted into video games`,
   ),
   rule(
     'ancient-egypt',
     'Ancient Egypt',
     'Pharaohs, pyramids and the gods of the Nile.',
     String.raw`ancient egypt|pharaoh|egyptolog|pyramids|egyptian (gods|goddesses|mythology|deities|hieroglyphs)|dynasty of egypt|ptolemaic|mummies`,
-    `pyramid schemes|${MEDIA}`,
+    `pyramid schemes|pyramids fc|army of the pharaohs|${MEDIA}`,
   ),
   rule(
     'big-cats',
@@ -194,14 +195,14 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'robots-ai',
     'Robots & AI',
     'Machines that move, think and talk back.',
-    String.raw`robot|artificial intelligence|machine learning|androids|cyborgs|chatbots|large language models`,
-    `bad robot|${MEDIA}|companies|people|researchers|${PEOPLE}`,
+    String.raw`(^|\W)(bio)?robot|artificial intelligence|machine learning|androids|cyborgs|chatbots|large language models`,
+    `bad robot|mr\\. robot|no more robots|${MEDIA}|companies|people|researchers|${PEOPLE}`,
   ),
   rule(
     'greek-mythology',
     'Greek Mythology',
     'Olympian gods, heroes and the Trojan War.',
-    String.raw`greek mythology|greek (gods|goddesses|deities|heroes|legendary creatures)|olympian (gods|deities)|trojan war|argonauts|greek mythological`,
+    String.raw`greek mythology|greek (gods|goddesses|deities|heroes|legendary creatures)|olympian (gods|deities)|trojan war|^argonauts$|greek mythological`,
     `${MEDIA}|video games`,
   ),
   rule(
@@ -216,7 +217,7 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Space',
     'Rockets, astronauts, black holes and the far reaches of the universe.',
     String.raw`apollo program|apollo astronauts|project gemini|project mercury|space race|moon landing|crewed missions to the moon|people who have walked on the moon|(^|\W)vostok(\W|$)|soviet space program|space stations|nasa astronauts|soviet cosmonauts|mars rovers|space telescopes|black holes|galax|quasars|nebulae|supernova|neutron stars|dark matter|physical cosmology`,
-    `smartphones|tablets|samsung|la galaxy|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
+    `smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
   ),
   rule(
     'cold-war-spies',

@@ -46,6 +46,15 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 import { BOOSTER_CAP } from '@/lib/boosters';
+
+/** A free player whose packs were last counted `hoursAgo`. */
+const stockOf = (freeBoosters: number, hoursAgo = 0) =>
+  vi.fn().mockResolvedValue({
+    freeBoosters,
+    lastPackRefillAt: new Date(Date.now() - hoursAgo * 3_600_000),
+    subscriptionTier: 'FREE',
+    subscriptionExpiresAt: null,
+  });
 import { POST } from './route';
 
 const end = 1800000000;
@@ -168,8 +177,8 @@ describe('Stripe webhook', () => {
       mocks.transaction.mockImplementation((run) =>
         run({
           packRecharge: { create },
-          $queryRaw: vi.fn().mockResolvedValue([{ boosters: 0 }]),
-          user: { update: credit },
+          $queryRaw: vi.fn(),
+          user: { update: credit, findUnique: stockOf(0) },
         }),
       );
       mocks.constructEvent.mockReturnValue({
@@ -201,7 +210,7 @@ describe('Stripe webhook', () => {
       });
       expect(credit).toHaveBeenCalledWith({
         where: { id: 'user_test' },
-        data: { freeBoosters: { increment: 10 } },
+        data: { freeBoosters: 10, lastPackRefillAt: expect.any(Date) },
       });
     },
   );
@@ -239,7 +248,8 @@ describe('Stripe webhook', () => {
     mocks.transaction.mockImplementation((run) =>
       run({
         packRecharge: { create: vi.fn().mockResolvedValue({}) },
-        $queryRaw: vi.fn().mockResolvedValue([]),
+        $queryRaw: vi.fn(),
+        user: { findUnique: vi.fn().mockResolvedValue(null) },
       }),
     );
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -247,31 +257,40 @@ describe('Stripe webhook', () => {
     log.mockRestore();
   });
 
-  it('records only the packs that fit under the cap, for an exact refund', async () => {
-    const create = vi.fn().mockResolvedValue({});
-    const credit = vi.fn().mockResolvedValue({});
-    mocks.transaction.mockImplementation((run) =>
-      run({
-        packRecharge: { create },
-        $queryRaw: vi.fn().mockResolvedValue([{ boosters: BOOSTER_CAP - 2 }]),
-        user: { update: credit },
-      }),
-    );
-    mocks.constructEvent.mockReturnValue({
-      type: 'checkout.session.completed',
-      created: 1,
-      data: {
-        object: {
-          id: 'cs_cap',
-          payment_status: 'paid',
-          metadata: { kind: 'packs', userId: 'user_test' },
+  it.each([
+    { stored: BOOSTER_CAP - 2, hoursAgo: 0, added: 2 },
+    { stored: 0, hoursAgo: 24, added: 0 },
+  ])(
+    'records only the $added packs that fit under the cap',
+    async ({ stored, hoursAgo, added }) => {
+      const create = vi.fn().mockResolvedValue({});
+      const credit = vi.fn().mockResolvedValue({});
+      mocks.transaction.mockImplementation((run) =>
+        run({
+          packRecharge: { create },
+          $queryRaw: vi.fn(),
+          user: { update: credit, findUnique: stockOf(stored, hoursAgo) },
+        }),
+      );
+      mocks.constructEvent.mockReturnValue({
+        type: 'checkout.session.completed',
+        created: 1,
+        data: {
+          object: {
+            id: 'cs_cap',
+            payment_status: 'paid',
+            metadata: { kind: 'packs', userId: 'user_test' },
+          },
         },
-      },
-    });
-    expect((await POST(request())).status).toBe(200);
-    expect(create.mock.calls[0]![0].data.packs).toBe(2);
-    expect(credit.mock.calls[0]![0].data).toEqual({ freeBoosters: { increment: 2 } });
-  });
+      });
+      expect((await POST(request())).status).toBe(200);
+      expect(create.mock.calls[0]![0].data.packs).toBe(added);
+      expect(credit.mock.calls[0]![0].data).toEqual({
+        freeBoosters: BOOSTER_CAP,
+        lastPackRefillAt: expect.any(Date),
+      });
+    },
+  );
 
   it('cancels PRO paid for after the account was deleted', async () => {
     mocks.user.mockResolvedValue(null);

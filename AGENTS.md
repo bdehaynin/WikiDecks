@@ -263,3 +263,23 @@ One line each, newest last.
 - 2026-12-24: a read through the global `prisma` inside a transaction needs a second connection while
   holding one: ten at once and all of them, and the whole site, wait 15 s and fail. Pass `tx` to every
   helper called there, or call it before the transaction.
+- 2026-12-24: two rewards claimed at once each read the title list and wrote it back whole, so a title
+  was lost. Lock the player's row before such a write, with `FOR NO KEY UPDATE` if the transaction
+  already added a row that points to the player: a plain `FOR UPDATE` deadlocks there.
+- 2026-12-24: the trigram index is slow for words of one or two letters: "of" or "10" in the Catalog
+  took 15 s on the live site. Ask for title starts as ranges (`titleStartsWith()`), and give any
+  search over all cards a time limit with a second way to answer (`withinTime()`).
+- 2026-12-24: the weekly payout ran as one Serializable transaction over every active player, so any
+  coin that moved meanwhile undid it, and with 10 changes a second nobody was paid. For a job that
+  writes to many players, write its marker first, pay last in one statement, and use `retryPayout`.
+- 2026-12-24: asking for one card with a rare trait (`findFirst`, `LIMIT 1`) can make PostgreSQL read
+  the whole cards table: opening a pack took 45 s at 7 million cards. Find the rare rows in a
+  `MATERIALIZED` part first, then limit (see `checkCatalogue`).
+- 2026-12-24: a database connection that drops inside a transaction can raise an error nobody hears, which
+  can stop the whole server. Keep the `onConnect` listener in `prisma.ts`, and give a new pool its own.
+- 2026-12-24: the live Catalog is `IndexedCatalogView` over the full index of 6.8 million articles, not
+  `CatalogView`. A local database has no such index, so every local test saw the other view, and a search
+  that only found the start of titles went unseen. Test Catalog changes with a small local index.
+- 2026-12-24: the blur judged articles by their words, so maps and portraits blurred while a surgery
+  photo did not. Judge the picture first (`pictureIsSensitive`), and test a change to the rule against
+  the live cards: count what it clears and what it adds, and read both lists.

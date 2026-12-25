@@ -35,6 +35,7 @@
  * protection without trusting the client for anything.
  */
 
+import { wikipediaArticleUrl } from '@/lib/card-details';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
@@ -402,7 +403,7 @@ function toRewardCard(card: CatalogueCard, variant: CardVariant) {
     extract: card.extract,
     isSensitive: card.isSensitive,
     imageUrl: art.url,
-    pageUrl: card.pageUrl ?? `https://en.wikipedia.org/wiki/${card.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
     rarity: card.rarity,
     rarityLabel: RARITY_LABELS[card.rarity],
     raritySlug: RARITY_SLUGS[card.rarity],

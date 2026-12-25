@@ -1,15 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { wikipediaArticleUrl } from '@/lib/card-details';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { ArrowUpDown, Loader2, Search } from 'lucide-react';
+import { ArrowUpDown, BookOpen, Loader2, Search } from 'lucide-react';
 import type { DisplayCard } from '@/lib/card-types';
 import type {
   IndexedCatalogueArticle,
   IndexedCataloguePage,
   IndexedCatalogueSort,
 } from '@/lib/catalogue-browse';
-import { discoverCard, errorMessage, getCatalogue, request, toDisplayCard } from '@/lib/api-client';
+import {
+  ApiError,
+  discoverCard,
+  errorMessage,
+  getCatalogue,
+  request,
+  toDisplayCard,
+} from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { formatNumber } from '@/lib/format';
@@ -25,10 +33,13 @@ import {
   CatalogStatistics,
 } from './catalog-filters';
 import { useOwnedTitles } from './use-owned-titles';
+import { useEarlyTyping } from './use-early-typing';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
 import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
 import { CardDetailsModal } from './cards/card-details-modal';
+import { EmptyState } from './empty-state';
 import { usePlayer } from './player-provider';
+import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
 import { useKeptPlace } from './use-kept-place';
 import {
@@ -36,12 +47,14 @@ import {
   WishlistSelectCheck,
   WishlistSelectionBar,
   useWishlistBulkRemove,
+  type WishlistBulkRemove,
 } from './wishlist-bulk-remove';
 import {
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
   useCardGridSize,
+  type CardGridSize,
 } from './card-grid-size';
 
 function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
@@ -62,12 +75,65 @@ function indexedCard(article: IndexedCatalogueArticle): DisplayCard {
     imageUrl: article.preview?.imageUrl ?? null,
     isSensitive: article.preview?.isSensitive ?? false,
     categories: [],
-    pageUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(article.wikiTitle.replace(/ /g, '_'))}`,
+    pageUrl: wikipediaArticleUrl(article.wikiTitle),
     isFavorite: false,
     acquiredAt: null,
     degraded: [],
   };
 }
+
+/**
+ * One card of the list. Memoized, or each letter typed in the search box draws
+ * the hundreds of cards already loaded again and the letters lag on a phone.
+ */
+const ArticleTile = memo(function ArticleTile({
+  article,
+  gridSize,
+  owned,
+  opening,
+  bulk,
+  onOpen,
+}: {
+  article: IndexedCatalogueArticle;
+  gridSize: CardGridSize;
+  owned: boolean;
+  opening: boolean;
+  /** Set only while the player is selecting cards. */
+  bulk: WishlistBulkRemove | null;
+  onOpen: (article: IndexedCatalogueArticle) => void;
+}) {
+  return (
+    <li className="relative">
+      <WikiCard
+        card={indexedCard(article)}
+        onSelect={() => (bulk ? bulk.toggle(article.wikiTitle) : onOpen(article))}
+        selectLabel={bulk ? `Toggle ${article.wikiTitle} in the selection` : undefined}
+        className={cn(
+          bulk?.selected.has(article.wikiTitle) && 'rounded-xl ring-2 ring-emerald-400',
+        )}
+        action={
+          bulk ? (
+            <WishlistSelectCheck title={article.wikiTitle} bulk={bulk} />
+          ) : owned ? (
+            <CatalogOwnedBadge />
+          ) : undefined
+        }
+        size={cardContentSize(gridSize)}
+        gridDensity={gridSize}
+      />
+      {/* On the card itself: a line at the top is out of sight once scrolled. */}
+      {opening ? (
+        <p
+          role="status"
+          aria-label="Loading card details"
+          className="absolute inset-0 grid place-items-center rounded-2xl bg-black/50 text-white"
+        >
+          <Loader2 aria-hidden className="h-8 w-8 animate-spin" />
+        </p>
+      ) : null}
+    </li>
+  );
+});
 
 /** What Back brings back (see `useKeptPlace`). */
 interface KeptIndex {
@@ -88,10 +154,13 @@ export function IndexedCatalogView({
   // The wishlist changes elsewhere, so it is always read again.
   const keptRows = kept && !kept.filters.wishlist && kept.articles.length > 0 ? kept : null;
   const start = kept?.filters ?? initialState ?? { ...DEFAULT_CATALOG_STATE, q: initialQuery };
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const { isPro } = usePlayer();
+  const { notify } = useToast();
   // `/catalog?q=` (site search, guild wishlist links) opens on that card.
   const [search, setSearch] = useState(start.q);
+  const searchBox = useRef<HTMLLabelElement>(null);
+  useEarlyTyping(searchBox, { q: setSearch });
   const address = initialState?.q ?? initialQuery;
   const lastAddress = useRef(address);
   useEffect(() => {
@@ -235,13 +304,12 @@ export function IndexedCatalogView({
       setSelected(toDisplayCard(article.card));
       return;
     }
-    if (!session?.user) {
+    if (status === 'unauthenticated') {
       setGuest(indexedCard(article));
       return;
     }
     const id = ++openingId.current;
     setOpening(article.pageId);
-    setError(null);
     try {
       const result = await discoverCard(article.wikiTitle);
       if (id !== openingId.current) return;
@@ -250,11 +318,22 @@ export function IndexedCatalogView({
         rows.map((row) => (row.pageId === article.pageId ? { ...row, card: result.card } : row)),
       );
     } catch (cause) {
-      if (id === openingId.current) setError(errorMessage(cause, 'Could not load this card.'));
+      if (id !== openingId.current) return;
+      // A visitor who tapped before the page knew whether they are signed in.
+      if (cause instanceof ApiError && cause.status === 401) setGuest(indexedCard(article));
+      else notify(errorMessage(cause, 'Could not load this card.'));
     } finally {
       if (id === openingId.current) setOpening(null);
     }
   }
+  const latestOpen = useRef(open);
+  useEffect(() => {
+    latestOpen.current = open;
+  });
+  const openTile = useCallback(
+    (article: IndexedCatalogueArticle) => void latestOpen.current(article),
+    [],
+  );
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
       <CatalogStatistics
@@ -264,15 +343,14 @@ export function IndexedCatalogView({
       />
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap gap-3">
-          <label className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
+          <label ref={searchBox} className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
             <Search aria-hidden className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
             <input
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-ink"
               type="search"
+              name="q"
               aria-label="Search article titles"
-              placeholder={
-                wishlistOnly ? 'Search your wishlist…' : 'Search article titles from the beginning…'
-              }
+              placeholder={wishlistOnly ? 'Search your wishlist…' : 'Search article titles…'}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -310,7 +388,7 @@ export function IndexedCatalogView({
         >
           <CatalogFilterBar
             wishlistOnly={wishlistOnly}
-            canWishlist={Boolean(session?.user)}
+            canWishlist={status !== 'unauthenticated'}
             onWishlist={() => setWishlistOnly((value) => !value)}
             hideOwned={hideOwned}
             onHideOwned={signedIn ? () => setHideOwned((value) => !value) : undefined}
@@ -352,49 +430,37 @@ export function IndexedCatalogView({
           </button>
         </p>
       ) : null}
-      {opening !== null ? (
-        <p role="status" className="flex items-center gap-2 text-ink-secondary">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading card details…
-        </p>
-      ) : null}
       {busy && !articles.length ? (
         <p role="status" className="py-12 text-center text-ink-muted">
           Loading catalog…
         </p>
       ) : null}
       {!busy && !articles.length && !error ? (
-        <p className="panel p-8 text-ink-muted">
-          No matching articles. Try a different title or rarity.
-        </p>
+        <EmptyState
+          icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
+          title={
+            wishlistOnly && !q.trim() && !rarities.size && !unplayable
+              ? 'Your wishlist is empty'
+              : 'No matching articles'
+          }
+          description={
+            wishlistOnly && !q.trim() && !rarities.size
+              ? undefined
+              : 'Try a different title or rarity.'
+          }
+        />
       ) : null}
       <ul className={cardGridClassName(gridSize)}>
         {visibleArticles.map((article) => (
-          <li key={article.card?.id ?? article.pageId}>
-            <WikiCard
-              card={indexedCard(article)}
-              onSelect={() =>
-                bulk.selecting ? bulk.toggle(article.wikiTitle) : void open(article)
-              }
-              selectLabel={
-                bulk.selecting ? `Toggle ${article.wikiTitle} in the selection` : undefined
-              }
-              className={cn(
-                bulk.selecting &&
-                  bulk.selected.has(article.wikiTitle) &&
-                  'rounded-xl ring-2 ring-emerald-400',
-              )}
-              action={
-                bulk.selecting ? (
-                  <WishlistSelectCheck title={article.wikiTitle} bulk={bulk} />
-                ) : owned.has(article.wikiTitle) ? (
-                  <CatalogOwnedBadge />
-                ) : undefined
-              }
-              size={cardContentSize(gridSize)}
-              gridDensity={gridSize}
-            />
-          </li>
+          <ArticleTile
+            key={article.card?.id ?? article.pageId}
+            article={article}
+            gridSize={gridSize}
+            owned={owned.has(article.wikiTitle)}
+            opening={opening === article.pageId}
+            bulk={bulk.selecting ? bulk : null}
+            onOpen={openTile}
+          />
         ))}
       </ul>
       {page ? (

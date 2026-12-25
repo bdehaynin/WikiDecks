@@ -8,6 +8,7 @@ import {
   plainText,
   titleSpellings,
   typedText,
+  capitalForms,
 } from './search-text';
 
 it('reads phone quotes and spaces as Wikipedia writes them', () => {
@@ -38,6 +39,11 @@ describe('plain titles', () => {
     expect(plainText(title)).toBe(plain);
   });
 
+  it('reads bracketed hints the way players type them', () => {
+    expect(plainText('Batman (1989 film)')).toBe('batman 1989 film');
+    expect(plainText('Spy × Family')).toBe('spy x family');
+  });
+
   it('keeps the SQL form in step: what `to` lacks is only punctuation to drop', () => {
     const { from, to } = PLAIN_TRANSLATE;
     expect(new Set(from).size).toBe(from.length);
@@ -60,4 +66,23 @@ it('knows which searches the trigram indexes can narrow', () => {
     expect(searchesInside(text), text).toBe(false);
   }
   expect(likeLiteral('a_b 100%')).toBe('a\\_b 100\\%');
+});
+
+describe('capitalForms', () => {
+  it('asks for every mix of capitals of a short text', () => {
+    expect(capitalForms('of').sort()).toEqual(['OF', 'Of', 'oF', 'of']);
+    expect(capitalForms('10')).toEqual(['10']);
+    expect(capitalForms('a-ha')).toHaveLength(8);
+    expect(capitalForms('é')).toEqual(['é', 'É']);
+    expect(capitalForms('ß')).toEqual(['ß']);
+  });
+
+  it('asks for the usual spellings of a long one', () => {
+    expect(capitalForms('the office')).toEqual([
+      'the office',
+      'The office',
+      'The Office',
+      'THE OFFICE',
+    ]);
+  });
 });

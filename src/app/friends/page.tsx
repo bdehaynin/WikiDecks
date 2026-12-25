@@ -19,9 +19,9 @@ export default function FriendsPage() {
         <h1 className="text-2xl font-bold tracking-tight text-ink">Friends</h1>
       </header>
 
-      <FriendsView />
-
-      <FriendsFeed />
+      <FriendsView>
+        <FriendsFeed />
+      </FriendsView>
     </div>
   );
 }

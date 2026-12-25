@@ -89,6 +89,7 @@ import { moveWithArrows } from '@/components/keyboard-groups';
 import { MarketInsights } from '@/components/cards/market-insights';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
+import { reportCardHref } from '@/lib/report-card';
 import { TIER_LIMITS } from '@/lib/pro';
 import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
@@ -451,7 +452,8 @@ export function CardDetailsModal({
     const previous = wishlist;
     const next = toggleWishlist(wishlist, card.id);
     persist(next);
-    if (!session?.user) return;
+    // Still finding out who this is: send it anyway, or an early tap would be lost.
+    if (!session?.user && sessionStatus !== 'loading') return;
     setWishPending(true);
     try {
       await (isWishlisted(next, card.id) ? wantWishlistCard(card.id) : unwantWishlistCard(card.id));
@@ -530,6 +532,7 @@ export function CardDetailsModal({
   }
 
   const articleUrl = wikipediaArticleUrl(card.wikiTitle);
+  const reportHref = isShareableCardId(card.id) ? reportCardHref(card) : null;
   const qScore = Math.round((card.qScore ?? qScoreFromDef(card.def)) * 10) / 10;
 
   async function saveTags(next: string[]) {
@@ -626,8 +629,8 @@ export function CardDetailsModal({
               shows none. Phones scroll the dialog itself, once. */}
           <div className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0">
             <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex items-start justify-between gap-3 max-md:flex-wrap">
+                <div className="min-w-0 max-md:flex-[1_1_7rem]">
                   <h2 className="line-clamp-4 text-xl font-bold text-ink [overflow-wrap:anywhere]">
                     {card.displayTitle}
                   </h2>
@@ -943,7 +946,17 @@ export function CardDetailsModal({
                         </button>
                       ) : null}
                     </div>
-                    <p>{attributionText()}</p>
+                    <p>
+                      {attributionText()}{' '}
+                      {reportHref ? (
+                        <a
+                          href={reportHref}
+                          className="whitespace-nowrap underline hover:text-ink-body"
+                        >
+                          Report this card
+                        </a>
+                      ) : null}
+                    </p>
                     {artwork ? (
                       <div className="space-y-1">
                         <p>Artwork: {artwork.credit}. Cropped for card display.</p>

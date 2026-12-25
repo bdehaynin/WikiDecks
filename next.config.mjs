@@ -1,3 +1,5 @@
+import { GUESSED_ADDRESSES } from './src/lib/guessed-addresses.mjs';
+
 /**
  * Next.js configuration.
  *
@@ -87,6 +89,15 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_APP_NAME: 'WikiDecks',
     NEXT_PUBLIC_PURCHASES_PAUSED: String(purchasesPaused),
+  },
+
+  async redirects() {
+    return Object.entries(GUESSED_ADDRESSES).map(([guess, destination]) => ({
+      source: `/${guess}`,
+      destination,
+      // A browser remembers a permanent one for good, even if the page exists one day.
+      permanent: false,
+    }));
   },
 
   /**

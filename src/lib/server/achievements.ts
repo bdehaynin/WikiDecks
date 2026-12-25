@@ -27,7 +27,7 @@
  */
 
 import { Prisma } from '@/generated/prisma/client';
-import { isTopicalCategory, MAINTENANCE_PATTERNS } from '@/lib/categories/popular';
+import { isTopicalCategory, MAINTENANCE_CATEGORY_PATTERN } from '@/lib/categories/popular';
 import { prisma } from '@/lib/prisma';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
@@ -103,15 +103,6 @@ export function computeWinStreak(recentDuels: readonly boolean[]): number {
 }
 
 const LADDER: readonly string[] = RARITY_TIERS;
-
-/**
- * LIKE patterns for Wikipedia housekeeping categories ("Articles with short
- * description", "Living people"...), the same list collection sets skip, so
- * Stockpiler only counts and names real subjects.
- */
-const MAINTENANCE_LIKE_PATTERNS: readonly string[] = MAINTENANCE_PATTERNS.map(
-  (pattern) => `%${pattern.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`,
-);
 
 function ladderDetail(tiersOwned: readonly string[]): string | null {
   const missing = RARITY_TIERS.filter((tier) => !tiersOwned.includes(tier));
@@ -295,7 +286,7 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       JOIN "cards" c ON c."id" = owned."cardId"
       CROSS JOIN LATERAL unnest(c."categories") AS k("name")
       WHERE btrim(k."name") <> ''
-        AND NOT (lower(k."name") LIKE ANY (${[...MAINTENANCE_LIKE_PATTERNS]}::text[]))
+        AND btrim(k."name") !~* ${MAINTENANCE_CATEGORY_PATTERN}
         AND k."name" !~* '\\mstubs?\\M'
       GROUP BY lower(btrim(k."name"))
       ORDER BY 2 DESC, 1

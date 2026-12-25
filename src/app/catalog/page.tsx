@@ -2,13 +2,26 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { CatalogView } from '@/components/catalog-view';
+import { IndexedCatalogView } from '@/components/indexed-catalog-view';
 import { parseCatalogUrlState } from '@/lib/catalog-url-state';
+import { isCatalogueBrowseReady } from '@/lib/server/catalogue-browse';
+import { getActiveSourceIndex } from '@/lib/server/catalogue-source-index';
+import { withDeadline } from '@/lib/with-deadline';
 
 export const metadata: Metadata = {
   title: 'Catalog',
   description: 'Every discoverable WikiDecks card, browsable by rarity and article text.',
   alternates: { canonical: '/catalog' },
 };
+
+/**
+ * Known before the page is sent: a view that found out by itself loaded the small catalogue first,
+ * then swapped it for the full one under the reader, and what they were typing lost its field.
+ */
+async function hasFullCatalogue(): Promise<boolean> {
+  const index = await getActiveSourceIndex();
+  return index ? isCatalogueBrowseReady(index.id) : false;
+}
 
 /**
  * Fully public: the catalogue is the game's shop window, so this page holds
@@ -21,6 +34,12 @@ export default async function CatalogPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const initialState = parseCatalogUrlState(await searchParams);
+  // Without an answer in time the small catalogue opens, and still looks for the full one.
+  const full = await withDeadline(
+    hasFullCatalogue().catch(() => false),
+    1_500,
+    false,
+  );
 
   return (
     <div className="space-y-6">
@@ -31,7 +50,11 @@ export default async function CatalogPage({
         </Link>
       </header>
 
-      <CatalogView initialState={initialState} />
+      {full ? (
+        <IndexedCatalogView initialState={initialState} />
+      ) : (
+        <CatalogView initialState={initialState} />
+      )}
     </div>
   );
 }

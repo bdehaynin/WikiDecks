@@ -45,7 +45,9 @@ import {
   type PackOpening,
 } from '@/lib/packs';
 
+import type { CardCollection } from '@/lib/card-types';
 import { getPackDrawPool, type DisplayCard } from './cards';
+import { afterResponse } from './after-response';
 import { finalizePackLineup } from '@/lib/packs/generation';
 import { restockPackCatalogue } from './pack-resolver';
 
@@ -130,16 +132,21 @@ async function dealWithTopUps(
   requestedRarities: RarityTier[],
   cards: DisplayCard[],
   random: () => number,
-  catalogue: { source: PackOpening['source']; notice: string | null },
+  catalogue: CardCollection,
 ): Promise<PackOpening> {
   // Instant openings: deal from local stock only (walk-down for thin tiers,
   // short packs stay honest), and restock the catalogue in the background
-  // for future packs. The response never waits on Wikipedia.
-  void restockPackCatalogue(
-    requestedRarities,
-    countStock(cards),
-    new Set(cards.map((card) => card.wikiTitle)),
-  ).catch(() => undefined);
+  // for future packs. The response never waits on Wikipedia, and the restock
+  // starts once it is out: the server may stop work that outlives it. The
+  // whole catalogue is counted, not the few cards drawn, or every opening
+  // would fetch articles for tiers that already hold a million cards.
+  void afterResponse('pack-restock', () =>
+    restockPackCatalogue(
+      requestedRarities,
+      { ...countStock(cards), ...catalogue.stockByTier },
+      new Set(cards.map((card) => card.wikiTitle)),
+    ),
+  );
   return dealFromRarities(pack, seed, requestedRarities, cards, random, catalogue);
 }
 

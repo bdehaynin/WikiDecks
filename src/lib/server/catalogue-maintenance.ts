@@ -338,6 +338,7 @@ export const REQUEST_REPAIR_BATCH = 5_000;
 /** How long a warm server trusts a healthy probe before probing again. */
 const HEALTHY_PROBE_TTL_MS = 10 * 60_000;
 let healthyUntil = 0;
+let checking: Promise<void> | null = null;
 
 /** Test hook: forget the cached healthy probe. */
 export function forgetCatalogueHealth(): void {
@@ -353,19 +354,30 @@ export function forgetCatalogueHealth(): void {
  */
 export async function ensureCatalogueDerivedData(): Promise<void> {
   if (Date.now() < healthyUntil) return;
+  // Packs opened together share one check.
+  checking ??= checkCatalogue().finally(() => {
+    checking = null;
+  });
+  return checking;
+}
+
+async function checkCatalogue(): Promise<void> {
   try {
     // Existence probes, not counts: counting millions of cards on every pack
     // opening cost over a second at 300k cards and grows with the catalogue.
-    const [anySlot, anyCard, unkeyedCard, anyStat, triggers, taxonomyState] = await Promise.all([
+    const [anySlot, anyCard, unkeyedCards, anyStat, triggers, taxonomyState] = await Promise.all([
       prisma.packDrawSlot.findFirst({ select: { cardId: true } }),
       prisma.card.findFirst({ select: { id: true } }),
       // Only cards that have categories can gain keys: an article with no
       // categories keeps `[]` after a rewrite, so probing it would rerun the
-      // repair on every pack opening.
-      prisma.card.findFirst({
-        where: { categoryKeys: { isEmpty: true }, NOT: { categories: { isEmpty: true } } },
-        select: { id: true },
-      }),
+      // repair on every pack opening. Kept apart from the LIMIT: for one row
+      // PostgreSQL would sooner read the whole table, 45 s at 7 million cards.
+      prisma.$queryRaw<Array<{ id: string }>>`
+        WITH unkeyed AS MATERIALIZED (
+          SELECT id, categories FROM cards WHERE "categoryKeys" = '{}'
+        )
+        SELECT id FROM unkeyed WHERE cardinality(categories) > 0 LIMIT 1
+      `,
       prisma.categorySetStat.findFirst({ select: { category: true } }),
       prisma.$queryRaw<Array<{ tgname: string }>>`
         SELECT tgname FROM pg_trigger
@@ -382,7 +394,7 @@ export async function ensureCatalogueDerivedData(): Promise<void> {
       !legacyStatsPresent &&
       EXPECTED_CARD_TRIGGERS.every((name) => triggers.some((trigger) => trigger.tgname === name));
     const needsSlots = anyCard !== null && anySlot === null;
-    const needsKeys = unkeyedCard !== null;
+    const needsKeys = unkeyedCards.length > 0;
     const needsMemberships =
       Boolean(taxonomyState?.activeVersion) &&
       !triggers.some((trigger) => trigger.tgname === 'cards_assign_themed_pack_memberships');

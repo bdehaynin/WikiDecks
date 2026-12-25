@@ -186,7 +186,8 @@ function MemberMenu({
 }) {
   const { open, setOpen, root } = useMenu();
   return (
-    <div ref={root} className="relative">
+    // At the right edge: the menu opens to the left, and off the side of a phone from anywhere else.
+    <div ref={root} className="relative ml-auto">
       <button
         type="button"
         className="btn-ghost min-w-11 px-2"
@@ -248,7 +249,7 @@ function GuildMenu({
 }) {
   const { open, setOpen, root } = useMenu();
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative ml-auto">
       <button
         type="button"
         className="btn-ghost max-sm:min-w-11 max-sm:px-2"
@@ -265,7 +266,7 @@ function GuildMenu({
           role="menu"
           onKeyDown={moveInMenu}
           aria-label="Guild menu"
-          className="absolute left-0 z-20 mt-1 w-48 max-w-[calc(100vw-2rem)] rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border sm:left-auto sm:right-0"
+          className="absolute right-0 z-20 mt-1 w-48 rounded-lg bg-surface-raised p-1 shadow-lg ring-1 ring-surface-border"
         >
           {canEdit ? (
             <button
@@ -460,8 +461,8 @@ export function GuildHubDashboard({
   return (
     <div className="space-y-4">
       <header className="panel space-y-3 p-5 max-sm:p-4">
-        <div className="flex flex-wrap items-center gap-3 max-sm:flex-nowrap max-sm:gap-2">
-          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:text-lg max-sm:leading-tight">
+        <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
+          <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:basis-[6.5rem] max-sm:text-lg max-sm:leading-tight">
             <span translate="no">{guild.name}</span>
             {guild.tag ? (
               <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
@@ -521,7 +522,7 @@ export function GuildHubDashboard({
         ) : null}
         <nav
           aria-label="Guild sections"
-          className="flex gap-2 max-sm:-mx-1.5 max-sm:gap-1 sm:overflow-x-auto"
+          className="flex gap-2 max-sm:-mx-1.5 max-sm:flex-wrap max-sm:gap-1 sm:overflow-x-auto"
         >
           {TABS.map((t) => (
             <button
@@ -1055,7 +1056,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     setLoadingMore(false);
     setError('');
     setCards([]);
-    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0 })
+    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0, suggest: false })
       .then((r) => {
         if (active) {
           setCards(r.cards);

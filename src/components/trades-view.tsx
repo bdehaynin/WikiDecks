@@ -13,7 +13,7 @@
  * answerable.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
@@ -124,7 +124,19 @@ export function TradesView() {
   const refresh = useCallback(async () => {
     try {
       const next = await listTrades();
-      setBuckets(next);
+      // Older trades the player asked for stay on screen.
+      setBuckets((current) => {
+        const known = new Set(next.history.map((trade) => trade.id));
+        const older = current.history.filter((trade) => !known.has(trade.id));
+        const joined = older.length > 0 && older.length < current.history.length;
+        return joined
+          ? {
+              ...next,
+              history: [...next.history, ...older],
+              historyHasMore: current.historyHasMore,
+            }
+          : next;
+      });
       setLoaded(true);
       setError(null);
       if (!pickedFirstTab.current) {
@@ -162,6 +174,8 @@ export function TradesView() {
     window.history.replaceState(window.history.state, '', '/trades');
   }, [askedHistory]);
 
+  // Thirty finished trades take a slow phone most of a second to draw: the tab answers first.
+  const listTab = useDeferredValue(tab);
   const shownTab = useRef(tab);
   useEffect(() => {
     if (shownTab.current === tab) return;
@@ -222,9 +236,9 @@ export function TradesView() {
     );
   }
 
-  const visible = buckets[tab].slice(0, shownCount);
+  const visible = buckets[listTab].slice(0, shownCount);
   const hasMore =
-    buckets[tab].length > visible.length || (tab === 'history' && buckets.historyHasMore);
+    buckets[listTab].length > visible.length || (listTab === 'history' && buckets.historyHasMore);
 
   return (
     <div className="space-y-4">
@@ -317,14 +331,14 @@ export function TradesView() {
         <EmptyState
           icon={<ArrowLeftRight className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={
-            tab === 'incoming'
+            listTab === 'incoming'
               ? 'No incoming requests'
-              : tab === 'outgoing'
+              : listTab === 'outgoing'
                 ? 'No sent offers'
                 : 'No trade history yet'
           }
           action={
-            tab !== 'history' ? (
+            listTab !== 'history' ? (
               <button type="button" onClick={() => setShowLookup(true)} className="btn-primary">
                 <Plus className="h-4 w-4" aria-hidden />
                 New trade

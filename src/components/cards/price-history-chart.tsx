@@ -129,7 +129,12 @@ export function PriceHistoryChart({
         viewBox={`0 0 ${W} ${H}`}
         className="block h-auto w-full touch-pan-y overflow-visible text-sky-500 dark:text-sky-400"
         onPointerMove={(event) => nearestTo(event.clientX)}
-        onPointerLeave={() => setActive(null)}
+        onPointerDown={(event) => nearestTo(event.clientX)}
+        // A finger leaves as soon as it lifts: keep the price it asked for on screen.
+        onPointerLeave={(event) => {
+          if (event.pointerType !== 'touch') setActive(null);
+        }}
+        onPointerCancel={() => setActive(null)}
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

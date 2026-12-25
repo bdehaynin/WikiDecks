@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const adapter = vi.hoisted(() => vi.fn(function () {}));
 vi.mock('@prisma/adapter-pg', () => ({ PrismaPg: adapter }));
@@ -65,7 +66,18 @@ describe('deployment Preview database guard', () => {
       connectionString: 'postgresql://test:fake@ep-production.example.net/db?sslmode=verify-full',
       // A connection that never comes fails instead of hanging the request.
       connectionTimeoutMillis: 30_000,
+      onConnect: expect.any(Function),
     });
+  });
+  it('listens for errors on every connection, so a dropped one cannot stop the server', async () => {
+    const client = await configuredClient('production', 'ep-production.example.net', '');
+    await client.$disconnect();
+    const [{ onConnect }] = adapter.mock.calls[0] as unknown as [
+      { onConnect: (connection: EventEmitter) => void },
+    ];
+    const connection = new EventEmitter();
+    onConnect(connection);
+    expect(() => connection.emit('error', new Error('terminating connection'))).not.toThrow();
   });
   it('guards the Production endpoint when the source index is enabled', async () => {
     await expect(configuredProductionSourceIndexClient('ep-wrong.example.net')).rejects.toThrow(

@@ -531,6 +531,27 @@ it('uses image categories the profiles already carry and fetches none again', as
   });
 });
 
+it('keeps a photo filed under undressed minors out of the previews', async () => {
+  const imageUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg';
+  const previewWith = async (imageFileCategories: string[]) => {
+    query.mockClear();
+    profiles.mockImplementation(async (titles: string[]) =>
+      titles.map((title) => ({
+        ...({} as CardProfile),
+        wikiTitle: title,
+        imageUrl,
+        imageFileCategories,
+      })),
+    );
+    await runScheduledCatalogueEnrichment({ client, profiles, persist, maxArticles: 1 });
+    const insert = query.mock.calls.find(([sql]) =>
+      String(sql).startsWith('INSERT INTO catalogue_article_previews'),
+    )!;
+    return JSON.parse((insert[1] as string[])[1]!)[0].imageUrl;
+  };
+  expect(await previewWith(['Topless girls'])).toBeNull();
+});
+
 /** Committed cursors, in commit order: [index cursor, incomplete title, set title, count]. */
 function commits() {
   return query.mock.calls

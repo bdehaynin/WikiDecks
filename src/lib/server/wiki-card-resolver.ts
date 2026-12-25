@@ -22,11 +22,12 @@
  * discovery belongs in the catalogue, not the binder).
  */
 
-import { isArticleImage } from '@/lib/article-images';
+import { wikipediaArticleUrl } from '@/lib/card-details';
+import { articleImageFileName, isArticleImage } from '@/lib/article-images';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { primaryCategoryFor } from '@/lib/categories/popular';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
-import { isSensitiveArticle } from '@/lib/sensitivity';
+import { isSensitiveArticle, showsUndressedMinor } from '@/lib/sensitivity';
 import { prisma } from '@/lib/prisma';
 import {
   createWikipediaRequestBudget,
@@ -104,7 +105,7 @@ function toResolvedCard(row: {
     snippet: row.snippet,
     extract: row.extract,
     imageUrl: art.url,
-    pageUrl: row.pageUrl ?? `https://en.wikipedia.org/wiki/${row.wikiTitle.replace(/ /g, '_')}`,
+    pageUrl: row.pageUrl ?? wikipediaArticleUrl(row.wikiTitle),
     rarity: row.rarity,
     rarityLabel: RARITY_LABELS[row.rarity],
     raritySlug: RARITY_SLUGS[row.rarity],
@@ -159,12 +160,19 @@ export async function persistProfile(
     description: snippet,
     categories: profile.categories,
     fileCategories,
+    fileName: articleImageFileName(profile.thumbnailUrl ?? profile.imageUrl ?? ''),
     extract: profile.extract,
   });
+  const picture = showsUndressedMinor(fileCategories)
+    ? null
+    : (profile.thumbnailUrl ?? profile.imageUrl);
   // No batch context for popularity ranking on demand: the alphabetically
   // first non-maintenance category stands in until the next re-seed ranks
   // the full catalogue properly.
   const primaryCategory = primaryCategoryFor(profile.categories, new Map());
+  // Every file page has categories (its licence at least), so none means that the lookup failed.
+  // Then the stored picture stays, and so does its blur.
+  const pictureUnread = picture !== null && !profile.isCustomArtwork && fileCategories.length === 0;
   const created = await prisma.card.upsert({
     where: { wikiTitle: profile.wikiTitle },
     create: {
@@ -172,7 +180,7 @@ export async function persistProfile(
       displayTitle: profile.displayTitle,
       snippet,
       extract: profile.extract,
-      imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
+      imageUrl: picture,
       customImageUrl: profile.customImageUrl,
       isCustomArtwork: profile.isCustomArtwork,
       isSensitive,
@@ -200,21 +208,26 @@ export async function persistProfile(
             displayTitle: profile.displayTitle,
             snippet,
             extract: profile.extract,
-            imageUrl: profile.thumbnailUrl ?? profile.imageUrl,
-            isSensitive,
+            ...(pictureUnread ? {} : { imageUrl: picture }),
+            ...(pictureUnread && !isSensitive ? {} : { isSensitive }),
           }),
       ...(profile.customImageUrl
         ? { customImageUrl: profile.customImageUrl, isCustomArtwork: true }
         : {}),
       rarity: profile.rarity,
       articleBytes: profile.metrics?.sizeBytes,
-      qScore: profile.qScore ?? 25,
-      qualitySource: profile.qualitySource ?? 'fallback',
+      // Without an answer about quality, the score read last time beats a guess.
+      ...(profile.degraded?.includes('quality')
+        ? {}
+        : {
+            qScore: profile.qScore ?? 25,
+            qualitySource: profile.qualitySource ?? 'fallback',
+            def: profile.def,
+          }),
       revisionId: profile.revisionId ?? null,
       statsVersion: 2,
       statsSourceIndexId: profile.statsSourceIndexId ?? null,
       atk: profile.atk,
-      def: profile.def,
       pageviews: profile.pageviews,
       categories: profile.categories,
       ...(primaryCategory ? { primaryCategory } : {}),
