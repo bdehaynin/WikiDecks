@@ -50,6 +50,8 @@ import {
   type SetCardView,
   type CollectionSetView,
 } from '@/lib/api-client';
+import { matchesBlockedWords } from '@/lib/content-preferences';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import {
   ALBUM_MILESTONES,
   albumMilestoneLine,
@@ -82,6 +84,7 @@ import type { DisplayCard } from '@/lib/card-types';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { claimOrigin, flyCoins } from './coin-flight';
 import { WikiCard } from './wiki-card';
 import {
   CardGridSizeControl,
@@ -218,9 +221,12 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
   async function claim(category: string) {
     setClaiming(category);
+    // The set's window, when open, covers the list: coins leave from its button.
+    const origin = claimOrigin(`set-window:${category}`) ?? claimOrigin(`set:${category}`);
     try {
       const result = await claimSetReward(category);
       setCoins(result.coins);
+      flyCoins(origin);
       notify(
         `Set complete: +${formatWikicoins(result.reward)} and the “${result.rewardTitle}” title.`,
         'success',
@@ -411,10 +417,9 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               key={set.category}
               className={cn(
                 'panel relative space-y-3 overflow-hidden p-4',
-                set.complete && !set.claimed && 'ring-2 ring-emerald-400/60',
+                set.complete && !set.claimed && 'ring-2 ring-amber-400/70',
               )}
             >
-              {set.complete ? <CompleteStamp claimed={set.claimed} /> : null}
               <button
                 type="button"
                 onClick={() => openSet(set)}
@@ -426,6 +431,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     : `${set.category}: view its ${formatNumber(set.total)} cards`
                 }
               >
+                <SetCover covers={set.covers ?? []} />
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-base font-semibold text-ink">{set.category}</h2>
@@ -474,6 +480,9 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                   </p>
                 )}
               </button>
+              {set.complete ? (
+                <CompleteStamp claimed={set.claimed} onCover={Boolean(set.covers?.length)} />
+              ) : null}
 
               {signedIn ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -487,19 +496,12 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       {formatNumber(missing)} more to go
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => void claim(set.category)}
-                      disabled={claiming !== null}
-                      className="btn-primary !px-3 !py-1.5 text-xs"
-                    >
-                      {claiming === set.category ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                      ) : (
-                        <Award className="h-3.5 w-3.5" aria-hidden />
-                      )}
-                      {claiming === set.category ? 'Claiming…' : 'Claim'}
-                    </button>
+                    <ClaimSetButton
+                      set={set}
+                      origin={`set:${set.category}`}
+                      claiming={claiming}
+                      onClaim={(category) => void claim(category)}
+                    />
                   )}
                   {missing > set.wishlisted ? (
                     <button
@@ -541,6 +543,8 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
           set={open}
           signedIn={signedIn}
           isPro={isPro}
+          claiming={claiming}
+          onClaim={(category) => void claim(category)}
           onClose={closeSet}
           onDiscovered={() => void refresh()}
         />
@@ -569,12 +573,16 @@ function SetCardsPopup({
   set,
   signedIn,
   isPro,
+  claiming,
+  onClaim,
   onClose,
   onDiscovered,
 }: {
   set: CollectionSetView;
   signedIn: boolean;
   isPro: boolean;
+  claiming: string | null;
+  onClaim: (category: string) => void;
   onClose: () => void;
   onDiscovered: () => void;
 }) {
@@ -695,6 +703,14 @@ function SetCardsPopup({
               complete={set.complete}
               label={`${set.category}: ${formatNumber(set.owned)} of ${formatNumber(set.total)} collected`}
             />
+            {set.complete && !set.claimed ? (
+              <ClaimSetButton
+                set={set}
+                origin={`set-window:${set.category}`}
+                claiming={claiming}
+                onClaim={onClaim}
+              />
+            ) : null}
           </div>
         ) : (
           <p className="font-mono text-xs tabular-nums text-ink-muted">
@@ -1160,15 +1176,83 @@ export function AlbumFilterChips({
 }
 
 /** A tilted rubber stamp on a finished set; it lands once, then stays. */
-export function CompleteStamp({ claimed }: { claimed: boolean }) {
+/** The set's best known pictures, side by side across the top of its tile. */
+function SetCover({ covers }: { covers: NonNullable<CollectionSetView['covers']> }) {
+  const [blur] = useArtworkBlur();
+  const [words] = useBlockedWords();
+  const [broken, setBroken] = useState<readonly string[]>([]);
+  const shown = covers.filter((cover) => !broken.includes(cover.imageUrl));
+  if (shown.length === 0) return null;
+  return (
+    <span aria-hidden className="-mx-4 -mt-4 mb-3 flex h-20 gap-0.5 overflow-hidden">
+      {shown.map((cover) => (
+        <span key={cover.imageUrl} className="min-w-0 flex-1 overflow-hidden bg-surface-sunken">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small remote thumbnail */}
+          <img
+            src={cover.imageUrl}
+            alt=""
+            loading="lazy"
+            onError={() => setBroken((current) => [...current, cover.imageUrl])}
+            className={cn(
+              'h-full w-full object-cover object-[50%_25%]',
+              blur && matchesBlockedWords(words, cover.title) && 'blur-[8px]',
+            )}
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Collects a finished set's reward; coins fly from it to the balance. */
+function ClaimSetButton({
+  set,
+  origin,
+  claiming,
+  onClaim,
+}: {
+  set: CollectionSetView;
+  origin: string;
+  claiming: string | null;
+  onClaim: (category: string) => void;
+}) {
+  const busy = claiming === set.category;
+  return (
+    <button
+      type="button"
+      data-claim-origin={origin}
+      onClick={() => onClaim(set.category)}
+      disabled={claiming !== null}
+      className="btn-primary !px-3 !py-1.5 text-xs"
+    >
+      {busy ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+      ) : (
+        <Award className="h-3.5 w-3.5" aria-hidden />
+      )}
+      {busy ? 'Claiming…' : `Claim ${formatNumber(set.reward)}`}
+    </button>
+  );
+}
+
+export function CompleteStamp({
+  claimed,
+  onCover = false,
+}: {
+  claimed: boolean;
+  /** Over the set's pictures, clear of its progress bar and buttons. */
+  onCover?: boolean;
+}) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute -right-1 bottom-12 z-10 -rotate-12 rounded-md border-2 px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-[0.2em] motion-safe:animate-stamp-in',
-        claimed
-          ? 'border-emerald-600/50 text-emerald-700/60 dark:border-emerald-300/40 dark:text-emerald-300/60'
-          : 'border-emerald-600 bg-emerald-50/80 text-emerald-700 dark:border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300',
+        'pointer-events-none absolute right-3 z-10 !mt-0 -rotate-12 rounded-md border-2 px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-[0.2em]',
+        claimed ? 'opacity-80' : 'motion-safe:animate-stamp-in',
+        onCover ? 'top-7' : 'bottom-5',
+        onCover && 'border-amber-300 bg-slate-950/80 text-amber-200',
+        !onCover &&
+          'border-amber-600 bg-amber-50/80 text-amber-800 dark:border-amber-300 dark:bg-amber-950/60 dark:text-amber-200',
       )}
     >
       Complete

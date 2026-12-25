@@ -18,6 +18,11 @@
  * `sky`) is the only accent colour - gold stays reserved for PRO/Legendary.
  */
 @layer base {
+  /* An icon beside text that wraps keeps its size: on narrow phones it was squeezed to a dot. */
+  svg.lucide {
+    flex-shrink: 0;
+  }
+
   :root {
     color-scheme: light;
 
@@ -196,6 +201,11 @@
      border that the panel's forced horizontal clip would cut off. */
   :focus-visible {
     @apply outline-none ring-2 ring-inset ring-sky-500;
+  }
+
+  /* Text and windows that only code can focus, for screen readers: not a control to show. */
+  [tabindex='-1']:not(a, button, input, select, textarea, [role]):focus-visible {
+    @apply ring-0;
   }
 
   ::selection {

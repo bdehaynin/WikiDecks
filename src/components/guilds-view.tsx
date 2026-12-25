@@ -31,6 +31,7 @@ import {
   listGuilds,
   postGuildMessage,
   type GuildChatMessage,
+  type GuildRosterEntry,
   type GuildListEntry,
   type MyGuild,
 } from '@/lib/api-client';
@@ -48,6 +49,7 @@ import { NewMessagesButton } from './new-messages-button';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { useToast } from './toast-provider';
+import { UserAvatar } from './user-avatar';
 import { useDialogControls } from './use-dialog-controls';
 import { useStayAtEnd } from './use-stay-at-end';
 
@@ -152,7 +154,7 @@ export function GuildsView() {
         <GuildHubDashboard
           guild={myGuild}
           onChanged={refresh}
-          chat={<GuildChat guildId={myGuild.id} />}
+          chat={<GuildChat guildId={myGuild.id} roster={myGuild.roster} />}
         />
       ) : (
         <>
@@ -278,7 +280,7 @@ function GuildBrowser({
               {guild.description ? (
                 <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
               ) : null}
-              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+              <dl className="mt-auto flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
                 <div>
                   <dt className="sr-only">Members</dt>
                   <dd>
@@ -294,7 +296,7 @@ function GuildBrowser({
                     cards
                   </dd>
                 </div>
-                <div className="ml-auto">
+                <div>
                   <dt className="sr-only">Weekly score</dt>
                   <dd className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
                     {formatNumber(guild.score)} pts / week
@@ -535,24 +537,47 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 /** Messages per read (`getGuildMessages`): a full page may hide earlier ones. */
 const CHAT_PAGE = 50;
 
+function photoOf(author: GuildChatMessage['author'], roster: readonly GuildRosterEntry[]) {
+  const member = roster.find((entry) => entry.userId === author.id);
+  return { username: author.username, src: member?.avatar, avatarCard: member?.avatarCard };
+}
+
 /** Memoized: typing a message must not draw hundreds of loaded ones again. */
-const GuildMessages = memo(function GuildMessages({ messages }: { messages: GuildChatMessage[] }) {
+const GuildMessages = memo(function GuildMessages({
+  messages,
+  roster,
+}: {
+  messages: GuildChatMessage[];
+  roster: readonly GuildRosterEntry[];
+}) {
   return messages.map((message, index) => (
     <div key={message.id} className="text-sm">
       <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
-      <span translate="no" className="font-medium text-blue-700 dark:text-blue-300">
-        {message.author.username}
-      </span>{' '}
-      {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
-      <span className="text-[11px] tabular-nums text-ink-muted">
-        {formatClock(message.createdAt)}
-      </span>
-      <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
+      <div className="flex items-start gap-2.5">
+        <UserAvatar {...photoOf(message.author, roster)} size={32} className="mt-0.5" />
+        <div className="min-w-0 flex-1">
+          <span translate="no" className="font-medium text-blue-700 dark:text-blue-300">
+            {message.author.username}
+          </span>{' '}
+          {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
+          <span className="text-[11px] tabular-nums text-ink-muted">
+            {formatClock(message.createdAt)}
+          </span>
+          <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
+        </div>
+      </div>
     </div>
   ));
 });
 
-function GuildChat({ guildId }: { guildId: string }) {
+function GuildChat({
+  guildId,
+  roster,
+}: {
+  guildId: string;
+  /** Where the photos come from: the chat itself reloads too often to carry them. */
+  roster: readonly GuildRosterEntry[];
+}) {
   const myId = useSession().data?.user?.id;
   const [messages, setMessages] = useState<GuildChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -689,7 +714,7 @@ function GuildChat({ guildId }: { guildId: string }) {
         <div
           ref={logRef}
           onScroll={onLogScroll}
-          className="flex max-h-80 min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
+          className="flex max-h-[clamp(12rem,calc(100dvh-29rem),32rem)] min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
           role="log"
           tabIndex={0}
           aria-live="polite"
@@ -706,7 +731,7 @@ function GuildChat({ guildId }: { guildId: string }) {
             </button>
           ) : null}
           {messages.length > 0 ? (
-            <GuildMessages messages={messages} />
+            <GuildMessages messages={messages} roster={roster} />
           ) : (
             <p className="py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'

@@ -74,11 +74,12 @@ import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import type { DisplayCard } from '@/lib/card-types';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatDayShort, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { PLAYER_AUCTION_SALE_EVENT, usePlayer } from './player-provider';
 import {
+  CardGridLoading,
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
@@ -150,11 +151,81 @@ function timeLeft(expiresAt: string, now: number): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 60) {
     const seconds = Math.floor((ms % 60_000) / 1000);
+    if (minutes === 0) return `${seconds}s`;
     return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours}h ${minutes % 60}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/** The lot closes within a minute: its clock stands out. */
+function lastMinute(expiresAt: string, now: number): boolean {
+  const ms = new Date(expiresAt).getTime() - now;
+  return ms > 0 && ms < 60_000;
+}
+
+/** What the bid form gives way to at the close: who got the card, and what is next. */
+function LotEnded({ auction, onBack }: { auction: AuctionListing; onBack: () => void }) {
+  const settled = auction.status !== 'ACTIVE';
+  const sold = auction.currentBid > 0 && !['CANCELLED', 'EXPIRED'].includes(auction.status);
+  const won = sold && Boolean(auction.isHighestBidder);
+  const title = won
+    ? `You won ${auction.card.displayTitle}!`
+    : auction.isSeller && sold
+      ? 'Sold!'
+      : 'This auction has ended';
+  const detail = won
+    ? settled
+      ? 'The card is in your collection.'
+      : 'The card is on its way to your collection.'
+    : auction.isSeller
+      ? sold
+        ? settled
+          ? 'The WikiCoins are in your balance.'
+          : 'The WikiCoins are on their way.'
+        : settled
+          ? 'Nobody bid. The card is still yours.'
+          : 'Checking the result…'
+      : sold && auction.highestBidder
+        ? `${auction.highestBidder.username} won the card.`
+        : 'Bidding is closed.';
+  const celebrate = won || (auction.isSeller && sold);
+  return (
+    <div
+      role="status"
+      className={cn(
+        'panel flex flex-col items-center gap-2 p-5 text-center',
+        celebrate && 'border-amber-400/60 bg-amber-400/10',
+      )}
+    >
+      {celebrate ? (
+        <Trophy
+          className="h-12 w-12 text-amber-600 motion-safe:animate-trophy-land dark:text-amber-300"
+          aria-hidden
+        />
+      ) : null}
+      <p
+        className={cn(
+          'font-display font-bold text-ink [overflow-wrap:anywhere]',
+          celebrate ? 'text-2xl' : 'text-lg',
+        )}
+      >
+        {title}
+      </p>
+      <p className="text-sm text-ink-secondary">{detail}</p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        {won ? (
+          <Link href="/collection" prefetch={false} className="btn-primary">
+            See my collection
+          </Link>
+        ) : null}
+        <button type="button" onClick={onBack} className="btn-ghost">
+          Back to the market
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -936,10 +1007,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
               {/* -------------------------------------------------------------- Grid */}
               {isLoading && auctions.length === 0 ? (
-                <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-                  <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-                  <span className="sr-only">Loading auctions</span>
-                </div>
+                <CardGridLoading size={gridSize} label="Loading auctions" />
               ) : auctions.length > 0 ? (
                 <ul className={cardGridClassName(gridSize)}>
                   {auctions.map((auction) => (
@@ -1006,8 +1074,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               salesLoading={salesLoading}
               isLoading={listingsLoading}
               now={now}
-              onRefresh={() => void refreshListings()}
-              onRefreshSales={() => void refreshPastSales()}
               onOpenAuction={openLot}
               onOpenDetails={setDetails}
             />
@@ -1250,7 +1316,14 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             <Timer className="h-3 w-3" aria-hidden />
             Time left
           </p>
-          <p className="mt-0.5 text-sm font-medium tabular-nums text-ink-secondary">
+          <p
+            className={cn(
+              'mt-0.5 text-sm font-medium tabular-nums',
+              lastMinute(auction.expiresAt, now)
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-ink-secondary',
+            )}
+          >
             {timeLeft(auction.expiresAt, now)}
           </p>
         </div>
@@ -1279,11 +1352,13 @@ function EndedMeta({
   sold,
   soldLabel = 'Sold for',
   amount,
+  endedAt,
   byLine,
 }: {
   sold: boolean;
   soldLabel?: string;
   amount: number;
+  endedAt: string;
   byLine?: React.ReactNode;
 }) {
   return (
@@ -1306,9 +1381,11 @@ function EndedMeta({
         <div className="shrink-0 sm:text-right">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
-            Status
+            Ended
           </p>
-          <p className="mt-0.5 text-sm font-medium text-ink-secondary">Ended</p>
+          <p className="mt-0.5 whitespace-nowrap text-sm font-medium text-ink-secondary">
+            {formatDayShort(endedAt)}
+          </p>
         </div>
       </div>
       {byLine ? <p className="truncate text-ink-muted">{byLine}</p> : null}
@@ -1336,8 +1413,6 @@ function MyListingsPanel({
   salesLoading,
   isLoading,
   now,
-  onRefresh,
-  onRefreshSales,
   onOpenAuction,
   onOpenDetails,
 }: {
@@ -1352,14 +1427,11 @@ function MyListingsPanel({
   salesLoading: boolean;
   isLoading: boolean;
   now: number;
-  onRefresh: () => void;
-  onRefreshSales: () => void;
   onOpenAuction: (auction: AuctionListing) => void;
   onOpenDetails: (auction: AuctionListing) => void;
 }) {
   const showingSales = view === 'sales';
   const refreshing = showingSales ? salesLoading : isLoading;
-  const refresh = showingSales ? onRefreshSales : onRefresh;
   return (
     <div className="space-y-4">
       <div
@@ -1381,17 +1453,6 @@ function MyListingsPanel({
           }
         />
       </div>
-      <div className="panel flex flex-wrap items-center gap-3 p-4">
-        <div className="min-w-[12rem] flex-1">
-          <h2 className="text-sm font-semibold text-ink">
-            {showingSales ? 'Past sales' : 'Active listings'}
-          </h2>
-        </div>
-        <button type="button" onClick={refresh} className="btn-ghost">
-          Refresh
-        </button>
-      </div>
-
       {refreshing && (showingSales ? pastSales.length === 0 : listings.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
@@ -1412,6 +1473,7 @@ function MyListingsPanel({
               <EndedMeta
                 sold
                 amount={auction.currentBid}
+                endedAt={auction.expiresAt}
                 byLine={
                   auction.highestBidder ? (
                     <>
@@ -1536,23 +1598,15 @@ function LiveBidsSection({
                     </p>
                   </div>
                 </div>
-                <p className="flex items-center justify-between gap-2 text-ink-muted">
-                  <span className="whitespace-nowrap">
-                    <span className="max-sm:hidden">Your bid</span>
-                    <span className="sm:hidden">Bid</span>{' '}
-                    <span className="text-ink-secondary">{formatNumber(bid.myBid ?? 0)}</span>
-                  </span>
-                  <span
-                    className={cn(
-                      'shrink-0 font-semibold',
-                      bid.winning
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-red-600 dark:text-red-300',
-                    )}
-                  >
-                    {bid.winning ? 'Winning' : 'Outbid'}
-                  </span>
-                </p>
+                {bid.winning ? (
+                  // The current bid above is theirs: no need to say the number twice.
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-300">Winning</p>
+                ) : (
+                  <p className="flex flex-wrap items-center justify-between gap-x-2 text-ink-muted">
+                    <span className="font-semibold text-red-600 dark:text-red-300">Outbid</span>
+                    <span className="whitespace-nowrap">You: {formatNumber(bid.myBid ?? 0)}</span>
+                  </p>
+                )}
                 {bid.myMaxBid ? (
                   <p className="text-ink-muted">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
                 ) : null}
@@ -1614,6 +1668,7 @@ function WonBidsSection({
                 sold
                 soldLabel="Won for"
                 amount={bid.currentBid}
+                endedAt={bid.expiresAt}
                 byLine={
                   <>
                     Sold by{' '}
@@ -1678,6 +1733,7 @@ function BidHistorySection({
                 sold={isSoldBid(bid)}
                 soldLabel={bid.winning ? 'Won for' : 'Sold for'}
                 amount={isSoldBid(bid) ? bid.currentBid : bid.startingBid}
+                endedAt={bid.expiresAt}
                 byLine={
                   <>
                     Sold by{' '}
@@ -1997,12 +2053,14 @@ function AuctionPage({
               ) : (
                 <>
                   Listed by{' '}
-                  <span
+                  <Link
+                    href={`/profile?userId=${encodeURIComponent(auction.seller.id)}`}
+                    prefetch={false}
                     translate="no"
-                    className="font-semibold text-emerald-700 dark:text-emerald-300"
+                    className="font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
                   >
                     {auction.seller.username}
-                  </span>
+                  </Link>
                 </>
               )}
             </p>
@@ -2011,22 +2069,31 @@ function AuctionPage({
           <div className="panel space-y-2 px-4 py-3">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm text-ink-muted">
-                {hasBids ? 'Current bid' : 'Starting bid'}
+                {hasBids ? (isClosed ? 'Final price' : 'Current bid') : 'Starting bid'}
               </span>
               <span className="inline-flex items-center gap-1.5 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
                 <WikicoinIcon className="h-5 w-5" />
                 {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="inline-flex items-center gap-2 text-ink-muted">
-                <Timer className="h-4 w-4" aria-hidden />
-                Time left
-              </span>
-              <span className="font-semibold tabular-nums text-ink-body">
-                {timeLeft(auction.expiresAt, now)}
-              </span>
-            </div>
+            {!isClosed ? (
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="inline-flex items-center gap-2 text-ink-muted">
+                  <Timer className="h-4 w-4" aria-hidden />
+                  Time left
+                </span>
+                <span
+                  className={cn(
+                    'font-semibold tabular-nums',
+                    lastMinute(auction.expiresAt, now)
+                      ? 'text-lg text-amber-700 dark:text-amber-300'
+                      : 'text-ink-body',
+                  )}
+                >
+                  {timeLeft(auction.expiresAt, now)}
+                </span>
+              </div>
+            ) : null}
             {!isClosed ? <BidStanding auction={auction} className="text-sm" /> : null}
             {!isClosed && auction.myMaxBid ? (
               <p className="text-sm text-ink-muted">
@@ -2035,7 +2102,9 @@ function AuctionPage({
             ) : null}
           </div>
 
-          {auction.isSeller ? (
+          {isClosed ? (
+            <LotEnded auction={auction} onBack={onBack} />
+          ) : auction.isSeller ? (
             <div className="panel space-y-3 p-4">
               {!hasBids ? (
                 <button
@@ -2051,22 +2120,6 @@ function AuctionPage({
                   Your listing has bids. Payment is credited automatically after it ends.
                 </p>
               )}
-            </div>
-          ) : isClosed ? (
-            <div className="panel space-y-3 p-4 text-center">
-              <>
-                <p className="text-sm font-semibold text-ink-body">This auction has ended.</p>
-                <p className="text-xs text-ink-muted">
-                  {auction.isHighestBidder
-                    ? auction.status === 'COMPLETED'
-                      ? 'You won. The card is in your collection.'
-                      : 'You won. The card is on its way to your collection.'
-                    : 'Bidding is closed.'}
-                </p>
-                <button type="button" onClick={onBack} className="btn-ghost mx-auto px-5">
-                  Back to the market
-                </button>
-              </>
             </div>
           ) : (
             <form

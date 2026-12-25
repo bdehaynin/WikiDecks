@@ -31,6 +31,7 @@ import {
   type DirectMessageView,
   type MessageThreadView,
 } from '@/lib/api-client';
+import { timeAgo } from '@/lib/friends-feed';
 import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { announceUnreadMessages } from '@/lib/unread-messages-event';
@@ -232,6 +233,12 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                     <span translate="no" className="min-w-0 flex-1 truncate font-medium">
                       {thread.username}
                     </span>
+                    <time
+                      dateTime={thread.lastMessage.createdAt}
+                      className="shrink-0 text-xs text-ink-muted"
+                    >
+                      {timeAgo(thread.lastMessage.createdAt)}
+                    </time>
                     {thread.unread > 0 ? (
                       <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
                         {thread.unread}

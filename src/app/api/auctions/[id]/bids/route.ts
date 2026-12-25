@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
 import { prisma } from '@/lib/prisma';
 
 export const runtime = 'nodejs';
@@ -43,7 +44,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         id: true,
         amount: true,
         createdAt: true,
-        bidder: { select: { id: true, username: true } },
+        bidder: {
+          select: {
+            id: true,
+            username: true,
+            avatarCardId: true,
+            avatarFocalX: true,
+            avatarFocalY: true,
+            avatarCard: { select: avatarCardSelect },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -55,6 +65,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         amount: bid.amount,
         bidder: bid.bidder.username,
         bidderId: bid.bidder.id,
+        avatarCard: toAvatarCardView(bid.bidder),
         createdAt: bid.createdAt.toISOString(),
       })),
     });

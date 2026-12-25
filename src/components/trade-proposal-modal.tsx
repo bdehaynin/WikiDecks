@@ -34,6 +34,7 @@ import type { RarityTier } from '@/lib/scoring';
 import { copyTags } from '@/lib/collection-groups';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { TRADE_NOTE_MAX_LENGTH, tradeNotePresets } from '@/lib/trades';
+import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { cn } from '@/lib/cn';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
@@ -120,6 +121,51 @@ function parseCoins(raw: string): number | null {
   return value;
 }
 
+/** The cards picked on one side, by name, so they can be checked without scrolling for them. */
+function PickedCards({
+  label,
+  selected,
+  seen,
+  onRemove,
+}: {
+  label: string;
+  selected: ReadonlySet<string>;
+  seen: ReadonlyMap<string, Entry>;
+  onRemove: (id: string) => void;
+}) {
+  if (selected.size === 0) return null;
+  const known = [...selected].flatMap((id) => seen.get(id) ?? []);
+  const unknown = selected.size - known.length;
+  return (
+    <div role="group" aria-label={label} className="flex shrink-0 items-center gap-1.5">
+      <span className="text-xs text-ink-muted">{label}</span>
+      {known.map((entry) => (
+        <button
+          key={entry.userCardId}
+          type="button"
+          onClick={() => onRemove(entry.userCardId)}
+          aria-label={`Remove ${entry.displayTitle}`}
+          className="inline-flex max-w-44 items-center gap-1.5 rounded-full bg-surface-sunken py-1.5 pl-2.5 pr-2 text-xs text-ink-body ring-1 ring-inset ring-surface-border transition-colors hover:text-ink"
+        >
+          <span
+            aria-hidden
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: RARITY_COLORS[entry.rarity].base }}
+          />
+          <span translate="no" className="truncate">
+            {entry.displayTitle}
+          </span>
+          {entry.copyTag ? <span className="text-ink-muted">{entry.copyTag}</span> : null}
+          <X className="h-3 w-3 shrink-0 text-ink-muted" aria-hidden />
+        </button>
+      ))}
+      {unknown > 0 ? (
+        <span className="text-xs tabular-nums text-ink-muted">+{formatNumber(unknown)} more</span>
+      ) : null}
+    </div>
+  );
+}
+
 export function TradeProposalModal({
   receiverId,
   receiverUsername,
@@ -143,6 +189,8 @@ export function TradeProposalModal({
   const [selectedTheirs, setSelectedTheirs] = useState<Set<string>>(
     new Set(counter?.theirCardIds ?? []),
   );
+  // Every card seen so far: a search replaces the lists, but picked cards stay picked.
+  const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(new Map());
   const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
@@ -224,6 +272,14 @@ export function TradeProposalModal({
     // Counter prefill is fixed for the modal lifetime; changing search never
     // clears selected copies, even when they are outside the current page.
   }, [receiverId, debouncedSearch, rarity, filter]);
+
+  useEffect(() => {
+    setSeen((previous) => {
+      const next = new Map(previous);
+      for (const entry of [...(mine ?? []), ...(theirs ?? [])]) next.set(entry.userCardId, entry);
+      return next;
+    });
+  }, [mine, theirs]);
 
   async function loadMore() {
     const current = tab === 'mine' ? mine : theirs;
@@ -458,7 +514,7 @@ export function TradeProposalModal({
                   { id: 'mine', label: 'My cards', count: selectedMine.size },
                   {
                     id: 'theirs',
-                    label: `${receiverUsername}'s cards`,
+                    label: 'Their cards',
                     count: selectedTheirs.size,
                   },
                 ] as const
@@ -508,7 +564,7 @@ export function TradeProposalModal({
                     if (event.key === 'Enter') event.preventDefault();
                   }}
                   placeholder="Search…"
-                  aria-label={`Search ${tab === 'mine' ? 'my cards' : `${receiverUsername}'s cards`}`}
+                  aria-label={tab === 'mine' ? 'Search my cards' : 'Search their cards'}
                   className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
@@ -657,6 +713,23 @@ export function TradeProposalModal({
               </div>
             </div>
 
+            {selectedMine.size + selectedTheirs.size > 0 ? (
+              <div className="flex shrink-0 items-center gap-4 overflow-x-auto pb-1">
+                <PickedCards
+                  label="You give"
+                  selected={selectedMine}
+                  seen={seen}
+                  onRemove={(id) => toggle(selectedMine, id, setSelectedMine)}
+                />
+                <PickedCards
+                  label="You get"
+                  selected={selectedTheirs}
+                  seen={seen}
+                  onRemove={(id) => toggle(selectedTheirs, id, setSelectedTheirs)}
+                />
+              </div>
+            ) : null}
+
             {/* Folded on phones, so the cards keep the room. */}
             {noteOpen || note ? null : (
               <button
@@ -737,7 +810,7 @@ export function TradeProposalModal({
                     myCoinsValue === 0 &&
                     theirCoinsValue === 0)
                 }
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary flex-1"
               >
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                 {isSubmitting

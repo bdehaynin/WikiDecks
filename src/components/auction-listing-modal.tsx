@@ -14,7 +14,7 @@ import {
 import { getWholeCollection } from '@/lib/whole-collection';
 import type { DisplayCard } from '@/lib/card-types';
 import { copyTags } from '@/lib/collection-groups';
-import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
 import { AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
@@ -235,8 +235,8 @@ export function AuctionListingModal({
             </span>
           </div>
 
-          <div className="grid gap-4 rounded-2xl border border-surface-border bg-surface-sunken p-3 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:p-4">
-            <div className="mx-auto w-32 sm:w-36">
+          <div className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-4 rounded-2xl border border-surface-border bg-surface-sunken p-3 sm:grid-cols-[140px_minmax(0,1fr)] sm:p-4">
+            <div className="mx-auto w-28 sm:w-36">
               {selectedCard ? (
                 <WikiCard card={selectedCard} interactive={false} size="md" action={null} />
               ) : (
@@ -263,18 +263,18 @@ export function AuctionListingModal({
                     Average sale
                   </p>
                   <p className="mt-0.5 flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 sm:justify-end">
+                    {averageSale?.count ? <WikicoinIcon className="h-4 w-4" aria-hidden /> : null}
                     {averageLoading
                       ? 'Loading…'
                       : averageFailed
                         ? 'Unavailable'
                         : averageSale?.count
-                          ? formatWikicoins(averageSale.average)
+                          ? formatNumber(averageSale.average)
                           : 'No sales yet'}
-                    {averageSale?.count ? <WikicoinIcon className="h-4 w-4" aria-hidden /> : null}
                   </p>
                   {averageSale?.count ? (
                     <p className="text-[11px] text-ink-muted">
-                      From {averageSale.count} completed sales
+                      From {formatCount(averageSale.count, 'completed sale')}
                     </p>
                   ) : null}
                 </div>

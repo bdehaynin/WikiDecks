@@ -6,19 +6,21 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { CircleHelp, Swords, Users, Zap } from 'lucide-react';
 import { formatCount } from '@/lib/format';
+import { formatTimeLeft } from '@/lib/leaderboard-hints';
+import { serverNow } from '@/lib/server-clock';
 import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { UserAvatar } from '@/components/user-avatar';
+import { LoadError } from '@/components/load-error';
 import { ModalShell } from '@/components/modal-shell';
 import { BattleGate, LoadingBattle } from '@/components/wiki-battle-shared';
 import { useToast } from '@/components/toast-provider';
 import { LadderStandingLine } from '@/components/battle-ladder';
 import { RecentBattlesPanel } from '@/components/recent-battles';
-import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
+import { BattleRules } from '@/components/battle-rules';
 import { answerLost } from '@/lib/api-client';
 import { NEED_CARDS_MESSAGE } from '@/lib/wiki-battle';
-import { tacticalQuestionsForRarity } from '@/lib/battles';
-import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { FirstVisitGuide } from '@/components/first-visit-guide';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
@@ -138,7 +140,28 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const live = (
     hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? []
   ).sort((a, b) => Number(b.yourMove) - Number(a.yourMove));
+  const groups = hub?.parties.filter((p) => !['finished', 'cancelled'].includes(p.status)) ?? [];
+  const pastGroups = hub?.parties.filter((p) => !groups.includes(p)) ?? [];
   const history = hub?.battles.filter((b) => ['completed', 'cancelled'].includes(b.status)) ?? [];
+  function groupLinks(parties: BattleHub['parties']) {
+    return (
+      <div className="flex flex-wrap gap-3">
+        {parties.map((p) => (
+          <Link
+            key={p.code}
+            prefetch={false}
+            href={`/battle/group/${p.code}`}
+            className="btn-ghost ring-1 ring-surface-border"
+          >
+            <span className="font-mono tracking-widest">{p.code}</span>
+            <span className="text-xs text-ink-secondary">
+              {formatCount(p.players, 'player')} · {PARTY_STATUS[p.status] ?? p.status}
+            </span>
+          </Link>
+        ))}
+      </div>
+    );
+  }
   function rows(battles: BattleHub['battles']) {
     return (
       <ul className="divide-y divide-surface-border">
@@ -149,14 +172,24 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               href={`/battle/${b.id}`}
               className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
-              <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+              {b.expiresAt ? (
+                <UserAvatar username={b.opponent} avatarCard={b.opponentPhoto} size={36} />
+              ) : (
+                <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+              )}
               <span className="min-w-0 flex-1 items-center gap-3 sm:flex">
                 <span className="block min-w-0 flex-1 truncate font-medium text-ink">
                   vs {b.opponent}
                 </span>
-                <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
-                  {new Date(b.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-                </time>
+                {b.expiresAt ? (
+                  <time className="text-xs text-ink-muted" dateTime={b.expiresAt}>
+                    {formatTimeLeft(new Date(b.expiresAt).getTime() - serverNow())} left
+                  </time>
+                ) : (
+                  <time className="text-xs text-ink-muted" dateTime={b.createdAt}>
+                    {new Date(b.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                  </time>
+                )}
               </span>
               <span
                 className={`shrink-0 rounded-full px-3 py-1 text-xs ${b.status === 'completed' ? (b.winnerId === null ? 'bg-slate-500/15 text-ink-secondary' : b.winnerId === session?.user?.id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-600 dark:text-red-300') : b.yourMove ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200' : 'bg-blue-500/15 text-blue-700 dark:text-blue-200'}`}
@@ -238,7 +271,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             </button>
             <button
               type="button"
-              className="btn-ghost ring-1 ring-surface-border"
+              className="btn-ghost whitespace-nowrap ring-1 ring-surface-border max-sm:px-2"
               onClick={() => setModal('group')}
             >
               <Users className="h-4 w-4" aria-hidden />
@@ -274,7 +307,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
         </div>
         <TrendingPanel trending={trending} />
-        {error ? (
+        {error && !hub ? (
+          <LoadError message={error} onRetry={load} />
+        ) : error ? (
           <p role="alert" className="text-red-600 dark:text-red-300">
             {error}{' '}
             <button type="button" className="underline" onClick={() => void load()}>
@@ -291,24 +326,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 {rows(live)}
               </section>
             ) : null}
-            {hub.parties.length ? (
+            {groups.length ? (
               <section className="panel p-5">
-                <h2 className="mb-3 font-semibold text-ink">Your groups</h2>
-                <div className="flex flex-wrap gap-3">
-                  {hub.parties.map((p) => (
-                    <Link
-                      key={p.code}
-                      prefetch={false}
-                      href={`/battle/group/${p.code}`}
-                      className="btn-ghost ring-1 ring-surface-border"
-                    >
-                      <span className="font-mono tracking-widest">{p.code}</span>
-                      <span className="text-xs text-ink-secondary">
-                        {formatCount(p.players, 'player')} · {PARTY_STATUS[p.status] ?? p.status}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
+                <h2 className="mb-3 text-lg font-semibold text-ink">Your groups</h2>
+                {groupLinks(groups)}
               </section>
             ) : null}
             {history.length ? (
@@ -319,65 +340,18 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 {rows(history)}
               </section>
             ) : null}
+            {pastGroups.length ? (
+              <section className="panel p-5">
+                <h2 className="mb-3 text-lg font-semibold text-ink">Past group battles</h2>
+                {groupLinks(pastGroups)}
+              </section>
+            ) : null}
             <RecentBattlesPanel selfId={session?.user?.id ?? null} />
           </>
         ) : null}
         {modal === 'help' ? (
           <ModalShell title="How battles work" onClose={() => setModal(null)}>
-            <ol className="list-decimal space-y-3 pl-5 text-sm text-ink-secondary">
-              <li>
-                Challenge a friend, or any player from their profile if they accept challenges.
-                After acceptance, each player locks a deck of three cards about three different
-                articles. Starting HP is the sum of their DEF.
-              </li>
-              <li>
-                Players alternate attacks. Pick an unused card; your opponent answers questions
-                about its Wikipedia article, 20 seconds each. Rarer cards ask more:{' '}
-                {RARITY_TIERS.map(
-                  (tier) => `${RARITY_LABELS[tier]} ${tacticalQuestionsForRarity(tier)}`,
-                ).join(', ')}
-                . Each card attacks once.
-              </li>
-              <li>
-                Damage = ATK × wrong answers ÷ questions, rounded. A perfect defense blocks all
-                damage. A card linked on Wikipedia to another card in the same deck (one article
-                links to the other) attacks with +10% ATK.
-              </li>
-              <li>
-                A knockout wins immediately. After six attacks, compare remaining HP percentage,
-                then raw HP. An exact tie goes to the last defender.
-              </li>
-              <li>
-                The winner earns 50 WikiCoins; the loser earns 10. A player who forfeits earns
-                nothing, and a forfeit before the first attack is answered pays no one. Each move
-                has 24 hours: a player who lets the clock run out loses as if they had forfeited,
-                and if nobody has attacked yet the battle is a draw with no reward. An invitation
-                not accepted within 24 hours is cancelled.
-              </li>
-              <li>
-                Finished battles also count on the monthly ranked ladder: beating a higher-rated
-                player gains more rating. The same two players count up to {RATED_GAMES_PER_PAIR}{' '}
-                times a month, and a battle forfeited before the first attack is answered is
-                unrated.
-              </li>
-              <li>
-                Quick match pairs you at once with a player run by the game. It uses none of your
-                daily challenges, so you can play as many as you like. Your first quick matches each
-                day, as many as your daily challenges, pay the usual WikiCoins, and a win scores 100
-                guild and weekly points instead of 500; later ones are practice, with no WikiCoins
-                or points. Quick matches never count on the ladder. WikiDecks includes players run
-                by the game, so there is always someone to play or trade with. They accept friend
-                requests and battle challenges, accept trade offers that are fair to them, never
-                send messages, never appear in rankings, never bid on a lot you bid on, and never
-                bid above the fair price.
-              </li>
-              <li>
-                Groups have 3–300 players and up to 15 shared questions, with 15 seconds each.
-                Correct answers earn 10 points, 20 if at most half are correct, or 30 if fewer than
-                10% are correct. Group battles are just for fun: they pay no WikiCoins and do not
-                count in any ranking.
-              </li>
-            </ol>
+            <BattleRules />
           </ModalShell>
         ) : null}
         {modal === 'friends' ? (
@@ -393,13 +367,29 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             <ul className="max-h-80 space-y-2 overflow-y-auto">
               {friends
                 .filter((f) => f.username.toLowerCase().includes(search.toLowerCase()))
+                // Friends who can answer now come first.
+                .sort((a, b) => Number(b.online) - Number(a.online))
                 .map((f) => (
                   <li
                     key={f.userId}
                     className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken p-3"
                   >
-                    <span translate="no" className="text-ink">
-                      {f.username}
+                    <UserAvatar
+                      username={f.username}
+                      src={f.avatar}
+                      avatarCard={f.avatarCard}
+                      size={36}
+                      textClassName="text-sm"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span translate="no" className="block truncate text-ink">
+                        {f.username}
+                      </span>
+                      {f.online ? (
+                        <span className="block text-xs text-green-700 dark:text-green-300">
+                          Online
+                        </span>
+                      ) : null}
                     </span>
                     <button
                       type="button"

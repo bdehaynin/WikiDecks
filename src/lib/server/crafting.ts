@@ -112,6 +112,8 @@ export interface CraftedReward {
   pageviews: number;
   categories: string[];
   variant: CardVariant;
+  /** The player owned no copy of this card before the trade. */
+  newToCollection: boolean;
 }
 
 export type TradeUpResult =
@@ -297,9 +299,14 @@ async function craftGroupReward(
   picked ??= await pickRewardCard(tx, toTier, null);
   if (!picked) return { ok: false, reason: 'exhausted' };
   const variant = rollCardVariant(toTier, Math.random);
+  const userId = group[0]?.userId as string;
+  const owned = await tx.userCard.findFirst({
+    where: { userId, cardId: picked.id },
+    select: { id: true },
+  });
   await tx.userCard.create({
     data: {
-      userId: group[0]?.userId as string,
+      userId,
       cardId: picked.id,
       isFullArt: false,
       isShiny: variant.isShiny,
@@ -331,6 +338,7 @@ async function craftGroupReward(
       pageviews: picked.pageviews,
       categories: picked.categories,
       variant,
+      newToCollection: !owned,
     },
     inheritedTag: effectiveTag,
   };

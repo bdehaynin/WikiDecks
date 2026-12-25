@@ -162,11 +162,14 @@ export function CollectionWishlistView() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-muted">
-          <span className="font-mono tabular-nums text-ink">{formatNumber(total)}</span>{' '}
-          {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Anyone who can see
-          your profile sees your wishlist.
-        </p>
+        {/* The empty box below already says it. */}
+        {total > 0 || debouncedSearch ? (
+          <p className="text-sm text-ink-muted">
+            <span className="font-mono tabular-nums text-ink">{formatNumber(total)}</span>{' '}
+            {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Anyone who can
+            see your profile sees your wishlist.
+          </p>
+        ) : null}
         {total > 0 || selecting ? (
           <div className="flex flex-wrap gap-2">
             <button

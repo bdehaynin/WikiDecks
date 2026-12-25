@@ -272,12 +272,7 @@ export function ProfileAvatarCropModal({
           >
             ← Cards
           </button>
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={isSaving}
-            className="rounded-xl bg-emerald-400 px-6 py-2.5 text-sm font-bold text-emerald-950 transition-transform hover:scale-[1.02] disabled:opacity-50"
-          >
+          <button type="button" onClick={onSave} disabled={isSaving} className="btn-primary px-6">
             {isSaving ? 'Saving...' : 'Save'}
           </button>
         </div>

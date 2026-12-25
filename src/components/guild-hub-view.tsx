@@ -24,9 +24,12 @@ import {
 import { serverNow } from '@/lib/server-clock';
 import { cn } from '@/lib/cn';
 import { formatCount, formatNumber } from '@/lib/format';
+import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useToast } from './toast-provider';
+import { timeAgo } from '@/lib/friends-feed';
+import { UserAvatar } from './user-avatar';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
@@ -450,6 +453,10 @@ export function GuildHubDashboard({
     window.history.replaceState(window.history.state, '', `/guilds?tab=${next}`);
   }
   const home = data?.home;
+  // The requests this player can answer come first.
+  const wishes = [...(home?.wishlist ?? [])].sort(
+    (a, b) => Number(Boolean(b.copyId)) - Number(Boolean(a.copyId)),
+  );
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
   const wantedFriend = inviteSearch.trim().toLocaleLowerCase();
   const matchingFriends = inviteableFriends.filter((friend) =>
@@ -610,49 +617,62 @@ export function GuildHubDashboard({
               request closes once a guildmate gifts the card.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {home?.wishlist.map((w) => (
+              {wishes.map((w) => (
                 <article
                   key={w.id}
-                  className={`min-w-0 space-y-2 break-words rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
+                  className={`min-w-0 space-y-3 break-words rounded-xl border p-3 ${w.copyId ? 'border-emerald-400 bg-emerald-400/5' : 'border-surface-border'}`}
                 >
-                  <p className="text-xs text-ink-muted">
-                    {w.userId === selfId ? 'Your request' : w.username}
-                    {w.receivedToday ? ' · received a gift today' : ''}
-                  </p>
-                  <Link
-                    href={`/catalog?q=${encodeURIComponent(w.title)}`}
-                    className="font-medium text-ink"
-                  >
-                    {w.title}
-                  </Link>
-                  <p className="text-xs text-ink-muted">
-                    {RARITY_LABELS[w.rarity as RarityTier] ?? w.rarity} · ATK {w.atk} · DEF {w.def}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="shrink-0 rounded-xl border-2"
+                      style={{ borderColor: RARITY_COLORS[w.rarity].base }}
+                    >
+                      <UserAvatar
+                        username={w.title}
+                        avatarCard={w.picture.imageUrl ? w.picture : null}
+                        size={64}
+                        roundedClass="rounded-[10px]"
+                        textClassName="text-xl"
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <Link
+                        href={`/catalog?q=${encodeURIComponent(w.title)}`}
+                        prefetch={false}
+                        className="font-medium text-ink"
+                      >
+                        {w.title}
+                      </Link>
+                      <p className={cn('text-xs font-medium', RARITY_TEXT[w.rarity])}>
+                        {RARITY_LABELS[w.rarity]}
+                      </p>
+                      <p className="text-xs text-ink-muted">
+                        {w.userId === selfId ? 'Your request' : <>For {w.username}</>}
+                      </p>
+                    </div>
+                  </div>
                   {w.userId === selfId ? (
                     <button
-                      className="btn-ghost"
+                      className="btn-ghost w-full"
                       disabled={busy}
                       onClick={() => void act({ action: 'clear-wishlist' })}
                     >
                       Remove request
                     </button>
+                  ) : w.copyId ? (
+                    <button
+                      className="btn-primary w-full"
+                      disabled={busy}
+                      onClick={() => setGiftFor(w)}
+                    >
+                      Gift this card
+                    </button>
                   ) : (
-                    <>
-                      <button
-                        className="btn-primary"
-                        disabled={busy || !w.copyId}
-                        onClick={() => w.copyId && setGiftFor(w)}
-                      >
-                        Gift this card
-                      </button>
-                      {!w.copyId ? (
-                        <p className="text-xs text-ink-muted">
-                          {w.receivedToday
-                            ? 'They already got a gift today. Try again tomorrow.'
-                            : 'You need a spare copy of this card to gift it (not a favorite, and not in an auction or trade).'}
-                        </p>
-                      ) : null}
-                    </>
+                    <p className="text-xs text-ink-muted">
+                      {w.receivedToday
+                        ? 'They already got a gift today. Try again tomorrow.'
+                        : 'You have no spare copy to gift.'}
+                    </p>
                   )}
                 </article>
               ))}
@@ -663,21 +683,31 @@ export function GuildHubDashboard({
           </section>
           <section className="panel space-y-3 p-5">
             <h3 className="font-semibold text-ink">Guild activity</h3>
-            {home?.activity.map((a) => (
-              <p key={a.id} className="text-sm text-ink-muted">
-                <strong translate="no" className="text-ink-body">
-                  {a.author.username}
-                </strong>{' '}
-                {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
-                {activityLine(a)}{' '}
-                <time className="text-xs" dateTime={String(a.createdAt)}>
-                  {new Date(a.createdAt).toLocaleString('en-US', {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                  })}
-                </time>
-              </p>
-            ))}
+            {home?.activity.length ? (
+              <ul className="space-y-3">
+                {home.activity.map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 text-sm text-ink-muted">
+                    <UserAvatar
+                      username={a.author.username}
+                      avatarCard={guild.roster.find((m) => m.userId === a.author.id)?.avatarCard}
+                      size={32}
+                    />
+                    <div className="min-w-0">
+                      <p>
+                        <strong translate="no" className="text-ink-body">
+                          {a.author.username}
+                        </strong>{' '}
+                        {isRunByGame(a.author) ? <HouseBadge className="mr-1" /> : null}
+                        {activityLine(a)}
+                      </p>
+                      <time className="block text-xs" dateTime={String(a.createdAt)}>
+                        {timeAgo(a.createdAt)}
+                      </time>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {!home?.activity.length ? <p className="text-sm text-ink-muted">Nothing yet.</p> : null}
           </section>
         </>
@@ -690,7 +720,15 @@ export function GuildHubDashboard({
               key={m.userId}
               className="flex flex-wrap items-center gap-2 border-b border-surface-border pb-3 last:border-0 last:pb-0"
             >
-              <div className="min-w-0 flex-1 max-sm:basis-full">
+              {/* On phones the buttons go under both. */}
+              <UserAvatar
+                username={m.username}
+                src={m.avatar}
+                avatarCard={m.avatarCard}
+                size={44}
+                textClassName="text-base"
+              />
+              <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
                 <Link
                   prefetch={false}
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}

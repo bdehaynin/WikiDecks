@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Copy, Crown, Trophy } from 'lucide-react';
+import { Copy, Crown, Share2, Trophy, Swords } from 'lucide-react';
 import { readParty, updateParty } from '@/lib/wiki-battle-client';
+import { EmptyState } from '@/components/empty-state';
+import { LoadError } from '@/components/load-error';
 import {
   BattleCardFace,
   BattleGate,
@@ -16,9 +18,14 @@ import {
 import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { useToast } from '@/components/toast-provider';
+import { UserAvatar } from '@/components/user-avatar';
 import type { PartyView } from '@/lib/wiki-battle';
 import { FactExplanation } from '@/components/battle-fact';
-import { formatCount } from '@/lib/format';
+import { formatCount, formatPlace } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { matchesBlockedWords } from '@/lib/content-preferences';
+import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { shareLink } from '@/lib/share';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 
@@ -27,6 +34,13 @@ import { usePartySounds } from '@/components/use-battle-sounds';
  * down much later than on other pages, or they would miss the first question.
  */
 const LOBBY_WAIT_MS = 20 * 60_000;
+
+/** Gold, silver and bronze. */
+const MEDAL_TEXT: Record<number, string> = {
+  1: 'text-amber-600 dark:text-amber-300',
+  2: 'text-slate-500 dark:text-slate-300',
+  3: 'text-orange-700 dark:text-orange-400',
+};
 
 export function WikiBattleParty({ code }: { code: string }) {
   const { data: session, status } = useSession();
@@ -59,6 +73,23 @@ export function WikiBattleParty({ code }: { code: string }) {
       notify(`Group code: ${code}`);
     }
   }
+  async function invite() {
+    const outcome = await shareLink({
+      title: 'Group battle on WikiDecks',
+      text: 'Join my group battle on WikiDecks',
+      url: `${window.location.origin}/battle/group/${code}`,
+    });
+    if (outcome === 'copied') notify('Invite link copied.', 'success');
+    if (outcome === 'failed') notify(`Group code: ${code}`);
+  }
+  const finished = view?.phase === 'finished';
+  // The last question scrolled the page down, past the top of the result.
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (finished && wasPlaying.current) window.scrollTo(0, 0);
+    wasPlaying.current = view?.phase === 'question' || view?.phase === 'reveal';
+  }, [finished, view?.phase]);
+  const myPlace = view?.ranking.find((p) => p.id === userId)?.rank;
   return (
     <BattleGate>
       <div className="space-y-5">
@@ -72,21 +103,34 @@ export function WikiBattleParty({ code }: { code: string }) {
             </p>
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
-          {missing ? null : (
+          {/* Nobody can join once the game has started. */}
+          {view?.phase === 'lobby' ? (
             <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
               <Copy className="h-4 w-4" aria-hidden />
               Copy code
             </button>
-          )}
+          ) : null}
         </header>
-        {error ? (
+        {error && missing ? (
+          <div role="alert">
+            <EmptyState
+              icon={<Swords className="h-9 w-9 text-ink-muted" aria-hidden />}
+              title={error}
+              action={
+                <Link href="/battle" className="btn-primary mt-1">
+                  Go to battles
+                </Link>
+              }
+            />
+          </div>
+        ) : error && !view ? (
+          <LoadError message={error} onRetry={load} />
+        ) : error ? (
           <p role="alert" className="panel p-5 text-red-700 dark:text-red-300">
             {error}{' '}
-            {missing ? null : (
-              <button type="button" className="underline" onClick={() => void load()}>
-                Retry
-              </button>
-            )}
+            <button type="button" className="underline" onClick={() => void load()}>
+              Retry
+            </button>
           </p>
         ) : null}
         {!view && !error ? <LoadingBattle /> : null}
@@ -128,16 +172,15 @@ export function WikiBattleParty({ code }: { code: string }) {
                       <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                         {view.players.map((p) => (
                           <li
-                            className="flex items-center gap-2 rounded-xl bg-surface-sunken p-3"
+                            className="flex items-center gap-3 rounded-xl bg-surface-sunken p-3"
                             key={p.id}
                           >
-                            {p.id === view.hostId ? (
-                              <Crown
-                                className="h-4 w-4 text-amber-700 dark:text-amber-300"
-                                aria-label="Host"
-                              />
-                            ) : null}
-                            <div className="min-w-0">
+                            <UserAvatar
+                              username={p.username}
+                              avatarCard={view.photos?.[p.id] ?? null}
+                              size={36}
+                            />
+                            <div className="min-w-0 flex-1">
                               <p className="truncate text-sm text-ink">
                                 <span translate="no">{p.username}</span>
                                 {p.id === userId ? ' (you)' : ''}
@@ -146,9 +189,27 @@ export function WikiBattleParty({ code }: { code: string }) {
                                 {p.card?.title ?? 'No card proposed'}
                               </p>
                             </div>
+                            {p.id === view.hostId ? (
+                              <Crown
+                                className="h-4 w-4 text-amber-700 dark:text-amber-300"
+                                aria-label="Host"
+                              />
+                            ) : null}
                           </li>
                         ))}
                       </ul>
+                      <button
+                        type="button"
+                        // The next thing to do until the group is large enough to start.
+                        className={cn(
+                          'w-full',
+                          view.players.length < 3 ? 'btn-primary' : 'btn-ghost text-sm',
+                        )}
+                        onClick={() => void invite()}
+                      >
+                        <Share2 className="h-4 w-4" aria-hidden />
+                        Invite friends
+                      </button>
                       {!isHost && view.hostAway ? (
                         <p className="text-center text-sm text-ink-muted">
                           The host has left. Any player can start the game.
@@ -229,19 +290,32 @@ export function WikiBattleParty({ code }: { code: string }) {
             ) : null}
             {view.phase === 'finished' || (me && view.phase !== 'lobby') ? (
               <section className="panel space-y-4 p-6">
+                {finished && me && myPlace ? (
+                  <div className="flex flex-col items-center gap-1 pb-2 text-center">
+                    <Trophy
+                      className={cn('h-12 w-12', MEDAL_TEXT[myPlace] ?? 'text-ink-muted')}
+                      aria-hidden
+                    />
+                    <p className="font-display text-3xl font-bold text-ink">
+                      {myPlace === 1 ? 'You won!' : `You finished ${formatPlace(myPlace)}`}
+                    </p>
+                    <p className="text-ink-muted">{formatCount(me.score, 'point')}</p>
+                  </div>
+                ) : null}
                 <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">
-                  <Trophy className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden />
-                  {view.phase === 'finished' ? 'Final ranking' : 'Leaderboard'}
+                  {finished ? null : (
+                    <Trophy className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden />
+                  )}
+                  {finished ? 'Final ranking' : 'Leaderboard'}
                 </h2>
                 {view.phase === 'finished' ? (
                   <p className="text-sm text-ink-muted">
                     {view.players.length} players · {view.total} questions
                   </p>
                 ) : null}
-                {me ? (
+                {me && !finished ? (
                   <p className="rounded-xl bg-blue-500/10 p-4 text-blue-700 dark:text-blue-200">
-                    Your place: #{view.ranking.find((p) => p.id === userId)?.rank} · {me.score}{' '}
-                    points
+                    Your place: #{myPlace} · {formatCount(me.score, 'point')}
                   </p>
                 ) : null}
                 <ol className="max-h-96 space-y-2 overflow-y-auto">
@@ -251,10 +325,15 @@ export function WikiBattleParty({ code }: { code: string }) {
                       className={`flex items-center gap-3 rounded-lg p-3 ${p.id === userId ? 'bg-blue-500/10 text-blue-900 dark:text-white' : 'bg-surface-sunken text-ink-secondary'}`}
                     >
                       <span
-                        className={`w-10 font-mono ${p.rank <= 3 ? 'text-amber-700 dark:text-amber-300' : 'text-ink-muted'}`}
+                        className={cn('w-10 font-mono', MEDAL_TEXT[p.rank] ?? 'text-ink-muted')}
                       >
                         #{p.rank}
                       </span>
+                      <UserAvatar
+                        username={p.username}
+                        avatarCard={view.photos?.[p.id] ?? null}
+                        size={32}
+                      />
                       <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         {p.username}
                       </span>
@@ -307,6 +386,24 @@ export function WikiBattleParty({ code }: { code: string }) {
   );
 }
 
+/** The card a question is about, small beside its title. */
+function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'] }) {
+  const [blur] = useArtworkBlur();
+  const [words] = useBlockedWords();
+  if (!card.image) return null;
+  const blurred =
+    blur &&
+    (card.isSensitive || matchesBlockedWords(words, card.title, ...(card.categories ?? [])));
+  return (
+    <div className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-sunken" aria-hidden>
+      <div
+        className={cn('h-full bg-cover bg-[center_20%]', blurred && 'scale-110 blur-[8px]')}
+        style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
+      />
+    </div>
+  );
+}
+
 function PartyQuiz({
   view,
   busy,
@@ -334,7 +431,11 @@ function PartyQuiz({
   const promptRef = useRef<HTMLParagraphElement>(null);
   useQuestionInView(panelRef, promptRef, reveal ? null : String(view.index));
   return (
-    <section ref={panelRef} className="panel space-y-5 p-6">
+    <section
+      ref={panelRef}
+      // Tight on a phone, so the picture, the question and four answers fit on one screen.
+      className="panel space-y-4 p-4 sm:space-y-5 sm:p-6"
+    >
       {/* Zero height and sticky: the clock stays on screen under a long question. */}
       <div className="sticky top-20 z-20 flex h-0 justify-end">
         <div className="h-fit rounded-xl bg-[var(--panel-solid)]">
@@ -348,7 +449,8 @@ function PartyQuiz({
         </div>
       </div>
       <div className="!mt-0 flex items-start gap-4 pr-24">
-        <div className="flex-1">
+        <CardPicture card={question.card} />
+        <div className="min-w-0 flex-1">
           <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
             Question {view.index + 1}/{view.total}
           </p>
@@ -375,7 +477,9 @@ function PartyQuiz({
       {reveal ? (
         <p
           className={
-            view.myAnswer === correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink-muted'
+            view.myAnswer === correct
+              ? 'font-semibold text-green-700 dark:text-green-300'
+              : 'text-ink-muted'
           }
         >
           {/* The countdown stays out: a screen reader would read it every second. */}

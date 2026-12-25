@@ -51,7 +51,8 @@ export function monthlyPackArt(month: string): PackArt | null {
 export function packArtFor(pack: Pick<PackDefinition, 'id' | 'art'>): PackArt | null {
   if (pack.art) return pack.art;
   if (pack.id === STANDARD_BOOSTER_DEFINITION.id) return STANDARD_PACK_ART;
-  if (pack.id === 'pro-daily') return PRO_PACK_ART;
+  // The contest winner's prize is a PRO pack, so it looks like one.
+  if (pack.id === 'pro-daily' || pack.id === 'contest-pro') return PRO_PACK_ART;
   if (pack.id.startsWith('themed:')) return themedPackArt(pack.id.slice('themed:'.length));
   if (pack.id.startsWith('monthly:')) return monthlyPackArt(pack.id.slice('monthly:'.length));
   return null;

@@ -146,7 +146,7 @@ describe('TradeProposalModal', () => {
     );
     await act(async () => {});
     expect(screen.getByRole('tab', { name: /my cards/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /pal's cards/i })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /their cards/i })).toBeTruthy();
     expect(screen.queryByText(/balance: 500 wikicoins/i)).toBeNull();
   });
 
@@ -189,6 +189,31 @@ describe('TradeProposalModal', () => {
     expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false);
   });
 
+  it('lists the picked cards by name, even after a search hides them', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
+    const given = screen.getByRole('group', { name: 'You give' });
+
+    const answer = await getCollection({});
+    mockedCollection.mockResolvedValue({ ...answer, cards: [], filteredCount: 0 });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(screen.queryByRole('button', { name: 'Ada Lovelace' })).toBeNull();
+
+    fireEvent.click(within(given).getByRole('button', { name: 'Remove Ada Lovelace' }));
+    expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
+  });
+
   it('sends the picked sides with coin stakes', async () => {
     mockedCreate.mockResolvedValue({ trade: { id: 't-1' } });
     const onCreated = vi.fn();
@@ -205,7 +230,7 @@ describe('TradeProposalModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add WikiCoins' }));
     expect(screen.getByText(/balance: 500 wikicoins/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('WikiCoins to add'), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
     fireEvent.click(screen.getByRole('button', { name: /grace hopper/i }));
     fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
     await act(async () => {});
@@ -430,7 +455,7 @@ describe('TradeProposalModal', () => {
       expect.objectContaining({ tag: 'Trade bait' }),
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
     await act(async () => {});
     pickMenuOption('Filter cards', 'Wanted');
     await act(async () => {});
@@ -485,7 +510,7 @@ describe('TradeProposalModal', () => {
     const pending = screen.getByRole('button', { name: /marie curie/i }) as HTMLButtonElement;
     expect(pending.disabled).toBe(false);
 
-    fireEvent.click(screen.getByRole('tab', { name: /pal's cards/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
     const theirs = screen.getByRole('button', { name: /grace hopper/i }) as HTMLButtonElement;
     expect(theirs.disabled).toBe(true);
     expect(screen.getByText('Not for trade')).toBeTruthy();

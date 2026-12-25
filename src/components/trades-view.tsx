@@ -65,6 +65,7 @@ import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { EmptyState } from './empty-state';
+import { ModalShell } from './modal-shell';
 import { LoadError } from './load-error';
 import { useKeptPlace } from './use-kept-place';
 import { usePlayer } from './player-provider';
@@ -115,6 +116,16 @@ export function TradesView() {
     setTab(outcome === 'PENDING' ? 'outgoing' : 'history');
     setIsLoading(true);
     void refresh();
+  }
+
+  // The cards an accepted trade brought, in a window: they would otherwise land
+  // in the collection unseen while the offer leaves the list.
+  const [arrived, setArrived] = useState<{ trade: TradeView; cancelled: string | null } | null>(
+    null,
+  );
+  function showAccepted(trade: TradeView, cancelled: string | null) {
+    if (trade.offeredCards.some((slot) => slot.side === 'SENDER')) setArrived({ trade, cancelled });
+    else notify(['Trade completed.', cancelled].filter(Boolean).join(' '), 'success');
   }
 
   // The first load opens the first tab with something in it, so a player
@@ -310,6 +321,7 @@ export function TradesView() {
                 trade={trade}
                 selfId={session.user.id}
                 onChanged={refresh}
+                onAccepted={showAccepted}
                 onCounter={setCounterTarget}
               />
             </li>
@@ -375,6 +387,29 @@ export function TradesView() {
         />
       ) : null}
 
+      {arrived ? (
+        <ModalShell title="Trade completed" onClose={() => setArrived(null)}>
+          <SideColumn
+            title={`From ${arrived.trade.sender.username}`}
+            slots={arrived.trade.offeredCards.filter((slot) => slot.side === 'SENDER')}
+            coins={arrived.trade.senderCoins}
+            incoming
+            roomy
+          />
+          {arrived.cancelled ? (
+            <p className="mt-3 text-sm text-ink-muted">{arrived.cancelled}</p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Link href="/collection" className="btn-ghost">
+              Go to collection
+            </Link>
+            <button type="button" onClick={() => setArrived(null)} className="btn-primary">
+              Done
+            </button>
+          </div>
+        </ModalShell>
+      ) : null}
+
       {counterTarget ? (
         <TradeProposalModal
           receiverId={counterTarget.sender.id}
@@ -424,11 +459,14 @@ function TradeCard({
   trade,
   selfId,
   onChanged,
+  onAccepted,
   onCounter,
 }: {
   trade: TradeView;
   selfId: string;
   onChanged: () => void;
+  /** The swap went through: `cancelled` names the offers and auctions it closed. */
+  onAccepted: (trade: TradeView, cancelled: string | null) => void;
   onCounter: (trade: TradeView) => void;
 }) {
   const [isWorking, setIsWorking] = useState(false);
@@ -459,6 +497,8 @@ function TradeCard({
     { cards: receive.length, coins: receiveCoins },
   );
   const titles = tradeSideTitles(trade.status);
+  // One card (or only coins) on each side fits side by side, on a phone too.
+  const oneForOne = groupCopies(give).length <= 1 && groupCopies(receive).length <= 1;
   const sentAt = new Date(trade.createdAt);
   const resolvedAt = trade.resolvedAt ? new Date(trade.resolvedAt) : null;
 
@@ -469,9 +509,9 @@ function TradeCard({
       const result = await respondTrade(trade.id, action);
       if (action === 'ACCEPT') {
         void refreshPlayer();
-        // A toast, not inline feedback: the refresh below moves this trade
-        // out of the Received list, so a message on the card would vanish.
-        notify(acceptedMessage(result.invalidatedTrades, result.invalidatedAuctions), 'success');
+        // Shown by the page, not on this card: the refresh below moves the
+        // trade out of the Received list, and a message here with it.
+        onAccepted(trade, cancelledNote(result.invalidatedTrades, result.invalidatedAuctions));
       }
       onChanged();
     } catch (cause) {
@@ -545,24 +585,46 @@ function TradeCard({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
+      <div
+        className={cn(
+          'grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4',
+          oneForOne ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : 'grid-cols-1',
+        )}
+      >
         <SideColumn
           title={titles.give}
           slots={give}
           coins={giveCoins}
           incoming={false}
+          single={oneForOne}
           onCardClick={setPreviewCard}
         />
-        <div className="flex items-center gap-3 lg:flex-col" aria-hidden>
-          <span className="h-px flex-1 bg-surface-border lg:h-auto lg:w-px" />
-          <ArrowLeftRight className="h-4 w-4 rotate-90 text-ink-muted lg:rotate-0" />
-          <span className="h-px flex-1 bg-surface-border lg:h-auto lg:w-px" />
+        <div
+          className={cn('flex items-center gap-3 lg:flex-col', oneForOne && 'flex-col')}
+          aria-hidden
+        >
+          <span
+            className={cn(
+              'flex-1 bg-surface-border lg:h-auto lg:w-px',
+              oneForOne ? 'w-px' : 'h-px',
+            )}
+          />
+          <ArrowLeftRight
+            className={cn('h-4 w-4 text-ink-muted lg:rotate-0', !oneForOne && 'rotate-90')}
+          />
+          <span
+            className={cn(
+              'flex-1 bg-surface-border lg:h-auto lg:w-px',
+              oneForOne ? 'w-px' : 'h-px',
+            )}
+          />
         </div>
         <SideColumn
           title={titles.receive}
           slots={receive}
           coins={receiveCoins}
           incoming
+          single={oneForOne}
           onCardClick={setPreviewCard}
         />
       </div>
@@ -593,7 +655,7 @@ function TradeCard({
                 type="button"
                 onClick={() => setConfirmAccept(true)}
                 disabled={isWorking}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary flex-1"
               >
                 {isWorking ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -712,14 +774,14 @@ function sideSummary(slots: TradeView['offeredCards'], coins: number): string {
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }
 
-function acceptedMessage(invalidatedTrades: number, invalidatedAuctions: number): string {
+function cancelledNote(invalidatedTrades: number, invalidatedAuctions: number): string | null {
   const cancelled = [
     invalidatedTrades > 0 ? formatCount(invalidatedTrades, 'other offer') : null,
     invalidatedAuctions > 0 ? formatCount(invalidatedAuctions, 'auction') : null,
   ].filter((part): part is string => part !== null);
-  if (cancelled.length === 0) return 'Trade completed.';
+  if (cancelled.length === 0) return null;
   const verb = invalidatedTrades + invalidatedAuctions === 1 ? 'was' : 'were';
-  return `Trade completed. ${cancelled.join(' and ')} on those cards ${verb} cancelled.`;
+  return `${cancelled.join(' and ')} on those cards ${verb} cancelled.`;
 }
 
 function SideColumn({
@@ -727,6 +789,8 @@ function SideColumn({
   slots,
   coins,
   incoming,
+  roomy = false,
+  single = false,
   onCardClick,
 }: {
   title: string;
@@ -734,21 +798,33 @@ function SideColumn({
   coins: number;
   /** Coins on this side come to the viewer, so they read as a gain ("+"). */
   incoming: boolean;
-  onCardClick: (slot: TradeView['offeredCards'][number]) => void;
+  /** Larger cards, for the window after a trade. */
+  roomy?: boolean;
+  /** At most one card, with the other side beside it even on a phone. */
+  single?: boolean;
+  onCardClick?: (slot: TradeView['offeredCards'][number]) => void;
 }) {
   return (
     <div>
       <h3 className="mb-2 text-xs font-semibold text-ink-secondary">{title}</h3>
       {slots.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-3 lg:gap-3 min-[1400px]:grid-cols-4">
+        <ul
+          className={
+            roomy
+              ? 'grid grid-cols-2 gap-3'
+              : single
+                ? 'grid max-w-[8rem]'
+                : 'grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-3 lg:gap-3 min-[1400px]:grid-cols-4'
+          }
+        >
           {groupCopies(slots).map(({ slot, count }) => (
             <li key={slot.userCardId} className="min-w-0 space-y-1">
               <div className="relative">
                 <WikiCard
                   card={toDisplayCardFromTrade(slot)}
-                  gridDensity="small"
+                  gridDensity={roomy ? undefined : 'small'}
                   action={null}
-                  onSelect={() => onCardClick(slot)}
+                  onSelect={onCardClick ? () => onCardClick(slot) : undefined}
                 />
                 {count > 1 ? (
                   <span
@@ -759,7 +835,7 @@ function SideColumn({
                   </span>
                 ) : null}
               </div>
-              {slot.forYou ? (
+              {slot.forYou && !(roomy && slot.forYou.owned > 0) ? (
                 <ForYouBadges owned={slot.forYou.owned} onWishlist={slot.forYou.onWishlist} />
               ) : null}
             </li>
@@ -776,13 +852,14 @@ function SideColumn({
           <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
           <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
             {incoming ? '+' : ''}
-            {formatWikicoins(coins)}
+            {formatNumber(coins)}
+            <span className="sr-only"> WikiCoins</span>
           </span>
         </p>
       ) : null}
       {slots.length === 0 && coins === 0 ? (
         <p className="rounded-lg bg-surface-sunken px-3 py-3 text-sm text-ink-muted ring-1 ring-surface-border">
-          Nothing on this side
+          Nothing
         </p>
       ) : null}
     </div>

@@ -22,7 +22,7 @@ import type {
   WeeklyLeaderboard,
   WeeklyPlayerBoard,
 } from '@/lib/api-client';
-import { contestPrize } from '@/lib/contests';
+import { contestPrize, type ContestPrize } from '@/lib/contests';
 import { formatCount, formatNumber } from '@/lib/format';
 import {
   BOT_WIN_GUILD_POINTS,
@@ -47,7 +47,8 @@ import {
 
 import { RankedBoard, type BoardEntry } from './ranked-board';
 import { BoardRules, RankRow } from './rank-row';
-import { contestOpportunity, prizeSummary, ThemeContest } from './weekly-contest';
+import { contestOpportunity, ThemeContest } from './weekly-contest';
+import { WikicoinIcon } from './wikicoin-icon';
 
 /** How battle wins score this week, shared by the Battle race and guild boards. */
 function battlePointsText(): string {
@@ -118,7 +119,8 @@ function Standing({
 }: {
   title: string;
   me: { rank: number; score: number; total: number } | null;
-  reward: string | null;
+  /** What this place pays, when it pays anything. */
+  reward: ContestPrize | null;
 }) {
   return (
     <div className="min-w-0 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
@@ -129,10 +131,15 @@ function Standing({
         <>
           <p className="text-sm text-ink-secondary">
             <strong className="text-lg tabular-nums text-ink">#{formatNumber(me.rank)}</strong> of{' '}
-            {formatNumber(me.total)} · {formatCount(me.score, 'point')}
+            {formatNumber(me.total)}
           </p>
-          {reward ? (
-            <p className="text-xs text-emerald-700 dark:text-emerald-300">{reward}</p>
+          <p className="text-xs text-ink-muted">{formatCount(me.score, 'point')}</p>
+          {reward && reward.coins > 0 ? (
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
+              Worth <WikicoinIcon /> {formatNumber(reward.coins)}
+              <span className="sr-only">WikiCoins</span>
+              {reward.proPack ? ' + a PRO pack' : null}
+            </p>
           ) : null}
         </>
       ) : (
@@ -158,7 +165,7 @@ export function YourWeek({
   return (
     <section
       aria-labelledby="your-week-title"
-      className="space-y-3 rounded-xl bg-gradient-to-br from-amber-400/15 via-transparent to-blue-500/10 p-4 ring-1 ring-inset ring-amber-400/30"
+      className="space-y-3 rounded-xl bg-gradient-to-br from-amber-100 via-[var(--panel-solid)] to-sky-100 p-4 ring-1 ring-inset ring-amber-400/30 dark:from-amber-400/15 dark:via-transparent dark:to-blue-500/10"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="your-week-title" className="text-base font-bold text-ink">
@@ -175,21 +182,9 @@ export function YourWeek({
         <Standing
           title="Battle race"
           me={weeklyMe}
-          reward={
-            weeklyMe && weeklyMe.projectedCoins > 0
-              ? `Worth ${formatNumber(weeklyMe.projectedCoins)} WikiCoins now`
-              : null
-          }
+          reward={weeklyMe ? { coins: weeklyMe.projectedCoins, proPack: false } : null}
         />
-        <Standing
-          title="Theme contest"
-          me={contestMe}
-          reward={
-            contestReward && contestReward.coins > 0
-              ? `Worth ${prizeSummary(contestReward)} now`
-              : null
-          }
-        />
+        <Standing title="Theme contest" me={contestMe} reward={contestReward} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-1 basis-48 text-sm text-ink-secondary">{plan.text}</p>

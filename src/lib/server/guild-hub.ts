@@ -105,7 +105,17 @@ export async function guildHub(userId: string) {
   const wishes = await prisma.guildWishlist.findMany({
     where: { guildId },
     include: {
-      card: { select: { id: true, displayTitle: true, rarity: true, atk: true, def: true } },
+      card: {
+        select: {
+          id: true,
+          displayTitle: true,
+          rarity: true,
+          imageUrl: true,
+          isSensitive: true,
+          snippet: true,
+          categories: true,
+        },
+      },
       user: { select: { username: true } },
     },
   });
@@ -214,8 +224,16 @@ export async function guildHub(userId: string) {
           cardId: w.cardId,
           title: w.card.displayTitle,
           rarity: w.card.rarity,
-          atk: w.card.atk,
-          def: w.card.def,
+          picture: {
+            cardId: w.cardId,
+            displayTitle: w.card.displayTitle,
+            imageUrl: w.card.imageUrl,
+            isSensitive: w.card.isSensitive,
+            snippet: w.card.snippet,
+            categories: w.card.categories,
+            focalX: 50,
+            focalY: 30,
+          },
           receivedToday: Boolean(receivedToday),
           copyId: !receivedToday && w.userId !== userId ? (copy?.id ?? null) : null,
         };

@@ -64,6 +64,16 @@ describe('collection set browsing', () => {
         rarity: 'COMMON',
         total: 25,
         available: 2,
+        art: [
+          {
+            wikiTitle: 'Isis',
+            title: 'Isis',
+            views: 7,
+            imageUrl: 'isis.jpg',
+            customImageUrl: null,
+          },
+          { wikiTitle: 'Ra', title: 'Ra', views: 1, imageUrl: 'ra.jpg', customImageUrl: null },
+        ],
       },
       {
         category: 'Pantheons of the World',
@@ -73,6 +83,22 @@ describe('collection set browsing', () => {
         rarity: 'SUPER_RARE',
         total: 25,
         available: 1,
+        art: [
+          {
+            wikiTitle: 'Zeus',
+            title: 'Zeus',
+            views: 9,
+            imageUrl: 'zeus.jpg',
+            customImageUrl: null,
+          },
+          {
+            wikiTitle: 'Odin',
+            title: 'Odin',
+            views: 5,
+            imageUrl: 'odin.jpg',
+            customImageUrl: null,
+          },
+        ],
       },
       {
         category: 'Cheeseboard of the World',
@@ -120,6 +146,12 @@ describe('collection set browsing', () => {
         reward: COLLECTION_SET_REWARDS_BY_NAME.get('Pantheons of the World')?.rewardCoins,
         rarities: ['COMMON', 'SUPER_RARE'],
         wishlisted: 7,
+        // The most read of the whole set first, whatever their rarity.
+        covers: [
+          { title: 'Zeus', imageUrl: 'zeus.jpg' },
+          { title: 'Isis', imageUrl: 'isis.jpg' },
+          { title: 'Odin', imageUrl: 'odin.jpg' },
+        ],
       }),
     ]);
     expect(mockedCards).not.toHaveBeenCalled();

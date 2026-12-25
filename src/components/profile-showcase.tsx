@@ -137,7 +137,7 @@ export function ProfileShowcaseComponent({
                 </>
               )}
             </div>
-            <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {Array.from(
                 { length: Math.min(4, showcase.slots - gallery.index * 4) },
                 (_, offset) => {

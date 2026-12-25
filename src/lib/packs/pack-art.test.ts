@@ -41,6 +41,7 @@ describe('3D pack art', () => {
   it('finds the art of an opening from its pack', () => {
     expect(packArtFor(STANDARD_BOOSTER_DEFINITION)).toEqual(STANDARD_PACK_ART);
     expect(packArtFor({ id: 'pro-daily' })).toEqual(PRO_PACK_ART);
+    expect(packArtFor({ id: 'contest-pro' })).toEqual(PRO_PACK_ART);
     expect(packArtFor({ id: 'themed:volcanoes' })).toEqual(themedPackArt('volcanoes'));
     expect(packArtFor({ id: 'monthly:2026-11' })).toEqual(monthlyPackArt('2026-11'));
     // A pack that names its own art (a featured theme) keeps it.

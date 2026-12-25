@@ -420,12 +420,30 @@ export async function GET() {
         href: '/guilds',
         createdAt: invite.createdAt.toISOString(),
       });
+    // The receipt does not say who gave: the points of the gift do, under its key.
+    const giftKeys = guildGifts.map((gift) => `gift:${gift.id}`);
+    const giftPoints = giftKeys.length
+      ? await prisma.guildActivity.findMany({
+          where: { sourceKey: { in: giftKeys } },
+          select: { sourceKey: true, userId: true },
+        })
+      : [];
+    const givers = giftPoints.length
+      ? await prisma.user.findMany({
+          where: { id: { in: giftPoints.map((points) => points.userId) } },
+          select: { id: true, username: true },
+        })
+      : [];
+    const giverOf = (giftId: string) => {
+      const points = giftPoints.find((row) => row.sourceKey === `gift:${giftId}`);
+      return givers.find((giver) => giver.id === points?.userId)?.username ?? 'A guildmate';
+    };
     for (const gift of guildGifts)
       notifications.push({
         id: `guild_gift:${gift.id}`,
         kind: 'guild_gift',
-        title: 'A guildmate gifted you a card',
-        detail: 'The card you asked for on the guild wishlist is in your collection.',
+        title: `${giverOf(gift.id)} gifted you a card`,
+        detail: 'The card you asked your guild for is in your collection.',
         href: '/collection',
         createdAt: gift.createdAt.toISOString(),
       });

@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpCircle, FlaskConical, Loader2, Package } from 'lucide-react';
+import { ArrowRight, ArrowUpCircle, FlaskConical, Loader2, Package, Sparkles } from 'lucide-react';
 
 import { sharedCollectionTag } from '@/lib/cards/variants';
 import {
@@ -90,6 +90,36 @@ const REWARDS_SHOWN = 60;
 const TRADE_UP_LOST =
   'The connection was lost. Your trade-up may have gone through: check your newest cards before you try again.';
 
+/** The same card won several times takes one place, with a count. */
+function stackRewards(crafts: TradeUpBulkResult['crafts']) {
+  const stacks = new Map<
+    string,
+    { reward: TradeUpBulkResult['crafts'][number]['reward']; count: number }
+  >();
+  for (const { reward } of crafts) {
+    const key = `${reward.id}-${reward.variant.isShiny}-${reward.variant.isFullArt}`;
+    const stack = stacks.get(key);
+    if (stack) stack.count += 1;
+    else stacks.set(key, { reward, count: 1 });
+  }
+  return [...stacks].map(([key, stack]) => ({ key, ...stack }));
+}
+
+/** Same ribbon as on a pack: the player did not own this card yet. */
+function NewRibbon({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'pointer-events-none inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-500 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-lg ring-2 ring-white/80',
+        className,
+      )}
+    >
+      <Sparkles className="h-3 w-3" aria-hidden />
+      New
+    </span>
+  );
+}
+
 export function TradeUpPanel() {
   const { notify } = useToast();
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
@@ -98,6 +128,7 @@ export function TradeUpPanel() {
   // Tier the last single craft consumed; the picker may move on afterwards.
   const [resultTier, setResultTier] = useState<RarityTier>('COMMON');
   const [bulkResult, setBulkResult] = useState<TradeUpBulkResult | null>(null);
+  const rewards = useMemo(() => stackRewards(bulkResult?.crafts ?? []), [bulkResult]);
   const [rewardsShown, setRewardsShown] = useState(REWARDS_SHOWN);
   const [isCrafting, setIsCrafting] = useState(false);
   const [isBulking, setIsBulking] = useState(false);
@@ -253,8 +284,6 @@ export function TradeUpPanel() {
         // Shown as they come, so a later failure hides nothing already won.
         setBulkResult(done);
       }
-      if (done)
-        notify(`${done.craftCount} new card${done.craftCount === 1 ? '' : 's'}.`, 'success');
       await loadPanel();
     } catch (cause) {
       const message = answerLost(cause)
@@ -430,34 +459,42 @@ export function TradeUpPanel() {
         {bulkResult ? (
           <div className="space-y-2">
             <p role="status" className="text-center text-sm text-ink-secondary">
-              {formatNumber(bulkResult.craftCount)} new card{bulkResult.craftCount === 1 ? '' : 's'}{' '}
+              {formatNumber(bulkResult.craftCount)} card{bulkResult.craftCount === 1 ? '' : 's'}{' '}
               from {formatNumber(bulkResult.consumedCount)} copies
             </p>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {bulkResult.crafts.slice(0, rewardsShown).map((craft, index) => (
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-9 pt-7 sm:grid-cols-3">
+              {rewards.slice(0, rewardsShown).map(({ key, reward, count }, index) => (
                 <li
-                  key={`${craft.reward.id}-${index}`}
-                  className="motion-safe:animate-reveal-card"
+                  key={key}
+                  className="relative motion-safe:animate-reveal-card"
                   style={{ animationDelay: `${Math.min(index, 8) * 90}ms` }}
                 >
                   <WikiCard
                     card={{
-                      ...craft.reward,
+                      ...reward,
                       isFavorite: false,
                       acquiredAt: null,
                       degraded: [],
                     }}
                   />
+                  {reward.newToCollection ? (
+                    <NewRibbon className="absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2" />
+                  ) : null}
+                  {count > 1 ? (
+                    <span className="absolute right-2 top-2 z-30 rounded-md bg-black/75 px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+                      ×{formatNumber(count)}
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>
-            {bulkResult.crafts.length > rewardsShown ? (
+            {rewards.length > rewardsShown ? (
               <button
                 type="button"
                 className="btn-ghost w-full"
                 onClick={() => setRewardsShown(rewardsShown + REWARDS_SHOWN)}
               >
-                Show more ({formatNumber(bulkResult.crafts.length - rewardsShown)})
+                Show more ({formatNumber(rewards.length - rewardsShown)})
               </button>
             ) : null}
           </div>
@@ -469,6 +506,11 @@ export function TradeUpPanel() {
               {result.reward.rarityLabel}
               {result.inheritedTag ? `, from the ${result.inheritedTag} collection` : null}
             </p>
+            {result.reward.newToCollection ? (
+              <p className="flex justify-center">
+                <NewRibbon />
+              </p>
+            ) : null}
             <div
               key={result.reward.id}
               className="mx-auto max-w-[19rem] motion-safe:animate-reveal-card"

@@ -90,6 +90,9 @@ function focusIsLost(): boolean {
   return document.activeElement === null || document.activeElement === document.body;
 }
 
+/** The most pull dots that fit between the arrows on a phone, Share button included. */
+const MAX_PHONE_DOTS = 7;
+
 type Phase = 'sealed' | 'tearing' | 'browser';
 
 const noSubscription = () => () => undefined;
@@ -529,7 +532,25 @@ export function PackOpeningExperience({
               >
                 <ChevronLeft className="h-5 w-5" aria-hidden />
               </button>
-              <div className="flex items-center gap-2" role="group" aria-label="Card position">
+              {/* A 15-card pack has too many dots for a phone: they pushed the
+                  next arrow off the screen. A count takes their place there. */}
+              {total > MAX_PHONE_DOTS ? (
+                <span
+                  data-testid="card-count"
+                  aria-hidden
+                  className="min-w-16 text-center text-sm font-semibold tabular-nums text-ink sm:hidden"
+                >
+                  {active + 1} / {total}
+                </span>
+              ) : null}
+              <div
+                className={cn(
+                  'items-center gap-2',
+                  total > MAX_PHONE_DOTS ? 'hidden sm:flex' : 'flex',
+                )}
+                role="group"
+                aria-label="Card position"
+              >
                 {opening.cards.map((card, position) => (
                   <button
                     key={`${opening.seed}-dot-${card.id}-${position}`}
@@ -943,6 +964,8 @@ const PACK_3D_ASPECT = 0.585;
 const PACK_3D_MAX_HEIGHT_PX = Math.round(REVEAL_CARD_MAX_PX / PACK_3D_ASPECT);
 /** Floor for very short windows: as wide as the smallest revealed card. */
 const PACK_3D_MIN_HEIGHT_PX = Math.round(REVEAL_CARD_MIN_PX / PACK_3D_ASPECT);
+/** A phone held sideways: smaller, so the whole pack is on screen. */
+const PACK_3D_MIN_HEIGHT_SIDEWAYS_PX = Math.round(REVEAL_CARD_MIN_SIDEWAYS_PX / PACK_3D_ASPECT);
 /** Room for the "Tap the pack, or swipe across the top" line under a pack that waits for a tap. */
 const PACK_3D_HINT_PX = 28;
 
@@ -978,7 +1001,9 @@ function usePack3DHeight(
         (stageInner * REVEAL_CARD_MAX_STAGE_SHARE) / PACK_3D_ASPECT,
         PACK_3D_MAX_HEIGHT_PX,
       );
-      const floor = Math.min(PACK_3D_MIN_HEIGHT_PX, stageInner / PACK_3D_ASPECT);
+      const smallest =
+        window.innerHeight <= 500 ? PACK_3D_MIN_HEIGHT_SIDEWAYS_PX : PACK_3D_MIN_HEIGHT_PX;
+      const floor = Math.min(smallest, stageInner / PACK_3D_ASPECT);
       const next = Math.round(Math.max(floor, fit));
       setHeight((previous) => (previous === next ? previous : next));
     };

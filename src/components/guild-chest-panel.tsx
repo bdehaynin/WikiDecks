@@ -10,7 +10,9 @@ import {
   type GuildHome,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
+import { claimOrigin, flyCoins } from './coin-flight';
 import { usePlayer } from './player-provider';
+import { WikicoinIcon } from './wikicoin-icon';
 
 type Chest = NonNullable<NonNullable<GuildHome['home']>['chest']>;
 
@@ -40,9 +42,11 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
   async function open(tier: number) {
     setBusy(tier);
     setError('');
+    const origin = claimOrigin(`guild-chest:${tier}`);
     try {
       const result = await openGuildChest(tier);
       setCoins(result.balance);
+      flyCoins(origin);
       setOpened({ name: result.name, coins: result.coins });
       onOpened();
     } catch (e) {
@@ -112,7 +116,11 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <span className="font-semibold">{c.name}</span>
-              <span className="text-xs">{formatWikicoins(c.coins)}</span>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums">
+                <WikicoinIcon className="h-3.5 w-3.5" />
+                {formatNumber(c.coins)}
+                <span className="sr-only"> WikiCoins</span>
+              </span>
             </div>
             <span className="text-xs">
               At {formatNumber(c.needed)} {unit(chest, c.needed)}
@@ -122,6 +130,7 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
             ) : c.reached && chest.contribution > 0 ? (
               <button
                 type="button"
+                data-claim-origin={`guild-chest:${c.tier}`}
                 className="btn-primary text-sm"
                 disabled={busy !== null}
                 onClick={() => void open(c.tier)}

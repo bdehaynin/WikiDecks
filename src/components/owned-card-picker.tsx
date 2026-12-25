@@ -251,9 +251,9 @@ export function OwnedCardPicker({
               label="Filter cards"
               value={filter}
               onChange={setFilter}
-              className="min-w-[6rem] max-w-[11rem] flex-1 sm:flex-none"
+              className="min-w-[4.5rem] max-w-[11rem] flex-auto sm:flex-none"
               options={[
-                { value: '', label: 'All cards' },
+                { value: '', label: 'All cards', shortLabel: 'All' },
                 { value: 'favorites', label: 'Favorites' },
                 ...tags.map((tag) => ({ value: 'tag:' + tag, label: tag })),
               ]}
@@ -264,7 +264,7 @@ export function OwnedCardPicker({
             value={sort}
             onChange={setSort}
             icon={ArrowUpDown}
-            className="min-w-[6rem] flex-1 sm:flex-none"
+            className="min-w-[6rem] flex-auto sm:flex-none"
             options={SORT_OPTIONS}
           />
         </div>

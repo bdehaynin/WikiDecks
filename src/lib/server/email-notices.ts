@@ -33,7 +33,7 @@ import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/stripe';
 import { sendEmail } from '@/lib/server/email';
 import { auctionSearchPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
-import { emailDocument } from '@/lib/email-document';
+import { brandedEmail, escapeHtml } from '@/lib/email-document';
 
 /** A player counts as away this long after their last heartbeat. */
 export const AWAY_AFTER_MS = 10 * 60 * 1000;
@@ -203,14 +203,6 @@ export async function releaseNotice(
   await prisma.emailNotice.deleteMany({ where: { userId, kind, refId } });
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /** Builds the email; exported for tests. */
 export function renderNoticeEmail(
   user: Pick<NoticeRecipient, 'id' | 'username'>,
@@ -240,14 +232,14 @@ export function renderNoticeEmail(
     `All email settings: ${settings}`,
   ].join('\n');
 
-  const html = emailDocument(
-    480,
-    `<p style="font-size:18px;font-weight:700;margin:0 0 24px">WikiDecks</p>
-<h1 style="font-size:20px;margin:0 0 12px">${escapeHtml(content.heading)}</h1>
-<p style="font-size:14px;line-height:1.6;margin:0 0 24px">${escapeHtml(content.body)}</p>
-<p style="margin:0 0 32px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px">${escapeHtml(content.cta)}</a></p>
-<p style="font-size:12px;line-height:1.6;color:#94a3b8;margin:0">${escapeHtml(why)}<br><a href="${escapeHtml(unsubscribePage)}" style="color:#94a3b8">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#94a3b8">Email settings</a></p>`,
-  );
+  const html = brandedEmail({
+    appUrl,
+    heading: content.heading,
+    body: content.body,
+    cta: content.cta,
+    link,
+    smallPrint: `${escapeHtml(why)}<br><a href="${escapeHtml(unsubscribePage)}" style="color:#a9b4c0">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#a9b4c0">Email settings</a>`,
+  });
 
   const headers: Record<string, string> = oneClick
     ? {

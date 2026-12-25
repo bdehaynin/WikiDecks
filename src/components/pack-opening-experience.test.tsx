@@ -377,6 +377,26 @@ describe('PackOpeningExperience', () => {
     expect(screen.getByTestId('new-cards-line').textContent).toContain('2 new cards');
   });
 
+  it('counts the cards on a phone when a big pack has too many dots to fit', async () => {
+    const small = render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
+    await waitFor(() => expect(screen.getByLabelText('Next card')).toBeTruthy(), { timeout: 4000 });
+    expect(screen.queryByTestId('card-count')).toBeNull();
+    small.unmount();
+
+    const cards = Array.from({ length: 15 }, (_, i) => testCard(`big-${i}`, `Card ${i}`));
+    render(
+      <PackOpeningExperience
+        opening={{ ...testOpening(), seed: 'big', cards }}
+        onComplete={() => {}}
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId('card-count').textContent).toBe('1 / 15'), {
+      timeout: 4000,
+    });
+    fireEvent.click(screen.getByLabelText('Next card'));
+    await waitFor(() => expect(screen.getByTestId('card-count').textContent).toBe('2 / 15'));
+  });
+
   it('jumps straight to a dotted card', async () => {
     render(<PackOpeningExperience opening={testOpening()} onComplete={() => {}} />);
     await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });

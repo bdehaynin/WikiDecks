@@ -35,6 +35,33 @@ export function battleLabel(sourceKey: string, points: number, victoryPoints: nu
   return 'won a battle';
 }
 
+/**
+ * Battles won in a row by one player as a single line ("won a 1v1 battle 3
+ * times"), so a good evening does not push everyone else off the list. The
+ * newest win stands for the others; their bravos are added up.
+ */
+export function foldWins<
+  T extends { kind: FeedKind; userId: string; verb: string; cheers: number; cheered: boolean },
+>(items: readonly T[]): Array<T & { times: number }> {
+  const folded: Array<T & { times: number }> = [];
+  for (const item of items) {
+    const last = folded[folded.length - 1];
+    if (
+      last &&
+      item.kind === 'win' &&
+      last.kind === 'win' &&
+      last.userId === item.userId &&
+      last.verb === item.verb
+    ) {
+      last.times += 1;
+      last.cheers += item.cheers;
+    } else {
+      folded.push({ ...item, times: 1 });
+    }
+  }
+  return folded;
+}
+
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
 export function timeAgo(at: string | Date, now = Date.now()): string {
   const seconds = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000));

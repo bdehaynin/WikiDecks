@@ -53,6 +53,12 @@ describe('SettingsView', () => {
     expect(screen.queryByRole('link', { name: /full shop/i })).toBeNull();
   });
 
+  it('puts the player settings before the shop', () => {
+    render(<SettingsView />);
+    const names = screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
+    expect(names.indexOf('Appearance and sound')).toBeLessThan(names.indexOf('WikiDecks PRO'));
+  });
+
   it('keeps the danger zone heading on its own line above the delete button', () => {
     render(<SettingsView />);
     const zone = screen.getByRole('region', { name: 'Danger zone' });
