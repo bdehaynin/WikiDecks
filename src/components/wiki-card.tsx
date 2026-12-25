@@ -499,8 +499,11 @@ export function WikiCard({
         shiny && 'ring-2 ring-fuchsia-300/70',
         holo && HOLO_BORDER[card.rarity],
         interactive && 'transition-transform hover:-translate-y-1',
-        selectable &&
-          'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+        // The text can be selected, but the mouse never turns into a text cursor over a card.
+        // Inside a link or button, the card keeps that control's own cursor.
+        selectable
+          ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400'
+          : 'cursor-default [:is(a,button)_&]:cursor-[inherit]',
         revealDelayMs !== undefined && 'animate-reveal-card',
         className,
       )}

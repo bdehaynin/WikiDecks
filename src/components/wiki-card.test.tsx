@@ -399,3 +399,19 @@ describe('long press on a card', () => {
     expect(openMenu('mouse').defaultPrevented).toBe(false);
   });
 });
+
+describe('mouse cursor over a card', () => {
+  it('stays an arrow on a card that opens nothing, and its text can still be selected', () => {
+    render(<WikiCard card={testCard()} />);
+    const classes = screen.getByRole('article').className;
+    expect(classes).toContain('cursor-default');
+    expect(classes).not.toContain('select-none');
+  });
+
+  it('is a hand on a card that opens its details', () => {
+    render(<WikiCard card={testCard()} onSelect={() => {}} />);
+    const classes = screen.getByRole('button', { name: /view details/i }).className;
+    expect(classes).toContain('cursor-pointer');
+    expect(classes).not.toContain('cursor-default');
+  });
+});
