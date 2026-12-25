@@ -1326,7 +1326,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
-        <div className="shrink-0 sm:text-right">
+        <div className="shrink-0">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Time left
@@ -1393,7 +1393,7 @@ function EndedMeta({
             {formatNumber(amount)}
           </p>
         </div>
-        <div className="shrink-0 sm:text-right">
+        <div className="shrink-0">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Ended
@@ -1603,7 +1603,7 @@ function LiveBidsSection({
                       {formatNumber(bid.currentBid)}
                     </p>
                   </div>
-                  <div className="shrink-0 sm:text-right">
+                  <div className="shrink-0">
                     <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
                       <Timer className="h-3 w-3" aria-hidden />
                       Time left
