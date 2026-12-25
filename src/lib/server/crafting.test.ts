@@ -38,7 +38,7 @@ vi.mock('@/lib/prisma', () => {
     tacticalDuel: { findFirst: vi.fn() },
     roomMember: { findFirst: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ showcaseCards: [] })) },
-    userCard: { findMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
+    userCard: { findMany: vi.fn(), findFirst: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     auction: { findFirst: vi.fn() },
     tradeCard: { findFirst: vi.fn() },
     card: {
@@ -155,6 +155,16 @@ describe('crafting pool exhaustion atomicity', () => {
     expect(await tradeUp('u-1', ids)).toEqual({ kind: 'exhausted' });
     expect(ledger.copies()).toEqual(ids);
     expect(ledger.rewards()).toBe(0);
+  });
+
+  it('marks a reward as new only when the player had no copy of it', async () => {
+    const ids = idList(4);
+    mockGuard(ids, 'COMMON');
+    mockPool('PC');
+    expect(await tradeUp('u-1', ids)).toMatchObject({ reward: { newToCollection: true } });
+    mockGuard(ids, 'COMMON');
+    vi.mocked(prisma.userCard.findFirst).mockResolvedValueOnce({ id: 'uc-old' } as never);
+    expect(await tradeUp('u-1', ids)).toMatchObject({ reward: { newToCollection: false } });
   });
 
   it('rolls back inputs and earlier rewards when a later bulk craft exhausts its pool', async () => {

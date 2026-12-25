@@ -29,6 +29,7 @@ import {
   useFirstVisitMemory,
 } from './first-visit-guide';
 
+import { claimOrigin, flyCoins } from './coin-flight';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 
@@ -86,9 +87,11 @@ export function FirstStepsPanel({
 
   async function claim(step: FirstStepId) {
     setBusy(step);
+    const origin = claimOrigin(`first-step:${step}`);
     try {
       const result = await claimFirstStep(step);
       setCoins(result.coins);
+      flyCoins(origin);
       notify(`+${result.reward} WikiCoins`, 'success');
       onChange(result.view);
     } catch (error) {
@@ -177,6 +180,7 @@ export function FirstStepsPanel({
                 ) : step.done ? (
                   <button
                     type="button"
+                    data-claim-origin={`first-step:${step.id}`}
                     onClick={() => void claim(step.id)}
                     disabled={busy !== null}
                     className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"

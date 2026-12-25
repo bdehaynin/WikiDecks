@@ -10,6 +10,7 @@ import {
   type GuildHome,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
+import { claimOrigin, flyCoins } from './coin-flight';
 import { usePlayer } from './player-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
@@ -41,9 +42,11 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
   async function open(tier: number) {
     setBusy(tier);
     setError('');
+    const origin = claimOrigin(`guild-chest:${tier}`);
     try {
       const result = await openGuildChest(tier);
       setCoins(result.balance);
+      flyCoins(origin);
       setOpened({ name: result.name, coins: result.coins });
       onOpened();
     } catch (e) {
@@ -127,6 +130,7 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
             ) : c.reached && chest.contribution > 0 ? (
               <button
                 type="button"
+                data-claim-origin={`guild-chest:${c.tier}`}
                 className="btn-primary text-sm"
                 disabled={busy !== null}
                 onClick={() => void open(c.tier)}

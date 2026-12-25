@@ -702,6 +702,8 @@ export interface TradeUpReward {
   pageviews: number;
   categories: string[];
   variant: CardVariant;
+  /** The player owned no copy of this card before the trade. */
+  newToCollection?: boolean;
 }
 
 export interface TradeUpResult {
