@@ -359,8 +359,6 @@ export const CATEGORY_PLACES: ReadonlyArray<{
   category: RegExp;
   about: 'person' | 'thing';
   prompt: string;
-  /** Its neighbours may well be right too (animals, languages), so take far ones. */
-  spreads?: true;
 }> = [
   {
     kind: 'setting',
@@ -381,22 +379,6 @@ export const CATEGORY_PLACES: ReadonlyArray<{
       /^(?:People|Actors|Actresses|Musicians|Singers|Writers|Politicians|Male actors|Sportspeople) from (?:the )?(.+)$/,
     about: 'person',
     prompt: 'Where is {name} from?',
-  },
-  {
-    // Only what lives nowhere else: the lists of what else lives where are never complete.
-    kind: 'habitat',
-    category:
-      /^Endemic (?:fauna|flora|birds|mammals|fish|reptiles|insects|amphibians|trees|plants|orchids|molluscs|spiders|frogs) of (?:the )?(.+)$/i,
-    about: 'thing',
-    prompt: 'In which of these countries does {name} live in the wild?',
-    spreads: true,
-  },
-  {
-    kind: 'spoken',
-    category: /^(?:\w+ )?[Ll]anguages of (?:the )?(.+)$/,
-    about: 'thing',
-    prompt: 'In which of these countries is {name} spoken?',
-    spreads: true,
   },
 ];
 

@@ -564,6 +564,8 @@ export function buildTriviaPrompt(
     '- The company was founded in _____ by two students. (not a question)',
     '- What is the FIFA World Cup? A sporting event / A reptile / A film genre / A',
     '  saint (everybody knows, and the wrong options are absurd)',
+    '- How can a severed starfish arm help? It regrows / It sings / It turns into',
+    '  a shell / It glows (nobody would pick the silly three)',
     '',
     'RULES FOR EVERY QUESTION',
     '- A complete question ending in a question mark. Never a sentence with a',
@@ -588,6 +590,11 @@ export function buildTriviaPrompt(
     '  options of one to seven words. Use everyday words; explain a technical',
     '  term or avoid it.',
     '- Never use the em dash. Use a comma, a colon or a plain hyphen instead.',
+    '- The wrong options decide whether a question is any good. Write them as the',
+    '  mistakes a fan of the topic would really make: the rival, the neighbour, the',
+    '  sibling, the decade before, the other famous method, the popular myth.',
+    '  Someone who has not read the article must hesitate between all four. If you',
+    '  cannot think of three wrong options that close, ask about another fact.',
     '- Wrong options must each be believable to someone who only half knows the',
     '  topic:',
     '  - The same kind of thing as the answer, from the same field and era, and',
@@ -669,6 +676,11 @@ export function buildTriviaCheckPrompt(
     'list the number of every option the article shows to be a right answer.',
     'Read the exact wording: how something was done, when and by whom all',
     'matter. If the article supports none of the options, give an empty list.',
+    'Then judge the question as a player who has NOT read the article and only',
+    'has general knowledge. In "giveaways", list the number of every option that',
+    'player would dismiss at once: silly or impossible, a different kind of thing',
+    'from the others, or far from this subject in era, place or field. An option',
+    'the player would have to think about is not a giveaway.',
   ].join('\n');
   const user = [
     `Card title: "${card.displayTitle}"`,
@@ -686,24 +698,44 @@ export function buildTriviaCheckPrompt(
 }
 
 const triviaCheckSchema = z.object({
-  answers: z.array(z.object({ question: z.number().int(), correct: z.array(z.number().int()) })),
+  answers: z.array(
+    z.object({
+      question: z.number().int(),
+      correct: z.array(z.number().int()),
+      giveaways: z.array(z.number().int()),
+    }),
+  ),
 });
 
-/** For each question, whether the second reading found the marked answer and no other. */
-export function confirmedQuestions(
+/** One weak wrong option still leaves a choice of three; two make it a coin toss or less. */
+const MOST_GIVEAWAYS = 1;
+
+/**
+ * For each question, why the second reading turns it down, or null: it did not find the marked
+ * answer and no other, or too many wrong options fool nobody.
+ */
+export function secondReading(
   raw: unknown,
   questions: readonly ValidatedTriviaQuestion[],
   orders: readonly (readonly number[])[],
-): boolean[] {
+): (string | null)[] {
   // Not a `TriviaValidationError`: that parks the card for a day, and here only the check failed.
   const parsed = triviaCheckSchema.safeParse(raw);
   if (!parsed.success) throw new Error('The answer check returned an unreadable reply');
   return questions.map((q, i) => {
     const found = parsed.data.answers.filter((answer) => answer.question === i);
     const [shown] = found[0]?.correct ?? [];
-    return (
-      found.length === 1 && found[0]!.correct.length === 1 && orders[i]?.[shown!] === q.correctIndex
+    if (
+      found.length !== 1 ||
+      found[0]!.correct.length !== 1 ||
+      orders[i]?.[shown!] !== q.correctIndex
+    ) {
+      return 'failed the answer check';
+    }
+    const weak = new Set(
+      found[0]!.giveaways.filter((option) => option !== shown && orders[i]?.[option] !== undefined),
     );
+    return weak.size > MOST_GIVEAWAYS ? 'wrong options are too easy to dismiss' : null;
   });
 }
 
@@ -756,10 +788,11 @@ const TRIVIA_CHECK_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['question', 'correct'],
+        required: ['question', 'correct', 'giveaways'],
         properties: {
           question: { type: 'integer' },
           correct: { type: 'array', items: { type: 'integer' } },
+          giveaways: { type: 'array', items: { type: 'integer' } },
         },
       },
     },
@@ -946,10 +979,10 @@ export async function generateTriviaForCard(options: {
       }
       if (!accepted.length) continue;
       const check = buildTriviaCheckPrompt(card, accepted);
-      let confirmed: boolean[];
+      let turnedDown: (string | null)[];
       try {
         const reading = await withRetries(() => client.check(check), retry);
-        confirmed = confirmedQuestions(reading, accepted, check.orders);
+        turnedDown = secondReading(reading, accepted, check.orders);
       } catch (error) {
         // Nothing unchecked is saved, and the card is not parked for it.
         throw new Error(
@@ -957,8 +990,8 @@ export async function generateTriviaForCard(options: {
         );
       }
       for (let i = accepted.length - 1; i >= 0; i -= 1) {
-        if (confirmed[i]) continue;
-        rejected.push(`failed the answer check: ${accepted[i]!.question}`);
+        if (!turnedDown[i]) continue;
+        rejected.push(`${turnedDown[i]}: ${accepted[i]!.question}`);
         known.splice(known.indexOf(accepted[i]!), 1);
         accepted.splice(i, 1);
       }
