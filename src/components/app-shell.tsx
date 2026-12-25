@@ -200,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop sidebar: a floating glass panel, inset from the viewport
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
-      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[var(--shadow-raised-lg)] backdrop-blur-xl xl:flex">
+      <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 backdrop-blur-xl [box-shadow:var(--shadow-raised-lg)] xl:flex">
         {desktopLayout ? (
           <SidebarBody
             onNavigate={() => undefined}
@@ -236,7 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="More navigation"
         >
           <div className="absolute inset-0" onClick={() => setDrawerOpen(false)} aria-hidden />
-          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[min(16rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 shadow-[var(--shadow-raised-lg)]">
+          <div className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-2 z-10 max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] w-[min(16rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] p-2 [box-shadow:var(--shadow-raised-lg)]">
             <SidebarBody
               onNavigate={() => setDrawerOpen(false)}
               showBrand={false}
@@ -467,7 +467,7 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => openSearchPalette()}
-      aria-label="Search people, cards and sets"
+      aria-label="Search cards, players and sets"
       title="Search (/ or Ctrl+K)"
       className="rounded-lg p-1.5 text-[var(--text2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]"
     >

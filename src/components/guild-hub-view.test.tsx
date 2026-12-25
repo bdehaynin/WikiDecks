@@ -173,8 +173,10 @@ describe('guild dashboard flows', () => {
       },
     } as never);
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
-    expect(await screen.findByText(/won a battle · \+500 pts/)).toBeTruthy();
-    expect(screen.getByText(/opened the Silver chest · \+50 WikiCoins/)).toBeTruthy();
+    expect(await screen.findByText(/won a battle/)).toBeTruthy();
+    expect(screen.getByText('+500 pts')).toBeTruthy();
+    expect(screen.getByText(/opened the Silver chest/)).toBeTruthy();
+    expect(screen.getByText('+50 WikiCoins')).toBeTruthy();
   });
 
   it('gives the spare to the selected wishlist request and refreshes', async () => {

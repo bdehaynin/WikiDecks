@@ -120,7 +120,7 @@ export function ThemeIconButton({ className }: { className?: string }) {
       aria-label={`Switch to ${next} theme`}
       title={`${resolved === 'dark' ? 'Dark' : 'Light'} theme (tap for ${next})`}
       className={cn(
-        'inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text2)] shadow-[var(--shadow-btn)] transition-colors hover:text-[var(--ink)]',
+        'inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text2)] transition-colors [box-shadow:var(--shadow-btn)] hover:text-[var(--ink)]',
         className,
       )}
     >

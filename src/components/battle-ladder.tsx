@@ -143,7 +143,7 @@ export function BattleLadderBoard({
   now?: number;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[2fr_1fr]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[2fr_1fr] xl:items-start">
       <section className="panel space-y-3 p-4" aria-label="Battle ladder">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">

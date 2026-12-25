@@ -155,7 +155,7 @@ export function RecapSlides({
       <div
         key={index}
         className={cn(
-          'relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-6 text-center motion-safe:animate-reveal-card',
+          'relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-6 text-center motion-safe:animate-reveal-card max-sm:py-3',
           // The slide sits above the tap zones: let taps through, except on the
           // last slide, which has its own buttons and no zones.
           slide.kind !== 'summary' && 'pointer-events-none',
@@ -318,8 +318,8 @@ export function RecapSummary({
   }
 
   return (
-    <div className="w-full space-y-5">
-      <div className="rounded-2xl bg-white/10 p-5 text-left ring-1 ring-inset ring-white/25 backdrop-blur-md">
+    <div className="w-full space-y-5 max-sm:space-y-3">
+      <div className="rounded-2xl bg-white/10 p-5 text-left ring-1 ring-inset ring-white/25 backdrop-blur-md max-sm:p-4">
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">
           {recap.heading}
         </p>
@@ -327,9 +327,9 @@ export function RecapSummary({
           {recap.username}
         </p>
         <p className="text-sm font-semibold text-amber-200">{recap.persona.title}</p>
-        <dl className="mt-4 grid grid-cols-2 gap-3">
+        <dl className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-3 max-sm:gap-2">
           {stats.map(([label, value]) => (
-            <div key={label} className="rounded-xl bg-white/10 px-3 py-2">
+            <div key={label} className="rounded-xl bg-white/10 px-3 py-2 max-sm:py-1.5">
               <dt className="text-[11px] font-medium uppercase tracking-wide text-white/65">
                 {label}
               </dt>

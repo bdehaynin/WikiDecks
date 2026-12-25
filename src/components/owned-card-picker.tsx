@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpDown, Check, Loader2 } from 'lucide-react';
+import { ArrowUpDown, Check, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -227,14 +227,20 @@ export function OwnedCardPicker({
       className="flex max-h-[92dvh] max-w-7xl flex-col overflow-hidden"
     >
       <div className="flex flex-wrap gap-2">
-        <input
-          type="search"
-          aria-label="Search your cards"
-          placeholder="Search for a card…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className={`${CONTROL} min-w-0 flex-[1_1_16rem] max-sm:basis-full`}
-        />
+        <div className="relative min-w-0 flex-[1_1_16rem] max-sm:basis-full">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+            aria-hidden
+          />
+          <input
+            type="search"
+            aria-label="Search your cards"
+            placeholder="Search for a card…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className={`${CONTROL} w-full !pl-9`}
+          />
+        </div>
         {/* On a phone: search, then the rarities, then filter, sort and card size. */}
         <div className="max-sm:w-full sm:order-last sm:basis-full">
           <RarityFilters

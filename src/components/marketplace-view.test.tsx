@@ -287,12 +287,12 @@ describe('MarketplaceView bid sections', () => {
     await screen.findByRole('tab', { name: 'Market' });
     // The counts are on the tabs before the player opens one.
     fireEvent.click(await screen.findByRole('tab', { name: /my bids \(1\)/i }));
-    await screen.findByText(/winning/i);
+    await screen.findByText(/top bidder/i);
 
     // Full faces, not text rows; the section stays current without controls.
     expect(screen.queryByRole('heading', { name: /your bids/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /^refresh$/i })).toBeNull();
-    expect(screen.getByText(/winning/i)).toBeTruthy();
+    expect(screen.getByText(/top bidder/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /bid again/i })).toBeNull();
     expect(mockedBids).toHaveBeenCalledTimes(1);
     // Counts land on the tabs once loaded.
@@ -305,7 +305,7 @@ describe('MarketplaceView bid sections', () => {
     mockedBids.mockResolvedValue(dashboard() as never);
     render(<MarketplaceView />);
     fireEvent.click(await screen.findByRole('tab', { name: /my bids \(1\)/i }));
-    await screen.findByText(/winning/i);
+    await screen.findByText(/top bidder/i);
     fireEvent.click(screen.getByRole('tab', { name: 'Market' }));
 
     mockedBids.mockResolvedValue({ ...dashboard(), active: [bid({ winning: false })] } as never);
@@ -313,7 +313,7 @@ describe('MarketplaceView bid sections', () => {
     fireEvent.click(screen.getByRole('tab', { name: /my bids/i }));
     await screen.findByText(/outbid/i);
     later.mockRestore();
-    expect(screen.queryByText(/winning/i)).toBeNull();
+    expect(screen.queryByText(/top bidder/i)).toBeNull();
   });
 
   it('splits won cards from the rest of history', async () => {
@@ -377,7 +377,7 @@ describe('MarketplaceView bid sections', () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });
     fireEvent.click(screen.getByRole('tab', { name: /my bids/i }));
-    await screen.findByText(/winning/i);
+    await screen.findByText(/top bidder/i);
     fireEvent.click(screen.getByRole('button', { name: /load older bids/i }));
 
     await waitFor(() => expect(mockedBids).toHaveBeenCalledTimes(2));

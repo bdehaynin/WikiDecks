@@ -285,3 +285,5 @@ One line each, newest last.
   the live cards: count what it clears and what it adds, and read both lists.
 - 2026-12-25: a model writing quiz questions can mark the wrong answer (1 of 26 in the first live test). Save AI
   questions only after a second reading, not told the key, finds the same answer and no other.
+- 2026-12-25: Tailwind reads `shadow-[var(--x)]` as a colour and `bg-[var(--x)]` cannot hold a gradient, so
+  both draw nothing. Write `[box-shadow:var(--x)]` and `[background:var(--x)]`.

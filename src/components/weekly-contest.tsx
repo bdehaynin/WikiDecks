@@ -72,11 +72,14 @@ export function ThemeContest({
   selfId,
   scope,
   friendIds,
+  alreadySaid = null,
 }: {
   contest: WeeklyContestBoard;
   selfId: string | null;
   scope: LeaderboardScope;
   friendIds: ReadonlySet<string>;
+  /** What "Your week", right above, already tells the player. */
+  alreadySaid?: string | null;
 }) {
   const { theme, lastWeek } = contest;
   const everyone = scope === 'everyone';
@@ -116,7 +119,7 @@ export function ThemeContest({
 
       {lastWeek ? <LastWeekPrize lastWeek={lastWeek} /> : null}
 
-      {opportunity ? (
+      {opportunity && opportunity !== alreadySaid ? (
         <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200">
           {opportunity}
         </p>

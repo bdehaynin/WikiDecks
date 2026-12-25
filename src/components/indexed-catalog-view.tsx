@@ -53,6 +53,7 @@ import {
   CardGridSizeControl,
   cardContentSize,
   cardGridClassName,
+  CardGridLoading,
   useCardGridSize,
   type CardGridSize,
 } from './card-grid-size';
@@ -431,9 +432,7 @@ export function IndexedCatalogView({
         </p>
       ) : null}
       {busy && !articles.length ? (
-        <p role="status" className="py-12 text-center text-ink-muted">
-          Loading catalog…
-        </p>
+        <CardGridLoading size={gridSize} label="Loading catalog" />
       ) : null}
       {!busy && !articles.length && !error ? (
         <EmptyState

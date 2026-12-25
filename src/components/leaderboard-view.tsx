@@ -17,6 +17,7 @@
  * to the viewer and their friends, keeping global ranks.
  */
 
+import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import {
   useCallback,
   useEffect,
@@ -211,11 +212,7 @@ export function LeaderboardView() {
       {signedOut ? <VisitorBanner /> : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label="Leaderboard"
-          className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-        >
+        <div role="tablist" aria-label="Leaderboard" className={SECTION_TABS}>
           {LEADERBOARD_TABS.map(([value, label]) => {
             const selected = shown === value;
             return (
@@ -233,7 +230,7 @@ export function LeaderboardView() {
                 tabIndex={selected ? 0 : -1}
                 onClick={() => select(value)}
                 onKeyDown={onTabKey}
-                className={selected ? 'btn-primary shrink-0' : 'btn-ghost shrink-0'}
+                className={sectionTab(selected)}
               >
                 {label}
               </button>

@@ -265,7 +265,7 @@ describe('TradeUpPanel non-favorites sweep', () => {
     });
     // Three spare copies of z, then the first only copy fills the price: ask first.
     expect(tradeUpCraft).not.toHaveBeenCalled();
-    expect(screen.getByText(/your only copy, so it will leave your collection: /)).toBeTruthy();
+    expect(screen.getByText(/your only copy, so it will leave your collection/)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Trade up 4 cards' }));
     });

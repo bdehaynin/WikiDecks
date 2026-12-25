@@ -846,9 +846,24 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   // Card size and Sell sit with the filters on the market tab, and under the
   // tabs elsewhere, so the top of the page starts straight with the tabs.
+  // With no card in the tab, there is nothing for the size buttons to change.
+  const shownCards =
+    tab === 'listings'
+      ? listingView === 'sales'
+        ? (pastSales?.length ?? 0)
+        : myListings.length
+      : tab === 'bids'
+        ? (bids?.active.length ?? 0)
+        : tab === 'won'
+          ? bids
+            ? wonBids(bids).length
+            : 0
+          : tab === 'history'
+            ? (bids?.history.length ?? 0)
+            : 1;
   const listingControls = (
     <div className="flex items-center gap-2">
-      <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+      {shownCards > 0 ? <CardGridSizeControl size={gridSize} onChange={setGridSize} /> : null}
       <button
         type="button"
         onClick={() => {
@@ -1286,7 +1301,7 @@ function BidBadge({ auction }: { auction: AuctionListing }) {
   return (
     <span
       className={cn(
-        'pointer-events-none absolute right-1 top-1 z-10 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset sm:right-2 sm:top-2',
+        'pointer-events-none absolute right-1 top-1 z-30 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold shadow-sm ring-1 ring-inset sm:right-2 sm:top-2 sm:px-2',
         leading
           ? 'bg-emerald-50 text-emerald-700 ring-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-300'
           : 'bg-amber-50 text-amber-700 ring-amber-500/40 dark:bg-amber-950/90 dark:text-amber-300',
@@ -1311,7 +1326,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
-        <div className="shrink-0 sm:text-right">
+        <div className="shrink-0">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Time left
@@ -1378,7 +1393,7 @@ function EndedMeta({
             {formatNumber(amount)}
           </p>
         </div>
-        <div className="shrink-0 sm:text-right">
+        <div className="shrink-0">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
             Ended
@@ -1588,7 +1603,7 @@ function LiveBidsSection({
                       {formatNumber(bid.currentBid)}
                     </p>
                   </div>
-                  <div className="shrink-0 sm:text-right">
+                  <div className="shrink-0">
                     <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
                       <Timer className="h-3 w-3" aria-hidden />
                       Time left
@@ -1600,7 +1615,7 @@ function LiveBidsSection({
                 </div>
                 {bid.winning ? (
                   // The current bid above is theirs: no need to say the number twice.
-                  <p className="font-semibold text-emerald-700 dark:text-emerald-300">Winning</p>
+                  <p className="font-semibold text-green-700 dark:text-green-400">Top bidder</p>
                 ) : (
                   <p className="flex flex-wrap items-center justify-between gap-x-2 text-ink-muted">
                     <span className="font-semibold text-red-600 dark:text-red-300">Outbid</span>

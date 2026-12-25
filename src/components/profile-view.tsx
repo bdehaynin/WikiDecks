@@ -365,7 +365,9 @@ export function ProfileView({
               {profile.joinedAt
                 ? `Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
                 : ''}
-              {profile.lastSeenAt && Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
+              {!isSelf &&
+              profile.lastSeenAt &&
+              Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
                 ? `${profile.joinedAt ? ' · ' : ''}Online recently`
                 : ''}
             </p>
@@ -614,7 +616,7 @@ export function ProfileView({
               Manage in My Collection
             </Link>
           ) : null}
-          <ProfileCollectionTab userId={ownerId} isSelf={isSelf} />
+          <ProfileCollectionTab userId={ownerId} />
         </div>
       ) : null}
 

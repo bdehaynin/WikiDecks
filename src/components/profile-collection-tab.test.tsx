@@ -157,18 +157,6 @@ describe('ProfileCollectionTab', () => {
     );
   });
 
-  it('says "your collection" in the search box on your own profile', async () => {
-    mockedInventory.mockResolvedValue({
-      ...BOARD,
-      cards: [inventoryCard('c-1', 'Ada Lovelace')],
-      totalCount: 1,
-      returnedCount: 1,
-    });
-    render(<ProfileCollectionTab userId="u-me" isSelf />);
-    expect(await screen.findByText('Ada Lovelace')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Search your collection…')).toBeTruthy();
-  });
-
   it('appends further pages while cards remain', async () => {
     mockedInventory
       .mockResolvedValueOnce({

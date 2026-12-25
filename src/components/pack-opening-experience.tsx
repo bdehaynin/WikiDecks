@@ -528,7 +528,7 @@ export function PackOpeningExperience({
                 onClick={() => step(-1)}
                 disabled={active === 0 || pendingPosition !== null}
                 aria-label="Previous card"
-                className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] transition-colors [box-shadow:var(--shadow-btn)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-5 w-5" aria-hidden />
               </button>
@@ -581,7 +581,7 @@ export function PackOpeningExperience({
                 }}
                 disabled={pendingPosition !== null}
                 aria-label={active >= total - 1 ? 'Finish opening' : 'Next card'}
-                className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] shadow-[var(--shadow-btn)] transition-colors hover:bg-[var(--surface-hover)]"
+                className="rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2.5 text-[var(--ink)] transition-colors [box-shadow:var(--shadow-btn)] hover:bg-[var(--surface-hover)]"
               >
                 {active >= total - 1 ? (
                   <Check className="h-5 w-5" aria-hidden />

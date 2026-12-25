@@ -15,6 +15,7 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
 import { battleAttack } from '@/lib/linked-cards';
 import { formatCount } from '@/lib/format';
+import { artworkMonogram } from '@/lib/card-monogram';
 
 export function useBattleResource<T>(
   read: () => Promise<T>,
@@ -92,9 +93,10 @@ export function LoadingBattle() {
     <div
       role="status"
       aria-busy="true"
-      className="panel flex items-center justify-center gap-3 p-12 text-ink-muted"
+      className="panel flex h-48 items-center justify-center text-ink-muted"
     >
-      <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Loading battle…
+      <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+      <span className="sr-only">Loading battle…</span>
     </div>
   );
 }
@@ -142,7 +144,7 @@ export function BattleCardFace({
             compact ? 'aspect-[4/3] sm:aspect-auto sm:h-28' : 'h-28',
           )}
         >
-          W
+          {artworkMonogram(card.title)}
         </div>
       )}
       <div className={cn('space-y-1', compact ? 'p-2 sm:p-3' : 'p-3')}>
@@ -152,7 +154,9 @@ export function BattleCardFace({
             compact && 'text-xs sm:text-base',
           )}
         >
-          <span className="truncate">{card.title}</span>
+          <span className={compact ? 'line-clamp-2 break-words max-sm:min-h-[2lh]' : 'truncate'}>
+            {card.title}
+          </span>
           {card.trending ? <TrendingFlame /> : null}
         </p>
         <p

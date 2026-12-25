@@ -432,7 +432,7 @@ function StockCounter({
 }) {
   const full = boosters >= cap;
   return (
-    <div className="mx-auto flex w-fit flex-col items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-1.5 text-center shadow-[var(--shadow-well)]">
+    <div className="mx-auto flex w-fit flex-col items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-1.5 text-center [box-shadow:var(--shadow-well)]">
       <p className="font-mono text-sm font-bold tabular-nums leading-tight">
         <span className="text-ink-accent">{boosters}</span>
         <span className="text-ink-muted"> / {cap}</span>

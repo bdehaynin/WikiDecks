@@ -46,6 +46,7 @@ import {
   parseWatermark,
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
+import { timeAgo } from '@/lib/friends-feed';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
@@ -280,7 +281,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
           aria-expanded={open}
-          className="relative inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text2)] shadow-[var(--shadow-btn)] transition-colors hover:text-[var(--ink)]"
+          className="relative inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text2)] transition-colors [box-shadow:var(--shadow-btn)] hover:text-[var(--ink)]"
         >
           <Bell className="h-4 w-4" aria-hidden />
           {unread > 0 ? (
@@ -304,7 +305,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                 role="dialog"
                 aria-label="Notifications"
                 style={panelStyle}
-                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)] outline-none"
+                className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-[var(--border2)] bg-[var(--panel-solid)] outline-none [box-shadow:var(--shadow-raised-lg)]"
               >
                 <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
                   <h2 className="text-sm font-semibold text-ink">Notifications</h2>
@@ -352,9 +353,14 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
                             >
                               <Icon className="h-3 w-3" aria-hidden />
                             </span>
-                            <span className="min-w-0">
-                              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
-                                {item.kind.replace('_', ' ')}
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-baseline justify-between gap-2 text-[10px] text-ink-muted">
+                                <span className="truncate font-semibold uppercase tracking-[0.1em]">
+                                  {item.kind.replace('_', ' ')}
+                                </span>
+                                <span className="shrink-0 text-[11px]">
+                                  {timeAgo(item.createdAt)}
+                                </span>
                               </span>
                               <span className="mt-0.5 block text-[13px] leading-4 text-ink">
                                 {item.title}

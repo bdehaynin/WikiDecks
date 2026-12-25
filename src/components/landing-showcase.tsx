@@ -37,7 +37,8 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
 
   return (
     <div
-      className="landing-carousel relative isolate overflow-hidden"
+      // The cards themselves fade at the edges: a colored veil shows on the page's gradient.
+      className="landing-carousel relative isolate overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_4rem,black_calc(100%-4rem),transparent)]"
       role="img"
       aria-label="A rotating showcase of collectible cards"
     >
@@ -60,14 +61,6 @@ export function LandingHeroCarousel({ cards }: { cards: readonly DisplayCard[] }
           </div>
         ))}
       </div>
-      <div
-        aria-hidden
-        className="via-[var(--panel-solid)]/70 pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[var(--panel-solid)] to-transparent sm:w-20"
-      />
-      <div
-        aria-hidden
-        className="via-[var(--panel-solid)]/70 pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[var(--panel-solid)] to-transparent sm:w-20"
-      />
     </div>
   );
 }

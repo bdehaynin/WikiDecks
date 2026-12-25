@@ -82,7 +82,7 @@ export function ProGiftReveal() {
           of WikiDecks PRO, until {until}.
         </p>
         {gift.note ? (
-          <blockquote className="rounded-xl border border-[var(--border)] bg-[var(--well)] px-4 py-3 text-sm italic text-[var(--text)] shadow-[var(--shadow-well)]">
+          <blockquote className="rounded-xl border border-[var(--border)] bg-[var(--well)] px-4 py-3 text-sm italic text-[var(--text)] [box-shadow:var(--shadow-well)]">
             “{gift.note}”
           </blockquote>
         ) : null}

@@ -897,7 +897,7 @@ describe('CardDetailsModal bid history', () => {
       'listitem',
     );
     expect(rows[0]?.textContent).toContain('Rival');
-    expect(rows[0]?.textContent).toContain('09 Oct, 21:31');
+    expect(rows[0]?.textContent).toContain('Oct 9, 9:31 PM');
     expect(rows[0]?.textContent).toContain('150');
     expect(rows[1]?.textContent).toContain('Pal');
     expect(mockedBids).toHaveBeenCalledWith('a-1');

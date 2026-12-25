@@ -18,7 +18,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowLeft, Loader2, LogIn, MessageCircle, Send, UserRound } from 'lucide-react';
+import { ArrowLeft, Loader2, LogIn, MessageCircle, Send } from 'lucide-react';
 
 import {
   ApiError,
@@ -192,9 +192,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
       >
         <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
         {isLoading ? (
-          <p className="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            Loading…
+          <p role="status" className="flex justify-center py-8 text-ink-muted">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+            <span className="sr-only">Loading…</span>
           </p>
         ) : threads.length > 0 ? (
           <ul className="space-y-1.5">
@@ -260,7 +260,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           </ul>
         ) : (
           <div className="space-y-2 px-1 py-6 text-center">
-            <UserRound className="mx-auto h-8 w-8 text-ink-muted" aria-hidden />
+            <MessageCircle className="mx-auto h-8 w-8 text-ink-muted" aria-hidden />
             <p className="text-sm text-ink-muted">No conversations yet.</p>
             <Link href="/friends" className="btn-ghost text-xs">
               Find players
@@ -275,6 +275,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           key={active.userId}
           userId={active.userId}
           username={active.username}
+          avatar={active}
           onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
@@ -327,11 +328,14 @@ const ThreadMessages = memo(function ThreadMessages({
 function Conversation({
   userId,
   username,
+  avatar,
   onBack,
   onSent,
 }: {
   userId: string;
   username: string;
+  /** Unknown until the list has the conversation. */
+  avatar?: Pick<MessageThreadView, 'avatar' | 'avatarCard'>;
   /** Phones show the list or the conversation, never both. */
   onBack: () => void;
   onSent: () => void;
@@ -483,9 +487,17 @@ function Conversation({
         <h2 className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
           <Link
             href={`/profile?userId=${encodeURIComponent(userId)}`}
-            className="hover:text-ink-accent"
+            className="flex items-center gap-2 hover:text-ink-accent"
           >
-            {username}
+            <UserAvatar
+              username={username}
+              src={avatar?.avatar}
+              avatarCard={avatar?.avatarCard}
+              size={28}
+            />
+            <span translate="no" className="min-w-0">
+              {username}
+            </span>
           </Link>
         </h2>
         <BlockPlayerButton

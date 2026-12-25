@@ -12,6 +12,7 @@ import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { formatCount } from '@/lib/format';
+import { artworkMonogram } from '@/lib/card-monogram';
 import { TrendingFlame } from '@/components/wiki-battle-shared';
 import { usePictureFailed } from '@/components/use-picture-failed';
 import type { DeckCard } from '@/components/saved-decks';
@@ -141,7 +142,7 @@ function SlotArt({ card, className }: { card: DeckCard; className?: string }) {
         className,
       )}
     >
-      W
+      {artworkMonogram(card.displayTitle)}
     </div>
   );
 }

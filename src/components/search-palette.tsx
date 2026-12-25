@@ -42,9 +42,9 @@ export function openSearchPalette(): void {
 const MAX_PER_SECTION = 5;
 
 type Suggestion =
-  | { kind: 'person'; id: string; label: string; detail: string; match: PlayerSearchMatch }
+  | { kind: 'player'; id: string; label: string; detail: string; match: PlayerSearchMatch }
   | { kind: 'card'; id: string; label: string; detail: string; card: PurchasedCard }
-  | { kind: 'collection'; id: string; label: string; detail: string };
+  | { kind: 'set'; id: string; label: string; detail: string };
 
 export function SearchPalette() {
   const router = useRouter();
@@ -147,15 +147,20 @@ export function SearchPalette() {
     };
   }, [open, debounced]);
 
-  const suggestions: Suggestion[] = useMemo(
-    () => [
-      ...people.map((match): Suggestion => ({
-        kind: 'person',
-        id: `person:${match.id}`,
-        label: match.username,
-        detail: match.cards === null ? 'Private profile' : formatCount(match.cards, 'card'),
-        match,
-      })),
+  const suggestions: Suggestion[] = useMemo(() => {
+    const players = people.map((match): Suggestion => ({
+      kind: 'player',
+      id: `player:${match.id}`,
+      label: match.username,
+      detail: match.cards === null ? 'Private profile' : formatCount(match.cards, 'card'),
+      match,
+    }));
+    // Cards come first: most names contain the first letters of something. A player whose
+    // whole name was typed is the one looked for, so that one stays on top.
+    const wanted = answered.trim().toLowerCase();
+    const named = (entry: Suggestion) => entry.label.toLowerCase() === wanted;
+    return [
+      ...players.filter(named),
       ...cards.map((card): Suggestion => ({
         kind: 'card',
         id: `card:${card.id}`,
@@ -163,20 +168,20 @@ export function SearchPalette() {
         detail: card.rarityLabel,
         card,
       })),
+      ...players.filter((entry) => !named(entry)),
       ...collections.map((entry): Suggestion => ({
-        kind: 'collection',
-        id: `collection:${entry.category}`,
+        kind: 'set',
+        id: `set:${entry.category}`,
         label: entry.category,
         detail: `${entry.owned}/${entry.total} collected`,
       })),
-    ],
-    [people, cards, collections],
-  );
+    ];
+  }, [people, cards, collections, answered]);
 
   const go = useCallback(
     (suggestion: Suggestion) => {
       setOpen(false);
-      if (suggestion.kind === 'person') router.push(`/profile?userId=${suggestion.match.id}`);
+      if (suggestion.kind === 'player') router.push(`/profile?userId=${suggestion.match.id}`);
       else if (suggestion.kind === 'card')
         router.push(`/catalog?q=${encodeURIComponent(suggestion.card.displayTitle)}`);
       else {
@@ -233,8 +238,8 @@ export function SearchPalette() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Search people, cards and sets"
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border2)] bg-[var(--panel-solid)] shadow-[var(--shadow-raised-lg)]"
+        aria-label="Search cards, players and sets"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border2)] bg-[var(--panel-solid)] [box-shadow:var(--shadow-raised-lg)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-4">
@@ -244,8 +249,8 @@ export function SearchPalette() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onInputKey}
-            placeholder="Search people, cards, sets…"
-            aria-label="Search people, cards and sets"
+            placeholder="Search cards, players, sets…"
+            aria-label="Search cards, players and sets"
             aria-expanded={showResults}
             aria-controls="search-palette-list"
             aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
@@ -283,7 +288,7 @@ export function SearchPalette() {
                     )}
                   >
                     <span aria-hidden className="shrink-0">
-                      {suggestion.kind === 'person' ? (
+                      {suggestion.kind === 'player' ? (
                         <UserAvatar
                           username={suggestion.match.username}
                           src={suggestion.match.avatar}

@@ -123,6 +123,14 @@ describe('SearchPalette', () => {
     expect(await screen.findByText('Alice')).toBeTruthy();
     expect(await screen.findByText('Alice in Wonderland')).toBeTruthy();
     expect(await screen.findByText('Alice literature')).toBeTruthy();
+    // Cards lead, but a player whose whole name was typed comes before them.
+    const names = () =>
+      screen.getAllByRole('option').map((row) => row.querySelector('.text-ink')?.textContent);
+    expect(names()).toEqual(['Alice', 'Alice in Wonderland', 'Alice literature']);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ali' } });
+    await vi.waitFor(() =>
+      expect(names()).toEqual(['Alice in Wonderland', 'Alice', 'Alice literature']),
+    );
   });
 
   it('navigates to the profile on Enter over a person', async () => {

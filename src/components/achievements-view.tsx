@@ -604,6 +604,17 @@ function AchievementCard({
       ? null
       : `${formatNumber(shownProgress)} of ${formatNumber(entry.target)}`;
 
+  const goLink = (
+    <Link
+      href={entry.href}
+      className="tap-area relative inline-flex items-center gap-1 text-xs font-medium text-ink-accent hover:underline"
+      aria-label={`Go: ${entry.name}`}
+    >
+      Go
+      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+    </Link>
+  );
+
   return (
     <li
       className={cn(
@@ -639,9 +650,12 @@ function AchievementCard({
             {tier && tier.count > 1 ? <TierPips tier={tier} /> : null}
           </div>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-          <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />+{formatNumber(entry.rewardWB)}
-        </span>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+            <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />+{formatNumber(entry.rewardWB)}
+          </span>
+          {status !== 'ready' && status !== 'done' && !showBar ? goLink : null}
+        </div>
       </div>
 
       {showBar && entry.target !== null ? (
@@ -662,9 +676,6 @@ function AchievementCard({
               style={{ width: `${entry.percent}%` }}
             />
           </div>
-          {status === 'ready' ? (
-            <p className="mt-1.5 text-xs tabular-nums text-ink-secondary">{progressText}</p>
-          ) : null}
         </div>
       ) : null}
 
@@ -672,13 +683,21 @@ function AchievementCard({
         <p className="text-xs text-ink-muted">{entry.detail}</p>
       ) : null}
 
-      <div className="relative mt-auto flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={cn(
+          'relative mt-auto flex flex-wrap items-center justify-between gap-2',
+          // Nothing to say under the title: Go stands beside it instead.
+          status !== 'ready' && status !== 'done' && !showBar && 'hidden',
+        )}
+      >
         {status === 'ready' ? (
           <>
             <span className="text-xs font-medium text-amber-800 dark:text-amber-200">
               {moreReady > 0
                 ? `Unlocked, and ${moreReady} more tier${moreReady === 1 ? '' : 's'} ready`
-                : 'Unlocked'}
+                : showBar
+                  ? progressText
+                  : 'Unlocked'}
             </span>
             <button
               type="button"
@@ -701,14 +720,7 @@ function AchievementCard({
             <span className="text-xs tabular-nums text-ink-secondary">
               {showBar ? progressText : null}
             </span>
-            <Link
-              href={entry.href}
-              className="inline-flex items-center gap-1 text-xs font-medium text-ink-accent hover:underline"
-              aria-label={`Go: ${entry.name}`}
-            >
-              Go
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-            </Link>
+            {showBar ? goLink : null}
           </>
         )}
         {burst && burst.code === entry.code ? (
