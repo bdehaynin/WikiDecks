@@ -771,7 +771,9 @@ function categoryQuestion(facts: Facts): Draft | null {
     // Beside Spielberg and Scorsese, a director few have heard of is the odd one out.
     if (!fact.wrong.includes(answer)) continue;
     const wrong = shuffled(fact.wrong, facts.random)
-      .filter((other) => !sharesWord(other, answer) && !mentions(facts.everything, other))
+      .filter((other) => other !== answer && !mentions(facts.everything, other))
+      // Every school shares "University"; elsewhere a shared word gives two right-looking names.
+      .filter((other) => fact.kind === 'study' || !sharesWord(other, answer))
       // "Balliol College, Oxford" and "Harvard Law School" are Oxford and Harvard too.
       .filter((other) => fact.kind !== 'study' || !namesSchool(facts, other))
       .slice(0, 3);
