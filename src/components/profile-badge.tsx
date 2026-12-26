@@ -50,14 +50,14 @@ export function ProfileBadges({ badges }: { badges: readonly PinnedBadge[] }) {
   });
   if (shown.length === 0) return null;
   return (
-    <ul aria-label="Badges" className="flex flex-wrap gap-2">
+    <ul aria-label="Badges" className="flex flex-wrap gap-1 sm:gap-1.5">
       {shown.map((badge) => (
         <li
           key={badge.code}
           title={badge.description}
-          className="flex items-center gap-2 rounded-full bg-surface-sunken py-1 pl-1 pr-3 text-sm font-semibold text-ink ring-1 ring-inset ring-surface-border"
+          className="flex items-center gap-1.5 rounded-full bg-surface-sunken py-0.5 pl-0.5 pr-2 text-xs font-semibold text-ink ring-1 ring-inset ring-surface-border"
         >
-          <BadgeMedal kind={badge.kind} />
+          <BadgeMedal kind={badge.kind} className="h-6 w-6" />
           {badge.name}
           {badge.count > 1 ? (
             <span className="font-mono text-xs tabular-nums text-ink-muted">

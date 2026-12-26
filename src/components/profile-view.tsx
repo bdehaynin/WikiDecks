@@ -349,11 +349,11 @@ export function ProfileView({
             isSelf ? (
               <button
                 type="button"
-                className="btn-ghost !bg-[var(--panel-solid)] max-sm:w-full"
+                className="btn-ghost tap-area relative !bg-[var(--panel-solid)] max-sm:!px-2.5"
                 onClick={() => setCustomizing(true)}
               >
                 <Pencil className="h-4 w-4" aria-hidden />
-                Customize
+                <span className="max-sm:sr-only">Customize</span>
               </button>
             ) : null
           }
