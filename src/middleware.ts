@@ -44,7 +44,9 @@ export function isOpenPage(pathname: string): boolean {
     pathname === '/forgot-password' ||
     pathname === '/reset-password' ||
     pathname === '/verify-email' ||
-    pathname === '/unsubscribe'
+    pathname === '/unsubscribe' ||
+    // The recap playground: sample data only, and a 404 on the production site.
+    pathname === '/dev/recap'
   );
 }
 
