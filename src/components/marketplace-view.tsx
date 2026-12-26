@@ -2170,7 +2170,8 @@ function AuctionPage({
                 </p>
               ) : null}
 
-              <div className="flex flex-wrap items-stretch gap-2">
+              {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
+              <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
                   <button
                     type="button"
@@ -2205,7 +2206,7 @@ function AuctionPage({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="btn-primary min-w-[8rem] px-6 max-sm:min-w-[7rem] max-sm:px-4"
+                  className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
                 >
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                   {isSubmitting ? 'Placing bid…' : 'Place bid'}
