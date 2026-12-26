@@ -4,6 +4,7 @@ import { appendFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { prisma } from '../src/lib/prisma';
 import {
+  canResumeSoon,
   mergeTickResults,
   runScheduledCatalogueEnrichment,
   shouldStartNextRun,
@@ -29,14 +30,14 @@ async function main() {
     maxArticles,
     budgetMs: minutes * 60000,
   });
-  // A dropped database connection used to end the whole job; wait out the short pause and
+  // A dropped or overloaded database used to end the whole job; wait out the short pause and
   // carry on with the time left, a few times at most.
   for (let resumes = 0; resumes < 5; resumes++) {
-    if (result.status !== 'backoff' || result.stoppedReason !== 'database-connection') break;
+    if (!canResumeSoon(result)) break;
     const resumeAt = Math.max(Date.now(), Date.parse(result.retryAt ?? '') || Date.now()) + 1000;
     if (deadline - resumeAt < 5 * 60000) break;
     process.stdout.write(
-      `[catalogue-enrichment] database connection failed; resuming at ${new Date(resumeAt).toISOString()}\n`,
+      `[catalogue-enrichment] ${result.stoppedReason}; resuming at ${new Date(resumeAt).toISOString()}\n`,
     );
     await new Promise((resolve) => setTimeout(resolve, resumeAt - Date.now()));
     const remainingArticles = maxArticles - result.attempted;

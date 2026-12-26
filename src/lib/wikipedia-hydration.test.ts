@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createWikipediaRequestBudget,
   getCardProfiles,
+  getSubjectCategories,
   getFilePageCategoriesBatch,
   getImageFileCategoriesForProfiles,
   getPageviewSummary,
@@ -1063,6 +1064,33 @@ describe('what a card keeps of its article', () => {
     const [profile] = await getCardProfiles(['Subject Card'], { ...window, batchSummary: true });
     expect(profile?.categories[0]).toBe('Greek gods');
     expect(profile?.displayTitle).toBe('Subject Card \u2013 A');
+  });
+
+  it('reads the visible categories to the end, subjects first', async () => {
+    const asked: URL[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      asked.push(url);
+      const more = !url.searchParams.has('clcontinue');
+      return jsonResponse({
+        ...(more ? { continue: { clcontinue: '1|M', continue: '||' } } : {}),
+        query: {
+          pages: [
+            {
+              title: 'Palermo',
+              categories: more
+                ? [{ ns: 14, title: 'Category:1st births' }]
+                : [{ ns: 14, title: 'Category:Phoenician colonies in Sicily' }],
+            },
+            { title: 'Gone', missing: true },
+          ],
+        },
+      });
+    });
+    const found = await getSubjectCategories(['Palermo', 'Gone']);
+    expect(found).toEqual(new Map([['Palermo', ['Phoenician colonies in Sicily', '1st births']]]));
+    expect(asked).toHaveLength(2);
+    expect(asked[0]!.searchParams.get('clshow')).toBe('!hidden');
   });
 
   it('refuses a page that is not an article', async () => {

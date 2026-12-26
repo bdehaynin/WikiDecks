@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  SEARCH_SLOTS,
-  SEARCH_TURN_MS,
-  takeSearchTurn,
-  titleStartsWith,
-  tookTooLong,
-} from './catalogue-search';
+import { SEARCH_SLOTS, SEARCH_TURN_MS, takeSearchTurn, titleStartsWith } from './catalogue-search';
+import { tookTooLong } from './transaction-errors';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
