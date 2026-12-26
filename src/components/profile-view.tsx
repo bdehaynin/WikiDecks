@@ -701,7 +701,9 @@ function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string
   return (
     // The number reads first; the label stays first for screen readers.
     <div className="flex min-w-0 flex-col-reverse items-center justify-end px-0.5 text-center sm:flex-row-reverse sm:justify-center sm:gap-2">
-      <dt className="text-[10px] leading-tight text-ink-muted min-[360px]:text-[11px] sm:text-xs">{label}</dt>
+      <dt className="text-[10px] leading-tight text-ink-muted min-[360px]:text-[11px] sm:text-xs">
+        {label}
+      </dt>
       <dd className="flex items-center gap-1.5 font-mono text-base font-semibold tabular-nums text-ink">
         {icon}
         {formatNumber(value)}
