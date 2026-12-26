@@ -79,10 +79,14 @@ export function ThemeContest({
   friendIds: ReadonlySet<string>;
 }) {
   const { theme, lastWeek } = contest;
-  // The free step says what the next open place pays: the podium itself is the
+  // Each free step says what its own place pays: the podium itself is the
   // "a spot is still open" line, which used to be repeated in a note above it.
-  const openPrize =
-    CONTEST_PODIUM_PRIZES[paidPodiumCount(contest.players, CONTEST_MIN_POINTS)] ?? null;
+  const placeHint = (place: number) => {
+    const prize = CONTEST_PODIUM_PRIZES[place - 1];
+    return prize
+      ? `${formatNumber(CONTEST_MIN_POINTS)} points wins ${prizeSummary(prize)}`
+      : `Reach ${formatNumber(CONTEST_MIN_POINTS)} points`;
+  };
   const entries: BoardEntry[] = contest.players.map((player) => ({
     userId: player.userId,
     rank: player.rank,
@@ -125,9 +129,7 @@ export function ThemeContest({
         scope={scope}
         friendIds={friendIds}
         free={{
-          hint: openPrize
-            ? `${formatNumber(CONTEST_MIN_POINTS)} points wins ${prizeSummary(openPrize)}`
-            : `Reach ${formatNumber(CONTEST_MIN_POINTS)} points`,
+          hint: placeHint,
           href: '/pack',
           label: 'Open packs',
         }}

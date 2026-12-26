@@ -38,7 +38,8 @@ export interface BoardEntry {
 
 /** What an empty podium step offers: a hint and one button. */
 export interface FreeStep {
-  hint: string;
+  /** The line under an empty step; a function when each place pays something else. */
+  hint: string | ((place: number) => string);
   href: string;
   label: string;
 }
@@ -133,7 +134,9 @@ function PodiumStep({
             />
           </span>
           <p className="sr-only">Open place</p>
-          <p className="text-[11px] leading-tight text-ink-muted">{free.hint}</p>
+          <p className="text-[11px] leading-tight text-ink-muted">
+            {typeof free.hint === 'function' ? free.hint(place) : free.hint}
+          </p>
           {/* One button for the best free place: the same one three times says nothing more. */}
           {offer ? (
             <Link href={free.href} className="btn-ghost px-2 py-1 text-xs">

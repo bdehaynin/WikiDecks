@@ -211,8 +211,13 @@ function BattleRace({
   const everyone = scope === 'everyone';
   // The free podium step says what the next open place pays, so no note above
   // the board repeats "a spot is still open".
-  const openReward =
-    WEEKLY_PLAYER_TOP_REWARDS[paidPodiumCount(weekly.players, WEEKLY_PLAYER_MIN_POINTS)] ?? 0;
+  // Each free step says what its own place pays.
+  const placeHint = (place: number) => {
+    const reward = WEEKLY_PLAYER_TOP_REWARDS[place - 1];
+    return reward
+      ? `${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points wins ${formatNumber(reward)} WikiCoins`
+      : `Reach ${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points`;
+  };
   const { lastWeek } = weekly;
   const entries: BoardEntry[] = weekly.players.map((player) => ({
     userId: player.userId,
@@ -266,9 +271,7 @@ function BattleRace({
         scope={scope}
         friendIds={friendIds}
         free={{
-          hint: openReward
-            ? `${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points wins ${formatNumber(openReward)} WikiCoins`
-            : `Reach ${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points`,
+          hint: placeHint,
           href: '/battle',
           label: 'Battle',
         }}

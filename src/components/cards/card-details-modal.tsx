@@ -1037,9 +1037,10 @@ export function CardDetailsModal({
             {/* Owner actions: pinned footer so Sell/Discard stay reachable
                 without scrolling, even as the content above grows. On phones
                 the dialog itself scrolls, so the bar sticks to its bottom edge
-                once the details are in view (the owner found them under the fold). */}
+                once the details are in view (the owner found them under the fold). It
+                reaches over the dialog's bottom padding, so no text shows under it. */}
             {tab === 'details' && owner ? (
-              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-4">
+              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-4">
                 {ownerLock ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
                     {lockedCopyMessage(ownerLock)}
