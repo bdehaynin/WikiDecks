@@ -22,6 +22,7 @@ import {
   canResumeSoon,
   CONNECTION_RETRY_MS,
   isConcurrentWriteConflict,
+  startWhenConnected,
 } from './scheduled-catalogue-enrichment';
 import { assertSourceIndexTarget } from './source-index-import-guard';
 import {
@@ -764,6 +765,20 @@ it('pauses for minutes, not an hour, when the database stays too slow', async ()
   expect(Date.parse(result.retryAt!) - Date.now()).toBeLessThanOrEqual(CONNECTION_RETRY_MS);
   expect(canResumeSoon(result)).toBe(true);
   expect(canResumeSoon({ ...result, stoppedReason: 'quality-service' })).toBe(false);
+});
+it('starts again when the database refuses its first connection, and only then', async () => {
+  const refused = new Error('too many connections for role "wikidecks_catalogue_worker"');
+  const start = vi.fn().mockRejectedValueOnce(refused).mockResolvedValue('started');
+  await expect(startWhenConnected(start, { waitMs: 0 })).resolves.toBe('started');
+  expect(start).toHaveBeenCalledTimes(2);
+
+  const never = vi.fn().mockRejectedValue(refused);
+  await expect(startWhenConnected(never, { tries: 3, waitMs: 0 })).rejects.toBe(refused);
+  expect(never).toHaveBeenCalledTimes(3);
+
+  const broken = vi.fn().mockRejectedValue(new Error('permission denied for table cards'));
+  await expect(startWhenConnected(broken, { waitMs: 0 })).rejects.toThrow('permission denied');
+  expect(broken).toHaveBeenCalledTimes(1);
 });
 it('recognises concurrent write conflicts and nothing else', () => {
   expect(isConcurrentWriteConflict({ code: 'P2034' })).toBe(true);
