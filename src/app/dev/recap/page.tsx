@@ -50,21 +50,21 @@ const recap = buildSeasonRecap({
     id: 'demo-first',
     displayTitle: 'Mount Fuji',
     snippet: 'Active stratovolcano in Japan',
-    rarity: 'SUPER_RARE',
-    rarityLabel: 'Super Rare',
-    raritySlug: 'super-rare',
+    rarity: 'ULTRA_RARE',
+    rarityLabel: 'Ultra Rare',
+    raritySlug: 'ultra-rare',
     atk: 4200,
     def: 3900,
     power: 8100,
     imageUrl:
-      'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/080103_hakkai_fuji.jpg/640px-080103_hakkai_fuji.jpg',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg/330px-View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg',
   }),
   bestCard: card({
     id: 'demo-best',
     displayTitle: 'United States',
     snippet: 'Country primarily in North America',
     imageUrl:
-      'https://upload.wikimedia.org/wikipedia/en/thumb/a/a4/Flag_of_the_United_States.svg/640px-Flag_of_the_United_States.svg.png',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Flag_of_the_United_States_%28DDD-F-416E_specifications%29.svg/330px-Flag_of_the_United_States_%28DDD-F-416E_specifications%29.svg.png',
   }),
   joinedAt: '2026-11-02T10:00:00.000Z',
 });

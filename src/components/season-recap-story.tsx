@@ -352,7 +352,7 @@ function Watermark({ children }: { children: string }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2 select-none text-center text-[9rem] font-black leading-none tracking-tighter text-white/[0.08] sm:text-[11rem]"
+      className="pointer-events-none absolute left-1/2 top-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 select-none whitespace-nowrap text-center text-[7.5rem] font-black leading-none tracking-tighter text-white/[0.09] sm:text-[9rem]"
     >
       {children}
     </span>
@@ -509,10 +509,12 @@ export function CardHalo({ rarity, className }: { rarity: RarityTier; className?
         className,
       )}
     >
+      {/* A white bloom right behind the card, so the halo reads on any backdrop. */}
+      <span className="absolute inset-[22%] rounded-full bg-white/55 blur-2xl" />
       <span
-        className="block h-full w-full rounded-full opacity-70 blur-2xl motion-safe:animate-halo-spin"
+        className="absolute inset-0 rounded-full opacity-90 mix-blend-screen blur-xl motion-safe:animate-halo-spin"
         style={{
-          background: `conic-gradient(from 0deg, ${halo}, transparent 25%, ${halo} 50%, transparent 75%, ${halo})`,
+          background: `conic-gradient(from 0deg, ${halo}, transparent 18%, ${halo} 33%, transparent 51%, ${halo} 66%, transparent 84%, ${halo})`,
         }}
       />
     </span>
