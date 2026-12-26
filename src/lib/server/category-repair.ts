@@ -9,8 +9,11 @@ import {
 /** Cards read per page while looking for damaged ones. */
 export const CATEGORY_REPAIR_SCAN_SIZE = 2_000;
 
-/** What another writer, such as the importer, can cause; the statement is simply run again. */
-const RETRYABLE = new Set(['40P01', '40001']);
+/**
+ * What another writer, such as the importer, can cause; the statement is simply run again. 57014 is
+ * a save that passed the role's 15 s limit: one in thousands does, and each used to end a run.
+ */
+const RETRYABLE = new Set(['40P01', '40001', '57014']);
 const MAX_ATTEMPTS = 5;
 
 export interface RepairCandidate {
@@ -43,14 +46,18 @@ export interface CategoryRepairResult {
 /**
  * True when a card may have lost subjects. Imports used to keep an article's first 20 categories
  * in alphabetical order, with the housekeeping ones mixed in, so "Palermo" kept 20 "Articles
- * with..." and nothing about Sicily. A full list is whole only if every subject comes first.
+ * with..." and nothing about Sicily. A full list is whole only if every subject comes first, and
+ * not merely because the alphabet put them there: "Kenya" kept "1963 establishments in Africa",
+ * then 19 "All..." and "Articles...", and lost "Countries in Africa".
  */
 export function mayHaveLostSubjects(categories: readonly string[]): boolean {
   if (categories.length === 0) return true;
   if (categories.length < MAX_PERSISTED_CATEGORIES) return false;
   const housekeeping = categories.map(isMaintenanceCategory);
   const first = housekeeping.indexOf(true);
-  return first >= 0 && (first === 0 || housekeeping.lastIndexOf(false) > first);
+  if (first < 0) return false;
+  const lastSubject = housekeeping.lastIndexOf(false);
+  return first === 0 || lastSubject > first || categories[lastSubject]! < categories[first]!;
 }
 
 /**
