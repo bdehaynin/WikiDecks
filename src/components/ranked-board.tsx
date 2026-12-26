@@ -110,6 +110,12 @@ function PodiumStep({
           <p className="font-mono text-sm font-bold tabular-nums text-amber-700 dark:text-amber-300">
             {entry.score}
           </p>
+          {/* The same line the rows below show ("12 cards added"), or the top three say less. */}
+          {entry.detail ? (
+            <p className="w-full truncate text-[11px] leading-tight text-ink-muted">
+              {entry.detail}
+            </p>
+          ) : null}
         </>
       ) : (
         <>

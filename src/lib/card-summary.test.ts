@@ -3,7 +3,7 @@ import { cardSummary, withoutEmptyBrackets } from './card-summary';
 
 describe('cardSummary', () => {
   it('drops the brackets a missing pronunciation leaves behind', () => {
-    expect(cardSummary('id Software LLC () is an American video game developer.')).toBe(
+    expect(withoutEmptyBrackets('id Software LLC () is an American video game developer.')).toBe(
       'id Software LLC is an American video game developer.',
     );
     expect(withoutEmptyBrackets('Call main() from A ( ) here (now).')).toBe(
@@ -47,8 +47,10 @@ describe('cardSummary', () => {
     );
   });
   it('falls back to a bounded first sentence when only an article lead is available', () => {
-    const first = 'Ada Lovelace was an English mathematician and writer.';
-    expect(cardSummary('', `${first} ${'Article content '.repeat(80)}`)).toBe(first);
+    const first = 'Ada Lovelace was a mathematician. She wrote the first program.';
+    expect(cardSummary('', `${first} ${'Article content '.repeat(80)}`)).toBe('Mathematician');
+    const lead = 'On 26 December 2004, an earthquake struck off the coast of Sumatra.';
+    expect(cardSummary('', `${lead} ${'Article content '.repeat(80)}`)).toBe(lead);
     expect(cardSummary('topic '.repeat(100)).length).toBeLessThanOrEqual(200);
   });
   it('does not end the summary at an abbreviation or an initial', () => {
@@ -70,6 +72,32 @@ describe('cardSummary', () => {
     ).toBe('The Fetha Negest was compiled c. 1240 in Arabic.');
     expect(cardSummary('A presidential election was held in the U.S. in 2004. Bush won.')).toBe(
       'A presidential election was held in the U.S. in 2004.',
+    );
+  });
+  it('turns a defining first sentence into a short description', () => {
+    expect(
+      cardSummary(
+        'El Escondido is a volcano of the Central Ranges of the Colombian Andes in the department of Caldas. The volcano is approximately 1,700 metres high.',
+      ),
+    ).toBe('Volcano of the Central Ranges of the Colombian Andes in the department of Caldas');
+    expect(
+      cardSummary(
+        'Joint valley landscape or fissure valley terrain is a type of relief common in Fennoscandia.',
+      ),
+    ).toBe('Type of relief common in Fennoscandia');
+    expect(
+      cardSummary('Paris is the capital and largest city of France, with 2 million people.'),
+    ).toBe('Capital and largest city of France');
+    // Too short to stand alone: the clause stays.
+    expect(cardSummary('John Smith was an American who served in the army.')).toBe(
+      'American who served in the army',
+    );
+    expect(cardSummary('The film, which is a sequel, was released in 2004.')).toBe(
+      'The film, which is a sequel, was released in 2004.',
+    );
+    // Wikipedia's own short description is left alone.
+    expect(cardSummary('Japanese multinational conglomerate')).toBe(
+      'Japanese multinational conglomerate',
     );
   });
 });

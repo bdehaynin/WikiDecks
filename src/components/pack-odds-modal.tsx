@@ -17,7 +17,12 @@ import { CircleHelp } from 'lucide-react';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
 import { TIER_LIMITS } from '@/lib/pro';
-import { RARITY_CODES, RARITY_PAGEVIEW_THRESHOLDS, RARITY_LABELS } from '@/lib/scoring';
+import {
+  RARITY_CODES,
+  RARITY_PAGEVIEW_THRESHOLDS,
+  RARITY_LABELS,
+  type RarityTier,
+} from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 
 import { ModalShell } from './modal-shell';
@@ -26,11 +31,20 @@ import { cardSkin } from './wiki-card';
 
 const minutes = (ms: number) => ms / 60_000;
 
-export function PackOddsModal() {
+export interface PackOddsModalProps {
+  /**
+   * The rarity ladder that mints cards right now, rarest first: the active source index's
+   * thresholds where there is one. Without it the window would show the fixed fallback
+   * ladder, which can be ten times higher than the one cards are actually graded on.
+   */
+  thresholds?: ReadonlyArray<{ rarity: RarityTier; minPageviews: number }>;
+}
+
+export function PackOddsModal({ thresholds = RARITY_PAGEVIEW_THRESHOLDS }: PackOddsModalProps) {
   const [open, setOpen] = useState(false);
   const help = usePackHelp();
   const pack = help?.pack ?? null;
-  const ladder = [...RARITY_PAGEVIEW_THRESHOLDS].reverse();
+  const ladder = [...thresholds].reverse();
 
   return (
     <>

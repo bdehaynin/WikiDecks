@@ -473,23 +473,22 @@ export function NotificationSettings() {
           Push notifications are not configured for this deployment yet.
         </p>
       ) : (
-        <label className="flex items-center justify-between gap-3 text-sm text-ink-body">
+        <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
           <span>
             Battle, guild and marketplace alerts
             <span className="mt-1 block text-xs text-ink-muted">
               Receive notifications on this device, even when WikiDecks is closed.
             </span>
           </span>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Push notifications"
+          {/* The same switch as every other on/off setting on this page. */}
+          <Switch
+            label="Push notifications"
             checked={state === 'enabled'}
             disabled={busy || state === null}
             onChange={() => void toggle()}
-            className="h-5 w-5 accent-blue-500"
+            onTrackClassName="bg-blue-500"
           />
-        </label>
+        </div>
       )}
       {state !== 'enabled' ? (
         <button

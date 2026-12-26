@@ -25,7 +25,8 @@ import {
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/products';
-import { errorMessage, openBillingPortal, startCheckout } from '@/lib/api-client';
+import { errorMessage, getBoosters, openBillingPortal, startCheckout } from '@/lib/api-client';
+import { BOOSTER_CAP } from '@/lib/boosters';
 import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts';
 import { GiftProModal } from './gift-pro-modal';
 import { usePlayer } from './player-provider';
@@ -59,6 +60,23 @@ export function ProCheckout() {
   const [error, setError] = useState<string | null>(null);
   const [gifting, setGifting] = useState(false);
   const [giftSentTo, setGiftSentTo] = useState<string | null>(null);
+  // Packs already held: the recharge only fills up to the cap, so they decide how many it adds.
+  const [heldPacks, setHeldPacks] = useState<number | null>(null);
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    let live = true;
+    getBoosters()
+      .then((state) => live && setHeldPacks(state.boosters))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [status]);
+  const packsFull = heldPacks !== null && heldPacks >= BOOSTER_CAP;
+  const packsAdded =
+    heldPacks === null
+      ? PACK_RECHARGE_PACKS
+      : Math.max(0, Math.min(PACK_RECHARGE_PACKS, BOOSTER_CAP - heldPacks));
 
   // Back from a gift checkout (`?gift=sent&to=name`), or a link that opens
   // the gift picker straight away (`?gift=open`).
@@ -310,6 +328,13 @@ export function ProCheckout() {
           <div className="flex-1">
             <h3 className="text-base font-semibold text-ink">{PACK_RECHARGE_LABEL}</h3>
             <p className="mt-0.5 text-xs text-ink-muted">{PACK_RECHARGE_BLURB}</p>
+            {heldPacks !== null && heldPacks > 0 ? (
+              <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                {packsFull
+                  ? `You hold ${BOOSTER_CAP} packs already. Open some first to recharge.`
+                  : `You hold ${heldPacks} ${heldPacks === 1 ? 'pack' : 'packs'}, so a recharge would add ${packsAdded} now.`}
+              </p>
+            ) : null}
             <p className="mt-3 flex items-baseline gap-2">
               <span className="font-mono text-lg tabular-nums text-emerald-700 dark:text-emerald-300">
                 {PACK_RECHARGE_PACKS} packs
@@ -322,7 +347,7 @@ export function ProCheckout() {
           <button
             type="button"
             onClick={() => void recharge()}
-            disabled={paused || pending !== null}
+            disabled={paused || pending !== null || packsFull}
             className="btn-primary mt-4 w-full sm:mt-0 sm:w-auto"
           >
             {pending === 'packs' ? (
@@ -332,9 +357,11 @@ export function ProCheckout() {
             )}
             {paused
               ? purchaseLock?.label
-              : pending === 'packs'
-                ? 'Starting checkout…'
-                : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
+              : packsFull
+                ? 'Your packs are full'
+                : pending === 'packs'
+                  ? 'Starting checkout…'
+                  : `Recharge for ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
           </button>
         </div>
       </section>

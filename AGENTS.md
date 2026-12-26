@@ -297,3 +297,6 @@ One line each, newest last.
   import fix, count the cards already stored that need it, and ship their repair in the same PR.
 - 2026-12-26: a second job on the catalogue worker's role took one of its five connections, and the next
   import was refused at the start and gave up. Give such a job the pooled address only.
+- 2026-12-26: the packs help listed the fixed rarity ladder (Super Rare 50,000+ views) while cards
+  are graded on the source index's (4,600+), so every card looked mislabelled. Show players the
+  ladder that mints cards (`getActiveSourceIndex().thresholds`), never the fallback one.

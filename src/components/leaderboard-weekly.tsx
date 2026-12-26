@@ -243,8 +243,8 @@ function BattleRace({
           Most points this week
         </h2>
         <p className="text-sm text-ink-secondary">
-          Win battles, sell at auction and gift cards. What you own does not count, so anyone can
-          climb.
+          Win battles, sell at auction and send cards as gifts. What you own does not count, so
+          anyone can climb.
         </p>
       </div>
 

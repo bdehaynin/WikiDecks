@@ -54,6 +54,9 @@ beforeEach(() => {
     subscriptionTier: 'FREE',
     subscriptionExpiresAt: null,
     salesTermsVersion: SALES_TERMS_VERSION,
+    // An empty stockpile, its clock started now: a recharge is worth buying.
+    freeBoosters: 0,
+    lastPackRefillAt: new Date(),
   });
   mocks.createCustomer.mockResolvedValue({ id: 'cus_shared' });
   mocks.createCheckout.mockResolvedValue({
@@ -200,12 +203,31 @@ describe('Stripe checkout customer identity', () => {
     mocks.user.mockResolvedValue({
       stripeCustomerId: 'cus_existing',
       salesTermsVersion: SALES_TERMS_VERSION,
+      freeBoosters: 0,
+      lastPackRefillAt: new Date(),
     });
     expect((await POST(request())).status).toBe(201);
     expect(mocks.createCustomer).not.toHaveBeenCalled();
     expect(mocks.createCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ customer: 'cus_existing' }),
     );
+  });
+});
+
+describe('booster recharge', () => {
+  it('is not sold while the stockpile is full, since every pack would be lost', async () => {
+    mocks.user.mockResolvedValue({
+      stripeCustomerId: 'cus_existing',
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+      salesTermsVersion: SALES_TERMS_VERSION,
+      freeBoosters: 10,
+      lastPackRefillAt: new Date(),
+    });
+    const response = await POST(request('packs'));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'BOOSTERS_FULL' });
+    expect(mocks.createCheckout).not.toHaveBeenCalled();
   });
 });
 

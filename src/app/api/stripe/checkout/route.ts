@@ -31,7 +31,8 @@ import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { PAYMENT_HOLD_MESSAGE } from '@/lib/server/payment-reversals';
 import { prisma } from '@/lib/prisma';
-import { isProTier, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { isProTier, limitsForUser, PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { BOOSTER_CAP, computeBoosters } from '@/lib/boosters';
 import { getOrCreateProCheckout } from '@/lib/server/pro-checkout';
 import { checkGiftRecipient } from '@/lib/server/pro-gifts';
 import {
@@ -136,6 +137,8 @@ export async function POST(request: Request) {
         subscriptionExpiresAt: true,
         paymentHoldAt: true,
         salesTermsVersion: true,
+        freeBoosters: true,
+        lastPackRefillAt: true,
       },
     });
     if (!user) {
@@ -212,6 +215,21 @@ export async function POST(request: Request) {
     }
 
     if (kind === 'packs') {
+      // A full stockpile would discard every pack of the recharge (credits stop at the cap), so
+      // it is not sold until the player has opened some.
+      const held = computeBoosters(
+        user.freeBoosters,
+        user.lastPackRefillAt,
+        Date.now(),
+        limitsForUser(user).freePackCooldownMs,
+      ).available;
+      if (held >= BOOSTER_CAP) {
+        return fail(
+          `You already hold ${BOOSTER_CAP} packs, the most you can keep. Open some first, or the recharge would be lost.`,
+          409,
+          { code: 'BOOSTERS_FULL' },
+        );
+      }
       // Instant stockpile recharge: 10 boosters for $1.99 USD, one-time.
       // Priced inline via `price_data` (like the coin bundles) so no
       // dashboard price id is needed; the pack count credited comes from
