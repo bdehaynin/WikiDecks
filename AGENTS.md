@@ -301,3 +301,5 @@ One line each, newest last.
   are graded on the source index's (4,600+), so every card looked mislabelled. Show players the
   ladder that mints cards (`getActiveSourceIndex().thresholds`), never the fallback one.
 - 2026-12-26: a Server Component can't pass a component (an icon, any function) as a prop to a Client Component; it crashes only in the built app. Pass the icon as children instead.
+- 2026-12-26: the category repair skipped cards such as Kenya, whose few kept subjects happened to come
+  first by the alphabet. After a repair, count what the check still finds and read a few by hand.

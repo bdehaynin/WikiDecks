@@ -42,6 +42,12 @@ describe('mayHaveLostSubjects', () => {
     expect(mayHaveLostSubjects([...housekeeping.slice(1), 'Sicily'])).toBe(true);
   });
 
+  it('spots a list whose only subjects come before the housekeeping by the alphabet', () => {
+    expect(
+      mayHaveLostSubjects(['1963 establishments in Africa', ...housekeeping.slice(0, 19)]),
+    ).toBe(true);
+  });
+
   it('leaves alone lists that were not cut, or were cut after the subjects', () => {
     expect(mayHaveLostSubjects(['Articles with maps', 'Sicily'])).toBe(false);
     expect(mayHaveLostSubjects(subjects.slice(0, 20))).toBe(false);
@@ -91,7 +97,7 @@ describe('repairCategories', () => {
 
   it('tries again when another writer got in the way, and writes nothing on a dry run', async () => {
     const lookup = async () => new Map([['Card a', ['Sicily']]]);
-    const busy = fakeClient([row('a', housekeeping)], ['40P01']);
+    const busy = fakeClient([row('a', housekeeping)], ['40P01', '57014']);
     expect(await repairCategories(busy.client, { subjects: lookup })).toMatchObject({
       repaired: 1,
     });
