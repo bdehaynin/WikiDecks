@@ -1,0 +1,63 @@
+name: Repair card categories
+
+# Started by hand only. Gives cards imported before 2026-12-23 back the subjects that import cut
+# off (see scripts/repair-card-categories.ts). It runs here because Wikipedia allows this machine
+# far more requests than a shared cloud container. Safe beside the import, and safe to cancel and
+# start again: repaired cards are passed over without a Wikipedia request.
+on:
+  workflow_dispatch:
+    inputs:
+      rarity:
+        description: 'Rarities to repair, separated by commas; empty for every card'
+        required: false
+        default: 'LEGENDARY,ULTRA_RARE,SUPER_RARE'
+        type: string
+      after:
+        description: 'Card id to continue after (the last id an earlier run printed)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repair-card-categories
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/main' && github.repository == 'bdehaynin/WikiDecks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies without credentials
+        run: npm ci --ignore-scripts
+      - name: Repair the cards
+        env:
+          # Through the pooler only, which the import shares: the role has five connections, and a
+          # direct one held here made the next import fail to start on 2026-12-26.
+          DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
+          WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
+          # Two requests a second, since the import is asking Wikipedia at the same time.
+          WIKIPEDIA_MIN_REQUEST_INTERVAL_MS: '500'
+          RARITY: ${{ inputs.rarity }}
+          AFTER: ${{ inputs.after }}
+        run: |
+          arguments=()
+          if [ -n "$RARITY" ]; then arguments+=(--rarity "$RARITY"); fi
+          if [ -n "$AFTER" ]; then arguments+=(--after "$AFTER"); fi
+          # A dropped connection or a busy Wikipedia ends the script: start it again a few times.
+          for attempt in 1 2 3 4 5; do
+            npx --no-install tsx scripts/repair-card-categories.ts "${arguments[@]}" && exit 0
+            echo "Attempt $attempt stopped early."
+            sleep 60
+          done
+          exit 1

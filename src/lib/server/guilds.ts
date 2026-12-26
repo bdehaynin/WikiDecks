@@ -613,6 +613,7 @@ export async function giftWishlistCard(
         userId: true,
         inAuction: true,
         isFavorite: true,
+        user: { select: { showcaseCards: true } },
         card: { select: { id: true, displayTitle: true, rarity: true } },
       },
     });
@@ -620,6 +621,8 @@ export async function giftWishlistCard(
     // Favorites stay in the binder, as in trades: the hub never offers them,
     // so only a hand-made request can reach this.
     if (copy.inAuction || copy.isFavorite) return { kind: 'locked' } as const;
+    // It would leave a hole in the profile's showcase.
+    if (copy.user.showcaseCards.includes(userCardId)) return { kind: 'locked' } as const;
     if (await hasBattleLockedCopy(tx, [userCardId])) return { kind: 'locked' } as const;
     const live = await tx.auction.findFirst({
       where: { userCardId, status: 'ACTIVE' },

@@ -4,9 +4,11 @@ import { appendFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { prisma } from '../src/lib/prisma';
 import {
+  canResumeSoon,
   mergeTickResults,
   runScheduledCatalogueEnrichment,
   shouldStartNextRun,
+  startWhenConnected,
 } from '../src/lib/server/scheduled-catalogue-enrichment';
 const arg = (name: string) =>
   process.argv.find((v) => v.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -24,28 +26,32 @@ async function main() {
     .parse(arg('minutes') ?? '55');
   const started = Date.now();
   const deadline = started + minutes * 60000;
-  let result = await runScheduledCatalogueEnrichment({
-    execution: 'external-worker',
-    maxArticles,
-    budgetMs: minutes * 60000,
-  });
-  // A dropped database connection used to end the whole job; wait out the short pause and
+  let result = await startWhenConnected(() =>
+    runScheduledCatalogueEnrichment({
+      execution: 'external-worker',
+      maxArticles,
+      budgetMs: deadline - Date.now(),
+    }),
+  );
+  // A dropped or overloaded database used to end the whole job; wait out the short pause and
   // carry on with the time left, a few times at most.
   for (let resumes = 0; resumes < 5; resumes++) {
-    if (result.status !== 'backoff' || result.stoppedReason !== 'database-connection') break;
+    if (!canResumeSoon(result)) break;
     const resumeAt = Math.max(Date.now(), Date.parse(result.retryAt ?? '') || Date.now()) + 1000;
     if (deadline - resumeAt < 5 * 60000) break;
     process.stdout.write(
-      `[catalogue-enrichment] database connection failed; resuming at ${new Date(resumeAt).toISOString()}\n`,
+      `[catalogue-enrichment] ${result.stoppedReason}; resuming at ${new Date(resumeAt).toISOString()}\n`,
     );
     await new Promise((resolve) => setTimeout(resolve, resumeAt - Date.now()));
     const remainingArticles = maxArticles - result.attempted;
     if (remainingArticles < 1) break;
-    const next = await runScheduledCatalogueEnrichment({
-      execution: 'external-worker',
-      maxArticles: remainingArticles,
-      budgetMs: deadline - Date.now(),
-    });
+    const next = await startWhenConnected(() =>
+      runScheduledCatalogueEnrichment({
+        execution: 'external-worker',
+        maxArticles: remainingArticles,
+        budgetMs: deadline - Date.now(),
+      }),
+    );
     result = mergeTickResults(result, next);
   }
   const elapsedSeconds = Math.round((Date.now() - started) / 1000);

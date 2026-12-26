@@ -299,14 +299,14 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           ) : null}
           {hub?.quickMatch ? (
             <p className="mt-3 text-xs text-ink-muted">
-              Quick matches use no challenge. Only your first {hub.challengeQuota.limit} each day
+              Play as many quick matches as you like. The first {hub.challengeQuota.limit} each day
               pay WikiCoins.
             </p>
           ) : null}
           {hub ? (
             <p className="mt-4 text-xs text-ink-muted">
-              {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets at
-              midnight UTC
+              {hub.challengeQuota.used}/{hub.challengeQuota.limit} friend challenges sent today ·
+              resets at midnight UTC
             </p>
           ) : null}
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
