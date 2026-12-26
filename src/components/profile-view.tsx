@@ -537,7 +537,7 @@ export function ProfileView({
       {profileTab === 'showcase' && (
         <>
           {/* -------------------------------------------------------------- Stats */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className="panel grid grid-cols-4 divide-x divide-surface-border py-2">
             <StatTile
               icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
               label="Battles played"
@@ -558,7 +558,7 @@ export function ProfileView({
               label="Trades completed"
               value={profile.stats.tradesCompleted}
             />
-          </div>
+          </dl>
 
           {/* ----------------------------------------------------------- Showcase */}
           {isSelf || profile.showcase.cards.length > 0 ? (
@@ -699,14 +699,13 @@ export function ProfileView({
 
 function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
   return (
-    <div className="panel flex items-center gap-3 p-3">
-      <span className="shrink-0">{icon}</span>
-      <span>
-        <span className="block font-mono text-lg font-semibold tabular-nums text-ink">
-          {formatNumber(value)}
-        </span>
-        <span className="block text-[11px] uppercase tracking-wider text-ink-muted">{label}</span>
-      </span>
+    // The number reads first; the label stays first for screen readers.
+    <div className="flex min-w-0 flex-col-reverse items-center justify-end px-1 text-center sm:flex-row-reverse sm:justify-center sm:gap-2">
+      <dt className="text-[11px] leading-tight text-ink-muted sm:text-xs">{label}</dt>
+      <dd className="flex items-center gap-1.5 font-mono text-base font-semibold tabular-nums text-ink">
+        {icon}
+        {formatNumber(value)}
+      </dd>
     </div>
   );
 }
