@@ -20,7 +20,6 @@ import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
-import { cn } from '@/lib/cn';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { AlertCircle, Loader2 } from 'lucide-react';
@@ -356,31 +355,21 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         </>
       ) : null}
 
-      {/* A new player sent here by a locked page must see where to start. */}
-      <p
-        className={cn(
-          'mt-5 text-sm text-ink-muted',
-          isRegister
-            ? 'text-center'
-            : 'flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4',
-        )}
-      >
+      <p className="mt-5 text-center text-sm text-ink-muted">
         {isRegister ? 'Already have an account? ' : 'New here? '}
         {onModeChange ? (
           <button
             type="button"
             disabled={pending || googlePending}
             onClick={() => onModeChange(isRegister ? 'login' : 'register')}
-            className={
-              isRegister ? 'text-ink-accent hover:underline disabled:opacity-50' : 'btn-ghost'
-            }
+            className="text-ink-accent hover:underline disabled:opacity-50"
           >
             {isRegister ? 'Sign in' : 'Create an account'}
           </button>
         ) : (
           <Link
             href={isRegister ? '/login' : '/register'}
-            className={isRegister ? 'text-ink-accent hover:underline' : 'btn-ghost'}
+            className="text-ink-accent hover:underline"
           >
             {isRegister ? 'Sign in' : 'Create an account'}
           </Link>

@@ -73,7 +73,7 @@ describe('LandingHero', () => {
     expect(
       screen.getByRole('heading', { name: /encyclopedia becomes your playground/i }),
     ).toBeTruthy();
-    expect(screen.getByText(/every card is a real article/i)).toBeTruthy();
+    expect(screen.getByText(/rip open a pack/i)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe(
       '/?auth=register#account',
     );

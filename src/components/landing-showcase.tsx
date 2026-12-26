@@ -83,8 +83,8 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
         The encyclopedia becomes your playground.
       </h1>
       <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-secondary">
-        A free trading card game made from Wikipedia. Every card is a real article: open packs,
-        build your collection and win battles with what you know.
+        Rip open a pack and pull anything from Cleopatra to black holes. Complete sets, snap up
+        bargains at auction, and beat other players with what you know.
       </p>
       {/* Wide screens show the form beside the headline. */}
       <div className="mt-5 flex gap-3 lg:hidden">
@@ -99,7 +99,7 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
         </Link>
       </div>
       <p className="mt-4 text-xs text-ink-muted">
-        Encyclopedia content from Wikipedia, under free license (CC BY-SA).
+        Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
       </p>
     </div>
   );
@@ -120,50 +120,55 @@ const FEATURES: readonly Feature[] = [
     kind: 'packs',
     icon: PackageOpen,
     title: 'Open packs',
-    description: 'Random articles. The more an article is read, the rarer the card.',
+    description:
+      'A pop star, a volcano, a forgotten king: you never know what is inside. The more an article is read, the rarer its card.',
   },
   {
     kind: 'album',
     icon: BookOpen,
     title: 'Complete your album',
     description:
-      'Sort your collection with tags, star your favorites, and spot what you are missing.',
+      'Gather all the cards of a set to win WikiCoins and a title for your profile. That last missing card is out there somewhere.',
   },
   {
     kind: 'duel',
     icon: Swords,
     title: 'Challenge other players',
-    description: 'Answer questions about your opponent’s cards to win battles.',
+    description:
+      'Your knowledge is your shield: answer questions about your opponent’s cards to block their attacks.',
   },
   {
     kind: 'trade',
     icon: ArrowLeftRight,
     title: 'Trade your duplicates',
-    description: 'Trade duplicates for cards you are missing.',
+    description:
+      'Your spare card may be the one a friend has been chasing. Swap it for the one you need.',
   },
   {
     kind: 'auction',
     icon: Gavel,
     title: 'Sell at auction',
-    description: 'Sell your cards or bid on another player’s listing.',
+    description: 'Grab a bargain in the last seconds, or turn a lucky pull into WikiCoins.',
   },
   {
     kind: 'guild',
     icon: Users,
     title: 'Join a guild',
-    description: 'Team up, chat, and climb the ranks together.',
+    description:
+      'Give guildmates the cards they need, open the weekly chests together, and climb the guild board.',
   },
   {
     kind: 'chat',
     icon: MessageCircle,
     title: 'Stay in touch',
-    description: 'Add friends, message them, and challenge them without leaving the conversation.',
+    description: 'Show friends your best pulls, talk about them, and settle it in a battle.',
   },
   {
     kind: 'leaderboard',
     icon: Trophy,
     title: 'Climb the leaderboard',
-    description: 'Compare collection power and battle wins with other players.',
+    description:
+      'Every Monday the race starts again. Win battles, collect the theme of the week, and earn WikiCoins.',
   },
 ];
 
