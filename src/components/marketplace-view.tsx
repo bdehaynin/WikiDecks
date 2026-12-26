@@ -1794,6 +1794,10 @@ function LoadOlderAuctions({
 // Auction page: the card, the bid form and the bid history
 // ---------------------------------------------------------------------------
 
+/** The bid has its own - and + buttons: no small browser arrows beside them. */
+const NO_SPINNER =
+  '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+
 function AuctionPage({
   auction,
   balance,
@@ -2037,7 +2041,13 @@ function AuctionPage({
   useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
 
   return (
-    <div className="touch-pan-y space-y-4 [overscroll-behavior-y:contain]">
+    // One narrow block in the middle of the page. On a tall screen it starts lower, with
+    // room left under the bid history; the offset is fixed, so a new bid never moves the form.
+    // The page hides its own title for `data-lot-page`: the lot has one.
+    <div
+      data-lot-page
+      className="mx-auto max-w-3xl touch-pan-y space-y-4 [overscroll-behavior-y:contain] md:pt-[clamp(0px,calc(50dvh-21rem),5rem)] xl:pt-[clamp(0px,calc(50dvh-21rem),8rem)]"
+    >
       <button
         ref={backRef}
         type="button"
@@ -2160,13 +2170,14 @@ function AuctionPage({
                 </p>
               ) : null}
 
-              <div className="flex flex-wrap items-stretch gap-2">
-                <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+              {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
+              <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
+                <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
                   <button
                     type="button"
                     aria-label="Lower your bid"
                     onClick={() => step(-1)}
-                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
                     −
                   </button>
@@ -2178,13 +2189,16 @@ function AuctionPage({
                     step={1}
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
+                    className={cn(
+                      'min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none',
+                      NO_SPINNER,
+                    )}
                   />
                   <button
                     type="button"
                     aria-label="Raise your bid"
                     onClick={() => step(1)}
-                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
                     +
                   </button>
@@ -2219,7 +2233,10 @@ function AuctionPage({
                   }}
                   placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
                   aria-describedby="bid-max-hint"
-                  className="min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className={cn(
+                    'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
+                    NO_SPINNER,
+                  )}
                 />
                 {auction.isHighestBidder ? (
                   <button
@@ -2532,7 +2549,7 @@ function PriceHistoryBlock({
   }
   if (!history || history.status === 'loading' || !history.history) {
     return (
-      <p className="flex items-center justify-center gap-2 text-xs text-ink-muted">
+      <p className="flex items-center gap-2 text-xs text-ink-muted">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
         Loading 30-day sale history…
       </p>
@@ -2541,7 +2558,7 @@ function PriceHistoryBlock({
   const data = history.history;
   if (data.points.length === 0) {
     return (
-      <p className="text-center text-xs text-ink-muted">
+      <p className="text-xs text-ink-muted">
         No completed sales for this card in the last 30 days.
       </p>
     );
