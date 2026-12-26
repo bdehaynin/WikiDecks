@@ -60,6 +60,51 @@ describe('tap zones', () => {
   });
 });
 
+describe('cards and cursor', () => {
+  it('keeps the normal cursor on the tap zones', () => {
+    const { container } = render(<RecapSlides recap={recap} />);
+    const zones = container.querySelectorAll('[data-tap-zone]');
+    expect(zones.length).toBe(2);
+    zones.forEach((zone) => expect(zone.className).not.toMatch(/resize/));
+  });
+
+  it('shows a card upright, as a button that opens its details', () => {
+    const withCard = buildSeasonRecap({
+      year: 2026,
+      username: 'ada',
+      cardsCollected: 1,
+      uniqueOwned: 1,
+      battlesWon: 0,
+      tradesCompleted: 0,
+      auctionsSold: 0,
+      worldFirsts: 0,
+      categories: [],
+      firstCard: {
+        id: 'c1',
+        wikiTitle: 'Nile',
+        displayTitle: 'Nile',
+        snippet: '',
+        imageUrl: null,
+        rarity: 'LEGENDARY',
+        rarityLabel: 'Legendary',
+        raritySlug: 'legendary',
+        atk: 10,
+        def: 10,
+        power: 20,
+        pageviews: 100,
+        categories: [],
+      } as never,
+      bestCard: null,
+      joinedAt: '2026-11-02T10:00:00.000Z',
+    });
+    const { container } = render(<RecapSlides recap={withCard} />);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    const button = screen.getByRole('button', { name: 'See Nile up close' });
+    expect(button.className).toContain('pointer-events-auto');
+    expect(container.innerHTML).not.toMatch(/rotate-\[-3deg\]/);
+  });
+});
+
 describe('RecapSummary share', () => {
   it('copies the link to the recap page on a desktop', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);

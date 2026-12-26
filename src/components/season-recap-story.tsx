@@ -11,17 +11,34 @@
  */
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useSession } from 'next-auth/react';
-import { ChevronLeft, ChevronRight, Loader2, RotateCcw, Share2, Sparkles } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  Globe,
+  Handshake,
+  Layers,
+  Loader2,
+  RotateCcw,
+  Share2,
+  Sparkles,
+  Swords,
+  type LucideIcon,
+} from 'lucide-react';
 
 import { ApiError, getSeasonRecap, hasSeasonRecap } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import type { DisplayCard } from '@/lib/card-types';
+import type { RarityTier } from '@/lib/scoring';
 import {
   isRecapSeason,
   recapShareText,
   sharedRecapHeading,
   type RecapSlide,
+  type RecapStatIcon,
   type SeasonRecap,
 } from '@/lib/season-recap';
 import {
@@ -31,19 +48,83 @@ import {
   shareLink,
 } from '@/lib/share';
 
+import { CardDetailsModal } from './cards/card-details-modal';
 import { LoadError } from './load-error';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 
-/** One soft gradient per slide position, so the story keeps moving. */
-const BACKDROPS = [
-  'from-indigo-600 via-violet-600 to-fuchsia-500',
-  'from-sky-600 via-indigo-600 to-violet-600',
-  'from-emerald-600 via-teal-600 to-sky-600',
-  'from-rose-500 via-fuchsia-600 to-indigo-600',
-  'from-amber-500 via-orange-500 to-rose-500',
-  'from-violet-700 via-indigo-700 to-sky-600',
-];
+/**
+ * One scene per slide position, so the story keeps moving: a base gradient
+ * and two soft colour orbs that drift behind it.
+ */
+const SCENES = [
+  {
+    base: 'from-indigo-600 via-violet-600 to-fuchsia-500',
+    orbA: 'bg-fuchsia-400',
+    orbB: 'bg-sky-400',
+  },
+  { base: 'from-sky-600 via-indigo-600 to-violet-600', orbA: 'bg-cyan-300', orbB: 'bg-violet-400' },
+  { base: 'from-emerald-600 via-teal-600 to-sky-600', orbA: 'bg-lime-300', orbB: 'bg-sky-300' },
+  {
+    base: 'from-rose-500 via-fuchsia-600 to-indigo-600',
+    orbA: 'bg-amber-300',
+    orbB: 'bg-indigo-400',
+  },
+  { base: 'from-amber-500 via-orange-500 to-rose-500', orbA: 'bg-yellow-200', orbB: 'bg-rose-400' },
+  { base: 'from-violet-700 via-indigo-700 to-sky-600', orbA: 'bg-pink-400', orbB: 'bg-cyan-300' },
+] as const;
+
+const STAT_ICONS: Record<RecapStatIcon, LucideIcon> = {
+  cards: Layers,
+  firsts: Globe,
+  battles: Swords,
+  deals: Handshake,
+};
+
+/** The colour of the halo behind a card, by rarity. */
+const HALO: Partial<Record<RarityTier, string>> = {
+  LEGENDARY: '#fcd34d',
+  ULTRA_RARE: '#f0abfc',
+  SUPER_RARE: '#7dd3fc',
+  RARE: '#86efac',
+};
+
+/** Props that make an element rise into place `step` beats after the slide opens. */
+function rise(step: number) {
+  return {
+    className: 'motion-safe:animate-rise-in',
+    style: { animationDelay: `${120 + step * 110}ms` },
+  };
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
+/** Counts from 0 up to `target` with an ease-out, or shows it at once for reduced motion. */
+function useCountUp(target: number, durationMs = 1400): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (target <= 0 || prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
+      setValue(target);
+      return;
+    }
+    let frame = 0;
+    const startedAt = performance.now();
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / durationMs);
+      setValue(Math.round(target * (1 - (1 - progress) ** 3)));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, durationMs]);
+  return value;
+}
 
 type LoadState =
   | { kind: 'loading' }
@@ -110,6 +191,7 @@ export function RecapSlides({
   const [index, setIndex] = useState(0);
   const total = recap.slides.length;
   const slide = recap.slides[index]!;
+  const scene = SCENES[index % SCENES.length]!;
 
   const go = useCallback(
     (delta: number) => setIndex((current) => Math.min(Math.max(current + delta, 0), total - 1)),
@@ -118,6 +200,8 @@ export function RecapSlides({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // The card details window has its own keys; leave the story where it is.
+      if (document.querySelector('[role="dialog"]')) return;
       if (event.key === 'ArrowRight') go(1);
       if (event.key === 'ArrowLeft') go(-1);
     };
@@ -130,10 +214,11 @@ export function RecapSlides({
       aria-roledescription="story"
       aria-label={recap.heading}
       className={cn(
-        'relative mx-auto flex min-h-[min(78dvh,44rem)] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-gradient-to-br text-white shadow-[0_30px_80px_-30px_rgba(76,29,149,0.6)] transition-colors duration-700',
-        BACKDROPS[index % BACKDROPS.length],
+        'relative isolate mx-auto flex min-h-[min(78dvh,44rem)] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-gradient-to-br text-white shadow-[0_30px_80px_-30px_rgba(76,29,149,0.6)] transition-colors duration-700',
+        scene.base,
       )}
     >
+      <SceneBackdrop orbA={scene.orbA} orbB={scene.orbB} />
       <Snowfall />
       {/* Story progress: one bar per slide. */}
       <div className="pointer-events-none relative z-10 flex gap-1 px-4 pt-4" aria-hidden>
@@ -142,6 +227,7 @@ export function RecapSlides({
             <span
               className={cn(
                 'block h-full rounded-full bg-white transition-all duration-500',
+                position === index && 'shadow-[0_0_8px_rgba(255,255,255,0.9)]',
                 position <= index ? 'w-full' : 'w-0',
               )}
             />
@@ -166,7 +252,8 @@ export function RecapSlides({
       </div>
 
       {/* Tap zones: left third back, the rest forward (story convention). The
-          arrows below do the same for keyboards and screen readers. */}
+          arrows below do the same for keyboards and screen readers. They keep
+          the normal cursor: a resize arrow read as "drag to resize". */}
       {slide.kind !== 'summary' ? (
         <>
           <button
@@ -176,7 +263,7 @@ export function RecapSlides({
             data-tap-zone="back"
             onClick={() => go(-1)}
             disabled={index === 0}
-            className="absolute inset-y-0 left-0 z-0 w-1/3 cursor-w-resize disabled:cursor-default"
+            className="absolute inset-y-0 left-0 z-0 w-1/3 cursor-default"
           />
           <button
             type="button"
@@ -184,7 +271,7 @@ export function RecapSlides({
             aria-hidden
             data-tap-zone="forward"
             onClick={() => go(1)}
-            className="absolute inset-y-0 right-0 z-0 w-2/3 cursor-e-resize"
+            className="absolute inset-y-0 right-0 z-0 w-2/3 cursor-default"
           />
         </>
       ) : null}
@@ -229,49 +316,291 @@ function SlideBody({
 }) {
   switch (slide.kind) {
     case 'intro':
-      return (
-        <div className="space-y-4">
-          <Sparkles className="mx-auto h-10 w-10 text-amber-200" aria-hidden />
-          <h2 className="text-4xl font-black leading-tight tracking-tight">{slide.title}</h2>
-          <p className="text-base text-white/85 [overflow-wrap:anywhere]">{slide.line}</p>
-          <p className="text-xs text-white/60">Tap to continue</p>
-        </div>
-      );
+      return <IntroSlide slide={slide} year={recap.year} />;
     case 'stat':
-      return (
-        <div className="space-y-3">
-          <p className="text-7xl font-black tabular-nums tracking-tight drop-shadow-sm">
-            {slide.value.toLocaleString('en-US')}
-          </p>
-          <p className="text-xl font-bold">{slide.label}</p>
-          <p className="mx-auto max-w-xs text-sm text-white/80">{slide.line}</p>
-        </div>
-      );
+      return <StatSlide slide={slide} />;
     case 'title':
-      return (
-        <div className="space-y-3">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/70">
-            {slide.value.startsWith('The ') ? 'This season you were' : 'Favorite corner'}
-          </p>
-          <p className="text-4xl font-black leading-tight tracking-tight">{slide.value}</p>
-          <p className="mx-auto max-w-xs text-sm text-white/80">{slide.line}</p>
-        </div>
-      );
+      return <TitleSlide slide={slide} />;
     case 'card':
-      return (
-        <div className="flex w-full flex-col items-center gap-4">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/75">
-            {slide.label}
-          </p>
-          <div className="pointer-events-none w-44 rotate-[-3deg] drop-shadow-2xl sm:w-48">
-            <WikiCard card={slide.card} interactive={false} />
-          </div>
-          <p className="max-w-xs text-sm text-white/85">{slide.line}</p>
-        </div>
-      );
+      return <CardSlide slide={slide} />;
     case 'summary':
-      return <RecapSummary recap={recap} shareCode={shareCode} onReplay={onReplay} />;
+      return (
+        <>
+          <Confetti />
+          <RecapSummary recap={recap} shareCode={shareCode} onReplay={onReplay} />
+        </>
+      );
   }
+}
+
+/** A glowing rounded badge for a slide's picture. */
+export function Emblem({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'relative mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-white/15 shadow-[0_0_44px_-6px_rgba(255,255,255,0.7)] ring-1 ring-inset ring-white/35 backdrop-blur-md',
+        className,
+      )}
+    >
+      <Icon className="h-8 w-8" aria-hidden />
+    </span>
+  );
+}
+
+/** A huge, faint word behind the slide, like a print on the paper. */
+function Watermark({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2 select-none text-center text-[9rem] font-black leading-none tracking-tighter text-white/[0.08] sm:text-[11rem]"
+    >
+      {children}
+    </span>
+  );
+}
+
+function IntroSlide({
+  slide,
+  year,
+}: {
+  slide: Extract<RecapSlide, { kind: 'intro' }>;
+  year: number;
+}) {
+  return (
+    <div className="relative w-full space-y-5">
+      <Watermark>{String(year)}</Watermark>
+      <div {...rise(0)}>
+        <Emblem icon={Sparkles} className="text-amber-200" />
+      </div>
+      <h2
+        {...rise(1)}
+        className="text-[2.75rem] font-black leading-[1.05] tracking-tight drop-shadow-sm motion-safe:animate-rise-in"
+      >
+        {slide.title}
+      </h2>
+      <p
+        {...rise(2)}
+        className="text-base text-white/85 [overflow-wrap:anywhere] motion-safe:animate-rise-in"
+      >
+        {slide.line}
+      </p>
+      <p
+        {...rise(4)}
+        className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/80 motion-safe:animate-rise-in"
+      >
+        Tap to continue
+        <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+      </p>
+    </div>
+  );
+}
+
+function StatSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'stat' }> }) {
+  const shown = useCountUp(slide.value);
+  const formatted = slide.value.toLocaleString('en-US');
+  return (
+    <div className="relative w-full space-y-4">
+      <Watermark>{formatted}</Watermark>
+      {slide.icon ? (
+        <div {...rise(0)}>
+          <Emblem icon={STAT_ICONS[slide.icon]} />
+        </div>
+      ) : null}
+      <p
+        {...rise(1)}
+        aria-label={formatted}
+        className="bg-gradient-to-b from-white to-white/70 bg-clip-text text-8xl font-black tabular-nums tracking-tight text-transparent drop-shadow-[0_4px_24px_rgba(0,0,0,0.18)] motion-safe:animate-rise-in max-sm:text-7xl"
+      >
+        {shown.toLocaleString('en-US')}
+      </p>
+      <p {...rise(2)} className="text-2xl font-bold motion-safe:animate-rise-in">
+        {slide.label}
+      </p>
+      <p
+        {...rise(3)}
+        className="mx-auto max-w-xs text-sm text-white/80 motion-safe:animate-rise-in"
+      >
+        {slide.line}
+      </p>
+    </div>
+  );
+}
+
+function TitleSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'title' }> }) {
+  const persona = slide.value.startsWith('The ');
+  return (
+    <div className="relative w-full space-y-4">
+      <div {...rise(0)}>
+        <Emblem
+          icon={persona ? Crown : BookOpen}
+          className={persona ? 'text-amber-200' : undefined}
+        />
+      </div>
+      <p
+        {...rise(1)}
+        className="text-xs font-bold uppercase tracking-[0.2em] text-white/70 motion-safe:animate-rise-in"
+      >
+        {persona ? 'This season you were' : 'Favorite corner'}
+      </p>
+      <p
+        {...rise(2)}
+        className={cn(
+          'text-[2.75rem] font-black leading-[1.05] tracking-tight [overflow-wrap:anywhere] motion-safe:animate-rise-in',
+          persona && 'bg-gradient-to-b from-amber-100 to-amber-300 bg-clip-text text-transparent',
+        )}
+      >
+        {slide.value}
+      </p>
+      <p
+        {...rise(3)}
+        className="mx-auto max-w-xs text-sm text-white/80 motion-safe:animate-rise-in"
+      >
+        {slide.line}
+      </p>
+    </div>
+  );
+}
+
+function CardSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'card' }> }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  return (
+    <div className="flex w-full flex-col items-center gap-5">
+      <p
+        {...rise(0)}
+        className="text-xs font-bold uppercase tracking-[0.2em] text-white/75 motion-safe:animate-rise-in"
+      >
+        {slide.label}
+      </p>
+      <div {...rise(1)} className="relative isolate motion-safe:animate-rise-in">
+        <CardHalo rarity={slide.card.rarity} />
+        <div className="motion-safe:animate-float-slow">
+          {/* The slide lets taps through to the story; the card takes its own. */}
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            aria-label={`See ${slide.card.displayTitle} up close`}
+            className="pointer-events-auto block w-44 cursor-pointer rounded-2xl drop-shadow-2xl transition-transform duration-300 hover:-translate-y-1 hover:scale-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:w-48"
+          >
+            <WikiCard card={slide.card} interactive={false} />
+          </button>
+        </div>
+      </div>
+      <p {...rise(2)} className="max-w-xs text-sm text-white/85 motion-safe:animate-rise-in">
+        {slide.line}
+      </p>
+      <p {...rise(3)} className="text-[11px] font-medium text-white/60 motion-safe:animate-rise-in">
+        Tap the card to see it up close
+      </p>
+      {detailsOpen ? (
+        <RecapCardDetails card={slide.card} onClose={() => setDetailsOpen(false)} />
+      ) : null}
+    </div>
+  );
+}
+
+/** A slow turning halo in a card's rarity colour; place it inside a `relative` box. */
+export function CardHalo({ rarity, className }: { rarity: RarityTier; className?: string }) {
+  const halo = HALO[rarity] ?? 'rgba(255,255,255,0.85)';
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'pointer-events-none absolute left-1/2 top-1/2 -z-10 h-80 w-80 -translate-x-1/2 -translate-y-1/2',
+        className,
+      )}
+    >
+      <span
+        className="block h-full w-full rounded-full opacity-70 blur-2xl motion-safe:animate-halo-spin"
+        style={{
+          background: `conic-gradient(from 0deg, ${halo}, transparent 25%, ${halo} 50%, transparent 75%, ${halo})`,
+        }}
+      />
+    </span>
+  );
+}
+
+/** The usual card details window, for a card the player owns or once owned. */
+function RecapCardDetails({ card, onClose }: { card: DisplayCard; onClose: () => void }) {
+  const { isPro } = usePlayer();
+  return (
+    <CardDetailsModal
+      card={card}
+      portal
+      owner={null}
+      isPro={isPro}
+      onClose={onClose}
+      onChanged={() => undefined}
+    />
+  );
+}
+
+/** A number that counts up once, read out at its final value. */
+function CountUp({ value }: { value: number }) {
+  const shown = useCountUp(value, 1100);
+  return <span aria-label={value.toLocaleString('en-US')}>{shown.toLocaleString('en-US')}</span>;
+}
+
+/** Two soft colour orbs drifting behind the slide, and a light from above. */
+export function SceneBackdrop({ orbA, orbB }: { orbA: string; orbB: string }) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <span
+        className={cn(
+          'absolute -left-1/4 -top-1/4 h-[65%] w-[90%] rounded-full opacity-60 blur-3xl transition-colors duration-700 motion-safe:animate-orb-drift',
+          orbA,
+        )}
+      />
+      <span
+        className={cn(
+          'absolute -bottom-1/4 -right-1/4 h-[65%] w-[90%] rounded-full opacity-50 blur-3xl transition-colors duration-700 [animation-delay:-7s] motion-safe:animate-orb-drift',
+          orbB,
+        )}
+      />
+      <span className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.22),transparent_60%)]" />
+    </div>
+  );
+}
+
+/** A one-time burst of confetti over the summary; nothing for reduced motion. */
+function Confetti() {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 36 }, (_, i) => ({
+        left: (i * 29) % 100,
+        drift: ((i * 47) % 120) - 60,
+        delay: (i % 9) * 0.07,
+        width: 6 + (i % 3) * 2,
+        colour: ['#fde68a', '#f9a8d4', '#a5f3fc', '#ffffff', '#c4b5fd', '#86efac'][i % 6],
+        round: i % 4 === 0,
+      })),
+    [],
+  );
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-20 overflow-hidden motion-reduce:hidden"
+    >
+      {pieces.map((piece, i) => (
+        <span
+          key={i}
+          className={cn(
+            'absolute -top-4 block opacity-0 motion-safe:animate-confetti-fall',
+            piece.round ? 'rounded-full' : 'rounded-[2px]',
+          )}
+          style={
+            {
+              left: `${piece.left}%`,
+              width: piece.width,
+              height: piece.round ? piece.width : piece.width * 1.6,
+              background: piece.colour,
+              animationDelay: `${piece.delay}s`,
+              '--drift': `${piece.drift}px`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
 }
 
 export function RecapSummary({
@@ -326,14 +655,19 @@ export function RecapSummary({
         <p translate="no" className="mt-1 text-2xl font-black">
           {recap.username}
         </p>
-        <p className="text-sm font-semibold text-amber-200">{recap.persona.title}</p>
+        <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-300/20 px-2.5 py-0.5 text-sm font-semibold text-amber-100 ring-1 ring-inset ring-amber-200/40">
+          <Crown className="h-3.5 w-3.5" aria-hidden />
+          {recap.persona.title}
+        </p>
         <dl className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-3 max-sm:gap-2">
           {stats.map(([label, value]) => (
             <div key={label} className="rounded-xl bg-white/10 px-3 py-2 max-sm:py-1.5">
               <dt className="text-[11px] font-medium uppercase tracking-wide text-white/65">
                 {label}
               </dt>
-              <dd className="text-xl font-black tabular-nums">{value.toLocaleString('en-US')}</dd>
+              <dd className="text-xl font-black tabular-nums">
+                <CountUp value={value} />
+              </dd>
             </div>
           ))}
         </dl>
