@@ -97,7 +97,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
-import { EarnCoinsLink } from './earn-coins-link';
+import { NeedCoinsLink } from './need-coins-link';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { ConfirmDialog } from './confirm-dialog';
@@ -2182,7 +2182,7 @@ function AuctionPage({
               </div>
               {missing > 0 ? (
                 <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  You need {formatNumber(missing)} more WikiCoins to bid. <EarnCoinsLink />
+                  You need {formatNumber(missing)} more WikiCoins to bid. <NeedCoinsLink />
                 </p>
               ) : null}
 

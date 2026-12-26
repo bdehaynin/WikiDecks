@@ -45,7 +45,7 @@ import { cn } from '@/lib/cn';
 import { serverNow } from '@/lib/server-clock';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { moveWithArrows } from '@/components/keyboard-groups';
-import { EarnCoinsLink } from './earn-coins-link';
+import { NeedCoinsLink } from './need-coins-link';
 import { usePlayer } from './player-provider';
 
 import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
@@ -936,7 +936,7 @@ export function PackShowcase({
             )}
             {coins !== null && !canAfford ? (
               <p role="alert" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
-                You need {formatWikicoins(price - coins)} more to open this pack. <EarnCoinsLink />
+                You need {formatWikicoins(price - coins)} more to open this pack. <NeedCoinsLink />
               </p>
             ) : null}
             <div className="mt-6 flex justify-end gap-3">

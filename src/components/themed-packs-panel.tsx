@@ -51,7 +51,7 @@ import type { PackCardFeed } from '@/lib/pack-card-feed';
 import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 import { completedOpening, startProgressiveOpening } from '@/lib/progressive-pack-opening';
 
-import { EarnCoinsLink } from './earn-coins-link';
+import { NeedCoinsLink } from './need-coins-link';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
@@ -333,7 +333,7 @@ export function ThemedPacksPanel({
             />
             {coins !== null && !canAfford && !isBuying ? (
               <span className="text-xs text-amber-700 dark:text-amber-300">
-                Not enough WikiCoins. <EarnCoinsLink />
+                Not enough WikiCoins. <NeedCoinsLink />
               </span>
             ) : null}
           </>
