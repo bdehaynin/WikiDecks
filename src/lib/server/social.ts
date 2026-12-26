@@ -147,6 +147,7 @@ export const friendUserSelect = {
   avatarCardId: true,
   avatarFocalX: true,
   avatarFocalY: true,
+  avatarFrame: true,
   avatarCard: { select: avatarCardSelect },
   lastSeenAt: true,
 } as const;

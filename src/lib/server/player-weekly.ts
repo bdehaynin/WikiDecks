@@ -79,6 +79,7 @@ export async function getWeeklyPlayerBoard(
       avatarCardId: true,
       avatarFocalX: true,
       avatarFocalY: true,
+      avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
     },
   });

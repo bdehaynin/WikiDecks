@@ -52,6 +52,7 @@ export async function GET(request: Request) {
       avatarCardId: true,
       avatarFocalX: true,
       avatarFocalY: true,
+      avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
     } as const;
     // Names that start with the text come first, the shortest (an exact match) at the top;

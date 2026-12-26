@@ -20,6 +20,7 @@ import { avatarObjectPosition, type AvatarCardView } from '@/lib/avatar';
 import { cn } from '@/lib/cn';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
+import { avatarFrame } from '@/lib/profile-customization';
 import { usePictureFailed } from './use-picture-failed';
 
 interface UserAvatarProps {
@@ -36,6 +37,18 @@ interface UserAvatarProps {
   textClassName?: string;
 }
 
+/** Whether the viewer's settings blur this card picture. */
+export function usePictureBlurred(card: AvatarCardView | null | undefined): boolean {
+  const [blurArtwork] = useArtworkBlur();
+  const [words] = useBlockedWords();
+  return (
+    blurArtwork &&
+    !!card &&
+    (card.isSensitive === true ||
+      matchesBlockedWords(words, card.displayTitle, card.snippet, ...(card.categories ?? [])))
+  );
+}
+
 export function UserAvatar({
   username,
   src,
@@ -46,20 +59,41 @@ export function UserAvatar({
   textClassName,
 }: UserAvatarProps) {
   const cardUrl = avatarCard?.imageUrl ?? null;
-  const [blurArtwork] = useArtworkBlur();
-  const [words] = useBlockedWords();
-  const blurred =
-    blurArtwork &&
-    !!avatarCard &&
-    (avatarCard.isSensitive === true ||
-      matchesBlockedWords(
-        words,
-        avatarCard.displayTitle,
-        avatarCard.snippet,
-        ...(avatarCard.categories ?? []),
-      ));
+  const blurred = usePictureBlurred(avatarCard);
+  const frame = avatarFrame(avatarCard?.frame);
   const url = cardUrl ?? src ?? null;
   const { failed, picture } = usePictureFailed(url);
+
+  if (frame) {
+    // The frame is drawn inside the size, so framed and plain pictures line up in a list.
+    const inner = size - 2 * Math.max(2, Math.round(size * 0.07));
+    const innerRounded = roundedClass === 'rounded-full' ? roundedClass : 'rounded-xl';
+    return (
+      <span
+        data-frame={frame.code}
+        style={{ width: size, height: size, background: frame.background }}
+        className={cn(
+          'flex shrink-0 items-center justify-center shadow-sm',
+          roundedClass,
+          className,
+        )}
+      >
+        <span
+          style={{ width: inner, height: inner }}
+          className={cn('overflow-hidden bg-[var(--panel-solid)]', innerRounded)}
+        >
+          <UserAvatar
+            username={username}
+            src={src}
+            avatarCard={avatarCard ? { ...avatarCard, frame: null } : null}
+            size={inner}
+            roundedClass={innerRounded}
+            {...(textClassName ? { textClassName } : {})}
+          />
+        </span>
+      </span>
+    );
+  }
 
   if (url && !failed) {
     return (
@@ -71,7 +105,7 @@ export function UserAvatar({
         width={size}
         height={size}
         style={
-          avatarCard
+          cardUrl && avatarCard
             ? {
                 width: size,
                 height: size,

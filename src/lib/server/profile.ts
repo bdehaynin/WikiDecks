@@ -4,11 +4,13 @@ import 'server-only';
 
 import { collectionStats } from './collection-tools';
 import type { AvatarCardView } from '@/lib/avatar';
+import type { PinnedBadge } from '@/lib/profile-customization';
 import { prisma } from '@/lib/prisma';
 import { catalogueTotal } from '@/lib/server/catalogue-counts';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { resolveShowcase, type ShowcaseCardView, type ShowcaseView } from './showcase';
 import { collectBattleTotals } from './battle-record';
+import { profileBadges } from './profile-customization';
 
 export interface ProfileStats {
   cards: number;
@@ -33,6 +35,9 @@ export interface PlayerProfile {
     /** A player run by the game: labelled, takes no messages. */
     isBot: boolean;
   };
+  /** Card picture across the top; `focalY` is the part shown. */
+  cover: AvatarCardView | null;
+  badges: PinnedBadge[];
   /** What a game-run account does, shown on its profile; null for players. */
   houseNote: string | null;
   joinedAt: string;
@@ -57,7 +62,12 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       avatarCardId: true,
       avatarFocalX: true,
       avatarFocalY: true,
+      avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
+      coverCardId: true,
+      coverFocalY: true,
+      coverCard: { select: avatarCardSelect },
+      pinnedBadges: true,
       showcaseSlots: true,
       showcaseSnapshots: true,
       showcaseGalleryNames: true,
@@ -89,8 +99,9 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
     catalogueTotal(),
   ]);
 
-  const [stats, copies] = await Promise.all([
+  const [stats, badges, copies] = await Promise.all([
     collectionStats(userId),
+    profileBadges(userId, user.pinnedBadges),
     prisma.userCard.findMany({
       where: { userId, id: { in: user.showcaseCards.filter(Boolean) } },
       select: {
@@ -139,12 +150,19 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       user: {
         id: user.id,
         username: user.username,
-        profileTitle: user.profileTitle,
+        profileTitle: user.profileTitle || null,
         avatar: user.avatar,
         avatarCard: toAvatarCardView(user),
         isHouse: user.isHouse === true,
         isBot: user.isBot === true,
       },
+      cover: toAvatarCardView({
+        avatarCardId: user.coverCardId,
+        avatarFocalX: 50,
+        avatarFocalY: user.coverFocalY,
+        avatarCard: user.coverCard,
+      }),
+      badges,
       houseNote: user.isHouse === true ? (user.bio ?? null) : null,
       stats: {
         cards: user._count.collection,

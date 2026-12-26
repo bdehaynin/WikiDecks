@@ -19,6 +19,7 @@ import {
   Camera,
   Loader2,
   LogIn,
+  Pencil,
   Repeat,
   Swords,
   Trophy,
@@ -52,12 +53,13 @@ import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { UserAvatar } from './user-avatar';
 import { HouseBadge } from './house-badge';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 import { ProfileActions } from './profile-actions';
+import { ProfileCustomize } from './profile-customize';
+import { ProfileHero } from './profile-hero';
 import { ProfilePrivateCard } from './profile-private-card';
 import { ProfileTopCards } from './profile-top-cards';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
@@ -97,6 +99,7 @@ export function ProfileView({
   const [focalY, setFocalY] = useState(50);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
   const [visibilityFeedback, setVisibilityFeedback] = useState<{
     message: string;
@@ -321,18 +324,16 @@ export function ProfileView({
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Header */}
-      <div className="panel p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="relative shrink-0">
-            <UserAvatar
-              username={profile.user.username}
-              src={profile.user.avatar}
-              avatarCard={profile.user.avatarCard}
-              size={56}
-              roundedClass="rounded-2xl"
-              textClassName="text-2xl"
-            />
-            {isSelf ? (
+      <div className="panel">
+        <ProfileHero
+          username={profile.user.username}
+          avatar={profile.user.avatar}
+          avatarCard={profile.user.avatarCard}
+          cover={profile.cover ?? null}
+          title={profile.user.profileTitle ?? null}
+          badges={profile.badges ?? []}
+          avatarAction={
+            isSelf ? (
               <button
                 type="button"
                 onClick={() => void openPhotoPicker()}
@@ -342,97 +343,101 @@ export function ProfileView({
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden />
               </button>
-            ) : null}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 translate="no" className="truncate text-xl font-bold text-ink">
-              {profile.user.username}
-            </h2>
-            {profile.user.isHouse || profile.user.isBot ? (
-              <div className="mt-1 space-y-1">
-                <HouseBadge />
-                {profile.houseNote ? (
-                  <p className="text-sm text-amber-800 dark:text-amber-100">{profile.houseNote}</p>
-                ) : null}
-              </div>
-            ) : null}
-            {profile.user.profileTitle ? (
-              <p className="mt-0.5 text-sm font-medium text-amber-700 dark:text-amber-300">
-                {profile.user.profileTitle}
-              </p>
-            ) : null}
-            <p className="mt-1 text-sm text-ink-muted">
-              {profile.joinedAt
-                ? `Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
-                : ''}
-              {!isSelf &&
-              profile.lastSeenAt &&
-              Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
-                ? `${profile.joinedAt ? ' · ' : ''}Online recently`
-                : ''}
-            </p>
-            <p className="mt-0.5 text-sm text-ink-muted">
-              {formatCount(profile.stats.cards, 'card')} ·{' '}
-              {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)}{' '}
-              unique
-            </p>
-          </div>
-          {isSelf ? (
-            <div className="ml-auto flex items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:border-t max-sm:border-surface-border max-sm:pt-3 sm:min-w-44 sm:justify-end">
-              <span className="sm:text-right">
-                <span className="block text-sm font-medium text-ink-body">
-                  {profile.public === false ? 'Private profile' : 'Public profile'}
-                </span>
-                <span className="block text-xs text-ink-muted">
-                  {profile.public === false ? 'Visible to friends' : 'Visible to everyone'}
-                </span>
-              </span>
+            ) : null
+          }
+          action={
+            isSelf ? (
               <button
                 type="button"
-                role="switch"
-                aria-checked={profile.public !== false}
-                aria-label="Public profile"
-                disabled={isSavingPrivacy}
-                onClick={async () => {
-                  const nextPublic = profile.public === false;
-                  setIsSavingPrivacy(true);
-                  try {
-                    await setProfileVisibility(nextPublic);
-                    setProfile((current) =>
-                      current ? { ...current, public: nextPublic } : current,
-                    );
-                    setVisibilityFeedback({
-                      message: nextPublic
-                        ? 'Your profile is now public.'
-                        : 'Your profile is now private.',
-                      kind: 'success',
-                    });
-                  } catch (cause) {
-                    setVisibilityFeedback({
-                      message: errorMessage(cause, 'Could not change visibility.'),
-                      kind: 'error',
-                    });
-                  } finally {
-                    setIsSavingPrivacy(false);
-                  }
-                }}
-                className={cn(
-                  'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-60',
-                  profile.public === false ? 'bg-slate-700' : 'bg-emerald-500',
-                )}
+                className="btn-ghost tap-area relative !bg-[var(--panel-solid)] max-sm:!px-2.5"
+                onClick={() => setCustomizing(true)}
               >
-                <span
-                  className={cn(
-                    'h-6 w-6 rounded-full bg-white shadow transition-transform',
-                    profile.public === false ? 'translate-x-0' : 'translate-x-6',
-                  )}
-                />
+                <Pencil className="h-4 w-4" aria-hidden />
+                <span className="max-sm:sr-only">Customize</span>
               </button>
+            ) : null
+          }
+          aside={
+            isSelf ? (
+              <div className="ml-auto flex items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:border-t max-sm:border-surface-border max-sm:pt-3 sm:min-w-44 sm:justify-end">
+                <span className="sm:text-right">
+                  <span className="block text-sm font-medium text-ink-body">
+                    {profile.public === false ? 'Private profile' : 'Public profile'}
+                  </span>
+                  <span className="block text-xs text-ink-muted">
+                    {profile.public === false ? 'Visible to friends' : 'Visible to everyone'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={profile.public !== false}
+                  aria-label="Public profile"
+                  disabled={isSavingPrivacy}
+                  onClick={async () => {
+                    const nextPublic = profile.public === false;
+                    setIsSavingPrivacy(true);
+                    try {
+                      await setProfileVisibility(nextPublic);
+                      setProfile((current) =>
+                        current ? { ...current, public: nextPublic } : current,
+                      );
+                      setVisibilityFeedback({
+                        message: nextPublic
+                          ? 'Your profile is now public.'
+                          : 'Your profile is now private.',
+                        kind: 'success',
+                      });
+                    } catch (cause) {
+                      setVisibilityFeedback({
+                        message: errorMessage(cause, 'Could not change visibility.'),
+                        kind: 'error',
+                      });
+                    } finally {
+                      setIsSavingPrivacy(false);
+                    }
+                  }}
+                  className={cn(
+                    'relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-60',
+                    profile.public === false ? 'bg-slate-700' : 'bg-emerald-500',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'h-6 w-6 rounded-full bg-white shadow transition-transform',
+                      profile.public === false ? 'translate-x-0' : 'translate-x-6',
+                    )}
+                  />
+                </button>
+              </div>
+            ) : null
+          }
+        >
+          {profile.user.isHouse || profile.user.isBot ? (
+            <div className="mt-1 space-y-1">
+              <HouseBadge />
+              {profile.houseNote ? (
+                <p className="text-sm text-amber-800 dark:text-amber-100">{profile.houseNote}</p>
+              ) : null}
             </div>
           ) : null}
-        </div>
+          <p className="mt-1 text-sm text-ink-muted">
+            {profile.joinedAt
+              ? `Joined ${new Date(profile.joinedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+              : ''}
+            {!isSelf &&
+            profile.lastSeenAt &&
+            Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
+              ? `${profile.joinedAt ? ' · ' : ''}Online recently`
+              : ''}
+          </p>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            {formatCount(profile.stats.cards, 'card')} ·{' '}
+            {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)} unique
+          </p>
+        </ProfileHero>
         {profile.collectionStats?.tagOptions.some((tag) => tag.cardCount > 0) ? (
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-surface-border pt-3">
+          <div className="mx-4 flex flex-wrap gap-2 border-t border-surface-border pb-4 pt-3 sm:mx-5">
             {profile.collectionStats.tagOptions
               .filter((tag) => tag.cardCount > 0)
               .slice(0, 8)
@@ -450,7 +455,7 @@ export function ProfileView({
         {visibilityFeedback ? (
           <div
             className={cn(
-              'mt-4 flex justify-center',
+              'flex justify-center px-4 pb-4',
               visibilityFeedback.kind === 'success'
                 ? 'text-emerald-700 dark:text-emerald-300'
                 : 'text-red-700 dark:text-red-300',
@@ -532,7 +537,7 @@ export function ProfileView({
       {profileTab === 'showcase' && (
         <>
           {/* -------------------------------------------------------------- Stats */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className="panel grid grid-cols-4 divide-x divide-surface-border py-2">
             <StatTile
               icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
               label="Battles played"
@@ -550,10 +555,10 @@ export function ProfileView({
             />
             <StatTile
               icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
-              label="Trades completed"
+              label="Trades done"
               value={profile.stats.tradesCompleted}
             />
-          </div>
+          </dl>
 
           {/* ----------------------------------------------------------- Showcase */}
           {isSelf || profile.showcase.cards.length > 0 ? (
@@ -624,6 +629,17 @@ export function ProfileView({
         <ProfileWishlistTab userId={ownerId} isSelf={isSelf} />
       ) : null}
 
+      {isSelf && customizing ? (
+        <ProfileCustomize
+          profile={profile}
+          onClose={() => setCustomizing(false)}
+          onSaved={() => {
+            setCustomizing(false);
+            void load();
+          }}
+        />
+      ) : null}
+
       {/* ----------------------------------------------------- Photo modals */}
       {isSelf && photoView === 'picker' ? (
         <OwnedCardPicker
@@ -641,7 +657,7 @@ export function ProfileView({
               def: card.def,
             })
           }
-          onClear={profile.user.avatarCard ? () => void removePhoto() : undefined}
+          onClear={profile.user.avatarCard?.cardId ? () => void removePhoto() : undefined}
         />
       ) : null}
       {isSelf && photoView === 'crop' && cropCard ? (
@@ -683,14 +699,15 @@ export function ProfileView({
 
 function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
   return (
-    <div className="panel flex items-center gap-3 p-3">
-      <span className="shrink-0">{icon}</span>
-      <span>
-        <span className="block font-mono text-lg font-semibold tabular-nums text-ink">
-          {formatNumber(value)}
-        </span>
-        <span className="block text-[11px] uppercase tracking-wider text-ink-muted">{label}</span>
-      </span>
+    // The number reads first; the label stays first for screen readers.
+    <div className="flex min-w-0 flex-col-reverse items-center justify-end px-0.5 text-center sm:flex-row-reverse sm:justify-center sm:gap-2">
+      <dt className="text-[10px] leading-tight text-ink-muted min-[360px]:text-[11px] sm:text-xs">
+        {label}
+      </dt>
+      <dd className="flex items-center gap-1.5 font-mono text-base font-semibold tabular-nums text-ink">
+        {icon}
+        {formatNumber(value)}
+      </dd>
     </div>
   );
 }
