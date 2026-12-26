@@ -300,3 +300,4 @@ One line each, newest last.
 - 2026-12-26: the packs help listed the fixed rarity ladder (Super Rare 50,000+ views) while cards
   are graded on the source index's (4,600+), so every card looked mislabelled. Show players the
   ladder that mints cards (`getActiveSourceIndex().thresholds`), never the fallback one.
+- 2026-12-26: a Server Component can't pass a component (an icon, any function) as a prop to a Client Component; it crashes only in the built app. Pass the icon as children instead.

@@ -78,7 +78,9 @@ export function SharedRecap({ recap, signedIn }: { recap: SeasonRecap; signedIn:
             WikiDecks · {recap.year}
           </p>
           <header className="space-y-3 text-center">
-            <Emblem icon={Crown} className="text-amber-200" />
+            <Emblem className="text-amber-200">
+              <Crown aria-hidden />
+            </Emblem>
             <h1 className="text-3xl font-black leading-tight tracking-tight [overflow-wrap:anywhere]">
               {heading}
             </h1>

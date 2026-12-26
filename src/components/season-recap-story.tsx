@@ -11,7 +11,14 @@
  */
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useSession } from 'next-auth/react';
 import {
   BookOpen,
@@ -334,15 +341,20 @@ function SlideBody({
 }
 
 /** A glowing rounded badge for a slide's picture. */
-export function Emblem({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
+/*
+ * Emblem takes its icon as children, not as a component prop: the shared recap
+ * page is a Server Component, and a component (a function) can't cross into a
+ * Client Component as a prop.
+ */
+export function Emblem({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
       className={cn(
-        'relative mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-white/15 shadow-[0_0_44px_-6px_rgba(255,255,255,0.7)] ring-1 ring-inset ring-white/35 backdrop-blur-md',
+        'relative mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-white/15 shadow-[0_0_44px_-6px_rgba(255,255,255,0.7)] ring-1 ring-inset ring-white/35 backdrop-blur-md [&>svg]:h-8 [&>svg]:w-8',
         className,
       )}
     >
-      <Icon className="h-8 w-8" aria-hidden />
+      {children}
     </span>
   );
 }
@@ -370,7 +382,9 @@ function IntroSlide({
     <div className="relative w-full space-y-5">
       <Watermark>{String(year)}</Watermark>
       <div {...rise(0)}>
-        <Emblem icon={Sparkles} className="text-amber-200" />
+        <Emblem className="text-amber-200">
+          <Sparkles aria-hidden />
+        </Emblem>
       </div>
       <h2
         {...rise(1)}
@@ -398,12 +412,15 @@ function IntroSlide({
 function StatSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'stat' }> }) {
   const shown = useCountUp(slide.value);
   const formatted = slide.value.toLocaleString('en-US');
+  const StatIcon = slide.icon ? STAT_ICONS[slide.icon] : null;
   return (
     <div className="relative w-full space-y-4">
       <Watermark>{formatted}</Watermark>
-      {slide.icon ? (
+      {StatIcon ? (
         <div {...rise(0)}>
-          <Emblem icon={STAT_ICONS[slide.icon]} />
+          <Emblem>
+            <StatIcon aria-hidden />
+          </Emblem>
         </div>
       ) : null}
       <p
@@ -431,10 +448,9 @@ function TitleSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'title' }> }
   return (
     <div className="relative w-full space-y-4">
       <div {...rise(0)}>
-        <Emblem
-          icon={persona ? Crown : BookOpen}
-          className={persona ? 'text-amber-200' : undefined}
-        />
+        <Emblem className={persona ? 'text-amber-200' : undefined}>
+          {persona ? <Crown aria-hidden /> : <BookOpen aria-hidden />}
+        </Emblem>
       </div>
       <p
         {...rise(1)}
