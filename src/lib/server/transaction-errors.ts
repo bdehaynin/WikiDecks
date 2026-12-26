@@ -24,6 +24,14 @@ export function isTransactionConflict(error: unknown): boolean {
   return false;
 }
 
+/** True when PostgreSQL stopped a query at its `statement_timeout`. */
+export function tookTooLong(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { message, code, meta, cause } = error as Record<string, unknown>;
+  if (code === '57014' || /statement timeout|57014/.test(String(message ?? ''))) return true;
+  return /57014/.test(JSON.stringify([meta, cause]) ?? '');
+}
+
 /** Tries for a transaction that keeps colliding with others. */
 const CONFLICT_ATTEMPTS = 7;
 const UNIQUE_ATTEMPTS = 3;
