@@ -83,8 +83,8 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
         The encyclopedia becomes your playground.
       </h1>
       <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-secondary">
-        Rip open a pack and pull anything from Cleopatra to T. rex. Complete sets, snap up bargains
-        at auction, and beat other players with what you know.
+        Rip open a pack and pull anything from the T-Rex to Michael Jackson. Complete sets, snap up
+        bargains at auction, and beat other players with what you know.
       </p>
       {/* Wide screens show the form beside the headline. */}
       <div className="mt-5 flex gap-3 lg:hidden">
