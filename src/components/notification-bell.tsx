@@ -6,9 +6,11 @@
  * Header notification bell with an unread badge and a sliding dropdown.
  *
  * The feed is server-aggregated (`GET /api/notifications`, polled); read
- * state is a device-local watermark (`lib/notifications.ts`), so opening
- * the panel marks everything seen without a write. Each row deep-links to
- * its view. Guests render nothing - there is nobody to notify.
+ * state is device-local (`lib/notifications.ts`, `notification-list.tsx`): a
+ * notice stays unread until it is opened or "Mark all read" is pressed, so
+ * opening the panel no longer clears the badge by itself. Each row deep-links
+ * to its view, and "See all" opens the full page. Guests render nothing -
+ * there is nobody to notify.
  *
  * Polling is context-aware: the trading floor (`/auctions`, `/marketplace`)
  * polls every 5s so outbid and wishlist alerts land inside the anti-sniping
@@ -20,19 +22,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import {
-  ArrowLeftRight,
-  Award,
-  Bell,
-  Coins,
-  Gavel,
-  Heart,
-  MessageCircle,
-  Trophy,
-  UserPlus,
-  Users,
-  Zap,
-} from 'lucide-react';
+import { Bell } from 'lucide-react';
 
 import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { createPortal } from 'react-dom';
@@ -42,63 +32,15 @@ import {
   isLiveAuctionRoute,
   NOTIFICATION_POLL_FAST_MS,
   NOTIFICATION_POLL_MS,
-  NOTIFICATION_SEEN_KEY,
-  parseWatermark,
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
-import { timeAgo } from '@/lib/friends-feed';
-import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
+import { NotificationRows, useNotificationReadState } from './notification-list';
 import { useToast } from './toast-provider';
 import { useBackToClose } from './use-back-to-close';
-
-const KIND_ICON = {
-  outbid: Gavel,
-  friend_request: UserPlus,
-  friend_accepted: UserPlus,
-  trade_offer: ArrowLeftRight,
-  trade_answer: ArrowLeftRight,
-  duel_challenge: Zap,
-  room_invite: Users,
-  guild_invite: Users,
-  guild_gift: Heart,
-  wishlist: Heart,
-  sale: Coins,
-  won: Gavel,
-  unsold: Gavel,
-  battle_turn: Zap,
-  battle_over: Zap,
-  contest_prize: Trophy,
-  achievement_ready: Award,
-  message: MessageCircle,
-} as const;
-
-/** One mark per player: two people sharing a browser each have their own unread count. */
-const seenKey = (userId: string) => `${NOTIFICATION_SEEN_KEY}:${userId}`;
-
-function readWatermark(userId: string): number {
-  try {
-    return parseWatermark(
-      window.localStorage.getItem(seenKey(userId)) ??
-        window.localStorage.getItem(NOTIFICATION_SEEN_KEY),
-    );
-  } catch {
-    return 0;
-  }
-}
-
-function writeWatermarkNow(userId: string): number {
-  const now = Date.now();
-  try {
-    window.localStorage.setItem(seenKey(userId), new Date(now).toISOString());
-  } catch {
-    // Private mode: the badge simply recomputes next mount.
-  }
-  return now;
-}
 
 export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' }) {
   const { data: session, status } = useSession();
@@ -106,10 +48,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const pathname = usePathname();
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
-  const [seen, setSeen] = useState(0);
-  // What was seen before the panel opened: opening it clears the count, but the rows still show
-  // which notices are new.
-  const [seenBefore, setSeenBefore] = useState(0);
+  const { seen, readIds, markRead, markAllRead } = useNotificationReadState(userId);
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -173,16 +112,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     }
   }, []);
 
-  useEffect(() => {
-    if (status === 'authenticated') setSeen(readWatermark(userId));
-  }, [status, userId]);
   useVisiblePolling(
     load,
     live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
     status === 'authenticated',
   );
 
-  const unread = countUnread(items, seen);
+  const unread = countUnread(items, seen, readIds);
 
   useEffect(() => {
     if (!open) return;
@@ -247,8 +183,6 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       return;
     }
     setOpen(true);
-    setSeenBefore(seen);
-    setSeen(writeWatermarkNow(userId));
     void load();
   }
 
@@ -309,78 +243,39 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
               >
                 <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-4 py-2.5">
                   <h2 className="text-sm font-semibold text-ink">Notifications</h2>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const now = writeWatermarkNow(userId);
-                      setSeen(now);
-                      setSeenBefore(now);
-                    }}
-                    className="tap-area relative text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
-                  >
-                    Mark all read
-                  </button>
+                  {unread > 0 ? (
+                    <button
+                      type="button"
+                      onClick={markAllRead}
+                      className="tap-area relative text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                    >
+                      Mark all read
+                    </button>
+                  ) : null}
                 </div>
                 {items.length === 0 ? (
                   <p className="px-4 py-6 text-center text-xs text-ink-muted">
                     No new notifications.
                   </p>
                 ) : (
-                  <ul className="min-h-0 overflow-y-auto">
-                    {items.map((item) => {
-                      const Icon = KIND_ICON[item.kind] ?? Bell;
-                      const fresh = Date.parse(item.createdAt) > seenBefore;
-                      return (
-                        <li key={item.id}>
-                          <Link
-                            href={item.href}
-                            onClick={() => {
-                              setOpen(false);
-                              window.dispatchEvent(new Event(NOTICE_OPENED_EVENT));
-                            }}
-                            className={cn(
-                              'flex items-start gap-2.5 border-b border-[var(--border)] px-4 py-2.5 transition-colors hover:bg-black/5 dark:hover:bg-white/5',
-                              fresh && 'bg-blue-500/5',
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'mt-0.5 rounded-md p-1',
-                                fresh
-                                  ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                                  : 'bg-surface-sunken text-ink-muted',
-                              )}
-                            >
-                              <Icon className="h-3 w-3" aria-hidden />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-baseline justify-between gap-2 text-[10px] text-ink-muted">
-                                <span className="truncate font-semibold uppercase tracking-[0.1em]">
-                                  {item.kind.replace('_', ' ')}
-                                </span>
-                                <span className="shrink-0 text-[11px]">
-                                  {timeAgo(item.createdAt)}
-                                </span>
-                              </span>
-                              <span className="mt-0.5 block text-[13px] leading-4 text-ink">
-                                {item.title}
-                              </span>
-                              <span className="mt-0.5 block text-xs leading-4 text-ink-muted">
-                                {item.detail}
-                              </span>
-                            </span>
-                            {fresh ? (
-                              <span
-                                aria-hidden
-                                className="ml-auto mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
-                              />
-                            ) : null}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <NotificationRows
+                    items={items}
+                    seen={seen}
+                    readIds={readIds}
+                    onOpen={(item) => {
+                      markRead(item);
+                      setOpen(false);
+                      window.dispatchEvent(new Event(NOTICE_OPENED_EVENT));
+                    }}
+                  />
                 )}
+                <Link
+                  href="/notifications"
+                  onClick={() => setOpen(false)}
+                  className="shrink-0 border-t border-[var(--border)] px-4 py-2.5 text-center text-xs font-medium text-blue-700 hover:bg-black/5 dark:text-blue-300 dark:hover:bg-white/5"
+                >
+                  See all
+                </Link>
               </div>
             </>,
             document.body,

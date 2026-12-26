@@ -290,7 +290,10 @@ describe('LeaderboardView', () => {
       'order-3',
     ]);
     expect(steps[0]!.textContent).toContain('Ada');
-    expect(steps[2]!.textContent).toContain('This spot is free');
+    expect(steps[2]!.textContent).toContain('Open place');
+    expect(steps[2]!.textContent).not.toContain('This spot is free');
+    // Each open place names its own prize, not the prize of the best open place.
+    expect(steps[2]!.textContent).toContain('wins 200 WikiCoins');
     expect(within(steps[2]!).getByRole('link', { name: 'Battle' }).getAttribute('href')).toBe(
       '/battle',
     );

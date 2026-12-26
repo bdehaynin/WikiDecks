@@ -202,17 +202,22 @@ function BattleRace({
   selfId,
   scope,
   friendIds,
-  alreadySaid,
 }: {
   weekly: WeeklyPlayerBoard;
   selfId: string | null;
   scope: LeaderboardScope;
   friendIds: ReadonlySet<string>;
-  /** What "Your week", right above, already tells the player. */
-  alreadySaid: string | null;
 }) {
   const everyone = scope === 'everyone';
-  const opportunity = everyone ? weeklyOpportunity(weekly) : null;
+  // The free podium step says what the next open place pays, so no note above
+  // the board repeats "a spot is still open".
+  // Each free step says what its own place pays.
+  const placeHint = (place: number) => {
+    const reward = WEEKLY_PLAYER_TOP_REWARDS[place - 1];
+    return reward
+      ? `${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points wins ${formatNumber(reward)} WikiCoins`
+      : `Reach ${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points`;
+  };
   const { lastWeek } = weekly;
   const entries: BoardEntry[] = weekly.players.map((player) => ({
     userId: player.userId,
@@ -259,12 +264,6 @@ function BattleRace({
         </p>
       ) : null}
 
-      {opportunity && opportunity !== alreadySaid ? (
-        <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200">
-          {opportunity}
-        </p>
-      ) : null}
-
       <RankedBoard
         label="Battle race"
         entries={entries}
@@ -272,7 +271,7 @@ function BattleRace({
         scope={scope}
         friendIds={friendIds}
         free={{
-          hint: `Reach ${formatNumber(WEEKLY_PLAYER_MIN_POINTS)} points`,
+          hint: placeHint,
           href: '/battle',
           label: 'Battle',
         }}
@@ -381,13 +380,7 @@ export function WeeklyTab({
       {selfId ? <YourWeek weekly={data.weekly} contest={data.contest} /> : null}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         {data.weekly ? (
-          <BattleRace
-            weekly={data.weekly}
-            selfId={selfId}
-            scope={scope}
-            friendIds={friendIds}
-            alreadySaid={selfId ? yourWeekPlan(data.weekly, data.contest).text : null}
-          />
+          <BattleRace weekly={data.weekly} selfId={selfId} scope={scope} friendIds={friendIds} />
         ) : (
           <section className="panel space-y-3 p-4" aria-label="Battle race">
             <EmptyBoard label="The Battle race is unavailable right now. Please try again soon." />
@@ -399,7 +392,6 @@ export function WeeklyTab({
             selfId={selfId}
             scope={scope}
             friendIds={friendIds}
-            alreadySaid={selfId ? yourWeekPlan(data.weekly, data.contest).text : null}
           />
         ) : (
           <section className="panel space-y-3 p-4" aria-label="Theme contest">

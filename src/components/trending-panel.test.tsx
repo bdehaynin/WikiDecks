@@ -33,6 +33,9 @@ describe('TrendingPanel', () => {
       'Chess (in your collection)',
       'Jupiter',
     ]);
+    // Chips open the card in the game, not on Wikipedia.
+    expect(links[1]?.getAttribute('href')).toBe('/catalog?q=Jupiter');
+    expect(links[1]?.getAttribute('target')).toBeNull();
     expect(screen.getByText('+5 WikiCoins per trending card when you win')).toBeTruthy();
     expect(screen.getByText(/You own 1 of today's trending cards/)).toBeTruthy();
   });

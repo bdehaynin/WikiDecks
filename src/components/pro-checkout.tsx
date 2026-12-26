@@ -14,9 +14,8 @@
 
 import { cn } from '@/lib/cn';
 import { useSession } from 'next-auth/react';
-import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useEffect, useState } from 'react';
-import { AlertCircle, Crown, Gift, Loader2, PackageOpen, Settings2 } from 'lucide-react';
+import { AlertCircle, Crown, Loader2, PackageOpen, Settings2 } from 'lucide-react';
 
 import {
   COIN_BUNDLES,
@@ -27,11 +26,12 @@ import {
 } from '@/lib/products';
 import { errorMessage, getBoosters, openBillingPortal, startCheckout } from '@/lib/api-client';
 import { BOOSTER_CAP } from '@/lib/boosters';
-import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts';
+import { PRO_FOIL, PRO_HOLO_SURFACE } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
 import { usePlayer } from './player-provider';
 import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
-import { WikicoinIcon } from './wikicoin-icon';
+import { ProCard } from './standard-boosters-panel';
+import { CoinBundleRows, GiftProOffer } from './store-offers';
 
 /**
  * Redirect to a Checkout Session.
@@ -131,17 +131,6 @@ export function ProCheckout() {
       redirectToSession(session.url);
     });
 
-  const subscribe = () =>
-    run('pro', async () => {
-      const session = await startCheckout(
-        'pro',
-        undefined,
-        undefined,
-        chargeFor(Math.round(PRO_PRICE_USD_MONTHLY * 100)),
-      );
-      redirectToSession(session.url);
-    });
-
   const recharge = () =>
     run('packs', async () => {
       const session = await startCheckout(
@@ -178,97 +167,54 @@ export function ProCheckout() {
       ) : null}
 
       {/* ------------------------------------------------------- PRO plan */}
-      <section aria-labelledby="pro-plan" className="panel overflow-hidden">
-        <div className="bg-gradient-to-r from-amber-400/15 to-yellow-500/5 px-6 py-5">
-          <h2 id="pro-plan" className="flex items-center gap-2 text-lg font-semibold text-ink">
-            <Crown className="h-5 w-5 text-amber-400" aria-hidden />
-            WikiDecks PRO
+      {/* The same PRO card as the store popup and the empty pack shelf, so every place sells one
+          product with one look. Members get their own panel instead. */}
+      {isPro ? (
+        <section
+          aria-labelledby="pro-plan"
+          className={`relative overflow-hidden rounded-2xl border border-amber-500/40 p-5 dark:border-amber-400/30 ${PRO_HOLO_SURFACE}`}
+        >
+          <div aria-hidden className={PRO_FOIL} />
+          <h2
+            id="pro-plan"
+            className="relative flex items-center gap-2 text-lg font-bold text-[var(--ink)]"
+          >
+            <Crown className="h-5 w-5 text-amber-500" aria-hidden />
+            You are PRO
           </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            <span className="font-mono text-xl tabular-nums text-ink">
-              {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}
-            </span>{' '}
-            <span className="text-ink-muted">per month. Cancel anytime in Settings.</span>
+          <p className="relative mt-1 text-sm text-ink-secondary">
+            Thank you for supporting WikiDecks. Your perks are on.
           </p>
-        </div>
-        <div className="px-6 py-5">
-          <ul className="grid gap-2 text-sm text-ink-secondary sm:grid-cols-2">
-            <li>3-minute free-pack cooldown (vs 10 minutes)</li>
-            <li>One 15-card PRO pack every 24 hours</li>
-            <li>Send 20 battle challenges a day (vs 3); accepting is unlimited</li>
-            <li>Host 10 group battles a day (vs 3)</li>
-            <li>10 active auction listings (vs 5)</li>
-          </ul>
-          {isPro ? (
-            <button
-              type="button"
-              onClick={() => void manage()}
-              disabled={pending !== null}
-              className="btn-ghost mt-5"
-            >
-              {pending === 'portal' ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <Settings2 className="h-4 w-4" aria-hidden />
-              )}
-              {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void subscribe()}
-              disabled={reading || paused || pending !== null}
-              className={cn('btn-primary mt-5', reading && 'invisible')}
-            >
-              {pending === 'pro' ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <Crown className="h-4 w-4" aria-hidden />
-              )}
-              {paused
-                ? purchaseLock?.label
-                : pending === 'pro'
-                  ? 'Starting checkout…'
-                  : 'Subscribe to PRO'}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------ PRO gift */}
-      <section aria-labelledby="pro-gift" className="panel overflow-hidden">
-        <div className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <h2 id="pro-gift" className="flex items-center gap-2 text-lg font-semibold text-ink">
-              <Gift className="h-5 w-5 text-amber-400" aria-hidden />
-              Gift PRO to a friend
-            </h2>
-            <p className="mt-1 text-sm text-ink-secondary">
-              1, 3, 6 or 12 months for anyone on your friends list. One-time payment, from{' '}
-              {formatPrice(PRO_GIFT_MIN_PRICE_CENTS)}, up to {PRO_GIFT_MAX_DISCOUNT}% off for a
-              year.
-            </p>
-          </div>
           <button
             type="button"
-            onClick={() => setGifting(true)}
-            disabled={paused}
-            className="btn-primary shrink-0"
+            onClick={() => void manage()}
+            disabled={pending !== null}
+            className="btn-ghost relative mt-4"
           >
-            <Gift className="h-4 w-4" aria-hidden />
-            {paused ? purchaseLock?.label : 'Choose a friend'}
+            {pending === 'portal' ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Settings2 className="h-4 w-4" aria-hidden />
+            )}
+            {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
           </button>
+        </section>
+      ) : (
+        <div className={cn(reading && 'invisible')}>
+          <ProCard />
         </div>
+      )}
+
+      {/* ------------------------------------------------------ PRO gift */}
+      <div className="space-y-3">
+        <GiftProOffer onGift={() => setGifting(true)} />
         {giftSentTo ? (
-          <p
-            role="status"
-            className="border-t border-[var(--border)] px-6 py-3 text-sm text-ink-secondary"
-          >
+          <p role="status" className="panel px-4 py-3 text-sm text-ink-secondary">
             Thank you! Your gift for <strong className="text-ink">{giftSentTo}</strong> is on its
             way: their PRO starts as soon as the payment is confirmed.
           </p>
         ) : null}
-      </section>
+      </div>
       {gifting ? <GiftProModal onClose={() => setGifting(false)} /> : null}
 
       {/* ---------------------------------------------------- Wikicoin bundles */}
@@ -280,40 +226,11 @@ export function ProCheckout() {
           One-time purchases. WikiCoins land when Stripe confirms payment - usually within seconds
           of checkout completing.
         </p>
-        <ul className="grid gap-4 md:grid-cols-3">
-          {COIN_BUNDLES.map((bundle) => {
-            const actionId = `bundle:${bundle.id}`;
-            const busy = pending === actionId;
-            return (
-              <li key={bundle.id} className="panel flex flex-col p-5">
-                <h3 className="text-base font-semibold text-ink">{bundle.label}</h3>
-                <p className="mt-0.5 text-xs text-ink-muted">{bundle.blurb}</p>
-                <p className="mt-3 flex items-baseline gap-2">
-                  <span className="flex items-center gap-1 font-mono text-lg tabular-nums text-amber-700 dark:text-amber-300">
-                    <WikicoinIcon />
-                    {bundle.coins.toLocaleString('en-US')}
-                  </span>
-                  <span className="font-mono text-sm tabular-nums text-ink-muted">
-                    {formatPrice(bundle.priceCents)}
-                  </span>
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
-                  disabled={paused || pending !== null}
-                  className="btn-primary mt-4 w-full"
-                >
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {paused
-                    ? purchaseLock?.label
-                    : busy
-                      ? 'Starting checkout…'
-                      : `Buy for ${formatPrice(bundle.priceCents)}`}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <CoinBundleRows
+          bundles={COIN_BUNDLES}
+          pending={pending?.startsWith('bundle:') ? pending.slice('bundle:'.length) : null}
+          onBuy={(bundle) => void buyBundle(bundle.id, bundle.priceCents)}
+        />
       </section>
 
       {/* --------------------------------------------- Booster recharge */}

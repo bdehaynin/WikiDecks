@@ -5,7 +5,7 @@
  * Hall of Fame, battle ladder):
  *
  * - a podium for the paying top three, laid out 2-1-3, where an empty step
- *   says the spot is free and how to take it;
+ *   shows a ghost player and what the place pays;
  * - the rest as `RankRow`s, the viewer's own row sticking to the bottom of
  *   the screen while the list is in view, so "where am I" never needs a
  *   scroll;
@@ -15,7 +15,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { UserPlus } from 'lucide-react';
+import { UserPlus, UserRound } from 'lucide-react';
 
 import type { AvatarCardView } from '@/lib/avatar';
 import { cn } from '@/lib/cn';
@@ -38,7 +38,8 @@ export interface BoardEntry {
 
 /** What an empty podium step offers: a hint and one button. */
 export interface FreeStep {
-  hint: string;
+  /** The line under an empty step; a function when each place pays something else. */
+  hint: string | ((place: number) => string);
   href: string;
   label: string;
 }
@@ -119,17 +120,23 @@ function PodiumStep({
         </>
       ) : (
         <>
+          {/* A ghost of the player who could stand here: the empty place says itself. */}
           <span
             aria-hidden
             className={cn(
-              'flex items-center justify-center rounded-full border-2 border-dashed border-surface-border text-lg font-bold text-ink-muted',
+              'flex items-end justify-center overflow-hidden rounded-full border-2 border-dashed border-surface-border bg-surface-sunken text-ink-muted/40',
               big ? 'h-16 w-16' : 'h-12 w-12',
             )}
           >
-            ?
+            <UserRound
+              className={cn('translate-y-1', big ? 'h-14 w-14' : 'h-10 w-10')}
+              strokeWidth={1.5}
+            />
           </span>
-          <p className="text-xs font-semibold text-ink-secondary">This spot is free</p>
-          <p className="text-[11px] leading-tight text-ink-muted">{free.hint}</p>
+          <p className="sr-only">Open place</p>
+          <p className="text-[11px] leading-tight text-ink-muted">
+            {typeof free.hint === 'function' ? free.hint(place) : free.hint}
+          </p>
           {/* One button for the best free place: the same one three times says nothing more. */}
           {offer ? (
             <Link href={free.href} className="btn-ghost px-2 py-1 text-xs">

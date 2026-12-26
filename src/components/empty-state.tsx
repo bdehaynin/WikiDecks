@@ -23,7 +23,12 @@ export function EmptyState({
 }) {
   return (
     <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-      {icon}
+      {/* A soft disc behind the icon: an empty page should still look looked after. */}
+      {icon ? (
+        <span className="grid h-16 w-16 place-items-center rounded-full bg-surface-sunken ring-1 ring-inset ring-surface-border">
+          {icon}
+        </span>
+      ) : null}
       <h2 className="text-lg font-semibold text-ink">{title}</h2>
       {description ? <p className="max-w-md text-sm text-ink-muted">{description}</p> : null}
       {action}

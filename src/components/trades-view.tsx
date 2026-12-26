@@ -475,6 +475,8 @@ function TradeCard({
   const [previewCard, setPreviewCard] = useState<TradeView['offeredCards'][number] | null>(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
+  // A settled trade starts folded to one line: the history stays a list.
+  const [unfolded, setUnfolded] = useState(false);
   const { notify } = useToast();
   const { refresh: refreshPlayer, isPro } = usePlayer();
 
@@ -528,6 +530,24 @@ function TradeCard({
     } finally {
       setIsWorking(false);
     }
+  }
+
+  if (!pending && !unfolded) {
+    return (
+      <SettledTradeRow
+        other={other}
+        otherId={otherId}
+        gift={outcome.tone === 'done' ? gift : null}
+        give={sideSummary(give, giveCoins)}
+        receive={sideSummary(receive, receiveCoins)}
+        note={trade.senderNote}
+        label={outcome.label}
+        tone={outcome.tone}
+        reason={outcome.reason}
+        at={trade.resolvedAt ?? trade.createdAt}
+        onOpen={() => setUnfolded(true)}
+      />
+    );
   }
 
   return (
@@ -964,5 +984,108 @@ function StatusPill({ label, tone }: { label: string; tone: TradeTone }) {
     >
       {label}
     </span>
+  );
+}
+
+/**
+ * A settled trade on one line. A gift gets a ribbon and its note, so a
+ * "Merry Christmas!" with one coin reads as a present, not a deal.
+ */
+function SettledTradeRow({
+  other,
+  otherId,
+  gift,
+  give,
+  receive,
+  note,
+  label,
+  tone,
+  reason,
+  at,
+  onOpen,
+}: {
+  other: string;
+  otherId: string;
+  gift: 'to-you' | 'from-you' | null;
+  give: string;
+  receive: string;
+  note: string | null;
+  label: string;
+  tone: TradeTone;
+  reason: string | null;
+  at: string;
+  onOpen: () => void;
+}) {
+  const when = new Date(at);
+  const profile = (
+    <Link
+      prefetch={false}
+      href={`/profile?userId=${otherId}`}
+      className="font-semibold text-ink hover:underline"
+    >
+      <span translate="no">{other}</span>
+    </Link>
+  );
+  return (
+    <article
+      className={cn(
+        'panel flex items-center gap-3 px-3 py-2.5',
+        gift &&
+          'bg-gradient-to-r from-pink-500/10 to-transparent ring-1 ring-inset ring-pink-500/25',
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'grid h-9 w-9 shrink-0 place-items-center rounded-full',
+          gift
+            ? 'bg-pink-500/15 text-pink-600 dark:text-pink-300'
+            : 'bg-surface-sunken text-ink-muted ring-1 ring-inset ring-surface-border',
+        )}
+      >
+        {gift ? <Gift className="h-4 w-4" /> : <ArrowLeftRight className="h-4 w-4" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm text-ink-body">
+          {gift === 'to-you' ? (
+            <>
+              {profile} sent you {receive}
+            </>
+          ) : gift === 'from-you' ? (
+            <>
+              You sent {profile} {give}
+            </>
+          ) : (
+            <>
+              {give} for {receive} with {profile}
+            </>
+          )}
+        </p>
+        <p className="truncate text-xs text-ink-muted">
+          {note ? <span className="italic">“{note}” · </span> : null}
+          {reason ? (
+            <>
+              <span>{reason}</span>
+              {' · '}
+            </>
+          ) : null}
+          <time
+            dateTime={at}
+            title={when.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+          >
+            {timeAgo(when)}
+          </time>
+        </p>
+      </div>
+      {gift ? null : <StatusPill label={label} tone={tone} />}
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Show the trade with ${other}`}
+        className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+      >
+        Details
+      </button>
+    </article>
   );
 }

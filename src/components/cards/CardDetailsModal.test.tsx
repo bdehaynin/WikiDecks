@@ -232,7 +232,7 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/SpiritedMichelle/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
   });
-  it('shows the article quality with one decimal at most', () => {
+  it('leaves the article quality score out: it meant nothing to players', () => {
     render(
       <CardDetailsModal
         card={testCard({ qScore: 24.77847158908844 })}
@@ -242,9 +242,8 @@ describe('CardDetailsModal details', () => {
         onChanged={() => {}}
       />,
     );
-    expect(screen.getByText('Article quality:').parentElement?.textContent).toBe(
-      'Article quality: 24.8',
-    );
+    expect(screen.queryByText(/Article quality/)).toBeNull();
+    expect(screen.getByText('Copies owned:')).toBeTruthy();
   });
   it('renders the header, rarity pill and stat grid', () => {
     render(
@@ -267,8 +266,6 @@ describe('CardDetailsModal details', () => {
     expect(screen.getAllByText('80')).toHaveLength(2); // ATK
     expect(screen.getAllByText('127')).toHaveLength(2); // DEF
     expect(screen.getByText('12,400')).toBeDefined(); // views
-    // Legacy payload without a stored quality score uses the inverse curve.
-    expect(screen.getByText('0.1')).toBeDefined();
   });
 
   it('closes on Escape and on backdrop click', () => {

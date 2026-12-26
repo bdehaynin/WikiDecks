@@ -72,18 +72,21 @@ export function ThemeContest({
   selfId,
   scope,
   friendIds,
-  alreadySaid = null,
 }: {
   contest: WeeklyContestBoard;
   selfId: string | null;
   scope: LeaderboardScope;
   friendIds: ReadonlySet<string>;
-  /** What "Your week", right above, already tells the player. */
-  alreadySaid?: string | null;
 }) {
   const { theme, lastWeek } = contest;
-  const everyone = scope === 'everyone';
-  const opportunity = everyone ? contestOpportunity(contest) : null;
+  // Each free step says what its own place pays: the podium itself is the
+  // "a spot is still open" line, which used to be repeated in a note above it.
+  const placeHint = (place: number) => {
+    const prize = CONTEST_PODIUM_PRIZES[place - 1];
+    return prize
+      ? `${formatNumber(CONTEST_MIN_POINTS)} points wins ${prizeSummary(prize)}`
+      : `Reach ${formatNumber(CONTEST_MIN_POINTS)} points`;
+  };
   const entries: BoardEntry[] = contest.players.map((player) => ({
     userId: player.userId,
     rank: player.rank,
@@ -119,12 +122,6 @@ export function ThemeContest({
 
       {lastWeek ? <LastWeekPrize lastWeek={lastWeek} /> : null}
 
-      {opportunity && opportunity !== alreadySaid ? (
-        <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-400/30 dark:text-amber-200">
-          {opportunity}
-        </p>
-      ) : null}
-
       <RankedBoard
         label="Theme contest"
         entries={entries}
@@ -132,7 +129,7 @@ export function ThemeContest({
         scope={scope}
         friendIds={friendIds}
         free={{
-          hint: `Reach ${formatNumber(CONTEST_MIN_POINTS)} points`,
+          hint: placeHint,
           href: '/pack',
           label: 'Open packs',
         }}

@@ -308,9 +308,11 @@ function Snowfall() {
 
 /* ---------------------------------------------------------------- Snowbank */
 
+// Kept low and see-through: it is fixed to the window, so while the page scrolls it sits over
+// whatever line passes the bottom edge, and a tall opaque bank hid that line.
 function Snowbank({ className }: { className: string }) {
   return (
-    <div className={`absolute bottom-0 hidden h-9 xl:block ${className}`}>
+    <div className={`absolute bottom-0 hidden h-6 xl:block ${className}`}>
       <svg
         className="holiday-snowbank h-full w-full"
         viewBox="0 0 1200 40"

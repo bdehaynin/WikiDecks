@@ -177,11 +177,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               href={`/battle/${b.id}`}
               className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
             >
-              {b.expiresAt ? (
-                <UserAvatar username={b.opponent} avatarCard={b.opponentPhoto} size={36} />
-              ) : (
-                <Swords className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
-              )}
+              {/* The opponent's face in the history too: a list of names alone reads like a log. */}
+              <UserAvatar username={b.opponent} avatarCard={b.opponentPhoto} size={36} />
               <span className="min-w-0 flex-1 items-center gap-3 sm:flex">
                 <span className="block min-w-0 flex-1 truncate font-medium text-ink">
                   vs {b.opponent}
