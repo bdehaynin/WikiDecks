@@ -2618,9 +2618,15 @@ export function listThreads(): Promise<{ threads: MessageThreadView[] }> {
   return request<{ threads: MessageThreadView[] }>('/api/messages/threads');
 }
 
-/** Stamp presence (drives friend online status). Fire-and-forget. */
-export function sendHeartbeat(): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>('/api/presence/heartbeat', { method: 'POST' });
+/**
+ * Stamp presence (drives friend online status), with the browser's time zone so
+ * reminders reach the player in their own evening. Fire-and-forget.
+ */
+export function sendHeartbeat(timeZone?: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/presence/heartbeat', {
+    method: 'POST',
+    ...(timeZone ? { body: JSON.stringify({ timeZone }) } : {}),
+  });
 }
 
 // ---------------------------------------------------------------------------

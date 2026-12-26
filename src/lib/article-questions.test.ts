@@ -389,3 +389,36 @@ describe('questions about an article', () => {
     ).toEqual([]);
   });
 });
+
+describe('"What is it?" wrong options', () => {
+  const seamount: QuestionArticle = {
+    title: 'Wodejebato',
+    description: 'Guyot in the Pacific Ocean',
+    snippet: 'Wodejebato is a guyot in the northern Marshall Islands.',
+    categories: [],
+  };
+  const pool: QuestionArticle[] = [
+    ['Corporation', 'Legal entity incorporated through a registration process'],
+    ['Mount Erebus', 'Volcano in Antarctica'],
+    ['Lake Titicaca', 'Lake in the Andes'],
+    ['Krakatoa', 'Volcanic island in Indonesia'],
+    ['Sahara', 'Desert in North Africa'],
+    ['Sonnet', 'Poetic form of fourteen lines'],
+  ].map(([title, description]) => ({
+    title: title!,
+    description,
+    snippet: `${title} is well known.`,
+    categories: [],
+  }));
+
+  it('picks wrong options that name a place, like the answer, before general definitions', () => {
+    const asked = all(seamount, pool).filter((q) => q.prompt === 'What is Wodejebato?');
+    expect(asked.length).toBeGreaterThan(0);
+    for (const question of asked) {
+      expect(question.options).not.toContain(
+        'Legal entity incorporated through a registration process',
+      );
+      expect(question.options).not.toContain('Poetic form of fourteen lines');
+    }
+  });
+});

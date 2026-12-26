@@ -183,7 +183,8 @@ export function IndexedCatalogView({
   useCatalogUrlSync({ q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned });
   const [page, setPage] = useState<IndexedCataloguePage | null>(keptRows?.page ?? null);
   const [articles, setArticles] = useState<IndexedCatalogueArticle[]>(keptRows?.articles ?? []);
-  const [busy, setBusy] = useState(false);
+  // Busy from the first paint: otherwise "No matching articles" flashes before the first page lands.
+  const [busy, setBusy] = useState(!keptRows);
   const [error, setError] = useState<string | null>(null);
   // Wishlist filter: wished articles that are not playable cards yet.
   const [unplayable, setUnplayable] = useState(0);

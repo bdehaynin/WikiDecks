@@ -144,11 +144,14 @@ export function HpPanel({
   const width = player.maxHp ? (player.hp / player.maxHp) * 100 : 0;
   return (
     <section key={hit?.key ?? 0} className={cn('panel relative p-3 sm:p-4', hit && 'battle-hit')}>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 sm:mb-3">
-        <span className="truncate text-sm text-ink-secondary">
+      {/* The same layout for both players. On a phone the name sits above the HP, as side by side
+          they share half the screen and the HP left the name a letter or two; from sm up, one line.
+          A long name shortens, the HP never wraps. */}
+      <div className="mb-2 flex flex-col gap-0.5 sm:mb-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+        <span className="min-w-0 truncate text-sm text-ink-secondary">
           {isYou ? 'You' : player.username}
         </span>
-        <span className="font-mono text-xs text-ink sm:text-sm">
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs text-ink sm:text-sm">
           {player.hp.toLocaleString('en-US')} / {player.maxHp.toLocaleString('en-US')} HP
         </span>
       </div>

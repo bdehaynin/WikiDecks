@@ -360,6 +360,22 @@ function obviousOptionsReason(
   const longestWrong = Math.max(...lengths.filter((_, index) => index !== question.correctIndex));
   if (answerLength > longestWrong * 1.6) return 'answer is much longer than the other options';
 
+  // "Near the Marshall Islands" beside three vague options: the only one that names a place,
+  // a person or a date is the one to pick, without knowing anything.
+  const names = (option: string) =>
+    option
+      .trim()
+      .split(/\s+/)
+      .slice(1)
+      .some((word) => /^[\p{Lu}\d]/u.test(word));
+  const shown = question.options;
+  if (
+    names(shown[question.correctIndex] ?? '') &&
+    shown.every((option, index) => index === question.correctIndex || !names(option))
+  ) {
+    return 'answer is the only option that names something';
+  }
+
   return null;
 }
 

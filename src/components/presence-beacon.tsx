@@ -4,7 +4,8 @@
  * components/presence-beacon.tsx
  * ---------------------------------------------------------------------------
  * Invisible heartbeat: stamps `lastSeenAt` on mount and every few minutes so
- * friends lists can show online status.
+ * friends lists can show online status, and keeps the player's time zone so
+ * reminders reach them in their own evening.
  *
  * Failures are swallowed - presence must never break the page or spam
  * toasts. Signed-out visitors send nothing.
@@ -16,6 +17,15 @@ import { useSession } from 'next-auth/react';
 import { sendHeartbeat } from '@/lib/api-client';
 
 const HEARTBEAT_MS = 5 * 60 * 1000;
+
+/** "Asia/Tokyo", or nothing when the browser does not say. */
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function PresenceBeacon() {
   const { data: session, status } = useSession();
@@ -30,7 +40,7 @@ export function PresenceBeacon() {
       if (Date.now() - lastSentAt < HEARTBEAT_MS) return;
       inFlight = true;
       try {
-        await sendHeartbeat();
+        await sendHeartbeat(browserTimeZone());
         lastSentAt = Date.now();
       } catch {
         // Presence remains best effort; the next tick can retry.

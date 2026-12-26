@@ -962,6 +962,29 @@ function outline(other: QuestionArticle): Outline {
   return made;
 }
 
+/** "Guyot in the Pacific Ocean" names a place or a maker; "Legal entity incorporated ..." names nothing. */
+function namesSomething(text: string): boolean {
+  return text
+    .split(' ')
+    .slice(1)
+    .some((word) => /^[\p{Lu}\d]/u.test(word));
+}
+
+/** A dictionary definition of a whole class of things, not the short label of one thing. */
+const DEFINES =
+  /\b(?:that|which|whose|through|process|any|type of|kind of|form of|class of|group of|refers? to)\b/i;
+
+/**
+ * How far a wrong option sits from the answer, lower is closer. A player spots
+ * the answer when it is the only option that names a place or a maker, or the
+ * only one that labels a single thing among general definitions.
+ */
+function distance(answer: string, other: string): number {
+  const named = Number(namesSomething(answer) !== namesSomething(other));
+  const defines = Number(DEFINES.test(other) && !DEFINES.test(answer));
+  return named * 2 + defines * 2 + Math.abs(other.length - answer.length) / 40;
+}
+
 /** "What is it?" with three other articles' own descriptions as the wrong options. */
 function descriptionQuestion(facts: Facts): Draft | null {
   const { description, article } = facts;
@@ -994,10 +1017,13 @@ function descriptionQuestion(facts: Facts): Draft | null {
         !sharesWord(other.text, article.title) &&
         !sharesWord(other.text, description),
     )
+    // The strict pass leaves out what a player would dismiss at once; the lax one only ranks it last.
+    .filter((other) => facts.lax || distance(description, other.text) < 2)
     .sort(
       (a, b) =>
-        Number(b.kind === kind) - Number(a.kind === kind) ||
-        Math.abs(a.text.length - description.length) - Math.abs(b.text.length - description.length),
+        // A leftover kind says nothing: two "things" are no closer for it.
+        (kind === 'thing' ? 0 : Number(b.kind === kind) - Number(a.kind === kind)) ||
+        distance(description, a.text) - distance(description, b.text),
     );
   for (const other of pool) {
     if (picked.length === 3) break;

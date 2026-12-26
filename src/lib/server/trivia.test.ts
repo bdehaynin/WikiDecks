@@ -246,6 +246,10 @@ describe('obviousQuestionReason', () => {
       'answer is much longer than the other options',
       ['Greater Himalayan range', 'Andes', 'Alps', 'Pyrenees'],
     ],
+    [
+      'answer is the only option that names something',
+      ['On the border with Tibet', 'On a high plateau', 'Near a large lake', 'On a lonely island'],
+    ],
   ])('rejects wrong options when %s', (reason, options) => {
     expect(obviousQuestionReason(question({ options }), card.displayTitle)).toBe(reason);
   });
