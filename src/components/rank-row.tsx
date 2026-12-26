@@ -122,7 +122,7 @@ export function RankRow({
                 prefetch={false}
                 href={href}
                 translate="no"
-                className="truncate hover:text-ink hover:underline"
+                className="truncate hover:text-ink hover:underline max-xl:-my-2.5 max-xl:py-2.5"
               >
                 {name}
               </Link>
@@ -165,7 +165,7 @@ export function BoardRules({ summary, children }: { summary: ReactNode; children
       <p>{summary}</p>
       {children ? (
         <details className="group">
-          <summary className="cursor-pointer select-none font-medium text-ink-accent hover:underline">
+          <summary className="cursor-pointer select-none font-medium text-ink-accent hover:underline max-xl:py-2">
             How it works
           </summary>
           <div className="mt-1.5 space-y-1.5 text-ink-muted">{children}</div>

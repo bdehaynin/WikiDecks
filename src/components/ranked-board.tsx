@@ -67,12 +67,14 @@ function PodiumStep({
   place,
   entry,
   free,
+  offer,
   selfId,
   className,
 }: {
   place: number;
   entry: BoardEntry | null;
   free: FreeStep;
+  offer: boolean;
   selfId: string | null;
   className: string;
 }) {
@@ -122,9 +124,12 @@ function PodiumStep({
           </span>
           <p className="text-xs font-semibold text-ink-secondary">This spot is free</p>
           <p className="text-[11px] leading-tight text-ink-muted">{free.hint}</p>
-          <Link href={free.href} className="btn-ghost px-2 py-1 text-xs">
-            {free.label}
-          </Link>
+          {/* One button for the best free place: the same one three times says nothing more. */}
+          {offer ? (
+            <Link href={free.href} className="btn-ghost px-2 py-1 text-xs">
+              {free.label}
+            </Link>
+          ) : null}
         </>
       )}
       <div
@@ -154,15 +159,37 @@ export function Podium({
   label: string;
 }) {
   const [first = null, second = null, third = null] = entries;
+  const filled = Math.min(entries.length, PODIUM_SIZE);
   return (
     <ol
       aria-label={`${label} podium`}
       className="grid grid-cols-3 items-end gap-2 rounded-xl bg-gradient-to-b from-amber-400/10 to-transparent px-2 pt-3"
     >
       {/* Read order stays 1, 2, 3; the grid places 2 left and 3 right. */}
-      <PodiumStep place={1} entry={first} free={free} selfId={selfId} className="order-2" />
-      <PodiumStep place={2} entry={second} free={free} selfId={selfId} className="order-1" />
-      <PodiumStep place={3} entry={third} free={free} selfId={selfId} className="order-3" />
+      <PodiumStep
+        place={1}
+        entry={first}
+        free={free}
+        offer={filled === 0}
+        selfId={selfId}
+        className="order-2"
+      />
+      <PodiumStep
+        place={2}
+        entry={second}
+        free={free}
+        offer={filled === 1}
+        selfId={selfId}
+        className="order-1"
+      />
+      <PodiumStep
+        place={3}
+        entry={third}
+        free={free}
+        offer={filled === 2}
+        selfId={selfId}
+        className="order-3"
+      />
     </ol>
   );
 }
@@ -185,7 +212,6 @@ export function RankedBoard({
   scope,
   friendIds,
   free,
-  empty,
 }: {
   /** The board's name, for screen readers. */
   label: string;
@@ -195,8 +221,6 @@ export function RankedBoard({
   friendIds: ReadonlySet<string>;
   /** Shows the podium (Everyone only) with this offer on free steps. */
   free?: FreeStep;
-  /** Shown when nobody is ranked and there is no podium to show. */
-  empty?: ReactNode;
 }) {
   const friendsOnly = scope === 'friends';
   const shown = friendsOnly
@@ -242,8 +266,6 @@ export function RankedBoard({
         <p className="rounded-lg bg-surface-sunken px-4 py-6 text-center text-sm text-ink-muted ring-1 ring-surface-border">
           None of your friends is on this board yet.
         </p>
-      ) : shown.length === 0 ? (
-        empty
       ) : null}
     </div>
   );

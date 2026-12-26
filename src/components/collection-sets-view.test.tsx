@@ -211,10 +211,10 @@ describe('CollectionSetsView filters', () => {
     expect(menuText('Sort sets')).toBe('Name A to Z');
   });
 
-  it('says how many cards are left instead of showing a dead Claim button', async () => {
+  it('shows the progress instead of a dead Claim button', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');
-    expect(screen.getByText('24 more to go')).toBeTruthy();
+    expect(screen.getByText(/^1 \/ 25 cards/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Claim/ })).toBeNull();
   });
 
@@ -245,7 +245,6 @@ describe('CollectionSetsView for visitors', () => {
     expect(mocks.listCollectionSets).toHaveBeenCalled();
     expect(screen.getByText('Sign in to track your progress and claim set rewards.')).toBeTruthy();
     expect(screen.getByText('View 25 cards')).toBeTruthy();
-    expect(screen.queryByText(/more to go/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Wishlist/ })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Progress' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Theme' })).toBeTruthy();

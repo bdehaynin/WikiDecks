@@ -844,7 +844,7 @@ export function CollectionView() {
           ownsNothing && 'hidden',
         )}
       >
-        <div className="min-w-0 flex-1 max-sm:basis-full sm:min-w-[24rem]">
+        <div className="min-w-0 flex-1 max-sm:basis-full sm:min-w-[18rem]">
           <label htmlFor="collection-search" className="sr-only">
             Search
           </label>
@@ -1176,39 +1176,44 @@ export function CollectionView() {
             })}
           </ul>
 
-          <p className="text-center text-xs text-ink-muted">
-            Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
-            {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
-            {formatNumber(ownedCount)} collected.
-          </p>
-          <nav
-            aria-label="Collection pages"
-            className="flex flex-wrap items-center justify-center gap-3"
-          >
-            <button
-              className="btn-ghost"
-              disabled={isLoading || pageIndex === 0}
-              onClick={() => goToPage(pageIndex - 1)}
-            >
-              Previous
-            </button>
-            <span className="text-sm text-ink-muted">
-              Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
-            </span>
-            <button
-              className="btn-ghost"
-              disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= filteredCount}
-              onClick={() => goToPage(pageIndex + 1)}
-            >
-              Next
-            </button>
-          </nav>
+          {/* One page shows everything: no count to read, no dead buttons. */}
+          {pageIndex > 0 || filteredCount > PAGE_LIMIT ? (
+            <>
+              <p className="text-center text-xs text-ink-muted">
+                Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
+                {formatNumber(stackCopies)} {stackCopies === 1 ? 'copy' : 'copies'}) of{' '}
+                {formatNumber(ownedCount)} collected.
+              </p>
+              <nav
+                aria-label="Collection pages"
+                className="flex flex-wrap items-center justify-center gap-3"
+              >
+                <button
+                  className="btn-ghost"
+                  disabled={isLoading || pageIndex === 0}
+                  onClick={() => goToPage(pageIndex - 1)}
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-ink-muted">
+                  Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
+                </span>
+                <button
+                  className="btn-ghost"
+                  disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= filteredCount}
+                  onClick={() => goToPage(pageIndex + 1)}
+                >
+                  Next
+                </button>
+              </nav>
+            </>
+          ) : null}
 
           {/* Room under the last cards so the selection bar never hides them. */}
           {multiSelect ? <div aria-hidden className="h-32 sm:h-28" /> : null}
           {multiSelect ? (
-            // Sits above the phone tab bar (hidden from xl up). Each action says
-            // how many selected copies it would change, and greys out at zero.
+            // Sits above the phone tab bar (hidden from xl up). The actions show
+            // once a card is selected; each says how many copies it would change.
             // Phones get two short rows, so the cards stay in view.
             <div
               role="region"
@@ -1217,13 +1222,21 @@ export function CollectionView() {
             >
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <p className="mr-auto flex shrink-0 items-center gap-1.5 pl-1 text-xs text-slate-300 sm:text-sm">
-                  <strong className="font-mono text-base tabular-nums text-emerald-300">
-                    {formatNumber(selectedIds.size)}
-                  </strong>
-                  <span>
-                    <span className="max-sm:hidden">card{selectedIds.size === 1 ? '' : 's'} </span>
-                    selected
-                  </span>
+                  {selectedIds.size === 0 ? (
+                    'Tap cards to select them'
+                  ) : (
+                    <>
+                      <strong className="font-mono text-base tabular-nums text-emerald-300">
+                        {formatNumber(selectedIds.size)}
+                      </strong>
+                      <span>
+                        <span className="max-sm:hidden">
+                          card{selectedIds.size === 1 ? '' : 's'}{' '}
+                        </span>
+                        selected
+                      </span>
+                    </>
+                  )}
                   {bulkBusy ? (
                     <Loader2
                       className="h-4 w-4 shrink-0 animate-spin text-emerald-300"
@@ -1266,7 +1279,12 @@ export function CollectionView() {
                   </button>
                 ) : null}
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5 sm:gap-2 [@media(max-height:500px)]:mt-1">
+              <div
+                className={cn(
+                  'mt-2 flex-wrap gap-1.5 sm:gap-2 [@media(max-height:500px)]:mt-1',
+                  selectedIds.size === 0 ? 'hidden' : 'flex',
+                )}
+              >
                 <SelectionAction
                   icon={<TagPlus className="h-4 w-4" aria-hidden />}
                   label="Add tag"

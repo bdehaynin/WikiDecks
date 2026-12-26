@@ -492,11 +492,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                       <Check className="h-3.5 w-3.5" aria-hidden />
                       Claimed
                     </span>
-                  ) : !set.complete ? (
-                    <span className="inline-flex items-center rounded-full bg-surface-sunken px-2.5 py-1 font-mono text-xs tabular-nums text-ink-muted">
-                      {formatNumber(missing)} more to go
-                    </span>
-                  ) : (
+                  ) : !set.complete ? null : (
                     <ClaimSetButton
                       set={set}
                       origin={`set:${set.category}`}
@@ -524,12 +520,13 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                   {set.wishlisted > 0 ? (
                     <button
                       type="button"
+                      aria-label={`Remove ${formatNumber(set.wishlisted)} from wishlist`}
                       onClick={() => void removeSetFromWishlist(set.category)}
                       disabled={wishlisting !== null}
                       className="btn-ghost !px-3 !py-1.5 text-xs"
                     >
                       <HeartOff className="h-3.5 w-3.5" aria-hidden />
-                      Remove {formatNumber(set.wishlisted)} from wishlist
+                      Remove {formatNumber(set.wishlisted)}
                     </button>
                   ) : null}
                 </div>

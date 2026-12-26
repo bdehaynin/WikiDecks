@@ -502,13 +502,23 @@ export function GuildHubDashboard({
             }}
           />
         </div>
-        {/* Phones say this on the first tab only, or every tab starts half a screen down. */}
+        {/* Phones and low screens say this on the first tab only, or every tab starts half a screen down. */}
         {guild.description ? (
-          <p className={cn('text-sm text-ink-muted', tab !== 'home' && 'max-sm:hidden')}>
+          <p
+            className={cn(
+              'text-sm text-ink-muted',
+              tab !== 'home' && 'max-sm:hidden [@media(max-height:820px)]:hidden',
+            )}
+          >
             {guild.description}
           </p>
         ) : null}
-        <p className={cn('text-xs text-ink-muted', tab !== 'home' && 'max-sm:hidden')}>
+        <p
+          className={cn(
+            'text-xs text-ink-muted',
+            tab !== 'home' && 'max-sm:hidden [@media(max-height:820px)]:hidden',
+          )}
+        >
           {formatCount(guild.memberCount, 'member')} ·{' '}
           {guild.role === 'LEADER' ? 'Guild leader' : 'Guild member'}
         </p>
@@ -524,14 +534,11 @@ export function GuildHubDashboard({
           <p
             className={cn(
               'flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-100',
-              tab !== 'home' && 'max-sm:hidden',
+              tab !== 'home' && 'max-sm:hidden [@media(max-height:820px)]:hidden',
             )}
           >
             <HouseBadge />
-            <span>
-              Starter guild run by the game. It is not ranked on the guild boards, but its weekly
-              chest still pays out. Leave anytime to join or found a player guild.
-            </span>
+            <span>Not ranked on the guild boards, but its weekly chest still pays out.</span>
           </p>
         ) : null}
         <nav aria-label="Guild sections" className={SECTION_TABS}>
@@ -741,7 +748,7 @@ export function GuildHubDashboard({
                 <Link
                   prefetch={false}
                   href={`/profile?userId=${encodeURIComponent(m.userId)}`}
-                  className="block truncate font-medium text-ink"
+                  className="block truncate font-medium text-ink max-xl:-mt-2 max-xl:pt-2"
                 >
                   <span translate="no">{m.username}</span>
                 </Link>
@@ -816,7 +823,7 @@ export function GuildHubDashboard({
         <section className="panel space-y-4 p-5">
           <h3 className="font-semibold text-ink">Guild leaderboard this week</h3>
           <details className="text-sm text-ink-muted">
-            <summary className="cursor-pointer">How scoring works</summary>
+            <summary className="cursor-pointer max-xl:py-2">How scoring works</summary>
             <p className="mt-2">
               Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per battle win (100 for
               a win against a player run by the game), 1 point for each WikiCoin earned from auction
@@ -1169,7 +1176,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
   }
   return (
     <ModalShell
-      title="Choose a card"
+      title="Request a card"
       onClose={onClose}
       wide
       sheet="themed"

@@ -11,8 +11,9 @@
  * - Desktop (`xl:` and up): `w-60` sidebar fixed to the viewport edge on a
  *   near-black background; content is offset with `xl:pl-[16.5rem]`.
  * - Mobile: a slim top bar (logo, coins) sits above the content. A fixed
- *   bottom tab bar (Packs, Collection, Trade, Market, More) gives thumbs
+ *   bottom tab bar (Packs, Battle, Collection, Auctions, More) gives thumbs
  *   one-tap travel; More opens a compact menu for everything else.
+ * - Tablet: the same frame, with nine destinations in the bottom bar.
  *
  * Session and balance state come from the existing providers, so this file
  * owns no data fetching - it only arranges what `useSession` and
@@ -23,7 +24,15 @@ import Link from 'next/link';
 import { SELLER } from '@/lib/legal';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -31,7 +40,6 @@ import {
   BookOpen,
   Crown,
   Loader2,
-  LogIn,
   MessageCircle,
   MoreHorizontal,
   PackageOpen,
@@ -96,6 +104,26 @@ const BOTTOM_NAV_ITEMS = [
   { href: '/auctions', label: 'Auctions', icon: Store },
 ] as const;
 
+/** A tablet has room for most destinations, in the order of the computer's side menu. */
+const TABLET_NAV_HREFS: ReadonlySet<string> = new Set([
+  '/pack',
+  '/battle',
+  '/achievements',
+  '/collection',
+  '/catalog',
+  '/trades',
+  '/auctions',
+  '/guilds',
+  '/friends',
+]);
+const TABLET_NAV_ITEMS = NAV_ITEMS.filter((item) => TABLET_NAV_HREFS.has(item.href));
+
+type TabItem = { href: string; label: string; icon: typeof PackageOpen };
+
+function tabItemsFor(tablet: boolean): readonly TabItem[] {
+  return tablet ? TABLET_NAV_ITEMS : BOTTOM_NAV_ITEMS;
+}
+
 /**
  * `/` only sends a signed-in player on to their packs: linking there directly
  * saves the server three requests on every page load.
@@ -113,8 +141,8 @@ function matchesNavHref(pathname: string, href: string) {
  * without its own bottom tab, plus Go Pro), so the More tab can carry the
  * highlight instead of leaving the bar with no active item.
  */
-function isMoreNavPath(pathname: string) {
-  if (BOTTOM_NAV_ITEMS.some((item) => matchesNavHref(pathname, item.href))) return false;
+function isMoreNavPath(pathname: string, tabs: readonly TabItem[]) {
+  if (tabs.some((item) => matchesNavHref(pathname, item.href))) return false;
   return (
     matchesNavHref(pathname, '/pro') ||
     NAV_ITEMS.some((item) => matchesNavHref(pathname, item.href))
@@ -132,16 +160,23 @@ function useUnreadMessages(): number {
   return senders;
 }
 
-function subscribeDesktopLayout(onChange: () => void) {
-  if (typeof window.matchMedia !== 'function') return () => {};
-  const media = window.matchMedia('(min-width: 1280px)');
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
-}
+const DESKTOP_LAYOUT = '(min-width: 1280px)';
+/** Not a phone held sideways, which is as wide but has no height to spare. */
+const TABLET_LAYOUT = '(min-width: 768px) and (min-height: 501px)';
 
-function desktopLayoutSnapshot() {
-  return (
-    typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1280px)').matches
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    useCallback(
+      (onChange: () => void) => {
+        if (typeof window.matchMedia !== 'function') return () => {};
+        const media = window.matchMedia(query);
+        media.addEventListener('change', onChange);
+        return () => media.removeEventListener('change', onChange);
+      },
+      [query],
+    ),
+    () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches,
+    () => false,
   );
 }
 
@@ -160,11 +195,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', close);
   }, [drawerOpen]);
   useBackToClose(drawerOpen, () => setDrawerOpen(false));
-  const desktopLayout = useSyncExternalStore(
-    subscribeDesktopLayout,
-    desktopLayoutSnapshot,
-    () => false,
-  );
+  const desktopLayout = useMediaQuery(DESKTOP_LAYOUT);
+  const tabs = tabItemsFor(useMediaQuery(TABLET_LAYOUT));
   const readyRewards = useReadyRewards(pathname, status === 'authenticated');
   const unreadMessages = useUnreadMessages();
 
@@ -212,16 +244,21 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Mobile top bar. Navigation lives in the bottom tabs and More menu. */}
       <div className="phone-top-bar sticky top-0 z-40 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] backdrop-blur-md xl:hidden">
-        <Logo size={32} markOnly href={homeHref} className="phone-top-bar-logo" />
+        <Logo size={32} wordFrom="sm" href={homeHref} className="phone-top-bar-logo" />
         <ThemeIconButton className="phone-top-bar-theme" />
         {!desktopLayout ? <NotificationBell /> : null}
         <div className="ml-auto flex items-center gap-1">
           <SearchButton />
           <TopCoins />
           {status === 'unauthenticated' ? (
-            <Link href="/login" className="btn-primary whitespace-nowrap px-3 py-1.5 text-sm">
-              Sign in
-            </Link>
+            <>
+              <Link href="/login" className="btn-ghost whitespace-nowrap px-3 py-1.5 text-sm">
+                Sign in
+              </Link>
+              <Link href="/register" className="btn-primary whitespace-nowrap px-3 py-1.5 text-sm">
+                Sign up
+              </Link>
+            </>
           ) : null}
         </div>
         {!desktopLayout ? <SeasonalGarland className="inset-x-0 top-[calc(100%-6px)]" /> : null}
@@ -242,6 +279,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               showBrand={false}
               sheet
               mobileMore
+              tabs={tabs}
               readyRewards={readyRewards}
               unreadMessages={unreadMessages}
             />
@@ -257,7 +295,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <TopCoins />
           </div>
 
-          <main id="content" tabIndex={-1} className="pb-16 pt-4 outline-none lg:pt-2">
+          <main
+            id="content"
+            tabIndex={-1}
+            className="pb-16 pt-4 outline-none xl:pt-2 max-xl:[html[data-season]_&]:pt-6"
+          >
             <WelcomeNameBubble />
             {children}
           </main>
@@ -328,6 +370,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
       {status === 'authenticated' ? (
         <BottomNav
+          tabs={tabs}
           onMore={() => setDrawerOpen(true)}
           readyRewards={readyRewards}
           unreadMessages={unreadMessages}
@@ -344,16 +387,21 @@ export function AppShell({ children }: { children: ReactNode }) {
  * safe-area inset keeps it off the home indicator.
  */
 function BottomNav({
+  tabs,
   onMore,
   readyRewards,
   unreadMessages,
 }: {
+  tabs: readonly TabItem[];
   onMore: () => void;
   readyRewards: number;
   unreadMessages: number;
 }) {
   const pathname = usePathname();
-  const moreActive = isMoreNavPath(pathname);
+  const moreActive = isMoreNavPath(pathname, tabs);
+  // Rewards wait on the Achievements page: mark its own tab where it has one.
+  const rewardsTab = tabs.some((item) => item.href === '/achievements');
+  const moreDot = (!rewardsTab && readyRewards > 0) || unreadMessages > 0;
   const { navRef, probeRef } = usePinnedToVisualViewport();
   return (
     <>
@@ -366,8 +414,8 @@ function BottomNav({
         className="fixed inset-x-0 bottom-0 z-40 origin-bottom-left border-t border-[var(--border)] bg-[var(--panel)] backdrop-blur-md xl:hidden [@media(max-height:500px)]:[body:has([data-pack-reveal])_&]:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div className="grid grid-cols-5">
-          {BOTTOM_NAV_ITEMS.map((item) => {
+        <div className="grid auto-cols-fr grid-flow-col">
+          {tabs.map((item) => {
             const Icon = item.icon;
             const isActive = matchesNavHref(pathname, item.href);
             return (
@@ -376,13 +424,16 @@ function BottomNav({
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
+                  'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors md:text-[11px] [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
                   isActive
                     ? 'text-[var(--accent-text)]'
                     : 'text-[var(--muted)] hover:text-[var(--text2)]',
                 )}
               >
-                <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
+                <span className="relative">
+                  <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
+                  {item.href === '/achievements' && readyRewards > 0 ? <TabDot /> : null}
+                </span>
                 {item.label}
               </Link>
             );
@@ -393,7 +444,7 @@ function BottomNav({
             aria-label="More navigation"
             data-active={moreActive ? 'true' : undefined}
             className={cn(
-              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
+              'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors md:text-[11px] [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
               moreActive
                 ? 'text-[var(--accent-text)]'
                 : 'text-[var(--muted)] hover:text-[var(--text2)]',
@@ -405,19 +456,23 @@ function BottomNav({
                 aria-hidden
                 strokeWidth={moreActive ? 2.1 : 1.75}
               />
-              {readyRewards > 0 || unreadMessages > 0 ? (
-                <span
-                  data-testid="more-rewards-dot"
-                  aria-hidden
-                  className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[var(--panel-solid)]"
-                />
-              ) : null}
+              {moreDot ? <TabDot testId="more-rewards-dot" /> : null}
             </span>
             More
           </button>
         </div>
       </nav>
     </>
+  );
+}
+
+function TabDot({ testId }: { testId?: string }) {
+  return (
+    <span
+      data-testid={testId}
+      aria-hidden
+      className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[var(--panel-solid)]"
+    />
   );
 }
 
@@ -481,6 +536,7 @@ function SidebarBody({
   showBrand = true,
   sheet = false,
   mobileMore = false,
+  tabs = BOTTOM_NAV_ITEMS,
   readyRewards = 0,
   unreadMessages = 0,
 }: {
@@ -490,6 +546,8 @@ function SidebarBody({
   sheet?: boolean;
   /** Show only destinations not already present in the mobile tab bar. */
   mobileMore?: boolean;
+  /** The destinations that tab bar holds on this screen. */
+  tabs?: readonly TabItem[];
   /** Rewards waiting on the Achievements page, shown as a badge on its link. */
   readyRewards?: number;
   /** Players with messages waiting to be read, shown on the Messages link. */
@@ -585,82 +643,81 @@ function SidebarBody({
               'flex min-h-0 flex-1 flex-col gap-[clamp(0px,calc(1vh-7px),2px)] overflow-y-auto px-0.5 py-1',
         )}
       >
-        {NAV_ITEMS.filter(
-          (item) =>
-            !mobileMore || !BOTTOM_NAV_ITEMS.some((bottomItem) => bottomItem.href === item.href),
-        ).map((item, index, items) => {
-          const Icon = item.icon;
-          const isActive = pathname.startsWith(item.href);
-          const startsGroup = index === 0 || items[index - 1]?.group !== item.group;
+        {NAV_ITEMS.filter((item) => !mobileMore || !tabs.some((tab) => tab.href === item.href)).map(
+          (item, index, items) => {
+            const Icon = item.icon;
+            const isActive = pathname.startsWith(item.href);
+            const startsGroup = index === 0 || items[index - 1]?.group !== item.group;
 
-          return (
-            <Fragment key={`${item.href}-${item.label}`}>
-              {startsGroup ? (
-                <p
+            return (
+              <Fragment key={`${item.href}-${item.label}`}>
+                {startsGroup ? (
+                  <p
+                    className={cn(
+                      'px-2.5 font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
+                      mobileMore
+                        ? 'pb-0.5 pt-2 text-[10.5px] first:pt-0'
+                        : 'shrink-0 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] first:pt-0.5',
+                    )}
+                  >
+                    {item.group}
+                  </p>
+                ) : null}
+                <Link
+                  href={item.href}
+                  {...early(item.href)}
+                  onClick={onNavigate}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'px-2.5 font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
-                    mobileMore
-                      ? 'pb-0.5 pt-2 text-[10.5px] first:pt-0'
-                      : 'shrink-0 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] first:pt-0.5',
+                    cn(
+                      'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
+                      mobileMore
+                        ? 'min-h-9 gap-2 px-2 py-1 text-xs'
+                        : 'max-h-[46px] min-h-7 flex-1 gap-3 px-2.5 text-[clamp(13.5px,2.3vh,17px)]',
+                    ),
+                    isActive
+                      ? 'font-semibold text-[var(--accent-text)]'
+                      : 'font-medium text-[var(--text2)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
                   )}
+                  style={
+                    isActive
+                      ? {
+                          background: 'var(--nav-active-bg)',
+                          borderColor: 'var(--nav-active-border)',
+                          boxShadow: 'var(--nav-active-shadow)',
+                        }
+                      : undefined
+                  }
                 >
-                  {item.group}
-                </p>
-              ) : null}
-              <Link
-                href={item.href}
-                {...early(item.href)}
-                onClick={onNavigate}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  cn(
-                    'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
-                    mobileMore
-                      ? 'min-h-9 gap-2 px-2 py-1 text-xs'
-                      : 'max-h-[46px] min-h-7 flex-1 gap-3 px-2.5 text-[clamp(13.5px,2.3vh,17px)]',
-                  ),
-                  isActive
-                    ? 'font-semibold text-[var(--accent-text)]'
-                    : 'font-medium text-[var(--text2)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
-                )}
-                style={
-                  isActive
-                    ? {
-                        background: 'var(--nav-active-bg)',
-                        borderColor: 'var(--nav-active-border)',
-                        boxShadow: 'var(--nav-active-shadow)',
-                      }
-                    : undefined
-                }
-              >
-                <Icon
-                  className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[1.3em] w-[1.3em]')}
-                  aria-hidden
-                  strokeWidth={isActive ? 2 : 1.75}
-                />
-                {item.label}
-                {item.href === '/achievements' && readyRewards > 0 ? (
-                  <>
-                    <span aria-hidden className={badgeClass}>
-                      {readyRewards}
-                    </span>
-                    <span className="sr-only">
-                      {`, ${readyRewards} ${readyRewards === 1 ? 'reward' : 'rewards'} ready`}
-                    </span>
-                  </>
-                ) : null}
-                {item.href === '/messages' && unreadMessages > 0 ? (
-                  <>
-                    <span aria-hidden className={badgeClass}>
-                      {unreadMessages}
-                    </span>
-                    <span className="sr-only">, unread</span>
-                  </>
-                ) : null}
-              </Link>
-            </Fragment>
-          );
-        })}
+                  <Icon
+                    className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[1.3em] w-[1.3em]')}
+                    aria-hidden
+                    strokeWidth={isActive ? 2 : 1.75}
+                  />
+                  {item.label}
+                  {item.href === '/achievements' && readyRewards > 0 ? (
+                    <>
+                      <span aria-hidden className={badgeClass}>
+                        {readyRewards}
+                      </span>
+                      <span className="sr-only">
+                        {`, ${readyRewards} ${readyRewards === 1 ? 'reward' : 'rewards'} ready`}
+                      </span>
+                    </>
+                  ) : null}
+                  {item.href === '/messages' && unreadMessages > 0 ? (
+                    <>
+                      <span aria-hidden className={badgeClass}>
+                        {unreadMessages}
+                      </span>
+                      <span className="sr-only">, unread</span>
+                    </>
+                  ) : null}
+                </Link>
+              </Fragment>
+            );
+          },
+        )}
       </nav>
 
       <div
@@ -695,10 +752,14 @@ function SidebarBody({
             <>{proLink}</>
           )
         ) : (
-          <Link href="/login" onClick={onNavigate} className="btn-primary flex w-full">
-            <LogIn className="h-4 w-4" aria-hidden />
-            Sign in
-          </Link>
+          <>
+            <Link href="/register" onClick={onNavigate} className="btn-primary flex w-full">
+              Create account
+            </Link>
+            <Link href="/login" onClick={onNavigate} className="btn-ghost flex w-full">
+              Sign in
+            </Link>
+          </>
         )}
       </div>
     </>
