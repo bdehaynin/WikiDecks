@@ -57,9 +57,13 @@ export async function POST(request: Request) {
           code: 'NOT_DUPLICATE',
         });
       case 'locked':
-        return fail('This card is a favorite, or it is in an auction, trade or battle.', 409, {
-          code: 'COPY_LOCKED',
-        });
+        return fail(
+          'This card is a favorite, on your profile, or in an auction, trade or battle.',
+          409,
+          {
+            code: 'COPY_LOCKED',
+          },
+        );
       case 'no_wishlist':
         return fail('This request is already filled or removed.', 404);
       case 'not_wanted':

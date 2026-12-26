@@ -2041,6 +2041,54 @@ function toArticleMetrics(
   return metrics;
 }
 
+/** Articles per request in `getSubjectCategories`, the most MediaWiki takes at once. */
+export const SUBJECT_CATEGORY_BATCH_SIZE = 50;
+/** Continuation pages followed before giving a batch up. */
+const MAX_SUBJECT_CATEGORY_ROUNDS = 10;
+
+/**
+ * The categories readers see on up to 50 articles, without Wikipedia's hidden housekeeping ones,
+ * real subjects first. Titles with no article, or that now redirect elsewhere, are absent from
+ * the answer. A batch that could not be read to its end throws: half a list must not be stored.
+ */
+export async function getSubjectCategories(
+  titles: readonly string[],
+): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>();
+  let continuation: Record<string, string | number> | undefined;
+  for (let round = 0; round <= MAX_SUBJECT_CATEGORY_ROUNDS; round += 1) {
+    const params: Record<string, string> = {
+      prop: 'categories',
+      titles: titles.slice(0, SUBJECT_CATEGORY_BATCH_SIZE).join('|'),
+      clshow: '!hidden',
+      cllimit: 'max',
+    };
+    for (const [key, value] of Object.entries(continuation ?? {})) params[key] = String(value);
+    const data = await fetchMediaWikiJson(params, actionQuerySchema, { cache: false });
+    if (data.error) throw new Error(`Wikipedia refused the category lookup: ${data.error.info}`);
+    for (const page of data.query?.pages ?? []) {
+      if (!page.categories?.length) continue;
+      const names = page.categories
+        .map((category) => category.title.replace(/^Category:/i, '').trim())
+        .filter(Boolean);
+      found.set(page.title, [...(found.get(page.title) ?? []), ...names]);
+    }
+    continuation = data.continue;
+    if (!continuation) {
+      return new Map(
+        [...found].map(([title, names]) => [
+          title,
+          [
+            ...names.filter((name) => !isMaintenanceCategory(name)),
+            ...names.filter((name) => isMaintenanceCategory(name)),
+          ],
+        ]),
+      );
+    }
+  }
+  throw new Error('The category lookup did not end within its page limit.');
+}
+
 /**
  * Fetch structural metrics for one or many articles.
  *

@@ -19,6 +19,8 @@ import { decodeBrowseChunk } from './catalogue-browse';
 import {
   runScheduledCatalogueEnrichment,
   DAILY_ENRICHMENT_LIMIT,
+  canResumeSoon,
+  CONNECTION_RETRY_MS,
   isConcurrentWriteConflict,
 } from './scheduled-catalogue-enrichment';
 import { assertSourceIndexTarget } from './source-index-import-guard';
@@ -722,6 +724,46 @@ it('retries a card whose save collided with another card being saved', async () 
   const result = await run();
   expect(persist).toHaveBeenCalledTimes(2);
   expect(result).toMatchObject({ newRows: 1 });
+});
+const tooSlow = () =>
+  Object.assign(
+    new Error(
+      'Database error. Code: `57014`. Message: `canceling statement due to statement timeout`',
+    ),
+    { code: 'P2039' },
+  );
+it('saves a card again when the database took too long', async () => {
+  setMembers = ['Second'];
+  persist.mockRejectedValueOnce(tooSlow()).mockImplementation(async (profile: CardProfile) => ({
+    id: profile.wikiTitle,
+    wikiTitle: profile.wikiTitle,
+    isSensitive: false,
+  }));
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 1,
+    slowSaveDelayMs: 1,
+  });
+  expect(persist).toHaveBeenCalledTimes(2);
+  expect(result).toMatchObject({ newRows: 1 });
+});
+it('pauses for minutes, not an hour, when the database stays too slow', async () => {
+  setMembers = ['Second'];
+  persist.mockRejectedValue(tooSlow());
+  const result = await runScheduledCatalogueEnrichment({
+    client,
+    profiles,
+    persist,
+    maxArticles: 1,
+    slowSaveDelayMs: 1,
+  });
+  expect(persist).toHaveBeenCalledTimes(4);
+  expect(result).toMatchObject({ status: 'backoff', stoppedReason: 'database-slow', newRows: 0 });
+  expect(Date.parse(result.retryAt!) - Date.now()).toBeLessThanOrEqual(CONNECTION_RETRY_MS);
+  expect(canResumeSoon(result)).toBe(true);
+  expect(canResumeSoon({ ...result, stoppedReason: 'quality-service' })).toBe(false);
 });
 it('recognises concurrent write conflicts and nothing else', () => {
   expect(isConcurrentWriteConflict({ code: 'P2034' })).toBe(true);

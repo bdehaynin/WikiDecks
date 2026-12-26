@@ -56,6 +56,7 @@ beforeEach(() => {
     userId: 'giver',
     inAuction: false,
     isFavorite: false,
+    user: { showcaseCards: [] },
     card: { id: 'card', displayTitle: 'Moon', rarity: 'RARE' },
   });
   mocks.auctionFind.mockResolvedValue(null);
@@ -76,6 +77,22 @@ describe('giftWishlistCard', () => {
       data: { userId: 'receiver', tags: [] },
     });
     expect(mocks.wishDelete).toHaveBeenCalledWith({ where: { id: 'wish' } });
+  });
+
+  it('never gifts the copy on display in the profile', async () => {
+    mocks.copyFind.mockResolvedValue({
+      id: 'copy',
+      userId: 'giver',
+      inAuction: false,
+      isFavorite: false,
+      user: { showcaseCards: ['', 'copy'] },
+      card: { id: 'card', displayTitle: 'Moon', rarity: 'RARE' },
+    });
+
+    await expect(giftWishlistCard('giver', 'copy', Date.now(), 'wish')).resolves.toEqual({
+      kind: 'locked',
+    });
+    expect(mocks.copyUpdate).not.toHaveBeenCalled();
   });
 
   it('never gifts a favorite copy', async () => {

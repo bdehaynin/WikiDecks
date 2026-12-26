@@ -501,6 +501,17 @@ export function publicParty(state: PartyState, viewerId: string) {
             },
           }
         : null,
+    // Every question with its answer, to read over once the game has ended.
+    recap:
+      state.phase === 'finished' && mine
+        ? state.questions.map(({ card, quiz }) => ({
+            title: card.title,
+            wikiTitle: card.wikiTitle,
+            prompt: quiz.prompt,
+            answer: quiz.options[quiz.answerIndex],
+            explanation: quiz.explanation ?? null,
+          }))
+        : [],
     myAnswer: state.answers[viewerId] ?? null,
     answersIn: Object.keys(state.answers).length,
     reveal: state.phase === 'reveal' && mine ? state.reveal : null,

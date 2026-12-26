@@ -291,3 +291,7 @@ One line each, newest last.
   dropped the background colour beside a gradient. `cn.ts` teaches it the old names: extend it there.
 - 2026-12-26: the sidebar starts at `xl` (1280 px). Below it, tablets included, the page has a top bar and a
   bottom bar: rules for the sidebar layout use `xl:`, not `lg:`. Check 820x1180 and 1180x820 too.
+- 2026-12-25: at 3 million cards, one save in tens of thousands passes the import worker's 15 s limit, and
+  that single error ended whole runs (6 hours lost). Try a timed-out save again (`tookTooLong`).
+- 2026-12-25: fixing how new cards are imported left some 550,000 older ones damaged. With an
+  import fix, count the cards already stored that need it, and ship their repair in the same PR.

@@ -209,7 +209,9 @@ function readFacts(
     description,
     firstSentence,
     everything: [article.description, article.snippet, ...categories].join(' '),
-    isPerson: born || dead || living || personLike(description),
+    // An article about a crime carries its victim's "1977 births".
+    isPerson:
+      !isEvent(article.title, description) && (born || dead || living || personLike(description)),
     be:
       dead || (!living && /[–-]\s?\d{3,4}\)|\bdied\b/.test(article.description ?? ''))
         ? 'was'
@@ -299,10 +301,22 @@ const LISTING = /^(?:Lists?|Bibliography|Index|Timeline|Outline|Glossary)\b/i;
 const FORMER_STATE =
   /\b(?:Soviet|Ottoman|Roman|Byzantine|Yugoslav|Czechoslovak|Austro-Hungarian|Prussian|Ancient|Medieval|empire|kingdom|colonial|born|emigrant|descent)\b|\p{L}-(?=\p{Lu})/iu;
 
+const EVENT_TITLE =
+  /\b(?:trial|case|murders?|killing|affair|scandal|controversy|shootings?|bombing|disappearance|kidnapping|death of|assassination|suicide of|execution of)\b/i;
+
+/** Whether an article is about something that happened, not a person who happens to be in it. */
+function isEvent(title: string, description: string): boolean {
+  // "Steve Case" is a businessman.
+  return EVENT_TITLE.test(title) && !personLike(description);
+}
+const ROYAL = '(?:Empress|Emperor|Queen|King|Consort|Princess|Prince|Grand Duchess|Duchess|Duke)';
+
 /** Where a person, band, film or company comes from. */
 function originQuestion(facts: Facts): Draft | null {
   const opening = `${facts.description} ${facts.firstSentence}`;
   if (FORMER_STATE.test(opening) || LISTING.test(facts.article.title)) return null;
+  // A trial or an attack does not "come from" anywhere.
+  if (isEvent(facts.article.title, facts.description)) return null;
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
@@ -327,12 +341,16 @@ function originQuestion(facts: Facts): Draft | null {
   )
     return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
+  // "German Empress" is a title somebody can marry into, not where they were from.
+  if (country.demonyms.some((demonym) => new RegExp(`\\b${demonym} ${ROYAL}\\b`).test(opening)))
+    return null;
   const place =
     descriptionKind(facts.description, facts.isPerson) === 'place' ||
     /\b(?:archipelago|territory|province|dependency)\b/i.test(facts.description);
   const did = facts.be === 'was' ? 'did' : facts.plural ? 'do' : 'does';
+  // Most famous people and works are American: that answer is the first one anybody tries.
   return {
-    kind: 'origin',
+    kind: country.name === 'United States' ? 'origin-us' : 'origin',
     prompt: `Which country ${did} ${facts.name} ${place ? 'belong to' : 'come from'}?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
@@ -456,11 +474,16 @@ function personLike(description: string): boolean {
   return job !== null && nationalities(job.head).length > 0;
 }
 
+const OTHER_ARTISTS =
+  /\b(?:martial|make-?up|tattoo|con|escape|voice|recording|drag|trapeze|circus|scam|hip[- ]hop|rap)[- ]artist$/i;
+
 function jobQuestion(facts: Facts): Draft | null {
   if (!facts.isPerson) return null;
   const found = firstJob(facts.description);
   if (!found) return null;
   const { job } = found;
+  // A martial or make-up artist is not the painter kind.
+  if (job.name === 'artist' && OTHER_ARTISTS.test(found.head)) return null;
   if (sharesWord(facts.article.title, job.names.join(' '))) return null;
   // Someone can be a poet and a translator: nothing the article mentions may be a wrong answer.
   const wrong = shuffled(job.field, facts.random).filter(
@@ -518,7 +541,8 @@ function beginningQuestion(facts: Facts): Draft | null {
   for (const [category, verb] of BEGINNINGS) {
     const years = new Set(
       (facts.article.categories ?? []).flatMap((name) => {
-        const match = category.exec(name);
+        // "Internet memes introduced in 2020" dates the meme, not its subject.
+        const match = /\bmemes\b/i.test(name) ? null : category.exec(name);
         return match ? [Number(match.slice(1).find(Boolean))] : [];
       }),
     );
@@ -543,7 +567,7 @@ function bornQuestion(facts: Facts): Draft | null {
   const year = Number(
     facts.article.categories?.map((c) => /^(\d{4}) births$/.exec(c)?.[1]).find(Boolean),
   );
-  if (!year || year < 1800 || /\d/.test(facts.article.title)) return null;
+  if (!facts.isPerson || !year || year < 1800 || /\d/.test(facts.article.title)) return null;
   return {
     kind: 'born',
     prompt: `In which decade was ${facts.name} born?`,
@@ -553,6 +577,7 @@ function bornQuestion(facts: Facts): Draft | null {
 }
 
 function centuryQuestion(facts: Facts): Draft | null {
+  if (!facts.isPerson) return null;
   const year = Number(
     facts.article.categories?.map((c) => /^(\d{3,4}) births$/.exec(c)?.[1]).find(Boolean),
   );
@@ -861,6 +886,9 @@ function decadeQuestion(facts: Facts): Draft | null {
   });
   const year = Math.min(...years);
   if (!Number.isFinite(year) || year < 1900 || /\d{4}/.test(facts.article.title)) return null;
+  // "1948 short story" listed under 1960s plays: the categories date an adaptation.
+  const described = /\b(?:1[5-9]|20)\d\d\b/.exec(facts.description)?.[0];
+  if (described && Math.floor(Number(described) / 10) !== Math.floor(year / 10)) return null;
   return {
     kind: 'decade',
     prompt: `In which decade did ${facts.name} first come out?`,
@@ -1002,6 +1030,8 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
 
 /** What a star is famous for, or a club plays, is no challenge: asked after everything else. */
 const EASY_RULES: typeof RULES = [jobQuestion, sportQuestion];
+/** How late a kind comes when a card has several: the higher, the easier it is to guess. */
+const EASE: Readonly<Record<string, number>> = { 'origin-us': 1, job: 2, sport: 2 };
 
 function whole(draft: Draft | null): draft is Draft {
   return (
@@ -1010,6 +1040,10 @@ function whole(draft: Draft | null): draft is Draft {
     new Set([draft.answer, ...draft.wrong].map((option) => option.toLowerCase())).size === 4
   );
 }
+
+/** What a player would call the same sort of question: the key to count `used` by. */
+export const questionKind = (id: string) =>
+  id.replace(/-us$/, '').replace(/-(?:beginning|born)$/, '-decade');
 
 /** Too easy to ask beside a written question; see the last resort in `articleQuestions`. */
 export const LAST_RESORT_IDS: ReadonlySet<string> = new Set([
@@ -1033,6 +1067,8 @@ export function articleQuestions(
   random: Random,
   limit = 3,
   others: readonly QuestionArticle[] = [],
+  /** How often each question id was asked already, so that a long game is not one question. */
+  used: ReadonlyMap<string, number> = new Map(),
 ): BattleQuizQuestion[] {
   if (!article.snippet.trim() && !article.description?.trim()) return [];
   const facts = readFacts(article, random, others);
@@ -1046,7 +1082,11 @@ export function articleQuestions(
     kindQuestion(facts) ??
     descriptionQuestion(facts) ??
     descriptionQuestion({ ...facts, lax: true });
-  const drafts = (usable.length ? usable : [lastResort()]).filter(whole);
+  const rank = (draft: Draft) =>
+    (EASE[draft.kind] ?? 0) * 1000 + (used.get(questionKind(`article-${draft.kind}`)) ?? 0);
+  const drafts = (usable.length ? usable : [lastResort()])
+    .filter(whole)
+    .sort((a, b) => rank(a) - rank(b));
   const chosen: Draft[] = [];
   for (const draft of drafts) {
     if (chosen.length >= limit) break;
