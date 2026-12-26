@@ -12,7 +12,7 @@ import {
   soldEmail,
   type NoticeRecipient,
 } from './email-notices';
-import { reminderDue, streakBreaksTonight } from './reminders';
+import { REMINDER_RUN_UTC_HOURS, reminderDue, streakBreaksTonight, streakRun } from './reminders';
 
 const player: NoticeRecipient = {
   id: 'cmplayer123',
@@ -208,5 +208,51 @@ describe('reminderDue', () => {
     // 20:00 UTC is 10 AM in Honolulu.
     expect(reminderDue('Pacific/Honolulu', at('2026-12-17T20:00:00Z'))).toBe(true);
     expect(reminderDue('Pacific/Honolulu', at('2026-12-17T14:00:00Z'))).toBe(false);
+  });
+});
+
+describe('streak reminder runs', () => {
+  const ZONES = [
+    'Asia/Tokyo',
+    'Pacific/Auckland',
+    'Asia/Kolkata',
+    'Europe/Paris',
+    'America/Sao_Paulo',
+    'America/New_York',
+    'America/Los_Angeles',
+    'Pacific/Honolulu',
+    null,
+  ];
+  const runs = (day: string) =>
+    REMINDER_RUN_UTC_HOURS.map(
+      (hour) => new Date(`${day}T${String(hour).padStart(2, '0')}:00:00Z`),
+    );
+  const localDay = (at: Date, zone: string | null) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone ?? 'UTC' }).format(at);
+
+  it('reaches every zone on each streak day, at a run that is due there', () => {
+    for (const zone of ZONES) {
+      const due = runs('2026-12-17').filter((at) => streakRun(at) && reminderDue(zone, at));
+      expect(due.length, String(zone)).toBeGreaterThan(0);
+    }
+  });
+
+  it('never sends two streak days in one local evening', () => {
+    for (const zone of ZONES) {
+      // Each UTC day is one streak day, reminded at most once; check no local day sees two.
+      const byLocalDay = new Map<string, Set<string>>();
+      for (const day of ['2026-12-17', '2026-12-18', '2026-12-19']) {
+        for (const at of runs(day).filter((run) => streakRun(run) && reminderDue(zone, run))) {
+          const key = localDay(at, zone);
+          byLocalDay.set(key, (byLocalDay.get(key) ?? new Set()).add(day));
+        }
+      }
+      for (const [key, days] of byLocalDay) expect(days.size, `${zone} ${key}`).toBe(1);
+    }
+  });
+
+  it('leaves the 01:00 run to free-pack reminders', () => {
+    expect(streakRun(new Date('2026-12-18T01:00:00Z'))).toBe(false);
+    expect(streakRun(new Date('2026-12-18T10:00:00Z'))).toBe(true);
   });
 });

@@ -359,9 +359,9 @@ function MarketOrWishlist({
       type="button"
       onClick={market.onWant}
       disabled={market.saving}
-      className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline disabled:opacity-60 dark:text-blue-400"
+      className="inline-flex items-start gap-1 text-left font-medium text-blue-600 hover:underline disabled:opacity-60 dark:text-blue-400"
     >
-      <Heart className="h-3.5 w-3.5" aria-hidden />
+      <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
       Not on sale yet: add to wishlist
     </button>
   );
@@ -454,8 +454,15 @@ function CardOfTheDay({
           </p>
         ) : (
           <p className="text-xs text-ink-secondary">
-            Own it for +{bonus} WikiCoins at check-in.{' '}
-            <MarketOrWishlist market={market} href={marketHref} listedLabel="Look on the market" />
+            Own it for +{bonus} WikiCoins at check-in.
+            {/* Its own line, so a long wishlist button never wraps beside the sentence. */}
+            <span className="mt-1 flex">
+              <MarketOrWishlist
+                market={market}
+                href={marketHref}
+                listedLabel="Look on the market"
+              />
+            </span>
           </p>
         )}
       </div>

@@ -9,7 +9,9 @@
  * (20:00 UTC, as before) covers them.
  *
  * - Streak: on the day a player's daily streak of two or more days would
- *   break at midnight UTC, once per day.
+ *   break at midnight UTC, once per day, and only from the 10:00 UTC run on
+ *   (`STREAK_FROM_UTC_HOUR`), so one player's evening never spans two streak
+ *   days and no one is told of a deadline a whole day away.
  * - Free packs: once per absence, when a player has been away for a day
  *   (and at most 30 days) and free packs are waiting.
  *
@@ -56,18 +58,44 @@ export const LAST_RUN_UTC_HOUR = 20;
 export const EVENING_FROM_LOCAL_HOUR = 17;
 /** Before this local hour it is night: the day's last run wakes no one up. */
 export const DAY_FROM_LOCAL_HOUR = 9;
+/**
+ * Streak reminders start with the run at this UTC hour, at most 16 hours before the streak ends
+ * at midnight UTC. Earlier, the 01:00 run would reach the Americas a whole day ahead, and in
+ * Brazil the same evening as the 20:00 run of the day before: two streak reminders in one evening.
+ */
+export const STREAK_FROM_UTC_HOUR = 8;
+
+/** Whether this run sends streak reminders at all (free-pack reminders go out at every run). */
+export function streakRun(now: Date): boolean {
+  return now.getUTCHours() >= STREAK_FROM_UTC_HOUR;
+}
 
 /**
  * Whether this run reminds a player in `timeZone`: in their evening; else, at
- * the day's last run, when their time zone is unknown or it is daytime there
- * (the zones no run reaches in the evening, such as Hawaii). Never at night.
+ * the day's last run, when their time zone is unknown or when it is daytime
+ * there and no streak run falls in their evening (the zones such as Hawaii or
+ * the Americas' east coast that only the last run reaches by day). Never at night.
  */
 export function reminderDue(timeZone: string | null | undefined, now: Date): boolean {
   const hour = localHour(now, timeZone);
   const lastRun = now.getUTCHours() >= LAST_RUN_UTC_HOUR;
   if (hour === null) return lastRun;
   if (hour >= EVENING_FROM_LOCAL_HOUR) return true;
-  return lastRun && hour >= DAY_FROM_LOCAL_HOUR;
+  return lastRun && hour >= DAY_FROM_LOCAL_HOUR && !eveningStreakRun(timeZone, now);
+}
+
+/**
+ * Whether one of the day's streak runs falls in this zone's evening. New Zealand
+ * has one (10:00 UTC is 11 PM there), so the last run, 9 AM there, would be a
+ * second streak reminder the same local day.
+ */
+function eveningStreakRun(timeZone: string | null | undefined, now: Date): boolean {
+  return REMINDER_RUN_UTC_HOURS.some((utcHour) => {
+    if (utcHour < STREAK_FROM_UTC_HOUR) return false;
+    const run = new Date(now);
+    run.setUTCHours(utcHour, 0, 0, 0);
+    return (localHour(run, timeZone) ?? 0) >= EVENING_FROM_LOCAL_HOUR;
+  });
 }
 
 /** "9:00 AM", the coming midnight UTC on the player's own clock, or null for an unknown zone. */
@@ -191,6 +219,7 @@ export async function sendStreakReminders(
   now: Date = new Date(),
   stopAt = Date.now() + RUN_BUDGET_MS,
 ): Promise<number> {
+  if (!streakRun(now)) return 0;
   const today = utcDayStart(now);
   let sent = 0;
   let after: string | undefined;
