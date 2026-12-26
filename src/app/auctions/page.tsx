@@ -22,7 +22,7 @@ export default async function AuctionsPage({
   const initialSearch = typeof params.q === 'string' ? params.q.trim().slice(0, 512) : '';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [&:has([data-lot-page])>header]:hidden">
       <FirstVisitGuide page="auctions" />
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
