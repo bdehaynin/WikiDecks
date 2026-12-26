@@ -174,12 +174,17 @@ export function ProfileShowcaseComponent({
                         </>
                       ) : (
                         <button
-                          className="flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-black/20 text-slate-200 hover:border-emerald-400 hover:text-emerald-300"
+                          className="group flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/25 bg-gradient-to-b from-white/10 to-black/20 p-3 text-slate-100 transition hover:border-emerald-300 hover:from-emerald-300/15 hover:text-emerald-200"
                           onClick={() => onPickSlot?.(index)}
                           aria-label={`Choose card for showcase slot ${index + 1}`}
                         >
-                          <Plus className="h-6 w-6" />
-                          <span>Choose a card</span>
+                          <span className="grid h-11 w-11 place-items-center rounded-full bg-white/15 ring-1 ring-white/25 transition group-hover:scale-110">
+                            <Plus className="h-5 w-5" aria-hidden />
+                          </span>
+                          <span className="text-sm font-semibold">Choose a card</span>
+                          <span className="text-[11px] leading-tight text-slate-300">
+                            Show off a favorite pull
+                          </span>
                         </button>
                       )}
                     </li>

@@ -61,7 +61,7 @@ describe('stageForView', () => {
 describe('FirstVisitStrip', () => {
   it('highlights Open on the Packs page', () => {
     render(<FirstVisitStrip userId="u1" stage="pack" page="pack" />);
-    expect(screen.getByText('Step 1 of 3')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Getting started' }).textContent).toContain('1/3');
     expect(document.documentElement.dataset.guideActive).toBe('open-pack');
   });
 

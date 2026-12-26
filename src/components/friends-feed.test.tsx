@@ -80,9 +80,11 @@ describe('FriendsFeed', () => {
     expect(screen.queryByText('Goal 6')).toBeNull();
   });
 
-  it('says what will show up when the week is quiet', async () => {
+  it('stays hidden while no friend is in the week, even with my own pulls', async () => {
     vi.mocked(getFriendsFeed).mockResolvedValue({ items: [] });
-    render(<FriendsFeed />);
-    expect(await screen.findByText(/Nothing yet this week/)).toBeTruthy();
+    const { container } = render(<FriendsFeed />);
+    await waitFor(() => expect(getFriendsFeed).toHaveBeenCalled());
+    await waitFor(() => expect(container.textContent).not.toContain('Loading'));
+    expect(screen.queryByRole('region', { name: 'This week with friends' })).toBeNull();
   });
 });

@@ -14,7 +14,18 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Loader2, LogIn, Search, Share2, Swords, UserPlus, Users, X } from 'lucide-react';
+import {
+  Check,
+  Loader2,
+  LogIn,
+  Search,
+  Share2,
+  Swords,
+  UserPlus,
+  Users,
+  UsersRound,
+  X,
+} from 'lucide-react';
 
 import {
   ApiError,
@@ -505,9 +516,16 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 ))}
               </ul>
             ) : (
-              <p className="py-4 text-center text-sm text-ink-muted">
-                Search for a player above to send a friend request.
-              </p>
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-gradient-to-b from-blue-400/10 to-transparent px-4 py-6 text-center">
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300">
+                  <UsersRound className="h-6 w-6" aria-hidden />
+                </span>
+                <p className="text-sm font-semibold text-ink">Cards are better with friends</p>
+                <p className="max-w-xs text-sm text-ink-muted">
+                  Friends can trade cards, challenge you to a Wiki Battle and cheer your best pulls.
+                  Search for a player above, or share your profile link.
+                </p>
+              </div>
             )}
             {nextCursors.friends ? (
               <LoadMoreButton

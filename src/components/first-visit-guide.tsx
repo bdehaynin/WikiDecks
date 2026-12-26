@@ -39,11 +39,6 @@ import {
 import { useToast } from './toast-provider';
 
 const FIRST_VISIT_EVENT = 'wikidecks:first-visit';
-const STAGE_LABELS: Record<FirstVisitStage, string> = {
-  pack: 'Pack',
-  battle: 'Battle',
-  market: 'Market',
-};
 
 function readMemory(userId: string): FirstVisitMemory {
   try {
@@ -161,49 +156,40 @@ export function FirstVisitStrip({
     notify("You're all set. First steps on the Packs page pay WikiCoins as you play.", 'success');
   }, [userId, notify]);
 
+  // A small pill, not a banner: on a phone it is one line, so the page under
+  // it (the pack, the battle hub) stays where the player expects it.
   return (
     <section
       aria-label="Getting started"
       data-first-visit-guide=""
       className={cn(
-        'mb-3 overflow-hidden rounded-2xl border border-blue-200 bg-surface shadow-sm dark:border-blue-400/30',
+        'mb-3 flex items-center gap-2 rounded-full border border-blue-200 bg-surface py-1 pl-1.5 pr-1 shadow-sm dark:border-blue-400/30',
         // The reveal needs the whole screen; the guide comes back after it.
         '[body:has([data-pack-reveal])_&]:hidden',
         className,
       )}
     >
-      <div className="flex items-start gap-3 px-4 py-2.5 sm:items-center">
-        <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300 sm:mt-0">
-          <Compass className="h-4 w-4" aria-hidden />
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300">
+        <Compass className="h-3.5 w-3.5" aria-hidden />
+      </span>
+      <p className="min-w-0 flex-1 truncate text-xs text-ink-secondary">
+        <span className="font-bold text-ink-accent">
+          {step}/{FIRST_VISIT_STAGES.length}
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-accent">
-            Step {step} of {FIRST_VISIT_STAGES.length}
-          </p>
-          <p className="text-sm font-bold text-ink">{copy.title}</p>
-          <p className="text-xs text-ink-secondary">{copy.body}</p>
-          {copy.action ? (
-            <div className="mt-2 sm:hidden">
-              <GuideAction action={copy.action} onFinish={finish} />
-            </div>
-          ) : null}
-        </div>
-        <StepTrack current={stage} />
-        {copy.action ? (
-          <div className="hidden shrink-0 sm:block">
-            <GuideAction action={copy.action} onFinish={finish} />
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={skip}
-          aria-label="Skip the guide"
-          title="Skip the guide"
-          className="-mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-secondary transition hover:bg-surface-sunken hover:text-ink"
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
+        <span className="sr-only"> steps.</span>{' '}
+        <span className="font-semibold text-ink">{copy.title}</span>
+        <span className="hidden md:inline"> {copy.body}</span>
+      </p>
+      {copy.action ? <GuideAction action={copy.action} onFinish={finish} /> : null}
+      <button
+        type="button"
+        onClick={skip}
+        aria-label="Skip the guide"
+        title="Skip the guide"
+        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-secondary transition hover:bg-surface-sunken hover:text-ink"
+      >
+        <X className="h-4 w-4" aria-hidden />
+      </button>
     </section>
   );
 }
@@ -216,7 +202,7 @@ function GuideAction({
   onFinish: () => void;
 }) {
   const className =
-    'inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-500';
+    'inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:bg-blue-500';
   if (action.kind === 'finish') {
     return (
       <button type="button" onClick={onFinish} className={className}>
@@ -229,33 +215,5 @@ function GuideAction({
       {action.label}
       <ArrowRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
-  );
-}
-
-function StepTrack({ current }: { current: FirstVisitStage }) {
-  const currentIndex = FIRST_VISIT_STAGES.indexOf(current);
-  return (
-    <ol className="hidden shrink-0 items-center gap-1.5 md:flex" aria-hidden>
-      {FIRST_VISIT_STAGES.map((stage, index) => (
-        <li key={stage} className="flex flex-col items-center gap-1">
-          <span
-            className={cn(
-              'h-1.5 w-9 rounded-full',
-              index <= currentIndex
-                ? 'bg-blue-500'
-                : 'bg-surface-sunken ring-1 ring-inset ring-surface-border',
-            )}
-          />
-          <span
-            className={cn(
-              'text-[10px] font-semibold',
-              index === currentIndex ? 'text-ink' : 'text-ink-secondary',
-            )}
-          >
-            {STAGE_LABELS[stage]}
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }

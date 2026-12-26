@@ -687,9 +687,11 @@ export function WikiCard({
             ref={footerRef}
             className={cn(
               'mt-auto flex shrink-0 items-center justify-between border-t border-black/20 px-0.5 pb-0.5 pt-[2cqw] font-bold tabular-nums text-slate-900 sm:pt-2',
+              // On a phone the grid cards are narrow: attack and defense are what
+              // players compare, so they get a bigger share of the width.
               gridDensity === 'small'
-                ? 'text-[clamp(5px,6cqw,10px)] sm:text-[10px]'
-                : 'text-[clamp(5px,6cqw,12px)] sm:text-xs',
+                ? 'text-[clamp(6px,7.5cqw,10px)] sm:text-[10px]'
+                : 'text-[clamp(7px,8.5cqw,12px)] sm:text-xs',
             )}
           >
             <span
@@ -699,8 +701,8 @@ export function WikiCard({
               <Swords
                 className={cn(
                   gridDensity === 'small'
-                    ? 'h-[5cqw] w-[5cqw] sm:h-3 sm:w-3'
-                    : 'h-[5cqw] w-[5cqw] sm:h-3.5 sm:w-3.5',
+                    ? 'h-[6cqw] w-[6cqw] sm:h-3 sm:w-3'
+                    : 'h-[7cqw] w-[7cqw] sm:h-3.5 sm:w-3.5',
                   'text-red-700',
                 )}
                 aria-hidden
@@ -719,8 +721,8 @@ export function WikiCard({
               <Shield
                 className={cn(
                   gridDensity === 'small'
-                    ? 'h-[5cqw] w-[5cqw] sm:h-3 sm:w-3'
-                    : 'h-[5cqw] w-[5cqw] sm:h-3.5 sm:w-3.5',
+                    ? 'h-[6cqw] w-[6cqw] sm:h-3 sm:w-3'
+                    : 'h-[7cqw] w-[7cqw] sm:h-3.5 sm:w-3.5',
                   'text-blue-700',
                 )}
                 aria-hidden

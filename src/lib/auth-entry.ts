@@ -61,6 +61,7 @@ const PAGE_LINES: Record<string, string> = {
   '/trades': 'trade cards',
   '/friends': 'see your friends',
   '/messages': 'read your messages',
+  '/notifications': 'see your notifications',
   '/guilds': 'see the guilds',
   '/leaderboard': 'see the leaderboard',
   '/achievements': 'see your achievements',

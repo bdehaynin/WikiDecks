@@ -281,6 +281,9 @@ describe('TradesView incoming offers', () => {
     mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [trade] });
     render(<TradesView />);
     await act(async () => {});
+    // A settled trade starts as one line; Details unfolds it.
+    expect(screen.getByText(/Ada Lovelace ×2, 50 WikiCoins/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the trade with Pal' }));
     expect(screen.getAllByRole('button', { name: 'View details for Ada Lovelace' })).toHaveLength(
       1,
     );
@@ -318,6 +321,23 @@ describe('TradesView tabs and history', () => {
     expect(screen.getAllByText('Expired').length).toBeGreaterThan(0);
     expect(screen.getByText('No answer within 7 days.')).toBeTruthy();
     expect(screen.queryByText('CANCELLED')).toBeNull();
+  });
+
+  it('shows a settled gift as a small present with its note', async () => {
+    const gift = {
+      ...incoming(),
+      status: 'ACCEPTED',
+      senderNote: 'Merry Christmas!',
+      senderCoins: 1,
+      offeredCards: [],
+      resolvedAt: new Date().toISOString(),
+    };
+    mockedList.mockResolvedValue({ incoming: [], outgoing: [], history: [gift] });
+    render(<TradesView />);
+    await act(async () => {});
+    expect(screen.getByText(/sent you 1 WikiCoin/)).toBeTruthy();
+    expect(screen.getByText(/Merry Christmas!/)).toBeTruthy();
+    expect(screen.queryByText('Completed')).toBeNull();
   });
 });
 

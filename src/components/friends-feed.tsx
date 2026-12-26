@@ -5,7 +5,8 @@
  * ---------------------------------------------------------------------------
  * "This week with friends": big pulls, battles won and achievements of the
  * player's friends, with a one-tap "Bravo". Your own moments show too, with
- * the bravos your friends gave them.
+ * the bravos your friends gave them, but the panel stays hidden until a
+ * friend is in it.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -82,6 +83,9 @@ export function FriendsFeed() {
   if (items === null && error) return null;
 
   const rows = foldWins(items ?? []);
+  // With no friend in it, "This week with friends" would only list your own
+  // pulls: the friends list below already invites you to add someone.
+  if (items !== null && !items.some((item) => !item.mine || item.cheers > 0)) return null;
 
   return (
     <section className="panel space-y-3 p-4" aria-label="This week with friends">
@@ -98,9 +102,6 @@ export function FriendsFeed() {
         <p role="status" aria-busy="true" className="text-sm text-ink-muted">
           Loading…
         </p>
-      ) : null}
-      {items?.length === 0 ? (
-        <p className="text-sm text-ink-muted">Nothing yet this week.</p>
       ) : null}
       {rows.length ? (
         <ul className="space-y-2">

@@ -264,11 +264,16 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
             ) : null}
           </ul>
         ) : (
-          <div className="space-y-2 px-1 py-6 text-center">
-            <MessageCircle className="mx-auto h-8 w-8 text-ink-muted" aria-hidden />
-            <p className="text-sm text-ink-muted">No conversations yet.</p>
+          <div className="flex flex-col items-center gap-2 px-1 py-6 text-center">
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300">
+              <MessageCircle className="h-6 w-6" aria-hidden />
+            </span>
+            <p className="text-sm font-semibold text-ink">No conversations yet</p>
+            <p className="max-w-[16rem] text-xs text-ink-muted">
+              Message a friend about a trade, a battle or a lucky pull.
+            </p>
             <Link href="/friends" className="btn-ghost text-xs">
-              Find players
+              Find friends
             </Link>
           </div>
         )}
@@ -541,7 +546,7 @@ function Conversation({
           ) : (
             <p className="py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'
-                ? 'No messages yet.'
+                ? `Say hello to ${username}.`
                 : opened === 'failed'
                   ? closedReason === null && 'Could not load the messages. Trying again…'
                   : 'Loading…'}

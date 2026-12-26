@@ -8,8 +8,8 @@
  * the right page and a small coin reward once done. Finishing all four pays
  * a bonus with the last claim. The player can hide it at any time.
  *
- * While a brand-new player follows the first-visit guide, the guide strip
- * takes this slot instead, so the Packs page never shows both.
+ * While a brand-new player has not opened a pack yet, the first-visit guide
+ * pill takes this slot instead, so the Packs page never shows both.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -65,7 +65,10 @@ export function FirstStepsBanner() {
   }, [userId, guideStage, memory?.started]);
 
   if (status !== 'authenticated' || !view || !memory) return null;
-  if (userId && guideStage)
+  // The Packs page keeps only the guide's own step: "open your first pack".
+  // The next steps live on Battle and the Auction House, and here the
+  // one-line checklist stands in for them, so the packs never move down.
+  if (userId && guideStage === 'pack')
     return <FirstVisitStrip userId={userId} stage={guideStage} page="pack" />;
   if (!view.visible) return null;
   return <FirstStepsPanel view={view} onChange={setView} />;

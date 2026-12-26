@@ -42,9 +42,9 @@ export default async function PackPage() {
     // The stage fills at least the available viewport, then grows with its
     // contents. In particular, empty-stock restock and PRO actions extend
     // the themed surface below the carousel instead of squeezing the covers.
-    // On a wide screen the holiday snowbank (2.25rem, fixed to the bottom edge) would cover the
+    // On a wide screen the holiday snowbank (1.5rem, fixed to the bottom edge) would cover the
     // stage's last row, the pack counter: the stage stops above it while it shows.
-    <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col xl:[html[data-season=holidays]_&]:min-h-[calc(100dvh-11.25rem)]">
+    <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col xl:[html[data-season=holidays]_&]:min-h-[calc(100dvh-10.5rem)]">
       <FirstStepsBanner />
       <PackHelpProvider>
         <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] [background:var(--stage-bg)] [box-shadow:var(--shadow-raised-lg)] sm:rounded-3xl">

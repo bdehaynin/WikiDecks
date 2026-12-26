@@ -132,6 +132,45 @@ describe('NotificationBell sidebar entry', () => {
     const trigger = await screen.findByRole('button', { name: 'Notifications' });
     expect(trigger.textContent).not.toMatch(/[0-9]/);
   });
+
+  it('keeps notices unread until each is opened, and links to the full list', async () => {
+    render(<NotificationBell layout="nav" />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications, 2 unread/i }));
+    // Opening the panel only shows the notices.
+    expect(screen.getByRole('button', { name: /notifications, 2 unread/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'See all' }).getAttribute('href')).toBe(
+      '/notifications',
+    );
+    fireEvent.click(screen.getByText('Duel challenge from Rival'));
+    expect(await screen.findByRole('button', { name: /notifications, 1 unread/i })).toBeTruthy();
+  });
+
+  it('clears every notice with Mark all read', async () => {
+    render(<NotificationBell layout="nav" />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications, 2 unread/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
+    expect(await screen.findByRole('button', { name: 'Notifications' })).toBeTruthy();
+  });
+
+  it('tells a win, a loss and a draw apart', async () => {
+    const over = (id: string, outcome: 'won' | 'lost' | 'draw') => ({
+      id,
+      kind: 'battle_over' as const,
+      title: `Battle ${id}`,
+      detail: '',
+      href: '/battle',
+      createdAt: now,
+      outcome,
+    });
+    mockedFeed.mockResolvedValue({
+      notifications: [over('a', 'won'), over('b', 'lost'), over('c', 'draw')],
+    });
+    render(<NotificationBell layout="nav" />);
+    fireEvent.click(await screen.findByRole('button', { name: /notifications, 3 unread/i }));
+    expect(screen.getByText('Victory')).toBeTruthy();
+    expect(screen.getByText('Defeat')).toBeTruthy();
+    expect(screen.getByText('Draw')).toBeTruthy();
+  });
 });
 
 describe('NotificationBell polling cadence', () => {

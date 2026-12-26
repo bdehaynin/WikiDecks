@@ -62,7 +62,9 @@ import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
 import { Switch } from './switch';
 import { useToast } from './toast-provider';
-import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
+import { CurrencySelector, usePrices } from './price-provider';
+import { ProCard } from './standard-boosters-panel';
+import { CoinBundleRows } from './store-offers';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** Community invite, configured per deployment. Hidden when unset. */
@@ -72,7 +74,6 @@ const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
 
 export function SettingsView() {
   const { formatPrice, chargeFor } = usePrices();
-  const purchaseLock = usePurchaseLock();
   const { data: session, status, update } = useSession();
   const { coins, isPro, refresh } = usePlayer();
   const { notify } = useToast();
@@ -233,6 +234,9 @@ export function SettingsView() {
           {purchaseBanner}
         </p>
       ) : null}
+      <SettingsNav />
+
+      <GroupHeading id="account">Account</GroupHeading>
       {/* -------------------------------------------------------- Account info */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Account info">
         <h2 className="flex items-center gap-2 font-semibold text-ink">
@@ -263,6 +267,12 @@ export function SettingsView() {
         <ChangePassword email={session.user.email} />
       </section>
 
+      <section className="panel grid gap-3 p-5 sm:grid-cols-2 sm:p-6" aria-label="Session">
+        <SignOutButton />
+        <SignOutEverywhere />
+      </section>
+
+      <GroupHeading id="preferences">Preferences</GroupHeading>
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Appearance and sound">
         <h2 className="flex items-center gap-2 font-semibold text-ink">
           <Palette className="h-4 w-4 text-violet-400" aria-hidden />
@@ -293,53 +303,34 @@ export function SettingsView() {
       <PrivacySettings />
       <ContentPreferences />
 
+      <GroupHeading id="pro">PRO and WikiCoins</GroupHeading>
       {/* ------------------------------------------------------------ PRO hub */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
         <h2 className="flex items-center gap-2 font-semibold text-ink">
           <Crown className="h-4 w-4 text-amber-400" aria-hidden />
-          WikiDecks PRO hub
+          WikiDecks PRO
         </h2>
-        <ul className="grid gap-1.5 text-sm text-ink-secondary sm:grid-cols-2">
-          <li>Free pack every 3 minutes instead of 10</li>
-          <li>One 15-card PRO pack every 24 hours</li>
-          <li>Send 20 battle challenges a day instead of 3 (accepting is unlimited)</li>
-          <li>Host 10 group battles a day instead of 3</li>
-          <li>10 active auction listings instead of 5</li>
-        </ul>
-        <p className="text-sm text-ink-muted">
-          {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month
-          {' · '}billed by Stripe. Cancel anytime with Manage subscription.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={
-              coins === null || pendingCheckout !== null || (!isPro && purchaseLock !== null)
-            }
-            onClick={() => void managePro()}
-            // Which label is right is only known once the account is read.
-            className={cn('btn-primary w-full sm:w-auto', coins === null && 'invisible')}
-          >
-            <Crown className="h-4 w-4" aria-hidden />
-            {pendingCheckout === 'pro'
-              ? 'Opening…'
-              : isPro
-                ? 'Manage subscription'
-                : purchaseLock
-                  ? purchaseLock.label
-                  : 'Subscribe to PRO'}
-          </button>
-          {!isPro && account?.hasSubscription ? (
+        {/* One PRO card across the site: the store popup, /pro and here. */}
+        {isPro || coins === null ? null : <ProCard />}
+        {isPro ? (
+          <p className="text-sm text-ink-muted">
+            Your PRO perks are on. {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month,
+            billed by Stripe.
+          </p>
+        ) : null}
+        {isPro || account?.hasSubscription ? (
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={pendingCheckout !== null}
               onClick={() => void managePro(true)}
               className="btn-ghost w-full sm:w-auto"
             >
-              Manage subscription
+              <Crown className="h-4 w-4" aria-hidden />
+              {pendingCheckout === 'pro' ? 'Opening…' : 'Manage subscription'}
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         {isPro ? <ProDailyPackPanel /> : null}
       </section>
 
@@ -350,40 +341,19 @@ export function SettingsView() {
           WikiCoin store
         </h2>
         <CurrencySelector />
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {COIN_BUNDLES.filter((bundle) =>
+        <CoinBundleRows
+          bundles={COIN_BUNDLES.filter((bundle) =>
             (WB_STORE_IDS as readonly string[]).includes(bundle.id),
-          ).map((bundle) => {
-            const busy = pendingCheckout === bundle.id;
-            return (
-              <li
-                key={bundle.id}
-                className="flex items-center gap-3 rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-ink">{bundle.label}</p>
-                  <p className="font-mono text-sm tabular-nums text-amber-700 dark:text-amber-300">
-                    {formatPrice(bundle.priceCents)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void buyBundle(bundle.id, bundle.priceCents)}
-                  disabled={purchaseLock !== null || pendingCheckout !== null}
-                  className="btn-primary"
-                >
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {purchaseLock ? purchaseLock.label : busy ? 'Starting…' : 'Buy'}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+          )}
+          pending={pendingCheckout}
+          onBuy={(bundle) => void buyBundle(bundle.id, bundle.priceCents)}
+        />
         <p className="text-xs text-ink-muted">
           One-time purchases. WikiCoins are credited after Stripe confirms payment.
         </p>
       </section>
 
+      <GroupHeading id="more">More</GroupHeading>
       {/* --------------------------------------- Community */}
       {DISCORD_URL ? (
         <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
@@ -403,13 +373,43 @@ export function SettingsView() {
         </section>
       ) : null}
 
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Session">
-        <SignOutButton />
-        <SignOutEverywhere />
-      </section>
-
       <DangerZone username={username} />
     </div>
+  );
+}
+
+const GROUPS = [
+  { id: 'account', label: 'Account' },
+  { id: 'preferences', label: 'Preferences' },
+  { id: 'pro', label: 'PRO and WikiCoins' },
+  { id: 'more', label: 'More' },
+] as const;
+
+/** One long page reads better in a few named parts, with a way to jump to each. */
+function SettingsNav() {
+  return (
+    <nav aria-label="Settings sections" className="flex flex-wrap gap-2">
+      {GROUPS.map((group) => (
+        <a
+          key={group.id}
+          href={`#${group.id}`}
+          className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-ink-secondary ring-1 ring-inset ring-surface-border transition-colors hover:text-ink"
+        >
+          {group.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function GroupHeading({ id, children }: { id: (typeof GROUPS)[number]['id']; children: string }) {
+  return (
+    <h2
+      id={id}
+      className="scroll-mt-24 px-1 pt-3 text-xs font-bold uppercase tracking-wider text-ink-muted first-of-type:pt-0"
+    >
+      {children}
+    </h2>
   );
 }
 
@@ -462,7 +462,8 @@ function SignOutButton() {
           .then(() => signOut({ callbackUrl: '/login' }))
           .catch(() => setBusy(false));
       }}
-      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 shadow-sm transition-colors hover:bg-red-100 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-60 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70 dark:hover:text-red-200 dark:focus-visible:ring-offset-surface"
+      // Signing out loses nothing: a plain button, not the red of the danger zone.
+      className="btn-ghost min-h-11 w-full disabled:opacity-60"
     >
       <LogOut className="h-4 w-4" aria-hidden />
       {busy ? 'Signing out…' : 'Sign out'}

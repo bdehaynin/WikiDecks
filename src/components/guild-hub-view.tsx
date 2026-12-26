@@ -37,6 +37,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
 import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
+import { GuildEmblem } from './guild-emblem';
 import { useToast } from './toast-provider';
 import { timeAgo } from '@/lib/friends-feed';
 import { UserAvatar } from './user-avatar';
@@ -476,6 +477,7 @@ export function GuildHubDashboard({
     <div className="space-y-4">
       <header className="panel space-y-3 p-5 max-sm:p-4">
         <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
+          <GuildEmblem name={guild.name} className="h-11 w-11 max-sm:h-9 max-sm:w-9" />
           <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:basis-[6.5rem] max-sm:text-lg max-sm:leading-tight">
             <span translate="no">{guild.name}</span>
             {guild.tag ? (

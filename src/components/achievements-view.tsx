@@ -626,9 +626,12 @@ function AchievementCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
+          {/* The family's own icon in every state (packs, battles, trades...), so a
+              wall of unlocked goals does not read as the same ribbon over and over;
+              the state shows in the colour and a small check once claimed. */}
           <span
             className={cn(
-              'mt-0.5 shrink-0 rounded-lg p-2',
+              'relative mt-0.5 shrink-0 rounded-lg p-2',
               status === 'ready'
                 ? 'bg-amber-400 text-amber-950'
                 : status === 'done'
@@ -636,13 +639,12 @@ function AchievementCard({
                   : 'bg-[var(--panel-solid)] text-ink-secondary ring-1 ring-surface-border',
             )}
           >
-            {status === 'ready' ? (
-              <Award className="h-4 w-4" aria-hidden />
-            ) : status === 'done' ? (
-              <Check className="h-4 w-4" aria-hidden />
-            ) : (
-              <CategoryIcon className="h-4 w-4" />
-            )}
+            <CategoryIcon className="h-4 w-4" />
+            {status === 'done' ? (
+              <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-emerald-500 text-white ring-2 ring-surface-sunken">
+                <Check className="h-2.5 w-2.5" aria-hidden strokeWidth={3} />
+              </span>
+            ) : null}
           </span>
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-ink">{entry.name}</h3>

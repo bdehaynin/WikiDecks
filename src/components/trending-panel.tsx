@@ -8,7 +8,7 @@
  * trending cards in the deck pays a small bonus per card.
  */
 
-import { wikipediaArticleUrl } from '@/lib/card-details';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Flame } from 'lucide-react';
 
@@ -83,10 +83,10 @@ export function TrendingPanel({ trending }: { trending: TrendingToday | null }) 
       <ul className="flex flex-wrap gap-2">
         {visible.map((article) => (
           <li key={article.title}>
-            <a
-              href={wikipediaArticleUrl(article.title)}
-              target="_blank"
-              rel="noreferrer"
+            {/* Opens the card in the Catalog, like a card in search: the player stays in the game. */}
+            <Link
+              href={`/catalog?q=${encodeURIComponent(article.displayTitle)}`}
+              prefetch={false}
               className={cn(
                 'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
                 article.owned
@@ -97,7 +97,7 @@ export function TrendingPanel({ trending }: { trending: TrendingToday | null }) 
               {article.owned ? <Flame className="h-3 w-3" aria-hidden /> : null}
               {article.displayTitle}
               {article.owned ? <span className="sr-only"> (in your collection)</span> : null}
-            </a>
+            </Link>
           </li>
         ))}
       </ul>

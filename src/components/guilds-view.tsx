@@ -48,6 +48,7 @@ import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
+import { GuildEmblem } from './guild-emblem';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 import { useDialogControls } from './use-dialog-controls';
@@ -290,7 +291,7 @@ function GuildBrowser({
                 <div>
                   <dt className="sr-only">Cards</dt>
                   <dd>
-                    <span className="font-mono tabular-nums text-ink-body">
+                    <span className="font-semibold tabular-nums text-ink-body">
                       {formatNumber(guild.cardCount)}
                     </span>{' '}
                     cards
@@ -298,7 +299,7 @@ function GuildBrowser({
                 </div>
                 <div>
                   <dt className="sr-only">Weekly score</dt>
-                  <dd className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                  <dd className="font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                     {formatNumber(guild.score)} pts / week
                   </dd>
                 </div>
@@ -348,17 +349,27 @@ function GuildBrowser({
 }
 
 /**
- * Players first: seats held by players run by the game are named as such, so
- * a guild with no players in it never reads as a busy one.
+ * Players first: seats held by players run by the game are counted as bots,
+ * so a guild with no players in it never reads as a busy one.
  */
 function MemberCount({ guild }: { guild: GuildListEntry }) {
   const players = guild.playerCount ?? guild.memberCount;
   const runByGame = guild.memberCount - players;
+  // "0 players + 4 run by the game" read like a riddle: a guild of bots only
+  // says so in three words.
+  if (players === 0 && runByGame > 0) {
+    return (
+      <>
+        <span className="font-semibold tabular-nums text-ink-body">{formatNumber(runByGame)}</span>{' '}
+        bot {runByGame === 1 ? 'member' : 'members'}
+      </>
+    );
+  }
   return (
     <>
-      <span className="font-mono tabular-nums text-ink-body">{formatNumber(players)}</span>{' '}
+      <span className="font-semibold tabular-nums text-ink-body">{formatNumber(players)}</span>{' '}
       {players === 1 ? 'player' : 'players'}
-      {runByGame > 0 ? ` + ${formatNumber(runByGame)} run by the game` : ''}
+      {runByGame > 0 ? ` + ${formatNumber(runByGame)} ${runByGame === 1 ? 'bot' : 'bots'}` : ''}
     </>
   );
 }
@@ -376,14 +387,7 @@ function GuildBadge({ name, iconUrl }: { name: string; iconUrl: string | null })
       />
     );
   }
-  return (
-    <span
-      aria-hidden
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-lg font-bold uppercase text-white ring-1 ring-blue-500/40"
-    >
-      {name.charAt(0)}
-    </span>
-  );
+  return <GuildEmblem name={name} />;
 }
 
 function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {

@@ -79,6 +79,7 @@ export const MEMBER_SECTIONS = new Set([
   'leaderboard',
   'marketplace',
   'messages',
+  'notifications',
   'pack',
   'pro',
   'profile',

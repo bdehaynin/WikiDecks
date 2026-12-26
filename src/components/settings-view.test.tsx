@@ -69,13 +69,13 @@ describe('SettingsView', () => {
     expect(screen.getByRole('button', { name: /delete account/i })).toBeTruthy();
   });
 
-  it('offers a high-contrast sign-out button in Settings for both themes', () => {
+  it('keeps Sign out a plain button next to the account, away from the danger zone', () => {
     render(<SettingsView />);
     const signOut = screen.getByRole('button', { name: /^sign out$/i });
     expect(signOut.closest('[aria-label="Session"]')).toBeTruthy();
-    expect(signOut.className).toContain('text-red-700');
-    expect(signOut.className).toContain('dark:text-red-300');
-    expect(signOut.className).toContain('bg-red-50');
-    expect(signOut.className).toContain('dark:bg-red-950/40');
+    expect(signOut.className).toContain('btn-ghost');
+    expect(signOut.className).not.toContain('red');
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(nav.querySelector('a[href="#account"]')).toBeTruthy();
   });
 });

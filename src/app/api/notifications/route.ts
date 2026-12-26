@@ -94,6 +94,8 @@ export interface NotificationItem {
   detail: string;
   href: string;
   createdAt: string;
+  /** A finished battle's result, so the bell can show a win, a loss and a draw apart. */
+  outcome?: 'won' | 'lost' | 'draw';
 }
 
 /** The other player's present name: the battle's own record keeps the one they had then. */
@@ -494,6 +496,7 @@ export async function GET() {
             : 'You did not play within 24 hours.',
         href: `/battle/${battle.id}`,
         createdAt: battle.updatedAt.toISOString(),
+        outcome: !state.winnerId ? 'draw' : state.winnerId === userId ? 'won' : 'lost',
       });
     }
 

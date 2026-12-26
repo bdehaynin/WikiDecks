@@ -2429,12 +2429,18 @@ export interface FeedNotification {
     | 'unsold'
     | 'battle_turn'
     | 'battle_over'
+    | 'guild_invite'
+    | 'guild_gift'
+    | 'pro_gift'
+    | 'contest_prize'
     | 'achievement_ready'
     | 'message';
   title: string;
   detail: string;
   href: string;
   createdAt: string;
+  /** A finished battle's result, so the bell can show a win, a loss and a draw apart. */
+  outcome?: 'won' | 'lost' | 'draw';
 }
 
 /** Header bell feed: outbids, friend requests, incoming trades. */

@@ -71,7 +71,6 @@ import {
   dustValue,
   isWishlisted,
   parseWishlist,
-  qScoreFromDef,
   serialiseWishlist,
   setWishlistNotify,
   toggleWishlist,
@@ -551,7 +550,6 @@ export function CardDetailsModal({
 
   const articleUrl = wikipediaArticleUrl(card.wikiTitle);
   const reportHref = isShareableCardId(card.id) ? reportCardHref(card) : null;
-  const qScore = Math.round((card.qScore ?? qScoreFromDef(card.def)) * 10) / 10;
 
   async function saveTags(next: string[]) {
     if (!tagCopyId || tagPending || colorPending || tagLoading || tagReadFailed) return;
@@ -743,10 +741,6 @@ export function CardDetailsModal({
                       className="min-w-0 space-y-1 text-sm text-ink-muted"
                       aria-label="Article metrics"
                     >
-                      <div>
-                        <dt className="inline">Article quality:</dt>{' '}
-                        <dd className="inline">{qScore}</dd>
-                      </div>
                       <div>
                         <dt className="inline">Copies owned:</dt>{' '}
                         <dd className="inline">{ownedCount ?? '-'}</dd>
@@ -1041,9 +1035,11 @@ export function CardDetailsModal({
             </div>
 
             {/* Owner actions: pinned footer so Sell/Discard stay reachable
-                without scrolling, even as the content above grows. */}
+                without scrolling, even as the content above grows. On phones
+                the dialog itself scrolls, so the bar sticks to its bottom edge
+                once the details are in view (the owner found them under the fold). */}
             {tab === 'details' && owner ? (
-              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3">
+              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-4">
                 {ownerLock ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
                     {lockedCopyMessage(ownerLock)}
