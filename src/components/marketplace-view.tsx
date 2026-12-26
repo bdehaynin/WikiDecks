@@ -2041,12 +2041,12 @@ function AuctionPage({
   useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
 
   return (
-    // One narrow block in the middle of the page. On a tall screen it starts lower, so the
-    // card sits halfway down; the offset is fixed, so a new bid never moves the form.
+    // One narrow block in the middle of the page. On a tall screen it starts lower, with
+    // room left under the bid history; the offset is fixed, so a new bid never moves the form.
     // The page hides its own title for `data-lot-page`: the lot has one.
     <div
       data-lot-page
-      className="mx-auto max-w-3xl touch-pan-y space-y-4 [overscroll-behavior-y:contain] md:pt-[clamp(0px,calc(50dvh-18.75rem),5rem)] xl:pt-[clamp(0px,calc(50dvh-18.75rem),11rem)]"
+      className="mx-auto max-w-3xl touch-pan-y space-y-4 [overscroll-behavior-y:contain] md:pt-[clamp(0px,calc(50dvh-21rem),5rem)] xl:pt-[clamp(0px,calc(50dvh-21rem),8rem)]"
     >
       <button
         ref={backRef}
