@@ -325,8 +325,8 @@ function ScopeSwitch({
           onClick={() => onScope(value)}
           className={
             scope === value
-              ? 'rounded-md bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-sm'
-              : 'rounded-md px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-ink'
+              ? 'rounded-md bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-sm max-xl:py-2.5'
+              : 'rounded-md px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-ink max-xl:py-2.5'
           }
         >
           {text}

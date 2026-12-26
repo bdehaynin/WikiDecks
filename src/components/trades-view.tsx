@@ -672,7 +672,7 @@ function TradeCard({
                 type="button"
                 onClick={() => onCounter(trade)}
                 disabled={isWorking}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-700 ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300"
+                className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-amber-400/15 px-3 py-2 text-sm font-semibold text-amber-700 ring-1 ring-inset ring-amber-400/40 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300"
               >
                 <ArrowLeftRight className="h-4 w-4" aria-hidden />
                 Counter-offer

@@ -97,6 +97,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
+import { NeedCoinsLink } from './need-coins-link';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { ConfirmDialog } from './confirm-dialog';
@@ -829,7 +830,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
         <Store className="h-10 w-10 text-ink-muted" aria-hidden />
         <div>
-          <h2 className="text-lg font-semibold text-ink">Sign in to enter the auction house</h2>
+          <h2 className="text-lg font-semibold text-ink">Sign in to enter the Auction House</h2>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/login?callbackUrl=/auctions" className="btn-primary">
@@ -963,7 +964,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 onRetry={() => setMarketStatsRetry((value) => value + 1)}
               />
               {/* ---------------------------------------------------------- Toolbar */}
-              {/* Phones: search, then sort, card size and Sell on one line, then rarities. */}
+              {/* Phones: search, then sort, card size and Sell on one line, then rarities.
+                  Tablets: all of the first two on one line. */}
               <div className="panel flex flex-wrap items-end gap-3 p-4 max-sm:items-center max-sm:gap-x-1.5">
                 <div className="min-w-[13rem] flex-1 max-sm:min-w-0 max-sm:basis-full">
                   <div className="relative">
@@ -997,8 +999,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     ]}
                   />
                 </div>
-                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 max-sm:contents">
-                  <div className="w-full min-w-0 max-sm:order-last sm:w-auto sm:flex-1">
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 max-lg:contents">
+                  <div className="w-full min-w-0 max-lg:order-last lg:w-auto lg:flex-1">
                     <RarityFilters
                       selected={new Set(rarity ? [rarity] : [])}
                       onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
@@ -1055,7 +1057,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title="No auctions right now"
-                  description="List a card to start one."
+                  description="Sell a card to start one."
                 />
               )}
               {boardHasMore && auctions.length > 0 ? (
@@ -1096,6 +1098,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'bids' ? (
             <LiveBidsSection
+              onBrowse={() => setTab('market')}
               gridSize={gridSize}
               bids={bids?.active ?? null}
               isLoading={bidsLoading}
@@ -1109,6 +1112,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'won' ? (
             <WonBidsSection
+              onBrowse={() => setTab('market')}
               gridSize={gridSize}
               bids={bids === null ? null : wonBids(bids)}
               isLoading={bidsLoading}
@@ -1121,6 +1125,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'history' ? (
             <BidHistorySection
+              onBrowse={() => setTab('market')}
               gridSize={gridSize}
               bids={bids?.history ?? null}
               isLoading={bidsLoading}
@@ -1156,6 +1161,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
       {showCreate && !createCard ? (
         <OwnedCardPicker
+          title="Choose a card to sell"
           forSale
           excludedIds={listedCopyIds}
           onClose={() => setShowCreate(false)}
@@ -1562,7 +1568,9 @@ function LiveBidsSection({
   onLoadMore,
   now,
   onOpenBid,
+  onBrowse,
 }: {
+  onBrowse: () => void;
   gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
@@ -1578,7 +1586,11 @@ function LiveBidsSection({
       <EmptyState
         icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No active bids"
-        description="Place a bid on the Market tab to see it here."
+        action={
+          <button type="button" className="btn-primary" onClick={onBrowse}>
+            Browse the market
+          </button>
+        }
       />
     );
   }
@@ -1649,7 +1661,9 @@ function WonBidsSection({
   isLoadingMore,
   onLoadMore,
   onOpenDetails,
+  onBrowse,
 }: {
+  onBrowse: () => void;
   gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
@@ -1664,6 +1678,11 @@ function WonBidsSection({
       <EmptyState
         icon={<Trophy className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction wins yet"
+        action={
+          <button type="button" className="btn-primary" onClick={onBrowse}>
+            Browse the market
+          </button>
+        }
       />
     );
   }
@@ -1714,7 +1733,9 @@ function BidHistorySection({
   isLoadingMore,
   onLoadMore,
   onOpenDetails,
+  onBrowse,
 }: {
+  onBrowse: () => void;
   gridSize: CardGridSize;
   bids: MyBid[] | null;
   isLoading: boolean;
@@ -1729,6 +1750,11 @@ function BidHistorySection({
       <EmptyState
         icon={<Timer className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No auction results yet"
+        action={
+          <button type="button" className="btn-primary" onClick={onBrowse}>
+            Browse the market
+          </button>
+        }
       />
     );
   }
@@ -1793,6 +1819,10 @@ function LoadOlderAuctions({
 // ---------------------------------------------------------------------------
 // Auction page: the card, the bid form and the bid history
 // ---------------------------------------------------------------------------
+
+/** The bid has its own - and + buttons: no small browser arrows beside them. */
+const NO_SPINNER =
+  '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
 function AuctionPage({
   auction,
@@ -2037,7 +2067,13 @@ function AuctionPage({
   useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
 
   return (
-    <div className="touch-pan-y space-y-4 [overscroll-behavior-y:contain]">
+    // One narrow block in the middle of the page. On a tall screen it starts lower, with
+    // room left under the bid history; the offset is fixed, so a new bid never moves the form.
+    // The page hides its own title for `data-lot-page`: the lot has one.
+    <div
+      data-lot-page
+      className="mx-auto max-w-3xl touch-pan-y space-y-4 [overscroll-behavior-y:contain] md:pt-[clamp(0px,calc(50dvh-21rem),5rem)] xl:pt-[clamp(0px,calc(50dvh-21rem),8rem)]"
+    >
       <button
         ref={backRef}
         type="button"
@@ -2156,17 +2192,18 @@ function AuctionPage({
               </div>
               {missing > 0 ? (
                 <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  You need {formatNumber(missing)} more WikiCoins to bid.
+                  You need {formatNumber(missing)} more WikiCoins to bid. <NeedCoinsLink />
                 </p>
               ) : null}
 
-              <div className="flex flex-wrap items-stretch gap-2">
-                <div className="grid min-w-[12rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+              {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
+              <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
+                <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
                   <button
                     type="button"
                     aria-label="Lower your bid"
                     onClick={() => step(-1)}
-                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
                     −
                   </button>
@@ -2178,20 +2215,23 @@ function AuctionPage({
                     step={1}
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    className="min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none"
+                    className={cn(
+                      'min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none',
+                      NO_SPINNER,
+                    )}
                   />
                   <button
                     type="button"
                     aria-label="Raise your bid"
                     onClick={() => step(1)}
-                    className="text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
                   >
                     +
                   </button>
                 </div>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || missing > 0}
                   className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
                 >
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
@@ -2219,7 +2259,10 @@ function AuctionPage({
                   }}
                   placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
                   aria-describedby="bid-max-hint"
-                  className="min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className={cn(
+                    'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
+                    NO_SPINNER,
+                  )}
                 />
                 {auction.isHighestBidder ? (
                   <button
@@ -2532,7 +2575,7 @@ function PriceHistoryBlock({
   }
   if (!history || history.status === 'loading' || !history.history) {
     return (
-      <p className="flex items-center justify-center gap-2 text-xs text-ink-muted">
+      <p className="flex items-center gap-2 text-xs text-ink-muted">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
         Loading 30-day sale history…
       </p>
@@ -2541,7 +2584,7 @@ function PriceHistoryBlock({
   const data = history.history;
   if (data.points.length === 0) {
     return (
-      <p className="text-center text-xs text-ink-muted">
+      <p className="text-xs text-ink-muted">
         No completed sales for this card in the last 30 days.
       </p>
     );

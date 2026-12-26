@@ -197,7 +197,7 @@ export function AuctionListingModal({
   }
 
   return (
-    <ModalShell title="List a card" onClose={onClose} wide>
+    <ModalShell title="Sell a card" onClose={onClose} wide>
       {isLoadingCards ? (
         <p className="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

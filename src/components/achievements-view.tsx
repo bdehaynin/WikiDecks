@@ -381,7 +381,7 @@ export function AchievementsView() {
       <section aria-label="Achievements" className="space-y-4">
         {/* On phones the chips stay under the sticky top bar while the list scrolls. */}
         <div
-          className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top,0px))+2.8125rem)] z-30 -mx-4 flex gap-2 overflow-x-auto bg-[var(--panel)] px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6 xl:static xl:mx-0 xl:bg-transparent xl:px-0 xl:pb-1 xl:pt-0 xl:backdrop-blur-none"
+          className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top,0px))+2.8125rem)] z-30 -mx-4 flex gap-2 overflow-x-auto bg-[var(--panel)] px-4 py-2 backdrop-blur-md sm:mx-0 sm:rounded-full sm:px-2 sm:ring-1 sm:ring-surface-border xl:static xl:rounded-none xl:bg-transparent xl:px-0 xl:pb-1 xl:pt-0 xl:ring-0 xl:backdrop-blur-none"
           role="group"
           aria-label="Category"
         >
@@ -517,7 +517,7 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors max-xl:py-2.5',
         active
           ? 'bg-ink text-[var(--panel-solid)] ring-transparent'
           : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink',

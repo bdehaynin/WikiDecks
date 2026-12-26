@@ -922,7 +922,7 @@ export function CardDetailsModal({
                       className="btn-primary w-full"
                     >
                       <Gavel className="h-4 w-4" aria-hidden />
-                      {listed ? 'Listed on the market' : 'List on the market'}
+                      {listed ? 'Listed at auction' : 'Sell at auction'}
                     </button>
                   ) : wished && wishEntry ? (
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
@@ -1066,7 +1066,7 @@ export function CardDetailsModal({
                     >
                       <Gavel className="h-4 w-4" aria-hidden />
                       <span>
-                        Sell <span className="max-sm:sr-only">on Auction House</span>
+                        Sell <span className="max-sm:sr-only">at auction</span>
                       </span>
                     </button>
                     <button

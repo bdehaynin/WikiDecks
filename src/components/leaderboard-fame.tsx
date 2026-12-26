@@ -163,13 +163,6 @@ export function FameTab({
               href: '/pack',
               label: 'Open packs',
             }}
-            empty={
-              <p className="rounded-lg bg-surface-sunken px-4 py-6 text-center text-sm text-ink-muted ring-1 ring-surface-border">
-                {fame.period === 'season'
-                  ? 'Nobody has added a card this month yet.'
-                  : 'No players ranked yet.'}
-              </p>
-            }
           />
           {legends.length > 0 ? (
             <details className="rounded-lg bg-surface-sunken ring-1 ring-surface-border">

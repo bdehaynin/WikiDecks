@@ -119,10 +119,10 @@ export function CatalogFilterBar({
   onClear: () => void;
 }) {
   return (
-    // On phones the parent row lays these out itself, so its card size buttons
-    // sit beside the first chips instead of taking a line of their own.
+    // On phones and tablets the parent row lays these out itself, so its card size
+    // buttons sit beside the first chips instead of taking a line of their own.
     <div
-      className="flex flex-wrap items-center gap-3 max-sm:contents"
+      className="flex flex-wrap items-center gap-3 max-lg:contents"
       role="group"
       aria-label="Catalog filters"
     >
@@ -168,7 +168,7 @@ export function CatalogFilterBar({
           Hide owned
         </button>
       ) : null}
-      <div className="max-sm:order-last max-sm:w-full">
+      <div className="max-lg:order-last max-lg:w-full">
         <RarityFilters shortOnPhones selected={selected} onToggle={onToggle} onClear={onClear} />
       </div>
     </div>

@@ -24,6 +24,7 @@ const ACCENT = '#0284C7';
 export function Logo({
   size = 40,
   markOnly = false,
+  wordFrom,
   href = '/',
   className,
 }: {
@@ -31,6 +32,8 @@ export function Logo({
   size?: number;
   /** Render just the card mark (compact headers, small screens). */
   markOnly?: boolean;
+  /** Leave the wordmark out below this breakpoint. */
+  wordFrom?: 'sm';
   href?: string;
   className?: string;
 }) {
@@ -58,7 +61,7 @@ export function Logo({
       {markOnly ? null : (
         <span
           aria-hidden
-          className="whitespace-nowrap"
+          className={cn('whitespace-nowrap', wordFrom === 'sm' && 'max-sm:hidden')}
           style={{
             fontFamily: 'var(--font-nunito), Nunito, ui-sans-serif, system-ui, sans-serif',
             fontWeight: 900,

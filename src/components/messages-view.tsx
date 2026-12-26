@@ -472,7 +472,7 @@ function Conversation({
   return (
     <section
       // It fills the screen under the page title, down to the tab bar on phones.
-      className="panel flex h-[calc(100dvh-13rem)] min-h-72 flex-col p-4 lg:h-[calc(100dvh-10.5rem)] lg:min-h-96 lg:[&_[role=log]]:max-h-none"
+      className="panel flex h-[calc(100dvh-13rem)] min-h-72 flex-col p-4 lg:min-h-96 xl:h-[calc(100dvh-10.5rem)] lg:[&_[role=log]]:max-h-none"
       aria-label={`Conversation with ${username}`}
     >
       <div className="mb-3 flex items-center gap-2">

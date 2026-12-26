@@ -494,7 +494,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       <button
                         type="button"
                         onClick={() => setUnfriending(friend)}
-                        className="shrink-0 rounded-lg p-1.5 text-ink-muted transition-colors hover:text-red-300"
+                        className="tap-area relative shrink-0 rounded-lg p-1.5 text-ink-muted transition-colors hover:text-red-300"
                         title={`Unfriend ${friend.username}`}
                         aria-label={`Unfriend ${friend.username}`}
                       >

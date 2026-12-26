@@ -726,12 +726,12 @@ export function TradeProposalModal({
               </div>
             ) : null}
 
-            {/* Folded on phones, so the cards keep the room. */}
+            {/* Folded on phones, sideways tablets and small laptops, so the cards keep the room. */}
             {noteOpen || note ? null : (
               <button
                 type="button"
                 onClick={() => setNoteOpen(true)}
-                className="btn-ghost shrink-0 justify-center sm:hidden [@media(max-height:500px)]:inline-flex"
+                className="btn-ghost shrink-0 justify-center sm:hidden [@media(max-height:820px)]:inline-flex"
               >
                 Add a message
               </button>
@@ -739,7 +739,7 @@ export function TradeProposalModal({
             <div
               className={cn(
                 'flex shrink-0 flex-wrap gap-1.5',
-                !noteOpen && !note && 'max-sm:hidden [@media(max-height:500px)]:hidden',
+                !noteOpen && !note && 'max-sm:hidden [@media(max-height:820px)]:hidden',
               )}
               role="group"
               aria-label="Quick messages"
@@ -765,7 +765,7 @@ export function TradeProposalModal({
             <label
               className={cn(
                 'block shrink-0',
-                !noteOpen && !note && 'max-sm:hidden [@media(max-height:500px)]:hidden',
+                !noteOpen && !note && 'max-sm:hidden [@media(max-height:820px)]:hidden',
               )}
             >
               <span className="sr-only">Message to {receiverUsername} (optional)</span>
