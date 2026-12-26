@@ -275,6 +275,31 @@ const config: Config = {
           '70%': { transform: 'translateY(-2px) scale(1.08)', opacity: '1' },
           '100%': { transform: 'none', opacity: '1' },
         },
+        // Season recap: lines rise into place one after the other (delay at
+        // the call site), soft colour orbs drift behind the slide, a halo
+        // turns behind the best pull and confetti falls on the summary.
+        // All run behind `motion-safe` at the call site.
+        'rise-in': {
+          '0%': { transform: 'translateY(14px)', opacity: '0' },
+          '100%': { transform: 'none', opacity: '1' },
+        },
+        'orb-drift': {
+          '0%, 100%': { transform: 'translate(0, 0) scale(1)' },
+          '33%': { transform: 'translate(8%, -6%) scale(1.08)' },
+          '66%': { transform: 'translate(-6%, 5%) scale(0.95)' },
+        },
+        'halo-spin': {
+          '0%': { transform: 'rotate(0deg)' },
+          '100%': { transform: 'rotate(360deg)' },
+        },
+        'confetti-fall': {
+          '0%': { transform: 'translate3d(0, -10%, 0) rotate(0deg)', opacity: '1' },
+          '85%': { opacity: '1' },
+          '100%': {
+            transform: 'translate3d(var(--drift, 0px), 110vh, 0) rotate(540deg)',
+            opacity: '0',
+          },
+        },
         'reward-float': {
           '0%': { transform: 'translate(-50%, 0) scale(0.8)', opacity: '0' },
           '20%': { transform: 'translate(-50%, -6px) scale(1.05)', opacity: '1' },
@@ -300,6 +325,10 @@ const config: Config = {
         'pop-in': 'pop-in 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards',
         'badge-pop': 'badge-pop 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'reward-float': 'reward-float 1.1s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'rise-in': 'rise-in 600ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'orb-drift': 'orb-drift 14s ease-in-out infinite',
+        'halo-spin': 'halo-spin 9s linear infinite',
+        'confetti-fall': 'confetti-fall 2.6s cubic-bezier(0.25, 0.6, 0.4, 1) both',
       },
     },
   },

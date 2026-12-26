@@ -213,7 +213,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                         : 'Their turn'
                       : b.status === 'completed'
                         ? b.winnerId === null
-                          ? 'Draw'
+                          ? b.counted
+                            ? 'Draw'
+                            : 'Draw · not counted'
                           : b.winnerId === session?.user?.id
                             ? 'Victory'
                             : 'Defeat'

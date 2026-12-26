@@ -90,7 +90,7 @@ const REWARD_TITLES: Record<string, string> = {
   'Siegecraft and Strongholds': 'Siegecraft Timekeeper',
   'The Age of Piracy': 'Piracy Chronicler',
   'Spies, Codes, and Double Agents': 'Espionage Archivist',
-  'Wonders Beneath the Surface': 'Undersea Wonder Trailblazer',
+  'Wonders Beneath the Surface': 'Underground Trailblazer',
   "The World's Great Waterfalls": 'Waterfall Wayfinder',
   'Living on the Edge': 'Extreme Explorer Navigator',
   'Fire and Smoke: The Barbecue Trail': 'Barbecue Taste Explorer',

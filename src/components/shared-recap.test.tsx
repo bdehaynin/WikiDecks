@@ -57,6 +57,17 @@ describe('SharedRecap', () => {
     expect(screen.getByRole('link', { name: 'Start your own collection' })).toBeTruthy();
   });
 
+  it('gives a visitor a small header and a word on the game, with only the stats played', () => {
+    render(<SharedRecap recap={recap} signedIn={false} />);
+    expect(screen.getByRole('link', { name: 'Sign up' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Your own season starts with one pack' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Trades')).toBeTruthy();
+    expect(screen.queryByText('Auctions sold')).toBeNull();
+    expect(screen.queryByText(/Every WikiDecks card is a Wikipedia article/)).toBeNull();
+  });
+
   it('sends signed-in visitors to their own recap', () => {
     render(<SharedRecap recap={recap} signedIn />);
     expect(screen.getByRole('link', { name: 'See your own season' }).getAttribute('href')).toBe(

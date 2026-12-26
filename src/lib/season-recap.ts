@@ -47,10 +47,13 @@ export interface RecapCounts {
 
 export type RecapSlide =
   | { kind: 'intro'; title: string; line: string }
-  | { kind: 'stat'; value: number; label: string; line: string }
+  | { kind: 'stat'; value: number; label: string; line: string; icon?: RecapStatIcon }
   | { kind: 'card'; label: string; line: string; card: DisplayCard }
   | { kind: 'title'; value: string; line: string }
   | { kind: 'summary' };
+
+/** Which picture a stat slide carries. */
+export type RecapStatIcon = 'cards' | 'firsts' | 'battles' | 'deals';
 
 export interface SeasonRecap {
   year: number;
@@ -152,6 +155,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
   slides.push({
     kind: 'stat',
     value: counts.cardsCollected,
+    icon: 'cards',
     label: plural(counts.cardsCollected, 'card collected', 'cards collected'),
     line:
       counts.uniqueOwned > 0
@@ -177,6 +181,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     slides.push({
       kind: 'stat',
       value: counts.worldFirsts,
+      icon: 'firsts',
       label: plural(counts.worldFirsts, 'world first', 'world firsts'),
       line: 'Articles you were the very first player to pull.',
     });
@@ -185,6 +190,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     slides.push({
       kind: 'stat',
       value: counts.battlesWon,
+      icon: 'battles',
       label: plural(counts.battlesWon, 'battle won', 'battles won'),
       line: 'Knowledge is power, and you proved it.',
     });
@@ -194,6 +200,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     slides.push({
       kind: 'stat',
       value: deals,
+      icon: 'deals',
       label: plural(deals, 'deal made', 'deals made'),
       line: `${counts.tradesCompleted} ${plural(counts.tradesCompleted, 'trade', 'trades')} and ${counts.auctionsSold} ${plural(counts.auctionsSold, 'auction', 'auctions')} sold.`,
     });

@@ -187,7 +187,12 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,min(16rem,35%))_minmax(0,1fr)]">
       {/* -------------------------------------------------------- Threads */}
       <section
-        className={cn('panel space-y-2 p-3', activeId && 'max-lg:hidden')}
+        className={cn(
+          'panel space-y-2 p-3',
+          activeId && 'max-lg:hidden',
+          // Alone on the row when there is nothing to open beside it.
+          !isLoading && threads.length === 0 && !activeId && 'lg:col-span-2',
+        )}
         aria-label="Conversations"
       >
         <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
@@ -287,7 +292,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
           onBack={() => show(null)}
           onSent={() => void loadThreads()}
         />
-      ) : (
+      ) : !isLoading && threads.length === 0 ? null : (
+        // With no conversation at all, the list already says so: an empty pane beside it said
+        // "Choose a conversation" with nothing to choose.
         <div className="panel flex h-64 flex-col items-center justify-center gap-2 text-center max-lg:hidden">
           <MessageCircle className="h-9 w-9 text-ink-muted" aria-hidden />
           <p className="text-sm text-ink-muted">Choose a conversation.</p>

@@ -204,7 +204,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   // signup panel, no sidebar or top bars. Signed-in visitors never land
   // here (`/` redirects to `/pack`), so the chromeless frame only
   // ever wraps signed-out content.
-  if (['/', '/login', '/register'].includes(pathname) && status !== 'authenticated') {
+  // A season recap opened from a shared link is the same: a visitor without
+  // an account has no use for the game's menus, so the page brings its own
+  // small header instead.
+  const sharedRecap = pathname.startsWith('/recap/');
+  if (
+    (['/', '/login', '/register'].includes(pathname) || sharedRecap) &&
+    status !== 'authenticated'
+  ) {
     return (
       <div className="min-h-screen">
         {children}

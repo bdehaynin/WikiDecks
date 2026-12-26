@@ -362,14 +362,19 @@ export async function battleHub(userId: string) {
         })
       : [],
     done.length
-      ? prisma.$queryRaw<Array<{ id: string; winnerId: string | null }>>`
-          SELECT "id", "state"->>'winnerId' AS "winnerId" FROM "wiki_battles"
+      ? prisma.$queryRaw<Array<{ id: string; winnerId: string | null; counted: boolean }>>`
+          SELECT "id", "state"->>'winnerId' AS "winnerId",
+            COALESCE("counted", false) OR "scoredWinnerId" IS NOT NULL AS "counted"
+          FROM "wiki_battles"
           WHERE "id" = ANY(${done})
         `
       : [],
   ]);
   const liveOf = new Map(states.map((row) => [row.id, row]));
   const winnerOf = new Map(winners.map((row) => [row.id, row.winnerId]));
+  // Same terms as the profile's "Battles played" (`battle-record.ts`): a battle that ended before
+  // anyone attacked counts for nobody, so the history says so instead of showing a plain draw.
+  const countedOf = new Map(winners.map((row) => [row.id, row.counted]));
   return {
     battles: battles.map((b) => {
       const running = liveOf.get(b.id);
@@ -382,6 +387,8 @@ export async function battleHub(userId: string) {
         incoming: b.opponent.id === userId,
         yourMove: state ? owesMove(b.status, state, userId) : false,
         winnerId: winnerOf.get(b.id) ?? null,
+        /** Finished battles only: false when it ended before anyone attacked. */
+        counted: countedOf.get(b.id) ?? true,
         createdAt: b.createdAt.toISOString(),
         /** Only while it runs: when the clock stops, and the opponent's photo. */
         expiresAt: running?.expiresAt.toISOString() ?? null,
