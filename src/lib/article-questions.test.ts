@@ -199,6 +199,88 @@ describe('questions about an article', () => {
     }
   });
 
+  it.each<[string, QuestionArticle, RegExp]>([
+    [
+      'a fighter as an artist',
+      {
+        title: 'Carlos Prates',
+        description: 'Brazilian mixed martial artist (born 1993)',
+        snippet: 'Carlos Prates is a Brazilian mixed martial artist.',
+        categories: ['1993 births'],
+      },
+      /best known as/,
+    ],
+    [
+      'the decade of a meme for that of its subject',
+      {
+        title: 'Deepfake',
+        description: 'Realistic artificially generated media',
+        snippet: 'Deepfakes are images or videos edited with artificial intelligence.',
+        categories: ['Internet memes introduced in 2020'],
+      },
+      /decade/,
+    ],
+    [
+      'the decade of an adaptation',
+      {
+        title: 'The Lottery',
+        description: '1948 short story by Shirley Jackson',
+        snippet: 'The Lottery is a short story by Shirley Jackson.',
+        categories: ['1969 plays'],
+      },
+      /decade/,
+    ],
+    [
+      'a royal title as a country of origin',
+      {
+        title: 'Victoria, Princess Royal',
+        description: 'German Empress in 1888',
+        snippet: 'Victoria was German Empress and Queen of Prussia.',
+        categories: ['1840 births'],
+      },
+      /country/,
+    ],
+    [
+      'where a trial comes from',
+      {
+        title: 'Michael Peterson trial',
+        description: 'American murder trial',
+        snippet: 'The Michael Peterson trial was a murder trial.',
+        categories: [],
+      },
+      /country/,
+    ],
+    [
+      "a crime as if it had its victim's birthday",
+      {
+        title: 'Killing of Chandra Levy',
+        description: '2001 homicide in Washington, D.C.',
+        snippet: 'Chandra Levy was an American intern who disappeared in 2001.',
+        categories: ['1977 births', '2001 deaths'],
+      },
+      /born/,
+    ],
+  ])('does not ask %s', (_, article, wrong) => {
+    for (let seed = 1; seed < 6; seed += 1)
+      for (const question of articleQuestions(article, seeded(seed), 9))
+        expect(question.prompt).not.toMatch(wrong);
+  });
+
+  it('asks the kind used least when a card has several', () => {
+    const film: QuestionArticle = {
+      title: 'Tenet (film)',
+      description: '2020 film',
+      snippet: 'Tenet is a science fiction film.',
+      categories: ['2020 films', 'Films directed by Christopher Nolan', 'Films set in Mumbai'],
+    };
+    const every = articleQuestions(film, seeded(1), 9).map((q) => q.id);
+    expect(every.length).toBeGreaterThan(1);
+    for (const spared of every) {
+      const used = new Map(every.filter((id) => id !== spared).map((id) => [id, 1]));
+      expect(articleQuestions(film, seeded(1), 1, [], used)[0]!.id).toBe(spared);
+    }
+  });
+
   it('asks what it is only when there is nothing better to ask', () => {
     const tide = {
       title: 'Tide',

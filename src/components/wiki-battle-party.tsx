@@ -20,7 +20,7 @@ import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
 import type { PartyView } from '@/lib/wiki-battle';
-import { FactExplanation } from '@/components/battle-fact';
+import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount, formatPlace } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
@@ -348,6 +348,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                 ) : null}
               </section>
             ) : null}
+            {finished ? <PartyRecap questions={view.recap} /> : null}
             <details className="panel p-4 text-sm text-ink-muted">
               <summary className="cursor-pointer text-ink-body">How to score points</summary>
               <p className="mt-3">

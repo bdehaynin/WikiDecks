@@ -99,3 +99,37 @@ export function BattleRecap({
     </section>
   );
 }
+
+/** The questions of a finished group game, each with its answer. */
+export function PartyRecap({
+  questions,
+}: {
+  questions: ReadonlyArray<
+    LinkCard & { prompt: string; answer: string; explanation: string | null }
+  >;
+}) {
+  if (questions.length === 0) return null;
+  return (
+    <section className="panel space-y-4 p-5" aria-labelledby="party-recap">
+      <h2 id="party-recap" className="font-semibold text-ink">
+        What this game asked
+      </h2>
+      <ol className="space-y-3">
+        {questions.map((q, i) => (
+          <li key={i} className="rounded-lg bg-surface-sunken p-3">
+            <p className="text-xs uppercase tracking-widest text-ink-muted">{q.title}</p>
+            <p className="mt-1 text-sm text-ink">{q.prompt}</p>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300">
+              <Check className="h-4 w-4 shrink-0" aria-label="Answer" />
+              {q.answer}
+            </p>
+            {q.explanation ? <p className="mt-1 text-sm text-ink-muted">{q.explanation}</p> : null}
+            <div className="mt-1">
+              <FactLink card={q} answer={q.answer} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
