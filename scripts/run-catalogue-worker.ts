@@ -8,6 +8,7 @@ import {
   mergeTickResults,
   runScheduledCatalogueEnrichment,
   shouldStartNextRun,
+  startWhenConnected,
 } from '../src/lib/server/scheduled-catalogue-enrichment';
 const arg = (name: string) =>
   process.argv.find((v) => v.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -25,11 +26,13 @@ async function main() {
     .parse(arg('minutes') ?? '55');
   const started = Date.now();
   const deadline = started + minutes * 60000;
-  let result = await runScheduledCatalogueEnrichment({
-    execution: 'external-worker',
-    maxArticles,
-    budgetMs: minutes * 60000,
-  });
+  let result = await startWhenConnected(() =>
+    runScheduledCatalogueEnrichment({
+      execution: 'external-worker',
+      maxArticles,
+      budgetMs: deadline - Date.now(),
+    }),
+  );
   // A dropped or overloaded database used to end the whole job; wait out the short pause and
   // carry on with the time left, a few times at most.
   for (let resumes = 0; resumes < 5; resumes++) {
@@ -42,11 +45,13 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, resumeAt - Date.now()));
     const remainingArticles = maxArticles - result.attempted;
     if (remainingArticles < 1) break;
-    const next = await runScheduledCatalogueEnrichment({
-      execution: 'external-worker',
-      maxArticles: remainingArticles,
-      budgetMs: deadline - Date.now(),
-    });
+    const next = await startWhenConnected(() =>
+      runScheduledCatalogueEnrichment({
+        execution: 'external-worker',
+        maxArticles: remainingArticles,
+        budgetMs: deadline - Date.now(),
+      }),
+    );
     result = mergeTickResults(result, next);
   }
   const elapsedSeconds = Math.round((Date.now() - started) / 1000);

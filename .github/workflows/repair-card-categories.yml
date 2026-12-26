@@ -42,8 +42,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Repair the cards
         env:
+          # Through the pooler only, which the import shares: the role has five connections, and a
+          # direct one held here made the next import fail to start on 2026-12-26.
           DATABASE_URL: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL }}
-          DATABASE_URL_UNPOOLED: ${{ secrets.CATALOGUE_WORKER_DATABASE_URL_UNPOOLED }}
           WIKIMEDIA_USER_AGENT: 'WikiDecks/1.0 (https://wiki-decks.com; scheduled catalog enrichment)'
           # Two requests a second, since the import is asking Wikipedia at the same time.
           WIKIPEDIA_MIN_REQUEST_INTERVAL_MS: '500'

@@ -984,6 +984,25 @@ export function canResumeSoon(result: EnrichmentTickResult): boolean {
   );
 }
 
+/**
+ * Starts a run again when the database refuses its first connection, which throws before there
+ * is a result to resume from. The previous run's connections take five minutes to close, so
+ * with another job on the same role a new run can find every place taken.
+ */
+export async function startWhenConnected<T>(
+  run: () => Promise<T>,
+  { tries = 5, waitMs = CONNECTION_RETRY_MS }: { tries?: number; waitMs?: number } = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt >= tries || !isConnectionFailure(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+}
+
 /** Adds the counts of a resumed run to the earlier part of the same job; the latest status wins. */
 export function mergeTickResults(
   earlier: EnrichmentTickResult,
