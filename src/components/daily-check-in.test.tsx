@@ -8,7 +8,10 @@ import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 const mocks = vi.hoisted(() => ({
   claimDailyCheckIn: vi.fn(),
   discoverCard: vi.fn(),
+  getWishlistStatus: vi.fn(),
+  listAuctions: vi.fn(),
   notify: vi.fn(),
+  wantWishlistCard: vi.fn(),
   setCoins: vi.fn(),
 }));
 
@@ -23,7 +26,10 @@ vi.mock('@/lib/api-client', () => ({
   discoverCard: mocks.discoverCard,
   errorMessage: (_cause: unknown, fallback: string) => fallback,
   getDailyCheckIn: vi.fn(),
+  getWishlistStatus: mocks.getWishlistStatus,
+  listAuctions: mocks.listAuctions,
   toDisplayCard: (card: unknown) => card,
+  wantWishlistCard: mocks.wantWishlistCard,
 }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ setCoins: mocks.setCoins }) }));
 vi.mock('./cards/card-details-modal', () => ({
@@ -66,6 +72,8 @@ const view: DailyCheckInView = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.discoverCard.mockRejectedValue(new Error('not a card'));
+  mocks.listAuctions.mockResolvedValue({ auctions: [] });
+  mocks.getWishlistStatus.mockResolvedValue({ cardId: 'c1', wished: false, notify: true });
 });
 afterEach(cleanup);
 
@@ -143,6 +151,35 @@ describe('Card of the day', () => {
     expect(screen.getByRole('dialog', { name: `Details: ${title}` })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
     expect(screen.queryByRole('dialog', { name: `Details: ${title}` })).toBeNull();
+  });
+
+  it('links to the market when someone sells the card', async () => {
+    mocks.discoverCard.mockResolvedValue({ card: face, created: false });
+    mocks.listAuctions.mockResolvedValue({ auctions: [{ card: { wikiTitle: title } }] });
+    render(
+      <DailyCheckInPanel
+        view={{ ...view, cardOfTheDay: { title, displayTitle: title, extract: '', owned: false } }}
+        onChange={vi.fn()}
+      />,
+    );
+    const link = await screen.findByRole('link', { name: 'Look on the market' });
+    expect(link.getAttribute('href')).toContain('/auctions?q=');
+    expect(screen.queryByRole('button', { name: /add to wishlist/ })).toBeNull();
+  });
+
+  it('offers the wishlist when nobody sells the card', async () => {
+    mocks.discoverCard.mockResolvedValue({ card: face, created: false });
+    mocks.wantWishlistCard.mockResolvedValue({ cardId: 'c1', displayTitle: title });
+    render(
+      <DailyCheckInPanel
+        view={{ ...view, cardOfTheDay: { title, displayTitle: title, extract: '', owned: false } }}
+        onChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /add to wishlist/ }));
+    await waitFor(() => expect(mocks.wantWishlistCard).toHaveBeenCalledWith('c1'));
+    expect(await screen.findByText('On your wishlist')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Look on the market' })).toBeNull();
   });
 });
 

@@ -339,27 +339,40 @@ function shuffleFour(
   };
 }
 
-/** Three distractors, never equal to the answer (case-insensitive). */
+/**
+ * Three distractors, never equal to the answer (case-insensitive) and never a
+ * word that is in `notIn`: for "which word appears in the title", a wrong
+ * option taken from the title itself would be a second right answer. Decoys
+ * closest in length to the answer come first, so the answer is not the odd one.
+ */
 function pickThreeDistractors(
   answer: string,
   pool: readonly string[],
   decoys: readonly string[],
+  notIn = '',
 ): [string, string, string] {
   const lower = answer.toLowerCase();
-  const distinct = pool.filter((word) => word.toLowerCase() !== lower);
+  const banned = new Set(
+    notIn
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter(Boolean),
+  );
+  const fits = (word: string) =>
+    word.toLowerCase() !== lower &&
+    !banned.has(word.toLowerCase()) &&
+    !picked.some((taken) => taken.toLowerCase() === word.toLowerCase());
   const picked: string[] = [];
-  for (const word of distinct) {
+  for (const word of pool) {
     if (picked.length >= 3) break;
-    if (!picked.some((taken) => taken.toLowerCase() === word.toLowerCase())) picked.push(word);
+    if (fits(word)) picked.push(word);
   }
-  for (const word of decoys) {
+  const closest = [...decoys].sort(
+    (a, b) => Math.abs(a.length - answer.length) - Math.abs(b.length - answer.length),
+  );
+  for (const word of closest) {
     if (picked.length >= 3) break;
-    if (
-      word.toLowerCase() !== lower &&
-      !picked.some((taken) => taken.toLowerCase() === word.toLowerCase())
-    ) {
-      picked.push(word);
-    }
+    if (fits(word)) picked.push(word);
   }
   while (picked.length < 3) picked.push(`Option ${picked.length + 1}`);
   return [picked[0] as string, picked[1] as string, picked[2] as string];
@@ -404,7 +417,8 @@ export function generateBattleQuiz(
     () => {
       const { options, answerIndex } = shuffleFour(
         titleAnswer,
-        pickThreeDistractors(titleAnswer, battleWords(card.displayTitle, 4), WORD_DECOYS),
+        // Wrong options from the summary, not the title: a title word is also a right answer.
+        pickThreeDistractors(titleAnswer, snippetWords, WORD_DECOYS, card.displayTitle),
         random,
       );
       return {
@@ -432,7 +446,14 @@ export function generateBattleQuiz(
       if (!answer) return null;
       const { options, answerIndex } = shuffleFour(
         answer,
-        pickThreeDistractors(answer, snippetWords.slice(1), WORD_DECOYS),
+        // Wrong options must be absent from the summary: words from the title or the
+        // categories sound like the subject, so the answer does not stand out.
+        pickThreeDistractors(
+          answer,
+          [...battleWords(card.displayTitle, 5), ...battleWords(categories.join(' '), 5)],
+          WORD_DECOYS,
+          card.snippet ?? '',
+        ),
         random,
       );
       return {
@@ -460,7 +481,15 @@ export function generateBattleQuiz(
       if (!answer) return null;
       const { options, answerIndex } = shuffleFour(
         answer,
-        pickThreeDistractors(answer, categories.slice(1), CATEGORY_DECOYS),
+        // The card's other categories list it too: wrong options only from elsewhere.
+        pickThreeDistractors(
+          answer,
+          [],
+          CATEGORY_DECOYS.filter(
+            (decoy) =>
+              !categories.some((entry) => entry.trim().toLowerCase() === decoy.toLowerCase()),
+          ),
+        ),
         random,
       );
       return {

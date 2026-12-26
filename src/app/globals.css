@@ -100,7 +100,7 @@
     --ink: #f1f5f9;
     --text: #e2e8f0;
     --text2: #b9c3d1;
-    --muted: #9aa7b8;
+    --muted: #b0bccb;
     --accent-text: #7dd3fc;
 
     --panel: rgba(52, 59, 66, 0.9);
@@ -198,14 +198,17 @@
   /* Keyboard focus must always be visible - this is a keyboard-navigable
      game. Inset: an element inside a scrolling panel (this app scrolls
      vertically everywhere) can never need bleed room outside its own
-     border that the panel's forced horizontal clip would cut off. */
+     border that the panel's forced horizontal clip would cut off.
+     An outline, not a ring: a ring is a box-shadow, so any control with a
+     shadow of its own (buttons, pills, cards) silently hid it. */
   :focus-visible {
-    @apply outline-none ring-2 ring-inset ring-sky-500;
+    outline: 2px solid theme('colors.sky.500');
+    outline-offset: -2px;
   }
 
   /* Text and windows that only code can focus, for screen readers: not a control to show. */
   [tabindex='-1']:not(a, button, input, select, textarea, [role]):focus-visible {
-    @apply ring-0;
+    outline: none;
   }
 
   ::selection {

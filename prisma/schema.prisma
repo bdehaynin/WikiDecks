@@ -133,6 +133,10 @@ model User {
   /// Last activity heartbeat (see `POST /api/presence/heartbeat`). Friends
   /// lists read this as "online" within a 10-minute window.
   lastSeenAt            DateTime?
+  /// The player's IANA time zone ("Asia/Tokyo"), as their browser reports it
+  /// with each heartbeat. Reminders go out in their local evening; null means
+  /// unknown, and the day's last reminder run covers them.
+  timeZone              String?
   /// scrypt hash of the password, in the format produced by
   /// `src/lib/auth/password.ts`. Null for accounts created before
   /// authentication existed, or via OAuth; those users must use a

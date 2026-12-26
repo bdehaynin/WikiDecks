@@ -283,3 +283,37 @@ describe('room codes', () => {
     expect(normaliseRoomCode(null)).toBeNull();
   });
 });
+
+describe('generateBattleQuiz wrong options', () => {
+  const card = {
+    ...CARD,
+    displayTitle: 'Great Barrier Reef',
+    snippet:
+      'The world largest coral system, made of thousands of reefs and islands near Australia.',
+    categories: ['Coral reefs', 'World Heritage Sites in Australia'],
+  };
+  const quiz = generateBattleQuiz(card, 5, () => 0.3);
+  const find = (id: string) => quiz.find((question) => question.id === id);
+  const wrong = (id: string) =>
+    (find(id)?.options ?? []).filter((_, index) => index !== find(id)?.answerIndex);
+
+  it('never offers a second title word as a wrong option', () => {
+    const titleWords = card.displayTitle.toLowerCase().split(' ');
+    for (const option of wrong('title-word')) {
+      expect(titleWords).not.toContain(option.toLowerCase());
+    }
+  });
+
+  it('never offers a summary word as a wrong option', () => {
+    const summary = card.snippet.toLowerCase().split(/[^a-z]+/);
+    for (const option of wrong('snippet-word')) {
+      expect(summary).not.toContain(option.toLowerCase());
+    }
+  });
+
+  it('never offers another of the card categories as a wrong option', () => {
+    for (const option of wrong('article-category')) {
+      expect(card.categories).not.toContain(option);
+    }
+  });
+});

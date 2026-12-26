@@ -2,9 +2,9 @@
  * app/api/cron/reminders/route.ts
  * ---------------------------------------------------------------------------
  * `GET|POST /api/cron/reminders` - send the streak and free-pack reminders
- * (see `lib/server/reminders.ts`). Run once a day by a Vercel cron in
- * `vercel.json` at 20:00 UTC (Hobby crons fire somewhere within that hour),
- * which falls inside the evening window the streak reminder needs.
+ * (see `lib/server/reminders.ts`). Run by Vercel crons in `vercel.json` at
+ * a few UTC hours a day (Hobby crons fire somewhere within their hour); each
+ * run reminds the players whose own evening it is.
  * Deliberately not on GitHub Actions: those minutes go to the card importer.
  *
  * Idempotent: every reminder is recorded, so extra or retried ticks never

@@ -1,11 +1,15 @@
 /**
  * lib/server/reminders.ts
  * ---------------------------------------------------------------------------
- * Scheduled reminders that bring players back, run once a day at 20:00 UTC
- * by the Vercel cron `/api/cron/reminders` (see `vercel.json`).
+ * Scheduled reminders that bring players back, sent in each player's own
+ * evening. The Vercel cron `/api/cron/reminders` runs a few times a day (see
+ * `REMINDER_RUN_UTC_HOURS` and `vercel.json`); each run reminds the players
+ * whose local time is evening then (`reminderDue`). The browser reports the
+ * player's time zone with each heartbeat; without one, the day's last run
+ * (20:00 UTC, as before) covers them.
  *
- * - Streak: on the evening (UTC) of the day a player's daily streak of two
- *   or more days would break at midnight, once per day.
+ * - Streak: on the day a player's daily streak of two or more days would
+ *   break at midnight UTC, once per day.
  * - Free packs: once per absence, when a player has been away for a day
  *   (and at most 30 days) and free packs are waiting.
  *
@@ -23,6 +27,7 @@ import { dailyStreakStatus, utcDayStart } from '@/lib/daily-streak';
 import type { EmailNoticeKind } from '@/lib/email-preferences';
 import { prisma } from '@/lib/prisma';
 import { limitsForUser } from '@/lib/pro';
+import { localHour } from '@/lib/time-zone';
 import {
   claimNotice,
   NOTICE_RECIPIENT_SELECT,
@@ -38,10 +43,41 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 /**
- * Streak reminders go out from this UTC hour until midnight. The daily cron
- * runs at 20:00 UTC; the margin covers Vercel's within-the-hour timing.
+ * The UTC hours the reminder cron runs at, one `vercel.json` entry each (a
+ * Hobby cron runs once a day, somewhere within its hour). Each catches the
+ * time zones whose evening it falls in: 01:00 the Americas, 10:00 East Asia
+ * and Oceania, 14:00 South Asia and the Gulf, 17:00 and 20:00 Europe and
+ * Africa. 20:00 stays the last, as it was before time zones were kept.
  */
-export const STREAK_REMINDER_FROM_UTC_HOUR = 18;
+export const REMINDER_RUN_UTC_HOURS = [1, 10, 14, 17, 20] as const;
+/** A run from this UTC hour on is the day's last: the last chance before a streak ends. */
+export const LAST_RUN_UTC_HOUR = 20;
+/** Local evening, when a reminder is welcome: from 5 PM to midnight. */
+export const EVENING_FROM_LOCAL_HOUR = 17;
+/** Before this local hour it is night: the day's last run wakes no one up. */
+export const DAY_FROM_LOCAL_HOUR = 9;
+
+/**
+ * Whether this run reminds a player in `timeZone`: in their evening; else, at
+ * the day's last run, when their time zone is unknown or it is daytime there
+ * (the zones no run reaches in the evening, such as Hawaii). Never at night.
+ */
+export function reminderDue(timeZone: string | null | undefined, now: Date): boolean {
+  const hour = localHour(now, timeZone);
+  const lastRun = now.getUTCHours() >= LAST_RUN_UTC_HOUR;
+  if (hour === null) return lastRun;
+  if (hour >= EVENING_FROM_LOCAL_HOUR) return true;
+  return lastRun && hour >= DAY_FROM_LOCAL_HOUR;
+}
+
+/** "9:00 AM", the coming midnight UTC on the player's own clock, or null for an unknown zone. */
+function localTimeOf(at: Date, timeZone: string | null | undefined): string | null {
+  if (!timeZone || localHour(at, timeZone) === null) return null;
+  return new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(
+    at,
+  );
+}
+
 /** Free-pack reminders wait until the player has been away this long. */
 export const FREE_PACK_AWAY_MS = 20 * HOUR_MS;
 /** Players away longer than this are no longer reminded. */
@@ -155,7 +191,6 @@ export async function sendStreakReminders(
   now: Date = new Date(),
   stopAt = Date.now() + RUN_BUDGET_MS,
 ): Promise<number> {
-  if (now.getUTCHours() < STREAK_REMINDER_FROM_UTC_HOUR) return 0;
   const today = utcDayStart(now);
   let sent = 0;
   let after: string | undefined;
@@ -182,6 +217,7 @@ function streakCandidates(today: Date, after?: string) {
       dailyStreakBest: true,
       lastDailyClaimDate: true,
       dailyStreakGraceUsed: true,
+      timeZone: true,
     },
     orderBy: { id: 'asc' },
     ...(after ? { cursor: { id: after }, skip: 1 } : {}),
@@ -195,24 +231,29 @@ async function remindStreaks(
   stopAt: number,
 ): Promise<number> {
   const today = utcDayStart(now);
-  const due = candidates.filter((user) =>
-    streakBreaksTonight(
-      {
-        streak: user.dailyStreak,
-        best: user.dailyStreakBest,
-        lastClaimDate: user.lastDailyClaimDate,
-        graceUsed: user.dailyStreakGraceUsed,
-      },
-      now,
-    ),
+  const due = candidates.filter(
+    (user) =>
+      reminderDue(user.timeZone, now) &&
+      streakBreaksTonight(
+        {
+          streak: user.dailyStreak,
+          best: user.dailyStreakBest,
+          lastClaimDate: user.lastDailyClaimDate,
+          graceUsed: user.dailyStreakGraceUsed,
+        },
+        now,
+      ),
   );
   const devices = await pushDevices(due.map((user) => user.id));
   const dayKey = today.toISOString().slice(0, 10);
   // Midnight UTC is the morning in Asia and the afternoon in America: say how long is left.
   const hours = Math.max(1, Math.round((today.getTime() + DAY_MS - now.getTime()) / 3_600_000));
   const left = hours === 1 ? 'an hour' : `${hours} hours`;
+  const ends = new Date(today.getTime() + DAY_MS);
   return remindEach(due, 'STREAK', stopAt, (user) => {
     const days = user.dailyStreak;
+    const yourTime = localTimeOf(ends, user.timeZone);
+    const when = yourTime ? `at ${yourTime} your time (midnight UTC)` : 'at midnight UTC';
     return remind(
       user,
       'STREAK',
@@ -221,7 +262,7 @@ async function remindStreaks(
       {
         subject: `Your ${days}-day WikiDecks streak ends soon`,
         heading: `Keep your ${days}-day streak`,
-        body: `Your daily streak ends at midnight UTC, about ${left} after this email was sent, unless you check in today. It takes one tap on the Packs page, and day 7 pays the most.`,
+        body: `Your daily streak ends ${when}, about ${left} after this email was sent, unless you check in before then. It takes one tap on the Packs page, and day 7 pays the most.`,
         cta: 'Check in now',
         path: '/pack',
       },
@@ -286,6 +327,7 @@ function awayPlayers(now: Date, after?: string) {
       lastPackRefillAt: true,
       subscriptionTier: true,
       subscriptionExpiresAt: true,
+      timeZone: true,
     },
     orderBy: { id: 'asc' },
     ...(after ? { cursor: { id: after }, skip: 1 } : {}),
@@ -298,8 +340,9 @@ async function remindFreePacks(
   now: Date,
   stopAt: number,
 ): Promise<number> {
-  const devices = await pushDevices(candidates.map((user) => user.id));
-  return remindEach(candidates, 'FREE_PACK', stopAt, async (user) => {
+  const due = candidates.filter((user) => reminderDue(user.timeZone, now));
+  const devices = await pushDevices(due.map((user) => user.id));
+  return remindEach(due, 'FREE_PACK', stopAt, async (user) => {
     if (!user.lastSeenAt) return false;
     const packs = computeBoosters(
       user.freeBoosters,

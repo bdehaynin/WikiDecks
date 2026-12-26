@@ -19,8 +19,8 @@ export interface PackArt {
 }
 
 export const STANDARD_PACK_ART: PackArt = {
-  front: '/img/packs/standard-iridescent-front.png',
-  back: '/img/packs/standard-iridescent-back.png',
+  front: '/img/packs/standard-iridescent-front.webp',
+  back: '/img/packs/standard-iridescent-back.webp',
 };
 
 export const PRO_PACK_ART: PackArt = {

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { CalendarCheck, Check, Flame, Gift, Loader2, ShieldCheck } from 'lucide-react';
+import { CalendarCheck, Check, Flame, Gift, Heart, Loader2, ShieldCheck } from 'lucide-react';
 
 import {
   ApiError,
@@ -21,7 +21,10 @@ import {
   discoverCard,
   errorMessage,
   getDailyCheckIn,
+  getWishlistStatus,
+  listAuctions,
   toDisplayCard,
+  wantWishlistCard,
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
@@ -266,6 +269,104 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
   );
 }
 
+type MarketState =
+  | { kind: 'checking' }
+  | { kind: 'listed' }
+  | { kind: 'unlisted'; cardId: string; wished: boolean; saving: boolean; onWant: () => void };
+
+/**
+ * Whether the card of the day is up for auction right now. When nobody sells
+ * it, a market link would only open "No auctions match", so the panel offers
+ * the wishlist instead: wishlisted cards alert the player when one is listed.
+ */
+function useMarketOrWishlist(face: DisplayCard | null): MarketState {
+  const [listed, setListed] = useState<boolean | null>(null);
+  const [wished, setWished] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const { notify } = useToast();
+  const cardId = face && face.id !== face.wikiTitle ? face.id : null;
+  const title = face?.wikiTitle ?? null;
+  const displayTitle = face?.displayTitle ?? null;
+
+  useEffect(() => {
+    if (!title || !displayTitle) return;
+    let cancelled = false;
+    setListed(null);
+    Promise.all([
+      listAuctions({ q: displayTitle, limit: 24 }).then(({ auctions }) =>
+        auctions.some((auction) => auction.card.wikiTitle === title),
+      ),
+      cardId ? getWishlistStatus(cardId).then((status) => status.wished) : Promise.resolve(false),
+    ])
+      .then(([isListed, isWished]) => {
+        if (cancelled) return;
+        setListed(isListed);
+        setWished(isWished);
+      })
+      // Unknown: keep the market link, as before.
+      .catch(() => !cancelled && setListed(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [title, displayTitle, cardId]);
+
+  const onWant = useCallback(() => {
+    if (!cardId || saving) return;
+    setSaving(true);
+    wantWishlistCard(cardId)
+      .then(() => {
+        setWished(true);
+        notify("Added to your wishlist. We'll tell you when one is listed.", 'success');
+      })
+      .catch((error: unknown) =>
+        notify(errorMessage(error, 'Could not add it to your wishlist.'), 'error'),
+      )
+      .finally(() => setSaving(false));
+  }, [cardId, saving, notify]);
+
+  if (listed === null) return { kind: 'checking' };
+  if (listed || !cardId) return { kind: 'listed' };
+  return { kind: 'unlisted', cardId, wished, saving, onWant };
+}
+
+function MarketOrWishlist({
+  market,
+  href,
+  listedLabel,
+}: {
+  market: MarketState;
+  href: string;
+  listedLabel: string;
+}) {
+  if (market.kind === 'checking') return null;
+  if (market.kind === 'listed') {
+    return (
+      <Link href={href} className="font-medium text-blue-600 hover:underline dark:text-blue-400">
+        {listedLabel}
+      </Link>
+    );
+  }
+  if (market.wished) {
+    return (
+      <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-300">
+        <Heart className="h-3.5 w-3.5 fill-current" aria-hidden />
+        On your wishlist
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={market.onWant}
+      disabled={market.saving}
+      className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline disabled:opacity-60 dark:text-blue-400"
+    >
+      <Heart className="h-3.5 w-3.5" aria-hidden />
+      Not on sale yet: add to wishlist
+    </button>
+  );
+}
+
 /** Card faces already read this session, so reopening the panel is instant. */
 const faceCache = new Map<string, DisplayCard>();
 
@@ -283,6 +384,9 @@ function CardOfTheDay({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const { isPro } = usePlayer();
   const marketHref = `/auctions?${new URLSearchParams({ q: card.displayTitle })}`;
+  const checked = useMarketOrWishlist(card.owned ? null : face);
+  // A card that could not be read keeps the plain market link.
+  const market: MarketState = failed ? { kind: 'listed' } : checked;
 
   useEffect(() => {
     if (faceCache.has(card.title)) return;
@@ -342,22 +446,16 @@ function CardOfTheDay({
           </p>
         ) : claimedToday ? (
           <p className="text-xs text-ink-secondary">
-            <Link
+            <MarketOrWishlist
+              market={market}
               href={marketHref}
-              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-            >
-              Find this one on the market
-            </Link>
+              listedLabel="Find this one on the market"
+            />
           </p>
         ) : (
           <p className="text-xs text-ink-secondary">
             Own it for +{bonus} WikiCoins at check-in.{' '}
-            <Link
-              href={marketHref}
-              className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-            >
-              Look on the market
-            </Link>
+            <MarketOrWishlist market={market} href={marketHref} listedLabel="Look on the market" />
           </p>
         )}
       </div>

@@ -12,7 +12,7 @@ import {
   soldEmail,
   type NoticeRecipient,
 } from './email-notices';
-import { streakBreaksTonight } from './reminders';
+import { reminderDue, streakBreaksTonight } from './reminders';
 
 const player: NoticeRecipient = {
   id: 'cmplayer123',
@@ -182,5 +182,31 @@ describe('sold email', () => {
     const email = renderNoticeEmail(player, 'SOLD', content, 'https://wiki-decks.com');
     expect(email.html).toContain('&lt;b&gt;Bold&lt;/b&gt;');
     expect(email.html).not.toContain('<b>Bold</b>');
+  });
+});
+
+describe('reminderDue', () => {
+  const at = (iso: string) => new Date(iso);
+
+  it('reaches each player in their own evening', () => {
+    // 10:00 UTC is 7 PM in Tokyo, 2 AM in Los Angeles.
+    expect(reminderDue('Asia/Tokyo', at('2026-12-17T10:00:00Z'))).toBe(true);
+    expect(reminderDue('America/Los_Angeles', at('2026-12-17T10:00:00Z'))).toBe(false);
+    // 01:00 UTC is 5 PM in Los Angeles.
+    expect(reminderDue('America/Los_Angeles', at('2026-12-18T01:00:00Z'))).toBe(true);
+    expect(reminderDue('Europe/Paris', at('2026-12-17T17:30:00Z'))).toBe(true);
+  });
+
+  it('never wakes anyone up, even at the last run', () => {
+    // 20:00 UTC is 5 AM in Tokyo.
+    expect(reminderDue('Asia/Tokyo', at('2026-12-17T20:00:00Z'))).toBe(false);
+  });
+
+  it('leaves the last run to unknown zones and to daytime zones no evening run reaches', () => {
+    expect(reminderDue(null, at('2026-12-17T10:00:00Z'))).toBe(false);
+    expect(reminderDue(null, at('2026-12-17T20:15:00Z'))).toBe(true);
+    // 20:00 UTC is 10 AM in Honolulu.
+    expect(reminderDue('Pacific/Honolulu', at('2026-12-17T20:00:00Z'))).toBe(true);
+    expect(reminderDue('Pacific/Honolulu', at('2026-12-17T14:00:00Z'))).toBe(false);
   });
 });
