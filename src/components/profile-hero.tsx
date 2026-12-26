@@ -73,8 +73,8 @@ export function ProfileHero({
             style={{ objectPosition: `50% ${cover.focalY}%` }}
             className={cn('h-full w-full object-cover', blurred && 'scale-125 blur-2xl')}
           />
-          {/* Keeps the text readable over a bright picture. */}
-          <div className="absolute inset-0 bg-black/60 sm:bg-transparent sm:bg-gradient-to-r sm:from-black/75 sm:via-black/55 sm:to-black/45" />
+          {/* 65% black keeps every line at 4.5:1 or better, even on a pure white picture. */}
+          <div className="absolute inset-0 bg-black/65" />
         </div>
       ) : null}
       <div className={cn('space-y-3', preview ? 'px-4 py-3' : 'p-4 sm:p-5')}>
