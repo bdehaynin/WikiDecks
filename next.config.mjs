@@ -37,6 +37,13 @@ const nextConfig = {
   poweredByHeader: false,
 
   /**
+   * Titles, descriptions and canonical links go in <head> for every visitor. By default
+   * Next.js streams them into <body> for most of them, Google included, and a canonical
+   * link found there is ignored.
+   */
+  htmlLimitedBots: /.*/,
+
+  /**
    * Card artwork is hot-linked straight from Wikimedia Commons via the
    * Page Summary API, so `next/image` needs to be allowed to optimise those
    * hosts. Without this every card image silently renders unoptimised.
