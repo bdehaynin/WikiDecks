@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
-import { formatCount } from '@/lib/format';
+import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
 import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
@@ -310,7 +310,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           {hub ? (
             <p className="mt-4 text-xs text-ink-muted">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} friend challenges sent today ·
-              resets at midnight UTC
+              resets at {formatClock(nextUtcDay())}
             </p>
           ) : null}
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
@@ -422,7 +422,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             {friends.length && hub && hub.challengeQuota.used >= hub.challengeQuota.limit ? (
               <p className="text-center text-xs text-ink-muted">
                 {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets
-                at midnight UTC
+                at {formatClock(nextUtcDay())}
               </p>
             ) : null}
             {!friends.length && !friendsRead ? (

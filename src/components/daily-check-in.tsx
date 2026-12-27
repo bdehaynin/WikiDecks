@@ -32,7 +32,7 @@ import { serverNow } from '@/lib/server-clock';
 import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
-import { formatClock } from '@/lib/format';
+import { formatClock, nextUtcDay } from '@/lib/format';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { claimOrigin, flyCoins } from './coin-flight';
 import { ModalShell } from './modal-shell';
@@ -45,8 +45,7 @@ const CLAIM_ID = 'daily-check-in';
 
 /** Local time of the next UTC midnight, when a new check-in opens. */
 export function nextCheckInTime(now: Date = new Date()): string {
-  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  return formatClock(next);
+  return formatClock(nextUtcDay(now));
 }
 
 export function DailyCheckInChip() {

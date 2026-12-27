@@ -93,6 +93,11 @@ export function formatClock(value: string | Date): string {
   return new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+/** The next midnight UTC, when check-ins, quests and daily limits start over. */
+export function nextUtcDay(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
 /**
  * The day to print above a chat message, or null when the message before it was
  * sent the same day. In the reader's time zone, like `formatClock`.

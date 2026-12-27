@@ -11,6 +11,8 @@
  * - the Hall of Fame keeps long-gone players apart, as Legends.
  */
 
+import { nextUtcDay } from './format';
+
 /** Podium places on every board. */
 export const PODIUM_SIZE = 3;
 
@@ -74,6 +76,11 @@ export function formatTimeLeft(ms: number): string {
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${minutes % 60}m`;
   return `${minutes}m`;
+}
+
+/** `5h 20m`: time until daily limits start over, for messages written on the server. */
+export function untilTomorrow(now: Date = new Date()): string {
+  return formatTimeLeft(nextUtcDay(now).getTime() - now.getTime());
 }
 
 /**
