@@ -60,7 +60,7 @@ import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ContestPrizePackStrip, useContestPrizePacks } from './contest-prize-pack';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
-import { ProCard } from './standard-boosters-panel';
+import { ProCard } from './pro-card';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';

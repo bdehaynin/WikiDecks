@@ -63,7 +63,7 @@ import { usePlayer } from './player-provider';
 import { Switch } from './switch';
 import { useToast } from './toast-provider';
 import { CurrencySelector, usePrices } from './price-provider';
-import { ProCard } from './standard-boosters-panel';
+import { ProCard } from './pro-card';
 import { CoinBundleRows } from './store-offers';
 import { WikicoinIcon } from './wikicoin-icon';
 

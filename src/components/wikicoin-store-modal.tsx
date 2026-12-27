@@ -18,7 +18,7 @@ import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
 import { usePrices, usePurchaseLock } from './price-provider';
-import { ProCard } from './standard-boosters-panel';
+import { ProCard } from './pro-card';
 import { CoinBundleRows, GiftProOffer } from './store-offers';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
