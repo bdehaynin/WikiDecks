@@ -78,6 +78,7 @@ import { stripTagHashes, TAG_MAX_LENGTH, uniqueTags } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
@@ -169,7 +170,11 @@ export function CollectionView() {
   const [gridSize, setGridSize] = useCardGridSize();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const [data, setData] = useState<CollectionResponse | null>(kept?.data ?? null);
+  // Without a place to go back to, the first page as last seen shows while it is read again.
+  const playerId = session?.user?.id;
+  const [data, setData] = useState<CollectionResponse | null>(
+    () => kept?.data ?? lastAnswer<CollectionResponse>('collection', playerId),
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { notify } = useToast();
@@ -182,6 +187,17 @@ export function CollectionView() {
   const starTaps = useRef(0);
   const starsSaving = useRef(0);
   const starsStale = useRef(false);
+
+  const plain =
+    sortBy === 'rarity' &&
+    !debouncedSearch &&
+    rarities.size === 0 &&
+    !favoritesOnly &&
+    !duplicatesOnly &&
+    !shinyOnly &&
+    tagFilter.length === 0 &&
+    !category;
+  const loadedPlain = useRef(false);
 
   const load = useCallback(
     async (nextOffset = 0, withStats = nextOffset === 0) => {
@@ -221,6 +237,7 @@ export function CollectionView() {
           return;
         }
 
+        loadedPlain.current = plain;
         // Each page replaces the grid; retain summary statistics on later pages.
         setData((current) => ({ ...payload, stats: payload.stats ?? current?.stats }));
         setPageIndex(Math.floor(nextOffset / PAGE_LIMIT));
@@ -256,6 +273,7 @@ export function CollectionView() {
       favoritesOnly,
       duplicatesOnly,
       shinyOnly,
+      plain,
     ],
   );
 
@@ -273,6 +291,11 @@ export function CollectionView() {
     window.addEventListener('online', again);
     return () => window.removeEventListener('online', again);
   }, [error, data, load]);
+  useEffect(() => {
+    // Not while the cards of a filter just cleared are still on screen.
+    if (plain && loadedPlain.current && pageIndex === 0 && data && !isLoading)
+      keepAnswer('collection', playerId, data);
+  }, [plain, pageIndex, data, isLoading, playerId]);
   useEffect(() => {
     keep({
       search: debouncedSearch,
