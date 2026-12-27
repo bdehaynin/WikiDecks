@@ -22,6 +22,7 @@ import {
   COUNTRY_ALIASES,
   FEATURES,
   FOODS,
+  KINDRED,
   LIVING_THINGS,
   OCCUPATIONS,
   SPORTS,
@@ -158,7 +159,8 @@ function definition(sentence: string): string {
 }
 
 /** "First oversize racquet to be [manufactured]": what is left hanging where the sentence was cut. */
-const DANGLING = /(?:\s(?:to be|being|be|to|first|originally|and|or|as|by|of|in|for|with|now))+$/i;
+const DANGLING =
+  /(?:\s(?:to be|having been|having|being|be|to|first|originally|and|or|as|by|of|in|for|with|now))+$/i;
 
 function definitionPart(cut: string): string {
   const phrase = cut.replace(DANGLING, '');
@@ -1042,6 +1044,26 @@ function distance(answer: string, other: string): number {
 /** Never beside someone's name, right or wrong. */
 const ADULT = /\b(?:porn\w*|softcore|hardcore film|erotic\w*|sex\w*|adult (?:film|model))\b/i;
 
+/** Three known subjects of the same field: "Particle of light" beside "Attraction of masses". */
+function kindredOptions({ article, description, random }: Facts): string[] {
+  const group = KINDRED.find(({ field }) => field.test(description));
+  if (!group) return [];
+  const fits = group.subjects.filter(
+    (subject) =>
+      !sharesWord(subject.name, article.title) &&
+      !sharesWord(subject.description, article.title) &&
+      !mentions(subject.description, article.title),
+  );
+  // What the whole field has in common does not make two descriptions alike.
+  const own = description.replace(/\b(?:planet|organ|gland|music|musical|genre)\b/gi, '');
+  const picked: string[] = [];
+  for (const { description: text } of shuffled(fits, random)) {
+    if (picked.length === 3) break;
+    if (!sharesWord(text, own)) picked.push(text);
+  }
+  return picked.length === 3 ? picked : [];
+}
+
 /** "What is it?" with three other articles' own descriptions as the wrong options. */
 function descriptionQuestion(facts: Facts): Draft | null {
   const { description, article } = facts;
@@ -1060,8 +1082,12 @@ function descriptionQuestion(facts: Facts): Draft | null {
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.
-  if (!facts.lax && kind === 'thing') return null;
-  const picked: string[] = [];
+  const kindred =
+    kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
+      ? kindredOptions(facts)
+      : [];
+  if (!facts.lax && kind === 'thing' && !kindred.length) return null;
+  const picked = kindred;
   const pool = shuffled(facts.others, facts.random)
     .map(outline)
     .filter(

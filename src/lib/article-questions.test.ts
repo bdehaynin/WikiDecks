@@ -353,6 +353,31 @@ describe('questions about an article', () => {
     );
   });
 
+  it('sets a known subject among others of its field', () => {
+    const gravity = {
+      title: 'Gravity',
+      description: 'Attraction of masses and energy',
+      snippet: 'In physics, gravity is an attraction.',
+    };
+    const village = [1, 2, 3].map((i) => ({
+      title: `Village ${i}`,
+      description: `Village number ${i} in Poland`,
+      snippet: '',
+    }));
+    const asked = all(gravity, village);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const question of asked) expect(question.options.join()).not.toContain('Village');
+    const brain = {
+      title: 'Brain',
+      description: 'Organ central to the nervous system',
+      snippet: 'The brain is an organ.',
+    };
+    for (const question of all(brain, village)) {
+      expect(new Set(question.options).size).toBe(4);
+      expect(question.options.join()).not.toContain('Village');
+    }
+  });
+
   it('knows a famous person whose year of birth was cut from the categories', () => {
     const pool = ['Polish chemist', 'French general', 'Indian poet', 'Danish astronomer'].map(
       (description, i) => ({
