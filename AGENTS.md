@@ -309,3 +309,5 @@ One line each, newest last.
   conditioning in themed packs. After a change to a theme rule, read its live Legendary and Ultra Rare cards.
 - 2026-12-27: Next.js streams titles and canonical links into <body>, where Google ignores a canonical. Keep
   `htmlLimitedBots: /.*/` in `next.config.mjs`.
+- 2026-12-27: Firefox and Safari ignore `<link rel="preload" as="fetch">` for a request the sign-in library
+  makes, and ask twice. Count requests at the server in all three engines (see `early-session.ts`).

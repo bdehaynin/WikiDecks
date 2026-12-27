@@ -12,6 +12,7 @@ import { ToastProvider } from '@/components/toast-provider';
 import { TranslationGuard } from '@/components/translation-guard';
 
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
+import { EARLY_SESSION_SCRIPT } from '@/lib/early-session';
 import { siteOrigin } from '@/lib/site';
 import { THEME_SCRIPT } from '@/lib/theme-script';
 
@@ -99,14 +100,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   for (const href of PRELOADED_FONTS) {
     preload(href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
   }
-  // Every page waits for this answer before it asks for its own content. Asked for with the
-  // HTML, it is there when the code starts; `useSession` picks it up instead of asking again.
-  preload('/api/auth/session', { as: 'fetch', crossOrigin: 'anonymous' });
   return (
     // The script below sets the theme on <html> before React runs.
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: `${THEME_SCRIPT};${EARLY_SESSION_SCRIPT}` }} />
       </head>
       <body className="min-h-screen font-sans">
         {/*
