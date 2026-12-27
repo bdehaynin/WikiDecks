@@ -308,7 +308,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="pb-16 pt-4 outline-none xl:pt-2 max-xl:[html[data-season]_&]:pt-6"
           >
             <WelcomeNameBubble />
-            {children}
+            {/*
+              Never straight inside <main>: when the page's content arrives a moment late, the
+              React inside Next.js 15.5 starts <main> again, takes its first child for it, and
+              draws the whole site again (error 418). React 19.3 has this fixed.
+            */}
+            <Fragment>{children}</Fragment>
           </main>
 
           <footer

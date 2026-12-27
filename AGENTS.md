@@ -313,3 +313,6 @@ One line each, newest last.
   makes, and ask twice. Count requests at the server in all three engines (see `early-session.ts`).
 - 2026-12-27: an ordinary state update in a layout provider, before the page's code is there, makes React
   replace the drawn page with its loading screen. Load such data in `startTransition` (`auth-provider.tsx`).
+- 2026-12-27: `{children}` straight inside an HTML element of a client layout makes the React inside Next.js 15.5
+  redraw the whole site when that content arrives a moment late (error 418, 1 page open in 250). Wrap it in a
+  `<Fragment>` (`app-shell.tsx`). Look for rare errors with hundreds of page opens, not one.
