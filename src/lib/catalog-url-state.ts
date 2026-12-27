@@ -73,3 +73,20 @@ export function catalogUrlSearch(state: CatalogUrlState): string {
   const search = params.toString();
   return search ? `?${search}` : '';
 }
+
+/** The request behind one page of the full catalog. */
+export function catalogIndexPath(
+  { q, sort, rarities }: Pick<CatalogUrlState, 'q' | 'sort' | 'rarities'>,
+  cursor: string | null = null,
+): string {
+  const params = new URLSearchParams({ q, sort, rarities: rarities.join(','), limit: '60' });
+  if (cursor) params.set('cursor', cursor);
+  return `/api/catalog/index?${params}`;
+}
+
+/** What the full catalog can sort by: it has no DEF order, and a search has no ATK order. */
+export function catalogIndexSort(sort: CatalogSort, q: string) {
+  if (sort === 'def-desc' || sort === 'def-asc') return 'rarity';
+  if (q.trim() && (sort === 'atk-desc' || sort === 'atk-asc')) return 'name-asc';
+  return sort;
+}

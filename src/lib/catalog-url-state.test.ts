@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { catalogUrlSearch, DEFAULT_CATALOG_STATE, parseCatalogUrlState } from './catalog-url-state';
+import {
+  catalogUrlSearch,
+  DEFAULT_CATALOG_STATE,
+  parseCatalogUrlState,
+  catalogIndexPath,
+  catalogIndexSort,
+} from './catalog-url-state';
 
 describe('catalog address state', () => {
   it('keeps plain /catalog for the defaults', () => {
@@ -34,5 +40,16 @@ describe('catalog address state', () => {
     const state = parseCatalogUrlState({ q: ['x'.repeat(300), 'y'], wishlist: ['1', '0'] });
     expect(state.q).toHaveLength(200);
     expect(state.wishlist).toBe(true);
+  });
+});
+
+describe('catalogIndexPath', () => {
+  it('asks for what the filters say, with a sort the full catalog has', () => {
+    const state = parseCatalogUrlState({ q: 'moon', rarity: 'legendary', sort: 'atk-desc' });
+    expect(catalogIndexPath({ ...state, sort: catalogIndexSort(state.sort, state.q) })).toBe(
+      '/api/catalog/index?q=moon&sort=name-asc&rarities=LEGENDARY&limit=60',
+    );
+    expect(catalogIndexSort('def-asc', '')).toBe('rarity');
+    expect(catalogIndexSort('atk-asc', ' ')).toBe('atk-asc');
   });
 });

@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSession } from 'next-auth/react';
 
-import { EARLY_SESSION_SCRIPT, SESSION_URL } from './early-session';
+import { request } from './api-client';
+import { askEarlyScript, EARLY_SESSION_SCRIPT, SESSION_URL } from './early-session';
 
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -53,5 +54,25 @@ describe('EARLY_SESSION_SCRIPT', () => {
     expect(server).toHaveBeenLastCalledWith('/api/daily', options);
     await fetch(SESSION_URL);
     expect(server).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives a page's first request its answer, once and while it is fresh", async () => {
+    const url = '/api/catalog/index?q=%22a%22&limit=60';
+    let n = 0;
+    server.mockImplementation(async (asked: string) => answer({ n: asked === url ? ++n : 0 }));
+    run();
+    new Function(askEarlyScript(url))();
+    expect(await request(url)).toEqual({ n: 1 });
+    expect(await request(url)).toEqual({ n: 2 });
+
+    new Function(askEarlyScript(url))();
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    expect(await request(url)).toEqual({ n: 4 });
+    clock.mockRestore();
+  });
+
+  it('cannot be broken out of by an address', () => {
+    expect(askEarlyScript('/x?</script>')).not.toContain('</script>');
   });
 });
