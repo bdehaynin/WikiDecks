@@ -11,6 +11,7 @@ import { serverNow } from '@/lib/server-clock';
 import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { NoFriendMatches, NoFriendsYet } from '@/components/player-picker-modal';
 import { UserAvatar } from '@/components/user-avatar';
 import { LoadError } from '@/components/load-error';
 import { ModalShell } from '@/components/modal-shell';
@@ -227,6 +228,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   // Keeps its place while the page loads: appearing later, it pushed "Challenge a friend" down and
   // took the tap meant for it.
   const quickMatchShown = hub ? Boolean(hub.quickMatch) : !error;
+  const matching = friends.filter((f) =>
+    f.username.toLowerCase().includes(search.trim().toLowerCase()),
+  );
   return (
     <BattleGate>
       <div className="space-y-6">
@@ -360,23 +364,24 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'friends' ? (
           <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                aria-hidden
-              />
-              <input
-                type="search"
-                aria-label="Search friends"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search friends…"
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 pl-9 text-ink"
-              />
-            </div>
-            <ul className="max-h-80 space-y-2 overflow-y-auto">
-              {friends
-                .filter((f) => f.username.toLowerCase().includes(search.toLowerCase()))
+            {friends.length ? (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                  aria-hidden
+                />
+                <input
+                  type="search"
+                  aria-label="Search friends"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search friends…"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 pl-9 text-ink"
+                />
+              </div>
+            ) : null}
+            <ul className="max-h-80 space-y-2 overflow-y-auto empty:hidden">
+              {matching
                 // Friends who can answer now come first.
                 .sort((a, b) => Number(b.online) - Number(a.online))
                 .map((f) => (
@@ -412,6 +417,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   </li>
                 ))}
             </ul>
+            {friends.length && !matching.length ? <NoFriendMatches /> : null}
             {friends.length && hub && hub.challengeQuota.used >= hub.challengeQuota.limit ? (
               <p className="text-center text-xs text-ink-muted">
                 {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets
@@ -424,11 +430,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 <span className="sr-only">Loading friends</span>
               </p>
             ) : !friends.length ? (
-              <p className="text-sm text-ink-muted">
-                <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">
-                  Find friends
-                </Link>
-              </p>
+              <NoFriendsYet />
             ) : null}
           </ModalShell>
         ) : null}

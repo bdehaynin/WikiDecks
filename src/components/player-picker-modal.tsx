@@ -30,6 +30,28 @@ function byPresenceThenName(a: FriendView, b: FriendView): number {
   return a.username.localeCompare(b.username, undefined, { sensitivity: 'base' });
 }
 
+/** What a window that picks a friend shows a player who has none. */
+export function NoFriendsYet({ onLeave }: { onLeave?: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-lg bg-surface-sunken px-3 py-5 text-center ring-1 ring-surface-border">
+      <p className="text-sm text-ink-body">No friends yet.</p>
+      <Link href="/friends" onClick={onLeave} className="btn-primary">
+        <UserPlus className="h-4 w-4" aria-hidden />
+        Find friends
+      </Link>
+    </div>
+  );
+}
+
+/** The same box for a name that finds nobody. */
+export function NoFriendMatches() {
+  return (
+    <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
+      No friend matches that name.
+    </p>
+  );
+}
+
 export function PlayerPickerModal({
   onClose,
   onPick,
@@ -113,13 +135,7 @@ export function PlayerPickerModal({
             <span className="sr-only">Loading friends</span>
           </div>
         ) : friends.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg bg-surface-sunken px-3 py-5 text-center ring-1 ring-surface-border">
-            <p className="text-sm text-ink-body">No friends yet.</p>
-            <Link href="/friends" onClick={onClose} className="btn-primary">
-              <UserPlus className="h-4 w-4" aria-hidden />
-              Find friends
-            </Link>
-          </div>
+          <NoFriendsYet onLeave={onClose} />
         ) : (
           <>
             <div className="relative shrink-0">
@@ -182,9 +198,7 @@ export function PlayerPickerModal({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
-                No friend matches that name.
-              </p>
+              <NoFriendMatches />
             )}
           </>
         )}
