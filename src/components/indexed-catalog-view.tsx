@@ -197,6 +197,7 @@ export function IndexedCatalogView({
   const [opening, setOpening] = useState<number | null>(null);
   const requestId = useRef(0);
   const openingId = useRef(0);
+  const needsSignIn = wishlistOnly && status === 'unauthenticated';
   const effectiveSort = wishlistOnly ? sort : catalogIndexSort(sort, q);
   const load = useCallback(
     async (cursor: string | null = null) => {
@@ -422,7 +423,17 @@ export function IndexedCatalogView({
           </Link>
         </p>
       ) : null}
-      {error ? (
+      {needsSignIn ? (
+        <EmptyState
+          icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
+          title="Sign in to see your wishlist"
+          action={
+            <Link href="/login?callbackUrl=%2Fcatalog%3Fwishlist%3D1" className="btn-primary">
+              Sign in
+            </Link>
+          }
+        />
+      ) : error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-700 dark:text-red-200">
           {error}{' '}
           <button className="btn-ghost ml-3" onClick={() => void load()}>
@@ -430,10 +441,10 @@ export function IndexedCatalogView({
           </button>
         </p>
       ) : null}
-      {busy && !articles.length ? (
+      {busy && !articles.length && !needsSignIn ? (
         <CardGridLoading size={gridSize} label="Loading catalog" />
       ) : null}
-      {!busy && !articles.length && !error ? (
+      {!busy && !articles.length && !error && !needsSignIn ? (
         <EmptyState
           icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={
