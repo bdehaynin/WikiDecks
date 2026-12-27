@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache, type CSSProperties } from 'react';
+import { preload } from 'react-dom';
 
 import { CardPageActions } from '@/components/card-page-actions';
 import { CardPagePitch } from '@/components/card-page-pitch';
@@ -9,6 +10,7 @@ import { NewcomerOnly } from '@/components/newcomer-only';
 import { ReaderDuel } from '@/components/reader-duel';
 import { WikiCard } from '@/components/wiki-card';
 import { APP_NAME } from '@/lib/brand';
+import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { cn } from '@/lib/cn';
 import {
   cardPageDescription,
@@ -69,12 +71,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CardSharePage({ params }: Props) {
   const card = await loadCard((await params).id);
   if (!card) notFound();
+  // The card is what the visitor came for: its background goes ahead of the page's code.
+  preload(cardBackgroundUrl(card.rarity), { as: 'image', fetchPriority: 'high' });
 
   const { carousel, features } = await getLandingCards();
-  const others = [...carousel, ...features]
-    .filter((other) => other.wikiTitle !== card.wikiTitle)
-    // Dozens of category names per card that this page never shows.
-    .map((other) => ({ ...other, categories: [] }));
+  const others = [...carousel, ...features].filter((other) => other.wikiTitle !== card.wikiTitle);
   const rounds = readerRounds(card, others);
   const played = new Set(rounds.flat().map((other) => other.wikiTitle));
   const reportHref = reportCardHref(card);
