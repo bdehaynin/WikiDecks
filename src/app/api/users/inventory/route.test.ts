@@ -67,6 +67,11 @@ describe('GET /api/users/inventory', () => {
     );
   });
 
+  it('forwards paging by stack', async () => {
+    await GET(get('?userId=u-1&piles=1'));
+    expect(mockedInventory).toHaveBeenLastCalledWith('u-1', { piles: true, sort: 'date-added' });
+  });
+
   it('forwards a known rarity and ignores an unknown one', async () => {
     await GET(get('?userId=u-1&rarity=RARE'));
     expect(mockedInventory).toHaveBeenLastCalledWith('u-1', { rarity: 'RARE', sort: 'date-added' });

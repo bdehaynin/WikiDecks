@@ -28,8 +28,8 @@ export function ProfileTopCards({ userId, onSeeAll }: { userId: string; onSeeAll
   useEffect(() => {
     let cancelled = false;
     setCards([]);
-    // A few more than shown, because copies of one card come one after the other.
-    getPublicInventory(userId, { sort: 'rarity', limit: 16, facets: false }).then(
+    // Twice as many as shown, because a shiny copy is a pile of its own.
+    getPublicInventory(userId, { sort: 'rarity', limit: 8, piles: true, facets: false }).then(
       (result) => {
         if (cancelled) return;
         const seen = new Set<string>();

@@ -172,7 +172,7 @@ export function ProfileCustomize({
         if (!stale) setError(errorMessage(cause, 'Could not load your choices.'));
       });
     // Only a shortcut: without it the full picker is still there.
-    getCollection({ sort: 'rarity', limit: 40, offset: 0, facets: false })
+    getCollection({ sort: 'rarity', limit: 40, offset: 0, piles: true, facets: false })
       .then((result) => {
         if (stale) return;
         setNoCards(result.cards.length === 0);

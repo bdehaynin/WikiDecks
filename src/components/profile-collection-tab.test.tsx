@@ -114,6 +114,26 @@ describe('ProfileCollectionTab', () => {
     expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
   });
 
+  it('stacks duplicates and pages by stack', async () => {
+    mockedInventory.mockResolvedValue({
+      ...BOARD,
+      cards: [{ ...inventoryCard('c-1', 'Ada Lovelace'), pileCount: 7 }],
+      totalCount: 9,
+      pileTotal: 3,
+      returnedCount: 1,
+    });
+    render(<ProfileCollectionTab userId="u-pal" />);
+    expect((await screen.findByLabelText('7 copies')).textContent).toBe('+6');
+    expect(screen.getByText('Showing 1 of 3 stacks.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (2 remaining)' }));
+    await waitFor(() =>
+      expect(mockedInventory).toHaveBeenLastCalledWith(
+        'u-pal',
+        expect.objectContaining({ piles: true, offset: 1 }),
+      ),
+    );
+  });
+
   it('grids cards with tag pills and the friend tag filter', async () => {
     mockedInventory.mockResolvedValue({
       ...BOARD,

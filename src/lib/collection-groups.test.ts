@@ -164,9 +164,13 @@ describe('pileWindow', () => {
 
   it('pages by pile, never cutting one in two', () => {
     const copies = [...pile('a', 3), ...pile('a', 1, true), ...pile('b', 2), ...pile('c', 1)];
-    expect(pileWindow(copies, 0, 2)).toEqual({ ids: ['a0', 'a1', 'a2', 'a*0'], pileTotal: 4 });
-    expect(pileWindow(copies, 2, 2)).toEqual({ ids: ['b0', 'b1', 'c0'], pileTotal: 4 });
-    expect(pileWindow(copies, 4, 2)).toEqual({ ids: [], pileTotal: 4 });
+    expect(pileWindow(copies, 0, 2)).toEqual({
+      ids: ['a0', 'a1', 'a2', 'a*0'],
+      piles: [['a0', 'a1', 'a2'], ['a*0']],
+      pileTotal: 4,
+    });
+    expect(pileWindow(copies, 2, 2).ids).toEqual(['b0', 'b1', 'c0']);
+    expect(pileWindow(copies, 4, 2)).toEqual({ ids: [], piles: [], pileTotal: 4 });
   });
 
   it('keeps a pile together when its copies are spread over the list', () => {

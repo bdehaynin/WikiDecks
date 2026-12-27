@@ -36,6 +36,7 @@ import {
   type TradeProposalInput,
   type TradeSide,
 } from '@/lib/trades';
+import { pileWindow } from '@/lib/collection-groups';
 import { cardSearch } from '@/lib/search-text';
 
 // ---------------------------------------------------------------------------
@@ -807,6 +808,8 @@ export interface PublicInventoryCard extends TradeCardView {
   tags: string[];
   /** False for favourites and copies on the auction block (not offerable). */
   tradable: boolean;
+  /** Copies this card stands for, when paging by pile. */
+  pileCount?: number;
 }
 
 export type PublicInventorySort = 'rarity' | 'name' | 'date-added';
@@ -825,6 +828,16 @@ export interface PublicInventoryQuery {
   offset?: number;
   /** False leaves out the filter menus (tags and categories). */
   facets?: boolean;
+  /** One card per pile (a card and its treatment); limit and offset count piles. */
+  piles?: boolean;
+}
+
+/** What a pile shows on its one card: how many copies, and the tags of any of them. */
+function pileView(pile: string[], tagsOf: Map<string, string[]>) {
+  return {
+    pileCount: pile.length,
+    tags: [...new Set(pile.flatMap((id) => tagsOf.get(id) ?? []))],
+  };
 }
 
 export async function getPublicInventory(
@@ -834,6 +847,7 @@ export async function getPublicInventory(
   user: { id: string; username: string } | null;
   cards: PublicInventoryCard[];
   totalCount: number;
+  pileTotal?: number;
   returnedCount: number;
   userTags: string[];
   /** Distinct collection sets the inventory actually holds. */
@@ -903,9 +917,26 @@ export async function getPublicInventory(
       userCollectionCounts: {},
     };
 
+  const orderBy: Prisma.UserCardOrderByWithRelationInput[] =
+    sort === 'name'
+      ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
+      : sort === 'date-added'
+        ? [{ acquiredAt: 'desc' }, { id: 'desc' }]
+        : [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }];
+  const copies = query.piles
+    ? await prisma.userCard.findMany({
+        where,
+        select: { id: true, cardId: true, isShiny: true, tags: true },
+        orderBy,
+      })
+    : [];
+  const window = query.piles ? pileWindow(copies, offset, limit) : null;
+  const pileOf = new Map(window?.piles.map((pile) => [pile[0]!, pile]));
+  const tagsOf = new Map(copies.map((copy) => [copy.id, copy.tags]));
+
   const [rows, totalCount, facets] = await Promise.all([
     prisma.userCard.findMany({
-      where,
+      where: window ? { userId, id: { in: [...pileOf.keys()] } } : where,
       select: {
         id: true,
         acquiredAt: true,
@@ -930,14 +961,8 @@ export async function getPublicInventory(
           },
         },
       },
-      orderBy:
-        sort === 'name'
-          ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
-          : sort === 'date-added'
-            ? [{ acquiredAt: 'desc' }, { id: 'desc' }]
-            : [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit,
+      orderBy,
+      ...(window ? {} : { skip: offset, take: limit }),
     }),
     prisma.userCard.count({ where }),
     // Later pages ask to go without the filter menus. A page open since before that keeps them.
@@ -958,6 +983,7 @@ export async function getPublicInventory(
         side: 'SENDER' as TradeSide,
         acquiredAt: row.acquiredAt.toISOString(),
         tags: row.tags,
+        ...(window ? pileView(pileOf.get(row.id) ?? [row.id], tagsOf) : {}),
         // Favourites and copies on the auction block can't be traded, so the
         // offer picker greys them out instead of failing after Send.
         tradable: !row.isFavorite && !row.inAuction,
@@ -980,6 +1006,7 @@ export async function getPublicInventory(
       };
     }),
     totalCount,
+    ...(window ? { pileTotal: window.pileTotal } : {}),
     returnedCount: rows.length,
     ...facets,
   };

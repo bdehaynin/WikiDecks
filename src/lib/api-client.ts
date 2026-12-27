@@ -3160,6 +3160,8 @@ export interface PublicInventoryCard extends TradeCardView {
   tags: string[];
   /** False for favourites and copies on the auction block (not offerable). */
   tradable?: boolean;
+  /** Copies this card stands for, when paging by pile. */
+  pileCount?: number;
 }
 
 export interface PublicInventoryQuery {
@@ -3177,6 +3179,8 @@ export interface PublicInventoryQuery {
   offset?: number;
   /** False leaves out the filter menus (tags and categories). */
   facets?: boolean;
+  /** One card per pile (a card and its treatment); limit and offset count piles. */
+  piles?: boolean;
 }
 
 /** The caller's trades: incoming, outgoing and settled history. */
@@ -3261,6 +3265,8 @@ export function getPublicInventory(
   user: { id: string; username: string };
   cards: PublicInventoryCard[];
   totalCount: number;
+  /** Piles matching the filters, when paging by pile. */
+  pileTotal?: number;
   returnedCount: number;
   userTags: string[];
   userCollections: string[];
@@ -3278,10 +3284,12 @@ export function getPublicInventory(
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   if (query.facets === false) params.set('facets', '0');
+  if (query.piles) params.set('piles', '1');
   return request<{
     user: { id: string; username: string };
     cards: PublicInventoryCard[];
     totalCount: number;
+    pileTotal?: number;
     returnedCount: number;
     userTags: string[];
     userCollections: string[];

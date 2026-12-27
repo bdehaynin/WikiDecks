@@ -98,6 +98,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { ConfirmDialog } from './confirm-dialog';
+import { CopiesBadge } from './copies-badge';
 import { useBackToClose } from './use-back-to-close';
 import { useDialogControls } from './use-dialog-controls';
 import { useKeptPlace } from './use-kept-place';
@@ -1167,15 +1168,9 @@ export function CollectionView() {
                       total={stack.copies.length}
                       onChange={(count) => selectFromStack(stack.copies, count)}
                     />
-                  ) : (card.ownedCopyCount ?? stack.copies.length) > 1 ? (
-                    <span
-                      aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
-                      title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute right-2 top-[45%] z-30 -translate-y-[calc(100%+4px)] rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
-                    >
-                      +{(card.ownedCopyCount ?? stack.copies.length) - 1}
-                    </span>
-                  ) : null}
+                  ) : (
+                    <CopiesBadge copies={card.ownedCopyCount ?? stack.copies.length} />
+                  )}
                 </li>
               );
             })}

@@ -60,7 +60,7 @@ export function pileWindow(
   copies: readonly { id: string; cardId: string; isShiny: boolean }[],
   offset: number,
   limit: number,
-): { ids: string[]; pileTotal: number } {
+): { ids: string[]; piles: string[][]; pileTotal: number } {
   const piles = new Map<string, string[]>();
   for (const copy of copies) {
     const key = `${copy.cardId}:${copy.isShiny}`;
@@ -72,6 +72,7 @@ export function pileWindow(
   const large = page.reduce((sum, pile) => sum + pile.length, 0) > LARGE_PAGE_COPIES;
   return {
     ids: page.flatMap((pile) => (large ? pile.slice(0, LARGE_PAGE_PILE) : pile)),
+    piles: page,
     pileTotal: piles.size,
   };
 }
