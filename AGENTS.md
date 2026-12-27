@@ -303,3 +303,9 @@ One line each, newest last.
 - 2026-12-26: a Server Component can't pass a component (an icon, any function) as a prop to a Client Component; it crashes only in the built app. Pass the icon as children instead.
 - 2026-12-26: the category repair skipped cards such as Kenya, whose few kept subjects happened to come
   first by the alphabet. After a repair, count what the check still finds and read a few by hand.
+- 2026-12-27: a famous person's cut-off subject list loses "births", "deaths" and "Living people", so people
+  counted in contests about places and food. Ask `isPersonByCategories()`, never those names alone.
+- 2026-12-27: a broad category ("Critics of...", "Mummies", "Iron Galaxy games") put film stars and air
+  conditioning in themed packs. After a change to a theme rule, read its live Legendary and Ultra Rare cards.
+- 2026-12-27: Next.js streams titles and canonical links into <body>, where Google ignores a canonical. Keep
+  `htmlLimitedBots: /.*/` in `next.config.mjs`.
