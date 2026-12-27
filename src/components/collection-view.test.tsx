@@ -33,6 +33,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   manageCollection: mocks.manage,
   setFavorite: mocks.favorite,
 }));
+import { collectionPath, FIRST_COLLECTION_QUERY } from '@/lib/api-client';
 import { CollectionView } from './collection-view';
 afterEach(cleanup);
 beforeEach(() => {
@@ -516,4 +517,10 @@ describe('coming back to the page', () => {
     expect(screen.queryByText('Mars')).toBeNull();
     expect(screen.getByText('Earth')).toBeTruthy();
   });
+});
+
+it('starts with the request that the page asks for early', async () => {
+  render(<CollectionView />);
+  await waitFor(() => expect(mocks.load).toHaveBeenCalled());
+  expect(collectionPath(mocks.load.mock.calls[0]![0])).toBe(collectionPath(FIRST_COLLECTION_QUERY));
 });

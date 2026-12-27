@@ -1,4 +1,6 @@
 import { CORE_THEMED_PACKS, CORE_THEMED_PACKS_ON_SALE } from '@/lib/packs/themed';
+import { BOOSTERS_PATH } from '@/lib/api-client';
+import { askEarlyScript } from '@/lib/early-session';
 import { rotatingPacksOnSale } from '@/lib/packs/rotation';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
 
@@ -45,6 +47,8 @@ export default async function PackPage() {
     // On a wide screen the holiday snowbank (1.5rem, fixed to the bottom edge) would cover the
     // stage's last row, the pack counter: the stage stops above it while it shows.
     <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col xl:[html[data-season=holidays]_&]:min-h-[calc(100dvh-10.5rem)]">
+      {/* The app opens here, and a pack only opens once their number is known: ask for it early. */}
+      <script dangerouslySetInnerHTML={{ __html: askEarlyScript(BOOSTERS_PATH) }} />
       <FirstStepsBanner />
       <PackHelpProvider>
         <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] [background:var(--stage-bg)] [box-shadow:var(--shadow-raised-lg)] sm:rounded-3xl">

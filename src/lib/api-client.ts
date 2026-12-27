@@ -246,7 +246,10 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
     // distinct from a server that answered with an error status.
     throw new ApiError(0, UNREACHABLE, null);
   }
-  noteServerDate(response.headers?.get('date'));
+  noteServerDate(
+    response.headers?.get('date'),
+    (response as Response & { arrivedAt?: number }).arrivedAt,
+  );
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
   const text = await response.text().catch(() => {
@@ -282,6 +285,19 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
  * in the session token; cards, tags and categories come back empty.
  */
 export function getCollection(query: CollectionQuery = {}): Promise<CollectionResponse> {
+  return request<CollectionResponse>(collectionPath(query));
+}
+
+/** The first request of the Collection page, which its address asks for early (`askEarlyScript`). */
+export const FIRST_COLLECTION_QUERY: CollectionQuery = {
+  stats: true,
+  sort: 'rarity',
+  piles: true,
+  limit: 50,
+  offset: 0,
+};
+
+export function collectionPath(query: CollectionQuery): string {
   const params = new URLSearchParams();
   if (query.stats) params.set('stats', '1');
 
@@ -303,7 +319,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.piles) params.set('piles', '1');
 
   const qs = params.toString();
-  return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
+  return `/api/collection${qs ? `?${qs}` : ''}`;
 }
 
 /**
@@ -2340,9 +2356,11 @@ export interface BoosterState {
   nextRefillAt: string;
 }
 
+export const BOOSTERS_PATH = '/api/packs/boosters';
+
 /** Read-only stockpile view (no spend). */
 export function getBoosters(): Promise<BoosterState> {
-  return request<BoosterState>('/api/packs/boosters');
+  return request<BoosterState>(BOOSTERS_PATH);
 }
 
 /** Spend one stockpiled booster. Single-use Turnstile token required. */

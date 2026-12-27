@@ -1,5 +1,7 @@
 import { CollectionTabs } from '@/components/collection-tabs';
 import { CollectionView } from '@/components/collection-view';
+import { collectionPath, FIRST_COLLECTION_QUERY } from '@/lib/api-client';
+import { askEarlyScript } from '@/lib/early-session';
 
 export const metadata = {
   title: 'Collection',
@@ -22,6 +24,10 @@ export default function CollectionPage() {
         <CollectionTabs />
       </header>
 
+      {/* The first cards are on their way while the page's code still loads. */}
+      <script
+        dangerouslySetInnerHTML={{ __html: askEarlyScript(collectionPath(FIRST_COLLECTION_QUERY)) }}
+      />
       <CollectionView />
     </div>
   );

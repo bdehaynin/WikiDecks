@@ -10,7 +10,7 @@ import { jsonLdScript } from './card-seo';
  */
 export const SESSION_URL = '/api/auth/session';
 
-export const EARLY_SESSION_SCRIPT = `(function(){var f=window.fetch;if(!f)return;var m=Object.create(null);function ask(u,h){m[u]=[Date.now(),f(u,{headers:h}).then(function(r){return r.ok?r:null},function(){return null})]}ask('${SESSION_URL}',{'Content-Type':'application/json'});window.__askEarly=function(u){ask(u,{Accept:'application/json'})};window.fetch=function(u,o){var e=typeof u==='string'&&m[u];if(e&&!(o&&o.method&&o.method!=='GET')){delete m[u];if(Date.now()-e[0]<3e4)return e[1].then(function(r){return r||f.call(window,u,o)})}return f.apply(window,arguments)}})()`;
+export const EARLY_SESSION_SCRIPT = `(function(){var f=window.fetch;if(!f)return;var m=Object.create(null);function ask(u,h){m[u]=[Date.now(),f(u,{headers:h}).then(function(r){r.arrivedAt=Date.now();return r.ok?r:null},function(){return null})]}ask('${SESSION_URL}',{'Content-Type':'application/json'});window.__askEarly=function(u){ask(u,{Accept:'application/json'})};window.fetch=function(u,o){var e=typeof u==='string'&&m[u];if(e&&!(o&&o.method&&o.method!=='GET')){delete m[u];if(Date.now()-e[0]<3e4)return e[1].then(function(r){return r||f.call(window,u,o)})}return f.apply(window,arguments)}})()`;
 
 /**
  * The same head start for a page's own first request, in a script of that page. Only a page opened
