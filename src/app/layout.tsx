@@ -99,6 +99,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   for (const href of PRELOADED_FONTS) {
     preload(href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
   }
+  // Every page waits for this answer before it asks for its own content. Asked for with the
+  // HTML, it is there when the code starts; `useSession` picks it up instead of asking again.
+  preload('/api/auth/session', { as: 'fetch', crossOrigin: 'anonymous' });
   return (
     // The script below sets the theme on <html> before React runs.
     <html lang="en" suppressHydrationWarning>
