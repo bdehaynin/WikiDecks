@@ -594,6 +594,8 @@ export function buildTriviaPrompt(
     '- Ask only about facts stated in the ARTICLE TEXT. The question, the correct',
     '  answer and the explanation must all trace back to it. Never use outside',
     '  knowledge for the correct answer, and skip anything ambiguous.',
+    '- When the article calls a story a myth, disputed or denied by the person it',
+    '  is about, never mark it as the right answer.',
     "- Never make the answer guessable from the card title. Don't ask what the",
     "  subject is called, and don't use a correct answer that repeats a word from",
     '  the title.',
