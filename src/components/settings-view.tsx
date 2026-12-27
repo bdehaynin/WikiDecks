@@ -15,6 +15,7 @@
 
 import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { signOut, useSession } from 'next-auth/react';
 import {
@@ -54,7 +55,6 @@ import {
   AppearanceSwitch,
   SeasonalThemeSwitch,
 } from '@/components/settings-account-controls';
-import { ProDailyPackPanel } from '@/components/pro-daily-pack-panel';
 import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
 import { cn } from '@/lib/cn';
 
@@ -66,6 +66,11 @@ import { CurrencySelector, usePrices } from './price-provider';
 import { ProCard } from './pro-card';
 import { CoinBundleRows } from './store-offers';
 import { WikicoinIcon } from './wikicoin-icon';
+
+/** Loaded for PRO members only: it brings the whole pack opening with it. */
+const ProDailyPackPanel = dynamic(() =>
+  import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
+);
 
 /** Community invite, configured per deployment. Hidden when unset. */
 const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
