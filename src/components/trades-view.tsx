@@ -596,6 +596,16 @@ function TradeCard({
             </>
           )}
         </span>
+        {pending ? null : (
+          <button
+            type="button"
+            onClick={() => setUnfolded(false)}
+            aria-label={`Hide the trade with ${other}`}
+            className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+          >
+            Hide
+          </button>
+        )}
       </div>
 
       {outcome.reason ? <p className="text-xs text-ink-muted">{outcome.reason}</p> : null}
@@ -1062,19 +1072,20 @@ function SettledTradeRow({
           )}
         </p>
         <p className="truncate text-xs text-ink-muted">
-          {note ? <span className="italic">“{note}” · </span> : null}
-          {reason ? (
-            <>
-              <span>{reason}</span>
-              {' · '}
-            </>
-          ) : null}
+          {/* The date first: a long note is cut at the end of the line. */}
           <time
             dateTime={at}
             title={when.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
           >
             {timeAgo(when)}
           </time>
+          {reason ? (
+            <>
+              {' · '}
+              <span>{reason}</span>
+            </>
+          ) : null}
+          {note ? <span className="italic"> · “{note}”</span> : null}
         </p>
       </div>
       {gift ? null : <StatusPill label={label} tone={tone} />}
