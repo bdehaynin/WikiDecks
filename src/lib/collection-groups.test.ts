@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { copyTags, groupCopies, pickCopies } from './collection-groups';
+import { copyTags, groupCopies, pickCopies, pileWindow } from './collection-groups';
 
 interface TestCopy {
   userCardId: string;
@@ -152,4 +152,29 @@ it('represents a pile by a copy that can be sold, not by the favorite', () => {
     isFree: (copy) => copy.free,
   });
   expect(stack!.representative.id).toBe('spare');
+});
+
+describe('pileWindow', () => {
+  const pile = (cardId: string, count: number, isShiny = false) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${cardId}${isShiny ? '*' : ''}${i}`,
+      cardId,
+      isShiny,
+    }));
+
+  it('pages by pile, never cutting one in two', () => {
+    const copies = [...pile('a', 3), ...pile('a', 1, true), ...pile('b', 2), ...pile('c', 1)];
+    expect(pileWindow(copies, 0, 2)).toEqual({ ids: ['a0', 'a1', 'a2', 'a*0'], pileTotal: 4 });
+    expect(pileWindow(copies, 2, 2)).toEqual({ ids: ['b0', 'b1', 'c0'], pileTotal: 4 });
+    expect(pileWindow(copies, 4, 2)).toEqual({ ids: [], pileTotal: 4 });
+  });
+
+  it('keeps a pile together when its copies are spread over the list', () => {
+    const [first, second] = pile('a', 2);
+    expect(pileWindow([first!, ...pile('b', 1), second!], 0, 1).ids).toEqual(['a0', 'a1']);
+  });
+
+  it('shortens huge piles so a page stays light', () => {
+    expect(pileWindow([...pile('a', 1500), ...pile('b', 1)], 0, 50).ids).toHaveLength(21);
+  });
 });

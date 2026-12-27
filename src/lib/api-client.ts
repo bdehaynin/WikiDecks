@@ -73,6 +73,8 @@ export interface CollectionResponse {
   totalCount: number;
   /** Copies matching the active filters, distinct from the complete binder size. */
   filteredCount?: number;
+  /** Piles matching the active filters, when paging by pile. */
+  pileTotal?: number;
   returnedCount: number;
   /** Distinct player tags across the whole collection, for the filter. */
   userTags: string[];
@@ -135,6 +137,8 @@ export interface CollectionQuery {
   sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
   /** False leaves out the tags and sets of the filter menus, for later pages. */
   facets?: boolean;
+  /** Page by pile, each with all its copies, instead of by copy. */
+  piles?: boolean;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -296,6 +300,7 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   if (query.facets === false) params.set('facets', '0');
+  if (query.piles) params.set('piles', '1');
 
   const qs = params.toString();
   return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);

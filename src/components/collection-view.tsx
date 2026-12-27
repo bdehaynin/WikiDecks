@@ -207,12 +207,13 @@ export function CollectionView() {
           stats: withStats,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
+          piles: true,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
 
         if (id !== requestId.current) return; // a newer request won
-        const matching = payload.filteredCount ?? payload.totalCount;
+        const matching = payload.pileTotal ?? payload.totalCount;
         if (payload.cards.length === 0 && nextOffset > 0 && matching > 0) {
           // The last cards of the last page are gone: show the page before.
           void load(Math.floor((matching - 1) / PAGE_LIMIT) * PAGE_LIMIT, withStats);
@@ -703,6 +704,7 @@ export function CollectionView() {
   // "Open your free packs" button, not tools for cards they do not have.
   const ownsNothing = data !== null && ownedCount === 0 && !hasFilters && !isLoading;
   const filteredCount = data?.filteredCount ?? ownedCount;
+  const pileTotal = data?.pileTotal ?? filteredCount;
   // Duplicate copies stack per card + treatment; variants stay separate.
   // Computed inline over the loaded page(s): `cards` is a fresh array per
   // render, so memoising on it would never hit.
@@ -1180,7 +1182,7 @@ export function CollectionView() {
           </ul>
 
           {/* One page shows everything: no count to read, no dead buttons. */}
-          {pageIndex > 0 || filteredCount > PAGE_LIMIT ? (
+          {pageIndex > 0 || pileTotal > PAGE_LIMIT ? (
             <>
               <p className="text-center text-xs text-ink-muted">
                 Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
@@ -1199,11 +1201,11 @@ export function CollectionView() {
                   Previous
                 </button>
                 <span className="text-sm text-ink-muted">
-                  Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
+                  Page {pageIndex + 1} / {Math.max(1, Math.ceil(pileTotal / PAGE_LIMIT))}
                 </span>
                 <button
                   className="btn-ghost"
-                  disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= filteredCount}
+                  disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= pileTotal}
                   onClick={() => goToPage(pageIndex + 1)}
                 >
                   Next

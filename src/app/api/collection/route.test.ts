@@ -203,3 +203,30 @@ it('lists only cards owned more than once with duplicatesOnly=1', async () => {
     expect.objectContaining({ where: { userId: 'u-1', cardId: { in: ['c-1'] } } }),
   );
 });
+
+it('pages by pile with piles=1, keeping the order of the whole list', async () => {
+  const face = { rarity: 'RARE', atk: 1, def: 1, categories: [], wikiTitle: 'x' };
+  mockedCards.mockImplementation((async (query: { select?: object }) =>
+    query.select
+      ? [
+          { id: 'b1', cardId: 'b', isShiny: false },
+          { id: 'a1', cardId: 'a', isShiny: false },
+          { id: 'b2', cardId: 'b', isShiny: false },
+          { id: 'c1', cardId: 'c', isShiny: false },
+        ]
+      : ['a1', 'b1', 'b2'].map((id) => ({
+          id,
+          cardId: id[0],
+          isShiny: false,
+          tags: [],
+          acquiredAt: new Date(),
+          card: { ...face, id: id[0] },
+        }))) as never);
+  const response = await GET(new Request('http://localhost/api/collection?piles=1&limit=2'));
+  const body = (await response.json()) as { cards: { userCardId: string }[]; pileTotal: number };
+  expect(body.pileTotal).toBe(3);
+  expect(body.cards.map((card) => card.userCardId)).toEqual(['b1', 'b2', 'a1']);
+  expect(mockedCards).toHaveBeenLastCalledWith(
+    expect.objectContaining({ where: { userId: 'u-1', id: { in: ['b1', 'b2', 'a1'] } } }),
+  );
+});

@@ -47,6 +47,35 @@ export function groupCopies<T>(copies: readonly T[], keys: CopyKeys<T>): CopySta
   });
 }
 
+/** The most copies of one pile a page carries, once its piles are this many copies together. */
+const LARGE_PAGE_COPIES = 1000;
+const LARGE_PAGE_PILE = 20;
+
+/**
+ * One page of piles: every copy of `limit` piles, starting at pile `offset`,
+ * in the order given. Cutting by copies instead split a pile over two pages
+ * and left a page of duplicates nearly empty.
+ */
+export function pileWindow(
+  copies: readonly { id: string; cardId: string; isShiny: boolean }[],
+  offset: number,
+  limit: number,
+): { ids: string[]; pileTotal: number } {
+  const piles = new Map<string, string[]>();
+  for (const copy of copies) {
+    const key = `${copy.cardId}:${copy.isShiny}`;
+    const pile = piles.get(key);
+    if (pile) pile.push(copy.id);
+    else piles.set(key, [copy.id]);
+  }
+  const page = [...piles.values()].slice(offset, offset + limit);
+  const large = page.reduce((sum, pile) => sum + pile.length, 0) > LARGE_PAGE_COPIES;
+  return {
+    ids: page.flatMap((pile) => (large ? pile.slice(0, LARGE_PAGE_PILE) : pile)),
+    pileTotal: piles.size,
+  };
+}
+
 interface PickableCopy {
   userCardId: string;
   isFavorite: boolean;
