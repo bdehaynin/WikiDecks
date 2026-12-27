@@ -588,6 +588,9 @@ function SidebarBody({
   const { isPro, coins } = usePlayer();
   // Until the account is read, only "Pro": a member should not be asked to go PRO on every page.
   const sellsPro = !isPro && (coins !== null || status === 'unauthenticated');
+  const proLinkSize = mobileMore
+    ? 'w-full py-2 text-xs'
+    : 'py-[clamp(8px,calc(4vh-19px),12px)] text-[clamp(12px,1.9vh,14px)]';
   const proLink = (
     <Link
       href="/pro"
@@ -595,9 +598,7 @@ function SidebarBody({
       onClick={onNavigate}
       className={cn(
         'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
-        mobileMore
-          ? 'w-full py-2 text-xs'
-          : 'py-[clamp(8px,calc(4vh-19px),12px)] text-[clamp(12px,1.9vh,14px)]',
+        proLinkSize,
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
           : // Same holo-foil idea in both themes, but the base tone flips: a
@@ -739,7 +740,16 @@ function SidebarBody({
         )}
       >
         {status === 'loading' ? (
-          <div className="h-10 animate-pulse rounded-lg bg-[var(--surface-hover)]" aria-hidden />
+          // As tall as the PRO button that takes its place, or the menu above it moves.
+          <div
+            className={cn(
+              'animate-pulse rounded-lg border border-transparent bg-[var(--surface-hover)]',
+              proLinkSize,
+            )}
+            aria-hidden
+          >
+            &nbsp;
+          </div>
         ) : session?.user ? (
           sheet ? (
             <>
