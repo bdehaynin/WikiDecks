@@ -258,6 +258,8 @@ describe('theme rules', () => {
     ['robots-ai', 'American robot films'],
     ['greek-mythology', 'Argonauts'],
     ['space', 'Spiral galaxies'],
+    ['space', 'Moon landing conspiracy theories'],
+    ['cold-war-spies', 'Cold War spies'],
   ])('%s takes "%s"', (slug, category) => {
     expect(belongs(slug, category)).toBe(true);
   });
@@ -289,6 +291,12 @@ describe('theme rules', () => {
     ['greek-mythology', 'Toronto Argonauts players'],
     ['space', 'Works originally published in Galaxy Science Fiction'],
     ['space', 'Guardians of the Galaxy characters'],
+    ['space', 'Iron Galaxy games'],
+    ['space', 'People from Galax, Virginia'],
+    ['space', 'Moon landing conspiracy theorists'],
+    ['space', 'Fictional NASA astronauts'],
+    ['cold-war-spies', 'Post–Cold War weapons of Germany'],
+    ['cold-war-spies', 'Cold War in popular culture'],
   ])('%s leaves out "%s"', (slug, category) => {
     expect(belongs(slug, category)).toBe(false);
   });

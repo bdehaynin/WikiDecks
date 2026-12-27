@@ -222,14 +222,16 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Space',
     'Rockets, astronauts, black holes and the far reaches of the universe.',
     String.raw`apollo program|apollo astronauts|project gemini|project mercury|space race|moon landing|crewed missions to the moon|people who have walked on the moon|(^|\W)vostok(\W|$)|soviet space program|space stations|nasa astronauts|soviet cosmonauts|mars rovers|space telescopes|black holes|galax|quasars|nebulae|supernova|neutron stars|dark matter|physical cosmology`,
-    `smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
+    // Stories set in space, a game studio and a town called Galax, and people who doubt the landing.
+    `fiction|hitchhiker|star wars|lost galaxy|iron galaxy|galaxy records|galax, virginia|galaxiidae|conspiracy theorists|books about|smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
   ),
   rule(
     'cold-war-spies',
     'Cold War & Spies',
     'Spymasters, defectors and the standoff that split the world.',
     String.raw`cold war|espionage|(^|\W)spies|spymasters|kgb|central intelligence agency|mi6|secret intelligence service|defectors|cuban missile`,
-    `fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
+    // Today's weapons, and heroes or songs that only mention the period.
+    `post.cold war|popular culture|fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
   ),
 ];
 
