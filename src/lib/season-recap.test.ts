@@ -48,22 +48,34 @@ describe('recap season', () => {
 });
 
 describe('favouriteCategory', () => {
+  const cards = (category: string, count: number) => Array<string>(count).fill(category);
+
   it('picks the most frequent, breaking ties alphabetically', () => {
-    expect(favouriteCategory(['Rivers', 'Films', 'Rivers', 'Films', 'Birds'])).toBe('Films');
+    expect(
+      favouriteCategory([...cards('Rivers', 3), ...cards('Films', 3), ...cards('Birds', 1)]),
+    ).toBe('Films');
     expect(favouriteCategory([])).toBeNull();
   });
 
-  it('skips Wikipedia housekeeping and stub categories', () => {
+  it('has no favourite when no subject comes back', () => {
+    expect(favouriteCategory(['Rivers', 'Films', 'Films', 'Birds'])).toBeNull();
+  });
+
+  it('skips dates, Wikipedia housekeeping and stub categories', () => {
     expect(
       favouriteCategory([
-        'Articles with short description',
-        'Articles with short description',
-        'Short description is different from Wikidata',
-        'Afyonkarahisar Province geography stubs',
-        'Gastropods described in 1910',
+        ...cards('Articles with short description', 9),
+        ...cards('Short description is different from Wikidata', 9),
+        ...cards('Certification Table Entry usages for United States', 9),
+        ...cards('Year of birth unknown', 9),
+        ...cards('Afyonkarahisar Province geography stubs', 9),
+        ...cards('1939 conflicts', 9),
+        ...cards('Cars introduced in 1970', 9),
+        ...cards('20th-century American male writers', 9),
+        ...cards('1980s cars', 3),
       ]),
-    ).toBe('Gastropods described in 1910');
-    expect(favouriteCategory(['Articles with short description', 'All stub articles'])).toBeNull();
+    ).toBe('1980s cars');
+    expect(favouriteCategory(cards('All stub articles', 5))).toBeNull();
   });
 });
 
