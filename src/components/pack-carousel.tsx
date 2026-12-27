@@ -714,7 +714,8 @@ export function PackShowcase({
   useVisiblePolling(renewShop, 30_000);
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
-  useEffect(() => warmPackRipSounds(), []);
+  // On a slow phone the 3D pack comes first: nobody can tear it before it is drawn.
+  useEffect(() => warmPackRipSounds(loadPackEngine()), []);
   // The weekly contest winner's free PRO pack, opened in place of the stage.
   const [prizeVersion, setPrizeVersion] = useState(0);
   const prizePacks = useContestPrizePacks(userId, prizeVersion);
