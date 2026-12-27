@@ -388,12 +388,12 @@ const GROUPS = [
 /** One long page reads better in a few named parts, with a way to jump to each. */
 function SettingsNav() {
   return (
-    <nav aria-label="Settings sections" className="flex flex-wrap gap-2">
+    <nav aria-label="Settings sections" className="flex flex-wrap gap-2 max-sm:gap-1.5">
       {GROUPS.map((group) => (
         <a
           key={group.id}
           href={`#${group.id}`}
-          className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-ink-secondary ring-1 ring-inset ring-surface-border transition-colors hover:text-ink"
+          className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-ink-secondary ring-1 max-sm:px-2.5 ring-inset ring-surface-border transition-colors hover:text-ink"
         >
           {group.label}
         </a>

@@ -183,7 +183,7 @@ describe('questions about an article', () => {
       description: 'Underage recruits',
       snippet: 'Girl soldiers, also called child soldiers, are minors in armies.',
     });
-    expect(asked['What are Girl soldiers?']).toBe('Underage recruits');
+    expect(asked['Which of these best describes Girl soldiers?']).toBe('Underage recruits');
   });
 
   it('skips a nationality that is unclear or no longer a country', () => {
@@ -288,7 +288,9 @@ describe('questions about an article', () => {
       snippet: 'Tides are the rise and fall of sea levels.',
       categories: ['Geophysics topics'],
     };
-    expect(answers(tide)).toEqual({ 'What is Tide?': 'Change in sea level due to gravity' });
+    expect(answers(tide)).toEqual({
+      'Which of these best describes Tide?': 'Change in sea level due to gravity',
+    });
     const hinted = { title: 'Cave', description: 'Natural cave underground', snippet: 'A cave.' };
     expect(all(hinted).length).toBeGreaterThan(0);
     expect(all(aldrin).some((q) => /what|kind|born/.test(q.id))).toBe(false);
@@ -334,6 +336,49 @@ describe('questions about an article', () => {
     // Two dates are two events.
     const twice = { ...cup, categories: ['1930 establishments', '1950 establishments in Asia'] };
     expect(all(twice).some((q) => q.id === 'article-beginning')).toBe(false);
+  });
+
+  it('never takes the date of something else for the day it began', () => {
+    const dated = (title: string, description: string, categories: string[], snippet = title) =>
+      all({ title, description, snippet, categories }).find((q) => /beginning/.test(q.id))?.prompt;
+    const park = ['Protected areas established in 1981', 'Inca'];
+    expect(dated('Machu Picchu', 'Inca citadel in Peru', park)).toBeUndefined();
+    expect(dated('Egypt', 'Country in Africa', ['1922 establishments in Egypt'])).toBeUndefined();
+    const lego = 'Lego was founded in 1932 by a carpenter.';
+    const toys = ['Toy brands', 'Toy companies established in 1949'];
+    expect(dated('Lego', 'Danish toys', toys, lego)).toBeUndefined();
+    expect(dated('Video game', 'Electronic game', ['1947 introductions'])).toBeUndefined();
+    expect(dated('Queen', 'British rock band', ['1970 establishments in England'])).toBe(
+      'In which decade was Queen formed?',
+    );
+  });
+
+  it('knows a famous person whose year of birth was cut from the categories', () => {
+    const pool = ['Polish chemist', 'French general', 'Indian poet', 'Danish astronomer'].map(
+      (description, i) => ({
+        title: `P${i}`,
+        description,
+        snippet: '',
+        categories: ['1901 births'],
+      }),
+    );
+    const lincoln: QuestionArticle = {
+      title: 'Abraham Lincoln',
+      description: 'President of the United States from 1861 to 1865',
+      snippet: 'Abraham Lincoln was the 16th president of the United States.',
+      categories: [
+        '19th-century American lawyers',
+        'American abolitionists',
+        'Burials at Oak Ridge Cemetery',
+        ...Array.from({ length: 17 }, (_, i) => `Lincoln subject ${i}`),
+      ],
+    };
+    const things = [{ title: 'Film', description: '1970 romance film', snippet: '' }];
+    const asked = all(lincoln, [...pool, ...things]).filter((q) => q.id === 'article-what');
+    for (const question of asked) {
+      expect(question.prompt).toMatch(/^Who /);
+      expect(question.options).not.toContain('1970 romance film');
+    }
   });
 
   it('never offers a second right answer when the list of categories was cut', () => {
@@ -412,7 +457,9 @@ describe('"What is it?" wrong options', () => {
   }));
 
   it('picks wrong options that name a place, like the answer, before general definitions', () => {
-    const asked = all(seamount, pool).filter((q) => q.prompt === 'What is Wodejebato?');
+    const asked = all(seamount, pool).filter(
+      (q) => q.prompt === 'Which of these best describes Wodejebato?',
+    );
     expect(asked.length).toBeGreaterThan(0);
     for (const question of asked) {
       expect(question.options).not.toContain(

@@ -8,6 +8,16 @@
 
 import { Loader2 } from 'lucide-react';
 
+/** The empty panel with a spinner, below a title the page already shows. */
+export function PanelLoading() {
+  return (
+    <div className="panel flex h-48 items-center justify-center" aria-busy="true">
+      <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+      <span className="sr-only">Loading</span>
+    </div>
+  );
+}
+
 export function PageLoading({ title }: { title?: string }) {
   return (
     <div className="space-y-6">
@@ -16,10 +26,7 @@ export function PageLoading({ title }: { title?: string }) {
           <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
         </header>
       ) : null}
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Loading</span>
-      </div>
+      <PanelLoading />
     </div>
   );
 }

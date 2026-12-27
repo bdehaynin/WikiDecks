@@ -177,7 +177,12 @@ export function FirstVisitStrip({
           {step}/{FIRST_VISIT_STAGES.length}
         </span>
         <span className="sr-only"> steps.</span>{' '}
-        <span className="font-semibold text-ink">{copy.title}</span>
+        <span className={cn('font-semibold text-ink', copy.shortTitle && 'max-sm:hidden')}>
+          {copy.title}
+        </span>
+        {copy.shortTitle ? (
+          <span className="font-semibold text-ink sm:hidden">{copy.shortTitle}</span>
+        ) : null}
         <span className="hidden md:inline"> {copy.body}</span>
       </p>
       {copy.action ? <GuideAction action={copy.action} onFinish={finish} /> : null}

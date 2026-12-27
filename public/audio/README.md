@@ -2,8 +2,8 @@
 
 These are original, procedurally synthesized sounds created for WikiDecks.
 They contain no sampled recordings or third-party music. PCM WAV, mono,
-16 bit. The eight rarity-tiered one-shots below are 44,100 Hz; `bgm-ambient.wav`
-is unchanged from before this tier work and stays at 22,050 Hz.
+16 bit, 22,050 Hz. The Packs page loads the tears up front, and playback cuts everything
+above 3,200 Hz (`LOWPASS_HZ`), so a higher rate only doubles the download.
 
 Pack tears and card flips are tiered by rarity, so a bigger pull sounds
 bigger:

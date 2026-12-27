@@ -52,6 +52,8 @@ export function firstVisitStep(stage: FirstVisitStage): number {
 
 export interface FirstVisitCopy {
   title: string;
+  /** For a phone, where the button leaves room for a word or two and says the rest itself. */
+  shortTitle?: string;
   body: string;
   /** A link to the page where the step happens, or a button that ends the guide. */
   action: { kind: 'link'; href: string; label: string } | { kind: 'finish'; label: string } | null;
@@ -63,6 +65,7 @@ export function firstVisitCopy(stage: FirstVisitStage, page: FirstVisitPage): Fi
   if (stage === 'pack') {
     return {
       title: 'Welcome! Open your first pack',
+      ...(page === 'pack' ? {} : { shortTitle: 'Welcome!' }),
       body:
         page === 'pack'
           ? 'Every card is a real Wikipedia article, and the most-read ones are the rarest. Tap the pack to open it.'
@@ -74,6 +77,7 @@ export function firstVisitCopy(stage: FirstVisitStage, page: FirstVisitPage): Fi
   if (stage === 'battle') {
     return {
       title: 'Put your new cards to the test',
+      ...(page === 'battle' ? {} : { shortTitle: 'Next step' }),
       body:
         page === 'battle'
           ? 'Tap Quick match to play right away against a player run by the game.'
@@ -85,6 +89,7 @@ export function firstVisitCopy(stage: FirstVisitStage, page: FirstVisitPage): Fi
   }
   return {
     title: page === 'auctions' ? 'This is the Auction House' : 'Find the cards you are missing',
+    ...(page === 'auctions' ? {} : { shortTitle: 'Next step' }),
     body:
       page === 'auctions'
         ? 'Bid on any auction: the highest bid when the timer ends wins. To sell, use Sell or open a card in your Collection.'

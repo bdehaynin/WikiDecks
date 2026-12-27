@@ -17,8 +17,8 @@ describe('CARD_BACKGROUNDS', () => {
       PC: '/card-backgrounds/uncommon.7f18af13.webp',
       RARE: '/card-backgrounds/rare.ec9b32ea.webp',
       SUPER_RARE: '/card-backgrounds/super_rare.55f83bbf.webp',
-      ULTRA_RARE: '/card-backgrounds/ultra_rare.223bdf39.webp',
-      LEGENDARY: '/card-backgrounds/legendary.6e892e95.webp',
+      ULTRA_RARE: '/card-backgrounds/ultra_rare.34c772de.webp',
+      LEGENDARY: '/card-backgrounds/legendary.2393e76b.webp',
     });
   });
 
