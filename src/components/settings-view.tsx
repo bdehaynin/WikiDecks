@@ -393,7 +393,7 @@ function SettingsNav() {
         <a
           key={group.id}
           href={`#${group.id}`}
-          className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-ink-secondary ring-1 max-sm:px-2.5 ring-inset ring-surface-border transition-colors hover:text-ink"
+          className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-ink-secondary ring-1 ring-inset ring-surface-border transition-colors hover:text-ink max-sm:px-2.5"
         >
           {group.label}
         </a>
