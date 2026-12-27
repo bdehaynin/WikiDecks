@@ -22,6 +22,9 @@ export const FRIEND_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
 
 export type FriendStatus = (typeof FRIEND_STATUSES)[number];
 
+/** Seen this lately counts as online: two heartbeats, so one late or lost does not show as gone. */
+export const ONLINE_WINDOW_MS = 10 * 60 * 1000;
+
 /** DMs stay readable: same ceiling as guild chat, doubled for 1:1 context. */
 export const DM_MAX_LENGTH = 1000;
 

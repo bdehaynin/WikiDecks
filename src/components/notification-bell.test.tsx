@@ -49,6 +49,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 
 import { getNotifications } from '@/lib/api-client';
+import { noteServerDate } from '@/lib/server-clock';
 
 const mockedFeed = vi.mocked(getNotifications);
 
@@ -150,6 +151,31 @@ describe('NotificationBell sidebar entry', () => {
     fireEvent.click(await screen.findByRole('button', { name: /notifications, 2 unread/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeTruthy();
+  });
+
+  it('clears the newest notices on a device whose clock runs slow', async () => {
+    const real = Date.now();
+    noteServerDate(new Date(real + 60 * 60_000).toUTCString());
+    mockedFeed.mockResolvedValue({
+      notifications: [
+        {
+          id: 'n-new',
+          kind: 'friend_request',
+          title: 'Friend request from Rival',
+          detail: '',
+          href: '/friends',
+          createdAt: new Date(real + 59 * 60_000).toISOString(),
+        },
+      ],
+    });
+    try {
+      render(<NotificationBell layout="nav" />);
+      fireEvent.click(await screen.findByRole('button', { name: /notifications, 1 unread/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
+      expect(await screen.findByRole('button', { name: 'Notifications' })).toBeTruthy();
+    } finally {
+      noteServerDate(new Date().toUTCString());
+    }
   });
 
   it('tells a win, a loss and a draw apart', async () => {
