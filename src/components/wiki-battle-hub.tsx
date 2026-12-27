@@ -254,11 +254,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             Knowledge is your defense
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
-          <div className="mt-5 flex flex-wrap gap-3 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2">
+          {/* On phones two share a line, or one each where the player set large text. */}
+          <div className="mt-5 flex flex-wrap gap-3 max-sm:grid max-sm:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] max-sm:gap-2">
             {quickMatchShown ? (
               <button
                 type="button"
-                className="btn-primary max-sm:col-span-2"
+                className="btn-primary max-sm:col-span-full"
                 disabled={busy || !hub}
                 onClick={() => void quickMatch()}
                 data-guide-target="quick-match"
