@@ -164,6 +164,8 @@ const DESKTOP_LAYOUT = '(min-width: 1280px)';
 /** Not a phone held sideways, which is as wide but has no height to spare. */
 const TABLET_LAYOUT = '(min-width: 768px) and (min-height: 501px)';
 
+const noSubscription = () => () => undefined;
+
 function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     useCallback(
@@ -196,6 +198,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
   useBackToClose(drawerOpen, () => setDrawerOpen(false));
   const desktopLayout = useMediaQuery(DESKTOP_LAYOUT);
+  // The server cannot know the screen, so it sends the side menu to all (CSS hides it on phones):
+  // on a computer the menu is there, and works, before the page's code runs.
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const tabs = tabItemsFor(useMediaQuery(TABLET_LAYOUT));
   const readyRewards = useReadyRewards(pathname, status === 'authenticated');
   const unreadMessages = useUnreadMessages();
@@ -240,7 +249,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 backdrop-blur-xl [box-shadow:var(--shadow-raised-lg)] xl:flex">
-        {desktopLayout ? (
+        {desktopLayout || !hydrated ? (
           <SidebarBody
             onNavigate={() => undefined}
             readyRewards={readyRewards}
