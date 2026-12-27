@@ -459,18 +459,21 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     ? ` ${view.winnerId === userId ? 'Victory!' : view.winnerId ? 'Defeat.' : 'The battle is a draw.'}`
                     : ''}
                 </p>
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                  {[...view.players]
-                    .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
-                    .map((p) => (
-                      <HpPanel
-                        key={p.id}
-                        player={p}
-                        isYou={p.id === userId}
-                        finished={view.status === 'completed'}
-                      />
-                    ))}
-                </div>
+                {/* A battle that ended before any turn was played: two full bars say nothing. */}
+                {view.status === 'completed' && !view.history.length ? null : (
+                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                    {[...view.players]
+                      .sort((a, b) => Number(b.id === userId) - Number(a.id === userId))
+                      .map((p) => (
+                        <HpPanel
+                          key={p.id}
+                          player={p}
+                          isYou={p.id === userId}
+                          finished={view.status === 'completed'}
+                        />
+                      ))}
+                  </div>
+                )}
                 {view.status === 'completed' ? (
                   <section
                     ref={result}
@@ -493,70 +496,74 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       {view.reason === 'forfeit'
                         ? 'Battle ended by forfeit.'
                         : view.reason === 'timeout'
-                          ? view.winnerId
-                            ? `${view.winnerId === userId ? 'Your opponent' : 'You'} let the 24-hour turn clock run out.`
-                            : 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.'
+                          ? timeoutSentence(view, userId, other.username)
                           : view.reason === 'ko'
                             ? 'Knockout.'
                             : `All cards played. HP left: ${view.players.map((p) => `${p.id === userId ? 'you' : p.username} ${Math.round((p.hp / p.maxHp) * 100)}%`).join(', ')}.`}
                     </p>
-                    <div className="flex flex-wrap justify-center gap-3">
-                      {view.players.map((p, i) => {
-                        // A player run by the game earns nothing, so its box would only say zero.
-                        if (p.isBot) return null;
-                        const coins = battleCoins(view, p.id);
-                        const perfect = view.history.filter(
-                          (h) => h.defenderId === p.id && h.correct === h.total,
-                        ).length;
-                        const wins = view.headToHead[i] ?? 0;
-                        const notes = [
-                          perfect ? formatCount(perfect, 'perfect defense') : null,
-                          wins ? formatCount(wins, 'head-to-head win') : null,
-                        ].filter(Boolean);
-                        return (
-                          <div
-                            key={p.id}
-                            className={cn(
-                              'min-w-[15rem] rounded-xl bg-surface-sunken p-4',
-                              !other.isBot && 'flex-1',
-                            )}
-                          >
-                            {/* Against a player run by the game, yours is the only box. */}
-                            {other.isBot ? null : (
-                              <p
-                                translate={p.id === userId ? undefined : 'no'}
-                                className="mb-1 font-semibold text-ink"
+                    {nothingChanged(view) ? (
+                      <p className="text-sm text-ink-muted">No coins or rating change.</p>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap justify-center gap-3">
+                          {view.players.map((p, i) => {
+                            // A player run by the game earns nothing, so its box would only say zero.
+                            if (p.isBot) return null;
+                            const coins = battleCoins(view, p.id);
+                            const perfect = view.history.filter(
+                              (h) => h.defenderId === p.id && h.correct === h.total,
+                            ).length;
+                            const wins = view.headToHead[i] ?? 0;
+                            const notes = [
+                              perfect ? formatCount(perfect, 'perfect defense') : null,
+                              wins ? formatCount(wins, 'head-to-head win') : null,
+                            ].filter(Boolean);
+                            return (
+                              <div
+                                key={p.id}
+                                className={cn(
+                                  'min-w-[15rem] rounded-xl bg-surface-sunken p-4',
+                                  !other.isBot && 'flex-1',
+                                )}
                               >
-                                {p.id === userId ? 'You' : p.username}
-                              </p>
-                            )}
-                            <p
-                              ref={
-                                p.id === userId &&
-                                view.winnerId === userId &&
-                                coins > 0 &&
-                                !view.practice.includes(p.id)
-                                  ? winCoins
-                                  : undefined
-                              }
-                              className={cn(
-                                'font-semibold text-amber-700 dark:text-amber-300',
-                                other.isBot && 'text-lg',
-                              )}
-                            >
-                              {view.practice.includes(p.id)
-                                ? 'Practice match: no WikiCoins'
-                                : `+${coins} WikiCoins`}
-                            </p>
-                            <RatingChange result={view.rating} playerId={p.id} />
-                            {notes.length ? (
-                              <p className="mt-2 text-xs text-ink-muted">{notes.join(' · ')}</p>
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <UnratedNote result={view.rating} attacks={view.history.length} />
+                                {/* Against a player run by the game, yours is the only box. */}
+                                {other.isBot ? null : (
+                                  <p
+                                    translate={p.id === userId ? undefined : 'no'}
+                                    className="mb-1 font-semibold text-ink"
+                                  >
+                                    {p.id === userId ? 'You' : p.username}
+                                  </p>
+                                )}
+                                <p
+                                  ref={
+                                    p.id === userId &&
+                                    view.winnerId === userId &&
+                                    coins > 0 &&
+                                    !view.practice.includes(p.id)
+                                      ? winCoins
+                                      : undefined
+                                  }
+                                  className={cn(
+                                    'font-semibold text-amber-700 dark:text-amber-300',
+                                    other.isBot && 'text-lg',
+                                  )}
+                                >
+                                  {view.practice.includes(p.id)
+                                    ? 'Practice match: no WikiCoins'
+                                    : `+${coins} WikiCoins`}
+                                </p>
+                                <RatingChange result={view.rating} playerId={p.id} />
+                                {notes.length ? (
+                                  <p className="mt-2 text-xs text-ink-muted">{notes.join(' · ')}</p>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <UnratedNote result={view.rating} attacks={view.history.length} />
+                      </>
+                    )}
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
                       <Link className="btn-ghost" href="/battle">
@@ -954,6 +961,31 @@ function DefenseQuiz({
         </button>
       ) : null}
     </section>
+  );
+}
+
+/** Who the 24-hour clock ran out on, and what they had not done. */
+function timeoutSentence(view: BattleView, userId: string, opponent: string): string {
+  if (!view.winnerId) {
+    return 'Nobody attacked before the 24-hour turn clock ran out, so the battle is a draw.';
+  }
+  const won = view.winnerId === userId;
+  // With no turn played, only an unanswered first attack can have decided it.
+  if (!view.history.length) {
+    return won
+      ? `You attacked and ${opponent} didn't answer within 24 hours.`
+      : `${opponent} attacked and you didn't answer within 24 hours.`;
+  }
+  return `${won ? 'Your opponent' : 'You'} let the 24-hour turn clock run out.`;
+}
+
+/** Ended before any turn, with no coins for anyone: one line says all there is. */
+function nothingChanged(view: BattleView): boolean {
+  return (
+    !view.history.length &&
+    !view.rating &&
+    !view.practice.length &&
+    view.players.every((p) => p.isBot || battleCoins(view, p.id) === 0)
   );
 }
 
