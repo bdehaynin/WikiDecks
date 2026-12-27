@@ -19,6 +19,7 @@ import { Check, ChevronDown, Coins, Loader2, Sparkles, X } from 'lucide-react';
 
 import { claimFirstStep, dismissFirstSteps, errorMessage, getFirstSteps } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import type { FirstStepId, FirstStepsView } from '@/lib/first-steps';
 import { PACK_FINISHED_EVENT } from '@/lib/pwa';
 
@@ -34,16 +35,25 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 
 export function FirstStepsBanner() {
-  const { status } = useSession();
-  const [view, setView] = useState<FirstStepsView | null>(null);
+  const { data: session, status } = useSession();
+  const playerId = session?.user?.id;
+  // As it was on the last visit, so it does not push the packs down on each return.
+  const [view, setView] = useState(() => lastAnswer<FirstStepsView>('first-steps', playerId));
+  const change = useCallback(
+    (next: FirstStepsView | null) => {
+      setView(next);
+      keepAnswer('first-steps', playerId, next);
+    },
+    [playerId],
+  );
 
   const refresh = useCallback(async () => {
     try {
-      setView(await getFirstSteps());
+      change(await getFirstSteps());
     } catch {
       // A nudge, never a gate: stay hidden if it can't load, or as it was.
     }
-  }, []);
+  }, [change]);
 
   const { userId, memory } = useFirstVisitMemory();
 
@@ -71,7 +81,7 @@ export function FirstStepsBanner() {
   if (userId && guideStage === 'pack')
     return <FirstVisitStrip userId={userId} stage={guideStage} page="pack" />;
   if (!view.visible) return null;
-  return <FirstStepsPanel view={view} onChange={setView} />;
+  return <FirstStepsPanel view={view} onChange={change} />;
 }
 
 export function FirstStepsPanel({

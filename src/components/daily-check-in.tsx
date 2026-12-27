@@ -28,6 +28,7 @@ import {
 } from '@/lib/api-client';
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { serverNow } from '@/lib/server-clock';
 import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
@@ -49,8 +50,12 @@ export function nextCheckInTime(now: Date = new Date()): string {
 }
 
 export function DailyCheckInChip() {
-  const { status } = useSession();
-  const [view, setView] = useState<DailyCheckInView | null>(null);
+  const { data: session, status } = useSession();
+  const playerId = session?.user?.id;
+  const [view, setView] = useState(() => lastAnswer<DailyCheckInView>('daily', playerId));
+  useEffect(() => {
+    if (view) keepAnswer('daily', playerId, view);
+  }, [view, playerId]);
   const [open, setOpen] = useState(false);
 
   const refresh = useCallback(async () => {

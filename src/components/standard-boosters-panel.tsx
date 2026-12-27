@@ -37,6 +37,7 @@ import {
   withTurnstileStepUp,
   type BoosterState,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { serverNow } from '@/lib/server-clock';
 import type { PackOpening } from '@/lib/packs';
 import { usePrices, usePurchaseLock } from './price-provider';
@@ -75,7 +76,11 @@ export function StandardBoostersPanel({
   const { notify } = useToast();
   const { requestTurnstileToken } = useTurnstileChallenge();
 
-  const [stock, setStock] = useState<BoosterState | null>(null);
+  // The count of the last visit shows while it is read again; opening waits for the new one.
+  const [stock, setStock] = useState(() => lastAnswer<BoosterState>('boosters', userId));
+  useEffect(() => {
+    if (stock) keepAnswer('boosters', userId, stock);
+  }, [stock, userId]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
@@ -256,7 +261,7 @@ export function StandardBoostersPanel({
             Try again
           </button>
         </div>
-      ) : isLoading || !stock ? (
+      ) : !stock ? (
         <p className="py-6 text-center text-sm text-ink-muted" aria-busy="true">
           Checking your packs…
         </p>
