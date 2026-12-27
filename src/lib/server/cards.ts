@@ -290,6 +290,8 @@ export async function getLandingCards(): Promise<{
     rowToDisplayCard({
       ...row,
       rarity: row.rarity as RarityTier,
+      // Never shown there, and the page is the first thing a visitor downloads.
+      categories: [],
       isFavorite: false,
       acquiredAt: null,
     }),
