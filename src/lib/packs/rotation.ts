@@ -153,14 +153,17 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Dinosaurs',
     'Giants of the Mesozoic, from Tyrannosaurus to the first birds.',
     String.raw`dinosaur|pterosaur|tyrannosaur|sauropod|theropod|ornithischia`,
-    `dinosaur jr|${MEDIA}`,
+    // Any game or episode with one dinosaur in it (Tekken 3, Chrono Trigger), and a band's members.
+    `dinosaur jr|video games about|television episodes about|the dinosaurs members|${MEDIA}`,
   ),
   rule(
     'superheroes',
     'Superheroes',
     'Capes, powers and the villains who test them.',
     String.raw`superhero|supervillain|marvel comics|dc comics|marvel cinematic universe|dc extended universe|x-men|avengers`,
-    `${MEDIA}|${PEOPLE}|artists|editors`,
+    // Villains of any film (Voldemort), and everything DC ever printed (Looney Tunes): the real
+    // ones are in the Marvel and DC categories too.
+    `child superheroes|comic strip superheroes|(film|television|literary|extraterrestrial|animated|animation|robot|video games?) supervillains|supervillains in video games|dc comics titles|${MEDIA}|${PEOPLE}|artists|editors`,
   ),
   rule(
     'volcanoes',
@@ -181,8 +184,9 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'ancient-egypt',
     'Ancient Egypt',
     'Pharaohs, pyramids and the gods of the Nile.',
-    String.raw`ancient egypt|pharaoh|egyptolog|pyramids|egyptian (gods|goddesses|mythology|deities|hieroglyphs)|dynasty of egypt|ptolemaic|mummies`,
-    `pyramid schemes|pyramids fc|army of the pharaohs|${MEDIA}`,
+    String.raw`ancient egypt|pharaoh|egyptolog|egyptian (gods|goddesses|mythology|deities|hieroglyphs|pyramids)|pyramids in (egypt|sudan)|dynasty of egypt|ptolemaic|fictional mummies`,
+    // Its inventions are everyday things: fork, air conditioning, pig iron.
+    `egyptian technology|army of the pharaohs|${MEDIA}`,
   ),
   rule(
     'big-cats',
@@ -196,7 +200,8 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Robots & AI',
     'Machines that move, think and talk back.',
     String.raw`(^|\W)(bio)?robot|artificial intelligence|machine learning|androids|cyborgs|chatbots|large language models`,
-    `bad robot|mr\\. robot|no more robots|${MEDIA}|companies|people|researchers|${PEOPLE}`,
+    // Famous people who spoke against AI, crimes it was used in, and tools of plain statistics.
+    `bad robot|mr\\. robot|no more robots|^critics of|controversies|wartime|deaths caused|vacuum cleaners|in mathematics|machine learning software|${MEDIA}|companies|people|researchers|${PEOPLE}`,
   ),
   rule(
     'greek-mythology',
