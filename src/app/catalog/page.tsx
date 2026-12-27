@@ -10,7 +10,7 @@ import { withDeadline } from '@/lib/with-deadline';
 
 export const metadata: Metadata = {
   title: 'Catalog',
-  description: 'Every discoverable WikiDecks card, browsable by rarity and article text.',
+  description: 'Look up any Wikipedia article and see its card: rarity, attack and defense.',
   alternates: { canonical: '/catalog' },
 };
 
