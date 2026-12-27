@@ -35,7 +35,11 @@ import {
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
-import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
+import {
+  NOTICE_OPENED_EVENT,
+  NOTICES_READ_EVENT,
+  TRADE_NEWS_EVENT,
+} from '@/lib/notice-opened-event';
 import { PLAYER_AUCTION_SALE_EVENT, PLAYER_BALANCE_REFRESH_EVENT } from './player-provider';
 
 import { NotificationRows, useNotificationReadState } from './notification-list';
@@ -97,6 +101,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
       setItems(result.notifications);
+      window.dispatchEvent(new CustomEvent(NOTICES_READ_EVENT, { detail: result.notifications }));
       announceUnreadMessages(
         result.unreadConversations ??
           result.notifications.filter((item) => item.kind === 'message').length,

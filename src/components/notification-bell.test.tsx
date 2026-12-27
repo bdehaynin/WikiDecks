@@ -13,6 +13,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationBell } from './notification-bell';
+import { NotificationsView } from './notifications-view';
 
 let currentPath: string | null = '/collection';
 
@@ -386,6 +387,23 @@ describe('NotificationBell panel anchoring', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('shows new notices on an open Notifications page, not only on the badge', async () => {
+    render(
+      <>
+        <NotificationBell />
+        <NotificationsView />
+      </>,
+    );
+    await screen.findByText('Duel challenge from Rival');
+    const { notifications } = await mockedFeed.mock.results[0]!.value;
+    const later = { ...notifications[0], id: 'duel:2', title: 'Duel challenge from Newcomer' };
+    mockedFeed.mockResolvedValue({ notifications: [later, ...notifications] });
+    const reads = mockedFeed.mock.calls.length;
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await screen.findByText('Duel challenge from Newcomer');
+    expect(mockedFeed.mock.calls.length).toBe(reads + 1);
   });
 });
 
