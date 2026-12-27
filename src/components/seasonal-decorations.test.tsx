@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SEASONAL_THEME_KEY } from '@/lib/settings';
+import { SEASONAL_THEME_KEY } from '@/lib/seasons';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
 
 beforeEach(() => {

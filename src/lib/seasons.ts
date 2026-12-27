@@ -48,6 +48,9 @@ export const SEASONS: readonly Season[] = [
   },
 ];
 
+/** Holds 'off' on a device whose player turned the decorations off. */
+export const SEASONAL_THEME_KEY = 'wikidecks:seasonal-theme';
+
 function ordinal({ month, day }: MonthDay): number {
   return month * 100 + day;
 }
