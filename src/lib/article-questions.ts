@@ -39,6 +39,8 @@ export interface QuestionArticle {
   snippet: string;
   description?: string;
   categories?: readonly string[];
+  /** Short descriptions of articles that share a category, as wrong options. */
+  related?: readonly string[];
 }
 
 type Random = () => number;
@@ -1064,6 +1066,45 @@ function kindredOptions({ article, description, random }: Facts): string[] {
   return picked.length === 3 ? picked : [];
 }
 
+/** The details that tell one thing of a sort from another: names, places, peoples and years. */
+function details(text: string): string[] {
+  const [first = '', ...rest] = text.split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean);
+  const demonym = COUNTRIES.some((country) => country.demonyms.includes(first));
+  return [...(demonym ? [first] : []), ...rest.filter((word) => /^[\p{Lu}\p{N}]/u.test(word))];
+}
+
+const UNITED_STATES = /\b(?:United States|American|U\.?S\.?A?)(?![\p{L}])/u;
+
+/**
+ * Three descriptions of related articles, such as "Submarine volcano in Tonga" beside
+ * "Seamount in the Pacific Ocean": telling them apart takes knowing the subject. Each must
+ * name something this article never mentions, so that it cannot be a second right answer.
+ */
+function relatedOptions({ article, description, everything }: Facts, random: Random): string[] {
+  if (!details(description).length) return [];
+  // An article about a town in Ohio need not say that Ohio is in the United States.
+  const american = US_STATES.some((state) => mentions(everything, state));
+  // "Opera by Benjamin Britten" may sit beside another opera: only a word the answer lacks
+  // would give the title's subject away.
+  const unsaid = article.title
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word && !mentions(description, word))
+    .join(' ');
+  const picked: string[] = [];
+  for (const text of shuffled(article.related ?? [], random)) {
+    if (picked.length === 3) break;
+    const words = text.split(' ').length;
+    if (words < 2 || words > LONGEST_DESCRIPTION_WORDS || ADULT.test(text)) continue;
+    if (american && UNITED_STATES.test(text)) continue;
+    // A long definition beside a short label is dismissed at once.
+    if (DEFINES.test(text) !== DEFINES.test(description)) continue;
+    if (Math.abs(text.length - description.length) > 45 || sharesWord(text, unsaid)) continue;
+    if (!details(text).some((detail) => !mentions(everything, detail))) continue;
+    if (picked.every((other) => other.toLowerCase() !== text.toLowerCase())) picked.push(text);
+  }
+  return picked.length === 3 ? picked : [];
+}
+
 /** "What is it?" with three other articles' own descriptions as the wrong options. */
 function descriptionQuestion(facts: Facts): Draft | null {
   const { description, article } = facts;
@@ -1079,15 +1120,17 @@ function descriptionQuestion(facts: Facts): Draft | null {
     )
   )
     return null;
+  const related = relatedOptions(facts, facts.random);
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.
-  const kindred =
-    kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
+  const kindred = related.length
+    ? related
+    : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
       ? kindredOptions(facts)
       : [];
   if (!facts.lax && kind === 'thing' && !kindred.length) return null;
-  const picked = kindred;
+  const picked = [...kindred];
   const pool = shuffled(facts.others, facts.random)
     .map(outline)
     .filter(

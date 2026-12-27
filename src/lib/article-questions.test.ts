@@ -494,3 +494,31 @@ describe('"What is it?" wrong options', () => {
     }
   });
 });
+
+describe('wrong options from related articles', () => {
+  const seamount: QuestionArticle = {
+    title: 'Alexa Bank',
+    snippet: 'Alexa Bank is a seamount in the Pacific Ocean.',
+    description: 'Seamount in the Pacific Ocean',
+    related: [
+      'Submarine volcano in Tonga',
+      'Guyot in the Marshall Islands',
+      'Underwater volcano near California',
+      // Both also true of this one, so never an option.
+      'Undersea mountains in the Pacific Ocean',
+      'Active submarine volcano',
+    ],
+  };
+
+  it('asks between close subjects that each name something the article never does', () => {
+    for (let seed = 1; seed < 20; seed += 1) {
+      const [question] = articleQuestions(seamount, seeded(seed), 1, others);
+      expect([...question!.options].sort()).toEqual([
+        'Guyot in the Marshall Islands',
+        'Seamount in the Pacific Ocean',
+        'Submarine volcano in Tonga',
+        'Underwater volcano near California',
+      ]);
+    }
+  });
+});
