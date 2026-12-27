@@ -311,3 +311,5 @@ One line each, newest last.
   `htmlLimitedBots: /.*/` in `next.config.mjs`.
 - 2026-12-27: Firefox and Safari ignore `<link rel="preload" as="fetch">` for a request the sign-in library
   makes, and ask twice. Count requests at the server in all three engines (see `early-session.ts`).
+- 2026-12-27: an ordinary state update in a layout provider, before the page's code is there, makes React
+  replace the drawn page with its loading screen. Load such data in `startTransition` (`auth-provider.tsx`).

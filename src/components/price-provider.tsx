@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
+import {
+  createContext,
+  startTransition,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from 'react';
 import { chargeAmount, isChargeableCurrency, localPrice, localeCurrency } from '@/lib/local-prices';
 import { purchaseLock, type PurchaseLock } from '@/lib/purchases';
 import { SelectMenu } from './select-menu';
@@ -27,12 +35,15 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
   const [purchasesBlocked, setPurchasesBlocked] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    setDetected(localeCurrency(navigator.language));
-    try {
-      setPreferred(localStorage.getItem(STORAGE_KEY) ?? '');
-    } catch {
-      /* Storage may be disabled. */
-    }
+    // Transitions: see `auth-provider.tsx`.
+    startTransition(() => {
+      setDetected(localeCurrency(navigator.language));
+      try {
+        setPreferred(localStorage.getItem(STORAGE_KEY) ?? '');
+      } catch {
+        /* Storage may be disabled. */
+      }
+    });
     void fetch('/api/prices', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
@@ -52,10 +63,12 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
           for (const code of Object.keys(valid)) {
             if (!isChargeableCurrency(code, valid)) delete valid[code];
           }
-          setRates(valid);
+          startTransition(() => setRates(valid));
         }
-        if (typeof data.currency === 'string') setDetected(data.currency);
-        if (data.purchasesBlocked === true) setPurchasesBlocked(true);
+        startTransition(() => {
+          if (typeof data.currency === 'string') setDetected(data.currency);
+          if (data.purchasesBlocked === true) setPurchasesBlocked(true);
+        });
       })
       .catch(() => {
         /* USD remains available offline. */

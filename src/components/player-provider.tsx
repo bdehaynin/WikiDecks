@@ -24,6 +24,7 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -72,20 +73,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const userId = session?.user?.id ?? null;
   const readAt = useRef(0);
 
+  // Transitions: see `auth-provider.tsx`.
   const read = useCallback(async () => {
     if (!userId) {
-      setCoinsState(null);
-      setTier('FREE');
-      setIsPro(false);
+      startTransition(() => {
+        setCoinsState(null);
+        setTier('FREE');
+        setIsPro(false);
+      });
       return;
     }
     try {
       // `limit=0` because only the balance + tier are wanted here; the
       // collection screen fetches its own cards.
       const profile = await getCollection({ limit: 0 });
-      setCoinsState(profile.coins);
-      setTier(profile.subscriptionTier);
-      setIsPro(profile.isPro);
+      startTransition(() => {
+        setCoinsState(profile.coins);
+        setTier(profile.subscriptionTier);
+        setIsPro(profile.isPro);
+      });
       readAt.current = Date.now();
     } catch {
       // Leave the previous values in place; a transient network blip should
@@ -94,9 +100,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const refresh = useCallback(async () => {
-    setIsLoading(true);
+    startTransition(() => setIsLoading(true));
     await read();
-    setIsLoading(false);
+    startTransition(() => setIsLoading(false));
   }, [read]);
 
   // Re-read whenever the signed-in identity changes (including on sign-out).
