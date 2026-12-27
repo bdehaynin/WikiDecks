@@ -832,11 +832,17 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     [refreshListings, notify],
   );
 
+  // The page's own outline, not a spinner: on a slow phone this is on screen for seconds.
   if (status === 'loading') {
     return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Checking your session</span>
+      <div className="space-y-6">
+        <div
+          aria-hidden
+          className="h-11 rounded-xl bg-surface-sunken ring-1 ring-surface-border max-sm:h-[3.625rem]"
+        />
+        <div aria-hidden className="panel h-[2.875rem]" />
+        <div aria-hidden className="panel h-44 sm:h-[7.125rem] lg:h-[7.875rem]" />
+        <CardGridLoading size={gridSize} label="Loading auctions" />
       </div>
     );
   }
@@ -1251,7 +1257,14 @@ function SectionTab({
       ) : (
         label
       )}
-      {count === undefined ? null : (
+      {count === undefined ? (
+        // Keeps the line the count will take, so the page does not move down when it comes.
+        shortLabel ? (
+          <span aria-hidden className="text-[11px] leading-tight max-sm:block sm:hidden">
+            &nbsp;
+          </span>
+        ) : null
+      ) : (
         <span className="tabular-nums max-sm:block max-sm:text-[11px] max-sm:leading-tight">
           {' '}
           ({count})

@@ -715,11 +715,13 @@ export function CollectionView() {
   const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
   // ------------------------------------------------------------- signed out
+  // The page's own outline, not a spinner: on a slow phone this is on screen for seconds.
   if (status === 'loading') {
     return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Checking your session</span>
+      <div className="space-y-6 max-sm:space-y-4">
+        <div aria-hidden className="h-[3.75rem] lg:h-10" />
+        <div aria-hidden className="panel h-16 sm:h-32" />
+        <CardGridLoading size={gridSize} label="Loading your collection" />
       </div>
     );
   }
@@ -754,7 +756,8 @@ export function CollectionView() {
         )}
       >
         {data === null ? (
-          <p className="text-sm text-ink-muted max-sm:hidden">
+          // As tall as the statistics that take its place, so nothing below moves.
+          <p className="text-sm text-ink-muted max-sm:w-full max-sm:text-xs sm:max-lg:min-h-[3.75rem] lg:min-h-10">
             {error ? null : 'Loading your collection…'}
           </p>
         ) : ownsNothing ? null : (

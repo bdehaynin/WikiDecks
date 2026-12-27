@@ -27,12 +27,12 @@ import './globals.css';
 
 // Fonts are self-hosted from public/fonts (see fonts.css) so builds never
 // need to reach Google. Preloading the Latin files keeps text from
-// flashing in the fallback font, as next/font did.
+// flashing in the fallback font, as next/font did. JetBrains Mono (numbers) is left
+// out: each file fetched here holds back the first drawing on a slow phone.
 const PRELOADED_FONTS = [
-  '/fonts/nunito-latin.ee40bb09.woff2',
+  '/fonts/nunito-wordmark.90be3e33.woff2',
   '/fonts/dm-sans-latin.13971731.woff2',
   '/fonts/outfit-latin.7b0b24f3.woff2',
-  '/fonts/jetbrains-mono-latin.558ca1a6.woff2',
 ];
 
 const DISPLAY_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? APP_NAME;
