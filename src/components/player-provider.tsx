@@ -39,6 +39,8 @@ import { getCollection } from '@/lib/api-client';
 export const PLAYER_BALANCE_REFRESH_EVENT = 'wikidecks:refresh-player-balance';
 export const PLAYER_AUCTION_SALE_EVENT = 'wikidecks:player-auction-sale';
 
+/** Coming back within this time, the balance on screen is still good. */
+const BALANCE_FRESH_MS = 60_000;
 /** Wait before reading the balance again after a failure. */
 const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -68,15 +70,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
 
   const userId = session?.user?.id ?? null;
+  const readAt = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const read = useCallback(async () => {
     if (!userId) {
       setCoinsState(null);
       setTier('FREE');
       setIsPro(false);
       return;
     }
-    setIsLoading(true);
     try {
       // `limit=0` because only the balance + tier are wanted here; the
       // collection screen fetches its own cards.
@@ -84,13 +86,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setCoinsState(profile.coins);
       setTier(profile.subscriptionTier);
       setIsPro(profile.isPro);
+      readAt.current = Date.now();
     } catch {
       // Leave the previous values in place; a transient network blip should
       // not make a player's balance read as zero or drop their PRO badge.
-    } finally {
-      setIsLoading(false);
     }
   }, [userId]);
+
+  const refresh = useCallback(async () => {
+    setIsLoading(true);
+    await read();
+    setIsLoading(false);
+  }, [read]);
 
   // Re-read whenever the signed-in identity changes (including on sign-out).
   useEffect(() => {
@@ -104,6 +111,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     window.addEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
     return () => window.removeEventListener(PLAYER_BALANCE_REFRESH_EVENT, onBalanceRefresh);
   }, [status, refresh]);
+
+  // Back on a page left open: the coins may have been spent on another device since.
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const back = () => {
+      if (document.visibilityState === 'hidden' || readAt.current === 0) return;
+      if (Date.now() - readAt.current > BALANCE_FRESH_MS) void read();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [status, read]);
 
   // The first read failed: until one works, a PRO player looks like a FREE one with no balance.
   const tries = useRef(0);
