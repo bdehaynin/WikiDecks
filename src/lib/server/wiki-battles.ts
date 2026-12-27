@@ -48,6 +48,7 @@ import {
   type QuestionArticle,
 } from '@/lib/article-questions';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
+import { relatedDescriptions } from '@/lib/server/related-articles';
 import { requestTriviaFor, waitForTrivia } from '@/lib/server/trivia-on-demand';
 import {
   TACTICAL_QUESTIONS_PER_RARITY,
@@ -772,6 +773,35 @@ async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>
   }
 }
 
+/** Wrong options for both decks: the chosen copies and the cards already locked in. */
+async function deckRelated(
+  id: string,
+  viewerId: string,
+  copyIds: string[],
+): Promise<Map<string, string[]>> {
+  try {
+    const [copies, battle] = await Promise.all([
+      prisma.userCard.findMany({
+        where: { id: { in: copyIds.slice(0, 3) }, userId: viewerId },
+        select: { cardId: true },
+      }),
+      prisma.wikiBattle.findUnique({
+        where: { id },
+        select: { challengerId: true, opponentId: true, state: true },
+      }),
+    ]);
+    // Only a player of this battle may have its cards read.
+    if (!battle || ![battle.challengerId, battle.opponentId].includes(viewerId)) return new Map();
+    const locked = (battle.state as unknown as BattleState).players.flatMap((p) => p.deck);
+    return relatedDescriptions([
+      ...new Set([...copies.map((c) => c.cardId), ...locked.map((c) => c.id)]),
+    ]);
+  } catch (error) {
+    console.error('[wiki-battles] related articles failed:', error);
+    return new Map();
+  }
+}
+
 /**
  * Longer article text, by card id, for the chosen cards whose summary is too
  * short to make a quiz question. A new player only has a handful of cards, so
@@ -914,9 +944,13 @@ export async function battleAction(
   const longer = locksDeck
     ? await longerTexts(viewerId, input.cardIds, others)
     : new Map<string, string>();
-  const [trending, linked] = locksDeck
-    ? await Promise.all([trendingTitleKeys(), deckLinks(viewerId, input.cardIds)])
-    : [new Set<string>(), new Set<string>()];
+  const [trending, linked, related] = locksDeck
+    ? await Promise.all([
+        trendingTitleKeys(),
+        deckLinks(viewerId, input.cardIds),
+        deckRelated(id, viewerId, input.cardIds),
+      ])
+    : [new Set<string>(), new Set<string>(), new Map<string, string[]>()];
   // Two battles between the same players can end together and lock both in opposite order.
   const view = await retryOnConflict(() =>
     prisma.$transaction(
@@ -1025,7 +1059,7 @@ export async function battleAction(
               const count = tacticalQuestionsForRarity(card.rarity);
               const quiz = withTrivia(
                 deckTrivia.get(card.id),
-                articleQuestions(card, random, count, others),
+                articleQuestions({ ...card, related: related.get(card.id) }, random, count, others),
                 count,
               );
               // One question per article sentence keeps answers from leaking,
@@ -1064,7 +1098,12 @@ export async function battleAction(
                     const count = tacticalQuestionsForRarity(card.rarity);
                     state.quizzes[card.copyId] = withTrivia(
                       trivia.get(card.id),
-                      articleQuestions(card, random, count, others),
+                      articleQuestions(
+                        { ...card, related: related.get(card.id) },
+                        random,
+                        count,
+                        others,
+                      ),
                       count,
                     );
                   }
@@ -1324,6 +1363,25 @@ export type PartyAction =
   | { action: 'propose'; cardId: string }
   | { action: 'answer'; index: number; answer: number };
 
+/** Wrong options for a game about to start: the proposals and the cards drawn for it. */
+async function partyRelated(code: string, viewerId: string): Promise<Map<string, string[]>> {
+  try {
+    const party = await prisma.wikiParty.findUnique({
+      where: { code },
+      select: { memberIds: true, state: true },
+    });
+    const state = party?.state as unknown as PartyState | undefined;
+    if (!state || state.phase !== 'lobby' || !party!.memberIds.includes(viewerId)) return new Map();
+    const proposed = state.players.flatMap((p) => (p.card ? [p.card.id] : []));
+    return relatedDescriptions(
+      [...new Set([...proposed, ...(state.filler ?? [])])].slice(0, 2 * PARTY_QUESTIONS),
+    );
+  } catch (error) {
+    console.error('[wiki-battles] related articles failed:', error);
+    return new Map();
+  }
+}
+
 /** The host is in the waiting room, and that was last written down a while ago. */
 function hostVisitDue(state: PartyState, hostId: string, viewerId: string, now: number): boolean {
   return (
@@ -1360,6 +1418,8 @@ export async function partyAction(
   }
   // Read before the transaction, which holds the only connection it may use.
   const others = ['propose', 'start'].includes(input.action) ? await otherArticles() : [];
+  const related =
+    input.action === 'start' ? await partyRelated(code, viewerId) : new Map<string, string[]>();
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "wiki_parties" WHERE "code" = ${code} FOR UPDATE`;
@@ -1475,7 +1535,13 @@ export async function partyAction(
                     add(face);
                     continue;
                   }
-                  const id = articleQuestions(face, random, 1, others, built)[0]?.id;
+                  const id = articleQuestions(
+                    { ...face, related: related.get(face.id) },
+                    random,
+                    1,
+                    others,
+                    built,
+                  )[0]?.id;
                   if (!id) continue;
                   if (LAST_RESORT_IDS.has(id)) plain.push(face);
                   else if ((built.get(questionKind(id)) ?? 0) >= PARTY_SAME_KIND)
@@ -1506,7 +1572,13 @@ export async function partyAction(
               const cached = poolTrivia.get(entry.card.id);
               const quiz = cached?.length
                 ? cached
-                : articleQuestions(entry.card, random, 1, others, asked);
+                : articleQuestions(
+                    { ...entry.card, related: related.get(entry.card.id) },
+                    random,
+                    1,
+                    others,
+                    asked,
+                  );
               for (const { id } of quiz)
                 asked.set(questionKind(id), (asked.get(questionKind(id)) ?? 0) + 1);
               return quiz.length
