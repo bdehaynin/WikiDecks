@@ -8,6 +8,7 @@ import {
   isShareableRecapYear,
   recapPersona,
   recapShareText,
+  recapStats,
   recapYear,
   sharedRecapDescription,
   sharedRecapHeading,
@@ -76,6 +77,15 @@ describe('favouriteCategory', () => {
       ]),
     ).toBe('1980s cars');
     expect(favouriteCategory(cards('All stub articles', 5))).toBeNull();
+  });
+});
+
+describe('recapStats', () => {
+  it('leaves out what the player never did, but keeps cards and articles', () => {
+    const labels = (extra: Partial<RecapCounts>) =>
+      recapStats(buildSeasonRecap(counts(extra))).map(([label]) => label);
+    expect(labels({ cardsCollected: 0, uniqueOwned: 0 })).toEqual(['Cards', 'Articles']);
+    expect(labels({ battlesWon: 2 })).toEqual(['Cards', 'Articles', 'Battles won']);
   });
 });
 

@@ -138,6 +138,22 @@ export function recapPersona(
   return { title, line };
 }
 
+export type RecapStatLabel =
+  'Cards' | 'Articles' | 'World firsts' | 'Battles won' | 'Trades' | 'Auctions sold';
+
+/** The numbers of a season worth showing: cards and articles always, the rest when there are any. */
+export function recapStats({ totals }: Pick<SeasonRecap, 'totals'>): [RecapStatLabel, number][] {
+  const stats: [RecapStatLabel, number][] = [
+    ['Cards', totals.cardsCollected],
+    ['Articles', totals.uniqueOwned],
+    ['World firsts', totals.worldFirsts],
+    ['Battles won', totals.battlesWon],
+    ['Trades', totals.tradesCompleted],
+    ['Auctions sold', totals.auctionsSold],
+  ];
+  return stats.filter(([, value], position) => position < 2 || value > 0);
+}
+
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
 export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
