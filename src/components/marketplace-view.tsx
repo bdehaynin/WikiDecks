@@ -464,6 +464,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [settledRound, setSettledRound] = useState(0);
   const boardRequestRef = useRef(0);
   const lastSettleRef = useRef(0);
+  const boardLoadedAt = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
     try {
@@ -500,6 +501,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         setBoardHasMore(pages.at(-1)?.hasMore ?? false);
         setError(null);
       });
+      boardLoadedAt.current = Date.now();
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
@@ -793,6 +795,20 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => document.removeEventListener('visibilitychange', freshen);
   }, [tab, refreshBids]);
 
+  // The same for the market and the player's own lots: a phone picked up hours later
+  // still showed the prices of the morning.
+  useEffect(() => {
+    if (tab !== 'market' && tab !== 'listings') return;
+    const freshen = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - boardLoadedAt.current <= BIDS_FRESH_MS) return;
+      void refresh();
+      if (tab === 'listings') void refreshListings();
+    };
+    document.addEventListener('visibilitychange', freshen);
+    return () => document.removeEventListener('visibilitychange', freshen);
+  }, [tab, refresh, refreshListings]);
+
   // For an answer that arrives after the player changed the filters.
   const latestRefresh = useRef(refresh);
   useEffect(() => {
@@ -816,11 +832,17 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     [refreshListings, notify],
   );
 
+  // The page's own outline, not a spinner: on a slow phone this is on screen for seconds.
   if (status === 'loading') {
     return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Checking your session</span>
+      <div className="space-y-6">
+        <div
+          aria-hidden
+          className="h-11 rounded-xl bg-surface-sunken ring-1 ring-surface-border max-sm:h-[3.625rem]"
+        />
+        <div aria-hidden className="panel h-[2.875rem]" />
+        <div aria-hidden className="panel h-44 sm:h-[7.125rem] lg:h-[7.875rem]" />
+        <CardGridLoading size={gridSize} label="Loading auctions" />
       </div>
     );
   }
@@ -1235,7 +1257,14 @@ function SectionTab({
       ) : (
         label
       )}
-      {count === undefined ? null : (
+      {count === undefined ? (
+        // Keeps the line the count will take, so the page does not move down when it comes.
+        shortLabel ? (
+          <span aria-hidden className="text-[11px] leading-tight max-sm:block sm:hidden">
+            &nbsp;
+          </span>
+        ) : null
+      ) : (
         <span className="tabular-nums max-sm:block max-sm:text-[11px] max-sm:leading-tight">
           {' '}
           ({count})

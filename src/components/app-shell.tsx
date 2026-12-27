@@ -164,6 +164,8 @@ const DESKTOP_LAYOUT = '(min-width: 1280px)';
 /** Not a phone held sideways, which is as wide but has no height to spare. */
 const TABLET_LAYOUT = '(min-width: 768px) and (min-height: 501px)';
 
+const noSubscription = () => () => undefined;
+
 function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     useCallback(
@@ -196,6 +198,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
   useBackToClose(drawerOpen, () => setDrawerOpen(false));
   const desktopLayout = useMediaQuery(DESKTOP_LAYOUT);
+  // The server cannot know the screen, so it sends the side menu to all (CSS hides it on phones):
+  // on a computer the menu is there, and works, before the page's code runs.
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const tabs = tabItemsFor(useMediaQuery(TABLET_LAYOUT));
   const readyRewards = useReadyRewards(pathname, status === 'authenticated');
   const unreadMessages = useUnreadMessages();
@@ -240,7 +249,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           edge, per the theme handoff (every other surface in the shell sits
           flush against its edge). */}
       <aside className="fixed inset-y-4 left-4 z-40 hidden w-60 flex-col rounded-xl border border-[var(--border)] bg-[var(--panel)] p-3 backdrop-blur-xl [box-shadow:var(--shadow-raised-lg)] xl:flex">
-        {desktopLayout ? (
+        {desktopLayout || !hydrated ? (
           <SidebarBody
             onNavigate={() => undefined}
             readyRewards={readyRewards}
@@ -308,7 +317,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="pb-16 pt-4 outline-none xl:pt-2 max-xl:[html[data-season]_&]:pt-6"
           >
             <WelcomeNameBubble />
-            {children}
+            {/*
+              Never straight inside <main>: when the page's content arrives a moment late, the
+              React inside Next.js 15.5 starts <main> again, takes its first child for it, and
+              draws the whole site again (error 418). React 19.3 has this fixed.
+            */}
+            <Fragment>{children}</Fragment>
           </main>
 
           <footer
@@ -583,6 +597,9 @@ function SidebarBody({
   const { isPro, coins } = usePlayer();
   // Until the account is read, only "Pro": a member should not be asked to go PRO on every page.
   const sellsPro = !isPro && (coins !== null || status === 'unauthenticated');
+  const proLinkSize = mobileMore
+    ? 'w-full py-2 text-xs'
+    : 'py-[clamp(8px,calc(4vh-19px),12px)] text-[clamp(12px,1.9vh,14px)]';
   const proLink = (
     <Link
       href="/pro"
@@ -590,9 +607,7 @@ function SidebarBody({
       onClick={onNavigate}
       className={cn(
         'relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg px-3 font-bold uppercase tracking-wider transition-transform hover:scale-[1.02]',
-        mobileMore
-          ? 'w-full py-2 text-xs'
-          : 'py-[clamp(8px,calc(4vh-19px),12px)] text-[clamp(12px,1.9vh,14px)]',
+        proLinkSize,
         isPro
           ? 'bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow-card'
           : // Same holo-foil idea in both themes, but the base tone flips: a
@@ -734,7 +749,16 @@ function SidebarBody({
         )}
       >
         {status === 'loading' ? (
-          <div className="h-10 animate-pulse rounded-lg bg-[var(--surface-hover)]" aria-hidden />
+          // As tall as the PRO button that takes its place, or the menu above it moves.
+          <div
+            className={cn(
+              'animate-pulse rounded-lg border border-transparent bg-[var(--surface-hover)]',
+              proLinkSize,
+            )}
+            aria-hidden
+          >
+            &nbsp;
+          </div>
         ) : session?.user ? (
           sheet ? (
             <>

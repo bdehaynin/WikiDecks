@@ -40,12 +40,16 @@ function firstSentenceOf(text: string): string | null {
   return null;
 }
 
+const GLUED_SENTENCE =
+  /(\p{L}{4}\.)(?=(?:The|In|On|At|As|It|He|She|They|His|Her|Its|Their|This|These|There|After|During|From|For|By|With|When|While|An?) \S)/gu;
+
 /**
  * Wikipedia's plain text drops pronunciations and leaves their brackets behind:
  * "id Software LLC () is an American video game developer". Also what is left of
  * a bracket that lost only its start, "(; born 1950)", the gap before a comma
  * where something was dropped, the comma left behind twice ("Parma, , Ohio"), and
- * the odd "[[link]]" or ''italics''.
+ * the odd "[[link]]" or ''italics''. A line break it lost gets its space back ("include:Ayumu",
+ * "Japan.As of 2024"), but only where no name is written that way ("Nier:Automata").
  */
 export function withoutEmptyBrackets(text: string): string {
   return text
@@ -54,7 +58,9 @@ export function withoutEmptyBrackets(text: string): string {
     .replace(/([\p{L}\d)"”]) +([,.])(?=\s(?!\s*\.)|$)/gu, '$1$2')
     .replace(/,(?:\s*,)+/g, ',')
     .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
-    .replace(/(^|[^\p{L}\d'])('{2,3})(?=[^\s'])(.*?\S)\2/gu, '$1$3');
+    .replace(/(^|[^\p{L}\d'])('{2,3})(?=[^\s'])(.*?\S)\2/gu, '$1$3')
+    .replace(/(^|[^\p{L}])(\p{Ll}{2,}:)(?=\p{Lu})/gu, '$1$2 ')
+    .replace(GLUED_SENTENCE, '$1 ');
 }
 
 /**

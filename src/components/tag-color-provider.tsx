@@ -1,11 +1,22 @@
 'use client';
-import { createContext, useContext, useEffect, useState, useRef } from 'react';
+import {
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useSession } from 'next-auth/react';
 import { getTagColors, saveTagColor } from '@/lib/api-client';
 const TagColorContext = createContext({
   colors: {} as Record<string, string>,
   saveColor: (name: string, color: string) => saveTagColor(name, color),
 });
+const NO_COLORS: Record<string, string> = {};
+
 export function TagColorProvider({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession();
   const userId = session?.user?.id;
@@ -21,14 +32,17 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
       const revision = revisions.current;
       void getTagColors()
         .then((result) => {
-          if (!cancelled)
+          if (cancelled) return;
+          // A transition: see `auth-provider.tsx`.
+          startTransition(() =>
             setState((prev) => ({
               userId,
               colors: {
                 ...result.colors,
                 ...(revisions.current !== revision && prev.userId === userId ? prev.colors : {}),
               },
-            }));
+            })),
+          );
         })
         .catch(() => {});
     };
@@ -39,19 +53,21 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [userId]);
-  const colors = state.userId === userId ? state.colors : {};
-  async function saveColor(name: string, color: string) {
-    const saved = await saveTagColor(name, color);
-    revisions.current += 1;
-    setState((prev) => ({
-      userId,
-      colors: { ...(prev.userId === userId ? prev.colors : {}), [saved.name]: saved.color },
-    }));
-    return saved;
-  }
-  return (
-    <TagColorContext.Provider value={{ colors, saveColor }}>{children}</TagColorContext.Provider>
+  const colors = state.userId === userId ? state.colors : NO_COLORS;
+  const saveColor = useCallback(
+    async (name: string, color: string) => {
+      const saved = await saveTagColor(name, color);
+      revisions.current += 1;
+      setState((prev) => ({
+        userId,
+        colors: { ...(prev.userId === userId ? prev.colors : {}), [saved.name]: saved.color },
+      }));
+      return saved;
+    },
+    [userId],
   );
+  const value = useMemo(() => ({ colors, saveColor }), [colors, saveColor]);
+  return <TagColorContext.Provider value={value}>{children}</TagColorContext.Provider>;
 }
 export function useTagColors() {
   return useContext(TagColorContext);

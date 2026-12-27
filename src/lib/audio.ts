@@ -397,15 +397,20 @@ export function warmBattleSounds(): void {
 }
 
 /**
- * Start fetching and decoding the three rip sounds (~540KB together) and
+ * Start fetching and decoding the three rip sounds (~260KB together) and
  * arm the tap unlock. Call it where packs are picked (the pack page), so
- * the rip is decoded before the player even taps Open. SSR-safe.
+ * the rip is decoded before the player even taps Open. With `after`, the
+ * download waits for that load, which the player needs sooner. SSR-safe.
  */
-export function warmPackRipSounds(): void {
+export function warmPackRipSounds(after?: Promise<unknown>): void {
   installAudioUnlock();
-  // Half a megabyte that a player with the sound off would never hear.
-  if (!isSoundEnabled()) return;
-  for (const name of RIP_SOUNDS) void loadBuffer(AUDIO_PATHS[name]);
+  const load = () => {
+    // Kilobytes that a player with the sound off would never hear.
+    if (!isSoundEnabled()) return;
+    for (const name of RIP_SOUNDS) void loadBuffer(AUDIO_PATHS[name]);
+  };
+  if (after) void after.then(load, load);
+  else load();
 }
 
 /**

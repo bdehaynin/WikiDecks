@@ -54,7 +54,7 @@ export function CoinBundleRows({
           <div className="min-w-[6rem] flex-1">
             <p className="text-base font-bold text-[var(--pro-text)] sm:text-lg">{bundle.label}</p>
             <p className="font-mono text-xs tabular-nums text-ink-secondary">
-              {formatPrice(bundle.priceCents)}, one-time
+              {formatPrice(bundle.priceCents)}, <span className="whitespace-nowrap">one-time</span>
             </p>
           </div>
           <button

@@ -28,6 +28,7 @@ import { cn } from '@/lib/cn';
 import { stripTagHashes } from '@/lib/tags';
 import { tagColorStyle } from '@/lib/tag-colors';
 
+import { CopiesBadge } from './copies-badge';
 import { WikiCard } from './wiki-card';
 import {
   CardGridSizeControl,
@@ -77,6 +78,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
           sort,
+          piles: true,
           limit: PAGE_LIMIT,
           offset: nextOffset,
           facets: nextOffset === 0,
@@ -93,7 +95,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             })),
           );
         }
-        setTotalCount(result.totalCount);
+        setTotalCount(result.pileTotal ?? result.totalCount);
       } catch (cause) {
         if (currentRequest === requestId.current) {
           setError(errorMessage(cause, 'Could not load that collection.'));
@@ -227,12 +229,15 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           >
             {cards.map((row) => (
               <li key={row.userCardId}>
-                <WikiCard
-                  card={toDisplayCardFromInventory(row)}
-                  size={cardContentSize(gridSize)}
-                  gridDensity={gridSize}
-                  onSelect={(selected) => setDetails(selected)}
-                />
+                <div className="relative">
+                  <WikiCard
+                    card={toDisplayCardFromInventory(row)}
+                    size={cardContentSize(gridSize)}
+                    gridDensity={gridSize}
+                    onSelect={(selected) => setDetails(selected)}
+                  />
+                  <CopiesBadge copies={row.pileCount ?? 1} />
+                </div>
                 {row.tags.length > 0 ? (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 px-0.5">
                     {row.tags.map((entry) => (
@@ -250,7 +255,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             ))}
           </ul>
           <p className="text-center text-xs text-ink-muted">
-            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} collected.
+            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} stacks.
           </p>
           {cards.length < totalCount ? (
             <div className="text-center">

@@ -5,7 +5,7 @@
  *
  * The six textures live in `public/card-backgrounds/` as WebP: the original
  * PNGs (`design/card-backgrounds/`) weighed 10.7 MB together and were the bulk
- * of every first visit, against 0.6 MB now at the same size and look. Names
+ * of every first visit, against 0.2 MB now at the same size and look. Names
  * carry a content hash and are cached for good (see `next.config.mjs`), so a
  * changed texture needs a new name. `WikiCard` paints the whole card body over
  * the tier's texture.
@@ -19,8 +19,8 @@ export const CARD_BACKGROUNDS: Record<RarityTier, string> = {
   PC: '/card-backgrounds/uncommon.7f18af13.webp',
   RARE: '/card-backgrounds/rare.ec9b32ea.webp',
   SUPER_RARE: '/card-backgrounds/super_rare.55f83bbf.webp',
-  ULTRA_RARE: '/card-backgrounds/ultra_rare.223bdf39.webp',
-  LEGENDARY: '/card-backgrounds/legendary.6e892e95.webp',
+  ULTRA_RARE: '/card-backgrounds/ultra_rare.34c772de.webp',
+  LEGENDARY: '/card-backgrounds/legendary.2393e76b.webp',
 } as const;
 
 /** Background URL for a tier (falls back to Common for unknown input). */

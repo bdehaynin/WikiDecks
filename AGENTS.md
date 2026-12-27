@@ -303,3 +303,16 @@ One line each, newest last.
 - 2026-12-26: a Server Component can't pass a component (an icon, any function) as a prop to a Client Component; it crashes only in the built app. Pass the icon as children instead.
 - 2026-12-26: the category repair skipped cards such as Kenya, whose few kept subjects happened to come
   first by the alphabet. After a repair, count what the check still finds and read a few by hand.
+- 2026-12-27: a famous person's cut-off subject list loses "births", "deaths" and "Living people", so people
+  counted in contests about places and food. Ask `isPersonByCategories()`, never those names alone.
+- 2026-12-27: a broad category ("Critics of...", "Mummies", "Iron Galaxy games") put film stars and air
+  conditioning in themed packs. After a change to a theme rule, read its live Legendary and Ultra Rare cards.
+- 2026-12-27: Next.js streams titles and canonical links into <body>, where Google ignores a canonical. Keep
+  `htmlLimitedBots: /.*/` in `next.config.mjs`.
+- 2026-12-27: Firefox and Safari ignore `<link rel="preload" as="fetch">` for a request the sign-in library
+  makes, and ask twice. Count requests at the server in all three engines (see `early-session.ts`).
+- 2026-12-27: an ordinary state update in a layout provider, before the page's code is there, makes React
+  replace the drawn page with its loading screen. Load such data in `startTransition` (`auth-provider.tsx`).
+- 2026-12-27: `{children}` straight inside an HTML element of a client layout makes the React inside Next.js 15.5
+  redraw the whole site when that content arrives a moment late (error 418, 1 page open in 250). Wrap it in a
+  `<Fragment>` (`app-shell.tsx`). Look for rare errors with hundreds of page opens, not one.

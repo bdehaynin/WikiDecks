@@ -22,7 +22,7 @@ const recap = buildSeasonRecap({
   tradesCompleted: 1,
   auctionsSold: 0,
   worldFirsts: 0,
-  categories: ['Rivers', 'Rivers'],
+  categories: ['Rivers', 'Rivers', 'Rivers'],
   firstCard: null,
   bestCard: null,
   joinedAt: '2026-11-02T10:00:00.000Z',

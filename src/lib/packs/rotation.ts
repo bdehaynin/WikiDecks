@@ -153,14 +153,17 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Dinosaurs',
     'Giants of the Mesozoic, from Tyrannosaurus to the first birds.',
     String.raw`dinosaur|pterosaur|tyrannosaur|sauropod|theropod|ornithischia`,
-    `dinosaur jr|${MEDIA}`,
+    // Any game or episode with one dinosaur in it (Tekken 3, Chrono Trigger), and a band's members.
+    `dinosaur jr|video games about|television episodes about|the dinosaurs members|${MEDIA}`,
   ),
   rule(
     'superheroes',
     'Superheroes',
     'Capes, powers and the villains who test them.',
     String.raw`superhero|supervillain|marvel comics|dc comics|marvel cinematic universe|dc extended universe|x-men|avengers`,
-    `${MEDIA}|${PEOPLE}|artists|editors`,
+    // Villains of any film (Voldemort), and everything DC ever printed (Looney Tunes): the real
+    // ones are in the Marvel and DC categories too.
+    `child superheroes|comic strip superheroes|(film|television|literary|extraterrestrial|animated|animation|robot|video games?) supervillains|supervillains in video games|dc comics titles|${MEDIA}|${PEOPLE}|artists|editors`,
   ),
   rule(
     'volcanoes',
@@ -181,8 +184,9 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'ancient-egypt',
     'Ancient Egypt',
     'Pharaohs, pyramids and the gods of the Nile.',
-    String.raw`ancient egypt|pharaoh|egyptolog|pyramids|egyptian (gods|goddesses|mythology|deities|hieroglyphs)|dynasty of egypt|ptolemaic|mummies`,
-    `pyramid schemes|pyramids fc|army of the pharaohs|${MEDIA}`,
+    String.raw`ancient egypt|pharaoh|egyptolog|egyptian (gods|goddesses|mythology|deities|hieroglyphs|pyramids)|pyramids in (egypt|sudan)|dynasty of egypt|ptolemaic|fictional mummies`,
+    // Its inventions are everyday things: fork, air conditioning, pig iron.
+    `egyptian technology|army of the pharaohs|${MEDIA}`,
   ),
   rule(
     'big-cats',
@@ -196,7 +200,8 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Robots & AI',
     'Machines that move, think and talk back.',
     String.raw`(^|\W)(bio)?robot|artificial intelligence|machine learning|androids|cyborgs|chatbots|large language models`,
-    `bad robot|mr\\. robot|no more robots|${MEDIA}|companies|people|researchers|${PEOPLE}`,
+    // Famous people who spoke against AI, crimes it was used in, and tools of plain statistics.
+    `bad robot|mr\\. robot|no more robots|^critics of|controversies|wartime|deaths caused|vacuum cleaners|in mathematics|machine learning software|${MEDIA}|companies|people|researchers|${PEOPLE}`,
   ),
   rule(
     'greek-mythology',
@@ -217,14 +222,16 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Space',
     'Rockets, astronauts, black holes and the far reaches of the universe.',
     String.raw`apollo program|apollo astronauts|project gemini|project mercury|space race|moon landing|crewed missions to the moon|people who have walked on the moon|(^|\W)vostok(\W|$)|soviet space program|space stations|nasa astronauts|soviet cosmonauts|mars rovers|space telescopes|black holes|galax|quasars|nebulae|supernova|neutron stars|dark matter|physical cosmology`,
-    `smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
+    // Stories set in space, a game studio and a town called Galax, and people who doubt the landing.
+    `fiction|hitchhiker|star wars|lost galaxy|iron galaxy|galaxy records|galax, virginia|galaxiidae|conspiracy theorists|books about|smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
   ),
   rule(
     'cold-war-spies',
     'Cold War & Spies',
     'Spymasters, defectors and the standoff that split the world.',
     String.raw`cold war|espionage|(^|\W)spies|spymasters|kgb|central intelligence agency|mi6|secret intelligence service|defectors|cuban missile`,
-    `fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
+    // Today's weapons, and heroes or songs that only mention the period.
+    `post.cold war|popular culture|fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
   ),
 ];
 

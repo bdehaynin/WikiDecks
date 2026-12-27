@@ -4,6 +4,12 @@ import { Prisma } from '@/generated/prisma/client';
 import type { AvatarCardView } from '@/lib/avatar';
 import type { DisplayCard } from '@/lib/card-types';
 import {
+  NOT_A_PERSON_PATTERN,
+  PERSON_MARKER_PATTERN,
+  PERSON_SUBJECT_PATTERN,
+  PERSON_SUBJECTS_NEEDED,
+} from '@/lib/categories/person';
+import {
   CONTEST_BOARD_SIZE,
   CONTEST_POINTS_BY_RARITY,
   contestPrize,
@@ -14,6 +20,7 @@ import { guildWeek } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
 import { boardRowsFor, cachedBoard, WEEKLY_BOARD_CACHE_MS } from './board-cache';
 import { RARITY_TIERS, rarityRank } from '@/lib/scoring';
+import { MAX_PERSISTED_CATEGORIES } from '@/lib/wikipedia';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { CARD_FACE_SELECT } from './card-face-select';
 import { faceRowToDisplayCard } from './season-recap';
@@ -75,10 +82,16 @@ const NO_PEOPLE_THEMES = new Set([
  */
 function themeCondition(theme: ContestTheme) {
   const inTheme = Prisma.sql`c."themedPackKeys" @> ARRAY[${theme.slug}]::text[]`;
-  const person = Prisma.sql`EXISTS (
-    SELECT 1 FROM unnest(c.categories) AS category
-    WHERE category ~ '^[0-9]+s?( BC)? (births|deaths)$|^Living people$'
-  )`;
+  // The rules of `isPersonByCategories`: the most famous people lost their year of birth when
+  // their list of categories was cut.
+  const person = Prisma.sql`(
+    SELECT bool_or(category ~ ${PERSON_MARKER_PATTERN}) OR (
+      count(*) >= ${MAX_PERSISTED_CATEGORIES}
+      AND NOT bool_or(category ~ ${NOT_A_PERSON_PATTERN})
+      AND count(*) FILTER (WHERE category ~ ${PERSON_SUBJECT_PATTERN}) >= ${PERSON_SUBJECTS_NEEDED}
+    )
+    FROM unnest(c.categories) AS category
+  ) IS TRUE`;
   if (NO_PEOPLE_THEMES.has(theme.slug)) return Prisma.sql`${inTheme} AND NOT ${person}`;
   if (theme.slug !== 'nature-environment') return inTheme;
   return Prisma.sql`${inTheme} AND NOT (

@@ -45,6 +45,7 @@ import {
   readKey,
   withReadId,
 } from '@/lib/notifications';
+import { serverNow } from '@/lib/server-clock';
 
 const KIND_ICON: Record<string, LucideIcon> = {
   outbid: Gavel,
@@ -147,7 +148,8 @@ export function useNotificationReadState(userId: string) {
   const markAllRead = useCallback(() => {
     if (!userId) return;
     try {
-      window.localStorage.setItem(seenKey(userId), new Date().toISOString());
+      // The server's time: notices carry it, and a slow device would leave the newest unread.
+      window.localStorage.setItem(seenKey(userId), new Date(serverNow()).toISOString());
       window.localStorage.removeItem(readIdsKey(userId));
     } catch {
       // Private mode: nothing to keep.

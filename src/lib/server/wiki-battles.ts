@@ -68,6 +68,7 @@ import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
+import { untilTomorrow } from '@/lib/leaderboard-hints';
 
 /** Guild and weekly points for a 1v1 wiki battle win, same as a tactical duel. */
 export const WIKI_BATTLE_GUILD_POINTS = 500;
@@ -510,7 +511,7 @@ export async function createPendingBattle(tx: Tx, challengerId: string, opponent
     const allowance = await quota(tx, challengerId, 'battle');
     requireRule(
       allowance.used < allowance.limit,
-      'Daily challenge limit reached. Resets at midnight UTC.',
+      `Daily challenge limit reached. Resets in ${untilTomorrow()}.`,
       429,
     );
   }
@@ -1282,7 +1283,7 @@ export async function createParty(hostId: string) {
     const allowance = await quota(tx, hostId, 'party');
     requireRule(
       allowance.used < allowance.limit,
-      'Daily group limit reached. Resets at midnight UTC.',
+      `Daily group limit reached. Resets in ${untilTomorrow()}.`,
       429,
     );
     const host = await user(tx, hostId);

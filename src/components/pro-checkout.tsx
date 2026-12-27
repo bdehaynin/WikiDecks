@@ -30,7 +30,7 @@ import { PRO_FOIL, PRO_HOLO_SURFACE } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
 import { usePlayer } from './player-provider';
 import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
-import { ProCard } from './standard-boosters-panel';
+import { ProCard } from './pro-card';
 import { CoinBundleRows, GiftProOffer } from './store-offers';
 
 /**

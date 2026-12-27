@@ -3,14 +3,15 @@ import Link from 'next/link';
 
 import { CatalogView } from '@/components/catalog-view';
 import { IndexedCatalogView } from '@/components/indexed-catalog-view';
-import { parseCatalogUrlState } from '@/lib/catalog-url-state';
+import { catalogIndexPath, catalogIndexSort, parseCatalogUrlState } from '@/lib/catalog-url-state';
 import { isCatalogueBrowseReady } from '@/lib/server/catalogue-browse';
 import { getActiveSourceIndex } from '@/lib/server/catalogue-source-index';
+import { askEarlyScript } from '@/lib/early-session';
 import { withDeadline } from '@/lib/with-deadline';
 
 export const metadata: Metadata = {
   title: 'Catalog',
-  description: 'Every discoverable WikiDecks card, browsable by rarity and article text.',
+  description: 'Look up any Wikipedia article and see its card: rarity, attack and defense.',
   alternates: { canonical: '/catalog' },
 };
 
@@ -51,7 +52,22 @@ export default async function CatalogPage({
       </header>
 
       {full ? (
-        <IndexedCatalogView initialState={initialState} />
+        <>
+          {/* The first cards are on their way while the page's code still loads. */}
+          {initialState.wishlist ? null : (
+            <script
+              dangerouslySetInnerHTML={{
+                __html: askEarlyScript(
+                  catalogIndexPath({
+                    ...initialState,
+                    sort: catalogIndexSort(initialState.sort, initialState.q),
+                  }),
+                ),
+              }}
+            />
+          )}
+          <IndexedCatalogView initialState={initialState} />
+        </>
       ) : (
         <CatalogView initialState={initialState} />
       )}

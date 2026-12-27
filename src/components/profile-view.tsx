@@ -46,6 +46,8 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
 import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
+import { serverNow } from '@/lib/server-clock';
+import { ONLINE_WINDOW_MS } from '@/lib/social';
 import { tagTint } from '@/lib/tag-colors';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -427,7 +429,7 @@ export function ProfileView({
               : ''}
             {!isSelf &&
             profile.lastSeenAt &&
-            Date.now() - new Date(profile.lastSeenAt).getTime() < 300_000
+            serverNow() - new Date(profile.lastSeenAt).getTime() < ONLINE_WINDOW_MS
               ? `${profile.joinedAt ? ' · ' : ''}Online recently`
               : ''}
           </p>

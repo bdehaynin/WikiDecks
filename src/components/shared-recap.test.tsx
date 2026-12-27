@@ -40,7 +40,7 @@ const recap = buildSeasonRecap({
   tradesCompleted: 1,
   auctionsSold: 0,
   worldFirsts: 1,
-  categories: ['Rivers', 'Rivers'],
+  categories: ['Rivers', 'Rivers', 'Rivers'],
   firstCard: card('c1', 'Nile'),
   bestCard: card('c2', 'Amazon River'),
   joinedAt: '2026-11-02T10:00:00.000Z',

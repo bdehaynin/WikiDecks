@@ -291,6 +291,8 @@ describe('TradesView incoming offers', () => {
     expect(screen.getByText('You gave')).toBeTruthy();
     expect(screen.getByText('You received')).toBeTruthy();
     expect(screen.queryByText(/PWR/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the trade with Pal' }));
+    expect(screen.getByRole('button', { name: 'Show the trade with Pal' })).toBeTruthy();
   });
 });
 

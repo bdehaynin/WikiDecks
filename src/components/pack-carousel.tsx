@@ -60,7 +60,7 @@ import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
 import { ContestPrizePackStrip, useContestPrizePacks } from './contest-prize-pack';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
-import { ProCard } from './standard-boosters-panel';
+import { ProCard } from './pro-card';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
@@ -714,7 +714,8 @@ export function PackShowcase({
   useVisiblePolling(renewShop, 30_000);
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
-  useEffect(() => warmPackRipSounds(), []);
+  // On a slow phone the 3D pack comes first: nobody can tear it before it is drawn.
+  useEffect(() => warmPackRipSounds(loadPackEngine()), []);
   // The weekly contest winner's free PRO pack, opened in place of the stage.
   const [prizeVersion, setPrizeVersion] = useState(0);
   const prizePacks = useContestPrizePacks(userId, prizeVersion);

@@ -389,3 +389,62 @@ export const FOODS =
 export const CITIES: readonly string[] = list(
   'London|Paris|New York City|Los Angeles|Chicago|San Francisco|Tokyo|Berlin|Rome|Madrid|Barcelona|Vienna|Prague|Amsterdam|Moscow|Istanbul|Dublin|Edinburgh|Sydney|Melbourne|Toronto|Mumbai|Delhi|Shanghai|Hong Kong|Boston|Philadelphia|Miami|Seattle|New Orleans|Las Vegas|Washington, D.C.|Detroit|Venice|Lisbon|Stockholm|Copenhagen|Budapest|Athens|Cairo',
 );
+
+/**
+ * Wikipedia's descriptions of well-known subjects by field: believable wrong answers for a
+ * subject of that field, where three random articles would be a film, a village and a beetle.
+ * The first field whose words fit wins. `name: description`, so a card never gets its own.
+ */
+const KINDRED_LINES: ReadonlyArray<readonly [RegExp, string]> = [
+  [
+    /\bplanets?\b.*\bsun\b/i,
+    'Mercury: First planet from the Sun|Venus: Second planet from the Sun|Earth: Third planet from the Sun|Mars: Fourth planet from the Sun|Jupiter: Fifth planet from the Sun|Saturn: Sixth planet from the Sun|Uranus: Seventh planet from the Sun|Neptune: Eighth planet from the Sun',
+  ],
+  [
+    /\b(?:organs?|anatomy|human body|muscles?|nervous system)\b/i,
+    'Liver: Organ that makes bile and stores sugar|Kidney: Organ that filters the blood|Lung: Organ that takes in oxygen|Pancreas: Gland that makes insulin|Spleen: Organ that recycles old red blood cells|Stomach: Organ that starts to break down food|Brain: Organ central to the nervous system|Heart: Organ that pumps blood',
+  ],
+  [
+    /\b(?:disease|disorder|syndrome|medical|medicine|medication|vaccine|pandemic|infection|bacteria)\b/i,
+    'Aspirin: Medicine against pain and fever|Insulin: Hormone that lowers blood sugar|Malaria: Disease carried by mosquitoes|Anesthesia: Temporary loss of sensation for surgery|Scurvy: Illness caused by a lack of vitamin C|Tuberculosis: Lung disease caused by bacteria|Chemotherapy: Treatment of cancer with drugs|Smallpox: Virus wiped out by vaccination',
+  ],
+  [
+    /\b(?:gene|genes|genetics?|heritable|cells?|biological|biology|dna|organisms?|evolution|proteins?)\b/i,
+    'RNA: Molecule that carries copies of genes|Mitosis: Division of one cell into two|Enzyme: Protein that speeds up a chemical reaction|Virus: Infectious agent that needs a living cell|Fermentation: Process by which yeast turns sugar into alcohol|Osmosis: Movement of water through a membrane|Symbiosis: Close bond between two different species|Chromosome: Package of DNA in the nucleus',
+  ],
+  [
+    /\b(?:astronom\w+|galax\w+|cosmos|cosmolog\w+|solar system|orbiting|star|space telescope)\b/i,
+    'Comet: Icy body that grows a tail near the Sun|Supernova: Explosion of a dying star|Pluto: Dwarf planet beyond Neptune|Andromeda: Nearest large galaxy to our own|Neutron star: Collapsed core of a massive star|Asteroid belt: Ring of rocks between Mars and Jupiter|Nebula: Cloud of gas and dust between stars|Solar eclipse: Passage of the Moon in front of the Sun',
+  ],
+  [
+    /\b(?:earth's|crust|lithosphere|storm|weather|rotating column|water waves|sea level|glacier|body of ice|rainfall|precipitation|corals|climate|atmospheric)\b/i,
+    'Geyser: Hot spring that throws water into the air|Avalanche: Rapid flow of snow down a slope|Monsoon: Seasonal wind that brings heavy rain|Landslide: Sudden fall of rock and soil|El Niño: Periodic warming of the Pacific Ocean|Fjord: Sea inlet carved by ice|Tornado: Violently rotating column of air|Lightning: Electric discharge between clouds and ground|Earthquake: Sudden movement of the ground|Hail: Balls of ice that fall from storm clouds',
+  ],
+  [
+    /\b(?:physics|physical (?:theory|properties)|gravitation|spacetime|relativity|energy|masses|charged particles|subatomic|chemical|conductivity|light via|electrical power)\b/i,
+    'Friction: Force that slows surfaces sliding together|Entropy: Measure of disorder in a system|Magnetism: Pull between certain metals|Photon: Particle of light|Radioactivity: Decay of unstable atomic nuclei|Superconductivity: Loss of all electrical resistance in the cold|Inertia: Resistance of an object to a change in motion|Nuclear fusion: Joining of light atomic nuclei|Neutron: Particle without electric charge',
+  ],
+  [
+    /\b(?:computer|computing|software|algorithm|internet|online|electronic means|digital|cryptocurrency|artificial intelligence|intelligence in machines|operating system|smartphones?|mobile device|machine learning)\b/i,
+    'Wi-Fi: Wireless local network technology|Bluetooth: Short-range wireless link between devices|Linux: Family of free operating systems|Cloud computing: Computers rented over a network|Encryption: Turning a message into a secret code|Python: General-purpose programming language|Computer virus: Program that copies itself to spread|Database: Organized collection of data|Search engine: System that finds web pages|Firewall: Barrier that filters network traffic',
+  ],
+  [
+    /\b(?:music|musical) genre\b|\bgenre of (?:popular )?music\b/i,
+    'Reggae: Music genre from Jamaica|Flamenco: Art form from southern Spain|Techno: Electronic dance music from Detroit|Bossa nova: Style of samba from Rio de Janeiro|Blues: Music with roots in the Deep South|Punk rock: Fast and loud guitar music of the 1970s|Opera: Drama sung to an orchestra|Jazz: Music born in New Orleans',
+  ],
+  [
+    /\b(?:theory|philosoph\w+|psycholog\w+|econom\w+|ideology|religio\w+|marxist|learning)\b/i,
+    'Stoicism: Ancient Greek school of self-control|Inflation: General rise in prices|Placebo: Treatment that works only by belief|Game theory: Study of strategic decisions|Utilitarianism: View that the best act brings the most happiness|Behaviorism: Study of what people do, not what they think|Capitalism: Economic system built on private ownership|Nihilism: View that life has no meaning',
+  ],
+];
+
+export const KINDRED: ReadonlyArray<{
+  field: RegExp;
+  subjects: ReadonlyArray<{ name: string; description: string }>;
+}> = KINDRED_LINES.map(([field, line]) => ({
+  field,
+  subjects: line.split('|').map((entry) => {
+    const [name = '', description = ''] = entry.split(': ');
+    return { name, description };
+  }),
+}));

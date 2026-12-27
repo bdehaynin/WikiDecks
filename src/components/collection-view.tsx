@@ -78,6 +78,7 @@ import { stripTagHashes, TAG_MAX_LENGTH, uniqueTags } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
@@ -98,6 +99,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { ConfirmDialog } from './confirm-dialog';
+import { CopiesBadge } from './copies-badge';
 import { useBackToClose } from './use-back-to-close';
 import { useDialogControls } from './use-dialog-controls';
 import { useKeptPlace } from './use-kept-place';
@@ -168,7 +170,11 @@ export function CollectionView() {
   const [gridSize, setGridSize] = useCardGridSize();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const [data, setData] = useState<CollectionResponse | null>(kept?.data ?? null);
+  // Without a place to go back to, the first page as last seen shows while it is read again.
+  const playerId = session?.user?.id;
+  const [data, setData] = useState<CollectionResponse | null>(
+    () => kept?.data ?? lastAnswer<CollectionResponse>('collection', playerId),
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { notify } = useToast();
@@ -181,6 +187,17 @@ export function CollectionView() {
   const starTaps = useRef(0);
   const starsSaving = useRef(0);
   const starsStale = useRef(false);
+
+  const plain =
+    sortBy === 'rarity' &&
+    !debouncedSearch &&
+    rarities.size === 0 &&
+    !favoritesOnly &&
+    !duplicatesOnly &&
+    !shinyOnly &&
+    tagFilter.length === 0 &&
+    !category;
+  const loadedPlain = useRef(false);
 
   const load = useCallback(
     async (nextOffset = 0, withStats = nextOffset === 0) => {
@@ -207,18 +224,20 @@ export function CollectionView() {
           stats: withStats,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
+          piles: true,
           limit: PAGE_LIMIT,
           offset: nextOffset,
         });
 
         if (id !== requestId.current) return; // a newer request won
-        const matching = payload.filteredCount ?? payload.totalCount;
+        const matching = payload.pileTotal ?? payload.totalCount;
         if (payload.cards.length === 0 && nextOffset > 0 && matching > 0) {
           // The last cards of the last page are gone: show the page before.
           void load(Math.floor((matching - 1) / PAGE_LIMIT) * PAGE_LIMIT, withStats);
           return;
         }
 
+        loadedPlain.current = plain;
         // Each page replaces the grid; retain summary statistics on later pages.
         setData((current) => ({ ...payload, stats: payload.stats ?? current?.stats }));
         setPageIndex(Math.floor(nextOffset / PAGE_LIMIT));
@@ -254,6 +273,7 @@ export function CollectionView() {
       favoritesOnly,
       duplicatesOnly,
       shinyOnly,
+      plain,
     ],
   );
 
@@ -271,6 +291,11 @@ export function CollectionView() {
     window.addEventListener('online', again);
     return () => window.removeEventListener('online', again);
   }, [error, data, load]);
+  useEffect(() => {
+    // Not while the cards of a filter just cleared are still on screen.
+    if (plain && loadedPlain.current && pageIndex === 0 && data && !isLoading)
+      keepAnswer('collection', playerId, data);
+  }, [plain, pageIndex, data, isLoading, playerId]);
   useEffect(() => {
     keep({
       search: debouncedSearch,
@@ -703,6 +728,7 @@ export function CollectionView() {
   // "Open your free packs" button, not tools for cards they do not have.
   const ownsNothing = data !== null && ownedCount === 0 && !hasFilters && !isLoading;
   const filteredCount = data?.filteredCount ?? ownedCount;
+  const pileTotal = data?.pileTotal ?? filteredCount;
   // Duplicate copies stack per card + treatment; variants stay separate.
   // Computed inline over the loaded page(s): `cards` is a fresh array per
   // render, so memoising on it would never hit.
@@ -715,11 +741,13 @@ export function CollectionView() {
   const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
   // ------------------------------------------------------------- signed out
+  // The page's own outline, not a spinner: on a slow phone this is on screen for seconds.
   if (status === 'loading') {
     return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Checking your session</span>
+      <div className="space-y-6 max-sm:space-y-4">
+        <div aria-hidden className="h-[3.75rem] lg:h-10" />
+        <div aria-hidden className="panel h-16 sm:h-32" />
+        <CardGridLoading size={gridSize} label="Loading your collection" />
       </div>
     );
   }
@@ -749,19 +777,20 @@ export function CollectionView() {
       {/* ------------------------------------------------------------ Summary */}
       <div
         className={cn(
-          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:flex-nowrap',
           ownsNothing && 'hidden',
         )}
       >
         {data === null ? (
-          <p className="text-sm text-ink-muted max-sm:hidden">
+          // As tall as the statistics that take its place, so nothing below moves.
+          <p className="text-sm text-ink-muted max-sm:w-full max-sm:text-xs sm:max-lg:min-h-[3.75rem] lg:min-h-10">
             {error ? null : 'Loading your collection…'}
           </p>
         ) : ownsNothing ? null : (
           <CollectionOrganizer stats={data.stats} onChanged={() => void reload()} />
         )}
 
-        <div className="flex items-center gap-2 text-sm max-sm:w-full max-sm:flex-wrap">
+        <div className="flex shrink-0 items-center gap-2 text-sm max-sm:w-full max-sm:flex-wrap">
           <div className="relative" ref={cleanupRef}>
             <button
               type="button"
@@ -1162,22 +1191,16 @@ export function CollectionView() {
                       total={stack.copies.length}
                       onChange={(count) => selectFromStack(stack.copies, count)}
                     />
-                  ) : (card.ownedCopyCount ?? stack.copies.length) > 1 ? (
-                    <span
-                      aria-label={`${card.ownedCopyCount ?? stack.copies.length} copies`}
-                      title={`${card.ownedCopyCount ?? stack.copies.length} copies in your collection`}
-                      className="absolute right-2 top-[45%] z-30 -translate-y-[calc(100%+4px)] rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white ring-1 ring-white/30"
-                    >
-                      +{(card.ownedCopyCount ?? stack.copies.length) - 1}
-                    </span>
-                  ) : null}
+                  ) : (
+                    <CopiesBadge copies={card.ownedCopyCount ?? stack.copies.length} />
+                  )}
                 </li>
               );
             })}
           </ul>
 
           {/* One page shows everything: no count to read, no dead buttons. */}
-          {pageIndex > 0 || filteredCount > PAGE_LIMIT ? (
+          {pageIndex > 0 || pileTotal > PAGE_LIMIT ? (
             <>
               <p className="text-center text-xs text-ink-muted">
                 Showing {formatNumber(stacks.length)} stack{stacks.length === 1 ? '' : 's'} (
@@ -1196,11 +1219,11 @@ export function CollectionView() {
                   Previous
                 </button>
                 <span className="text-sm text-ink-muted">
-                  Page {pageIndex + 1} / {Math.max(1, Math.ceil(filteredCount / PAGE_LIMIT))}
+                  Page {pageIndex + 1} / {Math.max(1, Math.ceil(pileTotal / PAGE_LIMIT))}
                 </span>
                 <button
                   className="btn-ghost"
-                  disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= filteredCount}
+                  disabled={isLoading || (pageIndex + 1) * PAGE_LIMIT >= pileTotal}
                   onClick={() => goToPage(pageIndex + 1)}
                 >
                   Next

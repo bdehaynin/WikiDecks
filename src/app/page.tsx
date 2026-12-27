@@ -4,9 +4,13 @@ import Link from 'next/link';
 import { SELLER } from '@/lib/legal';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
+import { preload } from 'react-dom';
 
 import { authOptions } from '@/lib/auth';
 import { APP_NAME, APP_SHORT_TAGLINE } from '@/lib/brand';
+import { cardBackgroundUrl } from '@/lib/card-backgrounds';
+import { jsonLdScript, siteStructuredData } from '@/lib/card-seo';
+import { siteOrigin } from '@/lib/site';
 import { getLandingCards } from '@/lib/server/cards';
 
 import { LandingAuthPanel } from '@/components/landing-auth-panel';
@@ -42,9 +46,19 @@ export default async function HomePage({
 
   const { callbackUrl } = await searchParams;
   const { carousel, features } = await getLandingCards();
+  // The first cards on a phone's screen: their backgrounds go ahead of the page's code.
+  for (const card of carousel.slice(0, 2)) {
+    preload(cardBackgroundUrl(card.rarity), { as: 'image', fetchPriority: 'high' });
+  }
 
   return (
     <main className="min-h-screen overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdScript(siteStructuredData(siteOrigin(), APP_NAME)),
+        }}
+      />
       <section className="min-w-0 px-5 pb-12 pt-7 sm:px-8 sm:pt-9 lg:px-[clamp(2.5rem,6vw,6rem)] lg:pb-16 lg:pt-10">
         <div className="mx-auto max-w-5xl">
           <LandingBrand />

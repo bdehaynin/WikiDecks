@@ -33,6 +33,7 @@ import {
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
 import { cn } from '@/lib/cn';
+import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -580,9 +581,7 @@ export function GuildHubDashboard({
               <h3 className="font-semibold text-ink">
                 This week · {formatNumber(score?.score ?? 0)} points
               </h3>
-              <span className="text-xs text-ink-muted">
-                Resets in {Math.floor(reset / 86_400_000)}d {Math.floor(reset / 3_600_000) % 24}h
-              </span>
+              <span className="text-xs text-ink-muted">Resets in {formatTimeLeft(reset)}</span>
             </div>
             <table className="w-full text-left text-sm text-ink-body">
               <thead className="text-xs text-ink-muted">

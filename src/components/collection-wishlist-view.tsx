@@ -161,49 +161,51 @@ export function CollectionWishlistView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* The empty box below already says it. */}
-        {total > 0 || debouncedSearch ? (
-          <p className="text-sm text-ink-muted">
-            <span className="font-mono tabular-nums text-ink">{formatNumber(total)}</span>{' '}
-            {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Anyone who can
-            see your profile sees your wishlist.
-          </p>
-        ) : null}
-        {total > 0 || selecting ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelecting((active) => !active);
-                setSelected(new Set());
-              }}
-              aria-pressed={selecting}
-              className={cn(
-                'btn-ghost min-h-9 px-2.5 text-xs sm:text-sm',
-                selecting && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
-              )}
-            >
-              {selecting ? (
-                <X className="h-4 w-4" aria-hidden />
-              ) : (
-                <ListChecks className="h-4 w-4" aria-hidden />
-              )}
-              {selecting ? 'Exit selection' : 'Select multiple'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmClear(true)}
-              disabled={busy || debouncedSearch !== '' || total === 0}
-              title={debouncedSearch ? 'Clear the search to empty the whole wishlist' : undefined}
-              className="btn-ghost min-h-9 px-2.5 text-xs text-red-700 dark:text-red-300 sm:text-sm"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-              Clear wishlist
-            </button>
-          </div>
-        ) : null}
-      </div>
+      {total > 0 || debouncedSearch || selecting ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* The empty box below already says it. */}
+          {total > 0 || debouncedSearch ? (
+            <p className="text-sm text-ink-muted">
+              <span className="font-mono tabular-nums text-ink">{formatNumber(total)}</span>{' '}
+              {debouncedSearch ? 'matching' : 'wanted'} card{total === 1 ? '' : 's'}. Anyone who can
+              see your profile sees your wishlist.
+            </p>
+          ) : null}
+          {total > 0 || selecting ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelecting((active) => !active);
+                  setSelected(new Set());
+                }}
+                aria-pressed={selecting}
+                className={cn(
+                  'btn-ghost min-h-9 px-2.5 text-xs sm:text-sm',
+                  selecting && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
+                )}
+              >
+                {selecting ? (
+                  <X className="h-4 w-4" aria-hidden />
+                ) : (
+                  <ListChecks className="h-4 w-4" aria-hidden />
+                )}
+                {selecting ? 'Exit selection' : 'Select multiple'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                disabled={busy || debouncedSearch !== '' || total === 0}
+                title={debouncedSearch ? 'Clear the search to empty the whole wishlist' : undefined}
+                className="btn-ghost min-h-9 px-2.5 text-xs text-red-700 dark:text-red-300 sm:text-sm"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden />
+                Clear wishlist
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {total > 0 || search || debouncedSearch ? (
         <div className="panel p-4">

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IndexedCatalogView } from './indexed-catalog-view';
+import { parseCatalogUrlState } from '@/lib/catalog-url-state';
 import { pickMenuOption } from './select-menu-testing';
 const auth = vi.hoisted(() => ({ signedIn: false, loading: false }));
 vi.mock('next-auth/react', () => ({
@@ -280,4 +281,14 @@ it('folds the filter chips behind a Filters button that counts active filters', 
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(document.getElementById('catalog-filter-row')?.className).not.toContain('hidden');
   window.history.replaceState(null, '', '/');
+});
+
+it('offers a signed-out visitor a way to sign in for their wishlist, not a retry', async () => {
+  vi.mocked(getCatalogue).mockRejectedValue(new Error('Sign in to view your wishlist.'));
+  render(<IndexedCatalogView initialState={{ ...parseCatalogUrlState({}), wishlist: true }} />);
+  await waitFor(() => expect(getCatalogue).toHaveBeenCalled());
+  expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toContain(
+    'wishlist',
+  );
+  expect(screen.queryByText('Retry')).toBeNull();
 });

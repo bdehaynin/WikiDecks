@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 
 import { APP_NAME } from '@/lib/brand';
-import { sharedRecapHeading } from '@/lib/season-recap';
+import { recapStats, sharedRecapHeading } from '@/lib/season-recap';
 import { loadSharedSeasonRecap } from '@/lib/server/season-recap';
 
 export const runtime = 'nodejs';
@@ -39,13 +39,6 @@ export default async function Image({ params }: { params: Promise<{ code: string
     );
   }
 
-  const stats: Array<[string, number]> = [
-    ['Cards', recap.totals.cardsCollected],
-    ['Articles', recap.totals.uniqueOwned],
-    ['Battles won', recap.totals.battlesWon],
-    ['World firsts', recap.totals.worldFirsts],
-  ];
-
   return new ImageResponse(
     <div style={frame}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -67,37 +60,44 @@ export default async function Image({ params }: { params: Promise<{ code: string
         <div style={{ display: 'flex', fontSize: 38, fontWeight: 700, color: '#fde68a' }}>
           {recap.persona.title}
         </div>
+        {recap.bestCard ? (
+          <div style={{ display: 'flex', fontSize: 32, color: 'rgba(255,255,255,0.9)' }}>
+            {`Best pull: ${clip(recap.bestCard.displayTitle, 48)}`}
+          </div>
+        ) : null}
       </div>
       <div style={{ display: 'flex', gap: 20 }}>
-        {stats.map(([label, value]) => (
-          <div
-            key={label}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              flex: 1,
-              background: 'rgba(255,255,255,0.14)',
-              border: '2px solid rgba(255,255,255,0.3)',
-              borderRadius: 24,
-              padding: '18px 24px',
-            }}
-          >
+        {recapStats(recap)
+          .slice(0, 4)
+          .map(([label, value]) => (
             <div
+              key={label}
               style={{
                 display: 'flex',
-                fontSize: 22,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                color: 'rgba(255,255,255,0.75)',
+                flexDirection: 'column',
+                flex: 1,
+                background: 'rgba(255,255,255,0.14)',
+                border: '2px solid rgba(255,255,255,0.3)',
+                borderRadius: 24,
+                padding: '18px 24px',
               }}
             >
-              {label}
+              <div
+                style={{
+                  display: 'flex',
+                  fontSize: 22,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  color: 'rgba(255,255,255,0.75)',
+                }}
+              >
+                {label}
+              </div>
+              <div style={{ display: 'flex', fontSize: 56, fontWeight: 800 }}>
+                {value.toLocaleString('en-US')}
+              </div>
             </div>
-            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800 }}>
-              {value.toLocaleString('en-US')}
-            </div>
-          </div>
-        ))}
+          ))}
       </div>
     </div>,
     { ...size, headers },

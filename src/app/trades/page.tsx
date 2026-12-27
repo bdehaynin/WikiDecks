@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
+import { PanelLoading } from '@/components/page-loading';
 import { TradesView } from '@/components/trades-view';
 
 export const metadata: Metadata = {
@@ -21,7 +22,7 @@ export default function TradesPage() {
       </header>
 
       {/* The view reads the address (`?tab=history`), which a static page only has in the browser. */}
-      <Suspense fallback={null}>
+      <Suspense fallback={<PanelLoading />}>
         <TradesView />
       </Suspense>
     </div>

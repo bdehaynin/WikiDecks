@@ -12,6 +12,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { SEASONAL_THEME_KEY } from './seasons';
+
 export const SOUND_KEY = 'wikidecks:sound';
 export const SOUND_CHANGED_EVENT = 'wikidecks:sound-changed';
 export const ARTWORK_BLUR_KEY = 'wikidecks:artwork-blur';
@@ -136,7 +138,6 @@ export function useBlockedWords(): [string[], (words: string[]) => void] {
   return [words, set];
 }
 
-export const SEASONAL_THEME_KEY = 'wikidecks:seasonal-theme';
 const SEASONAL_THEME_CHANGED_EVENT = 'wikidecks:seasonal-theme-changed';
 
 /** Stored seasonal-decorations preference: only an explicit 'off' disables. */

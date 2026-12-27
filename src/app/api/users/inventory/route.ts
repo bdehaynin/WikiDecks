@@ -65,6 +65,7 @@ export async function GET(request: Request) {
       ...(rarity ? { rarity } : {}),
       sort,
       ...(searchParams.get('facets') === '0' ? { facets: false } : {}),
+      ...(searchParams.get('piles') === '1' ? { piles: true } : {}),
       ...(Number.isFinite(limitParam) ? { limit: limitParam } : {}),
       ...(Number.isFinite(offsetParam) ? { offset: Math.min(offsetParam, 1_000_000) } : {}),
     });

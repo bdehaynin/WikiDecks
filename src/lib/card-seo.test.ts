@@ -4,6 +4,7 @@ import {
   cardPageDescription,
   cardPageTitle,
   cardStructuredData,
+  siteStructuredData,
   jsonLdScript,
   summarize,
   WIKIPEDIA_TEXT_LICENSE,
@@ -59,5 +60,15 @@ describe('cardStructuredData', () => {
 
   it('escapes < so a title cannot end the script tag', () => {
     expect(jsonLdScript({ name: '</script><b>' })).toBe('{"name":"\\u003c/script>\\u003cb>"}');
+  });
+});
+
+describe('siteStructuredData', () => {
+  it('names the site at its own address', () => {
+    const [site, organization] = siteStructuredData('https://wiki-decks.com', 'WikiDecks')[
+      '@graph'
+    ];
+    expect(site).toMatchObject({ name: 'WikiDecks', url: 'https://wiki-decks.com/' });
+    expect(organization).toMatchObject({ logo: 'https://wiki-decks.com/icons/icon-512.png' });
   });
 });

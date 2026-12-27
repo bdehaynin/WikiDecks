@@ -316,6 +316,29 @@ describe('MarketplaceView bid sections', () => {
     expect(screen.queryByText(/top bidder/i)).toBeNull();
   });
 
+  it.each(['Market', 'My listings'])(
+    'reads the lots again when the player comes back to an open %s tab later',
+    async (name) => {
+      render(<MarketplaceView />);
+      fireEvent.click(await screen.findByRole('tab', { name: new RegExp(`^${name}`) }));
+      const market = () => mockedList.mock.calls.filter(([query]) => !query?.mine).length;
+      const mine = () => mockedList.mock.calls.filter(([query]) => query?.mine).length;
+      await waitFor(() => expect(market() * mine()).toBeGreaterThan(0));
+      await act(async () => {});
+
+      const before = [market(), mine()] as const;
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+      expect([market(), mine()]).toEqual(before);
+
+      const later = Date.now() + 60 * 60_000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+      clock.mockRestore();
+      expect(market()).toBe(before[0] + 1);
+      expect(mine()).toBe(before[1] + (name === 'Market' ? 0 : 1));
+    },
+  );
+
   it('splits won cards from the rest of history', async () => {
     mockedBids.mockResolvedValue(dashboard() as never);
     render(<MarketplaceView />);

@@ -12,11 +12,14 @@ const TOLERANCE_MS = 10_000;
 
 let offset = 0;
 
-/** Compare an answer's `Date` header with this device's clock. */
-export function noteServerDate(header: string | null | undefined): void {
+/**
+ * Compare an answer's `Date` header with this device's clock when it arrived: an answer asked for
+ * early can wait several seconds for the page's code (see `early-session.ts`).
+ */
+export function noteServerDate(header: string | null | undefined, arrivedAt = Date.now()): void {
   const time = header ? Date.parse(header) : Number.NaN;
   if (Number.isNaN(time)) return;
-  const difference = time - Date.now();
+  const difference = time - arrivedAt;
   offset = Math.abs(difference) < TOLERANCE_MS ? 0 : difference;
 }
 

@@ -13,6 +13,7 @@
 
 import type { BattleQuizQuestion } from '@/lib/battles';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
+import { isPersonByCategories } from '@/lib/categories/person';
 import {
   CATEGORY_FACTS,
   CATEGORY_PLACES,
@@ -21,6 +22,7 @@ import {
   COUNTRY_ALIASES,
   FEATURES,
   FOODS,
+  KINDRED,
   LIVING_THINGS,
   OCCUPATIONS,
   SPORTS,
@@ -156,7 +158,12 @@ function definition(sentence: string): string {
   return definitionPart(phrase);
 }
 
-function definitionPart(phrase: string): string {
+/** "First oversize racquet to be [manufactured]": what is left hanging where the sentence was cut. */
+const DANGLING =
+  /(?:\s(?:to be|having been|having|being|be|to|first|originally|and|or|as|by|of|in|for|with|now))+$/i;
+
+function definitionPart(cut: string): string {
+  const phrase = cut.replace(DANGLING, '');
   const words = phrase.split(' ').length;
   return phrase && words >= 2 && words <= LONGEST_DESCRIPTION_WORDS ? capital(phrase) : '';
 }
@@ -172,6 +179,12 @@ function describe(article: QuestionArticle, firstSentence: string): string {
 
 /** The title as a sentence says it: "the Colosseum" when the article opens with "The Colosseum". */
 function spokenName(title: string, firstSentence: string): string {
+  // "A black hole is ...": a common noun, unlike a name.
+  const noun = title.charAt(0).toLowerCase() + title.slice(1);
+  const article = /^(An?) /.exec(firstSentence)?.[1];
+  if (article && firstSentence.startsWith(`${article} ${noun} `)) {
+    return `${article.toLowerCase()} ${noun}`;
+  }
   const at = firstSentence.toLowerCase().indexOf(`the ${title.toLowerCase()} `);
   const starts = at === 0 || (at > 0 && firstSentence[at - 1] === ' ');
   // "On the Lake Baikal shore" is about something else: only the opening words count.
@@ -199,9 +212,9 @@ function readFacts(
 ): Facts {
   const firstSentence = articleSentences(article.snippet)[0] ?? '';
   const categories = article.categories ?? [];
-  const born = categories.some((name) => /\bbirths$/.test(name));
   const dead = categories.some((name) => /\bdeaths$/.test(name));
   const living = categories.includes('Living people');
+  const person = isPersonByCategories(categories);
   const description = describe(article, firstSentence);
   return {
     article,
@@ -210,13 +223,16 @@ function readFacts(
     firstSentence,
     everything: [article.description, article.snippet, ...categories].join(' '),
     // An article about a crime carries its victim's "1977 births".
-    isPerson:
-      !isEvent(article.title, description) && (born || dead || living || personLike(description)),
+    isPerson: !isEvent(article.title, description) && (person || personLike(description)),
     be:
-      dead || (!living && /[–-]\s?\d{3,4}\)|\bdied\b/.test(article.description ?? ''))
+      dead ||
+      (!living &&
+        (/[–-]\s?\d{3,4}\)|\bdied\b/.test(article.description ?? '') ||
+          // Someone retired "is a former ...".
+          (person && /\bwas (?:an?|the) /.test(firstSentence))))
         ? 'was'
         : 'is',
-    plural: !(born || dead || living) && isPlural(article.title, firstSentence),
+    plural: !person && isPlural(article.title, firstSentence),
     lax: false,
     random,
     others,
@@ -532,35 +548,77 @@ const BEGINNINGS: ReadonlyArray<[RegExp, string]> = [
   [/^(?:(\d{4}) introductions|.+ introduced in (\d{4}))$/, 'introduced'],
 ];
 
+/**
+ * Dates of something else about the subject: when its ruins became a park, when a company went
+ * online, when a joke about it spread.
+ */
+const OTHER_BEGINNING =
+  /\bmemes\b|^(?:Protected areas|National parks|World Heritage|Internet properties|Tourist|Museums) /i;
+
+/** Far older than any date in its categories, or without a day it began. */
+const OLDER =
+  /\b(?:ancient|archaeolog\w+|prehistor\w+|medieval|cuisine|(?:1[0-7]|[1-9])(?:st|nd|rd|th)[- ]century|(?:1[0-7]\d\d|\d{3})s? (?:establishments|introductions)|(?:established|founded) in the (?:1[0-7]|\d{1,2}(?:st|nd|rd|th)))\b/i;
+
 const OPENS =
-  /\b(?:tower|monument|museum|stadium|arena|airport|station|bridge|building|park|school|cemetery|theat(?:re|er)|hotel|zoo|restaurant|railway|resort)\b/i;
+  /\b(?:tower|museum|stadium|arena|airport|station|bridge|building|skyscraper|canal|park|school|cemetery|theat(?:re|er)|(?:opera|concert) (?:house|hall)|cent(?:re|er)|hotel|zoo|restaurant|railway|resort)\b/i;
+const BANDS = /\b(?:band|duo|trio|quartet|girl group|boy band|supergroup|music group)\b/i;
+const FOUNDED =
+  /\b(?:company|corporation|airline|manufacturer|retailer|bank|brand|club|newspaper)\b/i;
+const FICTION = /\b(?:character|superhero|franchise|media mix)\b/i;
+
+/** "In which decade did the Eiffel Tower first open?": how one says that such a thing began. */
+function beginningPrompt(facts: Facts, verb: string): string {
+  const { description, name } = facts;
+  const ask = (rest: string) => `In which decade ${rest}?`;
+  const passive = (word: string) => ask(`${facts.plural ? 'were' : 'was'} ${name} ${word}`);
+  if (verb === 'introduced' && FICTION.test(description)) return ask(`did ${name} first appear`);
+  if (verb !== 'established') return passive(verb);
+  if (BANDS.test(description)) return passive('formed');
+  const looks = `${facts.article.title} ${description}`;
+  if (/\bspace station\b/i.test(looks)) return passive('launched');
+  if (/\b(?:statue|sculpture|monument|memorial)\b/i.test(looks)) return passive('completed');
+  if (OPENS.test(looks)) return ask(`did ${name} first open`);
+  return passive(FOUNDED.test(description) ? 'founded' : 'established');
+}
 
 /** The decade something began: one can reason about it, unlike the exact year. */
 function beginningQuestion(facts: Facts): Draft | null {
-  if (facts.isPerson || /\d/.test(facts.article.title)) return null;
+  const { article, description } = facts;
+  if (facts.isPerson || /\d/.test(article.title)) return null;
+  // "Egypt was established in 1922" is one of its many beginnings, and "a laser" has no birthday.
+  const commonNoun = /^an? /.test(facts.name) || /^\S+(?: \p{Ll}+)+$/u.test(article.title);
+  if (commonNoun || LANDS.has(article.title)) return null;
+  if (/\b(?:country|sovereign state|island nation|frontbench)\b/i.test(description)) return null;
+  if (OLDER.test(facts.everything)) return null;
   for (const [category, verb] of BEGINNINGS) {
     const years = new Set(
-      (facts.article.categories ?? []).flatMap((name) => {
-        // "Internet memes introduced in 2020" dates the meme, not its subject.
-        const match = /\bmemes\b/i.test(name) ? null : category.exec(name);
+      (article.categories ?? []).flatMap((name) => {
+        const match = OTHER_BEGINNING.test(name) ? null : category.exec(name);
         return match ? [Number(match.slice(1).find(Boolean))] : [];
       }),
     );
     const [year] = years;
     // Two years are two events, such as a founding and a refounding.
     if (!year || years.size > 1 || year < 1800) continue;
+    const decade = Math.floor(year / 10) * 10;
+    // The text knows better: "Founded in 1932" beside "Companies established in 1949".
+    const told = [...article.snippet.matchAll(TOLD_BEGINNING)].map((match) => Number(match[1]));
+    if (told.some((other) => Math.floor(other / 10) * 10 !== decade)) return null;
     return {
       kind: 'beginning',
-      prompt:
-        verb === 'established' && OPENS.test(facts.description)
-          ? `In which decade did ${facts.name} first open?`
-          : `In which decade ${facts.plural ? 'were' : 'was'} ${facts.name} ${verb}?`,
-      ...decadeOptions(Math.floor(year / 10) * 10, facts.random),
+      prompt: beginningPrompt(facts, verb),
+      ...decadeOptions(decade, facts.random),
       reveals: [String(year)],
     };
   }
   return null;
 }
+
+/** "founded on 10 August 1932 by": the year a text gives for a beginning. */
+const TOLD_BEGINNING =
+  /\b(?:founded|established|formed|created|introduced|launched|opened|invented|completed|began|debuted|started)\b[^.;]{0,40}?\b(1\d{3}|20\d{2})\b/gi;
+
+const LANDS = new Set(COUNTRIES.map((country) => country.name));
 
 /** Fair but plain, so only for a card with nothing better to ask. */
 function bornQuestion(facts: Facts): Draft | null {
@@ -954,9 +1012,7 @@ function outline(other: QuestionArticle): Outline {
   const known = outlines.get(other);
   if (known) return known;
   const text = describe(other, articleSentences(other.snippet)[0] ?? '');
-  const person =
-    (other.categories ?? []).some((name) => /\b(?:births|deaths)$|^Living people$/.test(name)) ||
-    personLike(text);
+  const person = isPersonByCategories(other.categories ?? []) || personLike(text);
   const made = { title: other.title, text, kind: descriptionKind(text, person) };
   outlines.set(other, made);
   return made;
@@ -985,6 +1041,29 @@ function distance(answer: string, other: string): number {
   return named * 2 + defines * 2 + Math.abs(other.length - answer.length) / 40;
 }
 
+/** Never beside someone's name, right or wrong. */
+const ADULT = /\b(?:porn\w*|softcore|hardcore film|erotic\w*|sex\w*|adult (?:film|model))\b/i;
+
+/** Three known subjects of the same field: "Particle of light" beside "Attraction of masses". */
+function kindredOptions({ article, description, random }: Facts): string[] {
+  const group = KINDRED.find(({ field }) => field.test(description));
+  if (!group) return [];
+  const fits = group.subjects.filter(
+    (subject) =>
+      !sharesWord(subject.name, article.title) &&
+      !sharesWord(subject.description, article.title) &&
+      !mentions(subject.description, article.title),
+  );
+  // What the whole field has in common does not make two descriptions alike.
+  const own = description.replace(/\b(?:planet|organ|gland|music|musical|genre)\b/gi, '');
+  const picked: string[] = [];
+  for (const { description: text } of shuffled(fits, random)) {
+    if (picked.length === 3) break;
+    if (!sharesWord(text, own)) picked.push(text);
+  }
+  return picked.length === 3 ? picked : [];
+}
+
 /** "What is it?" with three other articles' own descriptions as the wrong options. */
 function descriptionQuestion(facts: Facts): Draft | null {
   const { description, article } = facts;
@@ -1003,14 +1082,21 @@ function descriptionQuestion(facts: Facts): Draft | null {
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.
-  if (!facts.lax && kind === 'thing') return null;
-  const picked: string[] = [];
+  const kindred =
+    kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
+      ? kindredOptions(facts)
+      : [];
+  if (!facts.lax && kind === 'thing' && !kindred.length) return null;
+  const picked = kindred;
   const pool = shuffled(facts.others, facts.random)
     .map(outline)
     .filter(
       (other) =>
         (facts.lax || other.kind === kind) &&
         other.title !== article.title &&
+        !ADULT.test(other.text) &&
+        // Nobody takes a person for a film.
+        (other.kind === 'person') === facts.isPerson &&
         other.text.split(' ').length >= 2 &&
         other.text.split(' ').length <= LONGEST_DESCRIPTION_WORDS &&
         // Its own name in an option, or a word in common with the answer, settles it.
@@ -1033,7 +1119,10 @@ function descriptionQuestion(facts: Facts): Draft | null {
   if (picked.length < 3 || description.length > longest * 1.8) return null;
   return {
     kind: 'what',
-    prompt: `${facts.isPerson ? 'Who' : 'What'} ${facts.plural ? 'are' : facts.be} ${facts.name}?`,
+    prompt: facts.isPerson
+      ? `Who ${facts.be} ${facts.name}?`
+      : // "What is Black hole?" is no English, and a title does not say how it is used.
+        `Which of these best describes ${facts.name}?`,
     answer: description,
     wrong: picked,
     reveals: bigWords(description),

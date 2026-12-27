@@ -101,3 +101,14 @@ describe('cardSummary', () => {
     );
   });
 });
+
+it('gives a lost line break its space back, and leaves names alone', () => {
+  expect(withoutEmptyBrackets('People with the surname include:Ayumu Mochizuki, actor')).toBe(
+    'People with the surname include: Ayumu Mochizuki, actor',
+  );
+  expect(withoutEmptyBrackets('Prefecture, Japan.As of 2024, the town grew.')).toBe(
+    'Prefecture, Japan. As of 2024, the town grew.',
+  );
+  for (const name of ['Nier:Automata is', 'Re:Zero is', 'Booking.Com is', 'Cre.Ker Entertainment'])
+    expect(withoutEmptyBrackets(name)).toBe(name);
+});

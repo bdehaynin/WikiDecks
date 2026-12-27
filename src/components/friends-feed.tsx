@@ -79,13 +79,14 @@ export function FriendsFeed() {
   }
 
   if (status !== 'authenticated') return null;
-  // Never loaded: the friends list below it already says so.
-  if (items === null && error) return null;
+  // Nothing until it is read: most players have no friend in it, and a "Loading" panel that
+  // then vanished moved the page twice. If it never loads, the friends list below says so.
+  if (items === null) return null;
 
-  const rows = foldWins(items ?? []);
+  const rows = foldWins(items);
   // With no friend in it, "This week with friends" would only list your own
   // pulls: the friends list below already invites you to add someone.
-  if (items !== null && !items.some((item) => !item.mine || item.cheers > 0)) return null;
+  if (!items.some((item) => !item.mine || item.cheers > 0)) return null;
 
   return (
     <section className="panel space-y-3 p-4" aria-label="This week with friends">
@@ -96,11 +97,6 @@ export function FriendsFeed() {
       {error ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {error}
-        </p>
-      ) : null}
-      {items === null && !error ? (
-        <p role="status" aria-busy="true" className="text-sm text-ink-muted">
-          Loading…
         </p>
       ) : null}
       {rows.length ? (

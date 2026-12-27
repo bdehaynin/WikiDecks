@@ -35,7 +35,12 @@ import {
 import { useOwnedTitles } from './use-owned-titles';
 import { useEarlyTyping } from './use-early-typing';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
-import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
+import {
+  catalogIndexPath,
+  catalogIndexSort,
+  DEFAULT_CATALOG_STATE,
+  type CatalogUrlState,
+} from '@/lib/catalog-url-state';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
 import { usePlayer } from './player-provider';
@@ -176,9 +181,7 @@ export function IndexedCatalogView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const q = useDebouncedValue(search);
   // The indexed browse has no DEF order; a shared DEF link falls back to rarity.
-  const [sort, setSort] = useState<IndexedCatalogueSort>(
-    start.sort.startsWith('def') ? 'rarity' : (start.sort as IndexedCatalogueSort),
-  );
+  const [sort, setSort] = useState<IndexedCatalogueSort>(catalogIndexSort(start.sort, ''));
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   useCatalogUrlSync({ q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned });
   const [page, setPage] = useState<IndexedCataloguePage | null>(keptRows?.page ?? null);
@@ -194,7 +197,8 @@ export function IndexedCatalogView({
   const [opening, setOpening] = useState<number | null>(null);
   const requestId = useRef(0);
   const openingId = useRef(0);
-  const effectiveSort = !wishlistOnly && q.trim() && sort.startsWith('atk') ? 'name-asc' : sort;
+  const needsSignIn = wishlistOnly && status === 'unauthenticated';
+  const effectiveSort = wishlistOnly ? sort : catalogIndexSort(sort, q);
   const load = useCallback(
     async (cursor: string | null = null) => {
       const id = ++requestId.current;
@@ -231,14 +235,9 @@ export function IndexedCatalogView({
                 : null,
           };
         } else {
-          const params = new URLSearchParams({
-            q,
-            sort: effectiveSort,
-            rarities: [...rarities].join(','),
-            limit: '60',
-          });
-          if (cursor) params.set('cursor', cursor);
-          result = await request(`/api/catalog/index?${params}`);
+          result = await request(
+            catalogIndexPath({ q, sort: effectiveSort, rarities: [...rarities] }, cursor),
+          );
         }
         if (id !== requestId.current) return;
         setPage(result);
@@ -424,7 +423,17 @@ export function IndexedCatalogView({
           </Link>
         </p>
       ) : null}
-      {error ? (
+      {needsSignIn ? (
+        <EmptyState
+          icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
+          title="Sign in to see your wishlist"
+          action={
+            <Link href="/login?callbackUrl=%2Fcatalog%3Fwishlist%3D1" className="btn-primary">
+              Sign in
+            </Link>
+          }
+        />
+      ) : error ? (
         <p role="alert" className="panel border-red-400/40 p-4 text-red-700 dark:text-red-200">
           {error}{' '}
           <button className="btn-ghost ml-3" onClick={() => void load()}>
@@ -432,10 +441,10 @@ export function IndexedCatalogView({
           </button>
         </p>
       ) : null}
-      {busy && !articles.length ? (
+      {busy && !articles.length && !needsSignIn ? (
         <CardGridLoading size={gridSize} label="Loading catalog" />
       ) : null}
-      {!busy && !articles.length && !error ? (
+      {!busy && !articles.length && !error && !needsSignIn ? (
         <EmptyState
           icon={<BookOpen className="h-9 w-9 text-ink-muted" aria-hidden />}
           title={

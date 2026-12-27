@@ -62,6 +62,18 @@ export function cardStructuredData(card: SeoCard, origin: string, siteName: stri
   };
 }
 
+/** schema.org JSON-LD for the landing page: the name and logo a search engine shows for the site. */
+export function siteStructuredData(origin: string, siteName: string) {
+  const url = `${origin}/`;
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', name: siteName, alternateName: ['Wiki Decks', 'wiki-decks.com'], url },
+      { '@type': 'Organization', name: siteName, url, logo: `${origin}/icons/icon-512.png` },
+    ],
+  };
+}
+
 /**
  * JSON for a `<script type="application/ld+json">`. `<` is escaped so a
  * title can never close the script tag.

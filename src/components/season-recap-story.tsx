@@ -43,6 +43,7 @@ import type { RarityTier } from '@/lib/scoring';
 import {
   isRecapSeason,
   recapShareText,
+  recapStats,
   sharedRecapHeading,
   type RecapSlide,
   type RecapStatIcon,
@@ -632,16 +633,7 @@ export function RecapSummary({
 }) {
   const { data: session } = useSession();
   const { notify } = useToast();
-  const stats = useMemo(
-    () =>
-      [
-        ['Cards', recap.totals.cardsCollected],
-        ['Articles', recap.totals.uniqueOwned],
-        ['Battles won', recap.totals.battlesWon],
-        ['World firsts', recap.totals.worldFirsts],
-      ] as const,
-    [recap],
-  );
+  const stats = useMemo(() => recapStats(recap).slice(0, 4), [recap]);
 
   async function share() {
     const text = recapShareText(recap);
@@ -679,7 +671,10 @@ export function RecapSummary({
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-3 max-sm:gap-2">
           {stats.map(([label, value]) => (
-            <div key={label} className="rounded-xl bg-white/10 px-3 py-2 max-sm:py-1.5">
+            <div
+              key={label}
+              className="rounded-xl bg-white/10 px-3 py-2 max-sm:py-1.5 [&:last-child:nth-child(odd)]:col-span-2"
+            >
               <dt className="text-[11px] font-medium uppercase tracking-wide text-white/65">
                 {label}
               </dt>

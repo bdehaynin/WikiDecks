@@ -89,15 +89,24 @@ export function isTopicalCategory(category: string): boolean {
   return !EXCLUDED_COLLECTION_SET_PATTERNS.some((pattern) => pattern.test(name));
 }
 
-/** Most frequent topical category, ties broken alphabetically for a stable answer. */
+/** Cards of one subject that make it a favourite: one or two are chance. */
+const FAVOURITE_CARDS = 3;
+
+/** "1939 conflicts", "Cars introduced in 1970", "20th-century ...": a date, not an interest. */
+const DATED = /\b\d{3,4}\b|\bcentury\b/i;
+
+/**
+ * The subject the player's cards share most, ties broken alphabetically for a stable answer.
+ * Null when none stands out: ten cards about ten subjects have no favourite.
+ */
 export function favouriteCategory(categories: readonly string[]): string | null {
   const counts = new Map<string, number>();
   for (const category of categories) {
     const name = category.trim();
-    if (isTopicalCategory(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
+    if (isTopicalCategory(name) && !DATED.test(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   let best: string | null = null;
-  let bestCount = 0;
+  let bestCount = FAVOURITE_CARDS - 1;
   for (const [name, count] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
     if (count > bestCount) {
       best = name;
@@ -127,6 +136,22 @@ export function recapPersona(
   const [title, score, line] = scores.reduce((best, entry) => (entry[1] > best[1] ? entry : best));
   if (score === 0) return { title: 'The Newcomer', line: 'Your story is only beginning.' };
   return { title, line };
+}
+
+export type RecapStatLabel =
+  'Cards' | 'Articles' | 'World firsts' | 'Battles won' | 'Trades' | 'Auctions sold';
+
+/** The numbers of a season worth showing: cards and articles always, the rest when there are any. */
+export function recapStats({ totals }: Pick<SeasonRecap, 'totals'>): [RecapStatLabel, number][] {
+  const stats: [RecapStatLabel, number][] = [
+    ['Cards', totals.cardsCollected],
+    ['Articles', totals.uniqueOwned],
+    ['World firsts', totals.worldFirsts],
+    ['Battles won', totals.battlesWon],
+    ['Trades', totals.tradesCompleted],
+    ['Auctions sold', totals.auctionsSold],
+  ];
+  return stats.filter(([, value], position) => position < 2 || value > 0);
 }
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);

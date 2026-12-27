@@ -45,7 +45,7 @@ export const EMAIL_PREFERENCE_LABELS: Record<
   },
   emailStreak: {
     label: 'Streak reminder',
-    detail: 'On the evening (UTC) your daily streak would otherwise break.',
+    detail: 'On the evening your daily streak would otherwise break.',
   },
   emailFreePack: {
     label: 'Free packs waiting',

@@ -15,6 +15,7 @@
 import { moveWithArrows } from '@/components/keyboard-groups';
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -71,7 +72,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const read = () => {
       const stored = readStored();
       applyTheme(stored);
-      setPreferenceState(stored);
+      // A transition: see `auth-provider.tsx`. The page already has the right colours.
+      startTransition(() => setPreferenceState(stored));
     };
     read();
     const sync = (event: StorageEvent) => {

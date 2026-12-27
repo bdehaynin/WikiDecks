@@ -10,6 +10,7 @@ import {
   type GuildHome,
 } from '@/lib/api-client';
 import { formatNumber, formatWikicoins } from '@/lib/format';
+import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { claimOrigin, flyCoins } from './coin-flight';
 import { usePlayer } from './player-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -36,8 +37,6 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
   const [error, setError] = useState('');
   const [opened, setOpened] = useState<{ name: string; coins: number } | null>(null);
   const share = Math.min(1, chest.progress / Math.max(1, chest.target));
-  const days = Math.floor(chest.resetInMs / 86_400_000);
-  const hours = Math.floor(chest.resetInMs / 3_600_000) % 24;
 
   async function open(tier: number) {
     setBusy(tier);
@@ -69,7 +68,7 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
           Weekly chest · Together: {chest.goal.label}
         </h3>
         <span className="text-xs text-ink-muted">
-          New goal in {days}d {hours}h
+          New goal in {formatTimeLeft(chest.resetInMs)}
         </span>
       </div>
       <div>

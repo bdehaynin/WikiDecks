@@ -128,6 +128,20 @@ describe('pack sound loading order', () => {
     expect(new Set(fetched).size).toBe(fetched.length);
   });
 
+  it('lets the 3D pack download first, even when that download fails', async () => {
+    for (const end of ['resolve', 'reject'] as const) {
+      const audio = await load();
+      let settle = { resolve: () => {}, reject: () => {} };
+      const pack = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
+      audio.warmPackRipSounds(pack);
+      await flush();
+      expect(audio.packRipSoundsReady()).toBe(false);
+      settle[end]();
+      await flush();
+      expect(audio.packRipSoundsReady()).toBe(true);
+    }
+  });
+
   it('reports the rips ready once decoded, and stops waiting after the timeout', async () => {
     const audio = await load();
     expect(audio.packRipSoundsReady()).toBe(false);

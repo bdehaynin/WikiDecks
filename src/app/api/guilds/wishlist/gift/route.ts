@@ -14,6 +14,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { untilTomorrow } from '@/lib/leaderboard-hints';
 import { giftWishlistCard } from '@/lib/server/guilds';
 import { readBody } from '@/lib/server/read-body';
 
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
         return fail('You cannot gift your own wishlist.', 400);
       case 'capped':
         return fail(
-          'That player already received a gifted card today. Caps reset at midnight UTC.',
+          `That player already received a gifted card today. Try again in ${untilTomorrow()}.`,
           429,
           {
             code: 'GIFT_CAP',

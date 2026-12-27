@@ -33,6 +33,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   manageCollection: mocks.manage,
   setFavorite: mocks.favorite,
 }));
+import { collectionPath, FIRST_COLLECTION_QUERY } from '@/lib/api-client';
 import { CollectionView } from './collection-view';
 afterEach(cleanup);
 beforeEach(() => {
@@ -477,4 +478,49 @@ describe('empty collection', () => {
     expect(screen.getByRole('searchbox').closest('.hidden')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Collection statistics' })).toBeNull();
   });
+});
+
+describe('coming back to the page', () => {
+  const answer = (title: string) => ({
+    cards: [{ ...copy(`copy-${title}`, title), displayTitle: title }],
+    totalCount: 5,
+    filteredCount: 1,
+    pileTotal: 1,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  });
+  const never = () => new Promise(() => undefined);
+
+  it('shows the cards of the last visit while they are read again', async () => {
+    mocks.load.mockResolvedValue(answer('Earth'));
+    render(<CollectionView />);
+    await screen.findByText('Earth');
+    cleanup();
+    mocks.load.mockImplementation(never);
+    render(<CollectionView />);
+    expect(screen.getByText('Earth')).toBeTruthy();
+  });
+
+  it('does not take the cards of a filter for the whole collection', async () => {
+    mocks.load.mockImplementation(async (query: { favoritesOnly: boolean }) =>
+      answer(query.favoritesOnly ? 'Mars' : 'Earth'),
+    );
+    render(<CollectionView />);
+    await screen.findByText('Earth');
+    fireEvent.click(screen.getByRole('button', { name: 'Favorites only' }));
+    await screen.findByText('Mars');
+    mocks.load.mockImplementation(never);
+    fireEvent.click(screen.getByRole('button', { name: 'Favorites only' }));
+    cleanup();
+    render(<CollectionView />);
+    expect(screen.queryByText('Mars')).toBeNull();
+    expect(screen.getByText('Earth')).toBeTruthy();
+  });
+});
+
+it('starts with the request that the page asks for early', async () => {
+  render(<CollectionView />);
+  await waitFor(() => expect(mocks.load).toHaveBeenCalled());
+  expect(collectionPath(mocks.load.mock.calls[0]![0])).toBe(collectionPath(FIRST_COLLECTION_QUERY));
 });

@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
-import { formatCount } from '@/lib/format';
+import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
 import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
+import { NoFriendMatches, NoFriendsYet } from '@/components/player-picker-modal';
 import { UserAvatar } from '@/components/user-avatar';
 import { LoadError } from '@/components/load-error';
 import { ModalShell } from '@/components/modal-shell';
@@ -227,6 +228,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   // Keeps its place while the page loads: appearing later, it pushed "Challenge a friend" down and
   // took the tap meant for it.
   const quickMatchShown = hub ? Boolean(hub.quickMatch) : !error;
+  const matching = friends.filter((f) =>
+    f.username.toLowerCase().includes(search.trim().toLowerCase()),
+  );
   return (
     <BattleGate>
       <div className="space-y-6">
@@ -250,11 +254,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             Knowledge is your defense
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
-          <div className="mt-5 flex flex-wrap gap-3 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2">
+          {/* On phones two share a line, or one each where the player set large text. */}
+          <div className="mt-5 flex flex-wrap gap-3 max-sm:grid max-sm:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] max-sm:gap-2">
             {quickMatchShown ? (
               <button
                 type="button"
-                className="btn-primary max-sm:col-span-2"
+                className="btn-primary max-sm:col-span-full"
                 disabled={busy || !hub}
                 onClick={() => void quickMatch()}
                 data-guide-target="quick-match"
@@ -305,7 +310,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           {hub ? (
             <p className="mt-4 text-xs text-ink-muted">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} friend challenges sent today ·
-              resets at midnight UTC
+              resets at {formatClock(nextUtcDay())}
             </p>
           ) : null}
           {hub?.ladder ? <LadderStandingLine standing={hub.ladder} /> : null}
@@ -360,23 +365,24 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'friends' ? (
           <ModalShell title="Choose an opponent" onClose={() => !busy && setModal(null)}>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                aria-hidden
-              />
-              <input
-                type="search"
-                aria-label="Search friends"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search friends…"
-                className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 pl-9 text-ink"
-              />
-            </div>
-            <ul className="max-h-80 space-y-2 overflow-y-auto">
-              {friends
-                .filter((f) => f.username.toLowerCase().includes(search.toLowerCase()))
+            {friends.length ? (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                  aria-hidden
+                />
+                <input
+                  type="search"
+                  aria-label="Search friends"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search friends…"
+                  className="w-full rounded-lg border border-surface-border bg-surface-sunken p-3 pl-9 text-ink"
+                />
+              </div>
+            ) : null}
+            <ul className="max-h-80 space-y-2 overflow-y-auto empty:hidden">
+              {matching
                 // Friends who can answer now come first.
                 .sort((a, b) => Number(b.online) - Number(a.online))
                 .map((f) => (
@@ -412,10 +418,11 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                   </li>
                 ))}
             </ul>
+            {friends.length && !matching.length ? <NoFriendMatches /> : null}
             {friends.length && hub && hub.challengeQuota.used >= hub.challengeQuota.limit ? (
               <p className="text-center text-xs text-ink-muted">
                 {hub.challengeQuota.used}/{hub.challengeQuota.limit} challenges sent today · resets
-                at midnight UTC
+                at {formatClock(nextUtcDay())}
               </p>
             ) : null}
             {!friends.length && !friendsRead ? (
@@ -424,11 +431,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
                 <span className="sr-only">Loading friends</span>
               </p>
             ) : !friends.length ? (
-              <p className="text-sm text-ink-muted">
-                <Link className="text-blue-700 underline dark:text-blue-300" href="/friends">
-                  Find friends
-                </Link>
-              </p>
+              <NoFriendsYet />
             ) : null}
           </ModalShell>
         ) : null}

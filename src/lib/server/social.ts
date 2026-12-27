@@ -13,6 +13,7 @@ import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { AvatarCardView } from '@/lib/avatar';
+import { ONLINE_WINDOW_MS } from '@/lib/social';
 import { blockBetween, UNBLOCK_FIRST_MESSAGE } from './blocks';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
@@ -131,7 +132,6 @@ export interface FriendView {
   online: boolean;
 }
 
-const ONLINE_WINDOW_MS = 10 * 60 * 1000;
 export const FRIEND_LIST_PAGE_SIZE = 50;
 
 export interface FriendPage {

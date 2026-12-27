@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   chatDay,
+  nextUtcDay,
   formatClock,
   formatDayShort,
   formatProgressPercent,
@@ -100,5 +101,16 @@ describe('formatDayShort', () => {
   it('leaves out this year and names any other', () => {
     expect(formatDayShort(new Date(2026, 11, 23), now)).toBe('Dec 23');
     expect(formatDayShort(new Date(2025, 0, 5), now)).toBe('Jan 5, 2025');
+  });
+});
+
+describe('nextUtcDay', () => {
+  it('is the coming midnight UTC, across a year end too', () => {
+    expect(nextUtcDay(new Date('2026-12-31T23:59:00Z')).toISOString()).toBe(
+      '2027-01-01T00:00:00.000Z',
+    );
+    expect(nextUtcDay(new Date('2026-12-27T00:00:00Z')).toISOString()).toBe(
+      '2026-12-28T00:00:00.000Z',
+    );
   });
 });

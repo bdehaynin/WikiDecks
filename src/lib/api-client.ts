@@ -73,6 +73,8 @@ export interface CollectionResponse {
   totalCount: number;
   /** Copies matching the active filters, distinct from the complete binder size. */
   filteredCount?: number;
+  /** Piles matching the active filters, when paging by pile. */
+  pileTotal?: number;
   returnedCount: number;
   /** Distinct player tags across the whole collection, for the filter. */
   userTags: string[];
@@ -135,6 +137,8 @@ export interface CollectionQuery {
   sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
   /** False leaves out the tags and sets of the filter menus, for later pages. */
   facets?: boolean;
+  /** Page by pile, each with all its copies, instead of by copy. */
+  piles?: boolean;
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;
@@ -242,7 +246,10 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
     // distinct from a server that answered with an error status.
     throw new ApiError(0, UNREACHABLE, null);
   }
-  noteServerDate(response.headers?.get('date'));
+  noteServerDate(
+    response.headers?.get('date'),
+    (response as Response & { arrivedAt?: number }).arrivedAt,
+  );
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
   const text = await response.text().catch(() => {
@@ -278,6 +285,19 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
  * in the session token; cards, tags and categories come back empty.
  */
 export function getCollection(query: CollectionQuery = {}): Promise<CollectionResponse> {
+  return request<CollectionResponse>(collectionPath(query));
+}
+
+/** The first request of the Collection page, which its address asks for early (`askEarlyScript`). */
+export const FIRST_COLLECTION_QUERY: CollectionQuery = {
+  stats: true,
+  sort: 'rarity',
+  piles: true,
+  limit: 50,
+  offset: 0,
+};
+
+export function collectionPath(query: CollectionQuery): string {
   const params = new URLSearchParams();
   if (query.stats) params.set('stats', '1');
 
@@ -296,9 +316,10 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   if (query.facets === false) params.set('facets', '0');
+  if (query.piles) params.set('piles', '1');
 
   const qs = params.toString();
-  return request<CollectionResponse>(`/api/collection${qs ? `?${qs}` : ''}`);
+  return `/api/collection${qs ? `?${qs}` : ''}`;
 }
 
 /**
@@ -2335,9 +2356,11 @@ export interface BoosterState {
   nextRefillAt: string;
 }
 
+export const BOOSTERS_PATH = '/api/packs/boosters';
+
 /** Read-only stockpile view (no spend). */
 export function getBoosters(): Promise<BoosterState> {
-  return request<BoosterState>('/api/packs/boosters');
+  return request<BoosterState>(BOOSTERS_PATH);
 }
 
 /** Spend one stockpiled booster. Single-use Turnstile token required. */
@@ -3155,6 +3178,8 @@ export interface PublicInventoryCard extends TradeCardView {
   tags: string[];
   /** False for favourites and copies on the auction block (not offerable). */
   tradable?: boolean;
+  /** Copies this card stands for, when paging by pile. */
+  pileCount?: number;
 }
 
 export interface PublicInventoryQuery {
@@ -3172,6 +3197,8 @@ export interface PublicInventoryQuery {
   offset?: number;
   /** False leaves out the filter menus (tags and categories). */
   facets?: boolean;
+  /** One card per pile (a card and its treatment); limit and offset count piles. */
+  piles?: boolean;
 }
 
 /** The caller's trades: incoming, outgoing and settled history. */
@@ -3256,6 +3283,8 @@ export function getPublicInventory(
   user: { id: string; username: string };
   cards: PublicInventoryCard[];
   totalCount: number;
+  /** Piles matching the filters, when paging by pile. */
+  pileTotal?: number;
   returnedCount: number;
   userTags: string[];
   userCollections: string[];
@@ -3273,10 +3302,12 @@ export function getPublicInventory(
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
   if (query.facets === false) params.set('facets', '0');
+  if (query.piles) params.set('piles', '1');
   return request<{
     user: { id: string; username: string };
     cards: PublicInventoryCard[];
     totalCount: number;
+    pileTotal?: number;
     returnedCount: number;
     userTags: string[];
     userCollections: string[];

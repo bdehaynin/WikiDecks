@@ -13,7 +13,7 @@ import { Bell, Loader2 } from 'lucide-react';
 
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
 import { countUnread } from '@/lib/notifications';
-import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
+import { NOTICE_OPENED_EVENT, NOTICES_READ_EVENT } from '@/lib/notice-opened-event';
 
 import { NotificationRows, useNotificationReadState } from './notification-list';
 
@@ -36,6 +36,13 @@ export function NotificationsView() {
 
   useEffect(() => {
     void load();
+    // The bell keeps asking: without this it counted notices the page did not list.
+    const follow = (event: Event) => {
+      setItems((event as CustomEvent<FeedNotification[]>).detail);
+      setError(null);
+    };
+    window.addEventListener(NOTICES_READ_EVENT, follow);
+    return () => window.removeEventListener(NOTICES_READ_EVENT, follow);
   }, [load]);
 
   if (error && !items) {

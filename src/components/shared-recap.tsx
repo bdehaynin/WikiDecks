@@ -21,26 +21,29 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { sharedRecapHeading, type SeasonRecap } from '@/lib/season-recap';
+import {
+  recapStats,
+  sharedRecapHeading,
+  type RecapStatLabel,
+  type SeasonRecap,
+} from '@/lib/season-recap';
 
 import { Logo } from './logo';
 import { CardHalo, Emblem, SceneBackdrop, Snowfall } from './season-recap-story';
 import { WikiCard } from './wiki-card';
 
-type Stat = { label: string; value: number; icon: LucideIcon };
+const STAT_ICONS: Record<RecapStatLabel, LucideIcon> = {
+  Cards: Layers,
+  Articles: Library,
+  'World firsts': Globe,
+  'Battles won': Swords,
+  Trades: Handshake,
+  'Auctions sold': Gavel,
+};
 
 export function SharedRecap({ recap, signedIn }: { recap: SeasonRecap; signedIn: boolean }) {
   const heading = sharedRecapHeading(recap);
-  const { totals } = recap;
-  // Cards and articles always; the rest only when the player did some.
-  const stats: Stat[] = [
-    { label: 'Cards', value: totals.cardsCollected, icon: Layers },
-    { label: 'Articles', value: totals.uniqueOwned, icon: Library },
-    { label: 'World firsts', value: totals.worldFirsts, icon: Globe },
-    { label: 'Battles won', value: totals.battlesWon, icon: Swords },
-    { label: 'Trades', value: totals.tradesCompleted, icon: Handshake },
-    { label: 'Auctions sold', value: totals.auctionsSold, icon: Gavel },
-  ].filter((stat, position) => position < 2 || stat.value > 0);
+  const stats = recapStats(recap);
   const cards = [
     recap.firstCard ? { label: `First card of ${recap.year}`, card: recap.firstCard } : null,
     recap.bestCard && recap.bestCard.id !== recap.firstCard?.id
@@ -91,24 +94,27 @@ export function SharedRecap({ recap, signedIn }: { recap: SeasonRecap; signedIn:
           </header>
 
           <dl className="grid grid-cols-2 gap-3">
-            {stats.map(({ label, value, icon: Icon }) => (
-              <div
-                key={label}
-                className="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5 ring-1 ring-inset ring-white/20 backdrop-blur-sm"
-              >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/15">
-                  <Icon className="h-[18px] w-[18px]" aria-hidden />
-                </span>
-                <div className="min-w-0">
-                  <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-white/70">
-                    {label}
-                  </dt>
-                  <dd className="text-xl font-black tabular-nums">
-                    {value.toLocaleString('en-US')}
-                  </dd>
+            {stats.map(([label, value]) => {
+              const Icon = STAT_ICONS[label];
+              return (
+                <div
+                  key={label}
+                  className="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5 ring-1 ring-inset ring-white/20 backdrop-blur-sm [&:last-child:nth-child(odd)]:col-span-2"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/15">
+                    <Icon className="h-[18px] w-[18px]" aria-hidden />
+                  </span>
+                  <div className="min-w-0">
+                    <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-white/70">
+                      {label}
+                    </dt>
+                    <dd className="text-xl font-black tabular-nums">
+                      {value.toLocaleString('en-US')}
+                    </dd>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </dl>
           {recap.favouriteCategory ? (
             <p className="flex items-center justify-center gap-2 text-sm text-white/80">

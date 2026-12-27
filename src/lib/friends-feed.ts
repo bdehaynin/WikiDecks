@@ -6,6 +6,8 @@
  * the page.
  */
 
+import { serverNow } from '@/lib/server-clock';
+
 export const FEED_WINDOW_MS = 7 * 86_400_000;
 export const FEED_LIMIT = 30;
 
@@ -63,7 +65,7 @@ export function foldWins<
 }
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
-export function timeAgo(at: string | Date, now = Date.now()): string {
+export function timeAgo(at: string | Date, now = serverNow()): string {
   const seconds = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000));
   if (seconds < 60) return 'just now';
   const minutes = Math.floor(seconds / 60);

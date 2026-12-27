@@ -29,10 +29,13 @@
  *                        card's collection name
  *   limit=<n>            capped at 500
  *   offset=<n>           skip the first N matches of the same filter (paging)
+ *   piles=1              limit and offset count piles (a card and its treatment),
+ *                        each with all its copies, and `pileTotal` says how many
  *   facets=0             leave out the player's tags and sets (later pages)
  */
 
 import { wikipediaArticleUrl } from '@/lib/card-details';
+import { pileWindow } from '@/lib/collection-groups';
 import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
@@ -240,9 +243,7 @@ export async function GET(request: Request) {
     // Several tags: the copies sharing the most chosen tags come first.
     const rankByTags = tags.length > 1 && filteredCount <= MAX_TAG_RANKED;
 
-    const found = await prisma.userCard.findMany({
-      where,
-      include: { card: { select: CARD_FACE_SELECT } },
+    const order = {
       orderBy:
         sort === 'favorites'
           ? [{ isFavorite: 'desc' }, { acquiredAt: 'desc' }, { id: 'desc' }]
@@ -256,9 +257,32 @@ export async function GET(request: Request) {
                   { id: 'asc' },
                 ]
               : [{ acquiredAt: 'desc' }, { id: 'desc' }],
-      ...(rankByTags ? {} : { skip: offset, take: limit }),
-    });
-    const rows = rankByTags ? rankByTagMatches(found, tags).slice(offset, offset + limit) : found;
+    } satisfies Prisma.UserCardFindManyArgs;
+    const face = { include: { card: { select: CARD_FACE_SELECT } } };
+
+    let window: ReturnType<typeof pileWindow> | null = null;
+    if (searchParams.get('piles') === '1') {
+      const copies = await prisma.userCard.findMany({
+        where,
+        select: { id: true, cardId: true, isShiny: true, tags: rankByTags },
+        ...order,
+      });
+      window = pileWindow(rankByTags ? rankByTagMatches(copies, tags) : copies, offset, limit);
+    }
+    const found = window
+      ? await prisma.userCard.findMany({ where: { userId, id: { in: window.ids } }, ...face })
+      : await prisma.userCard.findMany({
+          where,
+          ...face,
+          ...order,
+          ...(rankByTags ? {} : { skip: offset, take: limit }),
+        });
+    const place = window && new Map(window.ids.map((id, index) => [id, index]));
+    const rows = place
+      ? found.sort((a, b) => place.get(a.id)! - place.get(b.id)!)
+      : rankByTags
+        ? rankByTagMatches(found, tags).slice(offset, offset + limit)
+        : found;
 
     // The filter menus' content: large for a big collection, so callers that
     // only want more cards leave it out.
@@ -334,6 +358,7 @@ export async function GET(request: Request) {
         };
       }),
       filteredCount,
+      ...(window ? { pileTotal: window.pileTotal } : {}),
       returnedCount: rows.length,
       ...facets,
       ...account,
