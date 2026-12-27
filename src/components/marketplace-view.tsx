@@ -464,6 +464,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [settledRound, setSettledRound] = useState(0);
   const boardRequestRef = useRef(0);
   const lastSettleRef = useRef(0);
+  const boardLoadedAt = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
     try {
@@ -500,6 +501,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
         setBoardHasMore(pages.at(-1)?.hasMore ?? false);
         setError(null);
       });
+      boardLoadedAt.current = Date.now();
     } catch (cause) {
       if (request !== boardRequestRef.current) return;
       setError(errorMessage(cause, 'Could not load the auction house.'));
@@ -792,6 +794,20 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     document.addEventListener('visibilitychange', freshen);
     return () => document.removeEventListener('visibilitychange', freshen);
   }, [tab, refreshBids]);
+
+  // The same for the market and the player's own lots: a phone picked up hours later
+  // still showed the prices of the morning.
+  useEffect(() => {
+    if (tab !== 'market' && tab !== 'listings') return;
+    const freshen = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - boardLoadedAt.current <= BIDS_FRESH_MS) return;
+      void refresh();
+      if (tab === 'listings') void refreshListings();
+    };
+    document.addEventListener('visibilitychange', freshen);
+    return () => document.removeEventListener('visibilitychange', freshen);
+  }, [tab, refresh, refreshListings]);
 
   // For an answer that arrives after the player changed the filters.
   const latestRefresh = useRef(refresh);
