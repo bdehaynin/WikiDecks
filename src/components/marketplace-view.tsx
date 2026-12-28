@@ -2224,94 +2224,110 @@ function AuctionPage({
                 </span>
                 <span className="shrink-0">Minimum bid: {formatNumber(minimum)}</span>
               </div>
-              {missing > 0 ? (
-                <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  You need {formatNumber(missing)} more WikiCoins to bid. <NeedCoinsLink />
-                </p>
-              ) : null}
-
-              {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
-              <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
-                  <button
-                    type="button"
-                    aria-label="Lower your bid"
-                    onClick={() => step(-1)}
-                    className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
-                  >
-                    −
-                  </button>
-                  <input
-                    id="bid-amount"
-                    aria-label="Your bid"
-                    type="number"
-                    min={minimum}
-                    step={1}
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    className={cn(
-                      'min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none',
-                      NO_SPINNER,
-                    )}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Raise your bid"
-                    onClick={() => step(1)}
-                    className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
-                  >
-                    +
-                  </button>
+              {/* Nothing in the form can work without the coins, so buying some takes its place. */}
+              {missing > 0 && !auction.isHighestBidder ? (
+                <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch max-sm:[&_.btn-primary]:w-full">
+                  <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                    You need {formatNumber(missing)} more WikiCoins to bid.
+                  </p>
+                  <NeedCoinsLink asButton />
                 </div>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || missing > 0}
-                  className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
-                >
-                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {isSubmitting ? 'Placing bid…' : 'Place bid'}
-                </button>
-              </div>
+              ) : (
+                <>
+                  {missing > 0 ? (
+                    <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                      You need {formatNumber(missing)} more WikiCoins to raise your bid.{' '}
+                      <NeedCoinsLink />
+                    </p>
+                  ) : null}
+                  {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
+                  <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+                      <button
+                        type="button"
+                        aria-label="Lower your bid"
+                        onClick={() => step(-1)}
+                        className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        −
+                      </button>
+                      <input
+                        id="bid-amount"
+                        aria-label="Your bid"
+                        type="number"
+                        min={minimum}
+                        step={1}
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value)}
+                        className={cn(
+                          'min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none',
+                          NO_SPINNER,
+                        )}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Raise your bid"
+                        onClick={() => step(1)}
+                        className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || missing > 0}
+                      className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
+                    >
+                      {isSubmitting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      ) : null}
+                      {isSubmitting ? 'Placing bid…' : 'Place bid'}
+                    </button>
+                  </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label htmlFor="bid-max" className="text-sm text-ink-muted max-sm:w-full">
-                  Maximum bid
-                  {auction.isHighestBidder ? null : <span className="text-xs"> (optional)</span>}
-                </label>
-                <input
-                  id="bid-max"
-                  type="number"
-                  min={auction.isHighestBidder ? auction.currentBid : minimum}
-                  step={1}
-                  value={maxBid}
-                  onChange={(event) => setMaxBid(event.target.value)}
-                  onKeyDown={(event) => {
-                    // Enter would press Place bid and raise the top bidder's own price.
-                    if (event.key !== 'Enter' || !auction.isHighestBidder) return;
-                    event.preventDefault();
-                    if (!isSubmitting) void submit(true);
-                  }}
-                  placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
-                  aria-describedby="bid-max-hint"
-                  className={cn(
-                    'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
-                    NO_SPINNER,
-                  )}
-                />
-                {auction.isHighestBidder ? (
-                  <button
-                    type="button"
-                    onClick={() => void submit(true)}
-                    disabled={isSubmitting}
-                    className="btn-ghost px-5 max-sm:px-3"
-                  >
-                    Set maximum
-                  </button>
-                ) : null}
-                <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
-                  Raises your bid automatically, up to this limit, when another player bids.
-                </p>
-              </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <label htmlFor="bid-max" className="text-sm text-ink-muted max-sm:w-full">
+                      Maximum bid
+                      {auction.isHighestBidder ? null : (
+                        <span className="text-xs"> (optional)</span>
+                      )}
+                    </label>
+                    <input
+                      id="bid-max"
+                      type="number"
+                      min={auction.isHighestBidder ? auction.currentBid : minimum}
+                      step={1}
+                      value={maxBid}
+                      onChange={(event) => setMaxBid(event.target.value)}
+                      onKeyDown={(event) => {
+                        // Enter would press Place bid and raise the top bidder's own price.
+                        if (event.key !== 'Enter' || !auction.isHighestBidder) return;
+                        event.preventDefault();
+                        if (!isSubmitting) void submit(true);
+                      }}
+                      placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
+                      aria-describedby="bid-max-hint"
+                      className={cn(
+                        'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
+                        NO_SPINNER,
+                      )}
+                    />
+                    {auction.isHighestBidder ? (
+                      <button
+                        type="button"
+                        onClick={() => void submit(true)}
+                        disabled={isSubmitting}
+                        className="btn-ghost px-5 max-sm:px-3"
+                      >
+                        Set maximum
+                      </button>
+                    ) : null}
+                    <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
+                      Raises your bid automatically, up to this limit, when another player bids.
+                    </p>
+                  </div>
+                </>
+              )}
 
               {bidError ? (
                 <p

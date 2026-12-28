@@ -17,6 +17,14 @@ vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me', username: 'Me' } }, status: 'authenticated' }),
 }));
 
+import type * as PlayerModule from './player-provider';
+
+const wallet = vi.hoisted(() => ({ coins: null as number | null }));
+vi.mock('./player-provider', async (importOriginal) => {
+  const real = await importOriginal<typeof PlayerModule>();
+  return { ...real, usePlayer: () => ({ ...real.usePlayer(), coins: wallet.coins }) };
+});
+
 const mockedNotify = vi.fn();
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
@@ -135,6 +143,7 @@ function collectionCard(userCardId: string, title: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  wallet.coins = null;
   window.localStorage.clear();
   mockedSettle.mockResolvedValue({ settled: [], count: 0 });
   mockedList.mockResolvedValue({ auctions: [] });
@@ -560,6 +569,19 @@ describe('Auction tiles and auction page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /view details for albert einstein/i }));
     expect(await screen.findByRole('dialog', { name: 'Details: Albert Einstein' })).toBeTruthy();
+  });
+
+  it('offers WikiCoins in place of the bid form when the player cannot afford the lot', async () => {
+    wallet.coins = 1;
+    mockedList.mockResolvedValue({
+      auctions: [{ ...auction, currentBid: 500, isHighestBidder: false }],
+    } as never);
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    expect(await screen.findByText(/more WikiCoins to bid/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Buy WikiCoins' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /place bid/i })).toBeNull();
+    expect(screen.queryByLabelText('Your bid')).toBeNull();
   });
 
   it.each([
