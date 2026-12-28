@@ -741,10 +741,13 @@ export function CardDetailsModal({
                       className="min-w-0 space-y-1 text-sm text-ink-muted"
                       aria-label="Article metrics"
                     >
-                      <div>
-                        <dt className="inline">Copies owned:</dt>{' '}
-                        <dd className="inline">{ownedCount ?? '-'}</dd>
-                      </div>
+                      {/* A visitor owns nothing yet. */}
+                      {owner || sessionStatus !== 'unauthenticated' ? (
+                        <div>
+                          <dt className="inline">Copies owned:</dt>{' '}
+                          <dd className="inline">{ownedCount ?? '-'}</dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt className="inline">Views in 30 days:</dt>{' '}
                         <dd className="inline">{formatNumber(card.pageviews)}</dd>
