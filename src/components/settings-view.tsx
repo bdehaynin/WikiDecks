@@ -44,6 +44,7 @@ import {
   openBillingPortal,
   type AccountInfo,
 } from '@/lib/api-client';
+import { formatDate } from '@/lib/format';
 import { useSoundEnabled } from '@/lib/settings';
 import { detachWebPushBeforeSignOut } from '@/lib/web-push';
 import {
@@ -320,13 +321,14 @@ export function SettingsView() {
         ) : null}
         {/* One PRO card across the site: the store popup, /pro and here. */}
         {isPro || coins === null ? null : <ProCard />}
-        {isPro ? (
+        {isPro && account ? (
           <p className="text-sm text-ink-muted">
-            Your PRO perks are on. {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month,
-            billed by Stripe.
+            {account?.giftedProUntil
+              ? `Your PRO is a gift. Your perks are on until ${formatDate(account.giftedProUntil)}.`
+              : `Your PRO perks are on. ${formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month, billed by Stripe.`}
           </p>
         ) : null}
-        {isPro || account?.hasSubscription ? (
+        {(isPro && !account?.giftedProUntil) || account?.hasSubscription ? (
           <div className="flex flex-wrap gap-2">
             <button
               type="button"

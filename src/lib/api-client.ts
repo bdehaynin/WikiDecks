@@ -1328,6 +1328,8 @@ export interface AccountInfo {
   isPro: boolean;
   /** Has, or had, a paid subscription: its card and invoices are on the billing page. */
   hasSubscription?: boolean;
+  /** When PRO ends for a player who only has it as a gift: they pay nothing and have no plan. */
+  giftedProUntil?: string | null;
 }
 
 /** Settings profile for the signed-in player. */

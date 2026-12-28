@@ -24,7 +24,14 @@ import {
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/products';
-import { errorMessage, getBoosters, openBillingPortal, startCheckout } from '@/lib/api-client';
+import {
+  errorMessage,
+  getAccount,
+  getBoosters,
+  openBillingPortal,
+  startCheckout,
+} from '@/lib/api-client';
+import { formatDate } from '@/lib/format';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { PRO_FOIL, PRO_HOLO_SURFACE } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
@@ -72,6 +79,18 @@ export function ProCheckout() {
       live = false;
     };
   }, [status]);
+  // A gifted PRO has an end date and nothing to manage: no plan, no card, no invoices.
+  const [giftedUntil, setGiftedUntil] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isPro) return;
+    let live = true;
+    getAccount()
+      .then((account) => live && setGiftedUntil(account.giftedProUntil ?? null))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [isPro]);
   const packsFull = heldPacks !== null && heldPacks >= BOOSTER_CAP;
   const packsAdded =
     heldPacks === null
@@ -183,21 +202,25 @@ export function ProCheckout() {
             You are PRO
           </h2>
           <p className="relative mt-1 text-sm text-ink-secondary">
-            Thank you for supporting WikiDecks. Your perks are on.
+            {giftedUntil
+              ? `Your PRO is a gift. Your perks are on until ${formatDate(giftedUntil)}.`
+              : 'Thank you for supporting WikiDecks. Your perks are on.'}
           </p>
-          <button
-            type="button"
-            onClick={() => void manage()}
-            disabled={pending !== null}
-            className="btn-ghost relative mt-4"
-          >
-            {pending === 'portal' ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <Settings2 className="h-4 w-4" aria-hidden />
-            )}
-            {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
-          </button>
+          {giftedUntil ? null : (
+            <button
+              type="button"
+              onClick={() => void manage()}
+              disabled={pending !== null}
+              className="btn-ghost relative mt-4"
+            >
+              {pending === 'portal' ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <Settings2 className="h-4 w-4" aria-hidden />
+              )}
+              {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
+            </button>
+          )}
         </section>
       ) : (
         <div className="relative">
