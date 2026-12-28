@@ -3,7 +3,7 @@
 /**
  * components/rewards-tabs.tsx
  * ---------------------------------------------------------------------------
- * The three views of the Rewards section. Real links, so each view keeps its
+ * The two views of the Rewards section. Real links, so each view keeps its
  * own address, like the Collection tabs.
  */
 
@@ -13,8 +13,7 @@ import { usePathname } from 'next/navigation';
 import { SECTION_TABS, sectionTab } from './section-tabs';
 
 const TABS = [
-  { href: '/rewards', label: 'This week' },
-  { href: '/rewards/achievements', label: 'Achievements' },
+  { href: '/rewards', label: 'Rewards' },
   { href: '/rewards/rankings', label: 'Rankings' },
 ] as const;
 

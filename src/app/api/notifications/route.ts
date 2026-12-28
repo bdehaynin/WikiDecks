@@ -7,10 +7,8 @@
  * outbid auctions, incoming friend requests, incoming pending trades,
  * answers to my own trade offers (last 7 days) and Wiki Battle challenges.
  * Guild invitations link to the guild inbox.
- * PRO gifts received in the last 30 days appear too, weekly contest
- * prizes from the last 7 days (a winner's sealed PRO pack until it is
- * opened), and achievements reached but not yet
- * claimed.
+ * PRO gifts received in the last 30 days appear too, and achievements
+ * reached but not yet claimed.
  *
  * Read state is device-local (`lib/notifications.ts` compares `createdAt`
  * against a stored watermark): no table, no migration, and guests simply
@@ -21,10 +19,8 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
-import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
-import { rarityRank } from '@/lib/scoring';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { owesMove, type BattleState } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
@@ -63,7 +59,6 @@ const NEEDS_ANSWER: ReadonlySet<NotificationItem['kind']> = new Set<Notification
   'duel_challenge',
   'battle_turn',
   'guild_invite',
-  'contest_prize',
   'message',
 ]);
 
@@ -85,7 +80,6 @@ export interface NotificationItem {
     | 'guild_invite'
     | 'guild_gift'
     | 'pro_gift'
-    | 'contest_prize'
     | 'achievement_ready'
     | 'message';
   title: string;
@@ -122,7 +116,6 @@ export async function GET() {
       wikiChallenges,
       guildInvites,
       proGifts,
-      contestPrizes,
       guildGifts,
       readyAchievements,
       unreadMessages,
@@ -272,30 +265,6 @@ export async function GET() {
         select: { id: true, months: true, createdAt: true, sender: { select: { username: true } } },
         orderBy: { createdAt: 'desc' },
         take: 10,
-      }),
-      prisma.contestResult.findMany({
-        // A sealed PRO pack stays in the list until it is opened.
-        where: {
-          userId,
-          OR: [
-            {
-              coins: { gt: 0 },
-              createdAt: { gt: new Date(Date.now() - WEEK_MS) },
-            },
-            { proPack: true, proPackOpenedAt: null },
-          ],
-        },
-        select: {
-          id: true,
-          rank: true,
-          coins: true,
-          prizeCardIds: true,
-          proPack: true,
-          proPackOpenedAt: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 2,
       }),
       // A guildmate gifted me a card I asked for (one receipt per day at most).
       prisma.guildGiftReceipt.findMany({
@@ -628,51 +597,6 @@ export async function GET() {
       });
     }
 
-    // The winner's PRO pack waits on the Packs page, so its notice opens
-    // there. The older 5-card prize went straight into the collection, so
-    // its notice names the cards, best first, and says where they are.
-    const prizeCardIds = [
-      ...new Set(
-        contestPrizes.filter((prize) => !prize.proPack).flatMap((prize) => prize.prizeCardIds),
-      ),
-    ];
-    const prizeCards = prizeCardIds.length
-      ? await prisma.card.findMany({
-          where: { id: { in: prizeCardIds } },
-          select: { id: true, displayTitle: true, rarity: true },
-        })
-      : [];
-    const prizeCardById = new Map(prizeCards.map((card) => [card.id, card]));
-    for (const prize of contestPrizes) {
-      if (prize.proPack) {
-        const sealed = prize.proPackOpenedAt === null;
-        notifications.push({
-          id: `contest_prize:${prize.id}`,
-          kind: 'contest_prize',
-          title: 'You won the weekly contest',
-          detail: sealed
-            ? `You won ${prize.coins.toLocaleString('en-US')} WikiCoins and a free PRO pack. Tap to open it on the Packs page.`
-            : `You won ${prize.coins.toLocaleString('en-US')} WikiCoins and a free PRO pack, already opened.`,
-          href: sealed ? `/pack#${CONTEST_PRIZE_ANCHOR}` : '/rewards#contest',
-          createdAt: prize.createdAt.toISOString(),
-        });
-        continue;
-      }
-      const names = prize.prizeCardIds
-        .map((id) => prizeCardById.get(id))
-        .filter((card) => card !== undefined)
-        .sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity))
-        .map((card) => card.displayTitle);
-      notifications.push({
-        id: `contest_prize:${prize.id}`,
-        kind: 'contest_prize',
-        title: `You finished #${prize.rank} in the weekly contest`,
-        detail: contestPrizeDetail(prize.coins, prize.prizeCardIds.length, names),
-        href: '/rewards#contest',
-        createdAt: prize.createdAt.toISOString(),
-      });
-    }
-
     // One line for all of them: a good evening can unlock a dozen, all claimed
     // on the same page. It carries the newest one's id, so the next unlock is new.
     const claimable = readyAchievements.flatMap((ready) => {
@@ -690,7 +614,7 @@ export async function GET() {
             ? `Achievement unlocked: ${newest.def.name}`
             : `${claimable.length} achievements unlocked`,
         detail: `Claim your ${coins.toLocaleString('en-US')} WikiCoins on the Rewards page.`,
-        href: '/rewards/achievements',
+        href: '/rewards',
         createdAt: newest.ready.unlockedAt.toISOString(),
       });
     }
@@ -737,25 +661,4 @@ export async function GET() {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });
   }
-}
-
-/**
- * The older prize (before the week of 2026-12-21): "You won 500 WikiCoins
- * and 5 cards, already in your collection: Charles III, Sukhoi Su-57 and 3
- * more. Tap to see them." Names the best two so the prize reads as cards.
- * Everyone but the winner now gets coins only: "You won 300 WikiCoins."
- */
-function contestPrizeDetail(coins: number, cardCount: number, names: string[]): string {
-  const won = `You won ${coins.toLocaleString('en-US')} WikiCoins`;
-  if (cardCount === 0) return `${won}.`;
-  const cards = `${cardCount} card${cardCount === 1 ? '' : 's'}`;
-  const shown = names.slice(0, 2);
-  const rest = cardCount - shown.length;
-  const list =
-    shown.length === 0
-      ? ''
-      : rest > 0
-        ? `: ${shown.join(', ')} and ${rest} more`
-        : `: ${shown.length === 2 ? `${shown[0]} and ${shown[1]}` : shown[0]}`;
-  return `${won} and ${cards}, already in your collection${list}. Tap to see them.`;
 }

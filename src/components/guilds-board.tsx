@@ -1,0 +1,94 @@
+'use client';
+
+/**
+ * components/guilds-board.tsx
+ * ---------------------------------------------------------------------------
+ * This week's guild board, listing only guilds that can win the weekly reward.
+ */
+
+import Link from 'next/link';
+import { Users } from 'lucide-react';
+
+import type { LeaderboardGuild } from '@/lib/api-client';
+import { formatCount, formatNumber } from '@/lib/format';
+import { BOT_WIN_GUILD_POINTS, GUILD_WIN_POINTS, WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
+import { earnsMedal } from '@/lib/leaderboard-hints';
+
+import { BoardRules, RankRow } from './rank-row';
+
+/** How battle wins score this week, for the guilds. */
+function battlePointsText(): string {
+  return `${formatNumber(GUILD_WIN_POINTS)} per Wiki Battle won against another player, ${formatNumber(
+    BOT_WIN_GUILD_POINTS,
+  )} per quick match won`;
+}
+
+/** Only guilds with enough real players to win the weekly reward are listed (server side). */
+export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
+  // A guild with no points this week is not ranked: a gold medal at 0 says nothing.
+  const scored = (guilds ?? []).filter((guild) => guild.score > 0);
+  return (
+    <section className="panel space-y-3 p-4" aria-labelledby="guilds-title">
+      <h2
+        id="guilds-title"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-ink"
+      >
+        <Users className="h-4 w-4 text-blue-400" aria-hidden />
+        Top guilds this week
+      </h2>
+      {guilds === null ? (
+        <EmptyBoard label="The guild board is unavailable right now. Please try again soon." />
+      ) : guilds.length === 0 ? (
+        <div className="space-y-3 rounded-lg bg-surface-sunken px-4 py-6 text-center ring-1 ring-surface-border">
+          <p className="text-sm font-semibold text-ink">Start or join a guild</p>
+          <p className="text-sm text-ink-muted">
+            Guilds with {formatNumber(WEEKLY_REWARD_MIN_PLAYERS)} or more players pay WikiCoins
+            every week to each member who scored.
+          </p>
+          <Link href="/guilds" className="btn-primary">
+            <Users className="h-4 w-4" aria-hidden />
+            Browse guilds
+          </Link>
+        </div>
+      ) : scored.length > 0 ? (
+        <ol
+          aria-label="Top guilds"
+          className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border"
+        >
+          {scored.map((guild, index) => (
+            <RankRow
+              key={guild.guildId}
+              rank={index + 1}
+              medal={earnsMedal(index + 1, guild.score, 1)}
+              name={guild.name}
+              detail={formatCount(guild.playerCount, 'player')}
+              score={formatNumber(guild.score)}
+            />
+          ))}
+        </ol>
+      ) : (
+        <EmptyBoard label="No guild has scored yet this week." />
+      )}
+      {guilds !== null && guilds.length > 0 ? (
+        <Link href="/guilds" className="btn-ghost w-full">
+          <Users className="h-4 w-4" aria-hidden />
+          Browse guilds
+        </Link>
+      ) : null}
+      <BoardRules
+        summary={`Guilds with ${formatNumber(WEEKLY_REWARD_MIN_PLAYERS)}+ players score what their members do this week. Resets every Monday at 00:00 UTC.`}
+      >
+        <p>{battlePointsText()}, plus auction income and gifted cards.</p>
+        <p>The top three guilds pay every player who scored for them that week.</p>
+      </BoardRules>
+    </section>
+  );
+}
+
+function EmptyBoard({ label }: { label: string }) {
+  return (
+    <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">
+      <p className="text-sm text-ink-muted">{label}</p>
+    </div>
+  );
+}

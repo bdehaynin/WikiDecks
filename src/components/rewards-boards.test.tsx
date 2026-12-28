@@ -5,19 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HallOfFameResponse, LadderResponse, WeeklyLeaderboard } from '@/lib/api-client';
 import { RankingsView } from './rankings-view';
 import { RewardsShell } from './rewards-shell';
-import { RewardsWeek } from './rewards-week';
+import { RewardsView } from './rewards-view';
 
 const mocks = vi.hoisted(() => ({
   getWeeklyLeaderboard: vi.fn(),
   getHallOfFame: vi.fn(),
   getLadderBoard: vi.fn(),
-  getGuildHome: vi.fn(),
-  replace: vi.fn(),
+  getWeeklyQuests: vi.fn(),
   path: '/rewards',
   userId: 'me' as string | null,
 }));
-
-const router = { replace: (href: string) => mocks.replace(href) };
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({
@@ -27,7 +24,6 @@ vi.mock('next-auth/react', () => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.path,
-  useRouter: () => router,
 }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
@@ -42,10 +38,7 @@ vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 vi.mock('@/lib/api-client', () => ({
   ApiError: class ApiError extends Error {},
   getAchievementProgress: vi.fn(async () => ({ entries: [] })),
-  getWeeklyQuests: vi.fn(async () => {
-    throw new Error('no quests');
-  }),
-  getGuildHome: mocks.getGuildHome,
+  getWeeklyQuests: mocks.getWeeklyQuests,
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   getWeeklyLeaderboard: mocks.getWeeklyLeaderboard,
@@ -53,49 +46,8 @@ vi.mock('@/lib/api-client', () => ({
   getLadderBoard: mocks.getLadderBoard,
 }));
 
-function row(rank: number, username: string, score: number, userId = username) {
-  return { rank, userId, username, avatar: null, avatarCard: null, score };
-}
-
-function weeklyBoard(
-  overrides: Partial<NonNullable<WeeklyLeaderboard['weekly']>> = {},
-): NonNullable<WeeklyLeaderboard['weekly']> {
-  return {
-    weekStart: '2026-12-14T00:00:00.000Z',
-    weekEnd: '2026-12-21T00:00:00.000Z',
-    resetInMs: 3 * 86_400_000 + 4 * 3_600_000,
-    totalPlayers: 40,
-    players: [row(1, 'Ada', 2000), row(2, 'Bo', 1500)],
-    me: null,
-    lastWeek: null,
-    ...overrides,
-  };
-}
-
-function contestBoard(
-  overrides: Partial<NonNullable<WeeklyLeaderboard['contest']>> = {},
-): NonNullable<WeeklyLeaderboard['contest']> {
-  return {
-    weekKey: '2026-12-14',
-    theme: { slug: 'science-technology', name: 'Science & Technology', blurb: '' },
-    next: { slug: 'history-society', name: 'History & Society', blurb: '' },
-    weekEnd: '2026-12-21T00:00:00.000Z',
-    endsInMs: 86_400_000,
-    totalPlayers: 2,
-    players: [
-      { ...row(1, 'Ada', 34), cards: 20 },
-      { ...row(2, 'Bo', 16), cards: 8 },
-    ],
-    me: null,
-    lastWeek: null,
-    ...overrides,
-  };
-}
-
 function weekly(overrides: Partial<WeeklyLeaderboard> = {}): WeeklyLeaderboard {
   return {
-    weekly: weeklyBoard(),
-    contest: contestBoard(),
     guilds: [
       {
         guildId: 'g1',
@@ -106,7 +58,6 @@ function weekly(overrides: Partial<WeeklyLeaderboard> = {}): WeeklyLeaderboard {
         score: 1500,
       },
     ],
-    friendIds: [],
     ...overrides,
   };
 }
@@ -182,16 +133,16 @@ beforeEach(() => {
     Promise.resolve(fame(period)),
   );
   mocks.getLadderBoard.mockResolvedValue(ladder());
-  mocks.getGuildHome.mockResolvedValue({ home: null });
+  mocks.getWeeklyQuests.mockRejectedValue(new Error('no quests'));
   window.history.replaceState(null, '', '/rewards');
 });
 afterEach(cleanup);
 
-function renderWeek() {
+function renderRewards() {
   mocks.path = '/rewards';
   return render(
     <RewardsShell>
-      <RewardsWeek />
+      <RewardsView />
     </RewardsShell>,
   );
 }
@@ -206,125 +157,38 @@ function renderRankings() {
 }
 
 describe('Rewards boards', () => {
-  it('has three tabs and opens on this week, loading only the weekly boards', async () => {
-    renderWeek();
-    expect(await screen.findByRole('region', { name: 'Your week' })).toBeTruthy();
+  it('has two tabs and opens on the rewards, loading no ranking', async () => {
+    mocks.getWeeklyQuests.mockResolvedValue({
+      weekKey: '2026-12-14',
+      resetInMs: 86_400_000,
+      quests: [],
+      bonus: { coins: 60, ready: false, claimed: false },
+    });
+    renderRewards();
+    expect(await screen.findByRole('region', { name: 'Weekly quests' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Achievements' })).toBeTruthy();
     const tabs = within(screen.getByRole('navigation', { name: 'Rewards sections' }));
     expect(
       tabs.getAllByRole('link').map((tab) => [tab.textContent, tab.getAttribute('href')]),
     ).toEqual([
-      ['This week', '/rewards'],
-      ['Achievements', '/rewards/achievements'],
+      ['Rewards', '/rewards'],
       ['Rankings', '/rewards/rankings'],
     ]);
-    expect(tabs.getByRole('link', { current: 'page' }).textContent).toBe('This week');
-    expect(screen.getByRole('region', { name: 'Most points this week' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Science & Technology' })).toBeTruthy();
-    expect(mocks.getWeeklyLeaderboard).toHaveBeenCalledOnce();
+    expect(tabs.getByRole('link', { current: 'page' }).textContent).toBe('Rewards');
+    expect(mocks.getWeeklyLeaderboard).not.toHaveBeenCalled();
     expect(mocks.getHallOfFame).not.toHaveBeenCalled();
     expect(mocks.getLadderBoard).not.toHaveBeenCalled();
   });
 
-  it('sends the weekly tabs of the old Leaderboard to This week', async () => {
-    window.history.replaceState(null, '', '/rewards/rankings#contest');
-    renderRankings();
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/rewards#contest'));
-  });
-
-  it("draws last week's contest prize as real cards, wherever the board is narrowed", async () => {
-    const prizeCard = (id: string, displayTitle: string) =>
-      ({
-        id,
-        wikiTitle: displayTitle,
-        displayTitle,
-        snippet: 'A prize card.',
-        imageUrl: null,
-        rarity: 'LEGENDARY',
-        rarityLabel: 'Legendary',
-        raritySlug: 'legendary',
-        qScore: null,
-        atk: 50,
-        def: 40,
-        power: 90,
-        pageviews: 10,
-        categories: [],
-        pageUrl: 'https://en.wikipedia.org/wiki/X',
-        isFavorite: false,
-        acquiredAt: null,
-        degraded: [],
-        isSensitive: false,
-      }) as never;
-    mocks.getWeeklyLeaderboard.mockResolvedValue(
-      weekly({
-        friendIds: ['Bo'],
-        contest: contestBoard({
-          lastWeek: {
-            weekKey: '2026-12-07',
-            themeName: 'Royals',
-            rank: 1,
-            score: 40,
-            coins: 500,
-            proPack: null,
-            prizeCards: [prizeCard('c1', 'Charles III'), prizeCard('c2', 'Sukhoi Su-57')],
-          },
-        }),
-      }),
-    );
-    renderWeek();
-    const prize = await screen.findByRole('status', { name: /Your prize/ });
-    expect(prize.textContent).toContain('Your prize: 500 WikiCoins and 2 cards');
-    expect(prize.textContent).toContain('already in your collection, nothing to open');
-    expect(prize.textContent).not.toMatch(/pack/i);
-    expect(
-      within(prize).getByRole('link', { name: 'Charles III, Legendary' }).getAttribute('href'),
-    ).toBe('/card/c1');
-    fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
-    expect(screen.getByRole('status', { name: /Your prize/ })).toBeTruthy();
-  });
-
-  it('sends the winner to the Packs page while their PRO pack is sealed', async () => {
-    mocks.getWeeklyLeaderboard.mockResolvedValue(
-      weekly({
-        contest: contestBoard({
-          lastWeek: {
-            weekKey: '2026-12-21',
-            themeName: 'Science & Technology',
-            rank: 1,
-            score: 40,
-            coins: 500,
-            proPack: { resultId: 'r1', opened: false },
-            prizeCards: [],
-          },
-        }),
-      }),
-    );
-    renderWeek();
-    const prize = await screen.findByRole('status', { name: /Your prize/ });
-    expect(prize.textContent).toContain('Your prize: 500 WikiCoins and a free PRO pack');
-    expect(
-      within(prize)
-        .getByRole('link', { name: /Open your PRO pack/ })
-        .getAttribute('href'),
-    ).toBe('/pack#contest-prize');
-  });
-
-  it('gives Your week one clear next move', async () => {
-    mocks.getWeeklyLeaderboard.mockResolvedValue(
-      weekly({ contest: contestBoard({ players: [], totalPlayers: 0 }) }),
-    );
-    renderWeek();
-    const week = await screen.findByRole('region', { name: 'Your week' });
-    expect(week.textContent).toContain('Resets in 3d 4h');
-    expect(
-      within(week)
-        .getByRole('link', { name: /Open a pack/ })
-        .getAttribute('href'),
-    ).toBe('/pack');
+  it('still shows the achievements when the quests cannot be read', async () => {
+    renderRewards();
+    expect(await screen.findByRole('region', { name: 'Achievements' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Weekly quests' })).toBeNull();
   });
 
   it('shows a 2-1-3 podium with free steps for the places nobody holds', async () => {
-    renderWeek();
-    const podium = await screen.findByRole('list', { name: 'Battle race podium' });
+    renderRankings();
+    const podium = await screen.findByRole('list', { name: 'Hall of Fame podium' });
     const steps = within(podium).getAllByRole('listitem');
     expect(steps.map((step) => step.className.match(/order-\d/)?.[0])).toEqual([
       'order-2',
@@ -332,34 +196,25 @@ describe('Rewards boards', () => {
       'order-3',
     ]);
     expect(steps[0]!.textContent).toContain('Ada');
-    expect(steps[2]!.textContent).toContain('Open place');
-    expect(steps[2]!.textContent).not.toContain('This spot is free');
-    // Each open place names its own prize, not the prize of the best open place.
-    expect(steps[2]!.textContent).toContain('wins 200 WikiCoins');
-    expect(within(steps[2]!).getByRole('link', { name: 'Battle' }).getAttribute('href')).toBe(
-      '/battle',
+    expect(steps[1]!.textContent).toContain('Open place');
+    expect(within(steps[1]!).getByRole('link', { name: 'Open packs' }).getAttribute('href')).toBe(
+      '/pack',
     );
   });
 
   it('keeps my own row in view below the top of the board', async () => {
-    mocks.getWeeklyLeaderboard.mockResolvedValue(
-      weekly({
-        weekly: weeklyBoard({
-          players: [
-            row(1, 'Ada', 2000),
-            row(2, 'Bo', 1500),
-            row(3, 'Cy', 1200),
-            row(4, 'Di', 900),
-            row(9, 'Me', 400, 'me'),
-          ],
-          me: { rank: 9, score: 400, total: 40, projectedCoins: 0, pointsToNextRank: 500 },
-        }),
-      }),
+    mocks.getHallOfFame.mockResolvedValue(
+      fame('season', [
+        famePlayer(1, 'Ada', 2000),
+        famePlayer(2, 'Bo', 1500),
+        famePlayer(3, 'Cy', 1200),
+        famePlayer(4, 'Di', 900),
+        { ...famePlayer(9, 'Me', 400), userId: 'me' },
+      ]),
     );
-    renderWeek();
-    const list = await screen.findByRole('list', { name: 'Battle race' });
-    const mine = within(list).getByText('Me').closest('li')!;
-    expect(mine.className).toContain('sticky');
+    renderRankings();
+    const list = await screen.findByRole('list', { name: 'Hall of Fame' });
+    expect(within(list).getByText('Me').closest('li')!.className).toContain('sticky');
   });
 
   it('invites players to a guild when no guild has enough players', async () => {
@@ -382,20 +237,23 @@ describe('Rewards boards', () => {
   });
 
   it('narrows the boards to friends, keeping global ranks', async () => {
-    mocks.getWeeklyLeaderboard.mockResolvedValue(weekly({ friendIds: ['Bo'] }));
-    renderWeek();
-    await screen.findByRole('list', { name: 'Battle race podium' });
+    mocks.getHallOfFame.mockResolvedValue({
+      ...fame('season', [famePlayer(1, 'Ada', 2000), famePlayer(2, 'Bo', 1500)]),
+      friendIds: ['Bo'],
+    });
+    renderRankings();
+    await screen.findByRole('list', { name: 'Hall of Fame podium' });
     fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
-    expect(screen.queryByRole('list', { name: 'Battle race podium' })).toBeNull();
-    const race = screen.getByRole('list', { name: 'Battle race' });
-    expect(race.textContent).toContain('Bo');
-    expect(race.textContent).not.toContain('Ada');
-    expect(within(race).getByLabelText(/^Rank 2/)).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Hall of Fame podium' })).toBeNull();
+    const board = screen.getByRole('list', { name: 'Hall of Fame' });
+    expect(board.textContent).toContain('Bo');
+    expect(board.textContent).not.toContain('Ada');
+    expect(within(board).getByLabelText(/^Rank 2/)).toBeTruthy();
   });
 
   it('suggests finding friends when the viewer has none', async () => {
-    renderWeek();
-    await screen.findByRole('region', { name: 'Your week' });
+    renderRankings();
+    await screen.findByRole('list', { name: 'Hall of Fame podium' });
     fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
     expect(screen.getAllByText('Add friends to compare your scores.').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /Find friends/ })[0]!.getAttribute('href')).toBe(
@@ -438,16 +296,17 @@ describe('Rewards boards', () => {
     expect(screen.queryByRole('region', { name: 'Battle ladder' })).toBeNull();
   });
 
-  it('shows an error for a tab that fails to load', async () => {
+  it('shows an error for a board that fails to load, and keeps the others', async () => {
     mocks.getWeeklyLeaderboard.mockRejectedValue(new Error('Boom'));
-    renderWeek();
+    renderRankings();
     expect((await screen.findByRole('alert')).textContent).toContain('Boom');
+    expect(await screen.findByRole('list', { name: 'Hall of Fame podium' })).toBeTruthy();
   });
 
-  it('keeps the other weekly boards when one is unavailable', async () => {
-    mocks.getWeeklyLeaderboard.mockResolvedValue(weekly({ contest: null }));
-    renderWeek();
-    expect(await screen.findByText(/Theme contest is unavailable/)).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Most points this week' })).toBeTruthy();
+  it('keeps the other boards when the guild board is unavailable', async () => {
+    mocks.getWeeklyLeaderboard.mockResolvedValue(weekly({ guilds: null }));
+    renderRankings();
+    expect(await screen.findByText(/guild board is unavailable/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Hall of Fame' })).toBeTruthy();
   });
 });

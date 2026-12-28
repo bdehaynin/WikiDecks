@@ -16,7 +16,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -59,13 +58,12 @@ import {
 } from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
-import { ContestPrizePackChip, useContestPrizePacks } from './contest-prize-pack';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { ProCard } from './pro-card';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
-import { PACK_CHIPS_SLOT_ID, PACK_TRACK_HEIGHT } from './pack-stage-size';
+import { PACK_TRACK_HEIGHT } from './pack-stage-size';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
@@ -721,23 +719,6 @@ export function PackShowcase({
   // their tap on the pack, so the rip plays the instant the pack tears.
   // On a slow phone the 3D pack comes first: nobody can tear it before it is drawn.
   useEffect(() => warmPackRipSounds(loadPackEngine()), []);
-  // The weekly contest winner's free PRO pack, opened in place of the stage.
-  const [prizeVersion, setPrizeVersion] = useState(0);
-  const prizePacks = useContestPrizePacks(userId, prizeVersion);
-  const [prizeOpening, setPrizeOpening] = useState<PackOpening | null>(null);
-  // It sits with the page's own chips, above this component. It stays there, hidden like
-  // them, while a pack is open: without it the row could lose a line and the page shrink.
-  const [chipsSlot, setChipsSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => setChipsSlot(document.getElementById(PACK_CHIPS_SLOT_ID)), []);
-  const prizeChip =
-    chipsSlot && prizePacks[0]
-      ? createPortal(
-          <TurnstileChallengeProvider>
-            <ContestPrizePackChip pack={prizePacks[0]} onOpened={setPrizeOpening} />
-          </TurnstileChallengeProvider>,
-          chipsSlot,
-        )
-      : null;
   const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
   // The player's progress on each theme (cards owned, Super Rare countdown,
   // their price), refetched after each themed opening since all of it moves.
@@ -810,24 +791,8 @@ export function PackShowcase({
     );
   }
 
-  if (prizeOpening) {
-    return (
-      <>
-        {prizeChip}
-        <BoosterReveal
-          opening={prizeOpening}
-          onDone={() => {
-            setPrizeOpening(null);
-            setPrizeVersion((version) => version + 1);
-          }}
-        />
-      </>
-    );
-  }
-
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
-      {prizeChip}
       {/* The page's "How does it work?" window tells about the centered pack; a
           themed pack's panel fills it itself, since it owns the theme's cards. */}
       {isOpening ? null : current.kind === 'free' ? (

@@ -123,7 +123,6 @@ export const KIND_LABEL: Record<string, string> = {
   unsold: 'Not sold',
   battle_turn: 'Your turn',
   battle_over: 'Battle',
-  contest_prize: 'Prize',
   achievement_ready: 'Achievement',
   message: 'Message',
 };

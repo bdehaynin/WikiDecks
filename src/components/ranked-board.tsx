@@ -1,8 +1,8 @@
 /**
  * components/ranked-board.tsx
  * ---------------------------------------------------------------------------
- * The ranking body shared by the player boards (Battle race, Theme contest,
- * Hall of Fame, battle ladder):
+ * The ranking body shared by the player boards (Hall of Fame, battle
+ * ladder):
  *
  * - a podium for the paying top three, laid out 2-1-3, where an empty step
  *   shows a ghost player and what the place pays;

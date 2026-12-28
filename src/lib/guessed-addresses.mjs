@@ -6,7 +6,7 @@ export const GUESSED_ADDRESSES = {
   packs: '/pack',
   boosters: '/pack',
   battles: '/battle',
-  achievement: '/rewards/achievements',
+  achievement: '/rewards',
   quests: '/rewards',
   leaderboards: '/rewards/rankings',
   ranking: '/rewards/rankings',
@@ -28,7 +28,8 @@ export const GUESSED_ADDRESSES = {
   terms: '/legal/terms',
   privacy: '/legal/privacy',
   // Pages that moved. Old links, notifications and bookmarks keep working, with their # and ?.
-  achievements: '/rewards/achievements',
+  achievements: '/rewards',
+  'rewards/achievements': '/rewards',
   leaderboard: '/rewards/rankings',
   messages: '/friends/messages',
   duels: '/battle',

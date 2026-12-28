@@ -64,7 +64,6 @@ const KIND_ICON: Record<string, LucideIcon> = {
   unsold: Gavel,
   battle_turn: Zap,
   battle_over: Swords,
-  contest_prize: Trophy,
   achievement_ready: Award,
   message: MessageCircle,
 };

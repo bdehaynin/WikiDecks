@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  earnsMedal,
-  formatTimeLeft,
-  isActivePlayer,
-  paidPodiumCount,
-  pointsToPass,
-} from './leaderboard-hints';
+import { earnsMedal, formatTimeLeft, isActivePlayer } from './leaderboard-hints';
 
 describe('earnsMedal', () => {
   it('marks only a podium place that reaches the paying score', () => {
@@ -14,18 +8,6 @@ describe('earnsMedal', () => {
     expect(earnsMedal(4, 900, 250)).toBe(false);
     expect(earnsMedal(1, 249, 250)).toBe(false);
     expect(earnsMedal(1, 0, 0)).toBe(false);
-  });
-});
-
-describe('paidPodiumCount', () => {
-  it('counts podium rows that would be paid', () => {
-    const rows = [
-      { rank: 1, score: 900 },
-      { rank: 2, score: 100 },
-      { rank: 3, score: 0 },
-    ];
-    expect(paidPodiumCount(rows, 250)).toBe(1);
-    expect(paidPodiumCount([], 250)).toBe(0);
   });
 });
 
@@ -44,18 +26,5 @@ describe('formatTimeLeft', () => {
     expect(formatTimeLeft((5 * 60 + 20) * 60_000)).toBe('5h 20m');
     expect(formatTimeLeft(12 * 60_000)).toBe('12m');
     expect(formatTimeLeft(-5)).toBe('0m');
-  });
-});
-
-describe('pointsToPass', () => {
-  const rows = [
-    { rank: 1, score: 500 },
-    { rank: 2, score: 300 },
-  ];
-  it('counts the points to pass the player just above', () => {
-    expect(pointsToPass(rows, { rank: 2, score: 300 })).toBe(201);
-    expect(pointsToPass(rows, { rank: 1, score: 500 })).toBeNull();
-    expect(pointsToPass(rows, { rank: 9, score: 10 })).toBeNull();
-    expect(pointsToPass(rows, null)).toBeNull();
   });
 });

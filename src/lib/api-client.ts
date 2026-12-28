@@ -18,7 +18,6 @@ import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
-import type { ContestTheme } from './contests';
 import type { BadgeInfo, PinnedBadge, ProfileCustomization } from './profile-customization';
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
@@ -439,20 +438,6 @@ export interface ProDailyResult {
   granted: number;
   duplicates: number;
   nextClaimAt: string;
-}
-
-/** A weekly contest winner's free PRO pack, waiting to be opened. */
-export interface ContestPrizePack {
-  resultId: string;
-  weekKey: string;
-  themeName: string;
-  rank: number;
-}
-
-export interface ContestPrizePackResult {
-  opening: PackOpening;
-  granted: number;
-  duplicates: number;
 }
 
 export interface StandardBoosterResult {
@@ -1057,23 +1042,6 @@ export function claimProDailyPack(turnstileToken?: string | null): Promise<ProDa
   });
 }
 
-/** The contest prize packs the player still has to open. */
-export function getContestPrizePacks(): Promise<{ packs: ContestPrizePack[] }> {
-  return request<{ packs: ContestPrizePack[] }>('/api/contests/prize-pack');
-}
-
-/** Open a contest winner's free PRO pack. */
-export function openContestPrizePack(
-  resultId: string,
-  turnstileToken?: string | null,
-): Promise<ContestPrizePackResult> {
-  return request<ContestPrizePackResult>('/api/contests/prize-pack', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ resultId, ...(turnstileToken ? { turnstileToken } : {}) }),
-  });
-}
-
 /** Star or unstar every copy of a card, including those not on screen. */
 export function setPileFavorite(
   cardId: string,
@@ -1652,68 +1620,10 @@ export function postGuildMessage(
 }
 
 /** Top players and top guilds. */
-export interface WeeklyPlayerRow {
-  rank: number;
-  userId: string;
-  username: string;
-  avatar: string | null;
-  avatarCard: AvatarCardView | null;
-  score: number;
-}
-
-export interface WeeklyPlayerBoard {
-  weekStart: string;
-  weekEnd: string;
-  resetInMs: number;
-  totalPlayers: number;
-  /** Top of the board, then the viewer's neighbours when they rank lower. */
-  players: WeeklyPlayerRow[];
-  me: {
-    rank: number;
-    score: number;
-    total: number;
-    projectedCoins: number;
-    pointsToNextRank: number | null;
-  } | null;
-  lastWeek: { weekKey: string; rank: number; score: number; coins: number } | null;
-}
-
-/** The weekly themed contest (`lib/contests.ts`). */
-export interface WeeklyContestBoard {
-  weekKey: string;
-  theme: ContestTheme;
-  next: ContestTheme;
-  weekEnd: string;
-  endsInMs: number;
-  totalPlayers: number;
-  players: Array<WeeklyPlayerRow & { cards: number }>;
-  me: { rank: number; score: number; cards: number; total: number } | null;
-  lastWeek: {
-    weekKey: string;
-    themeName: string;
-    rank: number;
-    score: number;
-    coins: number;
-    /** The winner's free PRO pack: id to open it, and whether it was opened. */
-    proPack: { resultId: string; opened: boolean } | null;
-    /**
-     * Full card faces: the cards pulled from the winner's PRO pack once it is
-     * opened (or, before the week of 2026-12-21, the 5 prize cards).
-     */
-    prizeCards: DisplayCard[];
-  } | null;
-}
-
-/** The leaderboard's Weekly tab. Each board is null when it could not be loaded. */
+/** This week's guild board. */
 export interface WeeklyLeaderboard {
-  /** The Battle race: points for what players did this week. */
-  weekly: WeeklyPlayerBoard | null;
-  /** The Theme contest: this week's themed contest. */
-  contest: WeeklyContestBoard | null;
   /** Guilds with enough real players to win the weekly reward. */
   guilds: LeaderboardGuild[] | null;
-  /** The viewer's accepted friends, for the Friends filter. */
-  friendIds: string[];
 }
 
 export function getWeeklyLeaderboard(): Promise<WeeklyLeaderboard> {
@@ -1945,7 +1855,6 @@ export interface FeedNotification {
     | 'guild_invite'
     | 'guild_gift'
     | 'pro_gift'
-    | 'contest_prize'
     | 'achievement_ready'
     | 'message';
   title: string;
