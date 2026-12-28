@@ -39,7 +39,7 @@ import type { PackOpening } from '@/lib/packs';
 import { readPendingPackOpening, takeInterruptedPackRequest } from '@/lib/pack-opening-resume';
 import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
-import { formatWikicoins } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { fetchRotationProgress, getCollection, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { serverNow } from '@/lib/server-clock';
@@ -78,6 +78,8 @@ export interface CarouselItem {
   id: string;
   name: string;
   meta: string;
+  /** The usual price and this player's lower one, shown in place of `meta`. */
+  sale?: { from: number; to: number };
   /** Replaces the cover's edition label, e.g. for this week's featured theme. */
   coverLabel?: string;
   /** `YYYY-MM` of a monthly edition: its cover shows the month instead of an icon. */
@@ -493,7 +495,17 @@ export function PackCarousel({
                       !active && 'invisible',
                     )}
                   >
-                    {item.meta}
+                    {item.sale ? (
+                      // The first pack of a theme is half price: say so before it is opened.
+                      <>
+                        {item.cardCount} cards · <s>{formatNumber(item.sale.from)}</s>{' '}
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          {formatWikicoins(item.sale.to)}
+                        </span>
+                      </>
+                    ) : (
+                      item.meta
+                    )}
                   </span>
                 </button>
               );
@@ -550,6 +562,7 @@ export type PackShowcaseSelection =
       id: string;
       name: string;
       meta: string;
+      sale?: { from: number; to: number };
       coverLabel?: string;
       theme: ThemedPack;
     } & CoverArt)
@@ -615,6 +628,7 @@ export function buildPackShowcaseSelections(
       id: `theme:${theme.slug}`,
       name: theme.name,
       meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
+      ...(theme.fullCost ? { sale: { from: theme.fullCost, to: theme.cost } } : {}),
       ...(theme.featured ? { coverLabel: 'FEATURED THIS WEEK' } : {}),
       art: themedPackArt(theme.slug, theme.featured === true) ?? undefined,
       cardCount: theme.cardCount,
