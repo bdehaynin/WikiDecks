@@ -256,7 +256,7 @@ export function SearchPalette() {
             aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
             role="combobox"
             aria-autocomplete="list"
-            className="w-full bg-transparent py-3.5 text-sm text-ink placeholder:text-ink-muted focus-visible:!ring-0"
+            className="w-full bg-transparent py-3.5 text-sm text-ink placeholder:text-ink-muted focus-visible:outline-none"
           />
           {isSearching ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink-muted" aria-hidden />

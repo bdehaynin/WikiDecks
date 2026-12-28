@@ -67,9 +67,16 @@ export function CollectionOrganizer({
         <p className="text-sm text-ink-secondary max-sm:text-xs">
           {stats ? (
             <>
-              {`${stats.total.toLocaleString('en-US')} ${stats.total === 1 ? 'copy' : 'copies'} · ${stats.totalUnique.toLocaleString('en-US')} unique · ${(stats.total - stats.totalUnique).toLocaleString('en-US')} extra`}
+              {`${stats.total.toLocaleString('en-US')} ${stats.total === 1 ? 'copy' : 'copies'} · ${stats.totalUnique.toLocaleString('en-US')} unique`}
+              {stats.total > stats.totalUnique
+                ? ` · ${(stats.total - stats.totalUnique).toLocaleString('en-US')} extra`
+                : null}
               <span className="max-sm:hidden">
-                {stats.total - stats.totalUnique === 1 ? ' copy' : ' copies'}
+                {stats.total === stats.totalUnique
+                  ? null
+                  : stats.total - stats.totalUnique === 1
+                    ? ' copy'
+                    : ' copies'}
               </span>
             </>
           ) : (

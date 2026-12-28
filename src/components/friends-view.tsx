@@ -446,8 +446,10 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
           <section className="panel space-y-2 p-4" aria-label="Friends">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-ink">
-                Friends ({friends.length}
-                {nextCursors.friends ? '+' : ''})
+                Friends
+                {friends.length > 0
+                  ? ` (${friends.length}${nextCursors.friends ? '+' : ''})`
+                  : null}
               </h2>
               {session?.user ? <ShareProfileButton userId={session.user.id} /> : null}
             </div>

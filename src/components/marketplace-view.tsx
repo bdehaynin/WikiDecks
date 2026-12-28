@@ -885,24 +885,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           : tab === 'history'
             ? (bids?.history.length ?? 0)
             : 1;
-  const listingControls = (
-    <div className="flex items-center gap-2">
-      {shownCards > 0 ? <CardGridSizeControl size={gridSize} onChange={setGridSize} /> : null}
-      <button
-        type="button"
-        onClick={() => {
-          setCreateCard(null);
-          setShowCreate(true);
-        }}
-        aria-label="Sell a card"
-        className="btn-primary min-h-9 gap-1.5 whitespace-nowrap px-4 py-0 text-sm max-sm:gap-1 max-sm:px-2.5"
-      >
-        <Plus className="h-4 w-4" aria-hidden />
-        <span>
-          Sell<span className="max-sm:hidden"> a card</span>
-        </span>
-      </button>
-    </div>
+  const sellButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setCreateCard(null);
+        setShowCreate(true);
+      }}
+      aria-label="Sell a card"
+      className="btn-primary min-h-9 gap-1.5 whitespace-nowrap px-4 py-0 text-sm max-sm:gap-1 max-sm:px-2.5"
+    >
+      <Plus className="h-4 w-4" aria-hidden />
+      <span>
+        Sell<span className="max-sm:hidden"> a card</span>
+      </span>
+    </button>
   );
 
   return (
@@ -974,8 +971,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             />
           </div>
 
-          {tab !== 'market' ? <div className="flex justify-end">{listingControls}</div> : null}
-
           {tab === 'market' ? (
             <>
               <MarketAnalytics
@@ -1032,7 +1027,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       shortOnPhones
                     />
                   </div>
-                  <div className="ml-auto">{listingControls}</div>
+                  <div className="ml-auto flex items-center gap-2">
+                    {shownCards > 0 ? (
+                      <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+                    ) : null}
+                    {sellButton}
+                  </div>
                 </div>
               </div>
 
@@ -1103,6 +1103,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'listings' ? (
             <MyListingsPanel
+              sellButton={sellButton}
               gridSize={gridSize}
               listings={myListings}
               pastSales={pastSales ?? []}
@@ -1456,6 +1457,7 @@ function MyListingsPanel({
   salesHasMore,
   onMoreSales,
   view,
+  sellButton,
   onViewChange,
   salesLoading,
   isLoading,
@@ -1470,6 +1472,7 @@ function MyListingsPanel({
   salesHasMore: boolean;
   onMoreSales: () => void;
   view: 'active' | 'sales';
+  sellButton: React.ReactNode;
   onViewChange: (view: 'active' | 'sales') => void;
   salesLoading: boolean;
   isLoading: boolean;
@@ -1481,26 +1484,29 @@ function MyListingsPanel({
   const refreshing = showingSales ? salesLoading : isLoading;
   return (
     <div className="space-y-4">
-      <div
-        className={SECTION_TABS}
-        role="tablist"
-        aria-label="Your listings"
-        onKeyDown={moveWithArrows}
-      >
-        <SectionTab
-          active={!showingSales}
-          onClick={() => onViewChange('active')}
-          label="Active"
-          count={listings.length}
-        />
-        <SectionTab
-          active={showingSales}
-          onClick={() => onViewChange('sales')}
-          label="Past sales"
-          count={
-            salesKnown ? (salesHasMore ? `${pastSales.length}+` : pastSales.length) : undefined
-          }
-        />
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className={SECTION_TABS}
+          role="tablist"
+          aria-label="Your listings"
+          onKeyDown={moveWithArrows}
+        >
+          <SectionTab
+            active={!showingSales}
+            onClick={() => onViewChange('active')}
+            label="Active"
+            count={listings.length}
+          />
+          <SectionTab
+            active={showingSales}
+            onClick={() => onViewChange('sales')}
+            label="Past sales"
+            count={
+              salesKnown ? (salesHasMore ? `${pastSales.length}+` : pastSales.length) : undefined
+            }
+          />
+        </div>
+        {sellButton}
       </div>
       {refreshing && (showingSales ? pastSales.length === 0 : listings.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
