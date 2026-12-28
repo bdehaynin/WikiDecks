@@ -64,6 +64,7 @@ import { ProCard } from './pro-card';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
+import { PACK_TRACK_HEIGHT } from './pack-stage-size';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
@@ -380,7 +381,10 @@ export function PackCarousel({
         <>
           <div
             ref={stageRef}
-            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden tall:!h-[33rem] short:!h-[13rem] sm:h-[25rem] lg:h-[27rem]"
+            className={cn(
+              'relative isolate shrink-0 touch-pan-y overflow-hidden',
+              PACK_TRACK_HEIGHT,
+            )}
             role="radiogroup"
             aria-label="Packs"
             onTouchStart={(event) => {

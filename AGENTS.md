@@ -316,3 +316,5 @@ One line each, newest last.
 - 2026-12-27: `{children}` straight inside an HTML element of a client layout makes the React inside Next.js 15.5
   redraw the whole site when that content arrives a moment late (error 418, 1 page open in 250). Wrap it in a
   `<Fragment>` (`app-shell.tsx`). Look for rare errors with hundreds of page opens, not one.
+- 2026-12-28: on a short window the pack page's panel followed its contents and changed size five times in one
+  opening. A row added or hidden there needs its room kept in `pack-stage-size.ts`; check 1536x703 and 360x640.
