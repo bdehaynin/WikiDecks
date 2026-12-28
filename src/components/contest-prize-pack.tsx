@@ -3,10 +3,9 @@
 /**
  * components/contest-prize-pack.tsx
  * ---------------------------------------------------------------------------
- * The weekly contest winner's free PRO pack, on the Packs page. A slim strip
- * above the packs says the pack is waiting and opens it in place; it only
- * shows while a prize pack is still sealed, so the page stays as sober as
- * usual the rest of the time. The contest notification links here
+ * The weekly contest winner's free PRO pack, on the Packs page. A chip
+ * under the page title opens it in place of the packs; it only shows while a
+ * prize pack is still sealed. The contest notification links here
  * (`/pack#contest-prize`).
  */
 
@@ -22,8 +21,9 @@ import {
 } from '@/lib/api-client';
 import { CONTEST_PRIZE_ANCHOR } from '@/lib/contests';
 import type { PackOpening } from '@/lib/packs';
-import { useDelayedFlag } from '@/lib/use-delayed-flag';
+import { cn } from '@/lib/cn';
 
+import { useToast } from './toast-provider';
 import { useTurnstileChallenge } from './turnstile-widget';
 
 /** The sealed prize packs of a signed-in player, refetched when `version` moves. */
@@ -49,7 +49,11 @@ export function useContestPrizePacks(userId: string | undefined, version = 0) {
   return packs;
 }
 
-export function ContestPrizePackStrip({
+/**
+ * Sits among the chips under the page title. It was a banner above the packs,
+ * and pushed the pack counter off a laptop screen (owner, 2026-12-28).
+ */
+export function ContestPrizePackChip({
   pack,
   onOpened,
 }: {
@@ -57,16 +61,14 @@ export function ContestPrizePackStrip({
   onOpened: (opening: PackOpening) => void;
 }) {
   const { requestTurnstileToken } = useTurnstileChallenge();
+  const { notify } = useToast();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const discovering = useDelayedFlag(pending, 1800);
 
   const open = useCallback(async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
-    setError(null);
     try {
       const result = await withTurnstileStepUp(
         (token) => openContestPrizePack(pack.resultId, token),
@@ -74,42 +76,27 @@ export function ContestPrizePackStrip({
       );
       onOpened(result.opening);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not open your prize pack.'));
+      notify(errorMessage(cause, 'Could not open your prize pack.'));
     } finally {
       inFlight.current = false;
       setPending(false);
     }
-  }, [pack.resultId, requestTurnstileToken, onOpened]);
+  }, [pack.resultId, requestTurnstileToken, onOpened, notify]);
 
+  // The label stays while the pack opens: a shorter one could move the chips around it.
+  const Icon = pending ? Loader2 : Trophy;
   return (
-    <section
+    <button
       id={CONTEST_PRIZE_ANCHOR}
-      aria-label="Contest prize"
-      className="relative mx-auto flex w-full max-w-xl scroll-mt-24 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-400/15 via-[var(--surface)] to-violet-500/15 px-3 py-2 shadow-sm"
+      type="button"
+      onClick={() => void open()}
+      disabled={pending}
+      aria-busy={pending}
+      title={`Your contest prize. You won ${pack.themeName}: 15 cards with PRO odds`}
+      className="inline-flex shrink-0 scroll-mt-24 items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 px-3 py-1 align-top text-xs font-bold text-amber-950 shadow-sm transition hover:brightness-110 disabled:opacity-70"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-700 dark:text-amber-300">
-        <Trophy className="h-5 w-5" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-ink">Your contest prize: a free PRO pack</p>
-        <p className="text-xs text-ink-secondary">
-          You won {pack.themeName}. 15 cards with PRO odds.
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={() => void open()}
-        disabled={pending}
-        className="btn-primary shrink-0 px-4 py-1.5 text-sm"
-      >
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {pending ? (discovering ? 'Discovering cards…' : 'Opening…') : 'Open it'}
-      </button>
-      {error ? (
-        <p role="alert" className="w-full text-xs text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      ) : null}
-    </section>
+      <Icon className={cn('h-3.5 w-3.5', pending && 'animate-spin')} aria-hidden />
+      Free PRO pack
+    </button>
   );
 }

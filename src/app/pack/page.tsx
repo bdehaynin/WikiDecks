@@ -7,7 +7,11 @@ import { getMonthlyEditions } from '@/lib/packs/monthly';
 import { PackShowcase } from '@/components/pack-carousel';
 import { FirstSteps } from '@/components/first-steps-list';
 import { PackOddsModal } from '@/components/pack-odds-modal';
-import { PACK_ACTIONS_MIN_HEIGHT, PACK_TRACK_HEIGHT } from '@/components/pack-stage-size';
+import {
+  PACK_ACTIONS_MIN_HEIGHT,
+  PACK_CHIPS_SLOT_ID,
+  PACK_TRACK_HEIGHT,
+} from '@/components/pack-stage-size';
 import { PackHelpProvider } from '@/components/pack-help-context';
 import { RecapChip } from '@/components/season-recap-story';
 import { DailyCheckInChip } from '@/components/daily-check-in';
@@ -79,6 +83,8 @@ export default async function PackPage() {
             </h1>
             <div className="relative col-start-1 row-start-2 mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 px-4 group-has-[[data-pack-reveal]]/stage:invisible sm:px-6">
               <PackOddsModal thresholds={thresholds} />
+              {/* The contest winner's prize pack, put here by PackShowcase, which opens it. */}
+              <div id={PACK_CHIPS_SLOT_ID} className="contents" />
               {/* A newcomer with no pack opened yet has no season to look back on. */}
               <div className="contents group-has-[[data-first-visit-guide]]/packs:hidden">
                 <RecapChip />

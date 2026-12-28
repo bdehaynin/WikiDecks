@@ -16,3 +16,6 @@ export const PACK_TRACK_HEIGHT =
 
 /** The rows under it: the pack counter with its countdown, or "Opening…" in its place. */
 export const PACK_ACTIONS_MIN_HEIGHT = 'min-h-16';
+
+/** Where, in the chips under the title, the pack page's client side adds its own. */
+export const PACK_CHIPS_SLOT_ID = 'pack-chips-slot';
