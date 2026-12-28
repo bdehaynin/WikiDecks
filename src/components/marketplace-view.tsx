@@ -72,6 +72,7 @@ import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { SelectMenu } from './select-menu';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatDayShort, formatNumber, formatWikicoins } from '@/lib/format';
@@ -935,7 +936,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       ) : (
         <>
           <div
-            className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+            className={SECTION_TABS}
             role="tablist"
             aria-label="Auction sections"
             onKeyDown={moveWithArrows}
@@ -1244,10 +1245,7 @@ function SectionTab({
       tabIndex={active ? 0 : -1}
       aria-label={count === undefined ? label : `${label} (${count})`}
       onClick={onClick}
-      className={cn(
-        'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors max-sm:px-1 max-sm:text-[13px]',
-        active ? 'bg-surface-raised text-ink shadow' : 'text-ink-muted hover:text-ink-body',
-      )}
+      className={cn(sectionTab(active), 'max-sm:px-1 max-sm:text-[13px]')}
     >
       {shortLabel ? (
         <>
@@ -1264,10 +1262,9 @@ function SectionTab({
             &nbsp;
           </span>
         ) : null
-      ) : (
-        <span className="tabular-nums max-sm:block max-sm:text-[11px] max-sm:leading-tight">
-          {' '}
-          ({count})
+      ) : count === 0 ? null : (
+        <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70 max-sm:ml-0 max-sm:block max-sm:text-[11px] max-sm:leading-tight">
+          {count}
         </span>
       )}
     </button>
@@ -1485,7 +1482,7 @@ function MyListingsPanel({
   return (
     <div className="space-y-4">
       <div
-        className="flex flex-wrap gap-2"
+        className={SECTION_TABS}
         role="tablist"
         aria-label="Your listings"
         onKeyDown={moveWithArrows}
@@ -1493,13 +1490,15 @@ function MyListingsPanel({
         <SectionTab
           active={!showingSales}
           onClick={() => onViewChange('active')}
-          label={`Active (${listings.length})`}
+          label="Active"
+          count={listings.length}
         />
         <SectionTab
           active={showingSales}
           onClick={() => onViewChange('sales')}
-          label={
-            salesKnown ? `Past sales (${pastSales.length}${salesHasMore ? '+' : ''})` : 'Past sales'
+          label="Past sales"
+          count={
+            salesKnown ? (salesHasMore ? `${pastSales.length}+` : pastSales.length) : undefined
           }
         />
       </div>

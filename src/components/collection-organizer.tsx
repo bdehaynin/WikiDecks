@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { manageCollection, errorMessage, type CollectionStats } from '@/lib/api-client';
-import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { PALETTE } from '@/lib/tag-colors';
 import { normalizeTag, stripTagHashes } from '@/lib/tags';
 import { cn } from '@/lib/cn';
+import { RarityCounts } from './catalog-filters';
 import { ModalShell } from './modal-shell';
 import { ConfirmDialog } from './confirm-dialog';
 
@@ -86,16 +86,7 @@ export function CollectionOrganizer({
           Manage tags
         </button>
       </div>
-      {stats ? (
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted max-sm:hidden">
-          {/* Common to Legendary, the order used everywhere else. */}
-          {RARITY_TIERS.filter((tier) => stats.rarityCounts[tier] !== undefined).map((tier) => (
-            <span key={tier}>
-              {RARITY_LABELS[tier]}: {stats.rarityCounts[tier]!.toLocaleString('en-US')}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {stats ? <RarityCounts counts={stats.rarityCounts} className="max-sm:hidden" /> : null}
       {open ? (
         <ModalShell title="Manage collection tags" onClose={() => setOpen(false)} wide>
           <div className="space-y-5">

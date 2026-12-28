@@ -1000,7 +1000,7 @@ export function CollectionView() {
           />
 
           {/* `relative` lets the category suggestions use the full row on phones. */}
-          <div className="relative flex items-center gap-2 max-sm:flex-wrap">
+          <div className="relative flex items-center gap-2 max-sm:flex-wrap sm:min-w-0 sm:flex-1 sm:basis-[29rem]">
             <button
               type="button"
               onClick={() => setFavoritesOnly((only) => !only)}
@@ -1014,9 +1014,7 @@ export function CollectionView() {
               )}
             >
               <FavoriteStar filled={favoritesOnly} className="h-3.5 w-3.5" />
-              <span>
-                Favorites<span className="max-sm:hidden"> only</span>
-              </span>
+              Favorites
             </button>
             <button
               type="button"
@@ -1054,7 +1052,7 @@ export function CollectionView() {
                 }))}
                 value={category}
                 onChange={setCategory}
-                className="flex-1 max-sm:order-last max-sm:basis-full sm:max-w-sm"
+                className="flex-1 max-sm:order-last max-sm:basis-full sm:min-w-0 sm:max-w-sm"
               />
             ) : null}
             {hasFilters ? (

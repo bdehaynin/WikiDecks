@@ -63,7 +63,9 @@ export function AchievementsView() {
     return loadError ? <LoadError message={loadError} onRetry={reload} /> : null;
   }
 
-  const shown = showAll ? cards : cards.slice(0, Math.max(FIRST_ROWS, readyCount));
+  // An even count, or the two columns of a PC end on a hole.
+  const firstRows = Math.max(FIRST_ROWS, readyCount + (readyCount % 2));
+  const shown = showAll ? cards : cards.slice(0, firstRows);
 
   return (
     <section className="panel px-5 pb-2 pt-4" aria-labelledby="achievements-title">
@@ -76,7 +78,7 @@ export function AchievementsView() {
         </span>
       </div>
       {/* They wrap: in a row that scrolls sideways, the box cuts the chips' outlines. */}
-      <div className="flex flex-wrap gap-2 py-3 xl:gap-1.5" role="group" aria-label="Category">
+      <div className="flex flex-wrap gap-2 py-3" role="group" aria-label="Category">
         <FilterChip active={filter === 'all'} onClick={() => setFilter('all')}>
           All
         </FilterChip>
@@ -138,7 +140,7 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition-colors max-xl:py-2.5 xl:px-2.5',
+        'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition-colors max-xl:py-2.5',
         active
           ? 'bg-ink text-[var(--panel-solid)] ring-transparent'
           : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink',

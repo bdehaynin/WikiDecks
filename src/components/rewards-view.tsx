@@ -17,7 +17,7 @@ export function RewardsView() {
   // Both at once: arriving one by one, the first would push the second down.
   if ((entries === null && !loadError) || !questsRead) return <PanelLoading />;
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <div className="space-y-6">
       {board ? (
         <WeeklyQuestsPanel
           board={board}

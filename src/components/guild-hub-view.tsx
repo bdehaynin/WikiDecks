@@ -71,7 +71,7 @@ function memberStats(m: MyGuild['roster'][number]): string {
   return [
     `${formatNumber(m.score)} pts this week`,
     formatCount(m.cardCount, 'card'),
-    formatCount(m.duelsWon, 'battle win'),
+    formatCount(m.duelsWon, 'win'),
   ].join(' · ');
 }
 
@@ -541,7 +541,7 @@ export function GuildHubDashboard({
             )}
           >
             <HouseBadge />
-            <span>Not ranked on the guild boards, but its weekly chest still pays out.</span>
+            <span>Its weekly chest pays out like any other.</span>
           </p>
         ) : null}
         <nav aria-label="Guild sections" className={SECTION_TABS}>
@@ -555,7 +555,9 @@ export function GuildHubDashboard({
               <span>
                 {t.charAt(0).toUpperCase() + t.slice(1)}
                 {t === 'members' ? (
-                  <span className="max-sm:hidden"> ({guild.memberCount})</span>
+                  <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70 max-sm:hidden">
+                    {guild.memberCount}
+                  </span>
                 ) : null}
               </span>
             </button>

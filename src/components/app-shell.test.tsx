@@ -177,10 +177,8 @@ describe('AppShell bottom navigation', () => {
       '/settings',
       '/pro',
     ]);
-    // Destinations sit under short group headings.
-    for (const group of ['Play', 'Collection', 'Market', 'Social', 'You']) {
-      expect(within(menu).getByText(group, { selector: 'p' })).toBeTruthy();
-    }
+    // Seven links need no headings: most of them would name a single link.
+    expect(menu.querySelector('nav p')).toBeNull();
   });
 
   it('fits the More destinations in one compact column with no sign-out action, scrolling the panel itself if it runs short on height', () => {
@@ -197,7 +195,7 @@ describe('AppShell bottom navigation', () => {
     expect(menuNav.className).not.toMatch(/overflow-y-auto/);
     expect(menuNav.parentElement?.className).toMatch(/overflow-y-auto/);
     expect(menuNav.parentElement?.className).toMatch(/max-h-/);
-    expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
+    expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-11/);
     expect(within(menu).getAllByRole('link')).toHaveLength(8);
 
     expect(within(menu).getByRole('link', { name: /go pro/i })).toBeTruthy();

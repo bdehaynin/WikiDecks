@@ -243,7 +243,8 @@ describe('Rewards boards', () => {
     });
     renderRankings();
     await screen.findByRole('list', { name: 'Hall of Fame podium' });
-    fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
+    const fame = within(screen.getByRole('region', { name: 'Hall of Fame' }));
+    fireEvent.click(fame.getByRole('button', { name: 'Friends' }));
     expect(screen.queryByRole('list', { name: 'Hall of Fame podium' })).toBeNull();
     const board = screen.getByRole('list', { name: 'Hall of Fame' });
     expect(board.textContent).toContain('Bo');
@@ -254,7 +255,8 @@ describe('Rewards boards', () => {
   it('suggests finding friends when the viewer has none', async () => {
     renderRankings();
     await screen.findByRole('list', { name: 'Hall of Fame podium' });
-    fireEvent.click(screen.getByRole('button', { name: 'Friends' }));
+    const fame = within(screen.getByRole('region', { name: 'Hall of Fame' }));
+    fireEvent.click(fame.getByRole('button', { name: 'Friends' }));
     expect(screen.getAllByText('Add friends to compare your scores.').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /Find friends/ })[0]!.getAttribute('href')).toBe(
       '/friends',
@@ -266,7 +268,7 @@ describe('Rewards boards', () => {
     const panel = await screen.findByRole('region', { name: 'Hall of Fame' });
     expect(await within(panel).findByText('Ada')).toBeTruthy();
     expect(mocks.getHallOfFame).toHaveBeenCalledWith('season');
-    const seasonButton = within(panel).getByRole('button', { name: 'This season (December)' });
+    const seasonButton = within(panel).getByRole('button', { name: 'This month' });
     expect(seasonButton.getAttribute('aria-pressed')).toBe('true');
     expect(panel.textContent).toContain('Resets in');
 

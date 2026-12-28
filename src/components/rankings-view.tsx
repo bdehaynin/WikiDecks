@@ -35,6 +35,7 @@ const loadGuilds = () => getWeeklyLeaderboard();
 export function RankingsView() {
   const { selfId } = useRewards();
   const [scope, setScope] = useState<LeaderboardScope>('everyone');
+  const [ladderScope, setLadderScope] = useState<LeaderboardScope>('everyone');
   const [period, setPeriod] = useState<FamePeriod>('season');
 
   const season = useBoard<HallOfFameResponse>(
@@ -65,37 +66,34 @@ export function RankingsView() {
     () => new Set(friendKey ? friendKey.split(',') : []),
     [friendKey],
   );
-  const seasonLabel =
-    [season, allTime].flatMap((board) =>
-      board?.status === 'ok' ? [board.data.fame.seasonLabel] : [],
-    )[0] ?? null;
   const ladder = ladderBoard?.status === 'ok' ? ladderBoard.data.ladder : null;
   const ladderPlayed =
     ladder !== null && (ladder.entries.length > 0 || ladder.previous.champions.length > 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <ScopeSwitch scope={scope} setScope={setScope} />
-      </div>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <FameTab
           fame={fame?.status === 'ok' ? fame.data.fame : null}
           period={period}
-          seasonLabel={seasonLabel}
           onPeriod={setPeriod}
           loading={fame === null || fame.status === 'loading'}
           error={fame?.status === 'error' ? fame : null}
           selfId={selfId}
           scope={scope}
+          scopeSwitch={<ScopeSwitch board="fame" scope={scope} setScope={setScope} />}
           friendIds={friendIds}
         />
-        {scope === 'everyone' ? (
-          <Loaded state={guildBoard}>{(data) => <GuildsBoard guilds={data.guilds} />}</Loaded>
-        ) : null}
+        <Loaded state={guildBoard}>{(data) => <GuildsBoard guilds={data.guilds} />}</Loaded>
       </div>
       {ladder && ladderPlayed ? (
-        <BattleLadderBoard ladder={ladder} selfId={selfId} scope={scope} friendIds={friendIds} />
+        <BattleLadderBoard
+          ladder={ladder}
+          selfId={selfId}
+          scope={ladderScope}
+          scopeSwitch={<ScopeSwitch board="ladder" scope={ladderScope} setScope={setLadderScope} />}
+          friendIds={friendIds}
+        />
       ) : null}
     </div>
   );

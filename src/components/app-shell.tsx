@@ -658,15 +658,9 @@ function SidebarBody({
 
             return (
               <Fragment key={`${item.href}-${item.label}`}>
-                {startsGroup ? (
-                  <p
-                    className={cn(
-                      'px-2.5 font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
-                      mobileMore
-                        ? 'pb-0.5 pt-2 text-[10.5px] first:pt-0'
-                        : 'shrink-0 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] first:pt-0.5',
-                    )}
-                  >
+                {/* The phone's menu is too short to need headings: most would name one link. */}
+                {startsGroup && !mobileMore ? (
+                  <p className="shrink-0 px-2.5 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] first:pt-0.5">
                     {item.group}
                   </p>
                 ) : null}
@@ -679,7 +673,7 @@ function SidebarBody({
                     cn(
                       'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
                       mobileMore
-                        ? 'min-h-9 gap-2 px-2 py-1 text-xs'
+                        ? 'min-h-11 gap-3 px-2.5 py-1 text-sm'
                         : 'max-h-[46px] min-h-7 flex-1 gap-3 px-2.5 text-[clamp(13.5px,2.3vh,17px)]',
                     ),
                     isActive
@@ -697,7 +691,7 @@ function SidebarBody({
                   }
                 >
                   <Icon
-                    className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[1.3em] w-[1.3em]')}
+                    className={cn('shrink-0', mobileMore ? 'h-5 w-5' : 'h-[1.3em] w-[1.3em]')}
                     aria-hidden
                     strokeWidth={isActive ? 2 : 1.75}
                   />

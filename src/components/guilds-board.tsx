@@ -87,7 +87,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
 
 function EmptyBoard({ label }: { label: string }) {
   return (
-    <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">
+    <div className="rounded-lg bg-surface-sunken px-4 py-6 text-center ring-1 ring-surface-border">
       <p className="text-sm text-ink-muted">{label}</p>
     </div>
   );

@@ -583,10 +583,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <h2 className="font-semibold text-ink">Your cards</h2>
                     <ul className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-3">
                       {me.deck.map((card) => (
-                        <li key={card.copyId}>
+                        <li key={card.copyId} className="flex flex-col">
                           <button
                             type="button"
-                            className="w-full disabled:opacity-40"
+                            className="w-full flex-1 disabled:opacity-40"
                             disabled={
                               busy || view.turnUserId !== userId || me.used.includes(card.copyId)
                             }

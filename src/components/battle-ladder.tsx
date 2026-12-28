@@ -6,6 +6,7 @@
  * finished battle. Rules live in `lib/battle-rating.ts`.
  */
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Crown, Swords, Trophy } from 'lucide-react';
 
@@ -110,12 +111,14 @@ export function BattleLadderBoard({
   ladder,
   selfId,
   scope = 'everyone',
+  scopeSwitch,
   friendIds = new Set<string>(),
   now = Date.now(),
 }: {
   ladder: BattleLadder;
   selfId: string | null;
   scope?: LeaderboardScope;
+  scopeSwitch?: ReactNode;
   friendIds?: ReadonlySet<string>;
   now?: number;
 }) {
@@ -131,6 +134,7 @@ export function BattleLadderBoard({
             Season ends in {formatTimeLeft(Date.parse(ladder.endsAt) - now)}
           </span>
         </div>
+        {scopeSwitch}
         <RankedBoard
           label="Battle ladder"
           entries={ladderEntries(ladder)}

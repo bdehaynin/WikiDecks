@@ -17,6 +17,7 @@ import {
   Check,
   Loader2,
   LogIn,
+  MessageCircle,
   Search,
   Share2,
   Swords,
@@ -455,13 +456,13 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 {friends.map((friend) => (
                   <li
                     key={friend.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
+                    className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:gap-3"
                   >
                     <Link
                       prefetch={false}
                       href={`/profile?userId=${friend.userId}`}
                       title={`View ${friend.username}'s profile`}
-                      className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     >
                       <span className="relative shrink-0">
                         <UserAvatar
@@ -480,26 +481,30 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       </span>
                       <span
                         translate="no"
-                        className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink"
+                        className="line-clamp-2 min-w-0 flex-1 break-all text-sm text-ink-body hover:text-ink"
                       >
                         {friend.username}
                       </span>
                     </Link>
-                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+                    {/* Icons alone on phones, so a friend takes one line. */}
+                    <div className="flex shrink-0 items-center gap-2">
                       <Link
                         prefetch={false}
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
-                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        aria-label={`Battle ${friend.username}`}
+                        className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
                       >
-                        <Swords className="h-3.5 w-3.5" aria-hidden />
-                        Battle
+                        <Swords className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
+                        <span className="max-sm:hidden">Battle</span>
                       </Link>
                       <Link
                         prefetch={false}
                         href={`/friends/messages?with=${friend.userId}`}
-                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        aria-label={`Message ${friend.username}`}
+                        className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
                       >
-                        Message
+                        <MessageCircle className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
+                        <span className="max-sm:hidden">Message</span>
                       </Link>
                       <button
                         type="button"

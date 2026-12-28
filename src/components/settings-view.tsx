@@ -311,10 +311,13 @@ export function SettingsView() {
       <GroupHeading id="pro">PRO and WikiCoins</GroupHeading>
       {/* ------------------------------------------------------------ PRO hub */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
-        <h2 className="flex items-center gap-2 font-semibold text-ink">
-          <Crown className="h-4 w-4 text-amber-400" aria-hidden />
-          WikiDecks PRO
-        </h2>
+        {/* The card below carries the same title. */}
+        {isPro || coins === null ? (
+          <h2 className="flex items-center gap-2 font-semibold text-ink">
+            <Crown className="h-4 w-4 text-amber-400" aria-hidden />
+            WikiDecks PRO
+          </h2>
+        ) : null}
         {/* One PRO card across the site: the store popup, /pro and here. */}
         {isPro || coins === null ? null : <ProCard />}
         {isPro ? (
