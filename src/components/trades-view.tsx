@@ -1047,7 +1047,7 @@ function SettledTradeRow({
         {gift ? <Gift className="h-4 w-4" /> : <ArrowLeftRight className="h-4 w-4" />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-ink-body">
+        <p className="text-sm text-ink-body max-sm:line-clamp-3 sm:truncate">
           {gift === 'to-you' ? (
             <>
               {profile} sent you {receive}
@@ -1058,7 +1058,8 @@ function SettledTradeRow({
             </>
           ) : (
             <>
-              {give} for {receive} with {profile}
+              {/* Who first: it must not be what a narrow line cuts off. */}
+              {profile}: {give} for {receive}
             </>
           )}
         </p>
@@ -1079,15 +1080,17 @@ function SettledTradeRow({
           {note ? <span className="italic"> · “{note}”</span> : null}
         </p>
       </div>
-      {gift ? null : <StatusPill label={label} tone={tone} />}
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Show the trade with ${other}`}
-        className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
-      >
-        Details
-      </button>
+      <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
+        {gift ? null : <StatusPill label={label} tone={tone} />}
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Show the trade with ${other}`}
+          className="btn-ghost tap-area relative !px-2.5 !py-1 text-xs"
+        >
+          Details
+        </button>
+      </div>
     </article>
   );
 }
