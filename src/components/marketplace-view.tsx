@@ -92,7 +92,6 @@ import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
-import { RarityLabel } from './rarity-badge';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { AuctionListingModal } from './auction-listing-modal';
@@ -2464,38 +2463,18 @@ function MarketAnalyticsBody({
   if (!stats?.detail) return null;
 
   const detail = stats.detail;
-  const busiest = RARITY_TIERS.reduce(
-    (best, tier) =>
-      (detail.byRarity[tier]?.count ?? 0) > (detail.byRarity[best]?.count ?? 0) ? tier : best,
-    RARITY_TIERS[0]!,
-  );
-  const busiestCount = detail.byRarity[busiest]?.count ?? 0;
   return (
     <div className="space-y-4">
-      <dl className="flex flex-wrap gap-2">
-        <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
-          <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-            Completed sales
-          </dt>
-          <dd className="text-sm font-semibold tabular-nums text-ink">
-            {formatNumber(detail.salesCount)}
-          </dd>
-        </div>
-        {busiestCount ? (
-          <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
-            <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-              Most traded
-            </dt>
-            <dd className="text-sm">
-              <RarityLabel rarity={busiest} />
-            </dd>
-          </div>
-        ) : null}
-      </dl>
+      <p className="text-sm text-ink-muted">
+        <span className="font-semibold tabular-nums text-ink">
+          {formatNumber(detail.salesCount)}
+        </span>{' '}
+        completed {detail.salesCount === 1 ? 'sale' : 'sales'}
+      </p>
 
-      <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-surface-border">
-        <table className="w-full text-left text-xs [&_:is(td,th)]:max-sm:px-2">
-          <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-ink-muted">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs [&_:is(td,th):first-child]:pl-0 [&_:is(td,th):last-child]:pr-0 [&_:is(td,th)]:max-sm:px-2">
+          <thead className="border-b border-surface-border text-[10px] uppercase tracking-wider text-ink-muted">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">
                 Rarity
@@ -2554,14 +2533,12 @@ function MarketAnalyticsBody({
 
       {detail.recentSales.length ? (
         <div>
-          <h3 className="mb-2 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-            Recent sales
-          </h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <h3 className="mb-2 text-sm font-semibold text-ink">Recent sales</h3>
+          <ul className="grid border-t border-surface-border sm:grid-cols-2 sm:gap-x-8">
             {detail.recentSales.slice(0, 6).map((sale, index) => (
               <li
                 key={`${sale.wikiTitle}-${sale.soldAt}-${index}`}
-                className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-surface-sunken px-3 py-2.5 text-xs ring-1 ring-inset ring-surface-border"
+                className="flex min-w-0 items-center justify-between gap-3 border-b border-surface-border py-2.5 text-xs"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span
