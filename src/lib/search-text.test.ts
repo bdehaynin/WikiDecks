@@ -6,6 +6,7 @@ import {
   searchesInside,
   PLAIN_TRANSLATE,
   plainText,
+  titleDistance,
   titleSpellings,
   typedText,
   capitalForms,
@@ -83,6 +84,29 @@ describe('capitalForms', () => {
       'The office',
       'The Office',
       'THE OFFICE',
+    ]);
+  });
+});
+
+describe('titleDistance', () => {
+  it('puts titles before cards found by their description', () => {
+    const titles = [
+      'France',
+      'Smartphone',
+      'Hedy Lamarr',
+      'Spider-Man',
+      'La Mar',
+      'Marilyn',
+      'Mar',
+    ];
+    expect(titles.sort((a, b) => titleDistance(a, 'mar') - titleDistance(b, 'mar'))).toEqual([
+      'Mar',
+      'Marilyn',
+      'La Mar',
+      'Smartphone',
+      'Hedy Lamarr',
+      'France',
+      'Spider-Man',
     ]);
   });
 });
