@@ -268,6 +268,28 @@ describe('CardDetailsModal details', () => {
     expect(screen.getByText('12,400')).toBeDefined(); // views
   });
 
+  it('links the first puller to their profile, in the same list as the other facts', () => {
+    const firstPull = {
+      firstPulledByUserId: 'u-1',
+      firstPulledByUsername: 'MC_Smooth',
+      firstPulledAt: '2026-12-28T12:00:00.000Z',
+    };
+    const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
+    const view = render(<CardDetailsModal card={testCard(firstPull)} {...props} />);
+    const facts = screen.getByLabelText('Article metrics');
+    expect(facts.textContent).toContain('First pulled by: MC_Smooth · Dec 28, 2026');
+    const link = within(facts).getByRole('link', { name: 'MC_Smooth' });
+    expect(link.getAttribute('href')).toBe('/profile?userId=u-1');
+    expect(link.getAttribute('target')).toBeNull();
+
+    // Opened from a pack, the profile must not take the rest of the pack away.
+    view.rerender(<CardDetailsModal card={testCard(firstPull)} {...props} packOpening />);
+    expect(screen.getByRole('link', { name: 'MC_Smooth' }).getAttribute('target')).toBe('_blank');
+
+    view.rerender(<CardDetailsModal card={testCard()} {...props} />);
+    expect(screen.queryByText('First pulled by:')).toBeNull();
+  });
+
   it('closes on Escape and on backdrop click', () => {
     const onClose = vi.fn();
     render(

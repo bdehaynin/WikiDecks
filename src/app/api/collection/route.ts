@@ -340,6 +340,7 @@ export async function GET(request: Request) {
           pageviews: card.pageviews,
           categories: card.categories,
           isSensitive: card.isSensitive,
+          firstPulledByUserId: card.firstPulledBy?.id ?? null,
           firstPulledByUsername: card.firstPulledBy?.username ?? null,
           firstPulledAt: card.firstPulledAt?.toISOString() ?? null,
           isFavorite: row.isFavorite,

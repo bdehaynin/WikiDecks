@@ -14,6 +14,6 @@ export const CARD_FACE_SELECT = {
   pageviews: true,
   categories: true,
   isSensitive: true,
-  firstPulledBy: { select: { username: true } },
+  firstPulledBy: { select: { id: true, username: true } },
   firstPulledAt: true,
 } as const;
