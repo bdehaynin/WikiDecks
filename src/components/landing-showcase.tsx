@@ -167,9 +167,9 @@ const FEATURES: readonly Feature[] = [
   {
     kind: 'leaderboard',
     icon: Trophy,
-    title: 'Climb the leaderboard',
+    title: 'Reach the Hall of Fame',
     description:
-      'Every Monday the race starts again. Win battles, collect the theme of the week, and earn WikiCoins.',
+      'Every month the race starts again. Pull your best cards and take a place on the podium.',
   },
 ];
 
@@ -205,16 +205,19 @@ function MiniCard({
   card,
   className,
   size = 'default',
+  small = false,
 }: {
   card: DisplayCard | null;
   className?: string;
   size?: 'default' | 'large';
+  /** Two side by side in half a column: smaller text, or ATK and DEF touch. */
+  small?: boolean;
 }) {
   if (!card) return null;
   const width = size === 'large' ? 'w-[11.7rem] sm:w-[13rem]' : 'w-36 sm:w-40';
   return (
     <div className={cn(width, size === 'large' && 'landing-large-card', 'max-w-full', className)}>
-      <WikiCard card={card} interactive={false} />
+      <WikiCard card={card} interactive={false} gridDensity={small ? 'small' : 'medium'} />
     </div>
   );
 }
@@ -271,21 +274,21 @@ function FeatureVisual({ kind, cards }: { kind: FeatureKind; cards: readonly Dis
     case 'duel':
       return (
         <div aria-hidden className="flex items-center justify-center gap-2">
-          <MiniCard card={at(cards, 7)} className="-rotate-6" />
+          <MiniCard small card={at(cards, 7)} className="-rotate-6" />
           <span className="z-10 rounded-full bg-pink-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-card">
             VS
           </span>
-          <MiniCard card={at(cards, 8)} className="rotate-6" />
+          <MiniCard small card={at(cards, 8)} className="rotate-6" />
         </div>
       );
     case 'trade':
       return (
         <div aria-hidden className="flex items-center justify-center gap-2">
-          <MiniCard card={at(cards, 9)} className="-rotate-3" />
+          <MiniCard small card={at(cards, 9)} className="-rotate-3" />
           <span className="z-10 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--well)] text-ink ring-1 ring-[var(--border2)]">
             <ArrowLeftRight className="h-4 w-4" />
           </span>
-          <MiniCard card={at(cards, 10)} className="rotate-3" />
+          <MiniCard small card={at(cards, 10)} className="rotate-3" />
         </div>
       );
     case 'auction':
