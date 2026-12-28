@@ -237,14 +237,15 @@ export function ProCheckout() {
         <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex-1">
             <h3 className="text-base font-semibold text-ink">{PACK_RECHARGE_LABEL}</h3>
-            <p className="mt-0.5 text-xs text-ink-muted">{PACK_RECHARGE_BLURB}</p>
             {heldPacks !== null && heldPacks > 0 ? (
-              <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+              <p className="mt-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 {packsFull
                   ? `You hold ${BOOSTER_CAP} packs already. Open some first to recharge.`
                   : `You hold ${heldPacks} ${heldPacks === 1 ? 'pack' : 'packs'}, so a recharge would add ${packsAdded} now.`}
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-0.5 text-xs text-ink-muted">{PACK_RECHARGE_BLURB}</p>
+            )}
             <p className="mt-3 flex items-baseline gap-2">
               <span className="font-mono text-lg tabular-nums text-emerald-700 dark:text-emerald-300">
                 {PACK_RECHARGE_PACKS} packs

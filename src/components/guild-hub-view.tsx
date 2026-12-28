@@ -708,9 +708,9 @@ export function GuildHubDashboard({
               <p className="text-sm text-ink-muted">No requests yet.</p>
             ) : null}
           </section>
-          <section className="panel space-y-3 p-5">
-            <h3 className="font-semibold text-ink">Guild activity</h3>
-            {home?.activity.length ? (
+          {home?.activity.length ? (
+            <section className="panel space-y-3 p-5">
+              <h3 className="font-semibold text-ink">Guild activity</h3>
               <ul className="space-y-3">
                 {home.activity.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 text-sm text-ink-muted">
@@ -737,9 +737,8 @@ export function GuildHubDashboard({
                   </li>
                 ))}
               </ul>
-            ) : null}
-            {!home?.activity.length ? <p className="text-sm text-ink-muted">Nothing yet.</p> : null}
-          </section>
+            </section>
+          ) : null}
         </>
       ) : null}
       {tab === 'chat' ? chat : null}
