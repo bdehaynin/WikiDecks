@@ -612,6 +612,8 @@ export function PackOpeningExperience({
           onChanged={() => undefined}
           onFavoriteChange={(value) => favoriteChanged(cardAt(details)!, value)}
           packOpening
+          // In Settings the pack opens inside a blurred panel, which would hold the window in.
+          portal
           listed={listed.has(details)}
           onListOnMarket={() => {
             setListing(details);
