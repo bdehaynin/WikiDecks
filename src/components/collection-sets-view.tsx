@@ -82,6 +82,7 @@ import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/card-types';
 
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { claimOrigin, flyCoins } from './coin-flight';
@@ -720,7 +721,7 @@ function SetCardsPopup({
         )}
         {/* Phones: the card size sits beside the search rather than on its own line. */}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative block min-w-0 flex-1 sm:basis-full">
+          <label className="relative block min-w-0 flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
@@ -734,7 +735,11 @@ function SetCardsPopup({
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </label>
-          <div className="max-sm:order-last max-sm:w-full">
+          {/* A finished set has nothing missing to filter by. */}
+          {signedIn && !set.complete ? (
+            <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
+          ) : null}
+          <div className="order-last w-full">
             <RarityFilters
               selected={new Set(rarity ? [rarity] : [])}
               onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
@@ -747,10 +752,6 @@ function SetCardsPopup({
             <CardGridSizeControl size={gridSize} onChange={setGridSize} />
           </div>
         </div>
-        {/* A finished set has nothing missing to filter by. */}
-        {signedIn && !set.complete ? (
-          <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
-        ) : null}
 
         {error ? (
           <p
@@ -899,11 +900,10 @@ export function CollectionSetCard({
             gridDensity={gridSize}
             action={
               guest ? undefined : card.owned ? (
-                <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                  Owned
-                </span>
+                // Full colour already says it.
+                <span className="sr-only">Owned</span>
               ) : (
-                <span className="rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-100">
+                <span className="rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-slate-100">
                   Missing
                 </span>
               )
@@ -989,90 +989,92 @@ function SetFilterBar({
     () => menuFilters > 0 || filters.sort !== 'recommended',
   );
   return (
-    <div className="panel space-y-3 p-4">
-      <div className="flex items-center gap-2">
-        <label className="relative block min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={filters.search}
-            onChange={(event) => onChange({ search: event.target.value })}
-            placeholder="Search sets…"
-            aria-label="Search sets"
-            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => setMenusOpen((open) => !open)}
-          aria-expanded={menusOpen}
-          aria-controls="set-filter-menus"
-          className="btn-ghost min-h-10 shrink-0 px-3 text-sm sm:hidden"
+    <div className="space-y-2">
+      <div className="panel space-y-3 p-4 lg:flex lg:items-center lg:gap-2 lg:space-y-0">
+        <div className="flex min-w-0 items-center gap-2 lg:flex-1">
+          <label className="relative block min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={filters.search}
+              onChange={(event) => onChange({ search: event.target.value })}
+              placeholder="Search sets…"
+              aria-label="Search sets"
+              className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setMenusOpen((open) => !open)}
+            aria-expanded={menusOpen}
+            aria-controls="set-filter-menus"
+            className="btn-ghost min-h-10 shrink-0 px-3 text-sm sm:hidden"
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            {menusOpen ? 'Hide' : 'Filters'}
+            {!menusOpen && menuFilters > 0 ? (
+              <span className="rounded-full bg-blue-500 px-1.5 font-mono text-[11px] font-bold tabular-nums text-white">
+                {menuFilters}
+              </span>
+            ) : null}
+          </button>
+        </div>
+        <div
+          id="set-filter-menus"
+          className={cn(
+            'grid grid-cols-2 gap-2 lg:w-[70%]',
+            signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
+            !menusOpen && 'max-sm:hidden',
+          )}
         >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden />
-          {menusOpen ? 'Hide' : 'Filters'}
-          {!menusOpen && menuFilters > 0 ? (
-            <span className="rounded-full bg-blue-500 px-1.5 font-mono text-[11px] font-bold tabular-nums text-white">
-              {menuFilters}
-            </span>
-          ) : null}
-        </button>
-      </div>
-      <div
-        id="set-filter-menus"
-        className={cn(
-          'grid grid-cols-2 gap-2',
-          signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
-          !menusOpen && 'max-sm:hidden',
-        )}
-      >
-        <SelectMenu
-          label="Theme"
-          value={filters.theme ?? ''}
-          onChange={(next) => onChange({ theme: next || null })}
-          options={[
-            { value: '', label: 'All themes' },
-            ...themes.map((theme) => ({ value: theme, label: theme })),
-          ]}
-        />
-        <SelectMenu<SetSize | ''>
-          label="Size"
-          value={filters.size ?? ''}
-          onChange={(next) => onChange({ size: next || null })}
-          options={[
-            { value: '', label: 'All sizes' },
-            ...SET_SIZES.map((size) => ({ value: size, label: size })),
-          ]}
-        />
-        {signedIn ? (
-          <SelectMenu<SetProgress | ''>
-            label="Progress"
-            value={filters.progress ?? ''}
-            onChange={(next) => onChange({ progress: next || null })}
-            className="col-span-2 sm:col-span-1"
+          <SelectMenu
+            label="Theme"
+            value={filters.theme ?? ''}
+            onChange={(next) => onChange({ theme: next || null })}
             options={[
-              { value: '', label: 'Any progress' },
-              ...progressOptions.map((value) => ({
-                value,
-                label: SET_PROGRESS_LABELS[value],
-              })),
+              { value: '', label: 'All themes' },
+              ...themes.map((theme) => ({ value: theme, label: theme })),
             ]}
           />
-        ) : null}
-        <SelectMenu<SetSort>
-          label="Sort sets"
-          value={sortValue}
-          onChange={(next) => onChange({ sort: next })}
-          icon={ArrowUpDown}
-          className="col-span-2 sm:col-span-1"
-          options={sortOptions.map((value) => ({ value, label: SET_SORT_LABELS[value] }))}
-        />
+          <SelectMenu<SetSize | ''>
+            label="Size"
+            value={filters.size ?? ''}
+            onChange={(next) => onChange({ size: next || null })}
+            options={[
+              { value: '', label: 'All sizes' },
+              ...SET_SIZES.map((size) => ({ value: size, label: size })),
+            ]}
+          />
+          {signedIn ? (
+            <SelectMenu<SetProgress | ''>
+              label="Progress"
+              value={filters.progress ?? ''}
+              onChange={(next) => onChange({ progress: next || null })}
+              className="col-span-2 sm:col-span-1"
+              options={[
+                { value: '', label: 'Any progress' },
+                ...progressOptions.map((value) => ({
+                  value,
+                  label: SET_PROGRESS_LABELS[value],
+                })),
+              ]}
+            />
+          ) : null}
+          <SelectMenu<SetSort>
+            label="Sort sets"
+            value={sortValue}
+            onChange={(next) => onChange({ sort: next })}
+            icon={ArrowUpDown}
+            className="col-span-2 sm:col-span-1"
+            options={sortOptions.map((value) => ({ value, label: SET_SORT_LABELS[value] }))}
+          />
+        </div>
       </div>
       <p
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-ink-muted"
         aria-live="polite"
       >
         <span className="font-mono tabular-nums">
@@ -1153,7 +1155,7 @@ export function AlbumFilterChips({
   onChange: (next: AlbumFilter) => void;
 }) {
   return (
-    <div role="group" aria-label="Show cards" className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label="Show cards" className={cn(SECTION_TABS, 'max-sm:order-last')}>
       {(Object.keys(ALBUM_FILTER_LABELS) as AlbumFilter[]).map((key) => (
         <button
           key={key}
@@ -1161,15 +1163,10 @@ export function AlbumFilterChips({
           aria-pressed={value === key}
           aria-label={`${ALBUM_FILTER_LABELS[key]} (${counts[key]})`}
           onClick={() => onChange(key)}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-            value === key
-              ? 'bg-blue-600 text-white ring-blue-600'
-              : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink',
-          )}
+          className={sectionTab(value === key)}
         >
           {ALBUM_FILTER_LABELS[key]}
-          <span className="font-mono tabular-nums opacity-80">{counts[key]}</span>
+          <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70">{counts[key]}</span>
         </button>
       ))}
     </div>
