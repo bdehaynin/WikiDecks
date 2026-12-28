@@ -326,7 +326,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   {me.deck.length ? null : (
                     <p className="text-sm text-ink-muted">
                       Three different articles. Starting HP is their combined DEF, and the deck
-                      cannot change once locked.
+                      cannot change once locked.{' '}
+                      {other.deckReady || other.deck.length
+                        ? 'Your opponent is ready.'
+                        : 'Your opponent is choosing their deck.'}
                     </p>
                   )}
                 </div>
@@ -394,7 +397,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       />
                     </div>
                     {/* On a phone the lock button stays in reach above the tab bar. */}
-                    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+                    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                       {deck.length ? (
                         <button
                           type="button"
@@ -429,13 +432,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       )}
                     </div>
                   </>
-                )}
-                {me.deck.length ? null : (
-                  <p className="text-xs text-ink-muted">
-                    {other.deckReady || other.deck.length
-                      ? 'Your opponent is ready.'
-                      : 'Your opponent is choosing their deck.'}
-                  </p>
                 )}
               </section>
             ) : null}

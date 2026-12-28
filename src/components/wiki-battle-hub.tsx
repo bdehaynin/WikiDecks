@@ -199,12 +199,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               >
                 {b.status === 'pending'
                   ? b.incoming
-                    ? 'Challenge received'
-                    : 'Awaiting acceptance'
+                    ? 'New challenge'
+                    : 'Invite sent'
                   : b.status === 'deck_selection'
                     ? b.yourMove
-                      ? 'Choose your deck'
-                      : 'Waiting for their deck'
+                      ? 'Choose deck'
+                      : 'Their turn'
                     : b.status === 'active'
                       ? b.yourMove
                         ? 'Your turn'

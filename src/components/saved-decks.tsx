@@ -166,9 +166,7 @@ export function SavedDecks({
       ) : null}
       {decks === null ? (
         <p className="text-sm text-ink-muted">Loading…</p>
-      ) : decks.length === 0 ? (
-        <p className="text-sm text-ink-muted">No saved decks yet.</p>
-      ) : (
+      ) : decks.length === 0 ? null : (
         <ul className="-mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1">
           {decks.map((saved) => {
             const ready = saved.cards.filter((card) => !card.unavailable).length;
