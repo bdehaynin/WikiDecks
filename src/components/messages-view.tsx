@@ -331,7 +331,12 @@ const ThreadMessages = memo(function ThreadMessages({
         >
           {message.content}
         </p>
-        <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
+        <p
+          className={cn(
+            'mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted',
+            message.isMine && 'text-right',
+          )}
+        >
           {formatClock(message.createdAt)}
         </p>
       </div>
@@ -522,12 +527,12 @@ function Conversation({
           className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
         />
       </div>
-      <div className="relative mb-3 flex min-h-0 flex-1 flex-col">
+      <div className="relative -mx-4 mb-3 flex min-h-0 flex-1 flex-col">
         {unseen ? <NewMessagesButton onClick={jumpToEnd} /> : null}
         <div
           ref={logRef}
           onScroll={onLogScroll}
-          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-y border-surface-border px-4 py-3 lg:max-h-96 lg:min-h-48 [&>:first-child]:mt-auto"
           role="log"
           tabIndex={0}
           aria-live="polite"
@@ -546,7 +551,7 @@ function Conversation({
           {messages.length > 0 ? (
             <ThreadMessages messages={messages} />
           ) : (
-            <p className="py-6 text-center text-xs text-ink-muted">
+            <p className="mb-auto py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'
                 ? `Say hello to ${username}.`
                 : opened === 'failed'

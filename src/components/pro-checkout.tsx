@@ -221,11 +221,7 @@ export function ProCheckout() {
       <section aria-labelledby="coin-bundles">
         <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-ink">
           Buy WikiCoins
-        </h2>{' '}
-        <p className="mb-4 text-sm text-ink-muted">
-          One-time purchases. WikiCoins land when Stripe confirms payment - usually within seconds
-          of checkout completing.
-        </p>
+        </h2>
         <CoinBundleRows
           bundles={COIN_BUNDLES}
           pending={pending?.startsWith('bundle:') ? pending.slice('bundle:'.length) : null}
@@ -238,9 +234,6 @@ export function ProCheckout() {
         <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-ink">
           Instant pack recharge
         </h2>
-        <p className="mb-4 text-sm text-ink-muted">
-          One-time purchase. Packs are added after payment is confirmed.
-        </p>
         <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex-1">
             <h3 className="text-base font-semibold text-ink">{PACK_RECHARGE_LABEL}</h3>

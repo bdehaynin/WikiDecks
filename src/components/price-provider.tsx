@@ -122,7 +122,7 @@ export function CurrencySelector() {
   const { currency, currencies, setCurrency } = usePrices();
   const id = useId();
   return (
-    <div className="space-y-2 text-xs text-ink-muted">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-ink-muted">
       <div className="inline-flex items-center gap-2">
         <label htmlFor={id}>Display currency</label>
         <SelectMenu

@@ -611,10 +611,12 @@ export function GuildHubDashboard({
                 </tr>
               </tbody>
             </table>
-            <p className="text-xs text-ink-muted">
-              {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
-              {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
-            </p>
+            {score?.gifts || home?.lifetimeInfluence ? (
+              <p className="text-xs text-ink-muted">
+                {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
+                {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
+              </p>
+            ) : null}
             {home?.donors.length ? (
               <p className="text-xs text-ink-muted">
                 Most points from gifts:{' '}

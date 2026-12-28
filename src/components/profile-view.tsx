@@ -508,8 +508,8 @@ export function ProfileView({
           {(
             [
               { id: 'showcase', label: 'Showcase', count: null },
-              { id: 'collection', label: 'Collection', count: profile.stats.cards },
-              { id: 'wishlist', label: 'Wishlist', count: profile.wishlistCount ?? null },
+              { id: 'collection', label: 'Collection', count: profile.stats.cards || null },
+              { id: 'wishlist', label: 'Wishlist', count: profile.wishlistCount || null },
             ] as const
           ).map((entry) => (
             <button

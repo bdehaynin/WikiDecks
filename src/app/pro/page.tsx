@@ -1,8 +1,5 @@
 import Link from 'next/link';
-import { Crown, LogIn } from 'lucide-react';
-
-import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
-import { LocalPrice } from '@/components/price-provider';
+import { Crown } from 'lucide-react';
 
 import { ProCheckout } from '@/components/pro-checkout';
 
@@ -40,12 +37,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-ink">WikiCoins and WikiDecks PRO</h1>
         <p className="mx-auto mt-1 max-w-xl text-sm text-ink-muted">
-          Top up WikiCoins, or go PRO for{' '}
-          <span className="font-mono tabular-nums text-ink">
-            <LocalPrice cents={Math.round(PRO_PRICE_USD_MONTHLY * 100)} />
-            /month
-          </span>
-          . Payments are processed by Stripe - card details never touch our servers.
+          Payments are processed by Stripe: card details never touch our servers.
         </p>
       </header>
 
@@ -71,22 +63,7 @@ export default async function ProPage({ searchParams }: ProPageProps) {
         </p>
       ) : null}
 
-      <SignedInGate />
-
       <ProCheckout />
     </div>
-  );
-}
-
-/**
- * Buying requires an account (purchases attach to a user). Shown inline so a
- * signed-out visitor understands why the buttons below will ask them to sign in.
- */
-function SignedInGate() {
-  return (
-    <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-muted">
-      <LogIn className="h-3.5 w-3.5" aria-hidden />
-      Purchases are linked to your WikiDecks account.
-    </p>
   );
 }
