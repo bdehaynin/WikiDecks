@@ -514,7 +514,7 @@ describe('Auction tiles and auction page', () => {
     render(<MarketplaceView />);
     const tile = await screen.findByRole('button', { name: /albert einstein/i });
     expect(screen.getByText('Starting at')).toBeTruthy();
-    expect(screen.getByText(/listed by/i)).toBeTruthy();
+    expect(screen.getByText(/^by\b/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /bid|buy|cancel/i })).toBeNull();
 
     fireEvent.click(tile);
@@ -544,7 +544,7 @@ describe('Auction tiles and auction page', () => {
     } as never);
     render(<MarketplaceView />);
     await screen.findAllByRole('button', { name: /albert einstein/i });
-    expect(screen.getAllByText(/listed by/i)).toHaveLength(3);
+    expect(screen.getAllByText(/^by\b/i)).toHaveLength(3);
     expect(screen.getAllByText('Top bidder')).toHaveLength(1);
     expect(screen.getAllByText('Outbid')).toHaveLength(1);
     expect(screen.queryByText(/Other/)).toBeNull();
