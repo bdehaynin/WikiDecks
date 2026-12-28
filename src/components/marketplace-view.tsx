@@ -1359,14 +1359,15 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
-        <div className="shrink-0">
+        {/* Phones: three narrow tiles in a row, so the clock beside the time is label enough. */}
+        <div className="shrink-0 max-sm:flex max-sm:items-center max-sm:gap-1">
           <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <Timer className="h-3 w-3" aria-hidden />
-            Time left
+            <span className="max-sm:sr-only">Time left</span>
           </p>
           <p
             className={cn(
-              'mt-0.5 text-sm font-medium tabular-nums',
+              'text-sm font-medium tabular-nums sm:mt-0.5',
               lastMinute(auction.expiresAt, now)
                 ? 'text-amber-700 dark:text-amber-300'
                 : 'text-ink-secondary',
@@ -1384,7 +1385,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         </p>
       ) : (
         <p className="truncate text-ink-muted">
-          By{' '}
+          <span className="max-[389px]:sr-only">By </span>
           <span translate="no" className="text-ink-secondary">
             {auction.seller.username}
           </span>
