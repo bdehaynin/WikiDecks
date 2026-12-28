@@ -1385,8 +1385,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         </p>
       ) : (
         <p className="truncate text-ink-muted">
-          <span className="max-sm:hidden">Listed by</span>
-          <span className="sm:hidden">By</span>{' '}
+          By{' '}
           <span translate="no" className="text-ink-secondary">
             {auction.seller.username}
           </span>
