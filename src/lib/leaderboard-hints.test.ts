@@ -5,7 +5,6 @@ import {
   isActivePlayer,
   paidPodiumCount,
   pointsToPass,
-  tabFromHash,
 } from './leaderboard-hints';
 
 describe('earnsMedal', () => {
@@ -36,21 +35,6 @@ describe('isActivePlayer', () => {
     expect(isActivePlayer('2026-11-01T00:00:00Z', now)).toBe(true);
     expect(isActivePlayer(new Date('2026-10-01T00:00:00Z'), now)).toBe(false);
     expect(isActivePlayer(null, now)).toBe(false);
-  });
-});
-
-describe('tabs', () => {
-  it('reads a tab from the address', () => {
-    expect(tabFromHash('#fame')).toBe('fame');
-    expect(tabFromHash('ladder')).toBe('ladder');
-    expect(tabFromHash('#nothing')).toBeNull();
-    expect(tabFromHash('')).toBeNull();
-  });
-
-  it('sends the old weekly addresses to the Weekly tab', () => {
-    expect(tabFromHash('#weekly')).toBe('weekly');
-    expect(tabFromHash('#week')).toBe('weekly');
-    expect(tabFromHash('#contest')).toBe('weekly');
   });
 });
 

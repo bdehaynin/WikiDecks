@@ -5,7 +5,7 @@ import { DUST_COINS, dustValue } from '@/lib/card-details';
 import { normalizeTag, MAX_TAGS_PER_CARD } from '@/lib/tags';
 import { validTagColor } from '@/lib/tag-colors';
 import { retryOnConflict } from './transaction-errors';
-import { lockUserCardRows, tacticalDuelLiveSince } from './battle-copy-lock';
+import { lockUserCardRows } from './battle-copy-lock';
 
 export async function collectionStats(userId: string) {
   const [summary] = await prisma.$queryRaw<
@@ -45,10 +45,6 @@ export async function collectionLocks(tx: Prisma.TransactionClient, ids: string[
     SELECT "userCardId", 'Auction'::text AS reason FROM auctions WHERE status = 'ACTIVE' AND "userCardId" IN (${Prisma.join(ids)})
     UNION SELECT tc."userCardId", 'Pending trade' FROM trade_cards tc JOIN trades t ON t.id = tc."tradeId"
       WHERE t.status = 'PENDING' AND tc."userCardId" IN (${Prisma.join(ids)})
-    UNION SELECT copy, 'Active battle' FROM tactical_duels d, LATERAL unnest(d."challengerDeck" || d."opponentDeck") copy
-      WHERE d.status = 'ACTIVE' AND d."updatedAt" > ${tacticalDuelLiveSince()} AND copy IN (${Prisma.join(ids)})
-    UNION SELECT rm."userCardId", 'Battle room' FROM room_members rm JOIN battle_rooms r ON r.id = rm."roomId"
-      WHERE (r.status = 'ACTIVE' OR (r.status = 'LOBBY' AND rm.ready)) AND rm."userCardId" IN (${Prisma.join(ids)})
     UNION SELECT copy, 'Active battle' FROM wiki_battles b, LATERAL unnest(b."cardIds") copy
       WHERE b.status IN ('active', 'deck_selection') AND b."expiresAt" > CURRENT_TIMESTAMP AND copy IN (${Prisma.join(ids)})
     UNION SELECT copy, 'Group battle' FROM wiki_parties p, LATERAL unnest(p."cardIds") copy

@@ -42,29 +42,6 @@ export function isActivePlayer(lastSeenAt: Date | string | null, now: number): b
   return now - seen < HALL_OF_FAME_ACTIVE_DAYS * 86_400_000;
 }
 
-/**
- * Three tabs: "Weekly" holds both weekly races (the Battle race and the
- * Theme contest) and the guild board; then the Hall of Fame and the battle
- * ladder.
- */
-export type LeaderboardTab = 'weekly' | 'fame' | 'ladder';
-
-export const LEADERBOARD_TABS: ReadonlyArray<readonly [LeaderboardTab, string]> = [
-  ['weekly', 'Weekly'],
-  ['fame', 'Hall of Fame'],
-  ['ladder', 'Battle ladder'],
-];
-
-/** Old addresses from before the Weekly tab, still in shared links. */
-const OLD_TAB_HASHES: Record<string, LeaderboardTab> = { week: 'weekly', contest: 'weekly' };
-
-/** The tab a `#hash` names, or null when it names none. */
-export function tabFromHash(hash: string): LeaderboardTab | null {
-  const name = hash.replace(/^#/, '');
-  if (LEADERBOARD_TABS.some(([value]) => value === name)) return name as LeaderboardTab;
-  return OLD_TAB_HASHES[name] ?? null;
-}
-
 /** Everyone, or only the viewer and their friends (ranks stay global). */
 export type LeaderboardScope = 'everyone' | 'friends';
 

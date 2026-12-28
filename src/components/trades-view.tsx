@@ -718,7 +718,7 @@ function TradeCard({
               </button>
               <Link
                 prefetch={false}
-                href={`/messages?with=${otherId}`}
+                href={`/friends/messages?with=${otherId}`}
                 className="btn-ghost inline-flex flex-1 items-center justify-center"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden />

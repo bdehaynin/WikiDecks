@@ -7,8 +7,8 @@
  *
  * Shown once per player per yearly run (`lib/campaigns.ts`), a few seconds
  * after a signed-in page loads, never over pack openings, battles or forms.
- * A brand-new player sees it only once they have opened a first pack, so the
- * first visit is about the game, not an offer.
+ * A brand-new player sees it only after a first pack and a first battle won (or
+ * once they hide their first steps), so the first visit is about the game.
  * "Later", the close button and Escape all count as seen. It stays hidden
  * while real-money sales are closed (paused everywhere, or in the visitor's
  * country): advertising a gift that cannot be bought would only frustrate.
@@ -30,41 +30,40 @@ import {
   type SeasonalCampaign,
 } from '@/lib/campaigns';
 import { getFirstSteps } from '@/lib/api-client';
+import { isSettlingIn } from '@/lib/first-steps';
 import { formatCents } from '@/lib/products';
 import { PRO_GIFT_MAX_DISCOUNT, PRO_GIFT_MIN_PRICE_CENTS } from '@/lib/pro-gifts';
 
 import { GiftArt, PRO_CTA, PRO_FOIL, PRO_HOLO_SURFACE, PRO_PILL } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
-import { useFirstVisitMemory } from './first-visit-guide';
 import { usePurchaseLock } from './price-provider';
 import type { PurchaseLock } from '@/lib/purchases';
 
 const SHOW_DELAY_MS = 2_500;
-/** How long a "no pack opened yet" answer is trusted before asking again. */
-const NO_PACK_RECHECK_MS = 60_000;
+/** How long a "still settling in" answer is trusted before asking again. */
+const SETTLING_RECHECK_MS = 60_000;
 
-let openedPackKnown = false;
-let noPackCheckedAt = 0;
+let settledKnown = false;
+let settlingCheckedAt = 0;
 
-/** True once the player owns a card. Fails closed: no answer, no popup. */
-async function hasOpenedAPack(): Promise<boolean> {
-  if (openedPackKnown) return true;
-  if (Date.now() - noPackCheckedAt < NO_PACK_RECHECK_MS) return false;
+/** True once the player knows what the gift is for. Fails closed: no answer, no popup. */
+async function hasSettledIn(): Promise<boolean> {
+  if (settledKnown) return true;
+  if (Date.now() - settlingCheckedAt < SETTLING_RECHECK_MS) return false;
   try {
-    const view = await getFirstSteps();
-    openedPackKnown = view.steps.some((step) => step.id === 'open_pack' && step.done);
+    settledKnown = !isSettlingIn(await getFirstSteps());
   } catch {
-    openedPackKnown = false;
+    settledKnown = false;
   }
-  if (!openedPackKnown) noPackCheckedAt = Date.now();
-  return openedPackKnown;
+  if (!settledKnown) settlingCheckedAt = Date.now();
+  return settledKnown;
 }
 
-/** Test hook: forget what this tab learned about the player's packs. */
-export function resetOpenedPackMemory(): void {
-  openedPackKnown = false;
-  noPackCheckedAt = 0;
+/** Test hook: forget what this tab learned about the player. */
+export function resetSettledMemory(): void {
+  settledKnown = false;
+  settlingCheckedAt = 0;
 }
 
 function readSeen(key: string): boolean {
@@ -91,9 +90,6 @@ export function SeasonalCampaignPopup() {
   const [shown, setShown] = useState<{ campaign: SeasonalCampaign; key: string } | null>(null);
   const [gifting, setGifting] = useState(false);
   const [handled, setHandled] = useState(false);
-  // The guide's strip shows on three pages only, but the newcomer follows it everywhere.
-  const { memory } = useFirstVisitMemory();
-  const inGuide = Boolean(memory?.started && !memory.done);
 
   useEffect(() => {
     if (status !== 'authenticated' || shown || handled) return;
@@ -103,7 +99,7 @@ export function SeasonalCampaignPopup() {
       setShown({ campaign: preview, key: `preview:${preview.id}` });
       return;
     }
-    if (purchaseLock || inGuide || !campaignPopupAllowedOn(pathname)) return;
+    if (purchaseLock || !campaignPopupAllowedOn(pathname)) return;
     const active = activeCampaign();
     if (!active) return;
     const key = campaignSeenKey(active.instanceKey);
@@ -111,11 +107,9 @@ export function SeasonalCampaignPopup() {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       // Never stack over another dialog (a gift surprise, a store, a trade):
-      // try again on the next page instead. A new player following the
-      // first-visit guide finishes it first.
+      // try again on the next page instead.
       if (document.querySelector('[role="dialog"], [data-first-visit-guide]')) return;
-      // A player with no card yet has not seen what the gift is for.
-      if (!(await hasOpenedAPack()) || cancelled) return;
+      if (!(await hasSettledIn()) || cancelled) return;
       if (document.querySelector('[role="dialog"], [data-first-visit-guide]')) return;
       setShown({ campaign: active.campaign, key });
     }, SHOW_DELAY_MS);
@@ -123,7 +117,7 @@ export function SeasonalCampaignPopup() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [status, pathname, purchaseLock, inGuide, shown, handled]);
+  }, [status, pathname, purchaseLock, shown, handled]);
 
   if (gifting) return <GiftProModal onClose={() => setGifting(false)} />;
   if (!shown) return null;

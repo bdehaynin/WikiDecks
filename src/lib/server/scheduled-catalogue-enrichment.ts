@@ -195,7 +195,7 @@ export async function runScheduledCatalogueEnrichment(
     ) => Promise<Array<CardProfile | null>>;
     persist?: (
       profile: CardProfile,
-      prefetched?: { fileCategories?: readonly string[]; warmQuiz?: boolean },
+      prefetched?: { fileCategories?: readonly string[] },
     ) => Promise<{ id: string; wikiTitle: string; isSensitive: boolean }>;
     /** Image file categories for a batch of profiles, aligned with the input. */
     imageCategories?: (profiles: readonly CardProfile[]) => Promise<string[][]>;
@@ -528,7 +528,7 @@ export async function runScheduledCatalogueEnrichment(
      */
     async function persistWithRetry(
       profile: CardProfile,
-      prefetched: { fileCategories?: readonly string[]; warmQuiz?: boolean },
+      prefetched: { fileCategories?: readonly string[] },
     ) {
       for (let attempt = 0; ; attempt += 1) {
         try {
@@ -702,8 +702,6 @@ export async function runScheduledCatalogueEnrichment(
           const position = next++;
           saved[position] = await persistWithRetry(available[position]!, {
             fileCategories: fileCategories[position]!,
-            // The quiz cache lives in this process only; the worker exits after the run.
-            ...(external ? { warmQuiz: false } : {}),
           });
         }
       };

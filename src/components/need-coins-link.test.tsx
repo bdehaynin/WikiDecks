@@ -39,7 +39,7 @@ describe('NeedCoinsLink', () => {
     render(<NeedCoinsLink />);
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: 'Earn WikiCoins' }).getAttribute('href')).toBe(
-      '/achievements',
+      '/rewards',
     );
   });
 });

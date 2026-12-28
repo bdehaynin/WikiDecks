@@ -47,19 +47,17 @@ describe('middleware, signed out', () => {
   it.each([
     '/collection',
     '/marketplace',
-    '/duels',
     '/auctions',
     '/guilds',
     '/pack',
     '/settings',
     '/trades',
-    '/messages',
+    '/friends/messages',
     '/friends',
     '/profile',
-    '/leaderboard',
-    '/achievements',
+    '/rewards',
+    '/rewards/rankings',
     '/pro',
-    '/shop',
   ])('redirects %s to the landing sign-in, keeping the target', async (path) => {
     const response = await middleware(request(path));
     expect(response.status).toBe(307);
@@ -165,7 +163,7 @@ describe('middleware, signed in', () => {
     expect(locationOf(response)).toBe('http://localhost/pack');
   });
 
-  it.each(['/collection', '/pack', '/duels', '/settings'])(
+  it.each(['/collection', '/pack', '/rewards', '/settings'])(
     'lets signed-in players open %s',
     async (path) => {
       const response = await middleware(request(path));

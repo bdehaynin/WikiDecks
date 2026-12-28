@@ -94,7 +94,7 @@ describe('FriendsView profile links', () => {
     expect(row?.className).toContain('flex-col');
     expect(row?.className).toContain('sm:flex-row');
     expect(row?.querySelector('a[href="/battle?friend=Pal"]')).not.toBeNull();
-    expect(row?.querySelector('a[href="/messages?with=u-pal"]')).not.toBeNull();
+    expect(row?.querySelector('a[href="/friends/messages?with=u-pal"]')).not.toBeNull();
   });
 
   it('renders the card photo with its saved focal frame plus the online dot', async () => {

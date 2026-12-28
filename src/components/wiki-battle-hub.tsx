@@ -22,7 +22,7 @@ import { RecentBattlesPanel } from '@/components/recent-battles';
 import { BattleRules } from '@/components/battle-rules';
 import { answerLost } from '@/lib/api-client';
 import { NEED_CARDS_MESSAGE } from '@/lib/wiki-battle';
-import { FirstVisitGuide } from '@/components/first-visit-guide';
+import { FirstSteps } from '@/components/first-steps-list';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
 /** The room's stored phase, in the player's words. */
@@ -234,7 +234,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   return (
     <BattleGate>
       <div className="space-y-6">
-        <FirstVisitGuide page="battle" />
+        <FirstSteps page="battle" />
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-ink">Battle</h1>
           <span className="rounded border border-blue-400/30 px-2 py-0.5 text-[10px] tracking-widest text-blue-700 dark:text-blue-300">

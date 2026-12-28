@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   raw: vi.fn(),
-  battles: vi.fn(),
   count: vi.fn(),
   remove: vi.fn(),
   update: vi.fn(),
@@ -12,7 +11,6 @@ vi.mock('@/lib/prisma', () => ({
     $transaction: (run: (tx: unknown) => unknown) =>
       run({
         $queryRaw: mocks.raw,
-        tacticalDuel: { findMany: mocks.battles },
         userCard: { count: mocks.count, deleteMany: mocks.remove },
         user: { update: mocks.update, findUnique: mocks.owner },
       }),
@@ -22,7 +20,6 @@ import { discardCommonCards, previewCommonDiscard } from './discard-commons';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.raw.mockResolvedValue([]);
-  mocks.battles.mockResolvedValue([]);
   mocks.count.mockResolvedValue(3);
   mocks.remove.mockResolvedValue({ count: 3 });
   mocks.update.mockResolvedValue({ coins: 103 });
@@ -43,13 +40,10 @@ describe('common-card discard', () => {
       card: { rarity: 'COMMON' },
       auctions: { none: { status: 'ACTIVE' } },
       tradeCards: { none: { trade: { status: 'PENDING' } } },
-      roomSeats: { none: expect.any(Object) },
     });
   });
   it('locks rows before rechecking and credits exactly the deletion count', async () => {
-    mocks.battles.mockResolvedValue([
-      { challengerDeck: ['battle-copy'], opponentDeck: ['other-copy'] },
-    ]);
+    mocks.raw.mockResolvedValue([{ id: 'battle-copy' }]);
     mocks.remove.mockResolvedValue({ count: 2 });
     expect(await discardCommonCards('player', new Date('2026-10-13'), 3)).toEqual({
       kind: 'ok',
@@ -60,9 +54,7 @@ describe('common-card discard', () => {
     expect(mocks.raw.mock.invocationCallOrder[0]!).toBeLessThan(
       mocks.count.mock.invocationCallOrder[0]!,
     );
-    expect(mocks.remove.mock.calls[0]![0].where.id).toEqual({
-      notIn: ['battle-copy', 'other-copy'],
-    });
+    expect(mocks.remove.mock.calls[0]![0].where.id).toEqual({ notIn: ['battle-copy'] });
     expect(mocks.update).toHaveBeenCalledWith({
       where: { id: 'player' },
       data: { coins: { increment: 2 } },

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildFirstStepsView, planFirstStepClaim, type FirstStepsProgress } from './first-steps';
+import {
+  buildFirstStepsView,
+  isSettlingIn,
+  nextStep,
+  planFirstStepClaim,
+  stepTarget,
+  type FirstStepsProgress,
+} from './first-steps';
 
 const now = new Date('2026-12-16T00:00:00Z');
 const createdAt = new Date('2026-12-10T00:00:00Z');
@@ -80,5 +87,33 @@ describe('first steps', () => {
         claimed: ['open_pack', 'favorite_card', 'join_guild'],
       }),
     ).toMatchObject({ ok: true, coins: 75 });
+  });
+
+  it('leads from the pack to a battle, then lets offers through', () => {
+    const at = (progress: Partial<FirstStepsProgress>, dismissed = false) =>
+      buildFirstStepsView({
+        progress: { ...none, ...progress },
+        claimed: [],
+        dismissed,
+        createdAt,
+        now,
+      });
+    const fresh = at({});
+    expect(nextStep(fresh)?.id).toBe('open_pack');
+    expect(stepTarget(fresh, 'pack')).toBe('open-pack');
+    expect(stepTarget(fresh, 'battle')).toBeNull();
+    expect(isSettlingIn(fresh)).toBe(true);
+
+    const opened = at({ open_pack: true });
+    expect(nextStep(opened)?.id).toBe('win_battle');
+    expect(stepTarget(opened, 'battle')).toBe('quick-match');
+    expect(isSettlingIn(opened)).toBe(true);
+    // Hiding the list ends it once a pack is open.
+    expect(isSettlingIn(at({ open_pack: true }, true))).toBe(false);
+
+    const won = at({ open_pack: true, win_battle: true });
+    expect(nextStep(won)?.id).toBe('favorite_card');
+    expect(isSettlingIn(won)).toBe(false);
+    expect(nextStep(at(all))).toBeNull();
   });
 });

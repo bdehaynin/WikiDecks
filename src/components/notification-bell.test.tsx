@@ -66,16 +66,16 @@ beforeEach(() => {
         id: 'duel:1',
         kind: 'duel_challenge',
         title: 'Duel challenge from Rival',
-        detail: 'Field your 3-card deck to accept.',
-        href: '/duels',
+        detail: 'Pick your deck to accept.',
+        href: '/battle',
         createdAt: now,
       },
       {
-        id: 'room:2',
-        kind: 'room_invite',
-        title: 'Battle room invite from Host',
-        detail: 'Lobby WK-89A2 is waiting for a seat.',
-        href: '/duels',
+        id: 'guild:2',
+        kind: 'guild_invite',
+        title: 'Guild invitation from Keepers',
+        detail: 'Open your invitations.',
+        href: '/battle',
         createdAt: now,
       },
     ],
@@ -122,7 +122,7 @@ describe('NotificationBell sidebar entry', () => {
     render(<NotificationBell layout="nav" />);
     fireEvent.click(await screen.findByRole('button', { name: /notifications/i }));
     expect(await screen.findByText('Duel challenge from Rival')).toBeTruthy();
-    expect(await screen.findByText('Battle room invite from Host')).toBeTruthy();
+    expect(await screen.findByText('Guild invitation from Keepers')).toBeTruthy();
   });
 
   it('hides the badge once everything is seen', async () => {

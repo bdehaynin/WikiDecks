@@ -69,9 +69,6 @@ describe('contract email', () => {
     expect(describePurchase(input({ kind: 'packs' }))).toBe(
       'Booster Recharge (10 standard boosters)',
     );
-    expect(describePurchase(input({ kind: 'cosmetic', cosmeticName: 'Gold mat' }))).toBe(
-      'Cosmetic item: Gold mat',
-    );
     expect(describePurchase(input({ kind: 'pro' }))).toBe('WikiDecks PRO, monthly subscription');
   });
 

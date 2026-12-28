@@ -95,9 +95,6 @@ export function battleScores(
   return playerIds.map((id) => (id === state.winnerId ? 1 : 0)) as [0 | 1, 0 | 1];
 }
 
-/** Why a quick match leaves the ladder alone. */
-export const QUICK_MATCH_UNRATED_NOTE = 'Unrated: quick matches do not count on the ladder.';
-
 /** What a finished battle did to the ladder, stored on the battle row. */
 export type BattleRatingResult =
   | {
@@ -110,7 +107,7 @@ export type BattleRatingResult =
 export function ratingNote(result: BattleRatingResult | null, viewerId: string): string | null {
   if (!result) return null;
   if (!result.rated) {
-    if (result.reason === 'practice') return QUICK_MATCH_UNRATED_NOTE;
+    if (result.reason === 'practice') return null;
     return `Unrated: you have already played ${RATED_GAMES_PER_PAIR} ranked battles against this player in ${seasonLabel(result.season)}.`;
   }
   const mine = result.changes.find((change) => change.userId === viewerId);

@@ -103,21 +103,11 @@ export async function sendPurchaseReceipt({
       return 'no_recipient';
     }
 
-    let cosmeticName: string | null = null;
-    if (kind === 'cosmetic' && session.metadata?.cosmeticId) {
-      const item = await prisma.cosmeticItem.findUnique({
-        where: { id: session.metadata.cosmeticId },
-        select: { name: true },
-      });
-      cosmeticName = item?.name ?? null;
-    }
-
     const email = buildContractEmail({
       kind,
       username: user.username,
       orderReference: session.id,
       metadata: (session.metadata ?? {}) as Record<string, string>,
-      cosmeticName,
       amountTotal: session.amount_total ?? 0,
       amountTax: session.total_details?.amount_tax ?? 0,
       currency: session.currency ?? 'usd',

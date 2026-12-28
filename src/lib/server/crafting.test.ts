@@ -35,8 +35,6 @@ vi.mock('@/lib/prisma', () => {
   const look = async () => (seen = (await pool()) ?? []);
   const tx = {
     $queryRaw: vi.fn(),
-    tacticalDuel: { findFirst: vi.fn() },
-    roomMember: { findFirst: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ showcaseCards: [] })) },
     userCard: { findMany: vi.fn(), findFirst: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
     auction: { findFirst: vi.fn() },
@@ -110,8 +108,6 @@ beforeEach(() => {
   mockedGrant.mockReset();
   mockedPool.mockReset();
   vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
-  vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
-  vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
   mockedAuction.mockResolvedValue(null);
   mockedTradeCard.mockResolvedValue(null);
 });
@@ -295,7 +291,7 @@ describe('tradeUp consumption per tier', () => {
   it('does not consume copies that are fielded in an active battle', async () => {
     const ids = idList(4);
     mockGuard(ids, 'COMMON');
-    vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'battle' }]);
 
     expect(await tradeUp('u-1', ids)).toEqual({
       kind: 'locked',

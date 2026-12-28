@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 
 import { cardSkin } from '@/components/wiki-card';
-import { RATED_GAMES_PER_PAIR } from '@/lib/battle-rating';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
@@ -91,7 +90,7 @@ export function BattleRules() {
               After six attacks, the higher percentage of HP left wins, then the higher HP. An exact
               tie goes to the last defender.
             </li>
-            <li>A forfeit before the first attack is answered pays no one and is not rated.</li>
+            <li>A forfeit before the first attack is answered pays no one.</li>
             <li>
               If the clock runs out before anyone has attacked, the battle is a draw with no reward.
               An invitation not accepted within 24 hours is cancelled.
@@ -99,11 +98,6 @@ export function BattleRules() {
             <li>
               You can challenge a friend, or any player from their profile if they accept
               challenges.
-            </li>
-            <li>
-              Finished battles count on the monthly ladder: beating a higher-rated player gains
-              more. The same two players count up to {RATED_GAMES_PER_PAIR} times a month. Quick
-              matches never count.
             </li>
           </Points>
         </div>

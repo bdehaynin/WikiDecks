@@ -427,7 +427,7 @@ export function ProfileCustomize({
             )
           ) : tab === 'badges' ? (
             options.badges.length === 0 ? (
-              <NothingYet href="/achievements" link="See the achievements">
+              <NothingYet href="/rewards/achievements" link="See the achievements">
                 Complete an achievement to earn your first badge.
               </NothingYet>
             ) : (

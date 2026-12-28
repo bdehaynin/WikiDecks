@@ -4,15 +4,14 @@
  * Every copy the signed-in player owns that matches a collection query, read
  * page by page from /api/collection.
  *
- * Views that pick from the player's cards (trade-up, duel and battle decks,
+ * Views that pick from the player's cards (trade-up, battle decks,
  * auction listings) used to read one page of 200 copies. The collection lists
  * rarest first, so a big collection's Commons fell past that page: a player
  * with 413 copies saw "Common (0)" in the trade-up panel. Paging is stable
  * because every collection sort ends on the copy id.
  *
- * A call made while an identical one is still loading shares its requests:
- * /duels mounts five pickers at once, which would otherwise download the
- * whole collection five times. Once a load settles the next call reads
+ * A call made while an identical one is still loading shares its requests, so
+ * two pickers on one page do not download the whole collection twice. Once a load settles the next call reads
  * afresh, so a reload after a craft or trade still sees the new copies.
  */
 

@@ -71,7 +71,7 @@ import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
 import { untilTomorrow } from '@/lib/leaderboard-hints';
 
-/** Guild and weekly points for a 1v1 wiki battle win, same as a tactical duel. */
+/** Guild and weekly points for a 1v1 wiki battle win. */
 export const WIKI_BATTLE_GUILD_POINTS = 500;
 /** Guild and weekly points for beating a player run by the game (see `lib/guilds.ts`). */
 export { BOT_WIN_GUILD_POINTS };
@@ -846,7 +846,7 @@ async function ownedCards(
 ): Promise<BattleCard[]> {
   await lockUserCardRows(tx, ids);
   requireRule(
-    !(await hasBattleLockedCopy(tx, ids, undefined, recordId)),
+    !(await hasBattleLockedCopy(tx, ids, recordId)),
     'A selected card is already in another battle.',
   );
   const copies = await tx.userCard.findMany({

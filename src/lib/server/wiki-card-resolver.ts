@@ -133,12 +133,6 @@ export async function persistProfile(
    */
   prefetched: {
     fileCategories?: readonly string[];
-    /**
-     * Warm the in-process battle quiz cache (default true). A bulk import running in its own
-     * short-lived process passes false: the cache dies with the process, and the worker's
-     * restricted database role cannot read trivia, so warming only cost a failing query.
-     */
-    warmQuiz?: boolean;
   } = {},
 ) {
   const description = profile.description.trim();
@@ -237,36 +231,6 @@ export async function persistProfile(
     },
   });
 
-  if (prefetched.warmQuiz === false) return created;
-
-  // Warm the battle quiz so the minted card is immediately playable: the
-  // quiz derives from the stored article data every other card uses.
-  // Lazy import: `./battles` carries the `server-only` marker, which must
-  // not enter the static import graph (unit tests and non-RSC routes import
-  // this module with mocked dependencies - vitest still intercepts dynamic
-  // imports, so the mock in `wiki-card-resolver.test.ts` keeps working).
-  const [{ getCachedQuiz }, { tacticalQuestionsForRarity }] = await Promise.all([
-    import('./battles'),
-    import('../battles'),
-  ]);
-  await getCachedQuiz(
-    {
-      id: created.id,
-      displayTitle: created.displayTitle,
-      atk: created.atk,
-      def: created.def,
-      pageviews: created.pageviews,
-      snippet: created.snippet,
-      categories: created.categories,
-      rarity: created.rarity,
-    },
-    tacticalQuestionsForRarity(created.rarity),
-    Math.random,
-    null,
-    // Warming only: a minted card gets trivia once it is played, not here,
-    // or every pack opening would spend generation budget.
-    { requestTrivia: false },
-  );
   return created;
 }
 

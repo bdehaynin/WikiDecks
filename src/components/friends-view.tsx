@@ -6,9 +6,8 @@
  * Friends: pending requests both ways, the mutual roster with online dots,
  * and adding by username lookup.
  *
- * Each friend row links to a duel challenge (`/duels?rival=…`, prefilled)
- * and to a whisper thread (`/messages?with=…`). Unfriending deletes the row
- * outright, so a future request starts clean.
+ * Each friend row can challenge that friend to a battle, and links to a
+ * whisper thread (`/friends/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -497,7 +496,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       </Link>
                       <Link
                         prefetch={false}
-                        href={`/messages?with=${friend.userId}`}
+                        href={`/friends/messages?with=${friend.userId}`}
                         className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         Message

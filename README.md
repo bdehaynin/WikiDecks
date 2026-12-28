@@ -22,7 +22,6 @@ with almost no stats.
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
 - [Payments and PRO](#payments-and-pro)
-- [Duels](#duels)
 - [How a card is measured](#how-a-card-is-measured)
   - [Rarity](#rarity--pageviews)
   - [ATK](#atk--article-length)
@@ -157,7 +156,7 @@ in the routes, never just in the UI.
 | ----------------------- | ---------- | -------------------------------- |
 | Free-pack cooldown      | 10 minutes | 3 minutes                        |
 | Daily PRO pack          | —          | 15 high-rarity cards, every 24 h |
-| Daily duels             | 3          | 20                               |
+| Daily battle challenges | 3          | 20                               |
 | Active auction listings | 5          | 10                               |
 
 ### Money flow
@@ -222,41 +221,6 @@ The schema uses native enums (`Rarity`, `AuctionStatus`) and
 scalar lists (`Card.categories String[]`). Prisma supports neither on SQLite
 and only inconsistently on MySQL. `docker-compose.yml` provides a matching
 local instance. (Trade status is deliberately a plain string — see `Trade`.)
-
----
-
-## Duels
-
-Players fight bot decks or each other on `/duels`: field a 3-card deck
-(Card 1 vs Card 1, Card 2 vs Card 2, Card 3 vs Card 3), answer each round's
-rarity-scaled trivia drawn from the cards' real article data, and mint coins
-for the win. Combat math and quiz generation live in `src/lib/duels.ts`
-(pure, unit-tested); enforcement lives in the routes.
-
-| Rule        | Detail                                                                                        |
-| ----------- | --------------------------------------------------------------------------------------------- |
-| Decks       | 3 unique owned cards per side; bot draws randomly, PvP fields the 3 strongest                 |
-| Quiz scale  | Questions per round by the challenger's card rarity: 1/2/2/3/4/5 (C/PC/R/SR/UR/L)             |
-| Combat      | Per round: boosted challenger ATK vs opponent DEF, and vice versa; damage floored at zero     |
-| Quiz boost  | +20% attack and +10 score points per correct answer                                           |
-| Match score | Sum of the 3 round scores; ties break on summed card power, then stand as a draw              |
-| Rewards     | Winner: 40 + 20 per rarity rank of the rarest opposing card; loser: 10; draw: 20 each, minted |
-| Daily cap   | 3 duels/day FREE, 20 PRO, resetting at UTC midnight                                           |
-| PvP         | Rival auto-fields their 3 strongest owned cards, shown face-up; they spend and risk nothing   |
-
-### Trust model
-
-- `POST /api/duels/match` verifies ownership (a catalogue id alone proves
-  nothing — it is resolved through the owned copy), consumes one attempt via
-  a single atomic `UPDATE ... RETURNING` (check, reset-or-increment and cap
-  are the same statement), then issues quiz questions **without** answers and
-  ledgers a PENDING duel.
-- `POST /api/duels/submit` grades against the stored answer key, resolves in
-  the same transaction that mints rewards, and replays (never re-mints) on a
-  repeated submission.
-- `GET /api/duels/history` and `GET /api/duels/allowance` are read-only;
-  `GET /api/users/lookup?username=` resolves PvP rivals without exposing the
-  user table.
 
 ---
 
@@ -366,7 +330,6 @@ wiki-masters-english/
 │   │   ├── pro/page.tsx           PRO perks, coin bundles, checkout
 │   │   ├── collection/page.tsx    Collection grid + rarity/search filters
 │   │   ├── pack/page.tsx          Pack hero, odds modal, reveal
-│   │   ├── duels/page.tsx         Duel arena (client)
 │   │   └── api/
 │   │       ├── auth/[...nextauth]/  NextAuth handler
 │   │       ├── auth/register/      POST: create an account
@@ -404,10 +367,6 @@ wiki-masters-english/
 │   │       ├── trades/             GET buckets; POST create/respond/counter
 │   │       ├── wishlist/           GET public wants; POST want/unwant
 │   │       ├── users/inventory/    Public cards for the trade picker
-│   │       ├── duels/allowance/     Read-only daily allowance
-│   │       ├── duels/history/       Recent duels with labels
-│   │       ├── duels/match/         Open duel + issue quiz (tier-gated)
-│   │       ├── duels/submit/        Grade, resolve, mint rewards
 │   │       ├── users/lookup/        Resolve a rival by username
 │   │       └── collection/         The signed-in player's inventory
 │   ├── components/
@@ -421,7 +380,6 @@ wiki-masters-english/
 │   │   ├── perk-claims.tsx        Free + daily PRO claims (client)
 │   │   ├── pro-checkout.tsx       Stripe checkout buttons (client)
 │   │   ├── collection-view.tsx    Inventory grid + filters (client)
-│   │   ├── duels-view.tsx         Arena: picker, VS, quiz, result (client)
 │   │   ├── app-shell.tsx          Sidebar, coins, session state (client)
 │   │   └── wiki-card.tsx          Physical TCG card face (server)
 │   └── lib/
@@ -437,7 +395,6 @@ wiki-masters-english/
 │       ├── products.ts            Coin bundles + prices (client-safe)
 │       ├── artwork-overrides.ts   Legal image overrides + precedence
 │       ├── api-client.ts          Typed browser access to backend routes
-│       ├── duels.ts               Combat math + quiz generation, pure
 │       ├── card-pool.ts           Curated article pool
 │       ├── card-types.ts          Types shared across the RSC boundary
 │       ├── rarity-styles.ts       Tailwind-safe tier class maps
@@ -447,7 +404,6 @@ wiki-masters-english/
 │       └── server/                `server-only` modules
 │           ├── cards.ts           Catalogue + collection queries
 │           ├── pack-opener.ts     Seed -> cards
-│           ├── duels.ts               Allowance, bot/champion drafts (server-only)
 └── src/generated/prisma/          Generated client (git-ignored)
 ```
 
@@ -963,45 +919,6 @@ only the receiver may counter, back to the same partner; the original is
 rejected with the counter note and a fresh trade goes out with swapped roles.
 `GET /api/trades` returns incoming/outgoing/history buckets.
 
-### `POST /api/duels/match`
-
-```bash
-curl -X POST localhost:3000/api/duels/match \
-  -H 'Content-Type: application/json' -b '…' \
-  -d '{"challengerCardIds":["…","…","…"],"opponent":{"type":"bot"}}'
-# or: -d '{"challengerCardIds":["…","…","…"],"opponent":{"type":"player","userId":"…"}}'
-```
-
-Opens a 3v3 duel and issues per-round quizzes (answers stripped). `201` with
-the duel id, the three round pairings with question counts, and remaining
-allowance. `400` for a malformed deck, `403` for cards you do not own (or
-duelling yourself), `404` for unknown opponents, `409` for duplicate deck
-cards or a rival short of 3 cards, `429` past the daily cap, `503` on a
-catalogue too small for 3v3.
-
-### `POST /api/duels/submit`
-
-```bash
-curl -X POST localhost:3000/api/duels/submit \
-  -H 'Content-Type: application/json' -b '…' \
-  -d '{"duelId":"…","answers":[[0],[2,1],[2,0,1]]}'
-```
-
-Grades each round against the stored key, resolves all three rounds plus the
-match total, and mints rewards in one transaction. Replays return the stored
-outcome (with per-round breakdown) without paying twice. Only the challenger
-may submit (`403` otherwise).
-
-### `GET /api/duels/history` and `GET /api/duels/allowance`
-
-Recent duels (opponents and cards resolved to labels, `limit` capped at 50)
-and a read-only view of today's remaining allowance. Both require a session.
-
-### `GET /api/users/lookup?username=...`
-
-Resolves a rival for PvP challenges (`404` when unknown). Session required;
-returns only id and username, so it cannot enumerate the user table.
-
 ### `POST /api/auth/register`
 
 ```bash
@@ -1230,7 +1147,7 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   `src/lib/purchases.ts` lists countries that never get checkout, read from
   Vercel's `x-vercel-ip-country` header. Visitors there keep playing, opening
   packs and spending WikiCoins; buy buttons read "Purchases are not available
-  in your country" and `/api/stripe/checkout` and `/api/cosmetics/buy` answer
+  in your country" and `/api/stripe/checkout` answers
   `403 PURCHASES_BLOCKED_IN_COUNTRY`. While sales are paused everywhere, the
   global "Coming soon" state wins. JPY is never offered or charged.
   Checkout Sessions cannot restrict the billing country, so before reopening

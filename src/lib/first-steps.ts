@@ -12,7 +12,7 @@
  * to accounts younger than `FIRST_STEPS_WINDOW_DAYS`.
  */
 
-export const FIRST_STEP_IDS = ['open_pack', 'favorite_card', 'join_guild', 'win_battle'] as const;
+export const FIRST_STEP_IDS = ['open_pack', 'win_battle', 'favorite_card', 'join_guild'] as const;
 export type FirstStepId = (typeof FIRST_STEP_IDS)[number];
 
 export const FIRST_STEP_REWARD = 25;
@@ -36,6 +36,13 @@ export const FIRST_STEPS: readonly FirstStepDefinition[] = [
     cta: 'Open a pack',
   },
   {
+    id: 'win_battle',
+    title: 'Win a battle',
+    hint: 'Three cards, a few quiz questions about their articles. Group battles do not count.',
+    href: '/battle',
+    cta: 'Go to Battle',
+  },
+  {
     id: 'favorite_card',
     title: 'Favorite a card you like',
     hint: 'Tap the star on any card in your collection.',
@@ -48,13 +55,6 @@ export const FIRST_STEPS: readonly FirstStepDefinition[] = [
     hint: 'Guild mates share wishlists, chat and give each other cards.',
     href: '/guilds',
     cta: 'Find a guild',
-  },
-  {
-    id: 'win_battle',
-    title: 'Win a battle',
-    hint: 'Three cards, a few quiz questions about their articles. Quick match is the easy start. Group battles do not count.',
-    href: '/battle',
-    cta: 'Battle',
   },
 ];
 
@@ -112,6 +112,28 @@ export function buildFirstStepsView(input: {
     bonus: FIRST_STEPS_COMPLETE_BONUS,
     bonusClaimed,
   };
+}
+
+/** The pages that show the list: where the first two steps happen. */
+export type FirstStepsPage = 'pack' | 'battle';
+
+/** The first step still to do, in order, or null once all are done. */
+export function nextStep(view: FirstStepsView): FirstStepView | null {
+  return view.steps.find((step) => !step.done) ?? null;
+}
+
+/** `data-guide-target` of the control the next step needs, when it is on this page. */
+export function stepTarget(view: FirstStepsView, page: FirstStepsPage): string | null {
+  const next = nextStep(view)?.id;
+  if (page === 'pack' && next === 'open_pack') return 'open-pack';
+  if (page === 'battle' && next === 'win_battle') return 'quick-match';
+  return null;
+}
+
+/** Still finding their feet: no offers yet. */
+export function isSettlingIn(view: FirstStepsView): boolean {
+  const done = (id: FirstStepId) => view.steps.some((step) => step.id === id && step.done);
+  return !done('open_pack') || (view.visible && !done('win_battle'));
 }
 
 export type FirstStepClaimPlan =

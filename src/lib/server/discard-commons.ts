@@ -2,21 +2,12 @@ import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { DUST_COINS } from '@/lib/card-details';
 import { TRADE_PENDING } from '@/lib/trades';
-import { tacticalDuelLiveSince } from './battle-copy-lock';
 import { retryOnConflict } from './transaction-errors';
 
 async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, before: Date) {
-  const battles = await tx.tacticalDuel.findMany({
-    where: {
-      status: 'ACTIVE',
-      updatedAt: { gt: tacticalDuelLiveSince() },
-      OR: [{ challengerId: userId }, { opponentId: userId }],
-    },
-    select: { challengerDeck: true, opponentDeck: true },
-  });
-  // Copies fielded in a Wiki Battle or a Wiki Party are locked the same way
-  // as tactical duels (see battle-copy-lock.ts), and copies pinned to the
-  // profile showcase would silently leave an empty slot if dusted.
+  // Copies fielded in a Wiki Battle or a Wiki Party are locked (see
+  // battle-copy-lock.ts), and copies pinned to the profile showcase would
+  // silently leave an empty slot if dusted.
   const referenced = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT DISTINCT x AS "id" FROM "wiki_battles", unnest("cardIds") AS x
     WHERE "status" IN ('deck_selection', 'active') AND "expiresAt" > CURRENT_TIMESTAMP
@@ -31,7 +22,6 @@ async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, befor
     select: { showcaseCards: true },
   });
   const fielded = [
-    ...battles.flatMap((battle) => [...battle.challengerDeck, ...battle.opponentDeck]),
     ...referenced.map((row) => row.id),
     ...(owner?.showcaseCards ?? []).filter(Boolean),
   ];
@@ -45,9 +35,6 @@ async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, befor
     ...(fielded.length ? { id: { notIn: fielded } } : {}),
     auctions: { none: { status: 'ACTIVE' } },
     tradeCards: { none: { trade: { status: TRADE_PENDING } } },
-    roomSeats: {
-      none: { OR: [{ room: { status: 'ACTIVE' } }, { ready: true, room: { status: 'LOBBY' } }] },
-    },
   } satisfies Prisma.UserCardWhereInput;
 }
 

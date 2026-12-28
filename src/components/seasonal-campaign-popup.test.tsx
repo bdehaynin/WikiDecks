@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildFirstStepsView } from '@/lib/first-steps';
 
-import { resetOpenedPackMemory, SeasonalCampaignPopup } from './seasonal-campaign-popup';
+import { resetSettledMemory, SeasonalCampaignPopup } from './seasonal-campaign-popup';
 
 const mocks = vi.hoisted(() => ({ getFirstSteps: vi.fn() }));
 
@@ -14,9 +14,14 @@ vi.mock('@/lib/api-client', () => ({ getFirstSteps: mocks.getFirstSteps }));
 vi.mock('./price-provider', () => ({ usePurchaseLock: () => null }));
 vi.mock('./gift-pro-modal', () => ({ GiftProModal: () => null }));
 
-function stepsView(openedPack: boolean) {
+function stepsView(openedPack: boolean, wonBattle = false) {
   return buildFirstStepsView({
-    progress: { open_pack: openedPack, favorite_card: false, join_guild: false, win_battle: false },
+    progress: {
+      open_pack: openedPack,
+      favorite_card: false,
+      join_guild: false,
+      win_battle: wonBattle,
+    },
     claimed: [],
     dismissed: false,
     createdAt: new Date('2026-12-10T00:00:00Z'),
@@ -34,7 +39,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.setSystemTime(new Date('2026-12-19T03:00:00Z'));
   window.localStorage.clear();
-  resetOpenedPackMemory();
+  resetSettledMemory();
   mocks.getFirstSteps.mockReset();
 });
 
@@ -52,8 +57,15 @@ describe('SeasonalCampaignPopup', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows the offer to a player who already owns cards', async () => {
+  it('waits until a new player has won a first battle', async () => {
     mocks.getFirstSteps.mockResolvedValue(stepsView(true));
+    render(<SeasonalCampaignPopup />);
+    await waitForTimer();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the offer to a player who knows the game', async () => {
+    mocks.getFirstSteps.mockResolvedValue(stepsView(true, true));
     render(<SeasonalCampaignPopup />);
     await waitForTimer();
     expect(screen.getByRole('button', { name: 'Later' })).toBeTruthy();

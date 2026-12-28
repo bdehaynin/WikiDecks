@@ -3,7 +3,7 @@
 /**
  * components/use-ready-rewards.ts
  * ---------------------------------------------------------------------------
- * How many rewards wait on the Achievements page (achievements plus weekly
+ * How many rewards wait on the Rewards page (achievements plus weekly
  * quests), for the badge in the menu. Re-read when the player moves to
  * another page, at most once a minute, and at once after a claim (the page
  * fires `REWARDS_CHANGED_EVENT`). A failed read keeps the last count.
