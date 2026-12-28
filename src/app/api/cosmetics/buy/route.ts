@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 
+import { COSMETICS_SHOP_OPEN } from '@/lib/cosmetics-switch';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { buyCosmetic } from '@/lib/server/cosmetics';
@@ -33,6 +34,9 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 class TermsRequiredError extends Error {}
 
 export async function POST(request: Request) {
+  if (!COSMETICS_SHOP_OPEN) {
+    return NextResponse.json({ error: 'The shop is closed.' }, { status: 404 });
+  }
   const userId = await getCurrentUserId();
   if (!userId) {
     return fail('You must be signed in to buy cosmetics.', 401);

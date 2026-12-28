@@ -5,7 +5,7 @@ import { rotatingPacksOnSale } from '@/lib/packs/rotation';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
 
 import { PackShowcase } from '@/components/pack-carousel';
-import { FirstStepsBanner } from '@/components/first-steps-banner';
+import { FirstSteps } from '@/components/first-steps-list';
 import { PackOddsModal } from '@/components/pack-odds-modal';
 import { PACK_ACTIONS_MIN_HEIGHT, PACK_TRACK_HEIGHT } from '@/components/pack-stage-size';
 import { PackHelpProvider } from '@/components/pack-help-context';
@@ -50,7 +50,7 @@ export default async function PackPage() {
     <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col xl:[html[data-season=holidays]_&]:min-h-[calc(100dvh-10.5rem)]">
       {/* The app opens here, and a pack only opens once their number is known: ask for it early. */}
       <script dangerouslySetInnerHTML={{ __html: askEarlyScript(BOOSTERS_PATH) }} />
-      <FirstStepsBanner />
+      <FirstSteps page="pack" />
       <PackHelpProvider>
         {/* The panel keeps one size while a pack is picked, opened and revealed. Its rows are the
             title, the chips and the packs; a revealed card covers the last two, whose height stays. */}
@@ -79,7 +79,7 @@ export default async function PackPage() {
             </h1>
             <div className="relative col-start-1 row-start-2 mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 px-4 group-has-[[data-pack-reveal]]/stage:invisible sm:px-6">
               <PackOddsModal thresholds={thresholds} />
-              {/* A newcomer on the first-visit guide has no season to look back on. */}
+              {/* A newcomer with no pack opened yet has no season to look back on. */}
               <div className="contents group-has-[[data-first-visit-guide]]/packs:hidden">
                 <RecapChip />
               </div>

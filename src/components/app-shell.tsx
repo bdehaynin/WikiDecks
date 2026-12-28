@@ -35,12 +35,10 @@ import {
 } from 'react';
 import {
   ArrowLeftRight,
-  Award,
   BookMarked,
   BookOpen,
   Crown,
   Loader2,
-  MessageCircle,
   MoreHorizontal,
   PackageOpen,
   Search,
@@ -71,7 +69,7 @@ import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
-import { UNREAD_MESSAGES_EVENT } from '@/lib/unread-messages-event';
+import { useUnreadMessages } from './use-unread-messages';
 import { useBackToClose } from './use-back-to-close';
 import { useReadyRewards } from './use-ready-rewards';
 
@@ -83,15 +81,13 @@ import { useReadyRewards } from './use-ready-rewards';
 const NAV_ITEMS = [
   { href: '/pack', label: 'Packs', icon: PackageOpen, group: 'Play' },
   { href: '/battle', label: 'Battle', icon: Swords, group: 'Play' },
-  { href: '/achievements', label: 'Achievements', icon: Award, group: 'Play' },
-  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy, group: 'Play' },
+  { href: '/rewards', label: 'Rewards', icon: Trophy, group: 'Play' },
   { href: '/collection', label: 'Collection', icon: BookMarked, group: 'Collection' },
   { href: '/catalog', label: 'Catalog', icon: BookOpen, group: 'Collection' },
   { href: '/trades', label: 'Trades', icon: ArrowLeftRight, group: 'Market' },
   { href: '/auctions', label: 'Auctions', icon: Store, group: 'Market' },
   { href: '/guilds', label: 'Guilds', icon: Users, group: 'Social' },
   { href: '/friends', label: 'Friends', icon: UserPlus, group: 'Social' },
-  { href: '/messages', label: 'Messages', icon: MessageCircle, group: 'Social' },
   { href: '/profile', label: 'Profile', icon: UserRound, group: 'You' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'You' },
 ] as const;
@@ -108,7 +104,7 @@ const BOTTOM_NAV_ITEMS = [
 const TABLET_NAV_HREFS: ReadonlySet<string> = new Set([
   '/pack',
   '/battle',
-  '/achievements',
+  '/rewards',
   '/collection',
   '/catalog',
   '/trades',
@@ -147,17 +143,6 @@ function isMoreNavPath(pathname: string, tabs: readonly TabItem[]) {
     matchesNavHref(pathname, '/pro') ||
     NAV_ITEMS.some((item) => matchesNavHref(pathname, item.href))
   );
-}
-
-/** How many players wrote something the player has not read, as the bell saw it. */
-function useUnreadMessages(): number {
-  const [senders, setSenders] = useState(0);
-  useEffect(() => {
-    const update = (event: Event) => setSenders((event as CustomEvent<number>).detail);
-    window.addEventListener(UNREAD_MESSAGES_EVENT, update);
-    return () => window.removeEventListener(UNREAD_MESSAGES_EVENT, update);
-  }, []);
-  return senders;
 }
 
 const DESKTOP_LAYOUT = '(min-width: 1280px)';
@@ -420,8 +405,8 @@ function BottomNav({
 }) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname, tabs);
-  // Rewards wait on the Achievements page: mark its own tab where it has one.
-  const rewardsTab = tabs.some((item) => item.href === '/achievements');
+  // Rewards wait on the Rewards page: mark its own tab where it has one.
+  const rewardsTab = tabs.some((item) => item.href === '/rewards');
   const moreDot = (!rewardsTab && readyRewards > 0) || unreadMessages > 0;
   const { navRef, probeRef } = usePinnedToVisualViewport();
   return (
@@ -453,7 +438,7 @@ function BottomNav({
               >
                 <span className="relative">
                   <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
-                  {item.href === '/achievements' && readyRewards > 0 ? <TabDot /> : null}
+                  {item.href === '/rewards' && readyRewards > 0 ? <TabDot /> : null}
                 </span>
                 {item.label}
               </Link>
@@ -569,7 +554,7 @@ function SidebarBody({
   mobileMore?: boolean;
   /** The destinations that tab bar holds on this screen. */
   tabs?: readonly TabItem[];
-  /** Rewards waiting on the Achievements page, shown as a badge on its link. */
+  /** Rewards waiting on the Rewards page, shown as a badge on its link. */
   readyRewards?: number;
   /** Players with messages waiting to be read, shown on the Messages link. */
   unreadMessages?: number;
@@ -717,7 +702,7 @@ function SidebarBody({
                     strokeWidth={isActive ? 2 : 1.75}
                   />
                   {item.label}
-                  {item.href === '/achievements' && readyRewards > 0 ? (
+                  {item.href === '/rewards' && readyRewards > 0 ? (
                     <>
                       <span aria-hidden className={badgeClass}>
                         {readyRewards}
@@ -727,7 +712,7 @@ function SidebarBody({
                       </span>
                     </>
                   ) : null}
-                  {item.href === '/messages' && unreadMessages > 0 ? (
+                  {item.href === '/friends' && unreadMessages > 0 ? (
                     <>
                       <span aria-hidden className={badgeClass}>
                         {unreadMessages}

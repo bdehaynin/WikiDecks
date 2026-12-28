@@ -8,6 +8,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { COSMETICS_SHOP_OPEN } from '@/lib/cosmetics-switch';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { getCosmeticsFor } from '@/lib/server/cosmetics';
 
@@ -15,6 +16,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  if (!COSMETICS_SHOP_OPEN) {
+    return NextResponse.json({ error: 'The shop is closed.' }, { status: 404 });
+  }
   const userId = await getCurrentUserId().catch(() => null);
   try {
     return NextResponse.json(await getCosmeticsFor(userId));

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { updateFirstVisitMemory } from '@/components/first-visit-guide';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import { Link2, Loader2, Shield, Sparkles, Trophy, Swords } from 'lucide-react';
@@ -219,11 +218,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
   }, [view?.status]);
   const me = view?.players.find((p) => p.id === userId);
   const other = view?.players.find((p) => p.id !== userId);
-  // The guide's battle step counts once both decks are locked, not when the match is only created.
-  const played = view !== null && !['pending', 'deck_selection'].includes(view.status);
-  useEffect(() => {
-    if (played && userId) updateFirstVisitMemory(userId, { battled: true });
-  }, [played, userId]);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
   return (
@@ -561,7 +555,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             );
                           })}
                         </div>
-                        <UnratedNote result={view.rating} attacks={view.history.length} />
+                        <UnratedNote result={view.rating} />
                       </>
                     )}
                     <div className="flex flex-wrap items-center justify-center gap-3">

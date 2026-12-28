@@ -17,6 +17,8 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/exchange-rates', () => ({
   getExchangeRates: async () => ({ date: '2026-10-16', rates: { USD: 1, CAD: 1.4166 } }),
 }));
+const shop = vi.hoisted(() => ({ COSMETICS_SHOP_OPEN: true }));
+vi.mock('@/lib/cosmetics-switch', () => shop);
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/cosmetics', () => ({ buyCosmetic: vi.fn() }));
 const checkoutMocks = vi.hoisted(() => ({
@@ -57,6 +59,13 @@ function post(body?: unknown): Request {
 }
 
 describe('POST /api/cosmetics/buy', () => {
+  it('answers 404 while the shop is shelved', async () => {
+    shop.COSMETICS_SHOP_OPEN = false;
+    mockedUserId.mockResolvedValue('u-1');
+    expect((await POST(post({ slot: 'mat', cosmeticId: 'mat-neon-cyberpunk' }))).status).toBe(404);
+    shop.COSMETICS_SHOP_OPEN = true;
+  });
+
   it('requires sign-in', async () => {
     expect((await POST(post({ cosmeticId: 'mat-neon-cyberpunk' }))).status).toBe(401);
     expect(mockedBuy).not.toHaveBeenCalled();

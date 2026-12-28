@@ -2,7 +2,7 @@
 /**
  * components/achievements-view.test.tsx
  * ---------------------------------------------------------------------------
- * The page sorts achievements by what the player can do (ready, in progress,
+ * The tab sorts achievements by what the player can do (ready, in progress,
  * not started, done), and one "Claim all" collects achievements and weekly
  * quests together. Claims credit coins, and the Treasury (wealth) bar reads
  * the coin balance, so a claim moves that bar straight away.
@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AchievementsView } from './achievements-view';
+import { RewardsShell } from './rewards-shell';
 
 const mocks = vi.hoisted(() => ({
   claimAchievement: vi.fn(),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-1' } }, status: 'authenticated' }),
 }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/rewards/achievements' }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
     <a {...props}>{children}</a>
@@ -39,6 +41,7 @@ vi.mock('@/lib/api-client', () => ({
   claimWeeklyQuest: mocks.claimWeeklyQuest,
   errorMessage: (_cause: unknown, fallback: string) => fallback,
   getAchievementProgress: mocks.getAchievementProgress,
+  getWeeklyLeaderboard: vi.fn(),
   getWeeklyQuests: mocks.getWeeklyQuests,
 }));
 vi.mock('@/lib/use-visible-polling', async () => {
@@ -51,7 +54,9 @@ vi.mock('@/lib/use-visible-polling', async () => {
     },
   };
 });
-vi.mock('./player-provider', () => ({ usePlayer: () => ({ setCoins: mocks.setCoins }) }));
+vi.mock('./player-provider', () => ({
+  usePlayer: () => ({ setCoins: mocks.setCoins, refresh: vi.fn() }),
+}));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./wikicoin-icon', () => ({ WikicoinIcon: () => null }));
 
@@ -155,6 +160,14 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+function renderTab() {
+  return render(
+    <RewardsShell>
+      <AchievementsView />
+    </RewardsShell>,
+  );
+}
+
 function treasuryBar() {
   return screen.getByRole('progressbar', { name: 'Treasury progress' });
 }
@@ -165,7 +178,7 @@ function group(title: RegExp) {
 
 describe('AchievementsView layout', () => {
   it('sorts cards by what the player can do next', async () => {
-    render(<AchievementsView />);
+    renderTab();
     await waitFor(() => expect(screen.getByText('Duelist')).toBeTruthy());
 
     expect(within(group(/ready to claim/i)).getByText('Trader')).toBeTruthy();
@@ -180,7 +193,7 @@ describe('AchievementsView layout', () => {
   });
 
   it('filters by category', async () => {
-    render(<AchievementsView />);
+    renderTab();
     await waitFor(() => expect(screen.getByText('Duelist')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: /trading/i }));
@@ -193,7 +206,7 @@ describe('AchievementsView layout', () => {
 describe('AchievementsView claims', () => {
   it('moves the Treasury bar to the new balance after a single claim', async () => {
     mocks.claimAchievement.mockResolvedValue({ code: 'WINS_5', rewardWB: 50, coins: 2750 });
-    render(<AchievementsView />);
+    renderTab();
     await waitFor(() => expect(treasuryBar().getAttribute('aria-valuenow')).toBe('90'));
 
     fireEvent.click(screen.getByRole('button', { name: /claim duelist/i }));
@@ -209,7 +222,7 @@ describe('AchievementsView claims', () => {
       totalWB: 85,
       coins: 3150,
     });
-    render(<AchievementsView />);
+    renderTab();
     await waitFor(() => expect(treasuryBar()).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: /claim all/i }));
@@ -234,7 +247,7 @@ describe('AchievementsView claims', () => {
       coins: id === 'bonus' ? 60 : 40,
       balance: 3000,
     }));
-    render(<AchievementsView />);
+    renderTab();
     await waitFor(() => expect(screen.getByText(/6 rewards ready/)).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: /claim all/i }));

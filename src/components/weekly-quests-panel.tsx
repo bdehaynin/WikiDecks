@@ -6,7 +6,7 @@
  * This week's three quests, with a bar each, a link to where to do it and a
  * Claim button once done. Finishing all three unlocks a bonus.
  *
- * Presentational: the Achievements view loads the board and runs the claims,
+ * Presentational: the Rewards section loads the board and runs the claims,
  * so its one "Rewards ready" banner can count quests and achievements
  * together.
  */

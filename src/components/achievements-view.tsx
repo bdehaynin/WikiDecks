@@ -3,27 +3,15 @@
 /**
  * components/achievements-view.tsx
  * ---------------------------------------------------------------------------
- * The Achievements page: a summary, one "Rewards ready" banner, this week's
- * quests, then achievements by what the player can do with them (ready,
- * in progress, not started, done), filtered by category.
- *
- * Progress is evaluated server-side on every load (thresholds live in
- * `lib/server/achievements.ts`), so the bars and the claim payouts read the
- * same truth. Tiered series show one card, their next tier
- * (`lib/achievement-board.ts`). Claiming writes the server balance into
- * `PlayerProvider`; the client never computes coins itself.
+ * The Achievements tab of Rewards: a summary, then achievements by what the
+ * player can do with them (ready, in progress, not started, done), filtered
+ * by category. Tiered series show one card, their next tier
+ * (`lib/achievement-board.ts`). Loading and claiming live in
+ * `rewards-shell.tsx`.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from 'react';
+import { useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useSession } from 'next-auth/react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -34,42 +22,20 @@ import {
   Gavel,
   Layers,
   Loader2,
-  LogIn,
   Swords,
-  Trophy,
   Users,
 } from 'lucide-react';
 
-import {
-  ApiError,
-  claimAchievement,
-  claimAllAchievements,
-  claimWeeklyQuest,
-  errorMessage,
-  getAchievementProgress,
-  getWeeklyQuests,
-  type AchievementEntry,
-  type WeeklyQuestBoard,
-} from '@/lib/api-client';
-import {
-  boardCards,
-  groupCards,
-  summarize,
-  type BoardCard,
-  type BoardSummary,
-} from '@/lib/achievement-board';
+import type { AchievementEntry } from '@/lib/api-client';
+import { boardCards, groupCards, type BoardCard, type BoardSummary } from '@/lib/achievement-board';
 import { ACHIEVEMENT_CATEGORIES, type AchievementCategory } from '@/lib/achievements';
-import { QUEST_BONUS_ID } from '@/lib/weekly-quests';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatWikicoins } from '@/lib/format';
-import { announceRewardsChanged } from '@/lib/rewards-events';
-import { useVisiblePolling } from '@/lib/use-visible-polling';
 
-import { claimOrigin, flyCoins } from './coin-flight';
 import { LoadError } from './load-error';
-import { usePlayer } from './player-provider';
-import { useToast } from './toast-provider';
-import { WeeklyQuestsPanel } from './weekly-quests-panel';
+import { PanelLoading } from './page-loading';
+import { RewardBurst } from './reward-burst';
+import { useRewards, type Burst } from './rewards-shell';
 import { WikicoinIcon } from './wikicoin-icon';
 
 const CATEGORY_ICON: Record<AchievementCategory, ComponentType<{ className?: string }>> = {
@@ -91,100 +57,10 @@ const CATEGORY_SHORT: Record<AchievementCategory, string> = {
 };
 
 type Filter = 'all' | AchievementCategory;
-type Burst = { key: number; code: string; amount: number } | null;
-
-/**
- * Mark claimed codes and re-read the wealth bars (Treasury) against the new
- * balance a claim returns, so they move without a reload. A reached goal
- * stays reached even if the balance is lower (the server recorded it).
- */
-function afterClaim(
-  entries: AchievementEntry[] | null,
-  claimed: ReadonlySet<string>,
-  coins: number,
-): AchievementEntry[] | null {
-  if (!entries) return null;
-  return entries.map((entry) => {
-    const next = claimed.has(entry.code) ? { ...entry, claimed: true } : entry;
-    if (next.category !== 'wealth' || next.target === null || next.target <= 0) return next;
-    const unlocked = next.unlocked || coins >= next.target;
-    return {
-      ...next,
-      progress: coins,
-      percent: unlocked ? 100 : Math.min(100, Math.floor((coins / next.target) * 100)),
-      unlocked,
-    };
-  });
-}
-
-/** Quest claims waiting, in the order "Claim all" collects them. */
-function readyQuestClaims(board: WeeklyQuestBoard | null): { id: string; coins: number }[] {
-  if (!board) return [];
-  const claims: { id: string; coins: number }[] = [];
-  for (const quest of board.quests) {
-    if (quest.done && !quest.claimed) claims.push({ id: quest.id, coins: quest.coins });
-  }
-  if (board.bonus.ready && !board.bonus.claimed) {
-    claims.push({ id: QUEST_BONUS_ID, coins: board.bonus.coins });
-  }
-  return claims;
-}
-
-/** The reward was already paid, or may have been: the page shows an old state. */
-function maybePaid(cause: unknown): boolean {
-  return cause instanceof ApiError && (cause.status === 0 || cause.status === 409);
-}
 
 export function AchievementsView() {
-  const { data: session, status } = useSession();
-  const { setCoins, refresh: refreshPlayer } = usePlayer();
-  const { notify } = useToast();
-
-  const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
-  const [board, setBoard] = useState<WeeklyQuestBoard | null>(null);
-  const [claiming, setClaiming] = useState<string | null>(null);
-  const [questClaiming, setQuestClaiming] = useState<string | null>(null);
-  const [isClaimingAll, setIsClaimingAll] = useState(false);
+  const { entries, loadError, reload, summary, claiming, busy, burst, claim } = useRewards();
   const [filter, setFilter] = useState<Filter>('all');
-  /** Last reward collected, for the floating "+N" (keyed so it replays). */
-  const [burst, setBurst] = useState<Burst>(null);
-
-  const isSignedIn = Boolean(session?.user);
-  const busy = claiming !== null || questClaiming !== null || isClaimingAll;
-
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!isSignedIn) {
-      setEntries(null);
-      return;
-    }
-    try {
-      const result = await getAchievementProgress();
-      setEntries(result.entries);
-      setLoadError(null);
-    } catch (cause) {
-      setLoadError(errorMessage(cause, 'Could not load achievements.'));
-    }
-  }, [isSignedIn]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const loadQuests = useCallback(async () => {
-    try {
-      setBoard(await getWeeklyQuests());
-    } catch {
-      // The quest panel simply stays hidden; achievements still work.
-    }
-  }, []);
-  useVisiblePolling(loadQuests, 60_000, isSignedIn);
-
-  const summary = useMemo(() => summarize(entries ?? []), [entries]);
-  const questClaims = readyQuestClaims(board);
-  const readyCount = summary.readyCount + questClaims.length;
-  const readyWB = summary.readyWB + questClaims.reduce((sum, claim) => sum + claim.coins, 0);
 
   const categories = useMemo(() => {
     const list = entries ?? [];
@@ -202,181 +78,15 @@ export function AchievementsView() {
     return groupCards(boardCards(visible));
   }, [entries, filter]);
 
-  function celebrate(code: string, amount: number) {
-    setBurst({ key: Date.now(), code, amount });
+  if (entries === null) {
+    return loadError ? <LoadError message={loadError} onRetry={reload} /> : <PanelLoading />;
   }
-
-  async function claim(code: string) {
-    if (busy) return;
-    setClaiming(code);
-    const origin = claimOrigin(`achievement:${code}`);
-    try {
-      const result = await claimAchievement(code);
-      setCoins(result.coins);
-      setEntries((current) => afterClaim(current, new Set([code]), result.coins));
-      celebrate(code, result.rewardWB);
-      flyCoins(origin);
-      notify(`+${formatWikicoins(result.rewardWB)} claimed.`, 'success');
-      announceRewardsChanged();
-    } catch (cause) {
-      const message =
-        cause instanceof ApiError && cause.status === 409
-          ? errorMessage(cause, 'Already claimed or not earned yet.')
-          : errorMessage(cause, 'Could not claim the reward.');
-      notify(message);
-      if (maybePaid(cause)) {
-        void load();
-        void refreshPlayer();
-      }
-    } finally {
-      setClaiming(null);
-    }
-  }
-
-  async function claimQuest(id: string) {
-    if (busy) return;
-    setQuestClaiming(id);
-    const origin = claimOrigin(`quest:${id}`);
-    try {
-      const result = await claimWeeklyQuest(id);
-      setCoins(result.balance);
-      setEntries((current) => afterClaim(current, new Set(), result.balance));
-      flyCoins(origin);
-      notify(`+${formatWikicoins(result.coins)} claimed.`, 'success');
-      announceRewardsChanged();
-      await loadQuests();
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not claim that reward.'));
-      if (maybePaid(cause)) {
-        void loadQuests();
-        void refreshPlayer();
-      }
-    } finally {
-      setQuestClaiming(null);
-    }
-  }
-
-  async function claimAll() {
-    if (busy || readyCount === 0) return;
-    setIsClaimingAll(true);
-    const origin = claimOrigin('all');
-    let total = 0;
-    let count = 0;
-    try {
-      if (summary.readyCount > 0) {
-        const result = await claimAllAchievements();
-        setCoins(result.coins);
-        total += result.totalWB;
-        count += result.claimed.length;
-        if (result.claimed.length > 0) {
-          setEntries((current) => afterClaim(current, new Set(result.claimed), result.coins));
-        } else {
-          await load();
-        }
-      }
-      for (const quest of questClaims) {
-        const result = await claimWeeklyQuest(quest.id);
-        setCoins(result.balance);
-        setEntries((current) => afterClaim(current, new Set(), result.balance));
-        total += result.coins;
-        count += 1;
-      }
-      if (questClaims.length > 0) await loadQuests();
-      if (count > 0) {
-        celebrate('all', total);
-        flyCoins(origin);
-        notify(
-          `+${formatWikicoins(total)} claimed from ${count} reward${count === 1 ? '' : 's'}.`,
-          'success',
-        );
-      }
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not claim every reward. Try again.'));
-      await Promise.all([load(), loadQuests(), refreshPlayer()]);
-    } finally {
-      setIsClaimingAll(false);
-      announceRewardsChanged();
-    }
-  }
-
-  if (status === 'loading' || (isSignedIn && entries === null && !loadError)) {
-    return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Loading achievements</span>
-      </div>
-    );
-  }
-
-  if (!isSignedIn) {
-    return (
-      <div className="panel flex flex-col items-center gap-4 px-6 py-16 text-center">
-        <Trophy className="h-10 w-10 text-ink-muted" aria-hidden />
-        <div>
-          <h2 className="text-lg font-semibold text-ink">Sign in to view achievements</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-            Complete quests and achievements to earn WikiCoins.
-          </p>
-        </div>
-        <Link href="/login?callbackUrl=/achievements" className="btn-primary">
-          <LogIn className="h-4 w-4" aria-hidden />
-          Sign in
-        </Link>
-      </div>
-    );
-  }
-
-  if (entries === null && loadError) return <LoadError message={loadError} onRetry={load} />;
 
   const done = groups.done;
 
   return (
     <div className="space-y-6">
       <SummaryCard summary={summary} />
-
-      {readyCount > 0 ? (
-        <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 dark:bg-amber-400/10">
-          <p
-            role="status"
-            className="flex items-center gap-2 text-sm text-amber-800 dark:text-amber-200"
-          >
-            <Award className="h-4 w-4" aria-hidden />
-            <span>
-              <strong className="font-semibold">
-                {readyCount} reward{readyCount === 1 ? '' : 's'} ready
-              </strong>{' '}
-              worth {formatWikicoins(readyWB)}.
-            </span>
-          </p>
-          <button
-            type="button"
-            data-claim-origin="all"
-            onClick={() => void claimAll()}
-            disabled={busy}
-            className="btn-primary"
-          >
-            {isClaimingAll ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <WikicoinIcon />
-            )}
-            {isClaimingAll ? 'Claiming…' : `Claim all +${formatNumber(readyWB)}`}
-          </button>
-          {burst?.code === 'all' ? <RewardBurst key={burst.key} amount={burst.amount} /> : null}
-        </div>
-      ) : burst?.code === 'all' ? (
-        <p role="status" className="sr-only">
-          All rewards claimed.
-        </p>
-      ) : null}
-
-      {board ? (
-        <WeeklyQuestsPanel
-          board={board}
-          claiming={questClaiming}
-          onClaim={(id) => void claimQuest(id)}
-        />
-      ) : null}
 
       <section aria-label="Achievements" className="space-y-4">
         {/* On phones the chips stay under the sticky top bar while the list scrolls. */}
@@ -562,17 +272,6 @@ function CardGroup({
         ))}
       </ul>
     </div>
-  );
-}
-
-function RewardBurst({ amount }: { amount: number }) {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute left-1/2 top-0 animate-reward-float whitespace-nowrap text-sm font-bold text-amber-600 motion-reduce:hidden dark:text-amber-300"
-    >
-      +{formatNumber(amount)}
-    </span>
   );
 }
 

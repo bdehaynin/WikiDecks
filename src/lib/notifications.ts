@@ -113,7 +113,7 @@ export const KIND_LABEL: Record<string, string> = {
   trade_offer: 'Trade offer',
   trade_answer: 'Trade',
   duel_challenge: 'Challenge',
-  room_invite: 'Battle invite',
+
   guild_invite: 'Guild invite',
   guild_gift: 'Guild gift',
   pro_gift: 'Gift',

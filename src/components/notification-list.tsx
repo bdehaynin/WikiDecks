@@ -54,7 +54,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
   trade_offer: ArrowLeftRight,
   trade_answer: ArrowLeftRight,
   duel_challenge: Swords,
-  room_invite: Users,
+
   guild_invite: Users,
   guild_gift: Heart,
   pro_gift: Gift,

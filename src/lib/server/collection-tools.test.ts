@@ -71,17 +71,10 @@ it('does not credit a replay after copies were already deleted', async () => {
   expect((await bulkCollectionAction('owner', ['gone'], 'discard')).coinsCredited).toBe(0);
   expect(m.update).not.toHaveBeenCalled();
 });
-it('includes auctions, pending trades, ready rooms, tactical duels and reference matches in batch lock queries', async () => {
+it('includes auctions, pending trades, battles and group battles in batch lock queries', async () => {
   await collectionLocks({ $queryRaw: m.raw } as never, ['copy']);
   const sql = m.raw.mock.calls[0]![0];
-  for (const table of [
-    'auctions',
-    'trade_cards',
-    'room_members',
-    'tactical_duels',
-    'wiki_battles',
-    'wiki_parties',
-  ])
+  for (const table of ['auctions', 'trade_cards', 'wiki_battles', 'wiki_parties'])
     expect(sql.strings.join('')).toContain(table);
   expect(sql.values).toContain('copy');
 });

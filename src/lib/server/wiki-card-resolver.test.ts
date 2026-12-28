@@ -2,11 +2,11 @@
  * lib/server/wiki-card-resolver.test.ts
  * ---------------------------------------------------------------------------
  * Unit tests for on-demand minting: cache hits never touch Wikipedia,
- * misses build/persist/warm, and bad titles, missing articles,
+ * misses build/persist, and bad titles, missing articles,
  * ineligible pages and imageless articles resolve to typed outcomes.
  *
- * Prisma, Wikipedia and the quiz cache are mocked - the pipeline shape
- * (lookup → profile → upsert → warm) is what this pins. Like
+ * Prisma and Wikipedia are mocked - the pipeline shape
+ * (lookup → profile → upsert) is what this pins. Like
  * `server/crafting.ts`, this module skips the `server-only` marker so
  * tests can import it.
  */
@@ -23,7 +23,6 @@ import {
   searchWikipediaTitles,
   WikipediaNotFoundError,
 } from '@/lib/wikipedia';
-import { getCachedQuiz } from './battles';
 import { getOrCreateWikiCard, getOrCreateWikiCards, persistProfile } from './wiki-card-resolver';
 
 vi.mock('@/lib/prisma', () => ({
@@ -36,7 +35,6 @@ vi.mock('@/lib/wikipedia', async (importOriginal) => ({
   getImageFileCategories: vi.fn(),
   searchWikipediaTitles: vi.fn(),
 }));
-vi.mock('./battles', () => ({ getCachedQuiz: vi.fn() }));
 
 const mockedFind = vi.mocked(prisma.card.findUnique);
 const mockedUpsert = vi.mocked(prisma.card.upsert);
@@ -45,7 +43,6 @@ const mockedProfiles = vi.mocked(getCardProfiles);
 const mockedProfile = vi.mocked(getCardProfile);
 const mockedImageCategories = vi.mocked(getImageFileCategories);
 const mockedSearch = vi.mocked(searchWikipediaTitles);
-const mockedWarm = vi.mocked(getCachedQuiz);
 
 const STORED_ROW = {
   id: 'card-1',
@@ -104,7 +101,7 @@ describe('a Wikipedia summary that did not arrive', () => {
   });
   it('keeps the text and picture a stored card already has', async () => {
     mockedUpsert.mockResolvedValue(STORED_ROW as never);
-    await persistProfile(blank as never, { warmQuiz: false });
+    await persistProfile(blank as never);
     const { update } = mockedUpsert.mock.calls[0]![0];
     for (const field of ['snippet', 'extract', 'imageUrl', 'displayTitle', 'isSensitive'])
       expect(update).not.toHaveProperty(field);
@@ -115,7 +112,7 @@ describe('a Wikipedia summary that did not arrive', () => {
 describe('a lookup that failed', () => {
   const stored = async (profile: object, fileCategories: string[]) => {
     mockedUpsert.mockResolvedValue(STORED_ROW as never);
-    await persistProfile({ ...PROFILE, ...profile } as never, { warmQuiz: false, fileCategories });
+    await persistProfile({ ...PROFILE, ...profile } as never, { fileCategories });
     return mockedUpsert.mock.calls.at(-1)![0].update;
   };
 
@@ -145,7 +142,6 @@ describe('getOrCreateWikiCard', () => {
     });
     expect(mockedProfile).not.toHaveBeenCalled();
     expect(mockedUpsert).not.toHaveBeenCalled();
-    expect(mockedWarm).not.toHaveBeenCalled();
   });
 
   it('normalises slugs before the lookup', async () => {
@@ -162,7 +158,7 @@ describe('getOrCreateWikiCard', () => {
     expect(mockedFind).not.toHaveBeenCalled();
   });
 
-  it('mints, persists and warms the quiz on a miss', async () => {
+  it('mints and persists on a miss', async () => {
     mockedFind.mockResolvedValue(null);
     mockedProfile.mockResolvedValue(PROFILE as never);
     mockedUpsert.mockResolvedValue({ ...STORED_ROW, id: 'card-9' } as never);
@@ -179,16 +175,6 @@ describe('getOrCreateWikiCard', () => {
     };
     expect(upsertArgs.create.snippet).toBe('English mathematician and writer.');
     expect(upsertArgs.create.extract).toBe('Ada Lovelace…');
-    // The quiz warms from the stored row so the minted card plays instantly.
-    expect(mockedWarm).toHaveBeenCalledOnce();
-    const [quizCard, count] = mockedWarm.mock.calls[0] as unknown as [
-      Record<string, unknown>,
-      number,
-    ];
-    expect(quizCard).toEqual(expect.objectContaining({ id: 'card-9', atk: 80 }));
-    expect(count).toBe(2);
-    // Minting a card must not queue paid trivia generation.
-    expect(mockedWarm.mock.calls[0]?.[4]).toEqual({ requestTrivia: false });
   });
 
   it('reuses the stored row when the canonical title already exists', async () => {
@@ -326,20 +312,10 @@ describe('persistProfile', () => {
 
   it('stores no picture for a photo filed under undressed minors', async () => {
     mockedUpsert.mockResolvedValue(STORED_ROW as never);
-    await persistProfile(PROFILE as never, { fileCategories: ['Topless girls'], warmQuiz: false });
+    await persistProfile(PROFILE as never, { fileCategories: ['Topless girls'] });
     const call = mockedUpsert.mock.calls.at(-1)![0];
     expect(call.create.imageUrl).toBeNull();
     expect(call.update.imageUrl).toBeNull();
-  });
-
-  it('skips the quiz warm-up when a bulk import asks it to', async () => {
-    mockedUpsert.mockResolvedValue(STORED_ROW as never);
-    mockedWarm.mockClear();
-    await persistProfile(PROFILE as never, { fileCategories: [], warmQuiz: false });
-    expect(mockedUpsert).toHaveBeenCalled();
-    expect(mockedWarm).not.toHaveBeenCalled();
-    await persistProfile(PROFILE as never, { fileCategories: [] });
-    expect(mockedWarm).toHaveBeenCalledTimes(1);
   });
 });
 

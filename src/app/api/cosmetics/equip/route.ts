@@ -10,6 +10,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { COSMETICS_SHOP_OPEN } from '@/lib/cosmetics-switch';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { equipCosmetic, validateEquipInput } from '@/lib/server/cosmetics';
 import { readBody } from '@/lib/server/read-body';
@@ -22,6 +23,9 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 export async function POST(request: Request) {
+  if (!COSMETICS_SHOP_OPEN) {
+    return NextResponse.json({ error: 'The shop is closed.' }, { status: 404 });
+  }
   const userId = await getCurrentUserId();
   if (!userId) {
     return fail('You must be signed in to equip cosmetics.', 401);

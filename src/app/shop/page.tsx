@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
 import { ShopView } from '@/components/shop-view';
+import { COSMETICS_SHOP_OPEN } from '@/lib/cosmetics-switch';
 
 export const metadata: Metadata = {
   title: 'Cosmetics Shop',
@@ -17,6 +19,7 @@ export default function ShopPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (!COSMETICS_SHOP_OPEN) redirect('/pack');
   return (
     <div className="space-y-6">
       <header>

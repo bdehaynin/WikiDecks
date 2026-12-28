@@ -18,9 +18,8 @@
  * ## Duels
  *
  * `dailyDuels` (3 FREE / 20 PRO per UTC day) caps the battle challenges a
- * player sends (`lib/server/wiki-battles.ts`) and the arena duels they start
- * (`consumeDuelAllowance`, `app/api/duels/match`). `dailyGroupBattles` caps
- * group battles hosted. Accepting or joining never counts.
+ * player sends (`lib/server/wiki-battles.ts`). `dailyGroupBattles` caps group
+ * battles hosted. Accepting or joining never counts.
  */
 
 export const SUBSCRIPTION_TIERS = ['FREE', 'PRO'] as const;
@@ -39,8 +38,8 @@ export interface TierLimits {
   /** Cards granted by each daily PRO pack claim. */
   proDailyPackSize: number;
   /**
-   * Battle challenges a player may SEND per UTC day (also the arena duels
-   * started per day). Accepting a challenge never counts.
+   * Battle challenges a player may SEND per UTC day. Accepting a challenge
+   * never counts.
    */
   dailyDuels: number;
   /** Group battles a player may HOST per UTC day. Joining never counts. */

@@ -322,24 +322,6 @@ export function collectionPath(query: CollectionQuery): string {
   return `/api/collection${qs ? `?${qs}` : ''}`;
 }
 
-/**
- * Buys a pack.
- *
- * The body deliberately carries only `packId` plus the single-use Turnstile
- * token: the server mints the seed, and sending one would be silently
- * ignored anyway.
- */
-export function purchasePack(
-  packId: string,
-  turnstileToken?: string | null,
-): Promise<PurchaseResult> {
-  return request<PurchaseResult>('/api/packs/purchase', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(turnstileToken ? { packId, turnstileToken } : { packId }),
-  });
-}
-
 /** Adapt a purchased card to the shape `WikiCard` renders. */
 export function toDisplayCard(card: PurchasedCard): DisplayCard {
   return {
@@ -1429,125 +1411,8 @@ export function getMarketStats(detail = false): Promise<MarketStats> {
 }
 
 // ---------------------------------------------------------------------------
-// Duels
+// Players
 // ---------------------------------------------------------------------------
-
-export interface DuelCardView {
-  id: string;
-  wikiTitle: string;
-  displayTitle: string;
-  snippet: string;
-  atk: number;
-  def: number;
-  rarity: RarityTier;
-  rarityLabel: string;
-  imageUrl: string | null;
-  pageviews: number;
-}
-
-export interface DuelQuizQuestion {
-  id: string;
-  prompt: string;
-  options: [string, string, string];
-}
-
-export interface DuelAllowanceState {
-  used: number;
-  limit: number;
-  resetsAt: string;
-}
-
-export interface DuelMatchRound {
-  challenger: DuelCardView;
-  opponent: DuelCardView;
-  questionCount: number;
-  quiz: DuelQuizQuestion[];
-}
-
-export interface DuelMatchResult {
-  duelId: string;
-  rounds: DuelMatchRound[];
-  isBot: boolean;
-  allowance: DuelAllowanceState;
-}
-
-export type DuelWinnerLabel = 'challenger' | 'opponent' | 'draw';
-
-export interface DuelRoundResult {
-  challengerScore: number;
-  opponentScore: number;
-  challengerCorrect: number | null;
-  winner: DuelWinnerLabel;
-}
-
-export interface DuelSubmitResult {
-  duelId: string;
-  replayed: boolean;
-  challengerScore: number;
-  opponentScore: number;
-  challengerCorrect?: number;
-  winner: DuelWinnerLabel;
-  winnerId: string | null;
-  rounds: DuelRoundResult[];
-  rewards?: {
-    winnerCoins: number;
-    loserCoins: number;
-    challengerGranted: number;
-    opponentGranted: number;
-  };
-}
-
-export interface DuelHistoryRound {
-  challengerTitle: string;
-  opponentTitle: string;
-  challengerScore: number;
-  opponentScore: number;
-  challengerCorrect: number | null;
-}
-
-export interface DuelHistoryEntry {
-  id: string;
-  status: string;
-  isBot: boolean;
-  opponent: string;
-  challengerCard: { displayTitle: string; rarity: string; rarityLabel: string } | null;
-  opponentCard: { displayTitle: string; rarity: string; rarityLabel: string } | null;
-  challengerScore: number;
-  opponentScore: number;
-  winner: DuelWinnerLabel | null;
-  rounds: DuelHistoryRound[] | null;
-  createdAt: string;
-}
-
-/**
- * Open a 3v3 duel. Send three ids - UserCard copy ids, or catalogue Card ids
- * resolved through the owned copies (unique per player), so ownership is
- * still proven server-side.
- */
-export function startDuel(
-  challengerCardIds: [string, string, string],
-  opponent: { type: 'bot' } | { type: 'player'; userId: string },
-): Promise<DuelMatchResult> {
-  return request<DuelMatchResult>('/api/duels/match', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ challengerCardIds, opponent }),
-  });
-}
-
-/** Submit per-round quiz answers; resolves the match and mints rewards. */
-export function submitDuelAnswers(duelId: string, answers: number[][]): Promise<DuelSubmitResult> {
-  return request<DuelSubmitResult>('/api/duels/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId, answers }),
-  });
-}
-
-/** Recent duels for the signed-in player. */
-export function getDuelHistory(limit = 20): Promise<{ duels: DuelHistoryEntry[] }> {
-  return request<{ duels: DuelHistoryEntry[] }>(`/api/duels/history?limit=${limit}`);
-}
 
 /** Player directory match with the caller's relationship to each row. */
 export function searchPlayers(q: string): Promise<{ players: PlayerSearchMatch[] }> {
@@ -1563,322 +1428,6 @@ export interface PlayerSearchMatch {
   /** Null when the player keeps their profile private. */
   cards: number | null;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
-}
-
-/** Resolve a username to a player id for PvP challenges. */
-export function lookupPlayer(
-  username: string,
-): Promise<{ id: string; username: string; isSelf: boolean }> {
-  return request<{ id: string; username: string; isSelf: boolean }>(
-    `/api/users/lookup?username=${encodeURIComponent(username)}`,
-  );
-}
-
-/** Read-only view of today's duel allowance (no write, never consumes). */
-export function getDuelAllowance(): Promise<DuelAllowanceState & { pro: boolean }> {
-  return request<DuelAllowanceState & { pro: boolean }>('/api/duels/allowance');
-}
-
-// ---------------------------------------------------------------------------
-// Tactical duels + group battles
-// ---------------------------------------------------------------------------
-
-export interface BattleCardFace {
-  userCardId: string;
-  cardId: string;
-  displayTitle: string;
-  imageUrl: string | null;
-  rarity: string;
-  rarityLabel: string;
-  atk: number;
-  def: number;
-  power: number;
-}
-
-export interface BattleQuestion {
-  id: string;
-  prompt: string;
-  options: string[];
-}
-
-export interface TacticalTurn {
-  attackUserCardId: string;
-  attackCard: BattleCardFace;
-  defenderHp: number;
-  questions: BattleQuestion[];
-  questionCount: number;
-}
-
-export interface TacticalDuelView {
-  id: string;
-  status: string;
-  challenger: { id: string; username: string };
-  opponent: { id: string; username: string };
-  challengerHp: number;
-  opponentHp: number;
-  challengerMaxHp: number;
-  opponentMaxHp: number;
-  challengerDeck: BattleCardFace[];
-  opponentDeck: BattleCardFace[];
-  usedCards: string[];
-  turnUserId: string | null;
-  winnerId: string | null;
-  openTurn: TacticalTurn | null;
-  turnOpen: boolean;
-  resolvedAt: string | null;
-  /** Closed after a day with no move, so no WikiCoins were paid. */
-  abandoned: boolean;
-}
-
-/** Challenge another player with a 3-copy deck. */
-export function createTacticalDuel(
-  opponentId: string,
-  deckIds: string[],
-): Promise<{ duelId: string }> {
-  return request('/api/battles/duel/create', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ opponentId, deckIds }),
-  });
-}
-
-/** Accept a challenge, fielding your own deck (you strike first). */
-export function acceptTacticalDuel(
-  duelId: string,
-  deckIds: string[],
-): Promise<{ duelId: string; challengerHp: number; opponentHp: number; turnUserId: string }> {
-  return request('/api/battles/duel/accept', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId, deckIds }),
-  });
-}
-
-/** Decline a challenge, or withdraw your own. */
-export function declineTacticalDuel(duelId: string): Promise<{ duelId: string; status: string }> {
-  return request('/api/battles/duel/decline', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId }),
-  });
-}
-
-export function cancelTacticalDuel(duelId: string): Promise<{ duelId: string; status: string }> {
-  return request('/api/battles/duel/cancel', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId }),
-  });
-}
-
-/** Field an unused deck card: issues its quiz for the defender. */
-export function playTacticalTurn(
-  duelId: string,
-  userCardId: string,
-): Promise<{ duelId: string; turn: TacticalTurn }> {
-  return request('/api/battles/duel/turn', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId, userCardId }),
-  });
-}
-
-export interface AnsweredTacticalTurn {
-  correct: number;
-  wrong: number;
-  damage: number;
-  challengerHp: number;
-  opponentHp: number;
-  over: boolean;
-  winnerId: string | null;
-  winnerSide: 'challenger' | 'opponent' | 'draw' | null;
-  challengerCoins: number;
-  opponentCoins: number;
-}
-
-/** Answer the open turn as the defender. */
-export function answerTacticalTurn(
-  duelId: string,
-  answers: number[],
-  attackUserCardId: string,
-): Promise<{ duelId: string; turn: AnsweredTacticalTurn }> {
-  return request('/api/battles/duel/answer', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ duelId, answers, attackUserCardId }),
-  });
-}
-
-/** One tactical duel for a participant. */
-export function getTacticalDuel(duelId: string): Promise<{ view: TacticalDuelView }> {
-  return request(`/api/battles/duel/${duelId}`);
-}
-
-/** Inbox (incoming/outgoing/active) for tactical duels. */
-export function listTacticalDuels(): Promise<{
-  incoming: Array<{
-    id: string;
-    status: string;
-    challenger: { id: string; username: string };
-    createdAt: string;
-  }>;
-  outgoing: Array<{
-    id: string;
-    status: string;
-    opponent: { id: string; username: string };
-    createdAt: string;
-  }>;
-  active: Array<{
-    id: string;
-    opponent: { id: string; username: string };
-    turnMine: boolean;
-    createdAt: string;
-  }>;
-}> {
-  return request('/api/battles/duels');
-}
-
-export interface RoomMemberView {
-  userId: string;
-  username: string;
-  ready: boolean;
-  score: number;
-  isHost: boolean;
-  card: BattleCardFace | null;
-}
-
-export interface RoomView {
-  id: string;
-  code: string;
-  status: string;
-  hostId: string;
-  isMember: boolean;
-  isHost: boolean;
-  members: RoomMemberView[];
-  round: {
-    index: number;
-    rounds: number;
-    attackCard: BattleCardFace | null;
-    questions: BattleQuestion[];
-    answered: boolean;
-    answersIn: number;
-    answersNeeded: number;
-  } | null;
-  leaderboard: Array<{
-    userId: string;
-    username: string;
-    score: number;
-    place: number;
-    payout: number | null;
-  }>;
-  myInvite: { id: string; status: string } | null;
-}
-
-/** Open a lobby, fielding one copy. Returns the join code. */
-export function createBattleRoom(userCardId: string): Promise<{ roomId: string; code: string }> {
-  return request('/api/battles/room/create', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userCardId }),
-  });
-}
-
-/** Take a lobby seat with one fielded copy. */
-export function joinBattleRoom(code: string, userCardId: string): Promise<{ roomId: string }> {
-  return request('/api/battles/room/join', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, userCardId }),
-  });
-}
-
-/** Toggle readiness, optionally swapping the fielded copy. */
-export function setRoomReady(
-  roomId: string,
-  ready: boolean,
-  userCardId?: string,
-): Promise<{ roomId: string; ready: boolean }> {
-  return request('/api/battles/room/ready', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(userCardId ? { roomId, ready, userCardId } : { roomId, ready }),
-  });
-}
-
-/** Launch a ready lobby (host only). */
-export function launchBattleRoom(roomId: string): Promise<{ roomId: string; rounds: number }> {
-  return request('/api/battles/room/launch', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roomId }),
-  });
-}
-
-/** Answer the live round. */
-export function answerBattleRound(
-  roomId: string,
-  answers: number[],
-  roundIndex: number,
-): Promise<{
-  roomId: string;
-  correct: number;
-  points: number;
-  score: number;
-  advanced: boolean;
-  completed: boolean;
-}> {
-  return request('/api/battles/room/answer', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roomId, answers, roundIndex }),
-  });
-}
-
-/** Invite a player to a lobby. */
-export function inviteToBattleRoom(
-  roomId: string,
-  inviteeId: string,
-): Promise<{ inviteId: string }> {
-  return request('/api/battles/room/invite', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roomId, inviteeId }),
-  });
-}
-
-/** Answer a room invite (accept fields a copy). */
-export function answerRoomInvite(
-  inviteId: string,
-  accept: boolean,
-  userCardId?: string,
-): Promise<{ roomId: string; status: string }> {
-  return request('/api/battles/room/invite/answer', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(userCardId ? { inviteId, accept, userCardId } : { inviteId, accept }),
-  });
-}
-
-/** One room: lobby, live battle or final board. */
-export function getBattleRoom(roomId: string): Promise<{ view: RoomView }> {
-  return request(`/api/battles/room/${roomId}`);
-}
-
-/** My seats plus pending invites. */
-export function listBattleRooms(): Promise<{
-  mine: Array<{ id: string; code: string; status: string; members: number }>;
-  invites: Array<{ id: string; roomCode: string; inviter: string; status: string }>;
-}> {
-  return request('/api/battles/rooms');
-}
-
-/** Cancel a lobby (host only). */
-export function cancelBattleRoom(roomId: string): Promise<{ roomId: string; status: string }> {
-  return request('/api/battles/room/cancel', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roomId }),
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2375,64 +1924,6 @@ export function openStandardBooster(
 }
 
 // ---------------------------------------------------------------------------
-// Cosmetics store
-// ---------------------------------------------------------------------------
-
-export interface CosmeticStoreItem {
-  id: string;
-  type: string;
-  slot: 'mat' | 'room' | null;
-  name: string;
-  description: string;
-  cssClass: string;
-  priceCoins: number | null;
-  priceCents: number | null;
-  isProExclusive: boolean;
-  owned: boolean;
-}
-
-export interface CosmeticsStore {
-  items: CosmeticStoreItem[];
-  equipped: { matId: string | null; roomBgId: string | null };
-}
-
-/** Catalogue with ownership and equipped slots. */
-export function getCosmetics(): Promise<CosmeticsStore> {
-  return request<CosmeticsStore>('/api/cosmetics');
-}
-
-/** Buy with coins, or start a Stripe Checkout for real-money items. */
-export function buyCosmetic(
-  cosmeticId: string,
-  charge?: ChargeQuote,
-): Promise<{
-  cosmeticId?: string;
-  coinsRemaining?: number;
-  sessionId?: string;
-  url?: string | null;
-}> {
-  return withSalesTerms(() =>
-    request('/api/cosmetics/buy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
-    }),
-  );
-}
-
-/** Equip an owned cosmetic into a slot. */
-export function equipCosmetic(
-  slot: 'mat' | 'room',
-  cosmeticId: string,
-): Promise<{ slot: string; cosmeticId: string }> {
-  return request('/api/cosmetics/equip', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ slot, cosmeticId }),
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
 
@@ -2445,7 +1936,6 @@ export interface FeedNotification {
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
-    | 'room_invite'
     | 'wishlist'
     | 'sale'
     | 'won'
@@ -3506,4 +2996,62 @@ export function claimFirstStep(
 /** Hide the first-steps checklist. */
 export function dismissFirstSteps(): Promise<{ ok: true }> {
   return request('/api/first-steps/dismiss', { method: 'POST' });
+}
+
+// ---------------------------------------------------------------------------
+// Cosmetics store
+// ---------------------------------------------------------------------------
+
+export interface CosmeticStoreItem {
+  id: string;
+  type: string;
+  slot: 'mat' | 'room' | null;
+  name: string;
+  description: string;
+  cssClass: string;
+  priceCoins: number | null;
+  priceCents: number | null;
+  isProExclusive: boolean;
+  owned: boolean;
+}
+
+export interface CosmeticsStore {
+  items: CosmeticStoreItem[];
+  equipped: { matId: string | null; roomBgId: string | null };
+}
+
+/** Catalogue with ownership and equipped slots. */
+export function getCosmetics(): Promise<CosmeticsStore> {
+  return request<CosmeticsStore>('/api/cosmetics');
+}
+
+/** Buy with coins, or start a Stripe Checkout for real-money items. */
+export function buyCosmetic(
+  cosmeticId: string,
+  charge?: ChargeQuote,
+): Promise<{
+  cosmeticId?: string;
+  coinsRemaining?: number;
+  sessionId?: string;
+  url?: string | null;
+}> {
+  return withSalesTerms(() =>
+    request('/api/cosmetics/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
+    }),
+  );
+}
+
+/** Equip an owned cosmetic into a slot. */
+export function equipCosmetic(
+  slot: 'mat' | 'room',
+  cosmeticId: string,
+): Promise<{ slot: string; cosmeticId: string }> {
+  return request('/api/cosmetics/equip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot, cosmeticId }),
+  });
 }

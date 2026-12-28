@@ -43,7 +43,6 @@ import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { cachedBoard } from './board-cache';
 import { keepReachedChests } from './guild-chest';
-import { SCORED_GROUP_ROOMS_SQL } from './battle-record';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -435,22 +434,16 @@ export interface MyGuild {
 }
 
 /**
- * Wins per user in the 1v1 modes: legacy duels, tactical duels, then the wiki
- * battles on /battle today - same wins as the Hall of Fame (`battle-record.ts`).
+ * Wins per user in the 1v1 battles, the same as the Hall of Fame counts
+ * (`battle-record.ts`).
  */
 async function duelWins(userIds: string[]): Promise<Map<string, number>> {
   if (userIds.length === 0) return new Map();
   const rows = await prisma.$queryRaw<Array<{ userId: string; won: bigint }>>`
-    SELECT won."userId", COUNT(*)::bigint AS won
-    FROM (
-      SELECT "winnerId" AS "userId" FROM duels WHERE "winnerId" = ANY(${userIds})
-      UNION ALL
-      SELECT "winnerId" FROM tactical_duels WHERE "winnerId" = ANY(${userIds})
-      UNION ALL
-      SELECT "scoredWinnerId" FROM wiki_battles
-      WHERE "scoredWinnerId" = ANY(${userIds})
-    ) AS won
-    GROUP BY won."userId"
+    SELECT "scoredWinnerId" AS "userId", COUNT(*)::bigint AS won
+    FROM wiki_battles
+    WHERE "scoredWinnerId" = ANY(${userIds})
+    GROUP BY "scoredWinnerId"
   `;
   return new Map(rows.map((row) => [row.userId, Number(row.won)]));
 }
@@ -1023,8 +1016,7 @@ interface RankedPlayerRow {
 /**
  * Ranks every player in one aggregate. All time: collection power (ATK + DEF
  * + rarity bonus per copy, as `collectionValue`) plus `DUEL_WIN_SCORE_POINTS`
- * per duel won (legacy, tactical, scored wiki battles and group battle wins,
- * see `battle-record.ts`). A season: the power of the cards acquired inside
+ * per battle won (see `battle-record.ts`). A season: the power of the cards acquired inside
  * `range` only, no win bounty. Accounts with nothing to rank are left out.
  */
 async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
@@ -1050,20 +1042,10 @@ async function queryRankedPlayers(range: { start: Date; end: Date } | null) {
       WHERE NOT ${seasonal} OR (uc."acquiredAt" >= ${from} AND uc."acquiredAt" < ${to})
       GROUP BY uc."userId"
     ), wins AS (
-      SELECT "userId", COUNT(*)::bigint AS duels_won
-      FROM (
-        SELECT "winnerId" AS "userId" FROM duels WHERE "winnerId" IS NOT NULL
-        UNION ALL
-        SELECT "winnerId" AS "userId" FROM tactical_duels WHERE "winnerId" IS NOT NULL
-        UNION ALL
-        SELECT "scoredWinnerId" AS "userId" FROM wiki_battles WHERE "scoredWinnerId" IS NOT NULL
-        UNION ALL
-        SELECT m."userId" FROM room_members m
-        JOIN (${SCORED_GROUP_ROOMS_SQL}) rooms ON rooms."roomId" = m."roomId"
-        WHERE m.score = rooms.top
-      ) won
-      WHERE NOT ${seasonal}
-      GROUP BY "userId"
+      SELECT "scoredWinnerId" AS "userId", COUNT(*)::bigint AS duels_won
+      FROM wiki_battles
+      WHERE "scoredWinnerId" IS NOT NULL AND NOT ${seasonal}
+      GROUP BY "scoredWinnerId"
     )
     SELECT u.id, u.username,
       COALESCE(u."lastSeenAt", u."createdAt") AS "lastSeen",

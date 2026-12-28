@@ -28,8 +28,6 @@ vi.mock('@/lib/server/email-notices', () => ({
 vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: vi.fn(),
-    tacticalDuel: { findFirst: vi.fn() },
-    roomMember: { findFirst: vi.fn() },
     auction: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
@@ -284,8 +282,6 @@ function liveAuction() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
-  vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue(null);
-  vi.mocked(prisma.roomMember.findFirst).mockResolvedValue(null);
   tx.user.findUnique.mockResolvedValue({ coins: 1000 });
 });
 
@@ -304,8 +300,8 @@ describe('createListing capacity races', () => {
     expect(tx.userCard.update).not.toHaveBeenCalled();
   });
 
-  it('refuses to escrow a copy fielded in an active duel', async () => {
-    vi.mocked(prisma.tacticalDuel.findFirst).mockResolvedValue({ id: 'duel' } as never);
+  it('refuses to escrow a copy fielded in an active battle', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'battle' }]);
     expect(
       await createListing('seller', {
         userCardId: 'copy-1',

@@ -11,6 +11,8 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { equipCosmetic } from '@/lib/server/cosmetics';
 import { POST } from './route';
 
+const shop = vi.hoisted(() => ({ COSMETICS_SHOP_OPEN: true }));
+vi.mock('@/lib/cosmetics-switch', () => shop);
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/cosmetics', async (importOriginal) => {
   const actual = (await (importOriginal as () => Promise<Record<string, unknown>>)()) as Record<
@@ -37,6 +39,13 @@ function post(body?: unknown): Request {
 }
 
 describe('POST /api/cosmetics/equip', () => {
+  it('answers 404 while the shop is shelved', async () => {
+    shop.COSMETICS_SHOP_OPEN = false;
+    mockedUserId.mockResolvedValue('u-1');
+    expect((await POST(post({ slot: 'mat', cosmeticId: 'mat-neon-cyberpunk' }))).status).toBe(404);
+    shop.COSMETICS_SHOP_OPEN = true;
+  });
+
   it('requires sign-in', async () => {
     expect((await POST(post({ slot: 'mat', cosmeticId: 'x' }))).status).toBe(401);
   });

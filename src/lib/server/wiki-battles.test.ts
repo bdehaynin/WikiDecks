@@ -189,8 +189,6 @@ function fakeTx() {
         return party;
       }),
     },
-    tacticalDuel: { findFirst: vi.fn(async () => null) },
-    roomMember: { findFirst: vi.fn(async () => null) },
     auction: { findFirst: vi.fn(async () => null) },
     userCard: {
       updateMany: vi.fn(async () => ({ count: 3 })),
