@@ -354,6 +354,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // A notice links to its card with `?q=`. The address is cleared once read, so
   // the same link works again after the player has moved on.
   const query = useSearchParams();
+  const { notify } = useToast();
   const askedSearch = query?.get('q') ?? null;
   const askedSales = query?.get('tab') === 'sales';
   const askedWon = query?.get('tab') === 'won';
@@ -537,12 +538,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       setError(null);
     } catch (cause) {
       if (request === boardRequestRef.current) {
-        setError(errorMessage(cause, 'Could not load more auctions.'));
+        // "error" only shows on an empty board: here the button would seem to do nothing.
+        notify(errorMessage(cause, 'Could not load more auctions.'));
       }
     } finally {
       setBoardLoadingMore(false);
     }
-  }, [rarity, sort, debouncedSearch]);
+  }, [rarity, sort, debouncedSearch, notify]);
 
   // Countdowns under an hour show seconds, so they must tick every second;
   // longer ones only show minutes and can refresh on the slow tick.
@@ -587,7 +589,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, [tab, marketStatsOpen, marketStats, marketStatsRetry]);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
-  const { notify } = useToast();
 
   const refreshListings = useCallback(async () => {
     setListingsLoading(true);

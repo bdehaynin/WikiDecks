@@ -43,6 +43,7 @@ import {
 } from '@/lib/catalog-url-state';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
@@ -337,11 +338,14 @@ export function IndexedCatalogView({
   );
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
-      <CatalogStatistics
-        counts={page?.countByRarity ?? {}}
-        total={page?.totalCount ?? 0}
-        busy={busy || (!page && !error)}
-      />
+      {/* Not loaded is not "0 cards found". */}
+      {error && !page ? null : (
+        <CatalogStatistics
+          counts={page?.countByRarity ?? {}}
+          total={page?.totalCount ?? 0}
+          busy={busy || !page}
+        />
+      )}
       <div className="panel space-y-4 p-4">
         <div className="flex flex-wrap gap-3">
           <label ref={searchBox} className="relative min-w-0 flex-1 basis-48 max-sm:basis-full">
@@ -433,13 +437,8 @@ export function IndexedCatalogView({
             </Link>
           }
         />
-      ) : error ? (
-        <p role="alert" className="panel border-red-400/40 p-4 text-red-700 dark:text-red-200">
-          {error}{' '}
-          <button className="btn-ghost ml-3" onClick={() => void load()}>
-            Retry
-          </button>
-        </p>
+      ) : error && !articles.length ? (
+        <LoadError message={error} onRetry={() => load()} />
       ) : null}
       {busy && !articles.length && !needsSignIn ? (
         <CardGridLoading size={gridSize} label="Loading catalog" />
@@ -479,6 +478,12 @@ export function IndexedCatalogView({
             ? ` (${formatNumber(articles.length - visibleArticles.length)} owned hidden)`
             : ''}
           .
+        </p>
+      ) : null}
+      {/* Down here, where "Show more" was tapped: above the cards nobody would see it. */}
+      {error && articles.length ? (
+        <p role="alert" className="text-center text-sm text-red-700 dark:text-red-200">
+          {error}
         </p>
       ) : null}
       {page?.nextCursor ? (

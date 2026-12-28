@@ -522,7 +522,7 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
     await screen.findByRole('dialog', { name: 'Pantheons of the World' });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: /search this collection/i }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: /search this set/i }), {
       target: { value: 'atom' },
     });
     await waitFor(() => {

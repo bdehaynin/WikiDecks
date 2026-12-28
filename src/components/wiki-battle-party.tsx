@@ -166,9 +166,11 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </button>
                   ) : (
                     <>
-                      <p className="text-xs text-blue-700 dark:text-blue-300">
-                        {formatCount(view.players.filter((p) => p.card).length, 'card')} proposed
-                      </p>
+                      {view.players.some((p) => p.card) ? (
+                        <p className="text-xs text-blue-700 dark:text-blue-300">
+                          {formatCount(view.players.filter((p) => p.card).length, 'card')} proposed
+                        </p>
+                      ) : null}
                       <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                         {view.players.map((p) => (
                           <li

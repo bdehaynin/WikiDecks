@@ -535,28 +535,32 @@ export function ProfileView({
       {profileTab === 'showcase' && (
         <>
           {/* -------------------------------------------------------------- Stats */}
-          <dl className="panel grid grid-cols-4 divide-x divide-surface-border py-2">
-            <StatTile
-              icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
-              label="Battles played"
-              value={profile.stats.duelsPlayed}
-            />
-            <StatTile
-              icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
-              label="Battles won"
-              value={profile.stats.duelsWon}
-            />
-            <StatTile
-              icon={<WikicoinIcon />}
-              label="Auctions won"
-              value={profile.stats.auctionsWon}
-            />
-            <StatTile
-              icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
-              label="Trades done"
-              value={profile.stats.tradesCompleted}
-            />
-          </dl>
+          {/* Four zeros say nothing about a player who has not started yet. */}
+          {profile.stats.duelsPlayed + profile.stats.auctionsWon + profile.stats.tradesCompleted >
+          0 ? (
+            <dl className="panel grid grid-cols-4 divide-x divide-surface-border py-2">
+              <StatTile
+                icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
+                label="Battles played"
+                value={profile.stats.duelsPlayed}
+              />
+              <StatTile
+                icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
+                label="Battles won"
+                value={profile.stats.duelsWon}
+              />
+              <StatTile
+                icon={<WikicoinIcon />}
+                label="Auctions won"
+                value={profile.stats.auctionsWon}
+              />
+              <StatTile
+                icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
+                label="Trades done"
+                value={profile.stats.tradesCompleted}
+              />
+            </dl>
+          ) : null}
 
           {/* ----------------------------------------------------------- Showcase */}
           {isSelf || profile.showcase.cards.length > 0 ? (

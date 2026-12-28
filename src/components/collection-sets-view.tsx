@@ -731,7 +731,7 @@ function SetCardsPopup({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Find a card…"
-              aria-label="Search this collection's cards"
+              aria-label="Search this set"
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </label>
@@ -744,7 +744,7 @@ function SetCardsPopup({
               selected={new Set(rarity ? [rarity] : [])}
               onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
               onClear={() => setRarity(null)}
-              label="Filter this collection by rarity"
+              label="Filter this set by rarity"
               shortOnPhones
             />
           </div>
@@ -793,8 +793,8 @@ function SetCardsPopup({
             {sorted.length > 0 && slotFilter === 'missing'
               ? 'Nothing missing here.'
               : sorted.length > 0 && slotFilter === 'owned'
-                ? 'No cards from this collection yet.'
-                : 'No cards match these filters in this collection.'}
+                ? 'No cards from this set yet.'
+                : 'No cards match these filters.'}
           </p>
         )}
         {cursor ? (

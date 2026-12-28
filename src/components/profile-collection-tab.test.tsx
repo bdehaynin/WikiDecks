@@ -124,7 +124,7 @@ describe('ProfileCollectionTab', () => {
     });
     render(<ProfileCollectionTab userId="u-pal" />);
     expect((await screen.findByLabelText('7 copies')).textContent).toBe('+6');
-    expect(screen.getByText('Showing 1 of 3 stacks.')).toBeTruthy();
+    expect(screen.getByText('Showing 1 of 3.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show more (2 remaining)' }));
     await waitFor(() =>
       expect(mockedInventory).toHaveBeenLastCalledWith(

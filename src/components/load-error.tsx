@@ -15,9 +15,12 @@ import { EmptyState } from './empty-state';
 export function LoadError({
   message,
   onRetry,
+  bare,
 }: {
   message: string;
   onRetry: () => void | Promise<void>;
+  /** Inside a panel already: no second box. */
+  bare?: boolean;
 }) {
   const [retrying, setRetrying] = useState(false);
 
@@ -46,6 +49,7 @@ export function LoadError({
       <EmptyState
         icon={<CloudOff className="h-9 w-9 text-ink-muted" aria-hidden />}
         title={message}
+        bare={bare}
         action={
           <button
             type="button"

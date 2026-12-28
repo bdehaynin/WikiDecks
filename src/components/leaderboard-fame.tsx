@@ -134,7 +134,7 @@ export function FameTab({
       </div>
 
       {error ? (
-        <LoadError message={error.error} onRetry={error.retry} />
+        <LoadError message={error.error} onRetry={error.retry} bare />
       ) : loading || !fame ? (
         // As tall as the board that comes, or on a phone the guilds below jump down with it.
         <div className="flex h-[70dvh] items-center justify-center xl:h-[30rem]" aria-busy="true">

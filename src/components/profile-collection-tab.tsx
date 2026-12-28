@@ -41,6 +41,8 @@ import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { EmptyState } from './empty-state';
+import { LoadError } from './load-error';
+import { useToast } from './toast-provider';
 import { useTagColors } from './tag-color-provider';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
@@ -64,6 +66,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const { colors: tagColors } = useTagColors();
   const [gridSize, setGridSize] = useCardGridSize();
   const requestId = useRef(0);
+  const { notify } = useToast();
 
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
@@ -98,13 +101,16 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
         setTotalCount(result.pileTotal ?? result.totalCount);
       } catch (cause) {
         if (currentRequest === requestId.current) {
-          setError(errorMessage(cause, 'Could not load that collection.'));
+          const message = errorMessage(cause, 'Could not load that collection.');
+          // Under the cards already shown, an error in their place would lose them.
+          if (append) notify(message, 'error');
+          else setError(message);
         }
       } finally {
         if (currentRequest === requestId.current) setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag, rarity, category, sort],
+    [userId, debouncedSearch, tag, rarity, category, sort, notify],
   );
 
   useEffect(() => {
@@ -206,15 +212,8 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
       </div>
 
       {error ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
-        >
-          {error}
-        </p>
-      ) : null}
-
-      {isLoading && cards.length === 0 ? (
+        <LoadError message={error} onRetry={() => load(0, false)} />
+      ) : isLoading && cards.length === 0 ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading collection</span>
@@ -255,7 +254,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             ))}
           </ul>
           <p className="text-center text-xs text-ink-muted">
-            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)} stacks.
+            Showing {formatNumber(cards.length)} of {formatNumber(totalCount)}.
           </p>
           {cards.length < totalCount ? (
             <div className="text-center">
