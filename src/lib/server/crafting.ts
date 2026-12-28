@@ -176,8 +176,6 @@ type Tx = Pick<
   | 'packDrawCounter'
   | 'packDrawSlot'
   | '$queryRaw'
-  | 'tacticalDuel'
-  | 'roomMember'
 >;
 
 const REWARD_SELECT = {

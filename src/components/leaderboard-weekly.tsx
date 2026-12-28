@@ -3,7 +3,7 @@
 /**
  * components/leaderboard-weekly.tsx
  * ---------------------------------------------------------------------------
- * The leaderboard's Weekly tab. Both weekly races sit side by side under one
+ * The weekly boards of the Rewards section. Both weekly races sit under one
  * clear name each, so nobody wonders which "weekly" board pays what:
  *
  * - "Your week": where the viewer stands in both races, the next reward and
@@ -16,12 +16,7 @@
 import Link from 'next/link';
 import { Clock, Package, Swords, Users } from 'lucide-react';
 
-import type {
-  LeaderboardGuild,
-  WeeklyContestBoard,
-  WeeklyLeaderboard,
-  WeeklyPlayerBoard,
-} from '@/lib/api-client';
+import type { LeaderboardGuild, WeeklyContestBoard, WeeklyPlayerBoard } from '@/lib/api-client';
 import { contestPrize, type ContestPrize } from '@/lib/contests';
 import { formatCount, formatNumber } from '@/lib/format';
 import {
@@ -47,7 +42,7 @@ import {
 
 import { RankedBoard, type BoardEntry } from './ranked-board';
 import { BoardRules, RankRow } from './rank-row';
-import { contestOpportunity, ThemeContest } from './weekly-contest';
+import { contestOpportunity } from './weekly-contest';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** How battle wins score this week, shared by the Battle race and guild boards. */
@@ -197,7 +192,7 @@ export function YourWeek({
   );
 }
 
-function BattleRace({
+export function BattleRace({
   weekly,
   selfId,
   scope,
@@ -360,46 +355,6 @@ export function EmptyBoard({ label }: { label: string }) {
   return (
     <div className="rounded-lg bg-surface-sunken px-4 py-10 text-center ring-1 ring-surface-border">
       <p className="text-sm text-ink-muted">{label}</p>
-    </div>
-  );
-}
-
-export function WeeklyTab({
-  data,
-  selfId,
-  scope,
-  friendIds,
-}: {
-  data: WeeklyLeaderboard;
-  selfId: string | null;
-  scope: LeaderboardScope;
-  friendIds: ReadonlySet<string>;
-}) {
-  return (
-    <div className="space-y-6">
-      {selfId ? <YourWeek weekly={data.weekly} contest={data.contest} /> : null}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        {data.weekly ? (
-          <BattleRace weekly={data.weekly} selfId={selfId} scope={scope} friendIds={friendIds} />
-        ) : (
-          <section className="panel space-y-3 p-4" aria-label="Battle race">
-            <EmptyBoard label="The Battle race is unavailable right now. Please try again soon." />
-          </section>
-        )}
-        {data.contest ? (
-          <ThemeContest
-            contest={data.contest}
-            selfId={selfId}
-            scope={scope}
-            friendIds={friendIds}
-          />
-        ) : (
-          <section className="panel space-y-3 p-4" aria-label="Theme contest">
-            <EmptyBoard label="The Theme contest is unavailable right now. Please try again soon." />
-          </section>
-        )}
-      </div>
-      {scope === 'everyone' ? <GuildsBoard guilds={data.guilds} /> : null}
     </div>
   );
 }

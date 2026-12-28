@@ -147,11 +147,9 @@ describe('getHallOfFame', () => {
     });
   });
 
-  it('counts wins from every 1v1 mode and leaves out empty accounts', async () => {
+  it('counts battle wins and leaves out empty accounts', async () => {
     await getHallOfFame(null, 'all', [], NOW);
     const sql = sqlOf(playerCalls()[0]!);
-    expect(sql).toContain('FROM duels');
-    expect(sql).toContain('FROM tactical_duels');
     expect(sql).toContain('FROM wiki_battles');
     expect(sql).toContain('"scoredWinnerId"');
     expect(sql).toContain('COALESCE(p.card_count, 0) > 0 OR COALESCE(w.duels_won, 0) > 0');

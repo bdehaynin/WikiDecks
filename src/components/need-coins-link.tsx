@@ -18,7 +18,7 @@ export function NeedCoinsLink() {
 
   if (purchaseLock) {
     return (
-      <Link href="/achievements" className={STYLE}>
+      <Link href="/rewards" className={STYLE}>
         Earn WikiCoins
       </Link>
     );

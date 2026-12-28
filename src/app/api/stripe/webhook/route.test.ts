@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   reverse: vi.fn(),
   holdCustomer: vi.fn(),
   receipt: vi.fn(),
-  cosmetic: vi.fn(),
   intent: vi.fn(),
   cancel: vi.fn(),
 }));
@@ -40,7 +39,6 @@ vi.mock('@/lib/server/purchase-receipts', () => ({ sendPurchaseReceipt: mocks.re
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { update: mocks.update, updateMany: mocks.updateMany, findUnique: mocks.user },
-    userCosmetic: { create: mocks.cosmetic },
     $transaction: mocks.transaction,
   },
 }));
@@ -589,25 +587,7 @@ describe('Stripe webhook', () => {
       expect(mocks.receipt).not.toHaveBeenCalled();
     });
 
-    it('sends the copy for a cosmetic and for the first PRO payment', async () => {
-      mocks.cosmetic.mockResolvedValue({});
-      mocks.constructEvent.mockReturnValue({
-        type: 'checkout.session.completed',
-        created: 1_800_000_000,
-        data: {
-          object: {
-            id: 'cs_mat',
-            payment_status: 'paid',
-            metadata: { kind: 'cosmetic', userId: 'user_test', cosmeticId: 'mat-gold' },
-          },
-        },
-      });
-      expect((await POST(request())).status).toBe(200);
-      expect(mocks.cosmetic).toHaveBeenCalledWith({
-        data: { userId: 'user_test', cosmeticId: 'mat-gold' },
-      });
-      expect(mocks.receipt).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'cosmetic' }));
-
+    it('sends the copy for the first PRO payment', async () => {
       mocks.constructEvent.mockReturnValue({
         type: 'checkout.session.completed',
         created: 1_800_000_000,

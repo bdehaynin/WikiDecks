@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   updateMany: vi.fn(),
   findReceipt: vi.fn(),
   findUser: vi.fn(),
-  findCosmetic: vi.fn(),
   send: vi.fn(),
 }));
 
@@ -19,7 +18,6 @@ vi.mock('@/lib/prisma', () => ({
       findUnique: mocks.findReceipt,
     },
     user: { findUnique: mocks.findUser },
-    cosmeticItem: { findUnique: mocks.findCosmetic },
   },
 }));
 vi.mock('@/lib/server/email', () => ({ sendEmail: mocks.send }));
@@ -117,21 +115,5 @@ describe('sendPurchaseReceipt', () => {
     expect(await run()).toBe('no_recipient');
     expect(mocks.send).not.toHaveBeenCalled();
     warn.mockRestore();
-  });
-
-  it('names the cosmetic that was bought', async () => {
-    mocks.findCosmetic.mockResolvedValue({ name: 'Gold mat' });
-    await run({
-      kind: 'cosmetic',
-      session: {
-        ...session,
-        metadata: { kind: 'cosmetic', userId: 'u1', cosmeticId: 'mat-gold' },
-      } as unknown as Stripe.Checkout.Session,
-    });
-    expect(mocks.findCosmetic).toHaveBeenCalledWith({
-      where: { id: 'mat-gold' },
-      select: { name: true },
-    });
-    expect((mocks.send.mock.calls[0]![0] as { subject: string }).subject).toContain('Gold mat');
   });
 });

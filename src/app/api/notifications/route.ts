@@ -5,8 +5,8 @@
  *
  * Aggregates actionable events from systems that already record them:
  * outbid auctions, incoming friend requests, incoming pending trades,
- * answers to my own trade offers (last 7 days),
- * tactical duel challenges and group-battle room invites. Guild invitations link to the guild inbox.
+ * answers to my own trade offers (last 7 days) and Wiki Battle challenges.
+ * Guild invitations link to the guild inbox.
  * PRO gifts received in the last 30 days appear too, weekly contest
  * prizes from the last 7 days (a winner's sealed PRO pack until it is
  * opened), and achievements reached but not yet
@@ -62,7 +62,6 @@ const NEEDS_ANSWER: ReadonlySet<NotificationItem['kind']> = new Set<Notification
   'trade_offer',
   'duel_challenge',
   'battle_turn',
-  'room_invite',
   'guild_invite',
   'contest_prize',
   'message',
@@ -77,7 +76,6 @@ export interface NotificationItem {
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
-    | 'room_invite'
     | 'wishlist'
     | 'sale'
     | 'won'
@@ -118,8 +116,6 @@ export async function GET() {
       friendRequests,
       tradeOffers,
       tradeAnswers,
-      challenges,
-      invites,
       wishlistLots,
       recentSales,
       recentWins,
@@ -201,28 +197,6 @@ export async function GET() {
           receiver: { select: { username: true, isBot: true } },
         },
         orderBy: { resolvedAt: 'desc' },
-        take: 20,
-      }),
-      prisma.tacticalDuel.findMany({
-        where: { opponentId: userId, status: 'CHALLENGED' },
-        select: {
-          id: true,
-          createdAt: true,
-          challenger: { select: { username: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      prisma.roomInvite.findMany({
-        // An invite to a room that has started or closed leads nowhere.
-        where: { inviteeId: userId, status: 'PENDING', room: { status: 'LOBBY' } },
-        select: {
-          id: true,
-          createdAt: true,
-          inviter: { select: { username: true } },
-          room: { select: { code: true } },
-        },
-        orderBy: { createdAt: 'desc' },
         take: 20,
       }),
       // Wanted articles currently on the block (not my own listings).
@@ -329,7 +303,7 @@ export async function GET() {
         orderBy: { createdAt: 'desc' },
         take: 7,
       }),
-      // Goals reached whose coins wait on the Achievements page.
+      // Goals reached whose coins wait on the Rewards page.
       prisma.userAchievement.findMany({
         where: { userId, claimedAt: null },
         select: { id: true, unlockedAt: true, achievement: { select: { code: true } } },
@@ -581,28 +555,6 @@ export async function GET() {
       });
     }
 
-    for (const challenge of challenges) {
-      notifications.push({
-        id: `duel:${challenge.id}`,
-        kind: 'duel_challenge',
-        title: `Duel challenge from ${challenge.challenger.username}`,
-        detail: 'Choose three cards to accept this challenge.',
-        href: '/duels',
-        createdAt: challenge.createdAt.toISOString(),
-      });
-    }
-
-    for (const invite of invites) {
-      notifications.push({
-        id: `room:${invite.id}`,
-        kind: 'room_invite',
-        title: `Battle room invite from ${invite.inviter.username}`,
-        detail: `Lobby ${invite.room.code} is waiting for a seat.`,
-        href: '/duels',
-        createdAt: invite.createdAt.toISOString(),
-      });
-    }
-
     for (const lot of wishlistLots) {
       notifications.push({
         id: `wishlist:${lot.id}`,
@@ -701,7 +653,7 @@ export async function GET() {
           detail: sealed
             ? `You won ${prize.coins.toLocaleString('en-US')} WikiCoins and a free PRO pack. Tap to open it on the Packs page.`
             : `You won ${prize.coins.toLocaleString('en-US')} WikiCoins and a free PRO pack, already opened.`,
-          href: sealed ? `/pack#${CONTEST_PRIZE_ANCHOR}` : '/leaderboard#contest',
+          href: sealed ? `/pack#${CONTEST_PRIZE_ANCHOR}` : '/rewards#contest',
           createdAt: prize.createdAt.toISOString(),
         });
         continue;
@@ -716,7 +668,7 @@ export async function GET() {
         kind: 'contest_prize',
         title: `You finished #${prize.rank} in the weekly contest`,
         detail: contestPrizeDetail(prize.coins, prize.prizeCardIds.length, names),
-        href: '/leaderboard#contest',
+        href: '/rewards#contest',
         createdAt: prize.createdAt.toISOString(),
       });
     }
@@ -737,8 +689,8 @@ export async function GET() {
           claimable.length === 1
             ? `Achievement unlocked: ${newest.def.name}`
             : `${claimable.length} achievements unlocked`,
-        detail: `Claim your ${coins.toLocaleString('en-US')} WikiCoins on the Achievements page.`,
-        href: '/achievements',
+        detail: `Claim your ${coins.toLocaleString('en-US')} WikiCoins on the Rewards page.`,
+        href: '/rewards/achievements',
         createdAt: newest.ready.unlockedAt.toISOString(),
       });
     }
@@ -762,7 +714,7 @@ export async function GET() {
         kind: 'message',
         title: `${count === 1 ? 'New message' : `${count} new messages`} from ${username}`,
         detail: 'Read it in Messages.',
-        href: `/messages?with=${row.senderId}`,
+        href: `/friends/messages?with=${row.senderId}`,
         createdAt: latest.toISOString(),
       });
     }

@@ -21,7 +21,7 @@ import { giftDurationLabel } from '@/lib/pro-gifts';
 import { getCoinBundle, PACK_RECHARGE_LABEL, PACK_RECHARGE_PACKS } from '@/lib/products';
 import { emailDocument } from '@/lib/email-document';
 
-export type PurchaseKind = 'coins' | 'packs' | 'cosmetic' | 'pro' | 'pro_gift';
+export type PurchaseKind = 'coins' | 'packs' | 'pro' | 'pro_gift';
 
 export interface ContractEmailInput {
   kind: PurchaseKind;
@@ -30,8 +30,6 @@ export interface ContractEmailInput {
   orderReference: string;
   /** Stripe metadata, read for the coin bundle and accepted terms version. */
   metadata: Record<string, string>;
-  /** Name of the cosmetic item, for `kind: 'cosmetic'`. */
-  cosmeticName?: string | null;
   /** Amount charged and tax, in the currency's smallest unit. */
   amountTotal: number;
   amountTax: number;
@@ -86,8 +84,6 @@ export function describePurchase(input: ContractEmailInput): string {
     }
     case 'packs':
       return `${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} standard boosters)`;
-    case 'cosmetic':
-      return input.cosmeticName ? `Cosmetic item: ${input.cosmeticName}` : 'Cosmetic item';
     case 'pro':
       return 'WikiDecks PRO, monthly subscription';
     case 'pro_gift': {

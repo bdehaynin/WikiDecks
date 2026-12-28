@@ -83,7 +83,7 @@ afterEach(() => {
 
 describe('AppShell top bar', () => {
   it('offers visitors a way to sign in, and only them', () => {
-    currentPath = '/leaderboard';
+    currentPath = '/rewards';
     shell();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
     cleanup();
@@ -126,7 +126,7 @@ describe('AppShell bottom navigation', () => {
   });
 
   it('highlights More on pages reached through the More menu', () => {
-    for (const path of ['/guilds', '/trades', '/achievements', '/settings', '/pro']) {
+    for (const path of ['/guilds', '/trades', '/rewards/achievements', '/settings', '/pro']) {
       currentPath = path;
       shell();
       const more = bottomNav().getByRole('button', { name: /more navigation/i });
@@ -168,13 +168,11 @@ describe('AppShell bottom navigation', () => {
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
     const links = within(menu).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/achievements',
-      '/leaderboard',
+      '/rewards',
       '/catalog',
       '/trades',
       '/guilds',
       '/friends',
-      '/messages',
       '/profile',
       '/settings',
       '/pro',
@@ -200,7 +198,7 @@ describe('AppShell bottom navigation', () => {
     expect(menuNav.parentElement?.className).toMatch(/overflow-y-auto/);
     expect(menuNav.parentElement?.className).toMatch(/max-h-/);
     expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
-    expect(within(menu).getAllByRole('link')).toHaveLength(10);
+    expect(within(menu).getAllByRole('link')).toHaveLength(8);
 
     expect(within(menu).getByRole('link', { name: /go pro/i })).toBeTruthy();
     expect(within(menu).queryByRole('button', { name: 'Sign out' })).toBeNull();
@@ -272,7 +270,7 @@ describe('AppShell on a tablet', () => {
     expect(nav.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/pack',
       '/battle',
-      '/achievements',
+      '/rewards',
       '/collection',
       '/catalog',
       '/trades',
@@ -289,12 +287,12 @@ describe('AppShell on a tablet', () => {
       within(menu)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
-    ).toEqual(['/leaderboard', '/messages', '/profile', '/settings', '/pro']);
+    ).toEqual(['/profile', '/settings', '/pro']);
   });
 });
 
 describe('AppShell rewards badge', () => {
-  it('marks More and the Achievements link when rewards wait to be claimed', async () => {
+  it('marks More and the Rewards link when rewards wait to be claimed', async () => {
     summary.ready = 3;
     shell();
     const nav = within(screen.getByRole('navigation', { name: /primary/i }));
@@ -302,7 +300,7 @@ describe('AppShell rewards badge', () => {
 
     fireEvent.click(nav.getByRole('button', { name: /more navigation/i }));
     const menu = screen.getByRole('dialog', { name: /more navigation/i });
-    expect(within(menu).getByRole('link', { name: /achievements, 3 rewards ready/i })).toBeTruthy();
+    expect(within(menu).getByRole('link', { name: /rewards, 3 rewards ready/i })).toBeTruthy();
   });
 
   it('shows no badge when nothing waits', async () => {

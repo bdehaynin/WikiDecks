@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
-  tactical: vi.fn(),
-  room: vi.fn(),
   copy: vi.fn(),
   auction: vi.fn(),
   trade: vi.fn(),
@@ -14,8 +12,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/prisma', () => {
   const tx = {
     $queryRaw: mocks.queryRaw,
-    tacticalDuel: { findFirst: mocks.tactical },
-    roomMember: { findFirst: mocks.room },
     userCard: { findUnique: mocks.copy, delete: mocks.delete },
     auction: { findFirst: mocks.auction },
     tradeCard: { findFirst: mocks.trade },
@@ -29,8 +25,6 @@ import { dustUserCard } from './dusting';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.queryRaw.mockResolvedValue([]);
-  mocks.tactical.mockResolvedValue({ id: 'duel' });
-  mocks.room.mockResolvedValue(null);
   mocks.copy.mockResolvedValue({
     id: 'copy-1',
     userId: 'player',
@@ -51,7 +45,6 @@ describe('dustUserCard battle lock', () => {
       isFavorite: true,
       user: { showcaseCards: [] },
     });
-    mocks.tactical.mockResolvedValue(null);
     mocks.update.mockResolvedValue({ coins: 101 });
     expect(await dustUserCard('player', 'copy-1')).toEqual({ kind: 'locked', reason: 'FAVORITE' });
     expect(mocks.delete).not.toHaveBeenCalled();
@@ -71,6 +64,7 @@ describe('dustUserCard battle lock', () => {
   });
 
   it('does not delete or credit a copy fielded in an active battle', async () => {
+    mocks.queryRaw.mockResolvedValue([{ id: 'battle' }]);
     expect(await dustUserCard('player', 'copy-1')).toEqual({
       kind: 'locked',
       reason: 'IN_BATTLE',
@@ -90,7 +84,6 @@ describe('dustUserCard payout', () => {
       user: { showcaseCards: [] },
       card: { rarity: 'LEGENDARY' },
     });
-    mocks.tactical.mockResolvedValue(null);
     mocks.update.mockResolvedValue({ coins: 600 });
     expect(await dustUserCard('player', 'copy-1')).toEqual({
       kind: 'ok',

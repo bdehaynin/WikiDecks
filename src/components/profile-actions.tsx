@@ -155,7 +155,7 @@ export function ProfileActions({
       ) : null}
       {canMessage ? (
         <Link
-          href={`/messages?with=${encodeURIComponent(userId)}`}
+          href={`/friends/messages?with=${encodeURIComponent(userId)}`}
           className="btn-ghost !px-3 !py-1.5 text-sm"
         >
           <MessageCircle className="h-4 w-4" aria-hidden />

@@ -5,7 +5,7 @@ import { rotatingPacksOnSale } from '@/lib/packs/rotation';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
 
 import { PackShowcase } from '@/components/pack-carousel';
-import { FirstStepsBanner } from '@/components/first-steps-banner';
+import { FirstSteps } from '@/components/first-steps-list';
 import { PackOddsModal } from '@/components/pack-odds-modal';
 import { PackHelpProvider } from '@/components/pack-help-context';
 import { RecapChip } from '@/components/season-recap-story';
@@ -49,7 +49,7 @@ export default async function PackPage() {
     <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col xl:[html[data-season=holidays]_&]:min-h-[calc(100dvh-10.5rem)]">
       {/* The app opens here, and a pack only opens once their number is known: ask for it early. */}
       <script dangerouslySetInnerHTML={{ __html: askEarlyScript(BOOSTERS_PATH) }} />
-      <FirstStepsBanner />
+      <FirstSteps page="pack" />
       <PackHelpProvider>
         <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] [background:var(--stage-bg)] [box-shadow:var(--shadow-raised-lg)] sm:rounded-3xl">
           {/* The theme's diagonal lavender split, spanning the full stage.
@@ -74,7 +74,7 @@ export default async function PackPage() {
             <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
             <div className="mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
               <PackOddsModal thresholds={thresholds} />
-              {/* A newcomer on the first-visit guide has no season to look back on. */}
+              {/* A newcomer with no pack opened yet has no season to look back on. */}
               <div className="contents group-has-[[data-first-visit-guide]]/packs:hidden">
                 <RecapChip />
               </div>

@@ -87,7 +87,6 @@ export function campaignPopupAllowedOn(pathname: string | null | undefined): boo
   const blocked = [
     '/pack',
     '/battle',
-    '/duels',
     '/login',
     '/register',
     '/forgot-password',

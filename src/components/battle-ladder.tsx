@@ -1,7 +1,7 @@
 /**
  * components/battle-ladder.tsx
  * ---------------------------------------------------------------------------
- * Ranked Wiki Battle ladder UI: the season board (leaderboard tab), the
+ * Ranked Wiki Battle ladder UI: the season board (Rankings tab), the
  * viewer's standing line (battle hub) and the rating change shown on a
  * finished battle. Rules live in `lib/battle-rating.ts`.
  */
@@ -9,12 +9,7 @@
 import Link from 'next/link';
 import { Crown, Swords, Trophy } from 'lucide-react';
 
-import {
-  QUICK_MATCH_UNRATED_NOTE,
-  RATED_GAMES_PER_PAIR,
-  seasonLabel,
-  type BattleRatingResult,
-} from '@/lib/battle-rating';
+import { RATED_GAMES_PER_PAIR, seasonLabel, type BattleRatingResult } from '@/lib/battle-rating';
 import type { BattleLadder, LadderEntry } from '@/lib/server/battle-ladder';
 import { formatNumber } from '@/lib/format';
 import { earnsMedal, formatTimeLeft, type LeaderboardScope } from '@/lib/leaderboard-hints';
@@ -47,23 +42,15 @@ export function RatingChange({
   );
 }
 
-/** Why a finished battle did not move the ladder, when it did not. */
-export function UnratedNote({
-  result,
-  attacks,
-}: {
-  result: BattleRatingResult | null | undefined;
-  attacks: number;
-}) {
-  let text: string | null = null;
-  if (result && !result.rated && result.reason === 'practice') {
-    text = QUICK_MATCH_UNRATED_NOTE;
-  } else if (result && !result.rated) {
-    text = `Unrated: these two players have already played ${RATED_GAMES_PER_PAIR} ranked battles in ${seasonLabel(result.season)}.`;
-  } else if (!result && attacks === 0) {
-    text = 'Unrated: the battle ended before the first attack was answered.';
-  }
-  return text ? <p className="text-xs text-ink-muted">{text}</p> : null;
+/** Why a battle between two players did not move their ratings, when it did not. */
+export function UnratedNote({ result }: { result: BattleRatingResult | null | undefined }) {
+  if (!result || result.rated || result.reason === 'practice') return null;
+  return (
+    <p className="text-xs text-ink-muted">
+      Unrated: these two players have already played {RATED_GAMES_PER_PAIR} ranked battles in{' '}
+      {seasonLabel(result.season)}.
+    </p>
+  );
 }
 
 export interface LadderStanding {
@@ -74,31 +61,21 @@ export interface LadderStanding {
   rank: number | null;
 }
 
-/** The viewer's ladder standing, shown in the battle hub. */
+/**
+ * The viewer's ladder standing, shown in the battle hub once they are on it: an empty ladder is
+ * not advertised.
+ */
 export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
+  if (standing.rank === null) return null;
   return (
     <p className="mt-2 flex items-start gap-2 text-xs text-ink-secondary">
       <Trophy className="mt-px h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden />
       <span>
         Battle ladder, {standing.label}:{' '}
-        {standing.rank !== null ? (
-          <>
-            <span className="font-semibold tabular-nums text-ink">
-              {formatNumber(standing.rating)}
-            </span>{' '}
-            · rank #{formatNumber(standing.rank)}
-          </>
-        ) : (
-          <>
-            you start at{' '}
-            <span className="font-semibold tabular-nums text-ink">
-              {formatNumber(standing.rating)}
-            </span>
-            . Finish a battle against another player to join.
-          </>
-        )}{' '}
+        <span className="font-semibold tabular-nums text-ink">{formatNumber(standing.rating)}</span>{' '}
+        · rank #{formatNumber(standing.rank)}{' '}
         <Link
-          href="/leaderboard#ladder"
+          href="/rewards/rankings"
           className="whitespace-nowrap font-medium text-ink-accent hover:underline"
         >
           View ladder

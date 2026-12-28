@@ -13,7 +13,7 @@
  *     repeated and too specific ones (exact dates and figures), and stores only the shortfall needed to reach the
  *     card's pool size (idempotent re-runs). Pools grow with rarity
  *     (`TRIVIA_POOL_PER_RARITY`) so a card plays differently each time.
- *   - **Reads** (`loadTriviaQuizzes`): called from duel code. One round trip
+ *   - **Reads** (`loadTriviaQuizzes`): called from battle code. One round trip
  *     reads a deck's pools and the answering player's history
  *     (`TriviaSeen`); `pickTrivia` serves unseen questions first, easiest
  *     to hardest, and `markTriviaSeen` records them. No network call to
@@ -1066,7 +1066,7 @@ export async function generateTriviaForCard(options: {
 }
 
 // ---------------------------------------------------------------------------
-// Reads (duels)
+// Reads (battles)
 // ---------------------------------------------------------------------------
 
 function shuffle<T>(items: readonly T[], random: () => number): T[] {
@@ -1107,10 +1107,9 @@ function toRecord(row: {
 
 /**
  * Reads up to `count` pre-generated questions for a card, in random order.
- * No network call and no LLM - this is the only thing live duels should
+ * No network call and no LLM - this is the only thing a live battle should
  * call. Returns fewer than `count` (or none) when the cache hasn't been
- * backfilled for this card yet; callers should fall back to the existing
- * algorithmic quiz (`generateBattleQuiz` in `lib/battles.ts`) in that case.
+ * backfilled for this card yet.
  */
 export async function getTriviaQuestions(
   cardId: string,

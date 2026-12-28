@@ -21,7 +21,7 @@ it('recognises the links players send to friends', () => {
 });
 
 it('says which page asked for the sign-in', () => {
-  expect(signInLine('/leaderboard')).toBe('Sign in to see the leaderboard.');
+  expect(signInLine('/rewards')).toBe('Sign in to see your rewards.');
   expect(signInLine('/battle/abc?x=1')).toBe('Sign in to battle.');
   for (const path of [null, '/', '/card/abc', '/guilds?invite=abc', '/profile?userId=abc']) {
     expect(signInLine(path)).toBeNull();

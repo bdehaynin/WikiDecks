@@ -51,7 +51,7 @@ export interface AchievementSnapshot {
   hasDuplicate: boolean;
   tradesAccepted: number;
   duelWins: number;
-  /** Most-recent-first 1v1 outcomes (legacy duels as challenger, tactical and wiki battles). */
+  /** Most-recent-first 1v1 outcomes. */
   recentDuels: boolean[];
   auctionsSold: number;
   auctionsWon: number;
@@ -294,7 +294,7 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     prisma.trade.count({
       where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
     }),
-    // Legacy, tactical and wiki battle wins, on the same terms as their points.
+    // Battle wins, on the same terms as their points.
     collectBattleRecord(userId),
     prisma.auction.count({
       where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },

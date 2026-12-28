@@ -198,7 +198,7 @@ describe('guild dashboard flows', () => {
     expect(within(dialog).queryByRole('button', { name: 'Leave the guild' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }));
     expect(screen.getByRole('link', { name: 'Message' }).getAttribute('href')).toBe(
-      '/messages?with=friend',
+      '/friends/messages?with=friend',
     );
     const confirm = vi.spyOn(window, 'confirm');
     expect(screen.getByText('0 pts this week · 2 cards · 0 battle wins')).toBeTruthy();

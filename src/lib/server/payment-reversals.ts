@@ -10,8 +10,6 @@
  * - **Coins / pack recharges:** the share of the purchase matching the share
  *   of the charge refunded, rounded down in the player's favour. The balance
  *   never goes below zero; anything already spent is a *shortfall*.
- * - **Stripe-bought cosmetics:** removed (and unequipped) on a full refund or
- *   a dispute; a partial refund keeps the item.
  * - **PRO:** nothing here. Cancelling the subscription sends the usual
  *   `customer.subscription.*` events, which already revoke access.
  *
@@ -48,7 +46,7 @@ export class PaymentHoldError extends Error {
 }
 
 export interface ReversalOutcome {
-  kind: 'coins' | 'packs' | 'cosmetic' | 'pro' | 'pro_gift' | 'none';
+  kind: 'coins' | 'packs' | 'pro' | 'pro_gift' | 'none';
   userId: string | null;
   /** Coins or packs newly taken back by this delivery. */
   reversed: number;
@@ -104,24 +102,6 @@ export async function reverseCheckoutSession(
       return reverseBalance('coins', session.id, fraction, hold);
     case 'packs':
       return reverseBalance('packs', session.id, fraction, hold);
-    case 'cosmetic': {
-      const cosmeticId = metadata.cosmeticId;
-      if (!userId || !cosmeticId) return NOTHING;
-      if (fraction < 1 && !hold) return { ...NOTHING, kind: 'cosmetic', userId };
-      await prisma.$transaction(async (tx) => {
-        await tx.userCosmetic.deleteMany({ where: { userId, cosmeticId } });
-        await tx.user.updateMany({
-          where: { id: userId, equippedMatId: cosmeticId },
-          data: { equippedMatId: null },
-        });
-        await tx.user.updateMany({
-          where: { id: userId, equippedRoomBgId: cosmeticId },
-          data: { equippedRoomBgId: null },
-        });
-        if (hold) await placeHold(tx, userId);
-      });
-      return { kind: 'cosmetic', userId, reversed: 1, shortfall: 0, held: hold };
-    }
     case 'pro_gift': {
       // The buyer is `userId`; the PRO time sits on the friend's account.
       if (fraction < 1 && !hold) return { ...NOTHING, kind: 'pro_gift', userId };

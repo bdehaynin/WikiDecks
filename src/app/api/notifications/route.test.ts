@@ -17,9 +17,7 @@ vi.mock('@/lib/prisma', () => ({
     bid: { findMany: vi.fn() },
     friendship: { findMany: vi.fn(), count: vi.fn() },
     trade: { findMany: vi.fn() },
-    tacticalDuel: { findMany: vi.fn() },
     wikiBattle: { findMany: vi.fn() },
-    roomInvite: { findMany: vi.fn() },
     guildInvitation: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },
     proGift: { findMany: vi.fn() },
@@ -37,8 +35,6 @@ const mockedUserId = vi.mocked(getCurrentUserId);
 const mockedBids = vi.mocked(prisma.bid.findMany);
 const mockedFriendships = vi.mocked(prisma.friendship.findMany);
 const mockedTrades = vi.mocked(prisma.trade.findMany);
-const mockedChallenges = vi.mocked(prisma.tacticalDuel.findMany);
-const mockedInvites = vi.mocked(prisma.roomInvite.findMany);
 const mockedWishlistLots = vi.mocked(prisma.auction.findMany);
 
 function auctionBid(
@@ -67,9 +63,7 @@ beforeEach(() => {
   mockedBids.mockResolvedValue([]);
   mockedFriendships.mockResolvedValue([]);
   mockedTrades.mockResolvedValue([]);
-  mockedChallenges.mockResolvedValue([]);
   vi.mocked(prisma.wikiBattle.findMany).mockResolvedValue([]);
-  mockedInvites.mockResolvedValue([]);
   vi.mocked(prisma.guildInvitation.findMany).mockResolvedValue([]);
   mockedWishlistLots.mockResolvedValue([]);
   vi.mocked(prisma.proGift.findMany).mockResolvedValue([]);
@@ -107,37 +101,18 @@ describe('GET /api/notifications', () => {
         offeredCards: [{ side: 'SENDER' }, { side: 'RECEIVER' }],
       },
     ] as never);
-    mockedChallenges.mockResolvedValue([
-      {
-        id: 'd-1',
-        createdAt: new Date('2026-10-08T14:00:00Z'),
-        challenger: { username: 'Rival' },
-      },
-    ] as never);
-    mockedInvites.mockResolvedValue([
-      {
-        id: 'i-1',
-        createdAt: new Date('2026-10-08T10:00:00Z'),
-        inviter: { username: 'Host' },
-        room: { code: 'WK-89A2' },
-      },
-    ] as never);
-
     const res = await GET();
     const body = (await res.json()) as {
       notifications: Array<{ id: string; kind: string; href: string }>;
     };
     expect(body.notifications.map((item) => item.id)).toEqual([
-      'duel:d-1',
       'friend:f-1',
       'outbid:a-out',
       'trade:t-1',
-      'room:i-1',
     ]);
     expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe(
       '/auctions?q=Lost%20Card',
     );
-    expect(body.notifications.find((item) => item.id === 'duel:d-1')?.href).toBe('/duels');
   });
 
   it('keeps room for news when many friend requests wait for an answer', async () => {
@@ -331,7 +306,7 @@ describe('weekly contest prizes', () => {
         id: 'contest_prize:r1',
         kind: 'contest_prize',
         title: 'You finished #2 in the weekly contest',
-        href: '/leaderboard#contest',
+        href: '/rewards#contest',
       }),
     ]);
     expect(body.notifications[0].detail).toBe(
@@ -433,7 +408,7 @@ it('lists achievements reached but not claimed, and skips retired codes', async 
     expect.objectContaining({
       id: 'achievement_ready:ua1',
       title: 'Achievement unlocked: Duelist',
-      href: '/achievements',
+      href: '/rewards/achievements',
     }),
   ]);
   expect(vi.mocked(prisma.userAchievement.findMany).mock.calls[0]![0]).toMatchObject({
@@ -472,7 +447,7 @@ it('has one line per player who wrote something still unread', async () => {
     expect.objectContaining({
       kind: 'message',
       title: '3 new messages from bob',
-      href: '/messages?with=u-bob',
+      href: '/friends/messages?with=u-bob',
     }),
   ]);
 });
