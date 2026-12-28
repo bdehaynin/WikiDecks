@@ -72,7 +72,7 @@ function memberStats(m: MyGuild['roster'][number]): string {
   return [
     formatCount(m.cardCount, 'card'),
     m.duelsWon > 0 ? formatCount(m.duelsWon, 'win') : null,
-    m.score > 0 ? `${formatNumber(m.score)} pts this week` : null,
+    m.score > 0 ? `${formatNumber(m.score)} pts this week`.replaceAll(' ', '\u00a0') : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -634,9 +634,9 @@ export function GuildHubDashboard({
               </p>
             ) : null}
           </section>
-          <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
+          <section className="panel space-y-3 p-5" aria-label="Card requests">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-ink">Wishlist</h3>
+              <h3 className="font-semibold text-ink">Card requests</h3>
               <button className="btn-primary" onClick={() => setModal('wishlist')}>
                 Request a card
               </button>
@@ -943,13 +943,13 @@ export function GuildHubDashboard({
                 <ul className="list-disc space-y-1 pl-5">
                   {lastPlayer ? (
                     <li>
-                      You are its last player, so the guild, its chat and its wishlist are deleted
-                      for good.
+                      You are its last player, so the guild, its chat and its card requests are
+                      deleted for good.
                     </li>
                   ) : (
                     <>
-                      <li>You lose access to the guild chat, chest and wishlist.</li>
-                      <li>The cards you asked for on the guild wishlist are removed.</li>
+                      <li>You lose access to the guild chat, chest and card requests.</li>
+                      <li>Your card request is removed.</li>
                     </>
                   )}
                   {lastPlayer ? null : (
