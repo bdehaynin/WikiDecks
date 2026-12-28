@@ -278,11 +278,9 @@ export function TradesView() {
                 <Check className="hidden h-4 w-4 sm:block" aria-hidden />
               )}
               {entry.label}
-              {buckets[entry.id].length > 0 ? (
-                <span className="font-mono text-xs tabular-nums">
-                  {buckets[entry.id].length}
-                  {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
-                </span>
+              {/* What is open is worth a number; the past is not. */}
+              {entry.id !== 'history' && buckets[entry.id].length > 0 ? (
+                <span className="font-mono text-xs tabular-nums">{buckets[entry.id].length}</span>
               ) : null}
             </button>
           ))}
