@@ -469,6 +469,7 @@ export function GuildHubDashboard({
   const wishes = [...(home?.wishlist ?? [])].sort(
     (a, b) => Number(Boolean(b.copyId)) - Number(Boolean(a.copyId)),
   );
+  const hasRequest = wishes.some((w) => w.userId === selfId);
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
   const wantedFriend = inviteSearch.trim().toLocaleLowerCase();
   const matchingFriends = inviteableFriends.filter((friend) =>
@@ -637,8 +638,12 @@ export function GuildHubDashboard({
           <section className="panel space-y-3 p-5" aria-label="Card requests">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-ink">Card requests</h3>
-              <button className="btn-primary" onClick={() => setModal('wishlist')}>
-                Request a card
+              {/* One request at a time: a second one takes the place of the first. */}
+              <button
+                className={hasRequest ? 'btn-ghost' : 'btn-primary'}
+                onClick={() => setModal('wishlist')}
+              >
+                {hasRequest ? 'Change request' : 'Request a card'}
               </button>
             </div>
             <p className="text-xs text-ink-muted">
@@ -1303,10 +1308,11 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-surface-border px-4 py-3 sm:px-5">
-        <p className="min-w-0 truncate text-sm text-ink-muted" aria-live="polite">
+        {/* No room on a phone, where the marked card says it. */}
+        <p className="min-w-0 truncate text-sm text-ink-muted max-sm:sr-only" aria-live="polite">
           {selected ? `Selected: ${selected.displayTitle}` : null}
         </p>
-        <div className="flex shrink-0 gap-2">
+        <div className="ml-auto flex shrink-0 gap-2">
           <button type="button" className="btn-ghost" disabled={saving} onClick={onClose}>
             Cancel
           </button>
