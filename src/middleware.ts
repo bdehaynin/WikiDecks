@@ -82,6 +82,7 @@ export const MEMBER_SECTIONS = new Set([
   'recap',
   'rewards',
   'settings',
+  'shop',
   'trades',
 ]);
 

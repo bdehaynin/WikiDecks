@@ -5,6 +5,7 @@ const tx = vi.hoisted(() => ({
   coinPurchase: { update: vi.fn() },
   packRecharge: { update: vi.fn() },
   user: { update: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
+  userCosmetic: { deleteMany: vi.fn() },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -133,6 +134,25 @@ describe('reverseCheckoutSession', () => {
     rows(null);
     expect((await reverseCheckoutSession(coins, 1, 'refund')).kind).toBe('none');
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it('removes and unequips a cosmetic on a full refund, keeps it on a partial one', async () => {
+    const cosmetic = {
+      id: 'cs_3',
+      metadata: { kind: 'cosmetic', userId: 'u1', cosmeticId: 'mat-x' },
+    };
+    await reverseCheckoutSession(cosmetic, 0.5, 'refund');
+    expect(tx.userCosmetic.deleteMany).not.toHaveBeenCalled();
+
+    const outcome = await reverseCheckoutSession(cosmetic, 1, 'refund');
+    expect(outcome).toMatchObject({ kind: 'cosmetic', reversed: 1, held: false });
+    expect(tx.userCosmetic.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u1', cosmeticId: 'mat-x' },
+    });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u1', equippedMatId: 'mat-x' },
+      data: { equippedMatId: null },
+    });
   });
 
   it('only holds a PRO checkout on dispute (subscription events revoke access)', async () => {

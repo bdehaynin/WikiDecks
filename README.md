@@ -1147,7 +1147,7 @@ Deliberately not built yet, so nobody mistakes them for oversights:
   `src/lib/purchases.ts` lists countries that never get checkout, read from
   Vercel's `x-vercel-ip-country` header. Visitors there keep playing, opening
   packs and spending WikiCoins; buy buttons read "Purchases are not available
-  in your country" and `/api/stripe/checkout` answers
+  in your country" and `/api/stripe/checkout` and `/api/cosmetics/buy` answer
   `403 PURCHASES_BLOCKED_IN_COUNTRY`. While sales are paused everywhere, the
   global "Coming soon" state wins. JPY is never offered or charged.
   Checkout Sessions cannot restrict the billing country, so before reopening

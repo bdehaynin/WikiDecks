@@ -2997,3 +2997,61 @@ export function claimFirstStep(
 export function dismissFirstSteps(): Promise<{ ok: true }> {
   return request('/api/first-steps/dismiss', { method: 'POST' });
 }
+
+// ---------------------------------------------------------------------------
+// Cosmetics store
+// ---------------------------------------------------------------------------
+
+export interface CosmeticStoreItem {
+  id: string;
+  type: string;
+  slot: 'mat' | 'room' | null;
+  name: string;
+  description: string;
+  cssClass: string;
+  priceCoins: number | null;
+  priceCents: number | null;
+  isProExclusive: boolean;
+  owned: boolean;
+}
+
+export interface CosmeticsStore {
+  items: CosmeticStoreItem[];
+  equipped: { matId: string | null; roomBgId: string | null };
+}
+
+/** Catalogue with ownership and equipped slots. */
+export function getCosmetics(): Promise<CosmeticsStore> {
+  return request<CosmeticsStore>('/api/cosmetics');
+}
+
+/** Buy with coins, or start a Stripe Checkout for real-money items. */
+export function buyCosmetic(
+  cosmeticId: string,
+  charge?: ChargeQuote,
+): Promise<{
+  cosmeticId?: string;
+  coinsRemaining?: number;
+  sessionId?: string;
+  url?: string | null;
+}> {
+  return withSalesTerms(() =>
+    request('/api/cosmetics/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cosmeticId, ...(charge ? charge : {}) }),
+    }),
+  );
+}
+
+/** Equip an owned cosmetic into a slot. */
+export function equipCosmetic(
+  slot: 'mat' | 'room',
+  cosmeticId: string,
+): Promise<{ slot: string; cosmeticId: string }> {
+  return request('/api/cosmetics/equip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot, cosmeticId }),
+  });
+}

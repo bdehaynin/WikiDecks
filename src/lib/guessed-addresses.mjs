@@ -31,6 +31,5 @@ export const GUESSED_ADDRESSES = {
   achievements: '/rewards/achievements',
   leaderboard: '/rewards/rankings',
   messages: '/friends/messages',
-  shop: '/pack',
   duels: '/battle',
 };
