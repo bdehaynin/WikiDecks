@@ -66,13 +66,15 @@ const TABS = ['home', 'chat', 'members', 'leaderboard'] as const;
 type GuildWish = NonNullable<GuildHome['home']>['wishlist'][number];
 type Tab = (typeof TABS)[number];
 
-/** One line on what a member brings: this week's points, cards and battle wins. */
+/** One line on what a member brings: cards, battle wins and this week's points. */
 function memberStats(m: MyGuild['roster'][number]): string {
   return [
-    `${formatNumber(m.score)} pts this week`,
     formatCount(m.cardCount, 'card'),
-    formatCount(m.duelsWon, 'win'),
-  ].join(' · ');
+    m.duelsWon > 0 ? formatCount(m.duelsWon, 'win') : null,
+    m.score > 0 ? `${formatNumber(m.score)} pts this week` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** A leader's action on a member, waiting for a yes in the WikiDecks dialog. */

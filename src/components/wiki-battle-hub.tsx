@@ -307,8 +307,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               pay WikiCoins.
             </p>
           ) : null}
-          {hub ? (
-            <p className="mt-4 text-xs text-ink-muted">
+          {hub && hub.challengeQuota.used > 0 ? (
+            <p className="mt-2 text-xs text-ink-muted">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} friend challenges sent today ·
               resets at {formatClock(nextUtcDay())}
             </p>
@@ -446,12 +446,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             >
               Create a group
             </button>
-            {hub ? (
+            {hub && hub.partyQuota.used > 0 ? (
               <p className="text-center text-xs text-ink-muted">
                 {hub.partyQuota.used}/{hub.partyQuota.limit} groups created today
               </p>
             ) : null}
-            <p className="text-center text-xs text-ink-muted">OR JOIN WITH A CODE</p>
+            <p className="text-center text-xs text-ink-muted">or join with a code</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

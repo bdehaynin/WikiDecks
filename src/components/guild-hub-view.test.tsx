@@ -201,7 +201,7 @@ describe('guild dashboard flows', () => {
       '/friends/messages?with=friend',
     );
     const confirm = vi.spyOn(window, 'confirm');
-    expect(screen.getByText('0 pts this week · 2 cards · 0 wins')).toBeTruthy();
+    expect(screen.getByText('2 cards')).toBeTruthy();
     expect(screen.queryByText('Remove member')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Manage Friend' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Transfer leadership' }));
