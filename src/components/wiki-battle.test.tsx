@@ -234,6 +234,24 @@ describe('battle player experience', () => {
     expect(screen.queryByRole('button', { name: 'Next question' })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'Defeat' }, { timeout: 4000 })).toBeTruthy();
   });
+  it('says who attacked when the first attack was never answered', async () => {
+    state.history = [];
+    state.pending = null;
+    state.winnerId = 'a';
+    state.reason = 'timeout';
+    state.players[0]!.isBot = true;
+    vi.mocked(readBattle).mockImplementation(async () => ({
+      ...matchView(),
+      status: 'completed',
+    }));
+    render(<WikiBattleMatch id="battle" />);
+    expect(
+      await screen.findByText(/Alpha attacked and you didn't answer within 24 hours\./),
+    ).toBeTruthy();
+    expect(screen.getByText('No coins or rating change.')).toBeTruthy();
+    expect(screen.queryByText('+0 WikiCoins')).toBeNull();
+    expect(screen.queryByText(/200 \/ 200/)).toBeNull();
+  });
   it("shows the answer's explanation once it has been answered", async () => {
     state.quizzes.copy![0]!.explanation = 'Fun fact from the article.';
     render(<WikiBattleMatch id="battle" />);
