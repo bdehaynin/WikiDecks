@@ -480,7 +480,7 @@ export function PackCarousel({
                       names. `invisible` keeps every cover at the same height. */}
                   <span
                     className={cn(
-                      'mt-2 block w-full truncate text-xs font-bold text-ink short:w-44 sm:text-sm',
+                      '-mx-10 mt-2 block truncate text-xs font-bold text-ink sm:text-sm',
                       !active && 'invisible',
                     )}
                   >
@@ -488,7 +488,8 @@ export function PackCarousel({
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted short:w-44 sm:text-[10px]',
+                      // Wider than the pack when it has to be: the price is never cut.
+                      '-mx-10 mt-0.5 block font-mono text-[11px] uppercase tabular-nums leading-[13.5px] text-ink-muted sm:leading-[15px]',
                       !active && 'invisible',
                     )}
                   >
