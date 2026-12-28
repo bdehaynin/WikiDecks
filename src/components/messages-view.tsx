@@ -204,7 +204,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
             <span className="sr-only">Loading…</span>
           </p>
         ) : threads.length > 0 ? (
-          <ul className="space-y-1.5">
+          <ul className="space-y-0.5">
             {threads.length > THREADS_WITHOUT_SEARCH ? (
               <li>
                 <input
@@ -224,37 +224,39 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                   onClick={() => show(thread.userId)}
                   aria-pressed={activeId === thread.userId}
                   className={cn(
-                    'w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition-colors',
+                    'flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left ring-1 ring-inset transition-colors',
                     activeId === thread.userId
                       ? 'bg-blue-500/10 ring-blue-500/50'
-                      : 'bg-surface-sunken ring-transparent hover:bg-surface-raised/60',
+                      : 'ring-transparent hover:bg-surface-sunken',
                   )}
                 >
-                  <span className="flex items-center gap-2 text-sm text-ink-body">
-                    <UserAvatar
-                      username={thread.username}
-                      src={thread.avatar}
-                      avatarCard={thread.avatarCard}
-                      size={24}
-                    />
-                    <span translate="no" className="min-w-0 flex-1 truncate font-medium">
-                      {thread.username}
-                    </span>
-                    <time
-                      dateTime={thread.lastMessage.createdAt}
-                      className="shrink-0 text-xs text-ink-muted"
-                    >
-                      {timeAgo(thread.lastMessage.createdAt)}
-                    </time>
-                    {thread.unread > 0 ? (
-                      <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
-                        {thread.unread}
+                  <UserAvatar
+                    username={thread.username}
+                    src={thread.avatar}
+                    avatarCard={thread.avatarCard}
+                    size={36}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2 text-sm text-ink-body">
+                      <span translate="no" className="min-w-0 flex-1 truncate font-medium">
+                        {thread.username}
                       </span>
-                    ) : null}
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                    {thread.lastMessage.isMine ? 'You: ' : ''}
-                    {thread.lastMessage.content}
+                      <time
+                        dateTime={thread.lastMessage.createdAt}
+                        className="shrink-0 text-xs text-ink-muted"
+                      >
+                        {timeAgo(thread.lastMessage.createdAt)}
+                      </time>
+                      {thread.unread > 0 ? (
+                        <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
+                          {thread.unread}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                      {thread.lastMessage.isMine ? 'You: ' : ''}
+                      {thread.lastMessage.content}
+                    </span>
                   </span>
                 </button>
               </li>

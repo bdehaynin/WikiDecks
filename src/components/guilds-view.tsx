@@ -759,7 +759,7 @@ function GuildChat({
 
       <form onSubmit={send} className="flex gap-2">
         <textarea
-          rows={2}
+          rows={1}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();
@@ -771,12 +771,13 @@ function GuildChat({
           maxLength={1000}
           placeholder="Write a message…"
           aria-label="Message to your guild"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          // One line like in Messages, growing with a longer text.
+          className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body [field-sizing:content] placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"
           disabled={isSending || !draft.trim()}
-          className="btn-primary"
+          className="btn-primary self-end"
           aria-label="Send message"
         >
           {isSending ? (
