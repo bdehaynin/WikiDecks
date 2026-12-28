@@ -324,3 +324,5 @@ One line each, newest last.
   a button opens something drawn elsewhere, press it at phone and PC sizes.
 - 2026-12-28: removed features stayed promised on the landing page and in rules texts. When a feature goes, search
   `src` for its name in player-facing text too, not only for its code.
+- 2026-12-28: a `.panel` has a backdrop blur, so a `fixed` window drawn inside one stays shut in it and is cut off (the card
+  window of a PRO pack opened from Settings). Draw windows with `ModalShell`, or give `CardDetailsModal` its `portal`.
