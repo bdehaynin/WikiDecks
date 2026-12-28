@@ -200,8 +200,13 @@ export function ProCheckout() {
           </button>
         </section>
       ) : (
-        <div className={cn(reading && 'invisible')}>
-          <ProCard />
+        <div className="relative">
+          <div className={cn(reading && 'invisible')}>
+            <ProCard />
+          </div>
+          {reading ? (
+            <div aria-hidden className="panel absolute inset-0 motion-safe:animate-pulse" />
+          ) : null}
         </div>
       )}
 
