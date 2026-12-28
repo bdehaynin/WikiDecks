@@ -583,36 +583,42 @@ export function GuildHubDashboard({
           <section className="panel space-y-3 p-5" aria-label="This week">
             <div className="flex justify-between gap-3">
               <h3 className="font-semibold text-ink">
-                This week · {formatNumber(score?.score ?? 0)} points
+                This week{score?.score ? ` · ${formatNumber(score.score)} points` : ''}
               </h3>
               <span className="text-xs text-ink-muted">Resets in {formatTimeLeft(reset)}</span>
             </div>
-            <table className="w-full text-left text-sm text-ink-body">
-              <thead className="text-xs text-ink-muted">
-                <tr>
-                  <th className="pb-2 font-medium">Activity</th>
-                  <th className="pb-2 text-right font-medium">Guild</th>
-                  <th className="pb-2 text-right font-medium">You</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border border-t border-surface-border tabular-nums [&_td:not(:first-child)]:text-right [&_td]:py-2">
-                <tr>
-                  <td>Battle wins</td>
-                  <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
-                  <td>{formatNumber(mine('BATTLE'))}</td>
-                </tr>
-                <tr>
-                  <td>Auction sales</td>
-                  <td>{formatNumber(score?.auctions ?? 0)}</td>
-                  <td>{formatNumber(mine('AUCTION'))}</td>
-                </tr>
-                <tr>
-                  <td>Gifted cards</td>
-                  <td>{formatNumber(score?.influence ?? 0)}</td>
-                  <td>{formatNumber(mine('GIFT'))}</td>
-                </tr>
-              </tbody>
-            </table>
+            {score?.score ? (
+              <table className="w-full text-left text-sm text-ink-body">
+                <thead className="text-xs text-ink-muted">
+                  <tr>
+                    <th className="pb-2 font-medium">Activity</th>
+                    <th className="pb-2 text-right font-medium">Guild</th>
+                    <th className="pb-2 text-right font-medium">You</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border border-t border-surface-border tabular-nums [&_td:not(:first-child)]:text-right [&_td]:py-2">
+                  <tr>
+                    <td>Battle wins</td>
+                    <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
+                    <td>{formatNumber(mine('BATTLE'))}</td>
+                  </tr>
+                  <tr>
+                    <td>Auction sales</td>
+                    <td>{formatNumber(score?.auctions ?? 0)}</td>
+                    <td>{formatNumber(mine('AUCTION'))}</td>
+                  </tr>
+                  <tr>
+                    <td>Gifted cards</td>
+                    <td>{formatNumber(score?.influence ?? 0)}</td>
+                    <td>{formatNumber(mine('GIFT'))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <p className="text-sm text-ink-muted">
+                Win battles, sell at auction or gift cards to score for your guild.
+              </p>
+            )}
             {score?.gifts || home?.lifetimeInfluence ? (
               <p className="text-xs text-ink-muted">
                 {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
@@ -831,15 +837,19 @@ export function GuildHubDashboard({
           <h3 className="font-semibold text-ink">Guild leaderboard this week</h3>
           <details className="text-sm text-ink-muted">
             <summary className="cursor-pointer max-xl:py-2">How scoring works</summary>
-            <p className="mt-2">
-              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per battle win (100 for
-              a win against a player run by the game), 1 point for each WikiCoin earned from auction
-              sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 · Super
-              Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. In the
-              top three guilds with at least 3 players, every player who scored at least 1 point for
-              the guild that week receives 100, 50, or 25 WikiCoins, respectively, even if they have
-              left the guild since.
-            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>Battle win: 500 points, or 100 against a player run by the game.</li>
+              <li>Auction sale: 1 point for each WikiCoin earned.</li>
+              <li>
+                Gifted card: Common 100, Uncommon 200, Rare 300, Super Rare 500, Ultra Rare 1,000,
+                Legendary 2,000.
+              </li>
+              <li>
+                Scores reset every Monday at 00:00 UTC. The top three guilds with at least 3 players
+                then pay 100, 50 or 25 WikiCoins to every player who scored for them that week, even
+                if they have left since.
+              </li>
+            </ul>
           </details>
           <ol className="space-y-3">
             {data?.board.entries.map((e, index) => (

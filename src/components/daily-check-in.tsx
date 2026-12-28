@@ -236,7 +236,7 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
   const weekDone = claimedToday ? done : done === 7 ? 0 : done;
   const today = claimedToday ? done : weekDone + 1;
   return (
-    <ol className="grid grid-cols-7 gap-1.5">
+    <ol className="grid grid-cols-7 gap-1 sm:gap-1.5">
       {DAILY_STREAK_REWARDS.map((coins, index) => {
         const day = index + 1;
         const filled = day <= weekDone;
@@ -247,7 +247,7 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
             key={day}
             aria-label={`Day ${day}: ${coins} WikiCoins${filled ? ', done' : isToday ? ', today' : ''}`}
             className={cn(
-              'flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ring-1 ring-inset transition',
+              'flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center ring-1 ring-inset transition',
               filled
                 ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white ring-orange-500'
                 : isToday
@@ -255,7 +255,7 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
                   : 'bg-surface-sunken text-ink-muted ring-surface-border',
             )}
           >
-            <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">
+            <span className="whitespace-nowrap text-[10px] font-semibold uppercase opacity-80 sm:tracking-wide">
               {isGift ? 'Gift' : `Day ${day}`}
             </span>
             {isGift ? (

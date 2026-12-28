@@ -268,7 +268,7 @@ describe('guild dashboard flows', () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
     expect(await screen.findByText('500 pts')).toBeTruthy();
-    expect(screen.getByText(/receives 100, 50, or 25 WikiCoins/)).toBeTruthy();
+    expect(screen.getByText(/pay 100, 50 or 25 WikiCoins/)).toBeTruthy();
   });
 
   it('does not offer current guild members in the friend invite picker', async () => {
