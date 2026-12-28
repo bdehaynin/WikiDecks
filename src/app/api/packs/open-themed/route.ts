@@ -92,7 +92,7 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 
 function poolTooSmall(theme: ThemedPack, poolSize: number) {
   return {
-    error: `The ${theme.name} collection could not supply a full pack yet.`,
+    error: `Not enough ${theme.name} cards to fill a pack yet. You were not charged.`,
     code: 'THEME_POOL_TOO_SMALL',
     theme: theme.slug,
     poolSize,

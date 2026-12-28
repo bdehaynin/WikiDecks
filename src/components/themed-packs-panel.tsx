@@ -97,7 +97,6 @@ export function ThemedPacksPanel({
   const theme: ThemedPack | null =
     themes.find((pack) => pack.slug === pickedSlug) ?? themes[0] ?? null;
   const [opening, setOpening] = useState<{ opening: PackOpening; feed: PackCardFeed } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [isBuying, setIsBuying] = useState(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
@@ -136,7 +135,6 @@ export function ThemedPacksPanel({
   const buy = useCallback(async () => {
     if (isBuying || !theme) return;
     setIsBuying(true);
-    setError(null);
     // The reveal starts now, with placeholder cards; the server then reports the reveal
     // order, each card's artwork and each card in turn, and the screen shows them as they land.
     const { opening: provisional, controller } = startProgressiveOpening({
@@ -196,9 +194,8 @@ export function ThemedPacksPanel({
         cause instanceof ApiError && cause.status === 402
           ? `Not enough WikiCoins - a ${theme.name} pack costs ${formatWikicoins(theme.cost)}.`
           : cause instanceof ApiError && cause.status === 409
-            ? errorMessage(cause, 'That collection is too small to pack yet.')
+            ? errorMessage(cause, 'Not enough cards to fill that pack yet.')
             : errorMessage(cause, 'Could not open the themed pack.');
-      setError(message);
       notify(message);
       // A price change (first-pack half price used up elsewhere) needs the fresh price.
       if (cause instanceof ApiError && cause.status === 409) onOpened?.();
@@ -339,15 +336,6 @@ export function ThemedPacksPanel({
           </>
         )}
       </div>
-
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-200"
-        >
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }
