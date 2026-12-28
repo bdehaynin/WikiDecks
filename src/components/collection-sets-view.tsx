@@ -527,6 +527,8 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     >
                       <HeartOff className="h-3.5 w-3.5" aria-hidden />
                       Remove {formatNumber(set.wishlisted)}
+                      {/* Alone, without the wishlist button beside it, it needs its object. */}
+                      {missing > set.wishlisted ? null : ' from wishlist'}
                     </button>
                   ) : null}
                 </div>
