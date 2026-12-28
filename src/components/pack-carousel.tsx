@@ -58,12 +58,12 @@ import {
 } from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
-import { ContestPrizePackStrip, useContestPrizePacks } from './contest-prize-pack';
 import { ProDailyPackPanel } from './pro-daily-pack-panel';
 import { ProCard } from './pro-card';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
+import { PACK_TRACK_HEIGHT } from './pack-stage-size';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
@@ -380,7 +380,10 @@ export function PackCarousel({
         <>
           <div
             ref={stageRef}
-            className="relative isolate h-[22rem] shrink-0 touch-pan-y overflow-hidden tall:!h-[33rem] short:!h-[13rem] sm:h-[25rem] lg:h-[27rem]"
+            className={cn(
+              'relative isolate shrink-0 touch-pan-y overflow-hidden',
+              PACK_TRACK_HEIGHT,
+            )}
             role="radiogroup"
             aria-label="Packs"
             onTouchStart={(event) => {
@@ -716,10 +719,6 @@ export function PackShowcase({
   // their tap on the pack, so the rip plays the instant the pack tears.
   // On a slow phone the 3D pack comes first: nobody can tear it before it is drawn.
   useEffect(() => warmPackRipSounds(loadPackEngine()), []);
-  // The weekly contest winner's free PRO pack, opened in place of the stage.
-  const [prizeVersion, setPrizeVersion] = useState(0);
-  const prizePacks = useContestPrizePacks(userId, prizeVersion);
-  const [prizeOpening, setPrizeOpening] = useState<PackOpening | null>(null);
   const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
   // The player's progress on each theme (cards owned, Super Rare countdown,
   // their price), refetched after each themed opening since all of it moves.
@@ -792,25 +791,8 @@ export function PackShowcase({
     );
   }
 
-  if (prizeOpening) {
-    return (
-      <BoosterReveal
-        opening={prizeOpening}
-        onDone={() => {
-          setPrizeOpening(null);
-          setPrizeVersion((version) => version + 1);
-        }}
-      />
-    );
-  }
-
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
-      {isOpening || !prizePacks[0] ? null : (
-        <TurnstileChallengeProvider>
-          <ContestPrizePackStrip pack={prizePacks[0]} onOpened={setPrizeOpening} />
-        </TurnstileChallengeProvider>
-      )}
       {/* The page's "How does it work?" window tells about the centered pack; a
           themed pack's panel fills it itself, since it owns the theme's cards. */}
       {isOpening ? null : current.kind === 'free' ? (

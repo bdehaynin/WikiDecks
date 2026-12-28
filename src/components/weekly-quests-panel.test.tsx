@@ -38,14 +38,16 @@ afterEach(cleanup);
 describe('WeeklyQuestsPanel', () => {
   it('shows progress, a link for unfinished quests and claims a finished one', () => {
     const onClaim = vi.fn();
-    render(<WeeklyQuestsPanel board={board as never} claiming={null} onClaim={onClaim} />);
+    render(
+      <WeeklyQuestsPanel board={board as never} claiming={null} busy={false} onClaim={onClaim} />,
+    );
     expect(screen.getByText('Win 2 battles')).toBeTruthy();
-    expect(screen.getByText('2/3')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Go' })).toBeTruthy();
+    expect(screen.getByText('2 of 3')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go: Bid on 2 auctions' })).toBeTruthy();
     expect(screen.getByText('Claimed')).toBeTruthy();
-    expect(screen.getByText(/bonus of 60 WikiCoins/)).toBeTruthy();
+    expect(screen.getByText('Finish all three').closest('li')!.textContent).toContain('60');
     expect(screen.getByText('Claim within 4d 0h')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Claim Win 2 battles' }));
+    fireEvent.click(screen.getByRole('button', { name: /Claim Win 2 battles/ }));
     expect(onClaim).toHaveBeenCalledWith('win_battles');
   });
 });

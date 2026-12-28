@@ -2,8 +2,8 @@
 /**
  * components/achievements-view.test.tsx
  * ---------------------------------------------------------------------------
- * The tab sorts achievements by what the player can do (ready, in progress,
- * not started, done), and one "Claim all" collects achievements and weekly
+ * The list sorts achievements by what the player can do (ready, in progress,
+ * not started, done) and opens on a few of them, and one "Claim all" collects achievements and weekly
  * quests together. Claims credit coins, and the Treasury (wealth) bar reads
  * the coin balance, so a claim moves that bar straight away.
  */
@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-1' } }, status: 'authenticated' }),
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/rewards/achievements' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/rewards' }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => (
     <a {...props}>{children}</a>
@@ -41,7 +41,6 @@ vi.mock('@/lib/api-client', () => ({
   claimWeeklyQuest: mocks.claimWeeklyQuest,
   errorMessage: (_cause: unknown, fallback: string) => fallback,
   getAchievementProgress: mocks.getAchievementProgress,
-  getWeeklyLeaderboard: vi.fn(),
   getWeeklyQuests: mocks.getWeeklyQuests,
 }));
 vi.mock('@/lib/use-visible-polling', async () => {
@@ -172,24 +171,46 @@ function treasuryBar() {
   return screen.getByRole('progressbar', { name: 'Treasury progress' });
 }
 
-function group(title: RegExp) {
-  return screen.getByRole('heading', { name: title }).parentElement as HTMLElement;
+function rowNames() {
+  const list = within(screen.getByRole('region', { name: 'Achievements' })).getByRole('list');
+  return within(list)
+    .getAllByRole('heading')
+    .map((heading) => heading.textContent);
 }
 
 describe('AchievementsView layout', () => {
-  it('sorts cards by what the player can do next', async () => {
+  it('sorts rows by what the player can do next', async () => {
     renderTab();
-    await waitFor(() => expect(screen.getByText('Duelist')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Treasury')).toBeTruthy());
 
-    expect(within(group(/ready to claim/i)).getByText('Trader')).toBeTruthy();
-    expect(within(group(/in progress/i)).getByText('Treasury')).toBeTruthy();
-    expect(within(group(/not started yet/i)).getByText('Big Sale')).toBeTruthy();
-    expect(screen.getByText(/Done \(1\)/)).toBeTruthy();
+    expect(rowNames()).toEqual(['Duelist', 'Trader', 'Treasury', 'Big Sale', 'Shiny']);
     expect(screen.getByText('2,700 of 3,000')).toBeTruthy();
-    expect(screen.getByText(/of 5 achievements/)).toBeTruthy();
+    expect(screen.getByText('1 of 5')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Go: Big Sale' }).getAttribute('href')).toBe(
       '/collection',
     );
+  });
+
+  it('opens on six rows, with the rest behind Show all', async () => {
+    mocks.getAchievementProgress.mockResolvedValue({
+      entries: Array.from({ length: 9 }, (_, index) =>
+        entry({
+          code: `GOAL_${index}`,
+          name: `Goal ${index}`,
+          category: 'battles',
+          rewardWB: 10,
+          target: 1,
+          progress: 0,
+          percent: 0,
+          unlocked: false,
+        }),
+      ),
+    });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all 9' }));
+    expect(rowNames()).toHaveLength(9);
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(rowNames()).toHaveLength(6);
   });
 
   it('filters by category', async () => {
@@ -207,11 +228,11 @@ describe('AchievementsView claims', () => {
   it('moves the Treasury bar to the new balance after a single claim', async () => {
     mocks.claimAchievement.mockResolvedValue({ code: 'WINS_5', rewardWB: 50, coins: 2750 });
     renderTab();
-    await waitFor(() => expect(treasuryBar().getAttribute('aria-valuenow')).toBe('90'));
+    await waitFor(() => expect(treasuryBar().getAttribute('aria-valuenow')).toBe('2700'));
 
     fireEvent.click(screen.getByRole('button', { name: /claim duelist/i }));
 
-    await waitFor(() => expect(treasuryBar().getAttribute('aria-valuenow')).toBe('91'));
+    await waitFor(() => expect(treasuryBar().getAttribute('aria-valuenow')).toBe('2750'));
     expect(screen.getByText('2,750 of 3,000')).toBeTruthy();
     expect(mocks.setCoins).toHaveBeenCalledWith(2750);
   });
@@ -227,8 +248,9 @@ describe('AchievementsView claims', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /claim all/i }));
 
-    await waitFor(() => expect(treasuryBar().getAttribute('aria-valuenow')).toBe('100'));
-    expect(screen.getByRole('button', { name: /claim treasury/i })).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /claim treasury/i })).toBeTruthy(),
+    );
   });
 
   it('collects finished quests and the bonus with claim all', async () => {

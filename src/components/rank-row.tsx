@@ -1,8 +1,8 @@
 /**
  * components/rank-row.tsx
  * ---------------------------------------------------------------------------
- * One row of a ranking, shared by every board on the leaderboard (weekly,
- * guilds, contest, Hall of Fame, battle ladder) so they read the same: the
+ * One row of a ranking, shared by every board on the leaderboard (guilds,
+ * Hall of Fame, battle ladder) so they read the same: the
  * rank number always shows, a medal colour marks a paying podium place, the
  * name opens the player's profile, and the viewer's row is highlighted.
  */

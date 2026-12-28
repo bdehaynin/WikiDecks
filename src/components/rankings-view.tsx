@@ -8,40 +8,34 @@
  * other this season or the last one. An empty ladder is not shown.
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
 
 import {
   getHallOfFame,
   getLadderBoard,
+  getWeeklyLeaderboard,
   type HallOfFameResponse,
   type LadderResponse,
+  type WeeklyLeaderboard,
 } from '@/lib/api-client';
+import type { LeaderboardScope } from '@/lib/leaderboard-hints';
 
 import { BattleLadderBoard } from './battle-ladder';
 import { Loaded, ScopeSwitch } from './board-frame';
 import { FameTab, type FamePeriod } from './leaderboard-fame';
-import { GuildsBoard } from './leaderboard-weekly';
+import { GuildsBoard } from './guilds-board';
 import { useRewards } from './rewards-shell';
 import { useBoard } from './use-board';
 
 const loadSeason = () => getHallOfFame('season');
 const loadAllTime = () => getHallOfFame('all');
 const loadLadder = () => getLadderBoard();
-
-/** Tabs of the old Leaderboard page that now live on This week. */
-const WEEK_HASHES = new Set(['#weekly', '#week', '#contest']);
+const loadGuilds = () => getWeeklyLeaderboard();
 
 export function RankingsView() {
-  const router = useRouter();
-  const { selfId, week, scope } = useRewards();
+  const { selfId } = useRewards();
+  const [scope, setScope] = useState<LeaderboardScope>('everyone');
   const [period, setPeriod] = useState<FamePeriod>('season');
-
-  // An old /leaderboard#contest link arrives here with its # still on it.
-  useEffect(() => {
-    const { hash } = window.location;
-    if (WEEK_HASHES.has(hash)) router.replace(`/rewards${hash === '#contest' ? hash : ''}`);
-  }, [router]);
 
   const season = useBoard<HallOfFameResponse>(
     loadSeason,
@@ -56,6 +50,12 @@ export function RankingsView() {
   const ladderBoard = useBoard<LadderResponse>(
     loadLadder,
     'Could not load the battle ladder.',
+    true,
+  );
+
+  const guildBoard = useBoard<WeeklyLeaderboard>(
+    loadGuilds,
+    'Could not load the guild board.',
     true,
   );
 
@@ -76,7 +76,7 @@ export function RankingsView() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <ScopeSwitch />
+        <ScopeSwitch scope={scope} setScope={setScope} />
       </div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <FameTab
@@ -91,7 +91,7 @@ export function RankingsView() {
           friendIds={friendIds}
         />
         {scope === 'everyone' ? (
-          <Loaded state={week}>{(data) => <GuildsBoard guilds={data.guilds} />}</Loaded>
+          <Loaded state={guildBoard}>{(data) => <GuildsBoard guilds={data.guilds} />}</Loaded>
         ) : null}
       </div>
       {ladder && ladderPlayed ? (

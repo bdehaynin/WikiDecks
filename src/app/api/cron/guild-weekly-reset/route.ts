@@ -16,10 +16,6 @@ export async function GET(request: Request) {
     console.error('[cron/guild-weekly-reset] closing lots and battles failed:', error);
     closing = ['closing'];
   }
-  const { failed, results } = await settleWeeklyPayouts();
-  const { guilds, ...rest } = results;
-  return NextResponse.json(
-    { ...(guilds as object), ...rest },
-    { status: failed || closing.length > 0 ? 500 : 200 },
-  );
+  const { failed, result } = await settleWeeklyPayouts();
+  return NextResponse.json(result, { status: failed || closing.length > 0 ? 500 : 200 });
 }

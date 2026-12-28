@@ -6,7 +6,6 @@ import type { LeaderboardScope } from '@/lib/leaderboard-hints';
 
 import { LoadError } from './load-error';
 import { PanelLoading } from './page-loading';
-import { useRewards } from './rewards-shell';
 import type { Loadable } from './use-board';
 import { useKeptPlace } from './use-kept-place';
 
@@ -30,9 +29,14 @@ const SCOPES: Array<[LeaderboardScope, string]> = [
   ['friends', 'Friends'],
 ];
 
-/** Everyone, or the player and their friends. Kept across tabs and on return with Back. */
-export function ScopeSwitch() {
-  const { scope, setScope } = useRewards();
+/** Everyone, or the player and their friends. Kept on return with Back. */
+export function ScopeSwitch({
+  scope,
+  setScope,
+}: {
+  scope: LeaderboardScope;
+  setScope: (scope: LeaderboardScope) => void;
+}) {
   const { kept, keep } = useKeptPlace<LeaderboardScope>('boards');
   useEffect(() => {
     if (kept) setScope(kept);

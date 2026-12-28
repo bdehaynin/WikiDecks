@@ -3,10 +3,10 @@
 /**
  * components/rewards-shell.tsx
  * ---------------------------------------------------------------------------
- * The frame of the Rewards section: its tabs, one "Rewards ready" banner over
- * This week and Achievements, and the rewards themselves. They are held here,
- * above the tabs, so "Claim all" collects achievements and weekly quests
- * together and changing tab does not read everything again.
+ * The frame of the Rewards section: its tabs, one "Rewards ready" banner and
+ * the rewards themselves. They are held here, above the tabs, so "Claim all"
+ * collects achievements and weekly quests together and changing tab does not
+ * read everything again.
  *
  * Progress is evaluated server-side on every load, so the bars and the claim
  * payouts read the same truth. Claiming writes the server balance into
@@ -35,15 +35,12 @@ import {
   claimWeeklyQuest,
   errorMessage,
   getAchievementProgress,
-  getWeeklyLeaderboard,
   getWeeklyQuests,
   type AchievementEntry,
-  type WeeklyLeaderboard,
   type WeeklyQuestBoard,
 } from '@/lib/api-client';
 import { summarize, type BoardSummary } from '@/lib/achievement-board';
 import { formatNumber, formatWikicoins } from '@/lib/format';
-import type { LeaderboardScope } from '@/lib/leaderboard-hints';
 import { announceRewardsChanged } from '@/lib/rewards-events';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { QUEST_BONUS_ID } from '@/lib/weekly-quests';
@@ -54,7 +51,6 @@ import { usePlayer } from './player-provider';
 import { RewardBurst } from './reward-burst';
 import { RewardsTabs } from './rewards-tabs';
 import { useToast } from './toast-provider';
-import { useBoard, type Loadable } from './use-board';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export type Burst = { key: number; code: string; amount: number } | null;
@@ -64,6 +60,8 @@ interface Rewards {
   entries: AchievementEntry[] | null;
   /** Null until read, or when the quests cannot be read. */
   board: WeeklyQuestBoard | null;
+  /** The quests were asked for, and came or failed. */
+  questsRead: boolean;
   loadError: string | null;
   reload: () => Promise<void>;
   summary: BoardSummary<AchievementEntry>;
@@ -73,10 +71,6 @@ interface Rewards {
   burst: Burst;
   claim: (code: string) => Promise<void>;
   claimQuest: (id: string) => Promise<void>;
-  /** The weekly races and guild board, shared by This week and Rankings. */
-  week: Loadable<WeeklyLeaderboard> | null;
-  scope: LeaderboardScope;
-  setScope: (scope: LeaderboardScope) => void;
 }
 
 const RewardsContext = createContext<Rewards | null>(null);
@@ -129,8 +123,6 @@ function maybePaid(cause: unknown): boolean {
   return cause instanceof ApiError && (cause.status === 0 || cause.status === 409);
 }
 
-const loadWeek = () => getWeeklyLeaderboard();
-
 export function RewardsShell({ children }: { children: ReactNode }) {
   const { data: session, status } = useSession();
   const pathname = usePathname();
@@ -139,6 +131,7 @@ export function RewardsShell({ children }: { children: ReactNode }) {
 
   const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
   const [board, setBoard] = useState<WeeklyQuestBoard | null>(null);
+  const [questsRead, setQuestsRead] = useState(false);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [questClaiming, setQuestClaiming] = useState<string | null>(null);
   const [isClaimingAll, setIsClaimingAll] = useState(false);
@@ -173,6 +166,8 @@ export function RewardsShell({ children }: { children: ReactNode }) {
       setBoard(await getWeeklyQuests());
     } catch {
       // The quest panel simply stays hidden; achievements still work.
+    } finally {
+      setQuestsRead(true);
     }
   }, []);
   useVisiblePolling(loadQuests, 60_000, isSignedIn);
@@ -279,13 +274,6 @@ export function RewardsShell({ children }: { children: ReactNode }) {
     }
   }
 
-  const [scope, setScope] = useState<LeaderboardScope>('everyone');
-  const week = useBoard(
-    loadWeek,
-    'Could not load the weekly boards.',
-    isSignedIn && pathname !== '/rewards/achievements',
-  );
-
   if (status === 'loading') return <PanelLoading />;
 
   const selfId = session?.user?.id;
@@ -308,6 +296,7 @@ export function RewardsShell({ children }: { children: ReactNode }) {
         selfId,
         entries,
         board,
+        questsRead,
         loadError,
         reload: load,
         summary,
@@ -317,16 +306,16 @@ export function RewardsShell({ children }: { children: ReactNode }) {
         burst,
         claim,
         claimQuest,
-        week,
-        scope,
-        setScope,
       }}
     >
       <RewardsTabs />
       {/* With the page under it, not before it: arriving first, it would jump. */}
-      {pathname === '/rewards/rankings' || (entries === null && !loadError) ? null : (
+      {pathname === '/rewards/rankings' ||
+      !questsRead ||
+      (entries === null && !loadError) ? null : (
         <>
-          {readyCount > 0 ? (
+          {/* One reward alone has its own Claim button. */}
+          {readyCount > 1 ? (
             <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 dark:bg-amber-400/10">
               <p
                 role="status"
@@ -334,10 +323,8 @@ export function RewardsShell({ children }: { children: ReactNode }) {
               >
                 <Award className="h-4 w-4" aria-hidden />
                 <span>
-                  <strong className="font-semibold">
-                    {readyCount} reward{readyCount === 1 ? '' : 's'} ready
-                  </strong>{' '}
-                  worth {formatWikicoins(readyWB)}.
+                  <strong className="font-semibold">{readyCount} rewards ready</strong> worth{' '}
+                  {formatWikicoins(readyWB)}.
                 </span>
               </p>
               <button

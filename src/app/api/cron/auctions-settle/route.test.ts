@@ -20,7 +20,7 @@ vi.mock('@/lib/server/wiki-battles', () => ({
   settleIdleParties: vi.fn(async () => ({ closed: 0, failed: 0 })),
 }));
 vi.mock('@/lib/server/weekly-payouts', () => ({
-  settleWeeklyPayouts: vi.fn(async () => ({ failed: false, results: {} })),
+  settleWeeklyPayouts: vi.fn(async () => ({ failed: false, result: {} })),
 }));
 vi.mock('@/lib/server/bots', () => ({ runDailyBotTick: vi.fn(async () => null) }));
 
@@ -89,7 +89,7 @@ describe('GET /api/cron/auctions-settle', () => {
   it('reports lots and prizes that failed, but not a lot that closed on a later try', async () => {
     vi.stubEnv('CRON_SECRET', 's3cret');
     mockedSettle.mockResolvedValueOnce({ settled: [], failed: 1 });
-    vi.mocked(settleWeeklyPayouts).mockResolvedValueOnce({ failed: true, results: {} } as never);
+    vi.mocked(settleWeeklyPayouts).mockResolvedValueOnce({ failed: true, result: {} } as never);
     const res = await GET(tick('GET', 's3cret'));
     expect(res.status).toBe(500);
     expect((await res.json()).failures).toEqual(['auctions', 'prizes']);

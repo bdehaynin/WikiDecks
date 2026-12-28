@@ -6,8 +6,6 @@
  *
  * - a medal only marks a podium place that would actually pay, so a lone
  *   player at 100 points (or a guild at 0) does not look like a winner;
- * - with few players, the page says how many podium places are still open,
- *   because "anyone can make the podium this week" is the news;
  * - the Hall of Fame keeps long-gone players apart, as Legends.
  */
 
@@ -22,17 +20,6 @@ export const HALL_OF_FAME_ACTIVE_DAYS = 60;
 /** True when this row is on the podium with enough points to be paid. */
 export function earnsMedal(rank: number, score: number, minPoints: number): boolean {
   return rank >= 1 && rank <= PODIUM_SIZE && score > 0 && score >= minPoints;
-}
-
-/**
- * How many podium rows already hold a paying score. Fewer than
- * `PODIUM_SIZE` means a newcomer who reaches `minPoints` lands on the podium.
- */
-export function paidPodiumCount(
-  rows: ReadonlyArray<{ rank: number; score: number }>,
-  minPoints: number,
-): number {
-  return rows.filter((row) => earnsMedal(row.rank, row.score, minPoints)).length;
 }
 
 /** True when a player last seen at `lastSeenAt` still counts as active. */
@@ -58,17 +45,4 @@ export function formatTimeLeft(ms: number): string {
 /** `5h 20m`: time until daily limits start over, for messages written on the server. */
 export function untilTomorrow(now: Date = new Date()): string {
   return formatTimeLeft(nextUtcDay(now).getTime() - now.getTime());
-}
-
-/**
- * Points the viewer needs to pass the player ranked just above them, or null
- * when they lead or that row is not loaded.
- */
-export function pointsToPass(
-  rows: ReadonlyArray<{ rank: number; score: number }>,
-  me: { rank: number; score: number } | null,
-): number | null {
-  if (!me || me.rank <= 1) return null;
-  const above = rows.find((row) => row.rank === me.rank - 1);
-  return above ? above.score - me.score + 1 : null;
 }

@@ -237,7 +237,7 @@ One line each, newest last.
 - 2026-12-23: read a request's JSON with `readBody()`, never `request.json()`: a body of `null` or a
   null character answered 500 on 85 routes. Clean text players write with `visibleText()`.
 - 2026-12-23: a copy keeps its first owner's `acquiredAt` when it is sold or traded. Do not read it as
-  the day its present owner got it (see `scoresSql` in `contests.ts`).
+  the day its present owner got it.
 - 2026-12-23: no lookbehind (`(?<=`, `(?<!`) in code the browser loads: Safari before 16.4 cannot
   read it and every page stays blank. Match what to keep first, in a group (see `visible-text.ts`).
 - 2026-12-23: `prisma migrate deploy` commits each statement on its own, with the old code still
@@ -316,3 +316,7 @@ One line each, newest last.
 - 2026-12-27: `{children}` straight inside an HTML element of a client layout makes the React inside Next.js 15.5
   redraw the whole site when that content arrives a moment late (error 418, 1 page open in 250). Wrap it in a
   `<Fragment>` (`app-shell.tsx`). Look for rare errors with hundreds of page opens, not one.
+- 2026-12-28: on a short window the pack page's panel followed its contents and changed size five times in one
+  opening. A row added or hidden there needs its room kept in `pack-stage-size.ts`; check 1536x703 and 360x640.
+- 2026-12-28: a row with `overflow-x-auto` cuts the outline (`ring-1`) of the buttons inside it. Let the row wrap,
+  or give it padding and the buttons `ring-inset`.

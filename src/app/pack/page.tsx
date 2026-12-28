@@ -7,6 +7,7 @@ import { getMonthlyEditions } from '@/lib/packs/monthly';
 import { PackShowcase } from '@/components/pack-carousel';
 import { FirstSteps } from '@/components/first-steps-list';
 import { PackOddsModal } from '@/components/pack-odds-modal';
+import { PACK_ACTIONS_MIN_HEIGHT, PACK_TRACK_HEIGHT } from '@/components/pack-stage-size';
 import { PackHelpProvider } from '@/components/pack-help-context';
 import { RecapChip } from '@/components/season-recap-story';
 import { DailyCheckInChip } from '@/components/daily-check-in';
@@ -51,7 +52,9 @@ export default async function PackPage() {
       <script dangerouslySetInnerHTML={{ __html: askEarlyScript(BOOSTERS_PATH) }} />
       <FirstSteps page="pack" />
       <PackHelpProvider>
-        <div className="group/stage relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] [background:var(--stage-bg)] [box-shadow:var(--shadow-raised-lg)] sm:rounded-3xl">
+        {/* The panel keeps one size while a pack is picked, opened and revealed. Its rows are the
+            title, the chips and the packs; a revealed card covers the last two, whose height stays. */}
+        <div className="group/stage relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr] overflow-hidden rounded-2xl border border-[var(--border)] [background:var(--stage-bg)] [box-shadow:var(--shadow-raised-lg)] sm:rounded-3xl">
           {/* The theme's diagonal lavender split, spanning the full stage.
             The radial glow lives in PackCarousel instead, scoped to the
             carousel's own box - this card is much taller than that track
@@ -67,12 +70,14 @@ export default async function PackPage() {
             }}
           />
 
-          {/* While a pack is open (`data-pack-reveal`) only the title stays, and
+          {/* While a pack is open (`data-pack-reveal`) only the title shows, and
             not even that on a phone held sideways:
-            the chips give their height to the revealed card. */}
-          <header className="relative shrink-0 px-4 pt-3 text-center sm:px-6 sm:pt-4 [@media(max-height:500px)]:group-has-[[data-pack-reveal]]/stage:hidden">
-            <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">Open a Pack</h1>
-            <div className="mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 group-has-[[data-pack-reveal]]/stage:hidden">
+            the chips give their place to the revealed card. */}
+          <header className="contents text-center">
+            <h1 className="relative col-start-1 row-start-1 px-4 pt-3 text-xl font-bold tracking-tight text-ink short:group-has-[[data-pack-reveal]]/stage:invisible sm:px-6 sm:pt-4 md:text-2xl">
+              Open a Pack
+            </h1>
+            <div className="relative col-start-1 row-start-2 mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 px-4 group-has-[[data-pack-reveal]]/stage:invisible sm:px-6">
               <PackOddsModal thresholds={thresholds} />
               {/* A newcomer with no pack opened yet has no season to look back on. */}
               <div className="contents group-has-[[data-first-visit-guide]]/packs:hidden">
@@ -85,11 +90,21 @@ export default async function PackPage() {
           {/* -------------------------------------------------- Stage + carousel */}
           {/* On an upright tablet the packs and the cards sit lower, not all at the top.
               On a wide screen the revealed cards do too: they are shorter than the packs. */}
-          <div className="relative flex flex-1 flex-col px-4 pb-3 pt-2 tall:!pt-[calc((100dvh-55rem)*.38)] sm:px-6 sm:pb-4 sm:pt-3 lg:group-has-[[data-pack-reveal]]/stage:pt-[max(0.75rem,calc((100dvh-40rem)*.4))]">
+          <div className="relative col-start-1 row-start-3 flex min-w-0 flex-col px-4 pb-3 pt-2 group-has-[[data-pack-reveal]]/stage:row-start-2 group-has-[[data-pack-reveal]]/stage:row-end-4 tall:!pt-[calc((100dvh-55rem)*.38)] short:group-has-[[data-pack-reveal]]/stage:row-start-1 sm:px-6 sm:pb-4 sm:pt-3 lg:group-has-[[data-pack-reveal]]/stage:pt-[max(0.75rem,calc((100dvh-40rem)*.4))]">
             <PackShowcase
               themes={CORE_THEMED_PACKS_ON_SALE ? CORE_THEMED_PACKS : rotatingPacksOnSale()}
               monthlyEditions={getMonthlyEditions()}
             />
+          </div>
+
+          {/* The room the packs need, kept while a card is on screen or another pack is
+              picked. Same padding and gap as the packs above. */}
+          <div
+            aria-hidden
+            className="pointer-events-none invisible col-start-1 row-start-3 flex flex-col gap-2 pb-3 pt-2 tall:!pt-[calc((100dvh-55rem)*.38)] sm:pb-4 sm:pt-3"
+          >
+            <div className={PACK_TRACK_HEIGHT} />
+            <div className={PACK_ACTIONS_MIN_HEIGHT} />
           </div>
         </div>
       </PackHelpProvider>

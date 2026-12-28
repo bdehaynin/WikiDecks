@@ -44,6 +44,7 @@ import { usePrices, usePurchaseLock } from './price-provider';
 import { TIER_LIMITS } from '@/lib/pro';
 import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
 import { formatCountdownShort } from '@/lib/format';
+import { cn } from '@/lib/cn';
 
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -51,6 +52,7 @@ import { ProCard } from './pro-card';
 import { useTurnstileChallenge } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { PackOpeningStatus } from './pack-opening-status';
+import { PACK_ACTIONS_MIN_HEIGHT } from './pack-stage-size';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 
@@ -262,16 +264,26 @@ export function StandardBoostersPanel({
           </button>
         </div>
       ) : !stock ? (
-        <p className="py-6 text-center text-sm text-ink-muted" aria-busy="true">
+        <p className="py-[1.375rem] text-center text-sm text-ink-muted" aria-busy="true">
           Checking your packs…
         </p>
       ) : (
         <>
-          <PackOpeningStatus
-            busy={isOpening}
-            label={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
-          />
-          <StockCounter boosters={stock.boosters} cap={stock.cap} nextRefillInMs={countdownMs()} />
+          {/* "Opening…" takes the counter's place: added above it, it made the page grow. */}
+          <div className={cn('flex flex-col items-center', PACK_ACTIONS_MIN_HEIGHT)}>
+            {isOpening ? (
+              <PackOpeningStatus
+                busy
+                label={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
+              />
+            ) : (
+              <StockCounter
+                boosters={stock.boosters}
+                cap={stock.cap}
+                nextRefillInMs={countdownMs()}
+              />
+            )}
+          </div>
           {stock.boosters <= 0 ? (
             <button
               type="button"
