@@ -253,7 +253,7 @@ export function TradesView() {
     buckets[listTab].length > visible.length || (listTab === 'history' && buckets.historyHasMore);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex items-center gap-2 sm:justify-between">
         <div className={cn(SECTION_TABS, 'min-w-0')}>
           {TABS.map((entry) => (
@@ -349,14 +349,6 @@ export function TradesView() {
               : listTab === 'outgoing'
                 ? 'No sent offers'
                 : 'No trade history yet'
-          }
-          action={
-            listTab !== 'history' ? (
-              <button type="button" onClick={() => setShowLookup(true)} className="btn-primary">
-                <Plus className="h-4 w-4" aria-hidden />
-                New trade
-              </button>
-            ) : undefined
           }
         />
       )}

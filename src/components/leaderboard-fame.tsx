@@ -136,7 +136,8 @@ export function FameTab({
       {error ? (
         <LoadError message={error.error} onRetry={error.retry} />
       ) : loading || !fame ? (
-        <div className="flex h-32 items-center justify-center" aria-busy="true">
+        // As tall as the board that comes, or on a phone the guilds below jump down with it.
+        <div className="flex h-[70dvh] items-center justify-center xl:h-[30rem]" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading the Hall of Fame</span>
         </div>

@@ -364,7 +364,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <EmptyState
         icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No sets started yet"
-        description="A set appears here once you own a card from a topic with at least 20 cards in the catalog."
+        description="Own a card from a set and it appears here."
         action={
           <Link href="/catalog" className="btn-primary mt-1">
             Browse the catalog

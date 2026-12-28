@@ -170,7 +170,7 @@ function AchievementRow({
       hint={
         <>
           {entry.description}
-          {entry.detail && status !== 'done' ? ` ${entry.detail}` : null}
+          {entry.detail && entry.progress > 0 && status !== 'done' ? ` ${entry.detail}` : null}
         </>
       }
       coins={entry.rewardWB}

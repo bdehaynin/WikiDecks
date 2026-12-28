@@ -401,6 +401,7 @@ describe('TradesView offer details', () => {
     expect(screen.getByText('No incoming requests')).toBeTruthy();
     expect(screen.queryByText(/days to accept/)).toBeNull();
     expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.getAllByRole('button', { name: /new trade/i }).length).toBeGreaterThan(1);
+    // The one beside the tabs: a second in the empty panel said the same thing twice.
+    expect(screen.getAllByRole('button', { name: /new trade/i })).toHaveLength(1);
   });
 });

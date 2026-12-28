@@ -290,7 +290,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content: offset for the desktop sidebar, coins pinned top-right. */}
       <div className="xl:pl-[16.5rem]">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* As tall as the window, so the footer of a short page sits at the bottom. */}
+        <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-col px-4 sm:px-6 lg:px-8 xl:min-h-dvh">
           <div className="hidden items-center justify-end gap-2 pt-5 xl:flex">
             <SearchButton />
             <TopCoins />
@@ -312,7 +313,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <footer
             className={cn(
-              'app-footer border-t border-[var(--border)] pt-8 xl:pb-8',
+              'app-footer mt-auto border-t border-[var(--border)] pt-8 xl:pb-8',
               // The bottom bar only exists for signed-in players.
               status === 'unauthenticated'
                 ? 'pb-[calc(2rem+env(safe-area-inset-bottom))]'
