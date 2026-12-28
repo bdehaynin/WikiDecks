@@ -252,7 +252,7 @@ export function CatalogView({
       // sits among the catalogue instead of only in the modal.
       await load(0, false);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not discover that card.'));
+      setError(errorMessage(cause, 'Could not open that card. Try again in a moment.'));
     } finally {
       setDiscovering(null);
     }
