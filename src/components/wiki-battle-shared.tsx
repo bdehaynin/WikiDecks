@@ -120,7 +120,8 @@ export function BattleCardFace({
   return (
     <div
       className={cn(
-        'h-full overflow-hidden rounded-xl border bg-surface-sunken text-left',
+        'overflow-hidden rounded-xl border bg-surface-sunken text-left',
+        compact && 'h-full',
         selected ? 'border-emerald-400' : 'border-surface-border',
       )}
     >

@@ -583,7 +583,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <h2 className="font-semibold text-ink">Your cards</h2>
                     <ul className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-3">
                       {me.deck.map((card) => (
-                        <li key={card.copyId} className="flex flex-col">
+                        <li key={card.copyId} className="relative flex flex-col">
                           <button
                             type="button"
                             className="w-full flex-1 disabled:opacity-40"
@@ -597,7 +597,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             <BattleCardFace card={card} compact />
                           </button>
                           {me.used.includes(card.copyId) ? (
-                            <p className="mt-2 text-center text-xs text-ink-muted">Already used</p>
+                            // Over the picture, so all three cards stay the same height.
+                            <p className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                              Used
+                            </p>
                           ) : null}
                         </li>
                       ))}
