@@ -1345,6 +1345,26 @@ function BidBadge({ auction }: { auction: AuctionListing }) {
   );
 }
 
+/** Phones: three narrow tiles in a row, so the clock beside the time is label enough. */
+function TileTimeLeft({ expiresAt, now }: { expiresAt: string; now: number }) {
+  return (
+    <div className="shrink-0 max-sm:flex max-sm:items-center max-sm:gap-1">
+      <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
+        <Timer className="h-3 w-3" aria-hidden />
+        <span className="max-sm:sr-only">Time left</span>
+      </p>
+      <p
+        className={cn(
+          'text-sm font-medium tabular-nums sm:mt-0.5',
+          lastMinute(expiresAt, now) ? 'text-amber-700 dark:text-amber-300' : 'text-ink-secondary',
+        )}
+      >
+        {timeLeft(expiresAt, now)}
+      </p>
+    </div>
+  );
+}
+
 function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number }) {
   const hasBids = auction.currentBid > 0;
   return (
@@ -1359,23 +1379,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
-        {/* Phones: three narrow tiles in a row, so the clock beside the time is label enough. */}
-        <div className="shrink-0 max-sm:flex max-sm:items-center max-sm:gap-1">
-          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
-            <Timer className="h-3 w-3" aria-hidden />
-            <span className="max-sm:sr-only">Time left</span>
-          </p>
-          <p
-            className={cn(
-              'text-sm font-medium tabular-nums sm:mt-0.5',
-              lastMinute(auction.expiresAt, now)
-                ? 'text-amber-700 dark:text-amber-300'
-                : 'text-ink-secondary',
-            )}
-          >
-            {timeLeft(auction.expiresAt, now)}
-          </p>
-        </div>
+        <TileTimeLeft expiresAt={auction.expiresAt} now={now} />
       </div>
       {auction.isSeller ? (
         <p className="truncate text-ink-muted">
@@ -1649,15 +1653,7 @@ function LiveBidsSection({
                       {formatNumber(bid.currentBid)}
                     </p>
                   </div>
-                  <div className="shrink-0">
-                    <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
-                      <Timer className="h-3 w-3" aria-hidden />
-                      Time left
-                    </p>
-                    <p className="mt-0.5 text-sm font-medium tabular-nums text-ink-secondary">
-                      {timeLeft(bid.expiresAt, now)}
-                    </p>
-                  </div>
+                  <TileTimeLeft expiresAt={bid.expiresAt} now={now} />
                 </div>
                 {bid.winning ? (
                   // The current bid above is theirs: no need to say the number twice.
