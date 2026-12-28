@@ -33,7 +33,7 @@ import {
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
 import { cn } from '@/lib/cn';
-import { formatTimeLeft } from '@/lib/leaderboard-hints';
+import { earnsMedal, formatTimeLeft } from '@/lib/leaderboard-hints';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -50,6 +50,7 @@ import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
+import { BoardRules, RankRow } from './rank-row';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { WikiCard } from './wiki-card';
@@ -482,9 +483,10 @@ export function GuildHubDashboard({
         <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
           <GuildEmblem name={guild.name} className="h-11 w-11 max-sm:h-9 max-sm:w-9" />
           <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:basis-[6.5rem] max-sm:text-lg max-sm:leading-tight">
-            <span translate="no">{guild.name}</span>
+            {/* A real space: a margin would indent the tag when it wraps to its own line. */}
+            <span translate="no">{guild.name}</span>{' '}
             {guild.tag ? (
-              <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
+              <span className="whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
                 [{guild.tag}]
               </span>
             ) : null}
@@ -832,11 +834,35 @@ export function GuildHubDashboard({
         </section>
       ) : null}
       {tab === 'leaderboard' ? (
-        <section className="panel space-y-4 p-5">
+        <section className="panel space-y-3 p-5">
           <h3 className="font-semibold text-ink">Guild leaderboard this week</h3>
-          <details className="text-sm text-ink-muted">
-            <summary className="cursor-pointer max-xl:py-2">How scoring works</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
+          {data?.board.entries.length ? (
+            <ol aria-label="Guild leaderboard" className="-mx-2 divide-y divide-surface-border">
+              {data.board.entries.map((e, index) => {
+                const enough = e.playerCount >= WEEKLY_REWARD_MIN_PLAYERS;
+                return (
+                  <RankRow
+                    key={e.guildId}
+                    rank={index + 1}
+                    medal={enough && earnsMedal(index + 1, e.score, 1)}
+                    name={e.name}
+                    detail={
+                      enough
+                        ? formatCount(e.playerCount, 'player')
+                        : `Needs ${WEEKLY_REWARD_MIN_PLAYERS} players for the weekly reward`
+                    }
+                    score={formatNumber(e.score)}
+                    isSelf={e.guildId === guild.id}
+                    selfTag="Your guild"
+                  />
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="text-sm text-ink-muted">No guild has scored yet this week.</p>
+          )}
+          <BoardRules summary="Scores reset every Monday at 00:00 UTC.">
+            <ul className="list-disc space-y-1 pl-5">
               <li>Battle win: 500 points, or 100 against a player run by the game.</li>
               <li>Auction sale: 1 point for each WikiCoin earned.</li>
               <li>
@@ -844,33 +870,11 @@ export function GuildHubDashboard({
                 Legendary 2,000.
               </li>
               <li>
-                Scores reset every Monday at 00:00 UTC. The top three guilds with at least 3 players
-                then pay 100, 50 or 25 WikiCoins to every player who scored for them that week, even
-                if they have left since.
+                Each week the top three guilds with at least 3 players pay 100, 50 or 25 WikiCoins
+                to every player who scored for them, even if they have left since.
               </li>
             </ul>
-          </details>
-          <ol className="space-y-3">
-            {data?.board.entries.map((e, index) => (
-              <li
-                key={e.guildId}
-                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-700 dark:text-blue-200' : 'text-ink-secondary'}`}
-              >
-                <span className="min-w-0 break-words">
-                  {index + 1}. {e.name}
-                  {e.playerCount < WEEKLY_REWARD_MIN_PLAYERS ? (
-                    <span className="block text-xs text-ink-muted">
-                      Needs {WEEKLY_REWARD_MIN_PLAYERS} players for the weekly reward
-                    </span>
-                  ) : null}
-                </span>
-                <strong className="shrink-0">{formatNumber(e.score)} pts</strong>
-              </li>
-            ))}
-          </ol>
-          {!data?.board.entries.length ? (
-            <p className="text-sm text-ink-muted">No guilds have earned points this week yet.</p>
-          ) : null}
+          </BoardRules>
         </section>
       ) : null}
       {modal === 'edit' ? (

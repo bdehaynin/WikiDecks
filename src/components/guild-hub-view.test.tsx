@@ -267,7 +267,7 @@ describe('guild dashboard flows', () => {
   it('shows the weekly board and its payout rules', async () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
-    expect(await screen.findByText('500 pts')).toBeTruthy();
+    expect(await screen.findByText('500')).toBeTruthy();
     expect(screen.getByText(/pay 100, 50 or 25 WikiCoins/)).toBeTruthy();
   });
 
