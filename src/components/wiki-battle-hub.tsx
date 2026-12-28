@@ -170,13 +170,13 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   }
   function rows(battles: BattleHub['battles']) {
     return (
-      <ul className="divide-y divide-surface-border">
+      <ul className="-mx-2 -mb-2 divide-y divide-surface-border">
         {battles.map((b) => (
           <li key={b.id}>
             <Link
               prefetch={false}
               href={`/battle/${b.id}`}
-              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-surface-sunken"
             >
               {/* The opponent's face in the history too: a list of names alone reads like a log. */}
               <UserAvatar username={b.opponent} avatarCard={b.opponentPhoto} size={36} />

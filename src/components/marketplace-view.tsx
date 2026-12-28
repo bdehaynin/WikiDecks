@@ -2238,7 +2238,7 @@ function AuctionPage({
                     type="button"
                     aria-label="Lower your bid"
                     onClick={() => step(-1)}
-                    className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-black/5 dark:hover:bg-white/5 hover:text-ink"
                   >
                     −
                   </button>
@@ -2259,7 +2259,7 @@ function AuctionPage({
                     type="button"
                     aria-label="Raise your bid"
                     onClick={() => step(1)}
-                    className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
+                    className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-black/5 dark:hover:bg-white/5 hover:text-ink"
                   >
                     +
                   </button>

@@ -834,7 +834,7 @@ export function CardDetailsModal({
                                     aria-selected={false}
                                     onMouseDown={(event) => event.preventDefault()}
                                     onClick={() => pickTagSuggestion(tag)}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-white/5"
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-black/5 dark:hover:bg-white/5"
                                   >
                                     <span
                                       aria-hidden

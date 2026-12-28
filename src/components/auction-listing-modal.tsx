@@ -331,7 +331,7 @@ export function AuctionListingModal({
                     String(Math.max(1, (Number.parseInt(value, 10) || 1) - 1)),
                   )
                 }
-                className="border-r border-surface-border text-lg text-ink-muted hover:bg-white/5"
+                className="border-r border-surface-border text-lg text-ink-muted hover:bg-black/5 dark:hover:bg-white/5"
               >
                 −
               </button>
@@ -363,7 +363,7 @@ export function AuctionListingModal({
                     ),
                   )
                 }
-                className="border-l border-surface-border text-lg text-ink-muted hover:bg-white/5"
+                className="border-l border-surface-border text-lg text-ink-muted hover:bg-black/5 dark:hover:bg-white/5"
               >
                 +
               </button>

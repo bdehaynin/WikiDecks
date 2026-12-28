@@ -263,7 +263,7 @@ export function ContentPreferences() {
                 aria-label={`Remove ${word}`}
                 disabled={busy}
                 onClick={() => void persist({ blockedWords: words.filter((w) => w !== word) })}
-                className="rounded-full p-2 hover:bg-white/10"
+                className="rounded-full p-2 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="h-3 w-3" aria-hidden />
               </button>

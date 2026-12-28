@@ -267,7 +267,7 @@ export function ProfileAvatarCropModal({
             className={cn(
               // Fixed colours: this window is dark in both themes.
               'rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-200 ring-1 ring-inset ring-white/15',
-              'transition-colors hover:bg-white/5',
+              'transition-colors hover:bg-black/5 dark:hover:bg-white/5',
             )}
           >
             ← Cards
