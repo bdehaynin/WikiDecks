@@ -467,7 +467,8 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 70}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] tall:max-w-60 short:!top-1 short:!h-[calc(100%-.75rem)] short:max-w-28 sm:top-6 sm:h-[calc(100%-3rem)]',
+                    // A ring around the button would cut through the captions: its name shows the focus.
+                    'group/pack absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] focus-visible:!outline-none focus-visible:!ring-0 tall:max-w-60 short:!top-1 short:!h-[calc(100%-.75rem)] short:max-w-28 sm:top-6 sm:h-[calc(100%-3rem)]',
                     active
                       ? 'z-20 opacity-100'
                       : visible
@@ -482,7 +483,7 @@ export function PackCarousel({
                       names. `invisible` keeps every cover at the same height. */}
                   <span
                     className={cn(
-                      '-mx-10 mt-2 block truncate text-xs font-bold text-ink sm:text-sm',
+                      '-mx-10 mt-2 block truncate text-xs font-bold text-ink decoration-2 underline-offset-2 group-focus-visible/pack:text-ink-accent group-focus-visible/pack:underline sm:text-sm',
                       !active && 'invisible',
                     )}
                   >
@@ -934,7 +935,7 @@ export function PackShowcase({
             )}
             {coins !== null && !canAfford ? (
               <p role="alert" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
-                You need {formatWikicoins(price - coins)} more to open this pack. <NeedCoinsLink />
+                You need {formatWikicoins(price - coins)} more to open this pack.
               </p>
             ) : null}
             <div className="mt-6 flex justify-end gap-3">
@@ -945,6 +946,8 @@ export function PackShowcase({
                 <Link href="/login?callbackUrl=/pack" className="btn-primary">
                   Sign in to open
                 </Link>
+              ) : coins !== null && !canAfford ? (
+                <NeedCoinsLink asButton />
               ) : (
                 <button
                   type="button"
