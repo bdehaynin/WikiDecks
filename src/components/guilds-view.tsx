@@ -772,7 +772,7 @@ function GuildChat({
           placeholder="Write a message…"
           aria-label="Message to your guild"
           // One line like in Messages, growing with a longer text.
-          className="max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body [field-sizing:content] placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="max-h-32 min-w-0 flex-1 resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body [field-sizing:content] placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"
