@@ -156,7 +156,7 @@ export function FameTab({
             }}
           />
           {legends.length > 0 ? (
-            <details className="rounded-lg bg-surface-sunken ring-1 ring-surface-border">
+            <details className="-mx-2 border-t border-surface-border pt-1">
               <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-ink-secondary">
                 Legends ({formatNumber(legends.length)})
               </summary>
@@ -185,11 +185,8 @@ export function FameTab({
       )}
 
       {period === 'season' ? (
-        <BoardRules summary="The power of your cards made this month. Everyone starts again on the 1st.">
-          <p>
-            Each card you own that was pulled or traded up this month scores its ATK + DEF + a
-            rarity bonus.
-          </p>
+        <BoardRules summary="The power of the cards you pulled or traded up this month. Everyone starts again on the 1st.">
+          <p>Each one you still own scores its ATK + DEF + a rarity bonus.</p>
         </BoardRules>
       ) : (
         <BoardRules summary="Your all-time score. It never resets.">

@@ -39,7 +39,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
       {guilds === null ? (
         <EmptyBoard label="The guild board is unavailable right now. Please try again soon." />
       ) : guilds.length === 0 ? (
-        <div className="space-y-3 rounded-lg bg-surface-sunken px-4 py-6 text-center ring-1 ring-surface-border">
+        <div className="space-y-3 px-4 py-6 text-center">
           <p className="text-sm font-semibold text-ink">Start or join a guild</p>
           <p className="text-sm text-ink-muted">
             Guilds with {formatNumber(WEEKLY_REWARD_MIN_PLAYERS)} or more players pay WikiCoins
@@ -51,10 +51,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
           </Link>
         </div>
       ) : scored.length > 0 ? (
-        <ol
-          aria-label="Top guilds"
-          className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border"
-        >
+        <ol aria-label="Top guilds" className="-mx-2 divide-y divide-surface-border">
           {scored.map((guild, index) => (
             <RankRow
               key={guild.guildId}
@@ -87,7 +84,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
 
 function EmptyBoard({ label }: { label: string }) {
   return (
-    <div className="rounded-lg bg-surface-sunken px-4 py-6 text-center ring-1 ring-surface-border">
+    <div className="px-4 py-6 text-center">
       <p className="text-sm text-ink-muted">{label}</p>
     </div>
   );

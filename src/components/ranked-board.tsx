@@ -250,10 +250,7 @@ export function RankedBoard({
         <Podium entries={podium} free={free} selfId={selfId} label={label} />
       ) : null}
       {rest.length > 0 ? (
-        <ol
-          aria-label={label}
-          className="divide-y divide-surface-border rounded-lg bg-surface-sunken ring-1 ring-surface-border"
-        >
+        <ol aria-label={label} className="-mx-2 divide-y divide-surface-border">
           {rest.map((entry, index) => {
             const isSelf = selfId !== null && entry.userId === selfId;
             const previous = index > 0 ? rest[index - 1] : podium.at(-1);
@@ -276,7 +273,7 @@ export function RankedBoard({
           })}
         </ol>
       ) : friendsOnly ? (
-        <p className="rounded-lg bg-surface-sunken px-4 py-6 text-center text-sm text-ink-muted ring-1 ring-surface-border">
+        <p className="px-4 py-6 text-center text-sm text-ink-muted">
           None of your friends is on this board yet.
         </p>
       ) : null}
@@ -286,7 +283,7 @@ export function RankedBoard({
 
 function NoFriendsYet() {
   return (
-    <div className="space-y-3 rounded-lg bg-surface-sunken px-4 py-8 text-center ring-1 ring-surface-border">
+    <div className="space-y-3 px-4 py-8 text-center">
       <p className="text-sm text-ink-muted">Add friends to compare your scores.</p>
       <Link href="/friends" className="btn-primary">
         <UserPlus className="h-4 w-4" aria-hidden />

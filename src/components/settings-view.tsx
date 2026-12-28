@@ -608,14 +608,9 @@ function ProfileTile({
   wide?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        'rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
-        wide && 'col-span-2',
-      )}
-    >
-      <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
-      <dd className="mt-1 flex items-center gap-1.5 font-mono text-sm tabular-nums text-ink">
+    <div className={cn('min-w-0', wide && 'col-span-2')}>
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 flex items-center gap-1.5 text-sm tabular-nums text-ink">
         <span className="min-w-0 max-sm:break-words sm:truncate">{value}</span>
       </dd>
     </div>
