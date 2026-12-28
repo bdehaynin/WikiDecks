@@ -16,7 +16,7 @@ function outcome(battle: RecentBattle): string {
 }
 
 /**
- * The latest finished 1v1 battles across WikiDecks, so players see that
+ * The latest finished 1v1 battles of other players, so players see that
  * battles are being played. Public; refreshes while the page is visible.
  */
 export function RecentBattlesPanel({ selfId = null }: { selfId?: string | null }) {
@@ -32,24 +32,26 @@ export function RecentBattlesPanel({ selfId = null }: { selfId?: string | null }
     }
   }, []);
   useVisiblePolling(load, 30_000);
-  if (!battles?.length) return null;
+  // The player's own battles are in the history above.
+  const others = battles?.filter((b) => b.winner.id !== selfId && b.loser.id !== selfId);
+  if (!others?.length) return null;
   const name = (player: { id: string; username: string }) => (
     <Link
       prefetch={false}
       href={`/profile?userId=${player.id}`}
       className="font-semibold text-ink hover:underline"
     >
-      {player.id === selfId ? 'You' : player.username}
+      {player.username}
     </Link>
   );
   return (
     <section className="panel space-y-3 p-5" aria-labelledby="recent-battles">
       <h2 id="recent-battles" className="flex items-center gap-2 text-lg font-semibold text-ink">
         <Swords className="h-4 w-4 text-red-600 dark:text-red-300" aria-hidden />
-        Recent battles
+        Other players’ battles
       </h2>
       <ul className="divide-y divide-surface-border">
-        {battles.map((b) => (
+        {others.map((b) => (
           <li key={b.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-3 text-sm">
             <span className="min-w-0 flex-1 text-ink-secondary">
               {name(b.winner)} {outcome(b)} {name(b.loser)}

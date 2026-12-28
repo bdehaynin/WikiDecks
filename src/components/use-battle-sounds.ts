@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react';
 
 import { playBattleSound, warmBattleSounds, type BattleSound } from '@/lib/audio';
+import { wonParty } from '@/lib/party-result';
 import type { BattleView, PartyView } from '@/lib/wiki-battle';
 
 /** The sound for a step of a 1v1 battle, if it has one. */
@@ -38,8 +39,7 @@ export function partySound(
   userId: string,
 ): BattleSound | null {
   if (before.phase === after.phase) return null;
-  if (after.phase === 'finished')
-    return after.ranking.find((p) => p.id === userId)?.rank === 1 ? 'battleWin' : null;
+  if (after.phase === 'finished') return wonParty(after.ranking, userId) ? 'battleWin' : null;
   if (after.phase !== 'reveal' || !after.reveal) return null;
   return after.myAnswer === after.reveal.correctOption ? 'battleRight' : 'battleWrong';
 }

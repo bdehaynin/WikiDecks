@@ -20,5 +20,12 @@ export default async function MessagesPage({
   const raw = params['with'];
   const initialWith = (Array.isArray(raw) ? raw[0] : raw)?.trim() || null;
 
-  return <MessagesView initialWith={initialWith} />;
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Messages</h1>
+      </header>
+      <MessagesView initialWith={initialWith} />
+    </div>
+  );
 }

@@ -222,12 +222,19 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
   }
   const deals = counts.tradesCompleted + counts.auctionsSold;
   if (deals > 0) {
+    // A kind the player never used is left out, like every other zero in the recap.
+    const kinds = [
+      counts.tradesCompleted &&
+        `${counts.tradesCompleted} ${plural(counts.tradesCompleted, 'trade', 'trades')}`,
+      counts.auctionsSold &&
+        `${counts.auctionsSold} ${plural(counts.auctionsSold, 'auction', 'auctions')} sold`,
+    ].filter(Boolean);
     slides.push({
       kind: 'stat',
       value: deals,
       icon: 'deals',
       label: plural(deals, 'deal made', 'deals made'),
-      line: `${counts.tradesCompleted} ${plural(counts.tradesCompleted, 'trade', 'trades')} and ${counts.auctionsSold} ${plural(counts.auctionsSold, 'auction', 'auctions')} sold.`,
+      line: `${kinds.join(' and ')}.`,
     });
   }
   slides.push({ kind: 'title', value: persona.title, line: persona.line });

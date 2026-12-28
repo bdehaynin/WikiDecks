@@ -320,3 +320,9 @@ One line each, newest last.
   opening. A row added or hidden there needs its room kept in `pack-stage-size.ts`; check 1536x703 and 360x640.
 - 2026-12-28: a row with `overflow-x-auto` cuts the outline (`ring-1`) of the buttons inside it. Let the row wrap,
   or give it padding and the buttons `ring-inset`.
+- 2026-12-28: Settings' "Install WikiDecks" opened a sheet that is `xl:hidden`, so on a computer it did nothing. When
+  a button opens something drawn elsewhere, press it at phone and PC sizes.
+- 2026-12-28: removed features stayed promised on the landing page and in rules texts. When a feature goes, search
+  `src` for its name in player-facing text too, not only for its code.
+- 2026-12-28: a `.panel` has a backdrop blur, so a `fixed` window drawn inside one stays shut in it and is cut off (the card
+  window of a PRO pack opened from Settings). Draw windows with `ModalShell`, or give `CardDetailsModal` its `portal`.

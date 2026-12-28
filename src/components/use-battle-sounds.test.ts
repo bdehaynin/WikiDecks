@@ -54,7 +54,7 @@ describe('partySound', () => {
       'battleRight',
     );
     expect(partySound(party({}), party({ phase: 'reveal', reveal }), 'me')).toBe('battleWrong');
-    const over = party({ phase: 'finished', ranking: [{ id: 'me', rank: 1 }] });
+    const over = party({ phase: 'finished', ranking: [{ id: 'me', rank: 1, score: 100 }] });
     expect(partySound(party({ phase: 'reveal' }), over, 'me')).toBe('battleWin');
     expect(partySound(party({ phase: 'reveal' }), over, 'you')).toBeNull();
     expect(partySound(party({}), party({ myAnswer: 1 }), 'me')).toBeNull();

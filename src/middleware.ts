@@ -75,6 +75,7 @@ export const MEMBER_SECTIONS = new Set([
   'friends',
   'guilds',
   'marketplace',
+  'messages',
   'notifications',
   'pack',
   'pro',

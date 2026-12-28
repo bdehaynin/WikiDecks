@@ -10,19 +10,29 @@
 
 import type { ReactNode } from 'react';
 
+import { cn } from '@/lib/cn';
+
 export function EmptyState({
   icon,
   title,
   description,
   action,
+  bare = false,
 }: {
   icon?: ReactNode;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
+  /** Inside a panel already: no second box. */
+  bare?: boolean;
 }) {
   return (
-    <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
+    <div
+      className={cn(
+        'flex flex-col items-center gap-3 px-6 text-center',
+        bare ? 'py-10' : 'panel py-16',
+      )}
+    >
       {/* A soft disc behind the icon: an empty page should still look looked after. */}
       {icon ? (
         <span className="grid h-16 w-16 place-items-center rounded-full bg-surface-sunken ring-1 ring-inset ring-surface-border">

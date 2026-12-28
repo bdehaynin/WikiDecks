@@ -82,6 +82,7 @@ import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/card-types';
 
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { claimOrigin, flyCoins } from './coin-flight';
@@ -363,7 +364,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       <EmptyState
         icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
         title="No sets started yet"
-        description="A set appears here once you own a card from a topic with at least 20 cards in the catalog."
+        description="Own a card from a set and it appears here."
         action={
           <Link href="/catalog" className="btn-primary mt-1">
             Browse the catalog
@@ -417,14 +418,14 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
             <li
               key={set.category}
               className={cn(
-                'panel relative space-y-3 overflow-hidden p-4',
+                'panel relative flex flex-col gap-3 overflow-hidden p-4',
                 set.complete && !set.claimed && 'ring-2 ring-amber-400/70',
               )}
             >
               <button
                 type="button"
                 onClick={() => openSet(set)}
-                className="block w-full text-left"
+                className="group block w-full text-left"
                 aria-haspopup="dialog"
                 aria-label={
                   signedIn
@@ -434,34 +435,29 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               >
                 <SetCover covers={set.covers ?? []} />
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold text-ink">{set.category}</h2>
-                    <span className="mt-1 flex flex-wrap gap-1">
-                      {set.theme ? (
-                        <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                          {set.theme}
-                        </span>
-                      ) : null}
-                      <span className="inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                        {set.difficultyTier}
-                      </span>
-                    </span>
-                    {set.description ? (
-                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                        {set.description}
-                      </p>
-                    ) : null}
-                    {set.rewardTitle ? (
-                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                        Title reward: {set.rewardTitle}
-                      </p>
-                    ) : null}
-                  </div>
+                  <h2 className="line-clamp-2 min-w-0 flex-1 text-base font-semibold text-ink transition-colors group-hover:text-ink-accent">
+                    {set.category}
+                  </h2>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
                     <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                     {formatNumber(set.reward)}
                   </span>
                 </div>
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {set.theme ? (
+                    <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                      {set.theme}
+                    </span>
+                  ) : null}
+                </span>
+                {set.description ? (
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">{set.description}</p>
+                ) : null}
+                {set.rewardTitle ? (
+                  <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    Title reward: {set.rewardTitle}
+                  </p>
+                ) : null}
                 {signedIn ? (
                   <>
                     <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
@@ -486,7 +482,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               ) : null}
 
               {signedIn ? (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="mt-auto flex flex-wrap items-center gap-2">
                   {set.claimed ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                       <Check className="h-3.5 w-3.5" aria-hidden />
@@ -527,6 +523,8 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                     >
                       <HeartOff className="h-3.5 w-3.5" aria-hidden />
                       Remove {formatNumber(set.wishlisted)}
+                      {/* Alone, without the wishlist button beside it, it needs its object. */}
+                      {missing > set.wishlisted ? null : ' from wishlist'}
                     </button>
                   ) : null}
                 </div>
@@ -720,7 +718,7 @@ function SetCardsPopup({
         )}
         {/* Phones: the card size sits beside the search rather than on its own line. */}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative block min-w-0 flex-1 sm:basis-full">
+          <label className="relative block min-w-0 flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
               aria-hidden
@@ -730,16 +728,20 @@ function SetCardsPopup({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Find a card…"
-              aria-label="Search this collection's cards"
+              aria-label="Search this set"
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </label>
-          <div className="max-sm:order-last max-sm:w-full">
+          {/* A finished set has nothing missing to filter by. */}
+          {signedIn && !set.complete ? (
+            <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
+          ) : null}
+          <div className="order-last w-full">
             <RarityFilters
               selected={new Set(rarity ? [rarity] : [])}
               onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
               onClear={() => setRarity(null)}
-              label="Filter this collection by rarity"
+              label="Filter this set by rarity"
               shortOnPhones
             />
           </div>
@@ -747,10 +749,6 @@ function SetCardsPopup({
             <CardGridSizeControl size={gridSize} onChange={setGridSize} />
           </div>
         </div>
-        {/* A finished set has nothing missing to filter by. */}
-        {signedIn && !set.complete ? (
-          <AlbumFilterChips value={slotFilter} counts={slotCounts} onChange={setSlotFilter} />
-        ) : null}
 
         {error ? (
           <p
@@ -792,8 +790,8 @@ function SetCardsPopup({
             {sorted.length > 0 && slotFilter === 'missing'
               ? 'Nothing missing here.'
               : sorted.length > 0 && slotFilter === 'owned'
-                ? 'No cards from this collection yet.'
-                : 'No cards match these filters in this collection.'}
+                ? 'No cards from this set yet.'
+                : 'No cards match these filters.'}
           </p>
         )}
         {cursor ? (
@@ -899,11 +897,10 @@ export function CollectionSetCard({
             gridDensity={gridSize}
             action={
               guest ? undefined : card.owned ? (
-                <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                  Owned
-                </span>
+                // Full colour already says it.
+                <span className="sr-only">Owned</span>
               ) : (
-                <span className="rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-100">
+                <span className="rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-slate-100">
                   Missing
                 </span>
               )
@@ -989,90 +986,96 @@ function SetFilterBar({
     () => menuFilters > 0 || filters.sort !== 'recommended',
   );
   return (
-    <div className="panel space-y-3 p-4">
-      <div className="flex items-center gap-2">
-        <label className="relative block min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={filters.search}
-            onChange={(event) => onChange({ search: event.target.value })}
-            placeholder="Search sets…"
-            aria-label="Search sets"
-            className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => setMenusOpen((open) => !open)}
-          aria-expanded={menusOpen}
-          aria-controls="set-filter-menus"
-          className="btn-ghost min-h-10 shrink-0 px-3 text-sm sm:hidden"
+    <div className="space-y-2">
+      <div className="panel space-y-3 p-4 lg:flex lg:items-center lg:gap-2 lg:space-y-0">
+        <div className="flex min-w-0 items-center gap-2 lg:flex-1">
+          <label className="relative block min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={filters.search}
+              onChange={(event) => onChange({ search: event.target.value })}
+              placeholder="Search sets…"
+              aria-label="Search sets"
+              className="w-full rounded-xl border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setMenusOpen((open) => !open)}
+            aria-expanded={menusOpen}
+            aria-controls="set-filter-menus"
+            className="btn-ghost min-h-10 shrink-0 px-3 text-sm sm:hidden"
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            {menusOpen ? 'Hide' : 'Filters'}
+            {!menusOpen && menuFilters > 0 ? (
+              <span className="rounded-full bg-blue-500 px-1.5 font-mono text-[11px] font-bold tabular-nums text-white">
+                {menuFilters}
+              </span>
+            ) : null}
+          </button>
+        </div>
+        <div
+          id="set-filter-menus"
+          className={cn(
+            'grid grid-cols-2 gap-2 lg:w-[70%]',
+            signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
+            !menusOpen && 'max-sm:hidden',
+          )}
         >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden />
-          {menusOpen ? 'Hide' : 'Filters'}
-          {!menusOpen && menuFilters > 0 ? (
-            <span className="rounded-full bg-blue-500 px-1.5 font-mono text-[11px] font-bold tabular-nums text-white">
-              {menuFilters}
-            </span>
-          ) : null}
-        </button>
-      </div>
-      <div
-        id="set-filter-menus"
-        className={cn(
-          'grid grid-cols-2 gap-2',
-          signedIn ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
-          !menusOpen && 'max-sm:hidden',
-        )}
-      >
-        <SelectMenu
-          label="Theme"
-          value={filters.theme ?? ''}
-          onChange={(next) => onChange({ theme: next || null })}
-          options={[
-            { value: '', label: 'All themes' },
-            ...themes.map((theme) => ({ value: theme, label: theme })),
-          ]}
-        />
-        <SelectMenu<SetSize | ''>
-          label="Size"
-          value={filters.size ?? ''}
-          onChange={(next) => onChange({ size: next || null })}
-          options={[
-            { value: '', label: 'All sizes' },
-            ...SET_SIZES.map((size) => ({ value: size, label: size })),
-          ]}
-        />
-        {signedIn ? (
-          <SelectMenu<SetProgress | ''>
-            label="Progress"
-            value={filters.progress ?? ''}
-            onChange={(next) => onChange({ progress: next || null })}
-            className="col-span-2 sm:col-span-1"
+          <SelectMenu
+            label="Theme"
+            value={filters.theme ?? ''}
+            onChange={(next) => onChange({ theme: next || null })}
             options={[
-              { value: '', label: 'Any progress' },
-              ...progressOptions.map((value) => ({
-                value,
-                label: SET_PROGRESS_LABELS[value],
+              { value: '', label: 'All themes' },
+              ...themes.map((theme) => ({ value: theme, label: theme })),
+            ]}
+          />
+          <SelectMenu<SetSize | ''>
+            label="Size"
+            value={filters.size ?? ''}
+            onChange={(next) => onChange({ size: next || null })}
+            options={[
+              { value: '', label: 'All sizes' },
+              ...SET_SIZES.map((size) => ({
+                value: size,
+                // "Apex" is our own word for the largest sets.
+                label: size === 'Apex' ? 'Very large' : size,
               })),
             ]}
           />
-        ) : null}
-        <SelectMenu<SetSort>
-          label="Sort sets"
-          value={sortValue}
-          onChange={(next) => onChange({ sort: next })}
-          icon={ArrowUpDown}
-          className="col-span-2 sm:col-span-1"
-          options={sortOptions.map((value) => ({ value, label: SET_SORT_LABELS[value] }))}
-        />
+          {signedIn ? (
+            <SelectMenu<SetProgress | ''>
+              label="Progress"
+              value={filters.progress ?? ''}
+              onChange={(next) => onChange({ progress: next || null })}
+              className="col-span-2 sm:col-span-1"
+              options={[
+                { value: '', label: 'Any progress' },
+                ...progressOptions.map((value) => ({
+                  value,
+                  label: SET_PROGRESS_LABELS[value],
+                })),
+              ]}
+            />
+          ) : null}
+          <SelectMenu<SetSort>
+            label="Sort sets"
+            value={sortValue}
+            onChange={(next) => onChange({ sort: next })}
+            icon={ArrowUpDown}
+            className="col-span-2 sm:col-span-1"
+            options={sortOptions.map((value) => ({ value, label: SET_SORT_LABELS[value] }))}
+          />
+        </div>
       </div>
       <p
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-ink-muted"
         aria-live="polite"
       >
         <span className="font-mono tabular-nums">
@@ -1153,7 +1156,7 @@ export function AlbumFilterChips({
   onChange: (next: AlbumFilter) => void;
 }) {
   return (
-    <div role="group" aria-label="Show cards" className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label="Show cards" className={cn(SECTION_TABS, 'max-sm:order-last')}>
       {(Object.keys(ALBUM_FILTER_LABELS) as AlbumFilter[]).map((key) => (
         <button
           key={key}
@@ -1161,15 +1164,10 @@ export function AlbumFilterChips({
           aria-pressed={value === key}
           aria-label={`${ALBUM_FILTER_LABELS[key]} (${counts[key]})`}
           onClick={() => onChange(key)}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
-            value === key
-              ? 'bg-blue-600 text-white ring-blue-600'
-              : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink',
-          )}
+          className={sectionTab(value === key)}
         >
           {ALBUM_FILTER_LABELS[key]}
-          <span className="font-mono tabular-nums opacity-80">{counts[key]}</span>
+          <span className="ml-1.5 font-mono text-xs tabular-nums">{counts[key]}</span>
         </button>
       ))}
     </div>

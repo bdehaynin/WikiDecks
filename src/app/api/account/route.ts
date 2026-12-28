@@ -66,6 +66,8 @@ export async function GET() {
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
+    const isPro = isProTier(user.subscriptionTier, user.subscriptionExpiresAt);
+    const hasSubscription = user.stripeSubscriptionId !== null;
     return NextResponse.json({
       username: user.username,
       usernameChangedAt: user.usernameChangedAt?.toISOString() ?? null,
@@ -73,8 +75,10 @@ export async function GET() {
       emailVerified: user.emailVerifiedAt !== null,
       memberSince: user.createdAt.toISOString(),
       tier: user.subscriptionTier,
-      isPro: isProTier(user.subscriptionTier, user.subscriptionExpiresAt),
-      hasSubscription: user.stripeSubscriptionId !== null,
+      isPro,
+      hasSubscription,
+      giftedProUntil:
+        isPro && !hasSubscription ? (user.subscriptionExpiresAt?.toISOString() ?? null) : null,
     });
   } catch (error) {
     console.error('[account] read failed:', error);

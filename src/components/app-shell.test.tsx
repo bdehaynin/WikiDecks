@@ -8,8 +8,10 @@
  * bottom bar or mobile hamburger.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { announceUnreadMessages } from '@/lib/unread-messages-event';
 
 import { AppShell } from './app-shell';
 
@@ -173,14 +175,13 @@ describe('AppShell bottom navigation', () => {
       '/trades',
       '/guilds',
       '/friends',
+      '/messages',
       '/profile',
       '/settings',
       '/pro',
     ]);
-    // Destinations sit under short group headings.
-    for (const group of ['Play', 'Collection', 'Market', 'Social', 'You']) {
-      expect(within(menu).getByText(group, { selector: 'p' })).toBeTruthy();
-    }
+    // Eight links need no headings: most of them would name a single link.
+    expect(menu.querySelector('nav p')).toBeNull();
   });
 
   it('fits the More destinations in one compact column with no sign-out action, scrolling the panel itself if it runs short on height', () => {
@@ -197,8 +198,8 @@ describe('AppShell bottom navigation', () => {
     expect(menuNav.className).not.toMatch(/overflow-y-auto/);
     expect(menuNav.parentElement?.className).toMatch(/overflow-y-auto/);
     expect(menuNav.parentElement?.className).toMatch(/max-h-/);
-    expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-9/);
-    expect(within(menu).getAllByRole('link')).toHaveLength(8);
+    expect(within(menuNav).getByRole('link', { name: 'Profile' }).className).toMatch(/min-h-11/);
+    expect(within(menu).getAllByRole('link')).toHaveLength(9);
 
     expect(within(menu).getByRole('link', { name: /go pro/i })).toBeTruthy();
     expect(within(menu).queryByRole('button', { name: 'Sign out' })).toBeNull();
@@ -277,6 +278,7 @@ describe('AppShell on a tablet', () => {
       '/auctions',
       '/guilds',
       '/friends',
+      '/messages',
     ]);
     expect(nav.getByRole('link', { name: 'Guilds' }).getAttribute('aria-current')).toBe('page');
     const more = nav.getByRole('button', { name: /more navigation/i });
@@ -288,6 +290,21 @@ describe('AppShell on a tablet', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/profile', '/settings', '/pro']);
+  });
+});
+
+describe('AppShell messages badge', () => {
+  afterEach(() => act(() => announceUnreadMessages(0)));
+
+  it('marks More and the Messages link, not Friends, when messages wait', () => {
+    shell();
+    act(() => announceUnreadMessages(2));
+    const nav = within(screen.getByRole('navigation', { name: /primary/i }));
+    expect(nav.getByTestId('more-rewards-dot')).toBeTruthy();
+    fireEvent.click(nav.getByRole('button', { name: /more navigation/i }));
+    const menu = within(screen.getByRole('dialog', { name: /more navigation/i }));
+    expect(menu.getByRole('link', { name: 'Messages, unread' })).toBeTruthy();
+    expect(menu.getByRole('link', { name: 'Friends' })).toBeTruthy();
   });
 });
 

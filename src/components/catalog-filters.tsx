@@ -8,7 +8,29 @@ import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { RARITY_TEXT } from '@/lib/rarity-styles';
 import { RarityFilters } from './rarity-filters';
 
-const TIERS = [...RARITY_TIERS].reverse();
+/** How many cards of each rarity, Common first like the filter chips below it. */
+export function RarityCounts({
+  counts,
+  busy = false,
+  className,
+}: {
+  counts: Partial<Record<RarityTier, number>>;
+  busy?: boolean;
+  className?: string;
+}) {
+  return (
+    <dl className={cn('flex flex-wrap gap-x-3 gap-y-1 text-xs', className)}>
+      {RARITY_TIERS.map((tier) => (
+        <div key={tier} className="flex items-baseline gap-1">
+          <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
+          <dd className="font-mono tabular-nums text-ink-muted">
+            {busy ? '…' : formatNumber(counts[tier] ?? 0)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /**
  * One slim line: the matching total first, then the per-rarity split. It
@@ -38,18 +60,7 @@ export function CatalogStatistics({
           ? 'Updating cards…'
           : `${formatNumber(total)}${capped ? '+' : ''} ${total === 1 && !capped ? 'card' : 'cards'} found`}
       </p>
-      {capped && !busy ? null : (
-        <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          {TIERS.map((tier) => (
-            <div key={tier} className="flex items-baseline gap-1">
-              <dt className={RARITY_TEXT[tier]}>{RARITY_LABELS[tier]}</dt>
-              <dd className="font-mono tabular-nums text-ink-muted">
-                {busy ? '…' : formatNumber(counts[tier] ?? 0)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {capped && !busy ? null : <RarityCounts counts={counts} busy={busy} />}
     </section>
   );
 }

@@ -98,14 +98,18 @@ export function DeckSummary({
         Starting HP{' '}
         <strong className="font-mono text-ink">{totals.hp.toLocaleString('en-US')}</strong>
       </span>
-      <span aria-hidden>·</span>
+      <span aria-hidden className="max-sm:hidden">
+        ·
+      </span>
       <span>
         Total ATK{' '}
         <strong className="font-mono text-ink">{totals.atk.toLocaleString('en-US')}</strong>
       </span>
       {totals.linked ? (
         <>
-          <span aria-hidden>·</span>
+          <span aria-hidden className="max-sm:hidden">
+            ·
+          </span>
           <span className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-300">
             <Link2 className="h-3.5 w-3.5" aria-hidden />
             {totals.linked} linked +10%

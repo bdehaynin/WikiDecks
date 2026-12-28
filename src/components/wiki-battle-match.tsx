@@ -326,7 +326,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   {me.deck.length ? null : (
                     <p className="text-sm text-ink-muted">
                       Three different articles. Starting HP is their combined DEF, and the deck
-                      cannot change once locked.
+                      cannot change once locked.{' '}
+                      {other.deckReady || other.deck.length
+                        ? 'Your opponent is ready.'
+                        : 'Your opponent is choosing their deck.'}
                     </p>
                   )}
                 </div>
@@ -394,7 +397,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       />
                     </div>
                     {/* On a phone the lock button stays in reach above the tab bar. */}
-                    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+                    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t border-surface-border bg-[var(--panel)] px-4 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                       {deck.length ? (
                         <button
                           type="button"
@@ -429,13 +432,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       )}
                     </div>
                   </>
-                )}
-                {me.deck.length ? null : (
-                  <p className="text-xs text-ink-muted">
-                    {other.deckReady || other.deck.length
-                      ? 'Your opponent is ready.'
-                      : 'Your opponent is choosing their deck.'}
-                  </p>
                 )}
               </section>
             ) : null}
@@ -583,10 +579,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <h2 className="font-semibold text-ink">Your cards</h2>
                     <ul className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-3">
                       {me.deck.map((card) => (
-                        <li key={card.copyId}>
+                        <li key={card.copyId} className="relative flex flex-col">
                           <button
                             type="button"
-                            className="w-full disabled:opacity-40"
+                            className="w-full flex-1 disabled:opacity-40"
                             disabled={
                               busy || view.turnUserId !== userId || me.used.includes(card.copyId)
                             }
@@ -597,7 +593,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             <BattleCardFace card={card} compact />
                           </button>
                           {me.used.includes(card.copyId) ? (
-                            <p className="mt-2 text-center text-xs text-ink-muted">Already used</p>
+                            // Over the picture, so all three cards stay the same height.
+                            <p className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                              Used
+                            </p>
                           ) : null}
                         </li>
                       ))}

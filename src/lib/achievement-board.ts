@@ -82,11 +82,13 @@ export interface BoardGroups<E extends BoardEntry = BoardEntry> {
   done: BoardCard<E>[];
 }
 
-/** Cards split by what the player can do with them; closest goals first. */
+/** Cards split by what the player can do with them; closest and easiest goals first. */
 export function groupCards<E extends BoardEntry>(cards: readonly BoardCard<E>[]): BoardGroups<E> {
   const groups: BoardGroups<E> = { ready: [], progress: [], todo: [], done: [] };
   for (const card of cards) groups[card.status].push(card);
   groups.progress.sort((a, b) => b.entry.percent - a.entry.percent);
+  // Not started: the smallest reward is the easiest goal, so a new player starts with those.
+  groups.todo.sort((a, b) => a.entry.rewardWB - b.entry.rewardWB);
   return groups;
 }
 

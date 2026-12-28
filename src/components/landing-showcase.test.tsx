@@ -91,7 +91,7 @@ describe('LandingFeatures', () => {
       'Sell at auction',
       'Join a guild',
       'Stay in touch',
-      'Climb the leaderboard',
+      'Reach the Hall of Fame',
     ]) {
       expect(screen.getByRole('region', { name: title })).toBeTruthy();
     }

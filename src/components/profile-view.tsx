@@ -56,6 +56,7 @@ import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { HouseBadge } from './house-badge';
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ProfileCollectionTab } from './profile-collection-tab';
 import { ProfileWishlistTab } from './profile-wishlist-tab';
@@ -499,7 +500,7 @@ export function ProfileView({
       {/* --------------------------------------- Showcase / collection / wishlist */}
       {ownerId ? (
         <div
-          className="flex gap-1 rounded-xl bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
+          className={SECTION_TABS}
           role="tablist"
           aria-label="Profile sections"
           onKeyDown={moveWithArrows}
@@ -507,8 +508,8 @@ export function ProfileView({
           {(
             [
               { id: 'showcase', label: 'Showcase', count: null },
-              { id: 'collection', label: 'Collection', count: profile.stats.cards },
-              { id: 'wishlist', label: 'Wishlist', count: profile.wishlistCount ?? null },
+              { id: 'collection', label: 'Collection', count: profile.stats.cards || null },
+              { id: 'wishlist', label: 'Wishlist', count: profile.wishlistCount || null },
             ] as const
           ).map((entry) => (
             <button
@@ -518,16 +519,11 @@ export function ProfileView({
               aria-selected={profileTab === entry.id}
               tabIndex={profileTab === entry.id ? 0 : -1}
               onClick={() => selectTab(entry.id)}
-              className={cn(
-                'flex-1 rounded-lg px-1 py-1.5 text-sm font-medium transition-colors sm:px-3',
-                profileTab === entry.id
-                  ? 'bg-surface-raised text-ink shadow'
-                  : 'text-ink-muted hover:text-ink-body',
-              )}
+              className={sectionTab(profileTab === entry.id)}
             >
               {entry.label}
               {entry.count !== null ? (
-                <span className="ml-1.5 font-mono text-xs tabular-nums text-ink-muted max-[400px]:ml-0 max-[400px]:block">
+                <span className="ml-1.5 font-mono text-xs tabular-nums max-[400px]:ml-0 max-[400px]:block">
                   {formatNumber(entry.count)}
                 </span>
               ) : null}
@@ -539,28 +535,32 @@ export function ProfileView({
       {profileTab === 'showcase' && (
         <>
           {/* -------------------------------------------------------------- Stats */}
-          <dl className="panel grid grid-cols-4 divide-x divide-surface-border py-2">
-            <StatTile
-              icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
-              label="Battles played"
-              value={profile.stats.duelsPlayed}
-            />
-            <StatTile
-              icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
-              label="Battles won"
-              value={profile.stats.duelsWon}
-            />
-            <StatTile
-              icon={<WikicoinIcon />}
-              label="Auctions won"
-              value={profile.stats.auctionsWon}
-            />
-            <StatTile
-              icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
-              label="Trades done"
-              value={profile.stats.tradesCompleted}
-            />
-          </dl>
+          {/* Four zeros say nothing about a player who has not started yet. */}
+          {profile.stats.duelsPlayed + profile.stats.auctionsWon + profile.stats.tradesCompleted >
+          0 ? (
+            <dl className="panel grid grid-cols-4 divide-x divide-surface-border py-2">
+              <StatTile
+                icon={<Swords className="h-4 w-4 text-red-400" aria-hidden />}
+                label="Battles played"
+                value={profile.stats.duelsPlayed}
+              />
+              <StatTile
+                icon={<Trophy className="h-4 w-4 text-amber-400" aria-hidden />}
+                label="Battles won"
+                value={profile.stats.duelsWon}
+              />
+              <StatTile
+                icon={<WikicoinIcon />}
+                label="Auctions won"
+                value={profile.stats.auctionsWon}
+              />
+              <StatTile
+                icon={<Repeat className="h-4 w-4 text-emerald-400" aria-hidden />}
+                label="Trades done"
+                value={profile.stats.tradesCompleted}
+              />
+            </dl>
+          ) : null}
 
           {/* ----------------------------------------------------------- Showcase */}
           {isSelf || profile.showcase.cards.length > 0 ? (

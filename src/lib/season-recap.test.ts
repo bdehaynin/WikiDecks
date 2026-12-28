@@ -160,6 +160,18 @@ describe('shared recap', () => {
     expect(recapShareText(recap)).toMatch(/^My first season on WikiDecks/);
   });
 
+  it('names only the kinds of deals the player made', () => {
+    const line = (extra: Partial<RecapCounts>) =>
+      buildSeasonRecap(counts(extra)).slides.find(
+        (slide) => slide.kind === 'stat' && slide.icon === 'deals',
+      );
+    expect(line({ tradesCompleted: 1 })).toMatchObject({ line: '1 trade.' });
+    expect(line({ auctionsSold: 2 })).toMatchObject({ line: '2 auctions sold.' });
+    expect(line({ tradesCompleted: 3, auctionsSold: 1 })).toMatchObject({
+      line: '3 trades and 1 auction sold.',
+    });
+  });
+
   it('only opens years that have started', () => {
     const now = new Date('2027-01-10T00:00:00Z');
     expect(isShareableRecapYear(2026, now)).toBe(true);

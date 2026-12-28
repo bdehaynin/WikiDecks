@@ -14,8 +14,9 @@ import { formatNumber, formatWikicoins } from '@/lib/format';
 
 import { WikicoinIcon } from './wikicoin-icon';
 
-/** Rows sit in one panel, split by lines instead of boxes. */
-export const REWARD_LIST = 'divide-y divide-surface-border';
+/** Rows sit in one panel, split by lines instead of boxes: two columns on a PC. */
+export const REWARD_LIST =
+  '[&>li]:border-t [&>li]:border-surface-border lg:grid lg:grid-cols-2 lg:gap-x-10';
 
 export type RewardStatus = 'open' | 'ready' | 'claimed';
 
@@ -52,7 +53,7 @@ export function RewardRow({
   const showBar = goal !== null && goal > 1 && status === 'open';
   const shown = goal === null ? 0 : Math.min(progress, goal);
   return (
-    <li className="relative flex items-center gap-3 py-3">
+    <li className="relative flex items-center gap-2 py-3 sm:gap-3">
       <div className={cn('min-w-0 flex-1', status === 'claimed' && 'opacity-60')}>
         <h3 className="text-sm font-semibold text-ink">{title}</h3>
         {hint ? <p className="text-xs text-ink-muted">{hint}</p> : null}
@@ -82,7 +83,7 @@ export function RewardRow({
         {formatNumber(coins)}
         <span className="sr-only"> WikiCoins</span>
       </span>
-      <div className="flex w-[4.75rem] shrink-0 justify-end">
+      <div className="flex w-16 shrink-0 justify-end">
         {status === 'ready' ? (
           <button
             type="button"

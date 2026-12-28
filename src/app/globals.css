@@ -413,6 +413,11 @@
   }
 }
 
+/* While a page's first panel loads, the footer waits below the screen instead of jumping down. */
+main:has(div[aria-busy='true']) {
+  min-height: 100dvh;
+}
+
 /* The desktop footer clears the snowbank while it shows. */
 @media (min-width: 1280px) {
   html[data-season='holidays'] .app-footer {

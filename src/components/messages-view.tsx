@@ -72,9 +72,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   }, [asked]);
   function show(userId: string | null) {
     setActiveId(userId);
-    const address = userId
-      ? `/friends/messages?with=${encodeURIComponent(userId)}`
-      : '/friends/messages';
+    const address = userId ? `/messages?with=${encodeURIComponent(userId)}` : '/messages';
     if (userId && !activeId) window.history.pushState(null, '', address);
     else window.history.replaceState(null, '', address);
   }
@@ -136,7 +134,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         // The player is gone (or can't be read): back to the conversation list.
         if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
           setActiveId(null);
-          window.history.replaceState(null, '', '/friends/messages');
+          window.history.replaceState(null, '', '/messages');
         } else notify(errorMessage(cause, 'Could not open this conversation.'));
       });
     return () => {
@@ -174,7 +172,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
         </div>
-        <Link href="/login?callbackUrl=/friends/messages" className="btn-primary">
+        <Link href="/login?callbackUrl=/messages" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />
           Sign in
         </Link>
@@ -192,6 +190,8 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         className={cn(
           'panel space-y-2 p-3',
           activeId && 'max-lg:hidden',
+          // As tall as the box shown before it.
+          isLoading && 'min-h-48',
           // Alone on the row when there is nothing to open beside it.
           !isLoading && threads.length === 0 && !activeId && 'lg:col-span-2',
         )}
@@ -204,7 +204,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
             <span className="sr-only">Loading…</span>
           </p>
         ) : threads.length > 0 ? (
-          <ul className="space-y-1.5">
+          <ul className="space-y-0.5">
             {threads.length > THREADS_WITHOUT_SEARCH ? (
               <li>
                 <input
@@ -224,37 +224,39 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                   onClick={() => show(thread.userId)}
                   aria-pressed={activeId === thread.userId}
                   className={cn(
-                    'w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition-colors',
+                    'flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left ring-1 ring-inset transition-colors',
                     activeId === thread.userId
                       ? 'bg-blue-500/10 ring-blue-500/50'
-                      : 'bg-surface-sunken ring-transparent hover:bg-surface-raised/60',
+                      : 'ring-transparent hover:bg-surface-sunken',
                   )}
                 >
-                  <span className="flex items-center gap-2 text-sm text-ink-body">
-                    <UserAvatar
-                      username={thread.username}
-                      src={thread.avatar}
-                      avatarCard={thread.avatarCard}
-                      size={24}
-                    />
-                    <span translate="no" className="min-w-0 flex-1 truncate font-medium">
-                      {thread.username}
-                    </span>
-                    <time
-                      dateTime={thread.lastMessage.createdAt}
-                      className="shrink-0 text-xs text-ink-muted"
-                    >
-                      {timeAgo(thread.lastMessage.createdAt)}
-                    </time>
-                    {thread.unread > 0 ? (
-                      <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
-                        {thread.unread}
+                  <UserAvatar
+                    username={thread.username}
+                    src={thread.avatar}
+                    avatarCard={thread.avatarCard}
+                    size={36}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2 text-sm text-ink-body">
+                      <span translate="no" className="min-w-0 flex-1 truncate font-medium">
+                        {thread.username}
                       </span>
-                    ) : null}
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                    {thread.lastMessage.isMine ? 'You: ' : ''}
-                    {thread.lastMessage.content}
+                      <time
+                        dateTime={thread.lastMessage.createdAt}
+                        className="shrink-0 text-xs text-ink-muted"
+                      >
+                        {timeAgo(thread.lastMessage.createdAt)}
+                      </time>
+                      {thread.unread > 0 ? (
+                        <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
+                          {thread.unread}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                      {thread.lastMessage.isMine ? 'You: ' : ''}
+                      {thread.lastMessage.content}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -331,7 +333,12 @@ const ThreadMessages = memo(function ThreadMessages({
         >
           {message.content}
         </p>
-        <p className="mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted">
+        <p
+          className={cn(
+            'mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted',
+            message.isMine && 'text-right',
+          )}
+        >
           {formatClock(message.createdAt)}
         </p>
       </div>
@@ -486,7 +493,7 @@ function Conversation({
   return (
     <section
       // It fills the screen under the page title, down to the tab bar on phones.
-      className="panel flex h-[calc(100dvh-16.5rem)] min-h-72 flex-col p-4 lg:min-h-96 xl:h-[calc(100dvh-14.25rem)] lg:[&_[role=log]]:max-h-none"
+      className="panel flex h-[calc(100dvh-13rem)] min-h-72 flex-col p-4 lg:min-h-96 xl:h-[calc(100dvh-10.5rem)] lg:[&_[role=log]]:max-h-none"
       aria-label={`Conversation with ${username}`}
     >
       <div className="mb-3 flex items-center gap-2">
@@ -522,12 +529,12 @@ function Conversation({
           className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
         />
       </div>
-      <div className="relative mb-3 flex min-h-0 flex-1 flex-col">
+      <div className="relative -mx-4 mb-3 flex min-h-0 flex-1 flex-col">
         {unseen ? <NewMessagesButton onClick={jumpToEnd} /> : null}
         <div
           ref={logRef}
           onScroll={onLogScroll}
-          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border lg:max-h-96 lg:min-h-48"
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-y border-surface-border px-4 py-3 lg:max-h-96 lg:min-h-48 [&>:first-child]:mt-auto"
           role="log"
           tabIndex={0}
           aria-live="polite"
@@ -546,7 +553,7 @@ function Conversation({
           {messages.length > 0 ? (
             <ThreadMessages messages={messages} />
           ) : (
-            <p className="py-6 text-center text-xs text-ink-muted">
+            <p className="mb-auto py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'
                 ? `Say hello to ${username}.`
                 : opened === 'failed'

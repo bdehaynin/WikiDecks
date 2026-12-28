@@ -39,7 +39,7 @@ import type { PackOpening } from '@/lib/packs';
 import { readPendingPackOpening, takeInterruptedPackRequest } from '@/lib/pack-opening-resume';
 import { warmPackRipSounds } from '@/lib/audio';
 import type { ThemedPack } from '@/lib/packs/themed';
-import { formatWikicoins } from '@/lib/format';
+import { formatNumber, formatWikicoins } from '@/lib/format';
 import { fetchRotationProgress, getCollection, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { serverNow } from '@/lib/server-clock';
@@ -78,6 +78,8 @@ export interface CarouselItem {
   id: string;
   name: string;
   meta: string;
+  /** The usual price and this player's lower one, shown in place of `meta`. */
+  sale?: { from: number; to: number };
   /** Replaces the cover's edition label, e.g. for this week's featured theme. */
   coverLabel?: string;
   /** `YYYY-MM` of a monthly edition: its cover shows the month instead of an icon. */
@@ -465,7 +467,8 @@ export function PackCarousel({
                     transform: `translateX(calc(-50% + ${offset * 70}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
-                    'absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] tall:max-w-60 short:!top-1 short:!h-[calc(100%-.75rem)] short:max-w-28 sm:top-6 sm:h-[calc(100%-3rem)]',
+                    // A ring around the button would cut through the captions: its name shows the focus.
+                    'group/pack absolute left-1/2 top-4 flex h-[calc(100%-2rem)] w-[42%] max-w-44 flex-col items-center justify-center rounded-xl text-center transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(.22,1,.36,1)] focus-visible:!outline-none focus-visible:!ring-0 tall:max-w-60 short:!top-1 short:!h-[calc(100%-.75rem)] short:max-w-28 sm:top-6 sm:h-[calc(100%-3rem)]',
                     active
                       ? 'z-20 opacity-100'
                       : visible
@@ -480,7 +483,7 @@ export function PackCarousel({
                       names. `invisible` keeps every cover at the same height. */}
                   <span
                     className={cn(
-                      'mt-2 block w-full truncate text-xs font-bold text-ink short:w-44 sm:text-sm',
+                      '-mx-10 mt-2 block truncate text-xs font-bold text-ink decoration-2 underline-offset-2 group-focus-visible/pack:text-ink-accent group-focus-visible/pack:underline sm:text-sm',
                       !active && 'invisible',
                     )}
                   >
@@ -488,11 +491,22 @@ export function PackCarousel({
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 block w-full truncate font-mono text-[9px] uppercase tabular-nums text-ink-muted short:w-44 sm:text-[10px]',
+                      // Wider than the pack when it has to be: the price is never cut.
+                      '-mx-10 mt-0.5 block font-mono text-[11px] uppercase tabular-nums leading-[13.5px] text-ink-muted sm:leading-[15px]',
                       !active && 'invisible',
                     )}
                   >
-                    {item.meta}
+                    {item.sale ? (
+                      // The first pack of a theme is half price: say so before it is opened.
+                      <>
+                        {item.cardCount} cards · <s>{formatNumber(item.sale.from)}</s>{' '}
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          {formatWikicoins(item.sale.to)}
+                        </span>
+                      </>
+                    ) : (
+                      item.meta
+                    )}
                   </span>
                 </button>
               );
@@ -549,6 +563,7 @@ export type PackShowcaseSelection =
       id: string;
       name: string;
       meta: string;
+      sale?: { from: number; to: number };
       coverLabel?: string;
       theme: ThemedPack;
     } & CoverArt)
@@ -614,6 +629,7 @@ export function buildPackShowcaseSelections(
       id: `theme:${theme.slug}`,
       name: theme.name,
       meta: `${theme.cardCount} cards · ${formatWikicoins(theme.cost)}`,
+      ...(theme.fullCost ? { sale: { from: theme.fullCost, to: theme.cost } } : {}),
       ...(theme.featured ? { coverLabel: 'FEATURED THIS WEEK' } : {}),
       art: themedPackArt(theme.slug, theme.featured === true) ?? undefined,
       cardCount: theme.cardCount,
@@ -919,7 +935,7 @@ export function PackShowcase({
             )}
             {coins !== null && !canAfford ? (
               <p role="alert" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
-                You need {formatWikicoins(price - coins)} more to open this pack. <NeedCoinsLink />
+                You need {formatWikicoins(price - coins)} more to open this pack.
               </p>
             ) : null}
             <div className="mt-6 flex justify-end gap-3">
@@ -930,6 +946,8 @@ export function PackShowcase({
                 <Link href="/login?callbackUrl=/pack" className="btn-primary">
                   Sign in to open
                 </Link>
+              ) : coins !== null && !canAfford ? (
+                <NeedCoinsLink asButton />
               ) : (
                 <button
                   type="button"

@@ -222,7 +222,7 @@ export function RecapSlides({
       aria-roledescription="story"
       aria-label={recap.heading}
       className={cn(
-        'relative isolate mx-auto flex min-h-[min(78dvh,44rem)] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-gradient-to-br text-white shadow-[0_30px_80px_-30px_rgba(76,29,149,0.6)] transition-colors duration-700',
+        'relative isolate mx-auto flex min-h-[min(78dvh,44rem,calc(100dvh-10rem))] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-gradient-to-br text-white shadow-[0_30px_80px_-30px_rgba(76,29,149,0.6)] transition-colors duration-700',
         scene.base,
       )}
     >

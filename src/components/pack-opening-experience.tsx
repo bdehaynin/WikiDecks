@@ -411,12 +411,7 @@ export function PackOpeningExperience({
         <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
       ) : null}
 
-      {phase === 'browser' && imagesPending ? (
-        <div className="flex h-44 items-center justify-center gap-2 px-4 py-8" aria-live="polite">
-          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-          <span className="sr-only">Loading cards…</span>
-        </div>
-      ) : null}
+      {phase === 'browser' && imagesPending ? <PackCardsWait /> : null}
 
       {phase === 'browser' && !imagesPending ? (
         // The extra top padding is the room the "New" / "World first" ribbon
@@ -617,6 +612,8 @@ export function PackOpeningExperience({
           onChanged={() => undefined}
           onFavoriteChange={(value) => favoriteChanged(cardAt(details)!, value)}
           packOpening
+          // In Settings the pack opens inside a blurred panel, which would hold the window in.
+          portal
           listed={listed.has(details)}
           onListOnMarket={() => {
             setListing(details);
@@ -1051,6 +1048,32 @@ function AutoCutPack({ name, total, tearing }: { name: string; total: number; te
       <p className="text-xs text-ink-muted">
         {tearing ? 'Foil tearing…' : 'Laser cutting the seal…'}
       </p>
+    </div>
+  );
+}
+
+/** How long an opened pack may show a bare spinner before it says what it is doing. */
+const WAIT_NOTE_MS = 2500;
+
+/**
+ * Between the torn pack and its first card. A monthly pack writes its cards from
+ * Wikipedia at that moment, which can take several seconds.
+ */
+function PackCardsWait() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), WAIT_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div
+      className="flex h-44 flex-col items-center justify-center gap-3 px-4 py-8"
+      aria-live="polite"
+    >
+      <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+      <span className={slow ? 'text-sm text-ink-muted' : 'sr-only'}>
+        {slow ? 'Still preparing your cards…' : 'Loading cards…'}
+      </span>
     </div>
   );
 }

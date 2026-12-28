@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { DELETE } from './route';
+import { DELETE, GET } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 const retrieve = vi.hoisted(() => vi.fn());
@@ -68,6 +68,26 @@ beforeEach(() => {
     subscriptionExpiresAt: null,
   } as never);
   mockedAuction.mockResolvedValue(null);
+});
+
+describe('GET /api/account', () => {
+  const ends = new Date(Date.now() + 86_400_000);
+  const pro = {
+    username: 'tester',
+    createdAt: new Date(),
+    subscriptionTier: 'PRO',
+    subscriptionExpiresAt: ends,
+  };
+
+  it('says when a gifted PRO ends, so nobody is told they pay for it', async () => {
+    mockedUser.mockResolvedValue({ ...pro, stripeSubscriptionId: null } as never);
+    expect((await (await GET()).json()).giftedProUntil).toBe(ends.toISOString());
+  });
+
+  it('gives a paying member no gift date', async () => {
+    mockedUser.mockResolvedValue({ ...pro, stripeSubscriptionId: 'sub_1' } as never);
+    expect((await (await GET()).json()).giftedProUntil).toBeNull();
+  });
 });
 
 describe('DELETE /api/account', () => {

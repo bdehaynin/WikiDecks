@@ -7,7 +7,7 @@
  * and adding by username lookup.
  *
  * Each friend row can challenge that friend to a battle, and links to a
- * whisper thread (`/friends/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
+ * whisper thread (`/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -17,6 +17,7 @@ import {
   Check,
   Loader2,
   LogIn,
+  MessageCircle,
   Search,
   Share2,
   Swords,
@@ -308,12 +309,9 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
 
         {results !== null ? (
           results.length > 0 ? (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-surface-border last:-mb-2">
               {results.map((player) => (
-                <li
-                  key={player.id}
-                  className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
-                >
+                <li key={player.id} className="flex flex-wrap items-center gap-3 py-2.5">
                   <Link
                     prefetch={false}
                     href={`/profile?userId=${player.id}`}
@@ -355,7 +353,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
+            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted">
               No players match that search.
             </p>
           )
@@ -384,11 +382,11 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 Friend requests ({incoming.length}
                 {nextCursors.incoming ? '+' : ''})
               </h2>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-surface-border last:-mb-2">
                 {incoming.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
+                    className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
                       prefetch={false}
@@ -445,23 +443,22 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
           <section className="panel space-y-2 p-4" aria-label="Friends">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-ink">
-                Friends ({friends.length}
-                {nextCursors.friends ? '+' : ''})
+                Friends
+                {friends.length > 0
+                  ? ` (${friends.length}${nextCursors.friends ? '+' : ''})`
+                  : null}
               </h2>
               {session?.user ? <ShareProfileButton userId={session.user.id} /> : null}
             </div>
             {friends.length > 0 ? (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-surface-border last:-mb-2">
                 {friends.map((friend) => (
-                  <li
-                    key={friend.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
-                  >
+                  <li key={friend.friendshipId} className="flex items-center gap-2 py-2.5 sm:gap-3">
                     <Link
                       prefetch={false}
                       href={`/profile?userId=${friend.userId}`}
                       title={`View ${friend.username}'s profile`}
-                      className="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:w-auto"
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                     >
                       <span className="relative shrink-0">
                         <UserAvatar
@@ -473,33 +470,37 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                           aria-label={friend.online ? 'Online' : 'Offline'}
                           title={friend.online ? 'Online' : 'Offline'}
                           className={cn(
-                            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-sunken',
-                            friend.online ? 'bg-green-500' : 'bg-slate-600',
+                            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-raised',
+                            friend.online ? 'bg-green-500' : 'bg-slate-400 dark:bg-slate-600',
                           )}
                         />
                       </span>
                       <span
                         translate="no"
-                        className="min-w-0 flex-1 truncate text-sm text-ink-body hover:text-ink"
+                        className="line-clamp-2 min-w-0 flex-1 break-all text-sm text-ink-body hover:text-ink"
                       >
                         {friend.username}
                       </span>
                     </Link>
-                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+                    {/* Icons alone on phones, so a friend takes one line. */}
+                    <div className="flex shrink-0 items-center gap-2">
                       <Link
                         prefetch={false}
                         href={`/battle?friend=${encodeURIComponent(friend.username)}`}
-                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        aria-label={`Battle ${friend.username}`}
+                        className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
                       >
-                        <Swords className="h-3.5 w-3.5" aria-hidden />
-                        Battle
+                        <Swords className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
+                        <span className="max-sm:hidden">Battle</span>
                       </Link>
                       <Link
                         prefetch={false}
-                        href={`/friends/messages?with=${friend.userId}`}
-                        className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
+                        href={`/messages?with=${friend.userId}`}
+                        aria-label={`Message ${friend.username}`}
+                        className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
                       >
-                        Message
+                        <MessageCircle className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
+                        <span className="max-sm:hidden">Message</span>
                       </Link>
                       <button
                         type="button"
@@ -515,14 +516,13 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 ))}
               </ul>
             ) : (
-              <div className="flex flex-col items-center gap-2 rounded-xl bg-gradient-to-b from-blue-400/10 to-transparent px-4 py-6 text-center">
+              <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
                 <span className="grid h-12 w-12 place-items-center rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300">
                   <UsersRound className="h-6 w-6" aria-hidden />
                 </span>
                 <p className="text-sm font-semibold text-ink">Cards are better with friends</p>
                 <p className="max-w-xs text-sm text-ink-muted">
-                  Friends can trade cards, challenge you to a Wiki Battle and cheer your best pulls.
-                  Search for a player above, or share your profile link.
+                  Trade cards, battle each other and cheer their best pulls.
                 </p>
               </div>
             )}
@@ -542,11 +542,11 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 Sent requests ({outgoing.length}
                 {nextCursors.outgoing ? '+' : ''})
               </h2>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-surface-border last:-mb-2">
                 {outgoing.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
+                    className="flex items-center gap-3 py-2.5 text-sm text-ink-muted"
                   >
                     <Link
                       prefetch={false}
@@ -563,22 +563,20 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                         {request.username}
                       </span>
                     </Link>
-                    <div className="flex w-full sm:w-auto sm:shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void removeRelationship(
-                            request.friendshipId,
-                            'Friend request withdrawn.',
-                            'Could not withdraw that request.',
-                            { pendingOnly: true },
-                          )
-                        }
-                        className="btn-ghost w-full !px-3 !py-1.5 text-xs sm:w-auto"
-                      >
-                        Withdraw
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void removeRelationship(
+                          request.friendshipId,
+                          'Friend request withdrawn.',
+                          'Could not withdraw that request.',
+                          { pendingOnly: true },
+                        )
+                      }
+                      className="btn-ghost tap-area relative shrink-0 !px-3 !py-1.5 text-xs"
+                    >
+                      Withdraw
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -644,7 +642,7 @@ function LoadMoreButton({
 
 /**
  * Copy the caller's public profile link (`/profile?userId=…`) to the
- * clipboard, toasting the outcome in French per the share spec.
+ * clipboard, for a friend to open and send a request from.
  */
 function ShareProfileButton({ userId }: { userId: string }) {
   const { notify } = useToast();
@@ -661,7 +659,7 @@ function ShareProfileButton({ userId }: { userId: string }) {
     try {
       const copied = await copyTextToClipboard(url);
       notify(
-        copied ? 'Profile link copied.' : 'Could not copy the link. Select and copy it manually.',
+        copied ? 'Profile link copied.' : `Could not copy it. Your profile link: ${url}`,
         copied ? 'success' : undefined,
       );
     } finally {
@@ -675,10 +673,9 @@ function ShareProfileButton({ userId }: { userId: string }) {
       onClick={() => void share()}
       disabled={isSharing}
       className="btn-ghost !px-3 !py-1.5 text-xs"
-      title="Copy your public profile link"
     >
       <Share2 className="h-3.5 w-3.5" aria-hidden />
-      Share
+      Copy profile link
     </button>
   );
 }

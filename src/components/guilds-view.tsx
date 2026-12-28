@@ -713,12 +713,12 @@ function GuildChat({
   return (
     <section className="panel flex flex-col p-4" aria-label="Guild chat">
       <h3 className="mb-3 text-sm font-semibold text-ink">Chat</h3>
-      <div className="relative mb-3">
+      <div className="relative -mx-4 mb-3">
         {unseen ? <NewMessagesButton onClick={jumpToEnd} /> : null}
         <div
           ref={logRef}
           onScroll={onLogScroll}
-          className="flex max-h-[clamp(12rem,calc(100dvh-29rem),32rem)] min-h-48 flex-col gap-2 overflow-y-auto rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border"
+          className="flex max-h-[clamp(12rem,calc(100dvh-32rem),32rem)] min-h-48 flex-col gap-2 overflow-y-auto border-y border-surface-border px-4 py-3 [&>:first-child]:mt-auto"
           role="log"
           tabIndex={0}
           aria-live="polite"
@@ -737,7 +737,7 @@ function GuildChat({
           {messages.length > 0 ? (
             <GuildMessages messages={messages} roster={roster} />
           ) : (
-            <p className="py-6 text-center text-xs text-ink-muted">
+            <p className="mb-auto py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'
                 ? 'Be the first to say hello.'
                 : opened === 'failed'
@@ -759,7 +759,7 @@ function GuildChat({
 
       <form onSubmit={send} className="flex gap-2">
         <textarea
-          rows={2}
+          rows={1}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();
@@ -771,12 +771,13 @@ function GuildChat({
           maxLength={1000}
           placeholder="Write a message…"
           aria-label="Message to your guild"
-          className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          // One line like in Messages, growing with a longer text.
+          className="max-h-32 min-w-0 flex-1 resize-none rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body [field-sizing:content] placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
         <button
           type="submit"
           disabled={isSending || !draft.trim()}
-          className="btn-primary"
+          className="btn-primary self-end"
           aria-label="Send message"
         >
           {isSending ? (

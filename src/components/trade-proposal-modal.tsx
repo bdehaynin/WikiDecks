@@ -794,7 +794,7 @@ export function TradeProposalModal({
             ) : null}
 
             <div className="sticky bottom-0 -mx-3 flex shrink-0 gap-2 border-t border-surface-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5 [@media(max-height:500px)]:static">
-              <button type="button" onClick={onClose} className="btn-ghost flex-1">
+              <button type="button" onClick={onClose} className="btn-ghost flex-1 max-sm:flex-none">
                 Cancel
               </button>
               <button

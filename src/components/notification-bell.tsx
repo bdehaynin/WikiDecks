@@ -200,7 +200,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           onClick={toggle}
           aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
           aria-expanded={open}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-muted transition-colors hover:bg-white/5 hover:text-ink-body"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-muted transition-colors hover:bg-black/5 hover:text-ink-body dark:hover:bg-white/5"
         >
           <Bell className="h-[18px] w-[18px] shrink-0" aria-hidden />
           Notifications

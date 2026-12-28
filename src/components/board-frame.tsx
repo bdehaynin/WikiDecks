@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 
+import { cn } from '@/lib/cn';
 import type { LeaderboardScope } from '@/lib/leaderboard-hints';
 
 import { LoadError } from './load-error';
@@ -24,6 +25,18 @@ export function Loaded<T>({
   return <PanelLoading />;
 }
 
+/** The bar behind a small two-way switch inside a board, and one choice in it. */
+export const SWITCH =
+  'inline-flex rounded-lg bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border';
+export function switchOption(active: boolean): string {
+  return cn(
+    'rounded-md px-3 py-1.5 text-xs max-xl:py-2.5 max-[389px]:px-2',
+    active
+      ? 'bg-surface font-semibold text-ink shadow-sm'
+      : 'font-medium text-ink-muted hover:text-ink',
+  );
+}
+
 const SCOPES: Array<[LeaderboardScope, string]> = [
   ['everyone', 'Everyone'],
   ['friends', 'Friends'],
@@ -31,34 +44,29 @@ const SCOPES: Array<[LeaderboardScope, string]> = [
 
 /** Everyone, or the player and their friends. Kept on return with Back. */
 export function ScopeSwitch({
+  board,
   scope,
   setScope,
 }: {
+  /** The board it filters: each one keeps its own choice. */
+  board: string;
   scope: LeaderboardScope;
   setScope: (scope: LeaderboardScope) => void;
 }) {
-  const { kept, keep } = useKeptPlace<LeaderboardScope>('boards');
+  const { kept, keep } = useKeptPlace<LeaderboardScope>(`board-${board}`);
   useEffect(() => {
     if (kept) setScope(kept);
   }, [kept, setScope]);
   useEffect(() => keep(scope), [keep, scope]);
   return (
-    <div
-      role="group"
-      aria-label="Show players"
-      className="inline-flex rounded-lg bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
-    >
+    <div role="group" aria-label="Show players" className={SWITCH}>
       {SCOPES.map(([value, text]) => (
         <button
           key={value}
           type="button"
           aria-pressed={scope === value}
           onClick={() => setScope(value)}
-          className={
-            scope === value
-              ? 'rounded-md bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-sm max-xl:py-2.5'
-              : 'rounded-md px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-ink max-xl:py-2.5'
-          }
+          className={switchOption(scope === value)}
         >
           {text}
         </button>

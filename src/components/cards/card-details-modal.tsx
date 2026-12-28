@@ -741,10 +741,13 @@ export function CardDetailsModal({
                       className="min-w-0 space-y-1 text-sm text-ink-muted"
                       aria-label="Article metrics"
                     >
-                      <div>
-                        <dt className="inline">Copies owned:</dt>{' '}
-                        <dd className="inline">{ownedCount ?? '-'}</dd>
-                      </div>
+                      {/* A visitor owns nothing yet. */}
+                      {owner || sessionStatus !== 'unauthenticated' ? (
+                        <div>
+                          <dt className="inline">Copies owned:</dt>{' '}
+                          <dd className="inline">{ownedCount ?? '-'}</dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt className="inline">Views in 30 days:</dt>{' '}
                         <dd className="inline">{formatNumber(card.pageviews)}</dd>
@@ -831,7 +834,7 @@ export function CardDetailsModal({
                                     aria-selected={false}
                                     onMouseDown={(event) => event.preventDefault()}
                                     onClick={() => pickTagSuggestion(tag)}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-white/5"
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-ink-body hover:bg-black/5 dark:hover:bg-white/5"
                                   >
                                     <span
                                       aria-hidden
@@ -1071,7 +1074,7 @@ export function CardDetailsModal({
                       disabled={favorite}
                       title={favoriteHint}
                       onClick={() => setConfirmingDust(true)}
-                      className="btn-ghost flex-1"
+                      className="btn-ghost flex-1 whitespace-nowrap max-sm:px-2"
                     >
                       <Recycle className="h-4 w-4" aria-hidden />
                       Discard (+{dustValue(card.rarity)})

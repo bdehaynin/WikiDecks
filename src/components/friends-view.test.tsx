@@ -87,14 +87,17 @@ describe('FriendsView profile links', () => {
     expect(link.textContent).toContain('Pal');
   });
 
-  it('keeps the friend identity visible above the actions on narrow screens', async () => {
+  it('gives a friend one line, with the battle and message links named', async () => {
     render(<FriendsView />);
     const profileLink = await screen.findByTitle("View Pal's profile");
     const row = profileLink.closest('li');
-    expect(row?.className).toContain('flex-col');
-    expect(row?.className).toContain('sm:flex-row');
-    expect(row?.querySelector('a[href="/battle?friend=Pal"]')).not.toBeNull();
-    expect(row?.querySelector('a[href="/friends/messages?with=u-pal"]')).not.toBeNull();
+    // Only their icons show on phones, so each link carries its own name.
+    expect(row?.querySelector('a[href="/battle?friend=Pal"]')?.getAttribute('aria-label')).toBe(
+      'Battle Pal',
+    );
+    expect(row?.querySelector('a[href="/messages?with=u-pal"]')?.getAttribute('aria-label')).toBe(
+      'Message Pal',
+    );
   });
 
   it('renders the card photo with its saved focal frame plus the online dot', async () => {
@@ -156,7 +159,7 @@ describe('FriendsView share button', () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     render(<FriendsView />);
-    fireEvent.click(await screen.findByRole('button', { name: /^share$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^copy profile link$/i }));
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
     });

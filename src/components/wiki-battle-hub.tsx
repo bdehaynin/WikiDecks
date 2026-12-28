@@ -170,13 +170,13 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   }
   function rows(battles: BattleHub['battles']) {
     return (
-      <ul className="divide-y divide-surface-border">
+      <ul className="-mx-2 -mb-2 divide-y divide-surface-border">
         {battles.map((b) => (
           <li key={b.id}>
             <Link
               prefetch={false}
               href={`/battle/${b.id}`}
-              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-4 hover:bg-white/5"
+              className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-surface-sunken"
             >
               {/* The opponent's face in the history too: a list of names alone reads like a log. */}
               <UserAvatar username={b.opponent} avatarCard={b.opponentPhoto} size={36} />
@@ -199,12 +199,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               >
                 {b.status === 'pending'
                   ? b.incoming
-                    ? 'Challenge received'
-                    : 'Awaiting acceptance'
+                    ? 'New challenge'
+                    : 'Invite sent'
                   : b.status === 'deck_selection'
                     ? b.yourMove
-                      ? 'Choose your deck'
-                      : 'Waiting for their deck'
+                      ? 'Choose deck'
+                      : 'Their turn'
                     : b.status === 'active'
                       ? b.yourMove
                         ? 'Your turn'
@@ -307,8 +307,8 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               pay WikiCoins.
             </p>
           ) : null}
-          {hub ? (
-            <p className="mt-4 text-xs text-ink-muted">
+          {hub && hub.challengeQuota.used > 0 ? (
+            <p className="mt-2 text-xs text-ink-muted">
               {hub.challengeQuota.used}/{hub.challengeQuota.limit} friend challenges sent today ·
               resets at {formatClock(nextUtcDay())}
             </p>
@@ -446,12 +446,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             >
               Create a group
             </button>
-            {hub ? (
+            {hub && hub.partyQuota.used > 0 ? (
               <p className="text-center text-xs text-ink-muted">
                 {hub.partyQuota.used}/{hub.partyQuota.limit} groups created today
               </p>
             ) : null}
-            <p className="text-center text-xs text-ink-muted">OR JOIN WITH A CODE</p>
+            <p className="text-center text-xs text-ink-muted">or join with a code</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

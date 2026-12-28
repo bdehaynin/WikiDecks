@@ -60,10 +60,10 @@ export function BattleRules() {
       <Section title="Quick match">
         <Points>
           <li>You play at once against a player run by the game.</li>
+          <li>It never uses up a daily challenge.</li>
           <li>
-            It uses no daily challenge. The first ones each day, as many as your daily challenges,
-            pay WikiCoins, and a win scores 100 guild and weekly points instead of 500. The rest are
-            practice.
+            The first ones each day pay WikiCoins, and a win scores 100 points for your guild
+            instead of 500. The rest are practice.
           </li>
         </Points>
       </Section>

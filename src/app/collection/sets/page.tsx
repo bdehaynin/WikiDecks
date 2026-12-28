@@ -20,10 +20,10 @@ export const metadata: Metadata = {
 export default function CollectionSetsPage() {
   return (
     <div className="space-y-6">
-      <header className="space-y-4">
+      <header className="space-y-6">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Collection</h1>
         <CollectionTabs />
-        <p className="text-sm text-ink-muted">
+        <p className="!mt-4 text-sm text-ink-muted">
           Collect every card in a set to claim its WikiCoin reward.{' '}
           <Link href="/catalog/sets" className="text-ink-accent hover:underline">
             Browse every set

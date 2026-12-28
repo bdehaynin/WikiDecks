@@ -182,9 +182,6 @@ export function ProfileShowcaseComponent({
                             <Plus className="h-5 w-5" aria-hidden />
                           </span>
                           <span className="text-sm font-semibold">Choose a card</span>
-                          <span className="text-[11px] leading-tight text-slate-300">
-                            Show off a favorite pull
-                          </span>
                         </button>
                       )}
                     </li>

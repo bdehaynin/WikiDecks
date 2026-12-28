@@ -253,7 +253,7 @@ export function TradesView() {
     buckets[listTab].length > visible.length || (listTab === 'history' && buckets.historyHasMore);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex items-center gap-2 sm:justify-between">
         <div className={cn(SECTION_TABS, 'min-w-0')}>
           {TABS.map((entry) => (
@@ -278,11 +278,9 @@ export function TradesView() {
                 <Check className="hidden h-4 w-4 sm:block" aria-hidden />
               )}
               {entry.label}
-              {buckets[entry.id].length > 0 ? (
-                <span className="font-mono text-xs tabular-nums opacity-70">
-                  {buckets[entry.id].length}
-                  {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
-                </span>
+              {/* What is open is worth a number; the past is not. */}
+              {entry.id !== 'history' && buckets[entry.id].length > 0 ? (
+                <span className="font-mono text-xs tabular-nums">{buckets[entry.id].length}</span>
               ) : null}
             </button>
           ))}
@@ -307,7 +305,8 @@ export function TradesView() {
         </p>
       ) : null}
 
-      {isLoading ? (
+      {/* The list follows the tab a moment later: "No incoming requests" must not flash meanwhile. */}
+      {isLoading || (listTab !== tab && visible.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading trades</span>
@@ -349,14 +348,6 @@ export function TradesView() {
               : listTab === 'outgoing'
                 ? 'No sent offers'
                 : 'No trade history yet'
-          }
-          action={
-            listTab !== 'history' ? (
-              <button type="button" onClick={() => setShowLookup(true)} className="btn-primary">
-                <Plus className="h-4 w-4" aria-hidden />
-                New trade
-              </button>
-            ) : undefined
           }
         />
       )}
@@ -718,7 +709,7 @@ function TradeCard({
               </button>
               <Link
                 prefetch={false}
-                href={`/friends/messages?with=${otherId}`}
+                href={`/messages?with=${otherId}`}
                 className="btn-ghost inline-flex flex-1 items-center justify-center"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden />
@@ -1056,7 +1047,7 @@ function SettledTradeRow({
         {gift ? <Gift className="h-4 w-4" /> : <ArrowLeftRight className="h-4 w-4" />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-ink-body">
+        <p className="text-sm text-ink-body max-sm:line-clamp-3 sm:truncate">
           {gift === 'to-you' ? (
             <>
               {profile} sent you {receive}
@@ -1067,7 +1058,8 @@ function SettledTradeRow({
             </>
           ) : (
             <>
-              {give} for {receive} with {profile}
+              {/* Who first: it must not be what a narrow line cuts off. */}
+              {profile}: {give} for {receive}
             </>
           )}
         </p>
@@ -1088,15 +1080,17 @@ function SettledTradeRow({
           {note ? <span className="italic"> · “{note}”</span> : null}
         </p>
       </div>
-      {gift ? null : <StatusPill label={label} tone={tone} />}
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Show the trade with ${other}`}
-        className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
-      >
-        Details
-      </button>
+      <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-3">
+        {gift ? null : <StatusPill label={label} tone={tone} />}
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Show the trade with ${other}`}
+          className="btn-ghost tap-area relative !px-2.5 !py-1 text-xs"
+        >
+          Details
+        </button>
+      </div>
     </article>
   );
 }

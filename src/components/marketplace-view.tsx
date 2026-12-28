@@ -72,6 +72,7 @@ import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
+import { SECTION_TABS, sectionTab } from './section-tabs';
 import { SelectMenu } from './select-menu';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatDayShort, formatNumber, formatWikicoins } from '@/lib/format';
@@ -91,7 +92,6 @@ import { WikiCard } from './wiki-card';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
-import { RarityLabel } from './rarity-badge';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { AuctionListingModal } from './auction-listing-modal';
@@ -353,6 +353,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // A notice links to its card with `?q=`. The address is cleared once read, so
   // the same link works again after the player has moved on.
   const query = useSearchParams();
+  const { notify } = useToast();
   const askedSearch = query?.get('q') ?? null;
   const askedSales = query?.get('tab') === 'sales';
   const askedWon = query?.get('tab') === 'won';
@@ -536,12 +537,13 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       setError(null);
     } catch (cause) {
       if (request === boardRequestRef.current) {
-        setError(errorMessage(cause, 'Could not load more auctions.'));
+        // "error" only shows on an empty board: here the button would seem to do nothing.
+        notify(errorMessage(cause, 'Could not load more auctions.'));
       }
     } finally {
       setBoardLoadingMore(false);
     }
-  }, [rarity, sort, debouncedSearch]);
+  }, [rarity, sort, debouncedSearch, notify]);
 
   // Countdowns under an hour show seconds, so they must tick every second;
   // longer ones only show minutes and can refresh on the slow tick.
@@ -586,7 +588,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   }, [tab, marketStatsOpen, marketStats, marketStatsRetry]);
 
   const listedCopyIds = useMemo(() => new Set(auctions.map((a) => a.userCardId)), [auctions]);
-  const { notify } = useToast();
 
   const refreshListings = useCallback(async () => {
     setListingsLoading(true);
@@ -884,24 +885,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           : tab === 'history'
             ? (bids?.history.length ?? 0)
             : 1;
-  const listingControls = (
-    <div className="flex items-center gap-2">
-      {shownCards > 0 ? <CardGridSizeControl size={gridSize} onChange={setGridSize} /> : null}
-      <button
-        type="button"
-        onClick={() => {
-          setCreateCard(null);
-          setShowCreate(true);
-        }}
-        aria-label="Sell a card"
-        className="btn-primary min-h-9 gap-1.5 whitespace-nowrap px-4 py-0 text-sm max-sm:gap-1 max-sm:px-2.5"
-      >
-        <Plus className="h-4 w-4" aria-hidden />
-        <span>
-          Sell<span className="max-sm:hidden"> a card</span>
-        </span>
-      </button>
-    </div>
+  const sellButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setCreateCard(null);
+        setShowCreate(true);
+      }}
+      aria-label="Sell a card"
+      className="btn-primary min-h-9 gap-1.5 whitespace-nowrap px-4 py-0 text-sm max-sm:gap-1 max-sm:px-2.5"
+    >
+      <Plus className="h-4 w-4" aria-hidden />
+      <span>
+        Sell<span className="max-sm:hidden"> a card</span>
+      </span>
+    </button>
   );
 
   return (
@@ -935,7 +933,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       ) : (
         <>
           <div
-            className="scrollbar-none flex gap-1 overflow-x-auto rounded-xl bg-surface-sunken p-1 ring-1 ring-surface-border"
+            className={SECTION_TABS}
             role="tablist"
             aria-label="Auction sections"
             onKeyDown={moveWithArrows}
@@ -972,8 +970,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               count={bids?.historyCount}
             />
           </div>
-
-          {tab !== 'market' ? <div className="flex justify-end">{listingControls}</div> : null}
 
           {tab === 'market' ? (
             <>
@@ -1031,7 +1027,12 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       shortOnPhones
                     />
                   </div>
-                  <div className="ml-auto">{listingControls}</div>
+                  <div className="ml-auto flex items-center gap-2">
+                    {shownCards > 0 ? (
+                      <CardGridSizeControl size={gridSize} onChange={setGridSize} />
+                    ) : null}
+                    {sellButton}
+                  </div>
                 </div>
               </div>
 
@@ -1102,6 +1103,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
           {tab === 'listings' ? (
             <MyListingsPanel
+              sellButton={sellButton}
               gridSize={gridSize}
               listings={myListings}
               pastSales={pastSales ?? []}
@@ -1244,10 +1246,7 @@ function SectionTab({
       tabIndex={active ? 0 : -1}
       aria-label={count === undefined ? label : `${label} (${count})`}
       onClick={onClick}
-      className={cn(
-        'flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors max-sm:px-1 max-sm:text-[13px]',
-        active ? 'bg-surface-raised text-ink shadow' : 'text-ink-muted hover:text-ink-body',
-      )}
+      className={cn(sectionTab(active), 'max-sm:px-1 max-sm:text-[13px]')}
     >
       {shortLabel ? (
         <>
@@ -1264,10 +1263,9 @@ function SectionTab({
             &nbsp;
           </span>
         ) : null
-      ) : (
-        <span className="tabular-nums max-sm:block max-sm:text-[11px] max-sm:leading-tight">
-          {' '}
-          ({count})
+      ) : count === 0 ? null : (
+        <span className="ml-1.5 font-mono text-xs tabular-nums max-sm:ml-0 max-sm:block max-sm:text-[11px] max-sm:leading-tight">
+          {count}
         </span>
       )}
     </button>
@@ -1347,6 +1345,26 @@ function BidBadge({ auction }: { auction: AuctionListing }) {
   );
 }
 
+/** Phones: three narrow tiles in a row, so the clock beside the time is label enough. */
+function TileTimeLeft({ expiresAt, now }: { expiresAt: string; now: number }) {
+  return (
+    <div className="shrink-0 max-sm:flex max-sm:items-center max-sm:gap-1">
+      <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
+        <Timer className="h-3 w-3" aria-hidden />
+        <span className="max-sm:sr-only">Time left</span>
+      </p>
+      <p
+        className={cn(
+          'text-sm font-medium tabular-nums sm:mt-0.5',
+          lastMinute(expiresAt, now) ? 'text-amber-700 dark:text-amber-300' : 'text-ink-secondary',
+        )}
+      >
+        {timeLeft(expiresAt, now)}
+      </p>
+    </div>
+  );
+}
+
 function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number }) {
   const hasBids = auction.currentBid > 0;
   return (
@@ -1361,22 +1379,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
             {formatNumber(hasBids ? auction.currentBid : auction.startingBid)}
           </p>
         </div>
-        <div className="shrink-0">
-          <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
-            <Timer className="h-3 w-3" aria-hidden />
-            Time left
-          </p>
-          <p
-            className={cn(
-              'mt-0.5 text-sm font-medium tabular-nums',
-              lastMinute(auction.expiresAt, now)
-                ? 'text-amber-700 dark:text-amber-300'
-                : 'text-ink-secondary',
-            )}
-          >
-            {timeLeft(auction.expiresAt, now)}
-          </p>
-        </div>
+        <TileTimeLeft expiresAt={auction.expiresAt} now={now} />
       </div>
       {auction.isSeller ? (
         <p className="truncate text-ink-muted">
@@ -1386,8 +1389,7 @@ function AuctionMeta({ auction, now }: { auction: AuctionListing; now: number })
         </p>
       ) : (
         <p className="truncate text-ink-muted">
-          <span className="max-sm:hidden">Listed by</span>
-          <span className="sm:hidden">By</span>{' '}
+          <span className="max-[389px]:sr-only">By </span>
           <span translate="no" className="text-ink-secondary">
             {auction.seller.username}
           </span>
@@ -1459,6 +1461,7 @@ function MyListingsPanel({
   salesHasMore,
   onMoreSales,
   view,
+  sellButton,
   onViewChange,
   salesLoading,
   isLoading,
@@ -1473,6 +1476,7 @@ function MyListingsPanel({
   salesHasMore: boolean;
   onMoreSales: () => void;
   view: 'active' | 'sales';
+  sellButton: React.ReactNode;
   onViewChange: (view: 'active' | 'sales') => void;
   salesLoading: boolean;
   isLoading: boolean;
@@ -1484,24 +1488,29 @@ function MyListingsPanel({
   const refreshing = showingSales ? salesLoading : isLoading;
   return (
     <div className="space-y-4">
-      <div
-        className="flex flex-wrap gap-2"
-        role="tablist"
-        aria-label="Your listings"
-        onKeyDown={moveWithArrows}
-      >
-        <SectionTab
-          active={!showingSales}
-          onClick={() => onViewChange('active')}
-          label={`Active (${listings.length})`}
-        />
-        <SectionTab
-          active={showingSales}
-          onClick={() => onViewChange('sales')}
-          label={
-            salesKnown ? `Past sales (${pastSales.length}${salesHasMore ? '+' : ''})` : 'Past sales'
-          }
-        />
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className={SECTION_TABS}
+          role="tablist"
+          aria-label="Your listings"
+          onKeyDown={moveWithArrows}
+        >
+          <SectionTab
+            active={!showingSales}
+            onClick={() => onViewChange('active')}
+            label="Active"
+            count={listings.length}
+          />
+          <SectionTab
+            active={showingSales}
+            onClick={() => onViewChange('sales')}
+            label="Past sales"
+            count={
+              salesKnown ? (salesHasMore ? `${pastSales.length}+` : pastSales.length) : undefined
+            }
+          />
+        </div>
+        {sellButton}
       </div>
       {refreshing && (showingSales ? pastSales.length === 0 : listings.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
@@ -1644,15 +1653,7 @@ function LiveBidsSection({
                       {formatNumber(bid.currentBid)}
                     </p>
                   </div>
-                  <div className="shrink-0">
-                    <p className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
-                      <Timer className="h-3 w-3" aria-hidden />
-                      Time left
-                    </p>
-                    <p className="mt-0.5 text-sm font-medium tabular-nums text-ink-secondary">
-                      {timeLeft(bid.expiresAt, now)}
-                    </p>
-                  </div>
+                  <TileTimeLeft expiresAt={bid.expiresAt} now={now} />
                 </div>
                 {bid.winning ? (
                   // The current bid above is theirs: no need to say the number twice.
@@ -2219,94 +2220,110 @@ function AuctionPage({
                 </span>
                 <span className="shrink-0">Minimum bid: {formatNumber(minimum)}</span>
               </div>
-              {missing > 0 ? (
-                <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  You need {formatNumber(missing)} more WikiCoins to bid. <NeedCoinsLink />
-                </p>
-              ) : null}
-
-              {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
-              <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
-                  <button
-                    type="button"
-                    aria-label="Lower your bid"
-                    onClick={() => step(-1)}
-                    className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
-                  >
-                    −
-                  </button>
-                  <input
-                    id="bid-amount"
-                    aria-label="Your bid"
-                    type="number"
-                    min={minimum}
-                    step={1}
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    className={cn(
-                      'min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none',
-                      NO_SPINNER,
-                    )}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Raise your bid"
-                    onClick={() => step(1)}
-                    className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-white/5 hover:text-ink"
-                  >
-                    +
-                  </button>
+              {/* Nothing in the form can work without the coins, so buying some takes its place. */}
+              {missing > 0 && !auction.isHighestBidder ? (
+                <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch max-sm:[&_.btn-primary]:w-full">
+                  <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                    You need {formatNumber(missing)} more WikiCoins to bid.
+                  </p>
+                  <NeedCoinsLink asButton />
                 </div>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || missing > 0}
-                  className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
-                >
-                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                  {isSubmitting ? 'Placing bid…' : 'Place bid'}
-                </button>
-              </div>
+              ) : (
+                <>
+                  {missing > 0 ? (
+                    <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                      You need {formatNumber(missing)} more WikiCoins to raise your bid.{' '}
+                      <NeedCoinsLink />
+                    </p>
+                  ) : null}
+                  {/* Phones: the button keeps the end of the line, unless the screen is very narrow. */}
+                  <div className="flex flex-wrap items-stretch gap-2 max-sm:min-[360px]:grid max-sm:min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="grid min-w-[10rem] flex-1 grid-cols-[44px_1fr_44px] overflow-hidden rounded-xl border border-surface-border bg-surface-sunken">
+                      <button
+                        type="button"
+                        aria-label="Lower your bid"
+                        onClick={() => step(-1)}
+                        className="border-r border-surface-border text-xl text-ink-muted transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        −
+                      </button>
+                      <input
+                        id="bid-amount"
+                        aria-label="Your bid"
+                        type="number"
+                        min={minimum}
+                        step={1}
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value)}
+                        className={cn(
+                          'min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink-body focus:outline-none',
+                          NO_SPINNER,
+                        )}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Raise your bid"
+                        onClick={() => step(1)}
+                        className="border-l border-surface-border text-xl text-ink-muted transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || missing > 0}
+                      className="btn-primary min-w-[8rem] px-6 max-sm:w-full"
+                    >
+                      {isSubmitting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                      ) : null}
+                      {isSubmitting ? 'Placing bid…' : 'Place bid'}
+                    </button>
+                  </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label htmlFor="bid-max" className="text-sm text-ink-muted max-sm:w-full">
-                  Maximum bid
-                  {auction.isHighestBidder ? null : <span className="text-xs"> (optional)</span>}
-                </label>
-                <input
-                  id="bid-max"
-                  type="number"
-                  min={auction.isHighestBidder ? auction.currentBid : minimum}
-                  step={1}
-                  value={maxBid}
-                  onChange={(event) => setMaxBid(event.target.value)}
-                  onKeyDown={(event) => {
-                    // Enter would press Place bid and raise the top bidder's own price.
-                    if (event.key !== 'Enter' || !auction.isHighestBidder) return;
-                    event.preventDefault();
-                    if (!isSubmitting) void submit(true);
-                  }}
-                  placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
-                  aria-describedby="bid-max-hint"
-                  className={cn(
-                    'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
-                    NO_SPINNER,
-                  )}
-                />
-                {auction.isHighestBidder ? (
-                  <button
-                    type="button"
-                    onClick={() => void submit(true)}
-                    disabled={isSubmitting}
-                    className="btn-ghost px-5 max-sm:px-3"
-                  >
-                    Set maximum
-                  </button>
-                ) : null}
-                <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
-                  Raises your bid automatically, up to this limit, when another player bids.
-                </p>
-              </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <label htmlFor="bid-max" className="text-sm text-ink-muted max-sm:w-full">
+                      Maximum bid
+                      {auction.isHighestBidder ? null : (
+                        <span className="text-xs"> (optional)</span>
+                      )}
+                    </label>
+                    <input
+                      id="bid-max"
+                      type="number"
+                      min={auction.isHighestBidder ? auction.currentBid : minimum}
+                      step={1}
+                      value={maxBid}
+                      onChange={(event) => setMaxBid(event.target.value)}
+                      onKeyDown={(event) => {
+                        // Enter would press Place bid and raise the top bidder's own price.
+                        if (event.key !== 'Enter' || !auction.isHighestBidder) return;
+                        event.preventDefault();
+                        if (!isSubmitting) void submit(true);
+                      }}
+                      placeholder={`At least ${formatNumber(auction.isHighestBidder ? auction.currentBid : minimum)}`}
+                      aria-describedby="bid-max-hint"
+                      className={cn(
+                        'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
+                        NO_SPINNER,
+                      )}
+                    />
+                    {auction.isHighestBidder ? (
+                      <button
+                        type="button"
+                        onClick={() => void submit(true)}
+                        disabled={isSubmitting}
+                        className="btn-ghost px-5 max-sm:px-3"
+                      >
+                        Set maximum
+                      </button>
+                    ) : null}
+                    <p id="bid-max-hint" className="w-full text-xs text-ink-muted">
+                      Raises your bid automatically, up to this limit, when another player bids.
+                    </p>
+                  </div>
+                </>
+              )}
 
               {bidError ? (
                 <p
@@ -2443,38 +2460,18 @@ function MarketAnalyticsBody({
   if (!stats?.detail) return null;
 
   const detail = stats.detail;
-  const busiest = RARITY_TIERS.reduce(
-    (best, tier) =>
-      (detail.byRarity[tier]?.count ?? 0) > (detail.byRarity[best]?.count ?? 0) ? tier : best,
-    RARITY_TIERS[0]!,
-  );
-  const busiestCount = detail.byRarity[busiest]?.count ?? 0;
   return (
     <div className="space-y-4">
-      <dl className="flex flex-wrap gap-2">
-        <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
-          <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-            Completed sales
-          </dt>
-          <dd className="text-sm font-semibold tabular-nums text-ink">
-            {formatNumber(detail.salesCount)}
-          </dd>
-        </div>
-        {busiestCount ? (
-          <div className="rounded-xl bg-surface-sunken px-3 py-2 ring-1 ring-inset ring-surface-border">
-            <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-              Most traded
-            </dt>
-            <dd className="text-sm">
-              <RarityLabel rarity={busiest} />
-            </dd>
-          </div>
-        ) : null}
-      </dl>
+      <p className="text-sm text-ink-muted">
+        <span className="font-semibold tabular-nums text-ink">
+          {formatNumber(detail.salesCount)}
+        </span>{' '}
+        completed {detail.salesCount === 1 ? 'sale' : 'sales'}
+      </p>
 
-      <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-surface-border">
-        <table className="w-full text-left text-xs [&_:is(td,th)]:max-sm:px-2">
-          <thead className="bg-surface-sunken text-[10px] uppercase tracking-wider text-ink-muted">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs [&_:is(td,th):first-child]:pl-0 [&_:is(td,th):last-child]:pr-0 [&_:is(td,th)]:max-sm:px-2">
+          <thead className="border-b border-surface-border text-[10px] uppercase tracking-wider text-ink-muted">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">
                 Rarity
@@ -2533,14 +2530,12 @@ function MarketAnalyticsBody({
 
       {detail.recentSales.length ? (
         <div>
-          <h3 className="mb-2 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
-            Recent sales
-          </h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <h3 className="mb-2 text-sm font-semibold text-ink">Recent sales</h3>
+          <ul className="grid border-t border-surface-border sm:grid-cols-2 sm:gap-x-8">
             {detail.recentSales.slice(0, 6).map((sale, index) => (
               <li
                 key={`${sale.wikiTitle}-${sale.soldAt}-${index}`}
-                className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-surface-sunken px-3 py-2.5 text-xs ring-1 ring-inset ring-surface-border"
+                className="flex min-w-0 items-center justify-between gap-3 border-b border-surface-border py-2.5 text-xs"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span

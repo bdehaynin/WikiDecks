@@ -198,10 +198,10 @@ describe('guild dashboard flows', () => {
     expect(within(dialog).queryByRole('button', { name: 'Leave the guild' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }));
     expect(screen.getByRole('link', { name: 'Message' }).getAttribute('href')).toBe(
-      '/friends/messages?with=friend',
+      '/messages?with=friend',
     );
     const confirm = vi.spyOn(window, 'confirm');
-    expect(screen.getByText('0 pts this week · 2 cards · 0 battle wins')).toBeTruthy();
+    expect(screen.getByText('2 cards')).toBeTruthy();
     expect(screen.queryByText('Remove member')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Manage Friend' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Transfer leadership' }));
@@ -267,8 +267,8 @@ describe('guild dashboard flows', () => {
   it('shows the weekly board and its payout rules', async () => {
     render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
     fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
-    expect(await screen.findByText('500 pts')).toBeTruthy();
-    expect(screen.getByText(/receives 100, 50, or 25 WikiCoins/)).toBeTruthy();
+    expect(await screen.findByText('500')).toBeTruthy();
+    expect(screen.getByText(/pay 100, 50 or 25 WikiCoins/)).toBeTruthy();
   });
 
   it('does not offer current guild members in the friend invite picker', async () => {

@@ -41,7 +41,7 @@ export function WeeklyQuestsPanel({
     quests.some((quest) => quest.done && !quest.claimed) || (bonus.ready && !bonus.claimed);
   return (
     <section className="panel px-5 pb-2 pt-4" aria-labelledby="quests-title">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2 pb-3">
         <h2 id="quests-title" className="text-lg font-semibold text-ink">
           Weekly quests
         </h2>

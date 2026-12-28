@@ -22,7 +22,7 @@ import {
 } from '@/lib/email-preferences';
 import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
-import { OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
+import { isStandaloneDisplay, OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
 import { BlockPlayerButton } from '@/components/block-player-button';
 import { Switch } from '@/components/switch';
 import { useTheme } from '@/components/theme-provider';
@@ -263,7 +263,7 @@ export function ContentPreferences() {
                 aria-label={`Remove ${word}`}
                 disabled={busy}
                 onClick={() => void persist({ blockedWords: words.filter((w) => w !== word) })}
-                className="rounded-full p-2 hover:bg-white/10"
+                className="rounded-full p-2 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="h-3 w-3" aria-hidden />
               </button>
@@ -490,7 +490,7 @@ export function NotificationSettings() {
           />
         </div>
       )}
-      {state !== 'enabled' ? (
+      {state !== null && state !== 'enabled' && !isStandaloneDisplay() ? (
         <button
           type="button"
           className="btn-ghost text-xs"

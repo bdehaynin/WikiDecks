@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function CollectionWishlistPage() {
   return (
     <div className="space-y-6">
-      <header className="space-y-4">
+      <header className="space-y-6">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Collection</h1>
         <CollectionTabs />
       </header>

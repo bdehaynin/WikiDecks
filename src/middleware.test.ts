@@ -52,7 +52,7 @@ describe('middleware, signed out', () => {
     '/pack',
     '/settings',
     '/trades',
-    '/friends/messages',
+    '/messages',
     '/friends',
     '/profile',
     '/rewards',

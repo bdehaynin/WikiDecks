@@ -316,23 +316,20 @@ export function RewardsShell({ children }: { children: ReactNode }) {
         <>
           {/* One reward alone has its own Claim button. */}
           {readyCount > 1 ? (
-            <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 dark:bg-amber-400/10">
+            <div className="relative flex items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-50 px-4 py-3 dark:bg-amber-400/10">
               <p
                 role="status"
                 className="flex items-center gap-2 text-sm text-amber-800 dark:text-amber-200"
               >
-                <Award className="h-4 w-4" aria-hidden />
-                <span>
-                  <strong className="font-semibold">{readyCount} rewards ready</strong> worth{' '}
-                  {formatWikicoins(readyWB)}.
-                </span>
+                <Award className="h-4 w-4 shrink-0 max-[389px]:hidden" aria-hidden />
+                <strong className="font-semibold">{readyCount} rewards ready</strong>
               </p>
               <button
                 type="button"
                 data-claim-origin="all"
                 onClick={() => void claimAll()}
                 disabled={busy}
-                className="btn-primary"
+                className="btn-primary shrink-0 max-sm:!px-3"
               >
                 {isClaimingAll ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

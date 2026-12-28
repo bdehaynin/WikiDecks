@@ -39,6 +39,7 @@ import {
   BookOpen,
   Crown,
   Loader2,
+  MessageCircle,
   MoreHorizontal,
   PackageOpen,
   Search,
@@ -88,6 +89,7 @@ const NAV_ITEMS = [
   { href: '/auctions', label: 'Auctions', icon: Store, group: 'Market' },
   { href: '/guilds', label: 'Guilds', icon: Users, group: 'Social' },
   { href: '/friends', label: 'Friends', icon: UserPlus, group: 'Social' },
+  { href: '/messages', label: 'Messages', icon: MessageCircle, group: 'Social' },
   { href: '/profile', label: 'Profile', icon: UserRound, group: 'You' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'You' },
 ] as const;
@@ -111,6 +113,7 @@ const TABLET_NAV_HREFS: ReadonlySet<string> = new Set([
   '/auctions',
   '/guilds',
   '/friends',
+  '/messages',
 ]);
 const TABLET_NAV_ITEMS = NAV_ITEMS.filter((item) => TABLET_NAV_HREFS.has(item.href));
 
@@ -290,7 +293,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Content: offset for the desktop sidebar, coins pinned top-right. */}
       <div className="xl:pl-[16.5rem]">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* As tall as the window, so the footer of a short page sits at the bottom. */}
+        <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-col px-4 sm:px-6 lg:px-8 xl:min-h-dvh">
           <div className="hidden items-center justify-end gap-2 pt-5 xl:flex">
             <SearchButton />
             <TopCoins />
@@ -312,7 +316,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <footer
             className={cn(
-              'app-footer border-t border-[var(--border)] pt-8 xl:pb-8',
+              'app-footer mt-auto border-t border-[var(--border)] pt-8 xl:pb-8',
               // The bottom bar only exists for signed-in players.
               status === 'unauthenticated'
                 ? 'pb-[calc(2rem+env(safe-area-inset-bottom))]'
@@ -405,9 +409,10 @@ function BottomNav({
 }) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname, tabs);
-  // Rewards wait on the Rewards page: mark its own tab where it has one.
+  // Rewards and unread messages mark their own tab where they have one.
   const rewardsTab = tabs.some((item) => item.href === '/rewards');
-  const moreDot = (!rewardsTab && readyRewards > 0) || unreadMessages > 0;
+  const messagesTab = tabs.some((item) => item.href === '/messages');
+  const moreDot = (!rewardsTab && readyRewards > 0) || (!messagesTab && unreadMessages > 0);
   const { navRef, probeRef } = usePinnedToVisualViewport();
   return (
     <>
@@ -438,7 +443,10 @@ function BottomNav({
               >
                 <span className="relative">
                   <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
-                  {item.href === '/rewards' && readyRewards > 0 ? <TabDot /> : null}
+                  {(item.href === '/rewards' && readyRewards > 0) ||
+                  (item.href === '/messages' && unreadMessages > 0) ? (
+                    <TabDot />
+                  ) : null}
                 </span>
                 {item.label}
               </Link>
@@ -658,15 +666,9 @@ function SidebarBody({
 
             return (
               <Fragment key={`${item.href}-${item.label}`}>
-                {startsGroup ? (
-                  <p
-                    className={cn(
-                      'px-2.5 font-semibold uppercase tracking-[0.08em] text-[var(--muted)]',
-                      mobileMore
-                        ? 'pb-0.5 pt-2 text-[10.5px] first:pt-0'
-                        : 'shrink-0 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] first:pt-0.5',
-                    )}
-                  >
+                {/* The phone's menu is too short to need headings: most would name one link. */}
+                {startsGroup && !mobileMore ? (
+                  <p className="shrink-0 px-2.5 pt-[clamp(6px,calc(3vh-14px),14px)] text-[clamp(10.5px,1.6vh,12.5px)] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] first:pt-0.5">
                     {item.group}
                   </p>
                 ) : null}
@@ -679,7 +681,7 @@ function SidebarBody({
                     cn(
                       'flex items-center whitespace-nowrap rounded-lg border border-transparent transition-colors',
                       mobileMore
-                        ? 'min-h-9 gap-2 px-2 py-1 text-xs'
+                        ? 'min-h-11 gap-3 px-2.5 py-1 text-sm'
                         : 'max-h-[46px] min-h-7 flex-1 gap-3 px-2.5 text-[clamp(13.5px,2.3vh,17px)]',
                     ),
                     isActive
@@ -697,7 +699,7 @@ function SidebarBody({
                   }
                 >
                   <Icon
-                    className={cn('shrink-0', mobileMore ? 'h-4 w-4' : 'h-[1.3em] w-[1.3em]')}
+                    className={cn('shrink-0', mobileMore ? 'h-5 w-5' : 'h-[1.3em] w-[1.3em]')}
                     aria-hidden
                     strokeWidth={isActive ? 2 : 1.75}
                   />
@@ -712,7 +714,7 @@ function SidebarBody({
                       </span>
                     </>
                   ) : null}
-                  {item.href === '/friends' && unreadMessages > 0 ? (
+                  {item.href === '/messages' && unreadMessages > 0 ? (
                     <>
                       <span aria-hidden className={badgeClass}>
                         {unreadMessages}

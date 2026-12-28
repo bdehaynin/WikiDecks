@@ -4,19 +4,11 @@ import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
 import { useEffect, useRef, useState } from 'react';
 import { Clock, MoreHorizontal, Shield, Swords } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import type { BattleView } from '@/lib/wiki-battle';
 import { BATTLE_DECK_CARDS } from '@/lib/wiki-battle';
 
 type Player = BattleView['players'][number];
-
-/** "23 h 12 min", "45 min", "under a minute": what is left until `deadline`. */
-export function formatTimeLeft(ms: number): string {
-  if (ms <= 60_000) return 'under a minute';
-  const minutes = Math.floor(ms / 60_000);
-  const hours = Math.floor(minutes / 60);
-  if (hours === 0) return `${minutes} min`;
-  return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
-}
 
 /**
  * Time left for the current move, from the server clock, ticking locally.
@@ -104,7 +96,7 @@ export function TurnBanner({
     >
       <Icon className="h-5 w-5 shrink-0" aria-hidden />
       {/* Without the clock, which would repeat the line every time it changes. */}
-      <p role="status" className="flex-1 font-semibold">
+      <p role="status" className="flex-1 font-semibold max-sm:text-sm">
         {text}
       </p>
       <TurnClock expiresAt={view.expiresAt} serverTime={view.serverTime} />

@@ -44,6 +44,7 @@ import {
   openBillingPortal,
   type AccountInfo,
 } from '@/lib/api-client';
+import { formatDate } from '@/lib/format';
 import { useSoundEnabled } from '@/lib/settings';
 import { detachWebPushBeforeSignOut } from '@/lib/web-push';
 import {
@@ -311,19 +312,23 @@ export function SettingsView() {
       <GroupHeading id="pro">PRO and WikiCoins</GroupHeading>
       {/* ------------------------------------------------------------ PRO hub */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
-        <h2 className="flex items-center gap-2 font-semibold text-ink">
-          <Crown className="h-4 w-4 text-amber-400" aria-hidden />
-          WikiDecks PRO
-        </h2>
+        {/* The card below carries the same title. */}
+        {isPro || coins === null ? (
+          <h2 className="flex items-center gap-2 font-semibold text-ink">
+            <Crown className="h-4 w-4 text-amber-400" aria-hidden />
+            WikiDecks PRO
+          </h2>
+        ) : null}
         {/* One PRO card across the site: the store popup, /pro and here. */}
         {isPro || coins === null ? null : <ProCard />}
-        {isPro ? (
+        {isPro && account ? (
           <p className="text-sm text-ink-muted">
-            Your PRO perks are on. {formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month,
-            billed by Stripe.
+            {account?.giftedProUntil
+              ? `Your PRO is a gift. Your perks are on until ${formatDate(account.giftedProUntil)}.`
+              : `Your PRO perks are on. ${formatPrice(Math.round(PRO_PRICE_USD_MONTHLY * 100))}/month, billed by Stripe.`}
           </p>
         ) : null}
-        {isPro || account?.hasSubscription ? (
+        {(isPro && !account?.giftedProUntil) || account?.hasSubscription ? (
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -605,14 +610,9 @@ function ProfileTile({
   wide?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        'rounded-lg bg-surface-sunken p-3 ring-1 ring-surface-border',
-        wide && 'col-span-2',
-      )}
-    >
-      <dt className="text-[11px] uppercase tracking-wider text-ink-muted">{label}</dt>
-      <dd className="mt-1 flex items-center gap-1.5 font-mono text-sm tabular-nums text-ink">
+    <div className={cn('min-w-0', wide && 'col-span-2')}>
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 flex items-center gap-1.5 text-sm tabular-nums text-ink">
         <span className="min-w-0 max-sm:break-words sm:truncate">{value}</span>
       </dd>
     </div>

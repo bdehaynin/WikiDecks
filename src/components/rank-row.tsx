@@ -50,10 +50,10 @@ export function RankBadge({
   );
 }
 
-export function YouTag() {
+export function YouTag({ children = 'You' }: { children?: ReactNode }) {
   return (
-    <span className="rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-800 dark:text-blue-200">
-      You
+    <span className="whitespace-nowrap rounded-full bg-blue-500/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-blue-800 dark:text-blue-200">
+      {children}
     </span>
   );
 }
@@ -68,6 +68,7 @@ export function RankRow({
   extra,
   score,
   isSelf = false,
+  selfTag,
   gapBefore = false,
   sticky = false,
 }: {
@@ -84,6 +85,8 @@ export function RankRow({
   extra?: ReactNode;
   score: string;
   isSelf?: boolean;
+  /** The tag on the viewer's row, when it is not a player ("Your guild"). */
+  selfTag?: string;
   /** Shows "..." above the row when ranks were skipped. */
   gapBefore?: boolean;
   /**
@@ -131,7 +134,7 @@ export function RankRow({
                 {name}
               </span>
             )}
-            {isSelf ? <YouTag /> : null}
+            {isSelf ? <YouTag>{selfTag}</YouTag> : null}
             {extra}
           </p>
           {detail ? (

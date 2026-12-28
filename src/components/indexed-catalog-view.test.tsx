@@ -95,6 +95,22 @@ it('pages the full source catalog with its opaque cursor', async () => {
   expect(request.mock.calls[1]?.[0]).toContain('cursor=next');
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });
+it('keeps the cards and says so when "Show more" fails', async () => {
+  render(<IndexedCatalogView />);
+  await screen.findByText('Dune (novel) DEF pending');
+  request.mockRejectedValueOnce(new Error('Busy.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Busy.');
+  expect(screen.getByText('Dune (novel) DEF pending')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy();
+});
+it('does not count zero cards when the catalog could not be loaded', async () => {
+  request.mockReset();
+  request.mockRejectedValue(new Error('Busy.'));
+  render(<IndexedCatalogView />);
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(screen.queryByText(/cards found/)).toBeNull();
+});
 it('never writes a new card for a guest and provides an accessible article preview', async () => {
   render(<IndexedCatalogView />);
   fireEvent.click(await screen.findByText('Dune (novel) DEF pending'));

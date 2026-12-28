@@ -22,11 +22,17 @@ import {
   type LeaderboardScope,
 } from '@/lib/leaderboard-hints';
 
+import { SWITCH, switchOption } from './board-frame';
 import { LoadError } from './load-error';
 import { RankedBoard, type BoardEntry } from './ranked-board';
 import { BoardRules, profileHref, RankRow } from './rank-row';
 
 export type FamePeriod = HallOfFame['period'];
+
+const PERIODS: Array<[FamePeriod, string]> = [
+  ['season', 'This month'],
+  ['all', 'All time'],
+];
 
 function achievementsBadge(player: HallOfFamePlayer): ReactNode {
   const count = player.achievements.length;
@@ -65,40 +71,29 @@ function fameEntry(player: HallOfFamePlayer, period: FamePeriod): BoardEntry {
   };
 }
 
-/** "December 2026" → "December". */
-function monthName(label: string): string {
-  return label.split(' ')[0] ?? label;
-}
-
 export function FameTab({
   fame,
   period,
-  seasonLabel,
   onPeriod,
   loading,
   error,
   selfId,
   scope,
+  scopeSwitch,
   friendIds,
   now = Date.now(),
 }: {
   fame: HallOfFame | null;
   period: FamePeriod;
-  /** Known before the season board loads, for the toggle's label. */
-  seasonLabel: string | null;
   onPeriod: (period: FamePeriod) => void;
   loading: boolean;
   error: { error: string; retry: () => void } | null;
   selfId: string | null;
   scope: LeaderboardScope;
+  scopeSwitch: ReactNode;
   friendIds: ReadonlySet<string>;
   now?: number;
 }) {
-  const label = fame?.seasonLabel ?? seasonLabel;
-  const options: Array<[FamePeriod, string]> = [
-    ['season', label ? `This season (${monthName(label)})` : 'This season'],
-    ['all', 'All time'],
-  ];
   const legends = (fame?.legends ?? []).filter(
     (player) => scope === 'everyone' || friendIds.has(player.userId),
   );
@@ -121,32 +116,28 @@ export function FameTab({
         ) : null}
       </div>
 
-      <div
-        role="group"
-        aria-label="Hall of Fame period"
-        className="inline-flex rounded-lg bg-surface-sunken p-1 ring-1 ring-inset ring-surface-border"
-      >
-        {options.map(([value, text]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={period === value}
-            onClick={() => onPeriod(value)}
-            className={
-              period === value
-                ? 'rounded-md bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-sm'
-                : 'rounded-md px-3 py-1.5 text-xs font-medium text-ink-muted hover:text-ink'
-            }
-          >
-            {text}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Hall of Fame period" className={SWITCH}>
+          {PERIODS.map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={period === value}
+              onClick={() => onPeriod(value)}
+              className={switchOption(period === value)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+        {scopeSwitch}
       </div>
 
       {error ? (
-        <LoadError message={error.error} onRetry={error.retry} />
+        <LoadError message={error.error} onRetry={error.retry} bare />
       ) : loading || !fame ? (
-        <div className="flex h-32 items-center justify-center" aria-busy="true">
+        // As tall as the board that comes, or on a phone the guilds below jump down with it.
+        <div className="flex h-[70dvh] items-center justify-center xl:h-[30rem]" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading the Hall of Fame</span>
         </div>
@@ -165,7 +156,7 @@ export function FameTab({
             }}
           />
           {legends.length > 0 ? (
-            <details className="rounded-lg bg-surface-sunken ring-1 ring-surface-border">
+            <details className="-mx-2 border-t border-surface-border pt-1">
               <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-ink-secondary">
                 Legends ({formatNumber(legends.length)})
               </summary>
@@ -194,11 +185,8 @@ export function FameTab({
       )}
 
       {period === 'season' ? (
-        <BoardRules summary="The power of your cards made this month. Everyone starts again on the 1st.">
-          <p>
-            Each card you own that was pulled or traded up this month scores its ATK + DEF + a
-            rarity bonus.
-          </p>
+        <BoardRules summary="The power of the cards you pulled or traded up this month. Everyone starts again on the 1st.">
+          <p>Each one you still own scores its ATK + DEF + a rarity bonus.</p>
         </BoardRules>
       ) : (
         <BoardRules summary="Your all-time score. It never resets.">

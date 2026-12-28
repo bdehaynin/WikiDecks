@@ -38,6 +38,7 @@ import {
   type MobileOs,
 } from '@/lib/platform';
 
+import { cn } from '@/lib/cn';
 import { useDialogControls } from './use-dialog-controls';
 
 /** Minimal shape of the one-shot install event. */
@@ -206,7 +207,13 @@ export function InstallGuideModal({
             </li>
           </ol>
         ) : (
-          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink-body">
+          <ol
+            className={cn(
+              'space-y-2 pl-5 text-sm text-ink-body',
+              // On a computer these are two ways, not two steps.
+              os === null ? 'list-disc' : 'list-decimal',
+            )}
+          >
             {os === 'ios' ? (
               <>
                 <li>
@@ -219,6 +226,17 @@ export function InstallGuideModal({
                 </li>
                 <li>
                   Enable <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.
+                </li>
+              </>
+            ) : os === null ? (
+              <>
+                <li>
+                  In Chrome or Edge, click the <strong>install icon</strong> at the right end of the
+                  address bar.
+                </li>
+                <li>
+                  In Safari on a Mac, open the <strong>File</strong> menu and choose{' '}
+                  <strong>Add to Dock</strong>.
                 </li>
               </>
             ) : (
@@ -263,15 +281,7 @@ export function MobileInstallBanner() {
       if (isInstallPromptSnoozed()) return;
       setVisible(true);
     }, 1200);
-    const onDemand = () => {
-      if (installed) return;
-      setVisible(true);
-    };
-    window.addEventListener(OPEN_INSTALL_PROMPT_EVENT, onDemand);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener(OPEN_INSTALL_PROMPT_EVENT, onDemand);
-    };
+    return () => window.clearTimeout(timer);
   }, [status, installed, os]);
 
   const dismiss = useCallback(() => {
@@ -291,63 +301,67 @@ export function MobileInstallBanner() {
       .catch(() => setGuideOpen(true));
   }, [deferred, spendDeferred, dismiss]);
 
-  async function install() {
-    if (deferred) {
-      nativeInstall();
-      return;
-    }
-    setGuideOpen(true);
-  }
+  const install = useCallback(() => {
+    if (deferred) nativeInstall();
+    else setGuideOpen(true);
+  }, [deferred, nativeInstall]);
 
-  if (!visible) return null;
+  // An Install button elsewhere already is the player's answer: no sheet asking again, and the
+  // sheet is hidden on a wide screen, where that button seemed to do nothing.
+  useEffect(() => {
+    window.addEventListener(OPEN_INSTALL_PROMPT_EVENT, install);
+    return () => window.removeEventListener(OPEN_INSTALL_PROMPT_EVENT, install);
+  }, [install]);
 
   return (
     <>
-      <div
-        className="fixed inset-x-0 bottom-0 z-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] xl:hidden"
-        role="dialog"
-        aria-label="Install WikiDecks"
-      >
-        <div className="rounded-2xl bg-[var(--panel-solid)] p-4 shadow-card ring-1 ring-[var(--border2)]">
-          <div className="flex items-start gap-3">
-            <span
-              aria-hidden
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
-            >
-              <Download className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                App
+      {visible ? (
+        <div
+          className="fixed inset-x-0 bottom-0 z-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] xl:hidden"
+          role="dialog"
+          aria-label="Install WikiDecks"
+        >
+          <div className="rounded-2xl bg-[var(--panel-solid)] p-4 shadow-card ring-1 ring-[var(--border2)]">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
+              >
+                <Download className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden />
               </span>
-              <span className="block text-base font-bold text-ink">Install WikiDecks</span>
-            </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                  App
+                </span>
+                <span className="block text-base font-bold text-ink">Install WikiDecks</span>
+              </span>
+              <button
+                type="button"
+                onClick={dismiss}
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={install}
+              className="btn-primary mt-3 flex w-full items-center justify-center gap-2"
+            >
+              <Download className="h-4 w-4" aria-hidden />
+              Install
+            </button>
             <button
               type="button"
               onClick={dismiss}
-              aria-label="Close"
-              className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
+              className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
             >
-              <X className="h-5 w-5" aria-hidden />
+              Later
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void install()}
-            className="btn-primary mt-3 flex w-full items-center justify-center gap-2"
-          >
-            <Download className="h-4 w-4" aria-hidden />
-            Install
-          </button>
-          <button
-            type="button"
-            onClick={dismiss}
-            className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-ink ring-1 ring-inset ring-[var(--border2)] transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-          >
-            Later
-          </button>
         </div>
-      </div>
+      ) : null}
       {guideOpen ? (
         <InstallGuideModal
           os={os}

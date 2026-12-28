@@ -33,7 +33,7 @@ import {
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
 import { cn } from '@/lib/cn';
-import { formatTimeLeft } from '@/lib/leaderboard-hints';
+import { earnsMedal, formatTimeLeft } from '@/lib/leaderboard-hints';
 import { formatCount, formatNumber } from '@/lib/format';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -50,6 +50,7 @@ import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
+import { BoardRules, RankRow } from './rank-row';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { WikiCard } from './wiki-card';
@@ -66,13 +67,15 @@ const TABS = ['home', 'chat', 'members', 'leaderboard'] as const;
 type GuildWish = NonNullable<GuildHome['home']>['wishlist'][number];
 type Tab = (typeof TABS)[number];
 
-/** One line on what a member brings: this week's points, cards and battle wins. */
+/** One line on what a member brings: cards, battle wins and this week's points. */
 function memberStats(m: MyGuild['roster'][number]): string {
   return [
-    `${formatNumber(m.score)} pts this week`,
     formatCount(m.cardCount, 'card'),
-    formatCount(m.duelsWon, 'battle win'),
-  ].join(' · ');
+    m.duelsWon > 0 ? formatCount(m.duelsWon, 'win') : null,
+    m.score > 0 ? `${formatNumber(m.score)} pts this week`.replaceAll(' ', '\u00a0') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** A leader's action on a member, waiting for a yes in the WikiDecks dialog. */
@@ -466,6 +469,7 @@ export function GuildHubDashboard({
   const wishes = [...(home?.wishlist ?? [])].sort(
     (a, b) => Number(Boolean(b.copyId)) - Number(Boolean(a.copyId)),
   );
+  const hasRequest = wishes.some((w) => w.userId === selfId);
   const inviteableFriends = home?.friends.filter((friend) => !friend.inGuild) ?? [];
   const wantedFriend = inviteSearch.trim().toLocaleLowerCase();
   const matchingFriends = inviteableFriends.filter((friend) =>
@@ -480,9 +484,10 @@ export function GuildHubDashboard({
         <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
           <GuildEmblem name={guild.name} className="h-11 w-11 max-sm:h-9 max-sm:w-9" />
           <h2 className="min-w-0 flex-[1_1_9rem] text-xl font-bold text-ink [overflow-wrap:anywhere] max-sm:basis-[6.5rem] max-sm:text-lg max-sm:leading-tight">
-            <span translate="no">{guild.name}</span>
+            {/* A real space: a margin would indent the tag when it wraps to its own line. */}
+            <span translate="no">{guild.name}</span>{' '}
             {guild.tag ? (
-              <span className="ml-2 whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
+              <span className="whitespace-nowrap align-middle text-sm font-semibold text-ink-muted">
                 [{guild.tag}]
               </span>
             ) : null}
@@ -541,7 +546,7 @@ export function GuildHubDashboard({
             )}
           >
             <HouseBadge />
-            <span>Not ranked on the guild boards, but its weekly chest still pays out.</span>
+            <span>Its weekly chest pays out like any other.</span>
           </p>
         ) : null}
         <nav aria-label="Guild sections" className={SECTION_TABS}>
@@ -555,7 +560,9 @@ export function GuildHubDashboard({
               <span>
                 {t.charAt(0).toUpperCase() + t.slice(1)}
                 {t === 'members' ? (
-                  <span className="max-sm:hidden"> ({guild.memberCount})</span>
+                  <span className="ml-1.5 font-mono text-xs tabular-nums max-sm:hidden">
+                    {guild.memberCount}
+                  </span>
                 ) : null}
               </span>
             </button>
@@ -569,9 +576,12 @@ export function GuildHubDashboard({
       ) : null}
       {!data ? (
         // Tall enough that the page below does not jump up and down.
-        <p role="status" className="min-h-dvh text-ink-muted">
-          Loading guild activity…
-        </p>
+        <div className="min-h-dvh">
+          <div role="status" className="panel flex h-48 items-center justify-center">
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+            <span className="sr-only">Loading guild activity</span>
+          </div>
+        </div>
       ) : null}
       {tab === 'home' && data ? (
         <>
@@ -579,40 +589,48 @@ export function GuildHubDashboard({
           <section className="panel space-y-3 p-5" aria-label="This week">
             <div className="flex justify-between gap-3">
               <h3 className="font-semibold text-ink">
-                This week · {formatNumber(score?.score ?? 0)} points
+                This week{score?.score ? ` · ${formatNumber(score.score)} points` : ''}
               </h3>
               <span className="text-xs text-ink-muted">Resets in {formatTimeLeft(reset)}</span>
             </div>
-            <table className="w-full text-left text-sm text-ink-body">
-              <thead className="text-xs text-ink-muted">
-                <tr>
-                  <th className="pb-2 font-medium">Activity</th>
-                  <th className="pb-2 text-right font-medium">Guild</th>
-                  <th className="pb-2 text-right font-medium">You</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border border-t border-surface-border tabular-nums [&_td:not(:first-child)]:text-right [&_td]:py-2">
-                <tr>
-                  <td>Battle wins</td>
-                  <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
-                  <td>{formatNumber(mine('BATTLE'))}</td>
-                </tr>
-                <tr>
-                  <td>Auction sales</td>
-                  <td>{formatNumber(score?.auctions ?? 0)}</td>
-                  <td>{formatNumber(mine('AUCTION'))}</td>
-                </tr>
-                <tr>
-                  <td>Gifted cards</td>
-                  <td>{formatNumber(score?.influence ?? 0)}</td>
-                  <td>{formatNumber(mine('GIFT'))}</td>
-                </tr>
-              </tbody>
-            </table>
-            <p className="text-xs text-ink-muted">
-              {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
-              {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
-            </p>
+            {score?.score ? (
+              <table className="w-full text-left text-sm text-ink-body">
+                <thead className="text-xs text-ink-muted">
+                  <tr>
+                    <th className="pb-2 font-medium">Activity</th>
+                    <th className="pb-2 text-right font-medium">Guild</th>
+                    <th className="pb-2 text-right font-medium">You</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border border-t border-surface-border tabular-nums [&_td:not(:first-child)]:text-right [&_td]:py-2">
+                  <tr>
+                    <td>Battle wins</td>
+                    <td>{formatNumber(score?.battlePoints ?? (score?.battles ?? 0) * 500)}</td>
+                    <td>{formatNumber(mine('BATTLE'))}</td>
+                  </tr>
+                  <tr>
+                    <td>Auction sales</td>
+                    <td>{formatNumber(score?.auctions ?? 0)}</td>
+                    <td>{formatNumber(mine('AUCTION'))}</td>
+                  </tr>
+                  <tr>
+                    <td>Gifted cards</td>
+                    <td>{formatNumber(score?.influence ?? 0)}</td>
+                    <td>{formatNumber(mine('GIFT'))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <p className="text-sm text-ink-muted">
+                Win battles, sell at auction or gift cards to score for your guild.
+              </p>
+            )}
+            {score?.gifts || home?.lifetimeInfluence ? (
+              <p className="text-xs text-ink-muted">
+                {score?.gifts ?? 0} card{(score?.gifts ?? 0) === 1 ? '' : 's'} gifted this week ·{' '}
+                {formatNumber(home?.lifetimeInfluence ?? 0)} lifetime points from gifts
+              </p>
+            ) : null}
             {home?.donors.length ? (
               <p className="text-xs text-ink-muted">
                 Most points from gifts:{' '}
@@ -620,11 +638,15 @@ export function GuildHubDashboard({
               </p>
             ) : null}
           </section>
-          <section className="panel space-y-3 p-5" aria-label="Guild wishlist">
+          <section className="panel space-y-3 p-5" aria-label="Card requests">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-ink">Wishlist</h3>
-              <button className="btn-primary" onClick={() => setModal('wishlist')}>
-                Request a card
+              <h3 className="font-semibold text-ink">Card requests</h3>
+              {/* One request at a time: a second one takes the place of the first. */}
+              <button
+                className={hasRequest ? 'btn-ghost' : 'btn-primary'}
+                onClick={() => setModal('wishlist')}
+              >
+                {hasRequest ? 'Change request' : 'Request a card'}
               </button>
             </div>
             <p className="text-xs text-ink-muted">
@@ -696,9 +718,9 @@ export function GuildHubDashboard({
               <p className="text-sm text-ink-muted">No requests yet.</p>
             ) : null}
           </section>
-          <section className="panel space-y-3 p-5">
-            <h3 className="font-semibold text-ink">Guild activity</h3>
-            {home?.activity.length ? (
+          {home?.activity.length ? (
+            <section className="panel space-y-3 p-5">
+              <h3 className="font-semibold text-ink">Guild activity</h3>
               <ul className="space-y-3">
                 {home.activity.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 text-sm text-ink-muted">
@@ -725,9 +747,8 @@ export function GuildHubDashboard({
                   </li>
                 ))}
               </ul>
-            ) : null}
-            {!home?.activity.length ? <p className="text-sm text-ink-muted">Nothing yet.</p> : null}
-          </section>
+            </section>
+          ) : null}
         </>
       ) : null}
       {tab === 'chat' ? chat : null}
@@ -768,7 +789,7 @@ export function GuildHubDashboard({
                     <>
                       <Link
                         prefetch={false}
-                        href={`/friends/messages?with=${encodeURIComponent(m.userId)}`}
+                        href={`/messages?with=${encodeURIComponent(m.userId)}`}
                         className="btn-ghost shrink-0 max-sm:px-2.5"
                       >
                         <MessageCircle className="h-4 w-4 sm:hidden" aria-hidden />
@@ -821,41 +842,47 @@ export function GuildHubDashboard({
         </section>
       ) : null}
       {tab === 'leaderboard' ? (
-        <section className="panel space-y-4 p-5">
+        <section className="panel space-y-3 p-5">
           <h3 className="font-semibold text-ink">Guild leaderboard this week</h3>
-          <details className="text-sm text-ink-muted">
-            <summary className="cursor-pointer max-xl:py-2">How scoring works</summary>
-            <p className="mt-2">
-              Scores reset every Monday at 00:00 UTC. Guilds earn 500 points per battle win (100 for
-              a win against a player run by the game), 1 point for each WikiCoin earned from auction
-              sales, and points for each gifted card: Common 100 · Uncommon 200 · Rare 300 · Super
-              Rare 500 · Ultra Rare 1,000 · Legendary 2,000. Collection power does not count. In the
-              top three guilds with at least 3 players, every player who scored at least 1 point for
-              the guild that week receives 100, 50, or 25 WikiCoins, respectively, even if they have
-              left the guild since.
-            </p>
-          </details>
-          <ol className="space-y-3">
-            {data?.board.entries.map((e, index) => (
-              <li
-                key={e.guildId}
-                className={`flex justify-between gap-3 rounded-lg p-3 ${e.guildId === guild.id ? 'bg-blue-500/10 text-blue-700 dark:text-blue-200' : 'text-ink-secondary'}`}
-              >
-                <span className="min-w-0 break-words">
-                  {index + 1}. {e.name}
-                  {e.playerCount < WEEKLY_REWARD_MIN_PLAYERS ? (
-                    <span className="block text-xs text-ink-muted">
-                      Needs {WEEKLY_REWARD_MIN_PLAYERS} players for the weekly reward
-                    </span>
-                  ) : null}
-                </span>
-                <strong className="shrink-0">{formatNumber(e.score)} pts</strong>
+          {data?.board.entries.length ? (
+            <ol aria-label="Guild leaderboard" className="-mx-2 divide-y divide-surface-border">
+              {data.board.entries.map((e, index) => {
+                const enough = e.playerCount >= WEEKLY_REWARD_MIN_PLAYERS;
+                return (
+                  <RankRow
+                    key={e.guildId}
+                    rank={index + 1}
+                    medal={enough && earnsMedal(index + 1, e.score, 1)}
+                    name={e.name}
+                    detail={
+                      enough
+                        ? formatCount(e.playerCount, 'player')
+                        : `Needs ${WEEKLY_REWARD_MIN_PLAYERS} players for the weekly reward`
+                    }
+                    score={formatNumber(e.score)}
+                    isSelf={e.guildId === guild.id}
+                    selfTag="Your guild"
+                  />
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="text-sm text-ink-muted">No guild has scored yet this week.</p>
+          )}
+          <BoardRules summary="Scores reset every Monday at 00:00 UTC.">
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Battle win: 500 points, or 100 against a player run by the game.</li>
+              <li>Auction sale: 1 point for each WikiCoin earned.</li>
+              <li>
+                Gifted card: Common 100, Uncommon 200, Rare 300, Super Rare 500, Ultra Rare 1,000,
+                Legendary 2,000.
               </li>
-            ))}
-          </ol>
-          {!data?.board.entries.length ? (
-            <p className="text-sm text-ink-muted">No guilds have earned points this week yet.</p>
-          ) : null}
+              <li>
+                Each week the top three guilds with at least 3 players pay 100, 50 or 25 WikiCoins
+                to every player who scored for them, even if they have left since.
+              </li>
+            </ul>
+          </BoardRules>
         </section>
       ) : null}
       {modal === 'edit' ? (
@@ -924,13 +951,13 @@ export function GuildHubDashboard({
                 <ul className="list-disc space-y-1 pl-5">
                   {lastPlayer ? (
                     <li>
-                      You are its last player, so the guild, its chat and its wishlist are deleted
-                      for good.
+                      You are its last player, so the guild, its chat and its card requests are
+                      deleted for good.
                     </li>
                   ) : (
                     <>
-                      <li>You lose access to the guild chat, chest and wishlist.</li>
-                      <li>The cards you asked for on the guild wishlist are removed.</li>
+                      <li>You lose access to the guild chat, chest and card requests.</li>
+                      <li>Your card request is removed.</li>
                     </>
                   )}
                   {lastPlayer ? null : (
@@ -1284,10 +1311,11 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-surface-border px-4 py-3 sm:px-5">
-        <p className="min-w-0 truncate text-sm text-ink-muted" aria-live="polite">
+        {/* No room on a phone, where the marked card says it. */}
+        <p className="min-w-0 truncate text-sm text-ink-muted max-sm:sr-only" aria-live="polite">
           {selected ? `Selected: ${selected.displayTitle}` : null}
         </p>
-        <div className="flex shrink-0 gap-2">
+        <div className="ml-auto flex shrink-0 gap-2">
           <button type="button" className="btn-ghost" disabled={saving} onClick={onClose}>
             Cancel
           </button>

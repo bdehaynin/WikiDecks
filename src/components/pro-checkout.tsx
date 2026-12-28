@@ -24,7 +24,14 @@ import {
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
 } from '@/lib/products';
-import { errorMessage, getBoosters, openBillingPortal, startCheckout } from '@/lib/api-client';
+import {
+  errorMessage,
+  getAccount,
+  getBoosters,
+  openBillingPortal,
+  startCheckout,
+} from '@/lib/api-client';
+import { formatDate } from '@/lib/format';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { PRO_FOIL, PRO_HOLO_SURFACE } from './gift-art';
 import { GiftProModal } from './gift-pro-modal';
@@ -72,6 +79,18 @@ export function ProCheckout() {
       live = false;
     };
   }, [status]);
+  // A gifted PRO has an end date and nothing to manage: no plan, no card, no invoices.
+  const [giftedUntil, setGiftedUntil] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isPro) return;
+    let live = true;
+    getAccount()
+      .then((account) => live && setGiftedUntil(account.giftedProUntil ?? null))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [isPro]);
   const packsFull = heldPacks !== null && heldPacks >= BOOSTER_CAP;
   const packsAdded =
     heldPacks === null
@@ -183,25 +202,34 @@ export function ProCheckout() {
             You are PRO
           </h2>
           <p className="relative mt-1 text-sm text-ink-secondary">
-            Thank you for supporting WikiDecks. Your perks are on.
+            {giftedUntil
+              ? `Your PRO is a gift. Your perks are on until ${formatDate(giftedUntil)}.`
+              : 'Thank you for supporting WikiDecks. Your perks are on.'}
           </p>
-          <button
-            type="button"
-            onClick={() => void manage()}
-            disabled={pending !== null}
-            className="btn-ghost relative mt-4"
-          >
-            {pending === 'portal' ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <Settings2 className="h-4 w-4" aria-hidden />
-            )}
-            {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
-          </button>
+          {giftedUntil ? null : (
+            <button
+              type="button"
+              onClick={() => void manage()}
+              disabled={pending !== null}
+              className="btn-ghost relative mt-4"
+            >
+              {pending === 'portal' ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                <Settings2 className="h-4 w-4" aria-hidden />
+              )}
+              {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
+            </button>
+          )}
         </section>
       ) : (
-        <div className={cn(reading && 'invisible')}>
-          <ProCard />
+        <div className="relative">
+          <div className={cn(reading && 'invisible')}>
+            <ProCard />
+          </div>
+          {reading ? (
+            <div aria-hidden className="panel absolute inset-0 motion-safe:animate-pulse" />
+          ) : null}
         </div>
       )}
 
@@ -221,11 +249,7 @@ export function ProCheckout() {
       <section aria-labelledby="coin-bundles">
         <h2 id="coin-bundles" className="mb-3 text-lg font-semibold text-ink">
           Buy WikiCoins
-        </h2>{' '}
-        <p className="mb-4 text-sm text-ink-muted">
-          One-time purchases. WikiCoins land when Stripe confirms payment - usually within seconds
-          of checkout completing.
-        </p>
+        </h2>
         <CoinBundleRows
           bundles={COIN_BUNDLES}
           pending={pending?.startsWith('bundle:') ? pending.slice('bundle:'.length) : null}
@@ -238,20 +262,18 @@ export function ProCheckout() {
         <h2 id="booster-recharge" className="mb-3 text-lg font-semibold text-ink">
           Instant pack recharge
         </h2>
-        <p className="mb-4 text-sm text-ink-muted">
-          One-time purchase. Packs are added after payment is confirmed.
-        </p>
         <div className="panel flex flex-col p-5 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex-1">
             <h3 className="text-base font-semibold text-ink">{PACK_RECHARGE_LABEL}</h3>
-            <p className="mt-0.5 text-xs text-ink-muted">{PACK_RECHARGE_BLURB}</p>
             {heldPacks !== null && heldPacks > 0 ? (
-              <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+              <p className="mt-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 {packsFull
                   ? `You hold ${BOOSTER_CAP} packs already. Open some first to recharge.`
                   : `You hold ${heldPacks} ${heldPacks === 1 ? 'pack' : 'packs'}, so a recharge would add ${packsAdded} now.`}
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-0.5 text-xs text-ink-muted">{PACK_RECHARGE_BLURB}</p>
+            )}
             <p className="mt-3 flex items-baseline gap-2">
               <span className="font-mono text-lg tabular-nums text-emerald-700 dark:text-emerald-300">
                 {PACK_RECHARGE_PACKS} packs

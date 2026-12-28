@@ -10,7 +10,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { INSTALL_SNOOZED_AT_KEY, markFreshLogin } from '@/lib/pwa';
+import { INSTALL_SNOOZED_AT_KEY, markFreshLogin, openInstallPrompt } from '@/lib/pwa';
 import { LandingInstallCta, MobileInstallBanner } from './mobile-install-banner';
 
 let sessionState: { data: unknown; status: string } = { data: null, status: 'unauthenticated' };
@@ -155,6 +155,16 @@ describe('MobileInstallBanner', () => {
 });
 
 describe('LandingInstallCta', () => {
+  it('goes straight to the steps from the button in Settings, on a computer too', () => {
+    userAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0 Safari/537.36');
+    signIn();
+    render(<MobileInstallBanner />);
+    act(() => openInstallPrompt());
+    expect(screen.getByRole('dialog', { name: 'Install WikiDecks' })).toBeTruthy();
+    expect(screen.getByText('install icon')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^install$/i })).toBeNull();
+  });
+
   it('opens the install guide for visitors', () => {
     render(<LandingInstallCta />);
     fireEvent.click(screen.getByRole('button', { name: /install app/i }));

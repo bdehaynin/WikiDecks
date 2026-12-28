@@ -73,6 +73,6 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     console.error('[cards/discover] failed:', error);
-    return fail('Could not discover that card.', 500);
+    return fail('Could not open that card. Wikipedia may be slow: try again in a moment.', 500);
   }
 }
