@@ -651,7 +651,7 @@ function LoadMoreButton({
 
 /**
  * Copy the caller's public profile link (`/profile?userId=…`) to the
- * clipboard, toasting the outcome in French per the share spec.
+ * clipboard, for a friend to open and send a request from.
  */
 function ShareProfileButton({ userId }: { userId: string }) {
   const { notify } = useToast();
@@ -668,7 +668,7 @@ function ShareProfileButton({ userId }: { userId: string }) {
     try {
       const copied = await copyTextToClipboard(url);
       notify(
-        copied ? 'Profile link copied.' : 'Could not copy the link. Select and copy it manually.',
+        copied ? 'Profile link copied.' : `Could not copy it. Your profile link: ${url}`,
         copied ? 'success' : undefined,
       );
     } finally {
@@ -682,10 +682,9 @@ function ShareProfileButton({ userId }: { userId: string }) {
       onClick={() => void share()}
       disabled={isSharing}
       className="btn-ghost !px-3 !py-1.5 text-xs"
-      title="Copy your public profile link"
     >
       <Share2 className="h-3.5 w-3.5" aria-hidden />
-      Share
+      Copy profile link
     </button>
   );
 }

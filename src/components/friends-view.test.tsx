@@ -159,7 +159,7 @@ describe('FriendsView share button', () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     render(<FriendsView />);
-    fireEvent.click(await screen.findByRole('button', { name: /^share$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^copy profile link$/i }));
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
     });
