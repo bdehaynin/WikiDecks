@@ -346,7 +346,7 @@ describe('battle player experience', () => {
   it('ends a group game on your own result', async () => {
     party.phase = 'finished';
     render(<WikiBattleParty code="ABC234" />);
-    await screen.findByText(/^(You won!|You finished \d)/);
+    await screen.findByText(/^(You won!|You tied|Nobody scored|You finished \d)/);
     expect(screen.queryByText(/Your place: #/)).toBeNull();
   });
   it('closes the card chooser when the group game starts, so the timed question is in view', async () => {

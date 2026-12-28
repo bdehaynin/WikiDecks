@@ -21,7 +21,8 @@ import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
 import type { PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
-import { formatCount, formatPlace } from '@/lib/format';
+import { formatCount } from '@/lib/format';
+import { partyResult } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
@@ -257,7 +258,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     {me.card ? (
                       <BattleCardFace card={me.card} />
                     ) : (
-                      <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-ink-muted">
+                      <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-surface-border text-sm text-ink-muted lg:h-44">
                         Choose a topic for the group
                       </div>
                     )}
@@ -295,11 +296,14 @@ export function WikiBattleParty({ code }: { code: string }) {
                 {finished && me && myPlace ? (
                   <div className="flex flex-col items-center gap-1 pb-2 text-center">
                     <Trophy
-                      className={cn('h-12 w-12', MEDAL_TEXT[myPlace] ?? 'text-ink-muted')}
+                      className={cn(
+                        'h-12 w-12',
+                        (me.score > 0 && MEDAL_TEXT[myPlace]) || 'text-ink-muted',
+                      )}
                       aria-hidden
                     />
                     <p className="font-display text-3xl font-bold text-ink">
-                      {myPlace === 1 ? 'You won!' : `You finished ${formatPlace(myPlace)}`}
+                      {partyResult(view.ranking, userId)}
                     </p>
                     <p className="text-ink-muted">{formatCount(me.score, 'point')}</p>
                   </div>
@@ -505,7 +509,7 @@ function PartyQuiz({
       ) : null}
       {reveal ? null : (
         <p role="status" className="text-sm text-ink-muted">
-          {view.myAnswer !== null ? 'Answer saved.' : 'Your first choice is final.'} ·{' '}
+          {view.myAnswer !== null ? 'Answer saved' : 'Your first choice is final'} ·{' '}
           {view.answersIn}/{view.players.length} answered
         </p>
       )}
