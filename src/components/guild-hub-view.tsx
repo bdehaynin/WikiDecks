@@ -576,9 +576,12 @@ export function GuildHubDashboard({
       ) : null}
       {!data ? (
         // Tall enough that the page below does not jump up and down.
-        <p role="status" className="min-h-dvh text-ink-muted">
-          Loading guild activity…
-        </p>
+        <div className="min-h-dvh">
+          <div role="status" className="panel flex h-48 items-center justify-center">
+            <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
+            <span className="sr-only">Loading guild activity</span>
+          </div>
+        </div>
       ) : null}
       {tab === 'home' && data ? (
         <>

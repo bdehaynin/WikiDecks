@@ -192,6 +192,8 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         className={cn(
           'panel space-y-2 p-3',
           activeId && 'max-lg:hidden',
+          // As tall as the box shown before it.
+          isLoading && 'min-h-48',
           // Alone on the row when there is nothing to open beside it.
           !isLoading && threads.length === 0 && !activeId && 'lg:col-span-2',
         )}

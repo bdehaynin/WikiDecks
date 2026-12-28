@@ -114,7 +114,6 @@ export function useTheme(): ThemeContextValue {
 export function ThemeIconButton({ className }: { className?: string }) {
   const { resolved, setPreference } = useTheme();
   const next: ThemePreference = resolved === 'dark' ? 'light' : 'dark';
-  const Icon = resolved === 'dark' ? Moon : Sun;
   return (
     <button
       type="button"
@@ -126,7 +125,10 @@ export function ThemeIconButton({ className }: { className?: string }) {
         className,
       )}
     >
-      <Icon className="h-4 w-4" aria-hidden />
+      {/* Both in the page, the theme picks one: the server does not know it, so a light page
+          showed the moon until its code ran. */}
+      <Moon className="hidden h-4 w-4 dark:block" aria-hidden />
+      <Sun className="h-4 w-4 dark:hidden" aria-hidden />
     </button>
   );
 }
