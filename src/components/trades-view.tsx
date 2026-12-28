@@ -305,7 +305,8 @@ export function TradesView() {
         </p>
       ) : null}
 
-      {isLoading ? (
+      {/* The list follows the tab a moment later: "No incoming requests" must not flash meanwhile. */}
+      {isLoading || (listTab !== tab && visible.length === 0) ? (
         <div className="panel flex h-48 items-center justify-center" aria-busy="true">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
           <span className="sr-only">Loading trades</span>
