@@ -425,7 +425,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               <button
                 type="button"
                 onClick={() => openSet(set)}
-                className="block w-full text-left"
+                className="group block w-full text-left"
                 aria-haspopup="dialog"
                 aria-label={
                   signedIn
@@ -436,16 +436,15 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
                 <SetCover covers={set.covers ?? []} />
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold text-ink">{set.category}</h2>
+                    <h2 className="truncate text-base font-semibold text-ink transition-colors group-hover:text-ink-accent">
+                      {set.category}
+                    </h2>
                     <span className="mt-1 flex flex-wrap gap-1">
                       {set.theme ? (
                         <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
                           {set.theme}
                         </span>
                       ) : null}
-                      <span className="inline-flex rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                        {set.difficultyTier}
-                      </span>
                     </span>
                     {set.description ? (
                       <p className="mt-1 text-xs leading-relaxed text-ink-muted">
@@ -1045,7 +1044,11 @@ function SetFilterBar({
             onChange={(next) => onChange({ size: next || null })}
             options={[
               { value: '', label: 'All sizes' },
-              ...SET_SIZES.map((size) => ({ value: size, label: size })),
+              ...SET_SIZES.map((size) => ({
+                value: size,
+                // "Apex" is our own word for the largest sets.
+                label: size === 'Apex' ? 'Very large' : size,
+              })),
             ]}
           />
           {signedIn ? (
