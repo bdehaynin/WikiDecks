@@ -100,14 +100,11 @@ export function FriendsFeed() {
         </p>
       ) : null}
       {rows.length ? (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-surface-border last:-mb-2">
           {(showAll ? rows : rows.slice(0, SHOWN_FIRST)).map((item) => {
             const Icon = ICONS[item.kind];
             return (
-              <li
-                key={item.key}
-                className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
-              >
+              <li key={item.key} className="flex flex-wrap items-center gap-3 py-2.5">
                 <Icon className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden />
                 <p className="min-w-[8rem] flex-1 text-sm text-ink-body">
                   {item.mine ? (

@@ -418,7 +418,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
             <li
               key={set.category}
               className={cn(
-                'panel relative space-y-3 overflow-hidden p-4',
+                'panel relative flex flex-col gap-3 overflow-hidden p-4',
                 set.complete && !set.claimed && 'ring-2 ring-amber-400/70',
               )}
             >
@@ -435,33 +435,29 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               >
                 <SetCover covers={set.covers ?? []} />
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold text-ink transition-colors group-hover:text-ink-accent">
-                      {set.category}
-                    </h2>
-                    <span className="mt-1 flex flex-wrap gap-1">
-                      {set.theme ? (
-                        <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                          {set.theme}
-                        </span>
-                      ) : null}
-                    </span>
-                    {set.description ? (
-                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                        {set.description}
-                      </p>
-                    ) : null}
-                    {set.rewardTitle ? (
-                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                        Title reward: {set.rewardTitle}
-                      </p>
-                    ) : null}
-                  </div>
+                  <h2 className="line-clamp-2 min-w-0 flex-1 text-base font-semibold text-ink transition-colors group-hover:text-ink-accent">
+                    {set.category}
+                  </h2>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/10 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-700 ring-1 ring-inset ring-amber-400/30 dark:text-amber-300">
                     <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
                     {formatNumber(set.reward)}
                   </span>
                 </div>
+                <span className="mt-1 flex flex-wrap gap-1">
+                  {set.theme ? (
+                    <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                      {set.theme}
+                    </span>
+                  ) : null}
+                </span>
+                {set.description ? (
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">{set.description}</p>
+                ) : null}
+                {set.rewardTitle ? (
+                  <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    Title reward: {set.rewardTitle}
+                  </p>
+                ) : null}
                 {signedIn ? (
                   <>
                     <p className="mt-2 font-mono text-xs tabular-nums text-ink-muted">
@@ -486,7 +482,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
               ) : null}
 
               {signedIn ? (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="mt-auto flex flex-wrap items-center gap-2">
                   {set.claimed ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
                       <Check className="h-3.5 w-3.5" aria-hidden />

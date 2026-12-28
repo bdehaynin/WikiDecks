@@ -309,12 +309,9 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
 
         {results !== null ? (
           results.length > 0 ? (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-surface-border last:-mb-2">
               {results.map((player) => (
-                <li
-                  key={player.id}
-                  className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
-                >
+                <li key={player.id} className="flex flex-wrap items-center gap-3 py-2.5">
                   <Link
                     prefetch={false}
                     href={`/profile?userId=${player.id}`}
@@ -356,7 +353,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted ring-1 ring-surface-border">
+            <p className="rounded-lg bg-surface-sunken px-3 py-4 text-center text-xs text-ink-muted">
               No players match that search.
             </p>
           )
@@ -385,11 +382,11 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 Friend requests ({incoming.length}
                 {nextCursors.incoming ? '+' : ''})
               </h2>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-surface-border last:-mb-2">
                 {incoming.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
+                    className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3"
                   >
                     <Link
                       prefetch={false}
@@ -454,12 +451,9 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
               {session?.user ? <ShareProfileButton userId={session.user.id} /> : null}
             </div>
             {friends.length > 0 ? (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-surface-border last:-mb-2">
                 {friends.map((friend) => (
-                  <li
-                    key={friend.friendshipId}
-                    className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border sm:gap-3"
-                  >
+                  <li key={friend.friendshipId} className="flex items-center gap-2 py-2.5 sm:gap-3">
                     <Link
                       prefetch={false}
                       href={`/profile?userId=${friend.userId}`}
@@ -476,8 +470,8 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                           aria-label={friend.online ? 'Online' : 'Offline'}
                           title={friend.online ? 'Online' : 'Offline'}
                           className={cn(
-                            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-sunken',
-                            friend.online ? 'bg-green-500' : 'bg-slate-600',
+                            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-raised',
+                            friend.online ? 'bg-green-500' : 'bg-slate-400 dark:bg-slate-600',
                           )}
                         />
                       </span>
@@ -549,11 +543,11 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 Sent requests ({outgoing.length}
                 {nextCursors.outgoing ? '+' : ''})
               </h2>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-surface-border last:-mb-2">
                 {outgoing.map((request) => (
                   <li
                     key={request.friendshipId}
-                    className="flex flex-col gap-2 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted ring-1 ring-surface-border sm:flex-row sm:items-center sm:gap-3"
+                    className="flex items-center gap-3 py-2.5 text-sm text-ink-muted"
                   >
                     <Link
                       prefetch={false}
@@ -570,22 +564,20 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                         {request.username}
                       </span>
                     </Link>
-                    <div className="flex w-full sm:w-auto sm:shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void removeRelationship(
-                            request.friendshipId,
-                            'Friend request withdrawn.',
-                            'Could not withdraw that request.',
-                            { pendingOnly: true },
-                          )
-                        }
-                        className="btn-ghost w-full !px-3 !py-1.5 text-xs sm:w-auto"
-                      >
-                        Withdraw
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void removeRelationship(
+                          request.friendshipId,
+                          'Friend request withdrawn.',
+                          'Could not withdraw that request.',
+                          { pendingOnly: true },
+                        )
+                      }
+                      className="btn-ghost tap-area relative shrink-0 !px-3 !py-1.5 text-xs"
+                    >
+                      Withdraw
+                    </button>
                   </li>
                 ))}
               </ul>
