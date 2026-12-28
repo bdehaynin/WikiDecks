@@ -282,7 +282,7 @@ export function AuctionListingModal({
               {onChooseAnother ? (
                 <button
                   type="button"
-                  className="text-sm font-medium text-ink-accent hover:underline"
+                  className="text-left text-sm font-medium text-ink-accent hover:underline"
                   onClick={onChooseAnother}
                 >
                   Choose another card
@@ -335,8 +335,12 @@ export function AuctionListingModal({
               >
                 −
               </button>
-              <div className="flex items-center justify-center gap-2 px-3">
-                <WikicoinIcon className="h-4 w-4 text-ink-muted" aria-hidden />
+              {/* The field is as wide as its number, so the coin stays beside it: tap anywhere to type. */}
+              <label
+                htmlFor="listing-bid"
+                className="flex cursor-text items-center justify-center gap-1.5 px-3"
+              >
+                <WikicoinIcon className="h-4 w-4 shrink-0" aria-hidden />
                 <input
                   id="listing-bid"
                   type="number"
@@ -345,9 +349,10 @@ export function AuctionListingModal({
                   step={1}
                   value={startingBid}
                   onChange={(event) => setStartingBid(event.target.value)}
-                  className="w-28 min-w-0 bg-transparent py-2.5 text-center text-lg font-semibold tabular-nums text-ink [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  style={{ width: `${Math.max(startingBid.length, 1) + 0.5}ch` }}
+                  className="min-w-0 bg-transparent py-2.5 text-lg font-semibold tabular-nums text-ink [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
-              </div>
+              </label>
               <button
                 type="button"
                 aria-label="Increase starting price"
@@ -423,7 +428,7 @@ export function AuctionListingModal({
             <button
               type="submit"
               disabled={isSubmitting || !selectedCard || listingsFull}
-              className="btn-primary w-full justify-center"
+              className="btn-primary w-full justify-center whitespace-nowrap max-sm:px-2"
             >
               {isSubmitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />

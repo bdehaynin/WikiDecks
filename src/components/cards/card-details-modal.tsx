@@ -1074,7 +1074,7 @@ export function CardDetailsModal({
                       disabled={favorite}
                       title={favoriteHint}
                       onClick={() => setConfirmingDust(true)}
-                      className="btn-ghost flex-1"
+                      className="btn-ghost flex-1 whitespace-nowrap max-sm:px-2"
                     >
                       <Recycle className="h-4 w-4" aria-hidden />
                       Discard (+{dustValue(card.rarity)})
