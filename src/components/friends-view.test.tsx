@@ -95,9 +95,9 @@ describe('FriendsView profile links', () => {
     expect(row?.querySelector('a[href="/battle?friend=Pal"]')?.getAttribute('aria-label')).toBe(
       'Battle Pal',
     );
-    expect(
-      row?.querySelector('a[href="/friends/messages?with=u-pal"]')?.getAttribute('aria-label'),
-    ).toBe('Message Pal');
+    expect(row?.querySelector('a[href="/messages?with=u-pal"]')?.getAttribute('aria-label')).toBe(
+      'Message Pal',
+    );
   });
 
   it('renders the card photo with its saved focal frame plus the online dot', async () => {

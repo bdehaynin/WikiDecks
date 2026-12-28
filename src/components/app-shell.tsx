@@ -39,6 +39,7 @@ import {
   BookOpen,
   Crown,
   Loader2,
+  MessageCircle,
   MoreHorizontal,
   PackageOpen,
   Search,
@@ -88,6 +89,7 @@ const NAV_ITEMS = [
   { href: '/auctions', label: 'Auctions', icon: Store, group: 'Market' },
   { href: '/guilds', label: 'Guilds', icon: Users, group: 'Social' },
   { href: '/friends', label: 'Friends', icon: UserPlus, group: 'Social' },
+  { href: '/messages', label: 'Messages', icon: MessageCircle, group: 'Social' },
   { href: '/profile', label: 'Profile', icon: UserRound, group: 'You' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'You' },
 ] as const;
@@ -111,6 +113,7 @@ const TABLET_NAV_HREFS: ReadonlySet<string> = new Set([
   '/auctions',
   '/guilds',
   '/friends',
+  '/messages',
 ]);
 const TABLET_NAV_ITEMS = NAV_ITEMS.filter((item) => TABLET_NAV_HREFS.has(item.href));
 
@@ -406,9 +409,10 @@ function BottomNav({
 }) {
   const pathname = usePathname();
   const moreActive = isMoreNavPath(pathname, tabs);
-  // Rewards wait on the Rewards page: mark its own tab where it has one.
+  // Rewards and unread messages mark their own tab where they have one.
   const rewardsTab = tabs.some((item) => item.href === '/rewards');
-  const moreDot = (!rewardsTab && readyRewards > 0) || unreadMessages > 0;
+  const messagesTab = tabs.some((item) => item.href === '/messages');
+  const moreDot = (!rewardsTab && readyRewards > 0) || (!messagesTab && unreadMessages > 0);
   const { navRef, probeRef } = usePinnedToVisualViewport();
   return (
     <>
@@ -439,7 +443,10 @@ function BottomNav({
               >
                 <span className="relative">
                   <Icon className="h-5 w-5" aria-hidden strokeWidth={isActive ? 2.1 : 1.75} />
-                  {item.href === '/rewards' && readyRewards > 0 ? <TabDot /> : null}
+                  {(item.href === '/rewards' && readyRewards > 0) ||
+                  (item.href === '/messages' && unreadMessages > 0) ? (
+                    <TabDot />
+                  ) : null}
                 </span>
                 {item.label}
               </Link>
@@ -707,7 +714,7 @@ function SidebarBody({
                       </span>
                     </>
                   ) : null}
-                  {item.href === '/friends' && unreadMessages > 0 ? (
+                  {item.href === '/messages' && unreadMessages > 0 ? (
                     <>
                       <span aria-hidden className={badgeClass}>
                         {unreadMessages}

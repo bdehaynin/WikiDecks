@@ -367,7 +367,7 @@ it('has one line per player who wrote something still unread', async () => {
     expect.objectContaining({
       kind: 'message',
       title: '3 new messages from bob',
-      href: '/friends/messages?with=u-bob',
+      href: '/messages?with=u-bob',
     }),
   ]);
 });

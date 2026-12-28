@@ -789,7 +789,7 @@ export function GuildHubDashboard({
                     <>
                       <Link
                         prefetch={false}
-                        href={`/friends/messages?with=${encodeURIComponent(m.userId)}`}
+                        href={`/messages?with=${encodeURIComponent(m.userId)}`}
                         className="btn-ghost shrink-0 max-sm:px-2.5"
                       >
                         <MessageCircle className="h-4 w-4 sm:hidden" aria-hidden />

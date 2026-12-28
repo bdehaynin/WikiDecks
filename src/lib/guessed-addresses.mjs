@@ -19,7 +19,7 @@ export const GUESSED_ADDRESSES = {
   market: '/auctions',
   guild: '/guilds',
   friend: '/friends',
-  message: '/friends/messages',
+  message: '/messages',
   account: '/settings',
   signup: '/register',
   'sign-up': '/register',
@@ -31,6 +31,6 @@ export const GUESSED_ADDRESSES = {
   achievements: '/rewards',
   'rewards/achievements': '/rewards',
   leaderboard: '/rewards/rankings',
-  messages: '/friends/messages',
+  'friends/messages': '/messages',
   duels: '/battle',
 };

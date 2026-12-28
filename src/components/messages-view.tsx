@@ -72,9 +72,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   }, [asked]);
   function show(userId: string | null) {
     setActiveId(userId);
-    const address = userId
-      ? `/friends/messages?with=${encodeURIComponent(userId)}`
-      : '/friends/messages';
+    const address = userId ? `/messages?with=${encodeURIComponent(userId)}` : '/messages';
     if (userId && !activeId) window.history.pushState(null, '', address);
     else window.history.replaceState(null, '', address);
   }
@@ -136,7 +134,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         // The player is gone (or can't be read): back to the conversation list.
         if (cause instanceof ApiError && (cause.status === 403 || cause.status === 404)) {
           setActiveId(null);
-          window.history.replaceState(null, '', '/friends/messages');
+          window.history.replaceState(null, '', '/messages');
         } else notify(errorMessage(cause, 'Could not open this conversation.'));
       });
     return () => {
@@ -174,7 +172,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         <div>
           <h2 className="text-lg font-semibold text-ink">Sign in to send messages</h2>
         </div>
-        <Link href="/login?callbackUrl=/friends/messages" className="btn-primary">
+        <Link href="/login?callbackUrl=/messages" className="btn-primary">
           <LogIn className="h-4 w-4" aria-hidden />
           Sign in
         </Link>
@@ -495,7 +493,7 @@ function Conversation({
   return (
     <section
       // It fills the screen under the page title, down to the tab bar on phones.
-      className="panel flex h-[calc(100dvh-16.5rem)] min-h-72 flex-col p-4 lg:min-h-96 xl:h-[calc(100dvh-14.25rem)] lg:[&_[role=log]]:max-h-none"
+      className="panel flex h-[calc(100dvh-13rem)] min-h-72 flex-col p-4 lg:min-h-96 xl:h-[calc(100dvh-10.5rem)] lg:[&_[role=log]]:max-h-none"
       aria-label={`Conversation with ${username}`}
     >
       <div className="mb-3 flex items-center gap-2">

@@ -14,8 +14,13 @@ export const metadata: Metadata = {
  */
 export default function FriendsPage() {
   return (
-    <FriendsView>
-      <FriendsFeed />
-    </FriendsView>
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Friends</h1>
+      </header>
+      <FriendsView>
+        <FriendsFeed />
+      </FriendsView>
+    </div>
   );
 }

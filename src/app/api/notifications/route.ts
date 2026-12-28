@@ -638,7 +638,7 @@ export async function GET() {
         kind: 'message',
         title: `${count === 1 ? 'New message' : `${count} new messages`} from ${username}`,
         detail: 'Read it in Messages.',
-        href: `/friends/messages?with=${row.senderId}`,
+        href: `/messages?with=${row.senderId}`,
         createdAt: latest.toISOString(),
       });
     }

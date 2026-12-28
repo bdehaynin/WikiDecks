@@ -2,8 +2,8 @@
  * lib/unread-messages-event.ts
  * ---------------------------------------------------------------------------
  * The header bell already reads who has written to the player. It announces
- * that count so the menu and the Messages tab can show it without a request
- * of their own. The last count is kept for a tab that opens after it.
+ * that count so the menu can mark Messages without a request of its own. The last
+ * count is kept for a menu that opens after it.
  */
 
 export const UNREAD_MESSAGES_EVENT = 'wikidecks:unread-messages';

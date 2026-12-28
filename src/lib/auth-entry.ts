@@ -60,6 +60,7 @@ const PAGE_LINES: Record<string, string> = {
   '/auctions': 'enter the Auction House',
   '/trades': 'trade cards',
   '/friends': 'see your friends',
+  '/messages': 'read your messages',
   '/notifications': 'see your notifications',
   '/guilds': 'see the guilds',
   '/rewards': 'see your rewards',

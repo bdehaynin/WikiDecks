@@ -7,7 +7,7 @@
  * and adding by username lookup.
  *
  * Each friend row can challenge that friend to a battle, and links to a
- * whisper thread (`/friends/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
+ * whisper thread (`/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -495,7 +495,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       </Link>
                       <Link
                         prefetch={false}
-                        href={`/friends/messages?with=${friend.userId}`}
+                        href={`/messages?with=${friend.userId}`}
                         aria-label={`Message ${friend.username}`}
                         className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
                       >
