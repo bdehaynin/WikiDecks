@@ -26,6 +26,7 @@
  *     delivery hits the constraint and becomes a no-op inside one transaction.
  *   - pack recharge: same pattern on `PackRecharge.stripeSessionId`.
  *   - a session refunded or disputed before its grant is never granted.
+ *   - cosmetic grant: `UserCosmetic` unique pair absorbs the redelivery.
  *   - PRO gift: `ProGift.stripeSessionId` is unique, same pattern.
  *   - subscription updates: setting the same tier/expiry twice is harmless.
  *   - contract copy email: one `PurchaseReceipt` row per session, sent once;
@@ -120,7 +121,14 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
   const metadata = session.metadata ?? {};
   const userId = typeof metadata.userId === 'string' ? metadata.userId : null;
   const kind = metadata.kind;
-  if (!userId || (kind !== 'coins' && kind !== 'packs' && kind !== 'pro' && kind !== 'pro_gift')) {
+  if (
+    !userId ||
+    (kind !== 'coins' &&
+      kind !== 'packs' &&
+      kind !== 'cosmetic' &&
+      kind !== 'pro' &&
+      kind !== 'pro_gift')
+  ) {
     console.warn('[stripe/webhook] session without usable metadata:', session.id);
     return null;
   }
@@ -190,6 +198,24 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
     } catch (error) {
       if (isUniqueViolation(error)) {
         return { userId, kind }; // Redelivery of an already-credited recharge.
+      }
+      throw error;
+    }
+    return { userId, kind };
+  }
+
+  // kind === 'cosmetic': grant ownership, idempotent on the unique pair.
+  if (kind === 'cosmetic') {
+    const cosmeticId = typeof metadata.cosmeticId === 'string' ? metadata.cosmeticId : '';
+    if (!cosmeticId) {
+      console.warn('[stripe/webhook] cosmetic session without cosmeticId:', session.id);
+      return null;
+    }
+    try {
+      await prisma.userCosmetic.create({ data: { userId, cosmeticId } });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return { userId, kind }; // Redelivery of an already-granted cosmetic.
       }
       throw error;
     }
