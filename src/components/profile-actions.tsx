@@ -25,6 +25,7 @@ import {
 import { battleRequest } from '@/lib/wiki-battle-client';
 import { sentOfferNotice } from '@/lib/trades';
 import { BlockPlayerButton } from './block-player-button';
+import { ConfirmDialog } from './confirm-dialog';
 import { TradeProposalModal } from './trade-proposal-modal';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -52,6 +53,7 @@ export function ProfileActions({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [challenging, setChallenging] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [trading, setTrading] = useState(false);
 
   // Leaving while the battle is being made must not pull the player back.
@@ -94,12 +96,7 @@ export function ProfileActions({
 
   async function challenge() {
     if (challenging) return;
-    if (
-      !window.confirm(
-        `Challenge ${username} to a battle?${isBot ? '' : ' This uses one of your daily challenges.'}`,
-      )
-    )
-      return;
+    setAsking(false);
     setChallenging(true);
     try {
       const result = await battleRequest<{ id: string }>(
@@ -141,7 +138,7 @@ export function ProfileActions({
       {canChallenge ? (
         <button
           type="button"
-          onClick={() => void challenge()}
+          onClick={() => setAsking(true)}
           disabled={challenging}
           className="btn-primary !px-3 !py-1.5 text-sm"
         >
@@ -201,6 +198,17 @@ export function ProfileActions({
         blocked={false}
         onChange={onBlockedChange}
       />
+
+      {asking ? (
+        <ConfirmDialog
+          title={`Challenge ${username} to a battle?`}
+          confirmLabel="Challenge"
+          onConfirm={() => void challenge()}
+          onCancel={() => setAsking(false)}
+        >
+          {isBot ? null : 'This uses one of your daily challenges.'}
+        </ConfirmDialog>
+      ) : null}
 
       {trading && friends ? (
         <TradeProposalModal
