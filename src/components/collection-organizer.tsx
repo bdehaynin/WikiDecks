@@ -147,7 +147,7 @@ export function CollectionOrganizer({
                         )}
                       >
                         {stripTagHashes(t.name)}
-                        <span className="font-mono tabular-nums opacity-70">{t.cardCount}</span>
+                        <span className="font-mono tabular-nums">{t.cardCount}</span>
                       </button>
                     );
                   })

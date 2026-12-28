@@ -47,7 +47,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
           </p>
           <Link href="/guilds" className="btn-primary">
             <Users className="h-4 w-4" aria-hidden />
-            Browse guilds
+            Go to Guilds
           </Link>
         </div>
       ) : scored.length > 0 ? (
@@ -72,7 +72,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
       {guilds !== null && guilds.length > 0 ? (
         <Link href="/guilds" className="btn-ghost w-full">
           <Users className="h-4 w-4" aria-hidden />
-          Browse guilds
+          Go to Guilds
         </Link>
       ) : null}
       <BoardRules

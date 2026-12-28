@@ -557,7 +557,7 @@ export function GuildHubDashboard({
               <span>
                 {t.charAt(0).toUpperCase() + t.slice(1)}
                 {t === 'members' ? (
-                  <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70 max-sm:hidden">
+                  <span className="ml-1.5 font-mono text-xs tabular-nums max-sm:hidden">
                     {guild.memberCount}
                   </span>
                 ) : null}

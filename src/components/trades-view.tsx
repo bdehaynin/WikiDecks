@@ -279,7 +279,7 @@ export function TradesView() {
               )}
               {entry.label}
               {buckets[entry.id].length > 0 ? (
-                <span className="font-mono text-xs tabular-nums opacity-70">
+                <span className="font-mono text-xs tabular-nums">
                   {buckets[entry.id].length}
                   {entry.id === 'history' && buckets.historyHasMore ? '+' : ''}
                 </span>

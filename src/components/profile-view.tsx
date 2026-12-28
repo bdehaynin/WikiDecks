@@ -523,7 +523,7 @@ export function ProfileView({
             >
               {entry.label}
               {entry.count !== null ? (
-                <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70 max-[400px]:ml-0 max-[400px]:block">
+                <span className="ml-1.5 font-mono text-xs tabular-nums max-[400px]:ml-0 max-[400px]:block">
                   {formatNumber(entry.count)}
                 </span>
               ) : null}

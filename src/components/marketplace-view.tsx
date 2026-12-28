@@ -1265,7 +1265,7 @@ function SectionTab({
           </span>
         ) : null
       ) : count === 0 ? null : (
-        <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70 max-sm:ml-0 max-sm:block max-sm:text-[11px] max-sm:leading-tight">
+        <span className="ml-1.5 font-mono text-xs tabular-nums max-sm:ml-0 max-sm:block max-sm:text-[11px] max-sm:leading-tight">
           {count}
         </span>
       )}

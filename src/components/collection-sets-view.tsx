@@ -1166,7 +1166,7 @@ export function AlbumFilterChips({
           className={sectionTab(value === key)}
         >
           {ALBUM_FILTER_LABELS[key]}
-          <span className="ml-1.5 font-mono text-xs tabular-nums opacity-70">{counts[key]}</span>
+          <span className="ml-1.5 font-mono text-xs tabular-nums">{counts[key]}</span>
         </button>
       ))}
     </div>

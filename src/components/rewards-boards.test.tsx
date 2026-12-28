@@ -224,7 +224,7 @@ describe('Rewards boards', () => {
     expect(guilds.textContent).toContain('Start or join a guild');
     expect(
       within(guilds)
-        .getByRole('link', { name: /Browse guilds/ })
+        .getByRole('link', { name: /Go to Guilds/ })
         .getAttribute('href'),
     ).toBe('/guilds');
   });
