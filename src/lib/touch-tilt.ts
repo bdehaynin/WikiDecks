@@ -19,3 +19,19 @@ export function touchTiltIntent(dx: number, dy: number, elapsedMs: number): Touc
   if (Math.hypot(dx, dy) < TILT_SLOP) return 'undecided';
   return Math.abs(dx) > Math.abs(dy) ? 'tilt' : 'scroll';
 }
+
+/** Tilt (degrees) at the edges and corners of the card, for a finger or a mouse. */
+export const MAX_TILT = 8;
+
+/**
+ * Tilt for a pointer at (x, y), each from -1 to 1 with 0 at the card's centre.
+ *
+ * The distance from the centre is capped at 1 so a corner tilts no more than an
+ * edge, and the tilt grows more slowly near the edge.
+ */
+export function tiltAngles(x: number, y: number): { rotateX: number; rotateY: number } {
+  const distance = Math.hypot(x, y);
+  const reach = Math.min(1, distance);
+  const strength = distance ? (MAX_TILT * reach * (1.25 - 0.25 * reach * reach)) / distance : 0;
+  return { rotateX: -y * strength, rotateY: x * strength };
+}
