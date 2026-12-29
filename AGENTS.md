@@ -336,3 +336,5 @@ One line each, newest last.
   from the rarity index, which serves words too short or too common for the text index.
 - 2026-12-29: each list had its own copy of the card search, so a fix to one missed the others. A new search over all cards
   uses `rankedSearch()`, one over a player's cards, lots, wishes or a set uses `searchWithin()`, and names use `matchNames()`.
+- 2026-12-29: the notification offer opens 1.2 s after any finished pack, and covered the "New packs unlocked" moment.
+  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).

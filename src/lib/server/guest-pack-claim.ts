@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { STANDARD_VARIANT } from '@/lib/cards/variants';
 import { GUEST_PACK_COOKIE, GUEST_PACK_MAX_AGE_SECONDS, isGuestPackToken } from '@/lib/guest-pack';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { prisma } from '@/lib/prisma';
 import { recordPackOpening } from '@/lib/server/guild-activity';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
@@ -72,7 +73,7 @@ export async function claimGuestPack(
       await tx.user.update({
         where: { id: userId },
         // The date matters as much as the count: without one the stock reads as full.
-        data: { freeBoosters: BOOSTER_CAP - 1, lastPackRefillAt: now },
+        data: { freeBoosters: BOOSTER_CAP - 1, lastPackRefillAt: now, ...COUNT_OPENED_PACK },
       });
       await markFirstPulls(tx, userId, slots, now);
       await tx.userCard.createMany({ data: copies.data });

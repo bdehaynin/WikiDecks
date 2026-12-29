@@ -72,7 +72,9 @@ function playerIsBusy(afterPack: boolean): boolean {
   return (
     path.startsWith('/battle/') ||
     (afterPack && path !== '/pack') ||
-    document.querySelector('[role="dialog"], [data-first-visit-guide], [data-pack-reveal]') !== null
+    document.querySelector(
+      '[role="dialog"], [data-first-visit-guide], [data-packs-unlocked], [data-pack-reveal]',
+    ) !== null
   );
 }
 
@@ -94,7 +96,13 @@ export function NotificationPrompt() {
       // One window at a time: wait for the install banner, the guide or a card to close.
       while (playerIsBusy(afterPack)) {
         // A newcomer has a guide to follow: the next finished pack is soon enough.
-        if (afterPack && document.querySelector('[data-first-visit-guide]')) return;
+        // So is it for a player whose new packs are just appearing.
+        if (
+          afterPack &&
+          document.querySelector('[data-first-visit-guide], [data-packs-unlocked]')
+        ) {
+          return;
+        }
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
       }
       if (!hasDeclinedNotifyPrompt()) setOffer({ push, email });
