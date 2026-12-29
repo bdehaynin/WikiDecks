@@ -38,7 +38,7 @@ import {
   settleOutcome,
   SNIPE_EXTENSION_MS,
   SNIPE_WINDOW_MS,
-  splitBuyout,
+  splitSale,
   type ListingInput,
 } from '../auctions';
 import { CARD_MOVED_NOTE, TRADE_PENDING } from '../trades';
@@ -569,6 +569,8 @@ export interface SettledAuction {
   auctionId: string;
   outcome: 'sold' | 'expired';
   price: number | null;
+  /** The part of `price` burned as the marketplace fee; null when nothing sold. */
+  fee: number | null;
   winnerId: string | null;
 }
 
@@ -588,13 +590,17 @@ async function notifySale(result: SettledAuction): Promise<void> {
   if (listing && listing.seller?.isHouse !== true && listing.seller?.isBot !== true) {
     const sale = {
       price: result.price ?? 0,
+      fee: result.fee ?? 0,
       buyerName: listing.highestBidder?.username ?? null,
       cardTitle: listing.card.displayTitle,
     };
     const { buyer, card } = soldNoticeParts(sale);
     await sendWebPush(listing.sellerId, {
       title: 'Your card sold',
-      body: `${buyer} bought ${card} for ${formatWikicoins(sale.price)}.`,
+      body:
+        sale.fee > 0
+          ? `${buyer} bought ${card} for ${formatWikicoins(sale.price)}. You received ${formatWikicoins(sale.price - sale.fee)}.`
+          : `${buyer} bought ${card} for ${formatWikicoins(sale.price)}.`,
       url: '/auctions?tab=sales',
       tag: `sold:${id}`,
     });
@@ -729,6 +735,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         now,
       );
       if (buy) {
+        const { fee, sellerReceives } = splitSale(buy.price);
         const stamped = await tx.auction.updateMany({
           where: {
             id: auctionId,
@@ -737,18 +744,23 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
             highestBidderId: auction.highestBidderId,
             expiresAt: { equals: auction.expiresAt, lte: now },
           },
-          data: { status: 'COMPLETED', highestBidderId: buy.botId, currentBid: buy.price },
+          data: {
+            status: 'COMPLETED',
+            highestBidderId: buy.botId,
+            currentBid: buy.price,
+            saleFee: fee,
+          },
         });
         if (stamped.count === 0) throw new AuctionRace();
         await tx.userCard.update({
           where: { id: auction.userCardId },
           data: { userId: buy.botId, inAuction: false, tags: [] },
         });
-        // The seller is paid in full. No guild points and no market price
+        // The seller is paid as for any sale. No guild points and no market price
         // history: bots stay out of rankings and market statistics.
         await tx.user.update({
           where: { id: auction.sellerId },
-          data: { coins: { increment: buy.price } },
+          data: { coins: { increment: sellerReceives } },
         });
         await tx.trade.updateMany({
           where: {
@@ -757,7 +769,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
           },
           data: { status: 'CANCELLED', receiverNote: CARD_MOVED_NOTE, resolvedAt: now },
         });
-        return { auctionId, outcome: 'sold', price: buy.price, winnerId: buy.botId };
+        return { auctionId, outcome: 'sold', price: buy.price, fee, winnerId: buy.botId };
       }
     }
 
@@ -786,7 +798,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
           data: { inAuction: false },
         });
       }
-      return { auctionId, outcome: 'expired', price: null, winnerId: null };
+      return { auctionId, outcome: 'expired', price: null, fee: null, winnerId: null };
     }
 
     // Ownership moves to the winner; the winner's escrow already left their
@@ -795,6 +807,10 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
     // collision check is needed even when the winner owns the card already.
     // The stamp below is conditional for the same reason as above: only the
     // worker that owns it pays out, so a double tick can never credit twice.
+    // A house lot credits nobody, so there is no seller to take a fee from.
+    const { fee, sellerReceives } = houseLot
+      ? { fee: 0, sellerReceives: 0 }
+      : splitSale(outcome.price);
     const stamped = await tx.auction.updateMany({
       where: {
         id: auctionId,
@@ -803,7 +819,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         highestBidderId: auction.highestBidderId,
         expiresAt: { equals: auction.expiresAt, lte: now },
       },
-      data: { status: 'COMPLETED' },
+      data: { status: 'COMPLETED', saleFee: fee },
     });
     if (stamped.count === 0) return null;
     // Tags are the seller's own labels: they never travel with the copy.
@@ -817,7 +833,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       // a sale between two bots does not, since the game set both prices.
       await tx.user.update({
         where: { id: auction.sellerId },
-        data: { coins: { increment: outcome.price } },
+        data: { coins: { increment: sellerReceives } },
       });
       const winner = await tx.user.findUnique({
         where: { id: outcome.winnerId },
@@ -833,7 +849,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       // stay out of the market price history (only sales by players and bots).
       await tx.user.update({
         where: { id: auction.sellerId },
-        data: { coins: { increment: outcome.price } },
+        data: { coins: { increment: sellerReceives } },
       });
       // The week the lot ended in, however late it is settled.
       const at = auction.expiresAt < now ? auction.expiresAt : now;
@@ -871,7 +887,7 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       data: { status: 'CANCELLED', receiverNote: CARD_MOVED_NOTE, resolvedAt: now },
     });
 
-    return { auctionId, outcome: 'sold', price: outcome.price, winnerId: outcome.winnerId };
+    return { auctionId, outcome: 'sold', price: outcome.price, fee, winnerId: outcome.winnerId };
   });
 }
 
@@ -987,6 +1003,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
        * buyout instead of double-spending it. The throw rolls the debit
        * back with it.
        */
+      const { fee, sellerReceives } = splitSale(price);
       const stamped = await tx.auction.updateMany({
         where: {
           id: auctionId,
@@ -996,7 +1013,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           buyoutPrice: price,
           expiresAt: { equals: auction.expiresAt, gt: new Date() },
         },
-        data: { status: 'COMPLETED', highestBidderId: buyerId, currentBid: price },
+        data: { status: 'COMPLETED', highestBidderId: buyerId, currentBid: price, saleFee: fee },
       });
       if (stamped.count === 0) throw new AuctionRace();
 
@@ -1007,8 +1024,6 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           data: { coins: { increment: auction.currentBid } },
         });
       }
-
-      const { fee, sellerReceives } = splitBuyout(price);
 
       // The copy changes hands under its new owner, out of escrow.
       await tx.userCard.update({

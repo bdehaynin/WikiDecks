@@ -73,3 +73,17 @@ it('on the pack stage, shows a free player no link (the PRO window opens on tap)
   render(<ProDailyPackPanel variant="stage" />);
   expect(screen.queryByRole('link')).toBeNull();
 });
+
+it('opens the pack of a recharge without PRO, then reads the player again', async () => {
+  const refresh = vi.fn();
+  mock.player.mockReturnValue({ isPro: false, isLoading: false, proPackCredits: 1, refresh });
+  mock.claim.mockResolvedValue({ opening: { seed: 'test' }, nextClaimAt: null });
+  render(<ProDailyPackPanel />);
+  expect(screen.getByText('1 PRO pack from your recharge ready to open')).toBeTruthy();
+  // Without PRO there is no daily pack to promise.
+  expect(screen.queryByText(/daily|24 hours/i)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open PRO pack' }));
+  fireEvent.click(await screen.findByText('Finish reveal'));
+  expect(mock.status).not.toHaveBeenCalled();
+  expect(refresh).toHaveBeenCalledOnce();
+});

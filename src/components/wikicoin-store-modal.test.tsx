@@ -8,19 +8,23 @@ const mocks = vi.hoisted(() => ({
   isPro: false,
   startCheckout: vi.fn(),
   notify: vi.fn(),
+  getAccount: vi.fn(),
 }));
 
 vi.mock('@/lib/api-client', () => ({
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   startCheckout: mocks.startCheckout,
+  getAccount: mocks.getAccount,
 }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ status: 'authenticated' }) }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ isPro: mocks.isPro }) }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.isPro = false;
+  mocks.getAccount.mockResolvedValue({ firstPurchase: false });
 });
 afterEach(cleanup);
 
@@ -32,10 +36,22 @@ describe('WikicoinStoreModal', () => {
       screen.getByRole('button', { name: /buy 2,500 wikicoins for \$3\.49 usd/i }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: /buy 5,000 wikicoins for \$6\.49 usd/i }),
+      screen.getByRole('button', { name: /buy 6,000 wikicoins for \$6\.49 usd/i }),
     ).toBeTruthy();
     expect(screen.getByRole('region', { name: /wikidecks pro/i })).toBeTruthy();
     expect(document.body.textContent).not.toContain('≈');
+  });
+
+  it('tells a player who never bought coins that the small bundle is doubled once', async () => {
+    mocks.getAccount.mockResolvedValue({ firstPurchase: true });
+    render(<WikicoinStoreModal onClose={() => {}} />);
+    expect(await screen.findAllByText('First purchase: 5,000 instead of 2,500')).toHaveLength(1);
+  });
+
+  it('says nothing of it to a player who already bought coins', async () => {
+    render(<WikicoinStoreModal onClose={() => {}} />);
+    await waitFor(() => expect(mocks.getAccount).toHaveBeenCalled());
+    expect(screen.queryByText(/first purchase/i)).toBeNull();
   });
 
   it('hides the PRO card for PRO members', () => {

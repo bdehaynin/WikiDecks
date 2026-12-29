@@ -17,7 +17,8 @@ import { validSource } from '@/lib/visit-source';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const limiter = new SlidingWindowLimiter(20, 10 * 60 * 1000);
+/** Roomy: a whole school or mobile network can arrive from one address. */
+const limiter = new SlidingWindowLimiter(200, 10 * 60 * 1000);
 /** Programs that say they are one. Most of them never run the page anyway. */
 const ROBOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit/i;
 

@@ -503,6 +503,8 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             if (p.isBot) return null;
                             const coins = paidBattleCoins(view, p.id);
                             const unpaid = view.practice.includes(p.id) && !view.reducedPay;
+                            // Past the day's paid battles against the game: points, no coins.
+                            const scoreOnly = view.scoreOnly.includes(p.id);
                             const perfect = view.history.filter(
                               (h) => h.defenderId === p.id && h.correct === h.total,
                             ).length;
@@ -510,6 +512,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                             const notes = [
                               perfect ? formatCount(perfect, 'perfect defense') : null,
                               wins ? formatCount(wins, 'head-to-head win') : null,
+                              scoreOnly && view.winnerId === p.id
+                                ? 'the win still scores for your guild'
+                                : null,
                             ].filter(Boolean);
                             return (
                               <div
@@ -543,7 +548,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                                     ? other.isBot
                                       ? 'Practice match: no WikiCoins'
                                       : 'Friendly match: no WikiCoins'
-                                    : `+${coins} WikiCoins`}
+                                    : scoreOnly
+                                      ? 'Daily WikiCoin limit reached'
+                                      : `+${coins} WikiCoins`}
                                 </p>
                                 <RatingChange result={view.rating} playerId={p.id} />
                                 {notes.length ? (

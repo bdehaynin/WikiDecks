@@ -31,7 +31,7 @@ const player: NoticeRecipient = {
   emailStreak: true,
   emailFreePack: true,
 };
-const content = soldEmail({ price: 10, buyerName: 'Lumen', cardTitle: 'Mount Fuji' });
+const content = soldEmail({ price: 10, fee: 0, buyerName: 'Lumen', cardTitle: 'Mount Fuji' });
 
 /** Today's notices: `reminders` of them reminders, `all` in total. */
 function sentToday(all: number, reminders: number) {

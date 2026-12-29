@@ -324,6 +324,7 @@ describe('battleCoins', () => {
     expect(paidBattleCoins({ ...state, reducedPay: true }, 'a')).toBe(13);
     expect(paidBattleCoins({ ...state, reducedPay: true }, 'b')).toBe(3);
     expect(paidBattleCoins({ ...state, practice: [] }, 'a')).toBe(50);
+    expect(paidBattleCoins({ ...state, practice: [], scoreOnly: ['a'] }, 'a')).toBe(0);
   });
   it('pays no one for a forfeit before the first attack', () => {
     const state = { winnerId: 'b', reason: 'forfeit' as const, history: [] };

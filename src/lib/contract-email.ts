@@ -18,7 +18,12 @@ import TermsPage from '@/app/legal/terms/page';
 import { legalBlocks, legalBlocksToHtml, legalBlocksToText, escapeHtml } from '@/lib/legal-text';
 import { SALES_TERMS_VERSION, SELLER, sellerField } from '@/lib/legal';
 import { giftDurationLabel } from '@/lib/pro-gifts';
-import { getCoinBundle, PACK_RECHARGE_LABEL, PACK_RECHARGE_PACKS } from '@/lib/products';
+import {
+  getCoinBundle,
+  PACK_RECHARGE_LABEL,
+  PACK_RECHARGE_PACKS,
+  PACK_RECHARGE_PRO_PACKS,
+} from '@/lib/products';
 import { emailDocument } from '@/lib/email-document';
 
 export type PurchaseKind = 'coins' | 'packs' | 'cosmetic' | 'pro' | 'pro_gift';
@@ -32,6 +37,8 @@ export interface ContractEmailInput {
   metadata: Record<string, string>;
   /** Name of the cosmetic item, for `kind: 'cosmetic'`. */
   cosmeticName?: string | null;
+  /** Coins really credited, for `kind: 'coins'`: more than the bundle on a first purchase. */
+  coinsCredited?: number | null;
   /** Amount charged and tax, in the currency's smallest unit. */
   amountTotal: number;
   amountTax: number;
@@ -78,14 +85,14 @@ export function describePurchase(input: ContractEmailInput): string {
   switch (input.kind) {
     case 'coins': {
       const bundle = getCoinBundle(input.metadata.bundleId ?? '');
-      if (bundle) return bundle.label;
-      const coins = Number.parseInt(input.metadata.coins ?? '', 10);
-      return Number.isInteger(coins) && coins > 0
-        ? `${coins.toLocaleString('en-US')} WikiCoins`
-        : 'WikiCoins';
+      const coins = bundle?.coins ?? Number.parseInt(input.metadata.coins ?? '', 10);
+      if (!Number.isInteger(coins) || coins <= 0) return 'WikiCoins';
+      const label = `${coins.toLocaleString('en-US')} WikiCoins`;
+      const bonus = (input.coinsCredited ?? coins) - coins;
+      return bonus > 0 ? `${label} + ${bonus.toLocaleString('en-US')} first purchase bonus` : label;
     }
     case 'packs':
-      return `${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} standard boosters)`;
+      return `${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} standard boosters + ${PACK_RECHARGE_PRO_PACKS} PRO pack)`;
     case 'cosmetic':
       return input.cosmeticName ? `Cosmetic item: ${input.cosmeticName}` : 'Cosmetic item';
     case 'pro':

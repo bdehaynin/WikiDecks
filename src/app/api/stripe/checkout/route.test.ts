@@ -4,6 +4,7 @@ import type * as StripeModule from '@/lib/stripe';
 const mocks = vi.hoisted(() => ({
   user: vi.fn(),
   update: vi.fn(),
+  coinPurchases: vi.fn(),
   createCustomer: vi.fn(),
   createCheckout: vi.fn(),
   checkGiftRecipient: vi.fn(),
@@ -16,7 +17,10 @@ vi.mock('@/lib/server/exchange-rates', () => ({
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => 'user_test' }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findUnique: mocks.user, update: mocks.update } },
+  prisma: {
+    user: { findUnique: mocks.user, update: mocks.update },
+    coinPurchase: { count: mocks.coinPurchases },
+  },
 }));
 vi.mock('@/lib/stripe', async (importOriginal) => {
   const actual = await importOriginal<typeof StripeModule>();
@@ -58,6 +62,7 @@ beforeEach(() => {
     freeBoosters: 0,
     lastPackRefillAt: new Date(),
   });
+  mocks.coinPurchases.mockResolvedValue(0);
   mocks.createCustomer.mockResolvedValue({ id: 'cus_shared' });
   mocks.createCheckout.mockResolvedValue({
     id: 'cs_test',
@@ -214,7 +219,37 @@ describe('Stripe checkout customer identity', () => {
   });
 });
 
+describe('first purchase bonus', () => {
+  const product = () =>
+    mocks.createCheckout.mock.calls[0]![0].line_items[0].price_data.product_data;
+
+  it('names the bonus on the payment page of a first purchase of the small bundle', async () => {
+    expect((await POST(request('coins'))).status).toBe(201);
+    expect(product()).toEqual({
+      name: 'WikiDecks - 2,500 WikiCoins',
+      description: 'First purchase bonus: 2,500 extra WikiCoins, once per player.',
+    });
+  });
+
+  it('promises nothing to a player who bought coins before, nor on the large bundle', async () => {
+    mocks.coinPurchases.mockResolvedValue(1);
+    await POST(request('coins'));
+    expect(product()).toEqual({ name: 'WikiDecks - 2,500 WikiCoins' });
+    mocks.createCheckout.mockClear();
+    mocks.coinPurchases.mockResolvedValue(0);
+    await POST(request('coins', { bundleId: 'coins-6000' }));
+    expect(product()).toEqual({ name: 'WikiDecks - 6,000 WikiCoins' });
+  });
+});
+
 describe('booster recharge', () => {
+  it('names the PRO pack that comes with the 10 boosters', async () => {
+    expect((await POST(request('packs'))).status).toBe(201);
+    expect(mocks.createCheckout.mock.calls[0]![0].line_items[0].price_data.product_data.name).toBe(
+      'WikiDecks - Booster Recharge (10 boosters + 1 PRO pack)',
+    );
+  });
+
   it('is not sold while the stockpile is full, since every pack would be lost', async () => {
     mocks.user.mockResolvedValue({
       stripeCustomerId: 'cus_existing',

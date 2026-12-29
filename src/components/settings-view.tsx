@@ -69,7 +69,7 @@ import { ProCard } from './pro-card';
 import { CoinBundleRows } from './store-offers';
 import { WikicoinIcon } from './wikicoin-icon';
 
-/** Loaded for PRO members only: it brings the whole pack opening with it. */
+/** Loaded only for players with a PRO pack to open: it brings the whole pack opening with it. */
 const ProDailyPackPanel = dynamic(() =>
   import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
 );
@@ -77,12 +77,10 @@ const ProDailyPackPanel = dynamic(() =>
 /** Community invite, configured per deployment. Hidden when unset. */
 const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 
-const WB_STORE_IDS = ['coins-2500', 'coins-5000'] as const;
-
 export function SettingsView() {
   const { formatPrice, chargeFor } = usePrices();
   const { data: session, status, update } = useSession();
-  const { coins, isPro, refresh } = usePlayer();
+  const { coins, isPro, proPackCredits = 0, refresh } = usePlayer();
   const { notify } = useToast();
   const [soundOn, setSoundOn] = useSoundEnabled();
   const [soundSaving, setSoundSaving] = useState(false);
@@ -347,7 +345,7 @@ export function SettingsView() {
             </button>
           </div>
         ) : null}
-        {isPro ? <ProDailyPackPanel /> : null}
+        {isPro || proPackCredits > 0 ? <ProDailyPackPanel /> : null}
       </section>
 
       {/* --------------------------------------------------------- Wikicoin store */}
@@ -358,9 +356,8 @@ export function SettingsView() {
         </h2>
         <CurrencySelector />
         <CoinBundleRows
-          bundles={COIN_BUNDLES.filter((bundle) =>
-            (WB_STORE_IDS as readonly string[]).includes(bundle.id),
-          )}
+          bundles={COIN_BUNDLES}
+          firstPurchase={account?.firstPurchase === true}
           pending={pendingCheckout}
           onBuy={(bundle) => void buyBundle(bundle.id, bundle.priceCents)}
         />

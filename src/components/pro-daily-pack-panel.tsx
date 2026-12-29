@@ -25,6 +25,9 @@ import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-re
 
 const SLOW_OPEN_MS = 1800;
 
+const creditLabel = (count: number) =>
+  `${count} PRO ${count === 1 ? 'pack' : 'packs'} from your recharge ready to open`;
+
 export function ProDailyPackPanel({
   onOpeningChange,
   onBusyChange,
@@ -46,7 +49,7 @@ export function ProDailyPackPanel({
   useEffect(() => warmPackRipSounds(), []);
   const userId = useSession().data?.user?.id;
   const { formatPrice } = usePrices();
-  const { isPro, isLoading, refresh: refreshPlayer } = usePlayer();
+  const { isPro, isLoading, proPackCredits = 0, refresh: refreshPlayer } = usePlayer();
   const { requestTurnstileToken } = useTurnstileChallenge();
   const inFlight = useRef(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
@@ -87,14 +90,12 @@ export function ProDailyPackPanel({
     return () => clearTimeout(timer);
   }, [nextClaimAt]);
 
+  const dailyDue = isPro && !(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow());
+  // A pack from a Booster Recharge opens with or without PRO, once the daily one is out of the way.
+  const canOpen = !isLoading && !checkingClaim && (dailyDue || proPackCredits > 0);
+
   const claim = useCallback(async () => {
-    if (
-      isLoading ||
-      !isPro ||
-      checkingClaim ||
-      Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow())
-    )
-      return;
+    if (!canOpen) return;
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
@@ -119,16 +120,7 @@ export function ProDailyPackPanel({
       inFlight.current = false;
       setPending(false);
     }
-  }, [
-    isLoading,
-    isPro,
-    checkingClaim,
-    nextClaimAt,
-    requestTurnstileToken,
-    userId,
-    onOpeningChange,
-    refreshPlayer,
-  ]);
+  }, [canOpen, requestTurnstileToken, userId, onOpeningChange, refreshPlayer]);
 
   useEffect(() => {
     if (openRequest === undefined || openRequest === handledOpenRequest.current) return;
@@ -150,6 +142,8 @@ export function ProDailyPackPanel({
         onDone={() => {
           setOpening(null);
           onOpeningChange?.(false);
+          // After the reveal: in Settings, the last pack read as spent takes this panel away.
+          if (proPackCredits > 0) void refreshPlayer();
         }}
       />
     );
@@ -167,7 +161,9 @@ export function ProDailyPackPanel({
           busy={pending}
           label={discoveringCard ? 'Discovering a new card on Wikipedia…' : 'Opening…'}
         />
-        {isPro && nextClaimAt ? (
+        {proPackCredits > 0 && !dailyDue ? (
+          <p className="text-sm font-semibold text-ink-secondary">{creditLabel(proPackCredits)}</p>
+        ) : isPro && nextClaimAt ? (
           <p className="text-xs text-ink-muted">
             Next PRO pack:{' '}
             <time dateTime={nextClaimAt}>
@@ -194,10 +190,12 @@ export function ProDailyPackPanel({
     >
       <h2 className="inline-flex items-center gap-2 text-base font-bold text-ink">
         <Crown className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden />
-        Daily PRO Pack
+        {isPro ? 'Daily PRO Pack' : 'PRO Pack'}
       </h2>
       <p className="mt-2 text-sm text-ink-secondary">
-        15 cards with boosted rarity odds, once every 24 hours.
+        {isPro
+          ? '15 cards with boosted rarity odds, once every 24 hours.'
+          : '15 cards with boosted rarity odds.'}
       </p>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">
@@ -215,17 +213,18 @@ export function ProDailyPackPanel({
           </time>
         </p>
       ) : null}
+      {proPackCredits > 0 ? (
+        <p className="mt-3 text-sm font-semibold text-ink-secondary">
+          {creditLabel(proPackCredits)}
+        </p>
+      ) : null}
       {isLoading ? (
         <p className="mt-4 text-sm text-ink-muted">Checking membership…</p>
-      ) : isPro ? (
+      ) : isPro || proPackCredits > 0 ? (
         <button
           type="button"
           onClick={() => void claim()}
-          disabled={
-            pending ||
-            checkingClaim ||
-            Boolean(nextClaimAt && new Date(nextClaimAt).getTime() > serverNow())
-          }
+          disabled={pending || !canOpen}
           className="btn-primary mt-4"
         >
           {pending ? (
@@ -237,7 +236,9 @@ export function ProDailyPackPanel({
             ? discoveringCard
               ? 'Discovering a new card on Wikipedia…'
               : 'Opening…'
-            : 'Open daily PRO pack'}
+            : proPackCredits > 0 && !dailyDue
+              ? 'Open PRO pack'
+              : 'Open daily PRO pack'}
         </button>
       ) : (
         <Link href="/pro" className="btn-primary mt-4 inline-flex">

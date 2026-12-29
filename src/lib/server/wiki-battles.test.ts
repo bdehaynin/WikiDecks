@@ -680,6 +680,41 @@ describe('battle persistence and permissions', () => {
     expect(recordGuildActivity).not.toHaveBeenCalled();
   });
   it.each([
+    { earlier: 5, coins: 50, points: 1, practice: [], scoreOnly: [] },
+    { earlier: 6, coins: 0, points: 1, practice: [], scoreOnly: ['a'] },
+    { earlier: 19, coins: 0, points: 1, practice: [], scoreOnly: ['a'] },
+    { earlier: 20, coins: 0, points: 0, practice: ['a'], scoreOnly: [] },
+  ])(
+    'gives a PRO member $coins coins after $earlier bot battles today',
+    async ({ earlier, coins, points, practice, scoreOnly }) => {
+      tx.user.findMany.mockResolvedValue([{ id: 'b', username: 'b', isBot: true }] as never);
+      tx.user.findUnique.mockImplementation((async ({ where }: { where: { id: string } }) => ({
+        id: where.id,
+        username: where.id,
+        subscriptionTier: 'PRO',
+        subscriptionExpiresAt: null,
+      })) as never);
+      tx.wikiBattle.count.mockResolvedValue(earlier);
+      battle.status = 'active';
+      battle.state.history.push({
+        attackerId: 'a',
+        defenderId: 'b',
+        card,
+        correct: 0,
+        total: 2,
+        damage: 100,
+        hpBefore: 1000,
+        hpAfter: 900,
+      });
+      const view = await battleAction('match', 'b', { action: 'forfeit' });
+      expect(view).toMatchObject({ practice, scoreOnly });
+      expect(tx.user.update.mock.calls.map(([call]) => call.data)).toEqual(
+        coins > 0 ? [{ coins: { increment: coins } }] : [],
+      );
+      expect(recordGuildActivity).toHaveBeenCalledTimes(points);
+    },
+  );
+  it.each([
     { earlier: 0, coins: 13 },
     { earlier: 3, coins: 0 },
   ])(

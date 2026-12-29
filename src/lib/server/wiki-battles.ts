@@ -408,12 +408,18 @@ export async function battleHub(userId: string) {
 }
 
 /**
- * Whether a player's battle against a player run by the game, settled now,
- * still pays: the first `dailyDuels` of them each UTC day (3, or 20 with PRO)
- * pay coins and guild points as usual, later ones are practice. Quick matches
- * use no daily challenge, so this keeps them from becoming a coin farm.
+ * What a player's battle against a player run by the game, settled now, still
+ * gives. Each UTC day, the first `dailyPaidBotBattles` (3, or 6 with PRO) give
+ * coins and guild points, the ones up to `dailyDuels` (20 with PRO) only the
+ * points, and later ones are practice. Quick matches use no daily challenge,
+ * so this keeps them from becoming a coin farm.
  */
-async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now: Date) {
+async function botBattleReward(
+  tx: Tx,
+  playerId: string,
+  battleId: string,
+  now: Date,
+): Promise<'full' | 'points' | 'practice'> {
   // Battles finishing at the same moment are counted one after the other.
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${playerId} FOR UPDATE`;
   const player = await user(tx, playerId);
@@ -433,7 +439,9 @@ async function botBattleRewarded(tx: Tx, playerId: string, battleId: string, now
       ],
     },
   });
-  return earlier < TIER_LIMITS[pro ? 'PRO' : 'FREE'].dailyDuels;
+  const limits = TIER_LIMITS[pro ? 'PRO' : 'FREE'];
+  if (earlier < limits.dailyPaidBotBattles) return 'full';
+  return earlier < limits.dailyDuels ? 'points' : 'practice';
 }
 
 /**
@@ -1199,11 +1207,12 @@ export async function battleAction(
             ).map((row) => row.id),
           );
           // Against a player run by the game, a player's battles past their
-          // daily rewarded ones are practice: no coins and no guild points.
+          // daily paid ones earn guild points only, then nothing (practice).
           if (bots.size === 1) {
             const player = state.players.find((p) => !bots.has(p.id))!;
-            if (!(await botBattleRewarded(tx, player.id, id, new Date(now))))
-              state.practice = [player.id];
+            const reward = await botBattleReward(tx, player.id, id, new Date(now));
+            if (reward === 'practice') state.practice = [player.id];
+            if (reward === 'points') state.scoreOnly = [player.id];
           } else if (bots.size === 0) {
             // The same two players past their first battles of the day, or
             // either one past the daily total: a share of the coins, then

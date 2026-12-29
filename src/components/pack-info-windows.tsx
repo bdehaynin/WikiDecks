@@ -9,7 +9,16 @@
  * builds its own, richer part: see `themed-packs-panel.tsx`.)
  */
 
-import { CalendarDays, Clock, Crown, Gift, Layers, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  CalendarDays,
+  Clock,
+  Crown,
+  Gift,
+  Layers,
+  PackagePlus,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -23,6 +32,7 @@ import {
 } from '@/lib/packs';
 import { MONTHLY_PACK_CARD_COUNT, type MonthlyEdition } from '@/lib/packs/monthly';
 import { TIER_LIMITS } from '@/lib/pro';
+import { PACK_RECHARGE_PRO_PACKS } from '@/lib/products';
 import { RARITY_LABELS } from '@/lib/scoring';
 
 import {
@@ -165,6 +175,10 @@ export function ProPackHelp() {
                   text: `${TIER_LIMITS.PRO.proDailyPackSize} cards with boosted rarity odds.`,
                 },
                 { Icon: Gift, text: 'Free once every 24 hours with an active PRO membership.' },
+                {
+                  Icon: PackagePlus,
+                  text: `${PACK_RECHARGE_PRO_PACKS} comes with every Booster Recharge, with or without PRO.`,
+                },
               ]}
             />
           </PackInfoSection>

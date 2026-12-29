@@ -89,6 +89,8 @@ export interface CollectionResponse {
   subscriptionTier: string;
   /** Whether the subscription is currently live (tier + unexpired). */
   isPro: boolean;
+  /** PRO packs from Booster Recharges, still to open. */
+  proPackCredits?: number;
 }
 
 /**
@@ -464,7 +466,8 @@ export interface ProDailyResult {
   opening: PackOpening;
   granted: number;
   duplicates: number;
-  nextClaimAt: string;
+  /** When the daily pack is free again; null when it is ready, or for a player without PRO. */
+  nextClaimAt: string | null;
 }
 
 export interface StandardBoosterResult {
@@ -514,6 +517,8 @@ export interface AuctionListing {
   /** Retired Buy now price: null on every lot listed since 2026-12-18. */
   buyoutPrice: number | null;
   currentBid: number;
+  /** Once sold: the coins kept as the fee (the seller received the rest). */
+  saleFee?: number;
   highestBidderId: string | null;
   highestBidder: { id: string; username: string } | null;
   expiresAt: string;
@@ -1054,12 +1059,12 @@ export function claimFreePack(): Promise<FreePackResult> {
   return request<FreePackResult>('/api/packs/free', { method: 'POST' });
 }
 
-/** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
+/** When a PRO member's daily pack is free again. */
 export function getProDailyPackStatus(): Promise<{ nextClaimAt: string | null }> {
   return request<{ nextClaimAt: string | null }>('/api/packs/pro-daily');
 }
 
-/** Claim the daily PRO pack (PRO + 24h window enforced server-side). */
+/** Open a PRO pack: the daily one when it is due, else one from a Booster Recharge. */
 export function claimProDailyPack(turnstileToken?: string | null): Promise<ProDailyResult> {
   return request<ProDailyResult>('/api/packs/pro-daily', {
     method: 'POST',
@@ -1356,6 +1361,8 @@ export interface AccountInfo {
   hasSubscription?: boolean;
   /** When PRO ends for a player who only has it as a gift: they pay nothing and have no plan. */
   giftedProUntil?: string | null;
+  /** No WikiCoins bought yet: the first purchase doubles the small bundle. */
+  firstPurchase?: boolean;
   /** Only sent to the people who run the game. */
   isModerator?: boolean;
 }

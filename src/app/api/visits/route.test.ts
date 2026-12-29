@@ -31,8 +31,8 @@ describe('POST /api/visits', () => {
     const visit = '{"kind":"visit","source":"direct"}';
     await post(visit, { 'user-agent': 'Googlebot/2.1' });
     expect(countVisit).not.toHaveBeenCalled();
-    for (let i = 0; i < 30; i += 1) await post(visit, { 'x-forwarded-for': '2.2.2.2' });
-    expect(countVisit).toHaveBeenCalledTimes(20);
+    for (let i = 0; i < 210; i += 1) await post(visit, { 'x-forwarded-for': '2.2.2.2' });
+    expect(countVisit).toHaveBeenCalledTimes(200);
   });
 
   it('answers calmly when the count cannot be saved', async () => {
