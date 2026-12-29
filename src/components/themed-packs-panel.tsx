@@ -40,7 +40,6 @@ import {
   toDisplayCard,
   withTurnstileStepUp,
   type RotatingThemeInfo,
-  type RotatingThemeCard,
   type RotationProgress,
 } from '@/lib/api-client';
 import { RARITY_LABELS } from '@/lib/scoring';
@@ -403,7 +402,14 @@ function ThemePackInfo({
   if (details?.headline) {
     facts.push({
       Icon: Eye,
-      text: <MostPopularCard card={details.headline} />,
+      // Several cards share the top rarity, so none is "the rarest". No view count: the card
+      // keeps the one from the month it was made, not today's.
+      text: (
+        <>
+          Most read on Wikipedia:{' '}
+          <span className="font-semibold text-ink">{details.headline.displayTitle}</span>.
+        </>
+      ),
     });
   }
 
@@ -479,16 +485,6 @@ function ThemePackInfo({
           <RarityRates rates={details.rates} />
         </PackInfoSection>
       ) : null}
-    </>
-  );
-}
-
-/** The theme's most-read article. Several cards share the top rarity, so none is "the rarest". */
-export function MostPopularCard({ card }: { card: RotatingThemeCard }) {
-  return (
-    <>
-      Most popular card: <span className="font-semibold text-ink">{card.displayTitle}</span>
-      {card.pageviews ? `, ${formatNumber(card.pageviews)} views a month` : ''}.
     </>
   );
 }

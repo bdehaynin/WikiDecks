@@ -794,8 +794,6 @@ export interface RotatingThemeCard {
   displayTitle: string;
   rarity: RarityTier;
   imageUrl: string | null;
-  /** The article's views in 30 days. Absent on old cached reads. */
-  pageviews?: number;
 }
 
 export interface RotationInfo {
