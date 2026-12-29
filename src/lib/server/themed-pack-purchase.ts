@@ -9,6 +9,7 @@
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { CardVariant } from '@/lib/cards/variants';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { prisma } from '@/lib/prisma';
 import { discoveryFields } from '@/lib/discoveries';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -72,7 +73,7 @@ export async function commitThemedPurchase(
     }
     const debited = await tx.user.updateMany({
       where: { id: userId, coins: { gte: cost } },
-      data: { coins: { decrement: cost } },
+      data: { coins: { decrement: cost }, ...COUNT_OPENED_PACK },
     });
     if (debited.count === 0) return { kind: 'insufficient' as const, cost };
 

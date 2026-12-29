@@ -31,6 +31,7 @@ import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { computeBoosters } from '@/lib/boosters';
+import { COUNT_OPENED_PACK, packsUntilUnlock } from '@/lib/pack-unlock';
 import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openStandardBooster } from '@/lib/server/pack-opener';
@@ -64,6 +65,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
     select: {
       freeBoosters: true,
       lastPackRefillAt: true,
+      packsOpened: true,
       subscriptionTier: true,
       subscriptionExpiresAt: true,
     },
@@ -114,6 +116,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
       data: {
         freeBoosters: reconciled.available - 1,
         lastPackRefillAt: reconciled.lastRefillAt,
+        ...COUNT_OPENED_PACK,
       },
     });
     if (spent.count === 0) return { kind: 'conflict' as const };
@@ -158,6 +161,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
       duplicates: opening.cards.length - result.grantedCount,
       boosters: remaining,
       nextRefillAt: new Date(Date.now() + after.nextRefillInMs).toISOString(),
+      packsToUnlock: packsUntilUnlock({ ...holder, packsOpened: holder.packsOpened + 1 }),
     },
     { status: 201 },
   );

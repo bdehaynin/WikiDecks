@@ -23,7 +23,7 @@ import { cn } from '@/lib/cn';
 import { GUEST_PACK_DAYS, type GuestPackState } from '@/lib/guest-pack';
 import type { PackOpening } from '@/lib/packs';
 import { STANDARD_PACK_ART } from '@/lib/packs/pack-art';
-import { countVisit } from '@/lib/visit-memory';
+import { countVisit, currentSource } from '@/lib/visit-memory';
 
 import { AuthForm, type AuthMode } from './auth-form';
 import { BoosterReveal } from './booster-reveal';
@@ -100,6 +100,8 @@ function SealedPack({
     try {
       const { opening } = await request<{ opening: PackOpening }>('/api/packs/guest', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: currentSource() }),
       });
       countVisit('first_pack');
       onOpened(opening);

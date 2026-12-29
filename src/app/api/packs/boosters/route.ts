@@ -1,7 +1,8 @@
 /**
  * app/api/packs/boosters/route.ts
  * ---------------------------------------------------------------------------
- * `GET /api/packs/boosters` - read-only view of the free-booster stockpile.
+ * `GET /api/packs/boosters` - read-only view of the free-booster stockpile,
+ * and how many packs a new player still opens before the others appear.
  *
  * Reconciles in memory (no write) with one exception: when the stored
  * anchor is missing or unusable (legacy rows from before the stockpile, or
@@ -17,6 +18,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { BOOSTER_CAP, computeBoosters } from '@/lib/boosters';
+import { packsUntilUnlock } from '@/lib/pack-unlock';
 import { limitsForUser } from '@/lib/pro';
 
 export const runtime = 'nodejs';
@@ -34,6 +36,7 @@ export async function GET() {
       select: {
         freeBoosters: true,
         lastPackRefillAt: true,
+        packsOpened: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
       },
@@ -78,6 +81,7 @@ export async function GET() {
       cap: BOOSTER_CAP,
       refillMinutes: refillMs / 60_000,
       nextRefillAt: new Date(Date.now() + state.nextRefillInMs).toISOString(),
+      packsToUnlock: packsUntilUnlock(holder),
     });
   } catch (error) {
     console.error('[packs/boosters] failed:', error);

@@ -76,6 +76,11 @@ export function catalogUrlSearch(state: CatalogUrlState): string {
   return search ? `?${search}` : '';
 }
 
+/** A card in the Catalog, its details open. For players; `/card/<id>` is the page to share. */
+export function catalogCardHref(card: { id: string; displayTitle: string }): string {
+  return `/catalog?${new URLSearchParams({ q: card.displayTitle, card: card.id })}`;
+}
+
 /** The request behind one page of the full catalog. */
 export function catalogIndexPath(
   { q, sort, rarities }: Pick<CatalogUrlState, 'q' | 'sort' | 'rarities'>,
