@@ -1,6 +1,6 @@
 /**
- * `GET /api/cards/linked?id=…` - catalogue cards whose Wikipedia articles link
- * to this card's article (or that it links to), and which the viewer owns.
+ * `GET /api/cards/linked?id=…` - catalogue cards whose Wikipedia articles are
+ * closely tied to this card's article, and which the viewer owns.
  * Works signed out too; ownership is then simply empty.
  */
 

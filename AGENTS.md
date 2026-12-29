@@ -326,3 +326,6 @@ One line each, newest last.
   `src` for its name in player-facing text too, not only for its code.
 - 2026-12-28: a `.panel` has a backdrop blur, so a `fixed` window drawn inside one stays shut in it and is cut off (the card
   window of a PRO pack opened from Settings). Draw windows with `ModalShell`, or give `CardDetailsModal` its `portal`.
+- 2026-12-29: Wikipedia's own link list holds the boxes at the foot of a page, so Hitler "linked" to Bill Gates (both Time
+  Person of the Year). Read links from the article's source (`readArticleLinks`). A busy Wikipedia search answers 200
+  with only an `error`: require `query` in the schema, or an empty answer is cached as real.

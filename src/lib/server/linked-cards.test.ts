@@ -1,57 +1,115 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/prisma', () => ({ prisma: { card: { findMany: vi.fn() } } }));
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock('@/lib/prisma', () => ({
+  prisma: { card: { findMany: vi.fn(), findUnique: vi.fn() }, userCard: { findMany: vi.fn() } },
+}));
 vi.mock('@/lib/wikipedia', () => ({ fetchMediaWikiJson: vi.fn() }));
 
 import { prisma } from '@/lib/prisma';
 import { fetchMediaWikiJson } from '@/lib/wikipedia';
-import { linkedDeckCardIds, linkedTitles } from './linked-cards';
+import { linkedCards, linkedDeckCardIds, linkedTitles } from './linked-cards';
+
+const streamers = ['French Twitch (service) streamers'];
+
+/** Answers like Wikipedia from each article's source, similar articles and redirects. */
+function wikipedia(
+  texts: Record<string, string>,
+  similar: Record<string, string[]> | 'busy' = {},
+  redirects: { from: string; to: string }[] = [],
+) {
+  vi.mocked(fetchMediaWikiJson).mockImplementation(async (params) => {
+    if (params.list === 'search') {
+      if (similar === 'busy') throw new Error('cirrussearch-too-busy-error');
+      const title = params.srsearch!.replace('morelike:', '');
+      return { query: { search: (similar[title] ?? []).map((t) => ({ title: t })) } };
+    }
+    if (params.prop === 'revisions') {
+      const title = params.titles!;
+      return {
+        query: {
+          pages: [{ title, revisions: [{ slots: { main: { content: texts[title] ?? '' } } }] }],
+        },
+      };
+    }
+    return { query: { redirects } };
+  });
+}
+
+const row = (id: string, wikiTitle: string, categories: string[] = []) => ({
+  id,
+  wikiTitle,
+  displayTitle: wikiTitle.replace(/_/g, ' '),
+  rarity: 'COMMON',
+  categories,
+});
 
 beforeEach(() => vi.resetAllMocks());
 
-describe('links inside a battle deck', () => {
-  it('asks Wikipedia once, only for links between the deck’s own articles', async () => {
-    vi.mocked(fetchMediaWikiJson).mockResolvedValue({
-      query: {
-        pages: [
-          { title: 'Albert Einstein', links: [{ title: 'Theory of relativity' }] },
-          { title: 'Theory of relativity' },
-          { title: 'Banana' },
-        ],
-      },
-    });
-    const linked = await linkedTitles(['Albert_Einstein', 'Theory of relativity', 'Banana']);
-    expect([...linked].sort()).toEqual(['Albert Einstein', 'Theory of relativity']);
-    expect(fetchMediaWikiJson).toHaveBeenCalledTimes(1);
-    const params = vi.mocked(fetchMediaWikiJson).mock.calls[0]![0];
-    expect(params).toMatchObject({
-      prop: 'links',
-      titles: 'Albert Einstein|Theory of relativity|Banana',
-      pltitles: 'Albert Einstein|Theory of relativity|Banana',
-    });
+describe('linked cards of a card', () => {
+  const text =
+    "'''Antoine''' streams on [[Twitch]]. {{Time Persons of the Year}}\n== Shows ==\nOne on [[India]]. With [[ZeratoR]], ZeratoR and ZeratoR.";
+  const setup = () => {
+    vi.mocked(prisma.card.findUnique).mockResolvedValue(row('a', 'Antoine', streamers) as never);
+    vi.mocked(prisma.card.findMany).mockResolvedValue([
+      row('i', 'India'),
+      row('t', 'Twitch'),
+      row('z', 'Zerator'),
+      row('j', 'Joueur_du_Grenier', streamers),
+      row('p', 'Pink_Floyd'),
+    ] as never);
+    vi.mocked(prisma.userCard.findMany).mockResolvedValue([{ cardId: 't' }] as never);
+  };
+
+  it('keeps close articles, follows old names and drops passing mentions', async () => {
+    setup();
+    wikipedia({ Antoine: text }, { Antoine: ['Joueur du Grenier', 'Pink Floyd'] }, [
+      { from: 'ZeratoR', to: 'Zerator' },
+    ]);
+    const result = await linkedCards('a', 'me');
+    expect(result!.cards.map((c) => c.id)).toEqual(['t', 'j', 'z']);
+    expect(result).toMatchObject({ total: 3, owned: 1 });
   });
 
-  it('needs at least two articles and ignores a page linking to itself', async () => {
-    expect((await linkedTitles(['Banana'])).size).toBe(0);
+  it('still lists the article’s own links when the search is too busy', async () => {
+    setup();
+    wikipedia({ Antoine: text }, 'busy', [{ from: 'ZeratoR', to: 'Zerator' }]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await linkedCards('a', null);
+    error.mockRestore();
+    expect(result!.cards.map((c) => c.id).sort()).toEqual(['t', 'z']);
+  });
+});
+
+describe('links inside a battle deck', () => {
+  it('links two cards when either article is closely tied to the other', async () => {
+    wikipedia({ 'Albert Einstein': "'''Einstein''' wrote the [[Theory of relativity]]." });
+    const linked = await linkedTitles([
+      row('1', 'Albert_Einstein'),
+      row('2', 'Theory of relativity'),
+      row('3', 'Banana'),
+    ]);
+    expect([...linked].sort()).toEqual(['Albert Einstein', 'Theory of relativity']);
+  });
+
+  it('gives nothing for a passing mention', async () => {
+    wikipedia({ Antoine: 'A streamer.\n== Shows ==\nOne on [[India]].' });
+    expect((await linkedTitles([row('a', 'Antoine'), row('i', 'India')])).size).toBe(0);
+  });
+
+  it('needs at least two articles', async () => {
+    expect((await linkedTitles([row('b', 'Banana')])).size).toBe(0);
     expect(fetchMediaWikiJson).not.toHaveBeenCalled();
-    vi.mocked(fetchMediaWikiJson).mockResolvedValue({
-      query: { pages: [{ title: 'Banana', links: [{ title: 'Banana' }] }, { title: 'Apple' }] },
-    });
-    expect((await linkedTitles(['Banana', 'Apple'])).size).toBe(0);
   });
 
   it('maps linked articles back to catalogue card ids', async () => {
     vi.mocked(prisma.card.findMany).mockResolvedValue([
-      { id: 'c1', wikiTitle: 'Albert_Einstein' },
-      { id: 'c2', wikiTitle: 'Theory_of_relativity' },
-      { id: 'c3', wikiTitle: 'Banana' },
+      row('c1', 'Albert_Einstein'),
+      row('c2', 'Theory_of_relativity'),
+      row('c3', 'Banana'),
     ] as never);
-    vi.mocked(fetchMediaWikiJson).mockResolvedValue({
-      query: {
-        pages: [{ title: 'Theory of relativity', links: [{ title: 'Albert Einstein' }] }],
-      },
-    });
+    wikipedia({ 'Theory of relativity': 'By [[Albert Einstein]].' });
     expect(await linkedDeckCardIds(['c1', 'c2', 'c3'])).toEqual(['c1', 'c2']);
   });
 });

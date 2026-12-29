@@ -1,6 +1,6 @@
 /**
  * `GET /api/battles/linked?ids=a,b,c` - which of up to three catalogue cards
- * are linked on Wikipedia to another card in the list. The deck picker uses
+ * are linked to another card in the list. The deck picker uses
  * it to show the linked-cards attack bonus before the deck locks; the battle
  * itself checks again when the deck locks.
  */
