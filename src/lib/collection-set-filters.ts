@@ -6,7 +6,7 @@
  * tests all read the same rules.
  */
 
-import { plainText } from '@/lib/search-text';
+import { matchNames } from '@/lib/search-rank';
 
 export const SET_SIZES = ['Medium', 'Large', 'Apex'] as const;
 export type SetSize = (typeof SET_SIZES)[number];
@@ -138,12 +138,14 @@ export function filterAndSortSets<T extends FilterableSet>(
   state: SetFilterState,
   options: { signedIn: boolean } = { signedIn: true },
 ): T[] {
-  const query = plainText(state.search);
-  const filtered = sets.filter(
+  const found = matchNames(
+    sets,
+    state.search,
+    (set) => set.category,
+    (set) => set.description,
+  );
+  const filtered = found.filter(
     (set) =>
-      (!query ||
-        plainText(set.category).includes(query) ||
-        plainText(set.description).includes(query)) &&
       (!state.theme || set.theme === state.theme) &&
       (!state.size || set.difficultyTier === state.size) &&
       (!options.signedIn || !state.progress || setProgressOf(set) === state.progress),

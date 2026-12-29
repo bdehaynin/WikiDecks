@@ -9,7 +9,7 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { RARITY_TIERS } from '../src/lib/scoring';
 import { assertSourceIndexTarget } from '../src/lib/server/source-index-import-guard';
-import { decodeBrowseChunk, type BrowseChunk } from '../src/lib/server/catalogue-browse';
+import { decodeBrowseChunk, type BrowseChunk } from '../src/lib/server/catalogue-browse-chunks';
 
 const argument = (name: string) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);

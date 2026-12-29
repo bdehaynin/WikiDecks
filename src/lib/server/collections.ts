@@ -21,9 +21,8 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/li
 import { collectableTotal, rarestInSet, setProgress, setReward } from '@/lib/collections';
 import { prisma } from '@/lib/prisma';
 import { retryOnConflict } from './transaction-errors';
-import { Prisma } from '@/generated/prisma/client';
-import { plainPattern, plainTitleSql } from './plain-search';
-import { cardSearch } from '@/lib/search-text';
+import { type Prisma } from '@/generated/prisma/client';
+import { searchWithin } from './scoped-search';
 
 export interface SetCardView {
   cardId: string;
@@ -41,6 +40,8 @@ export interface SetCardView {
   power: number;
   owned: boolean;
   playable: boolean;
+  /** With a search: its place among the answers, 0 for the best. */
+  matchRank?: number;
 }
 
 export interface CollectionSetView {
@@ -319,7 +320,8 @@ export async function getCollectionSetCards(
   }
   const cursor = decodeSetCursor(options.cursor ?? null);
   if (options.cursor && !cursor) throw new Error('Invalid collection cursor.');
-  const search = cardSearch(options.search).slice(0, 80);
+  const found = await searchWithin(options.search, { memberOf: category });
+  const place = found && new Map(found.map((title, index) => [title, index]));
   const cards = await prisma.$queryRaw<
     Array<{
       id: string | null;
@@ -347,8 +349,7 @@ export async function getCollectionSetCards(
     LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title
     WHERE state.id=1
       AND (${options.rarity ?? null}::text IS NULL OR c.rarity::text=${options.rarity ?? null})
-      AND (${search}='' OR COALESCE(c."displayTitle", m.wiki_title) ILIKE ('%' || ${search} || '%') OR m.wiki_title ILIKE ('%' || ${search} || '%')
-        OR ${plainTitleSql(Prisma.sql`m.wiki_title`)} LIKE ${plainPattern(options.search)}::text)
+      AND (${found}::text[] IS NULL OR m.wiki_title = ANY (${found}::text[]))
       AND (${cursor?.pageviews ?? null}::int IS NULL OR COALESCE(c.pageviews, 0) < ${cursor?.pageviews ?? null}
         OR (COALESCE(c.pageviews, 0)=${cursor?.pageviews ?? null} AND m.page_id < ${cursor?.id ?? 0}))
     ORDER BY COALESCE(c.pageviews, 0) DESC, m.page_id DESC
@@ -366,8 +367,9 @@ export async function getCollectionSetCards(
       : null;
 
   return {
-    cards: page.map((card) =>
-      card.id
+    cards: page.map((card) => ({
+      ...(place ? { matchRank: place.get(card.wikiTitle) } : {}),
+      ...(card.id
         ? toSetCard(
             { ...card, id: card.id, rarity: card.rarity!, atk: card.atk!, def: card.def! },
             card.owned,
@@ -385,8 +387,8 @@ export async function getCollectionSetCards(
             power: 0,
             owned: false,
             playable: false,
-          },
-    ),
+          }),
+    })),
     nextCursor,
   };
 }

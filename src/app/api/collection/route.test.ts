@@ -12,6 +12,10 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { GET } from './route';
 
+vi.mock('@/lib/server/scoped-search', async (original) => ({
+  ...(await original<object>()),
+  searchWithin: vi.fn(async (q: string | null) => (q ? ['c-2', 'c-1'] : null)),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
@@ -187,12 +191,20 @@ describe('GET /api/collection rarity filter', () => {
     });
   });
 
-  it('matches collection names through the text search', async () => {
-    await GET(new Request('http://localhost/api/collection?q=Physics'));
-    const where = mockedCards.mock.calls[0]?.[0]?.where as {
-      OR?: Array<{ card?: Record<string, unknown> }>;
-    };
-    expect(where.OR?.some((clause) => clause.card && 'primaryCategory' in clause.card)).toBe(true);
+  it('lists what answers a search, the best match first', async () => {
+    const copy = (id: string, cardId: string) => ({ id, cardId, isShiny: false });
+    mockedCards
+      .mockResolvedValueOnce([copy('a', 'c-1'), copy('b', 'c-2'), copy('c', 'c-1')] as never)
+      .mockResolvedValueOnce([]);
+    await GET(new Request('http://localhost/api/collection?q=Physics&sort=best&limit=2'));
+    expect(mockedCards.mock.calls[0]?.[0]?.where).toEqual({
+      userId: 'u-1',
+      AND: [{ cardId: { in: ['c-2', 'c-1'] } }],
+    });
+    expect(mockedCards.mock.calls[1]?.[0]?.where).toEqual({
+      userId: 'u-1',
+      id: { in: ['b', 'a'] },
+    });
   });
 });
 

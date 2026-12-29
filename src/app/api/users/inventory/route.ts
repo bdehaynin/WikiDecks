@@ -47,7 +47,9 @@ export async function GET(request: Request) {
     : null;
   const requestedSort = searchParams.get('sort');
   const sort =
-    requestedSort === 'rarity' || requestedSort === 'name' ? requestedSort : 'date-added';
+    requestedSort === 'rarity' || requestedSort === 'name' || requestedSort === 'best'
+      ? requestedSort
+      : 'date-added';
   const limitParam = Number.parseInt(searchParams.get('limit') ?? '', 10);
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
 

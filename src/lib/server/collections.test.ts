@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
 import { claimCategoryReward, getCollectionSetCards, getCollectionSets } from './collections';
 
+vi.mock('./scoped-search', () => ({ searchWithin: vi.fn(async () => ['Card 3', 'Card 0']) }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/prisma', () => ({
@@ -231,7 +232,8 @@ describe('collection set browsing', () => {
     expect(result.nextCursor).toBeTruthy();
     const query = String(mockedQueryRaw.mock.calls[0]?.[0]);
     expect(query).toContain('collection_set_members');
-    expect(query).toContain('ILIKE');
+    expect(query).toContain('m.wiki_title = ANY');
+    expect(result.cards[3]?.matchRank).toBe(0);
     expect(query).toContain('c.pageviews');
     expect(query).toContain('LEFT JOIN cards');
     expect(query).toContain('LIMIT');

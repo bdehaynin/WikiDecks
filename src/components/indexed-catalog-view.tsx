@@ -38,6 +38,7 @@ import { useCatalogUrlSync } from './use-catalog-url-sync';
 import {
   catalogIndexPath,
   catalogIndexSort,
+  catalogSort,
   DEFAULT_CATALOG_STATE,
   type CatalogUrlState,
 } from '@/lib/catalog-url-state';
@@ -181,8 +182,8 @@ export function IndexedCatalogView({
   const [hideOwned, setHideOwned] = useState(start.hideOwned);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const q = useDebouncedValue(search);
-  // The indexed browse has no DEF order; a shared DEF link falls back to rarity.
-  const [sort, setSort] = useState<IndexedCatalogueSort>(catalogIndexSort(start.sort, ''));
+  // The indexed browse has no DEF order; a shared DEF link falls back to the default.
+  const [sort, setSort] = useState<IndexedCatalogueSort>(catalogSort(start.sort));
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   useCatalogUrlSync({ q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned });
   const [page, setPage] = useState<IndexedCataloguePage | null>(keptRows?.page ?? null);
@@ -199,7 +200,11 @@ export function IndexedCatalogView({
   const requestId = useRef(0);
   const openingId = useRef(0);
   const needsSignIn = wishlistOnly && status === 'unauthenticated';
-  const effectiveSort = wishlistOnly ? sort : catalogIndexSort(sort, q);
+  const canMatch = q.trim() !== '';
+  const effectiveSort =
+    wishlistOnly && canMatch && sort === 'best'
+      ? 'best'
+      : catalogIndexSort(sort, wishlistOnly ? '' : q);
   const load = useCallback(
     async (cursor: string | null = null) => {
       const id = ++requestId.current;
@@ -343,6 +348,7 @@ export function IndexedCatalogView({
         <CatalogStatistics
           counts={page?.countByRarity ?? {}}
           total={page?.totalCount ?? 0}
+          capped={page?.totalCountCapped}
           busy={busy || !page}
         />
       )}
@@ -363,14 +369,16 @@ export function IndexedCatalogView({
           <SelectMenu<IndexedCatalogueSort>
             label="Sort full catalog"
             value={effectiveSort}
-            onChange={setSort}
+            // Without a search, by rarity is the default: the next search is by best match again.
+            onChange={(value) => setSort(value === 'rarity' && !canMatch ? 'best' : value)}
             icon={ArrowUpDown}
             className="max-sm:flex-1 sm:shrink-0"
             options={[
+              ...(canMatch ? ([{ value: 'best', label: 'Best match' }] as const) : []),
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
               { value: 'name-desc', label: 'Name: Z–A' },
-              ...(wishlistOnly || !q.trim()
+              ...(!canMatch || wishlistOnly
                 ? ([
                     { value: 'atk-desc', label: 'Attack: highest first' },
                     { value: 'atk-asc', label: 'Attack: lowest first' },
@@ -473,7 +481,8 @@ export function IndexedCatalogView({
       </ul>
       {page ? (
         <p className="text-center text-sm text-ink-muted">
-          Showing {formatNumber(visibleArticles.length)} of {formatNumber(page.totalCount)} articles
+          Showing {formatNumber(visibleArticles.length)} of {formatNumber(page.totalCount)}
+          {page.totalCountCapped ? '+' : ''} articles
           {hideOwned && visibleArticles.length < articles.length
             ? ` (${formatNumber(articles.length - visibleArticles.length)} owned hidden)`
             : ''}
