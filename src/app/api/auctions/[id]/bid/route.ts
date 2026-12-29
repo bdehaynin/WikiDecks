@@ -19,6 +19,7 @@ import { notifyOutbid } from '@/lib/server/outbid-notice';
 import { placeBid } from '@/lib/auctions/engine';
 import { recentBidMessage } from '@/lib/fair-play';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -117,6 +118,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           code: 'OUTPACED',
         });
       case 'ok':
+        await notePlayed(userId);
         if (result.outbidBidderId) {
           await notifyOutbid(result.outbidBidderId, result.auctionId, result.amount);
         }

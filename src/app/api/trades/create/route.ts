@@ -19,6 +19,7 @@ import { parseTradeProposal, TRADE_PENDING_PER_PLAYER, TRADE_PENDING_TOTAL } fro
 import { giftRefusalMessage } from '@/lib/fair-play';
 import { readBody } from '@/lib/server/read-body';
 import { isTransactionConflict } from '@/lib/server/transaction-errors';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -117,6 +118,7 @@ export async function POST(request: Request) {
           code: 'INSUFFICIENT_FUNDS',
         });
       case 'ok': {
+        await notePlayed(userId);
         // A player run by the game answers the offer right away.
         const botAnswer = await botRespondToTrade(result.trade.id).catch((error: unknown) => {
           console.warn('[trades/create] bot answer failed', error);

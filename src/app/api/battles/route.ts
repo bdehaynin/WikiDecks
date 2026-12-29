@@ -4,6 +4,7 @@ import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
 import { isBotUser, runBotTurns, scheduleBotTick } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
       .object({ opponentId: z.string().min(1).max(128) })
       .parse(await readBody(request));
     const result = await challengeFriend(userId, body.opponentId);
+    await notePlayed(userId);
     if (await isBotUser(body.opponentId)) {
       // A player run by the game accepts and locks its deck at once.
       await runBotTurns(result.id);
