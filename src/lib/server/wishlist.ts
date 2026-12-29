@@ -13,8 +13,7 @@ import { wikipediaArticleUrl } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
-import { cardSearch } from '@/lib/search-text';
-import { plainMatches } from './plain-search';
+import { inFoundOrder, searchWithin } from './scoped-search';
 
 export interface WishlistCardView {
   cardId: string;
@@ -108,7 +107,7 @@ export const WISHLIST_PAGE_SIZE = 60;
 export const WISHLIST_MAX_PAGE_SIZE = 200;
 
 /**
- * Wanted articles for a profile, newest first, one page at a time. A set can
+ * Wanted articles for a profile, newest first (with a search, best first), one page at a time. A set can
  * add hundreds of rows in one click, so the list is never read whole. Null
  * user when unknown.
  */
@@ -122,34 +121,25 @@ export async function listWishlist(
 }> {
   const limit = Math.min(Math.max(options.limit ?? WISHLIST_PAGE_SIZE, 1), WISHLIST_MAX_PAGE_SIZE);
   const offset = Math.max(options.offset ?? 0, 0);
-  const q = cardSearch(options.q?.replace(/_/g, ' ')).slice(0, 100);
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, username: true },
   });
   if (!user) return { user: null, cards: [], total: 0 };
-  const plain = await plainMatches(options.q?.replace(/_/g, ' '), { wishedBy: userId });
-  const where = {
-    userId,
-    ...(q
-      ? {
-          OR: [
-            { wikiTitle: { contains: q, mode: 'insensitive' as const } },
-            ...(plain.length ? [{ cardId: { in: plain } }] : []),
-          ],
-        }
-      : {}),
-  };
-  const [rows, total] = await Promise.all([
+  // With a search, the best answers first instead of the newest.
+  const found = await searchWithin(options.q?.replace(/_/g, ' '), { wishedBy: userId });
+  const page = found?.slice(offset, offset + limit);
+  const [listed, total] = await Promise.all([
     prisma.profileWishlist.findMany({
-      where,
+      where: { userId, ...(page ? { wikiTitle: { in: page } } : {}) },
       include: { card: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
-      skip: offset,
+      skip: page ? 0 : offset,
     }),
-    prisma.profileWishlist.count({ where }),
+    found ? found.length : prisma.profileWishlist.count({ where: { userId } }),
   ]);
+  const rows = page ? inFoundOrder(listed, page, (row) => row.wikiTitle) : listed;
   // Article-only wishlist rows can resolve to a full card later without a
   // second write path. Match against the canonical Wikipedia title on read.
   const unresolvedTitles = rows.filter((row) => !row.card).map((row) => row.wikiTitle);

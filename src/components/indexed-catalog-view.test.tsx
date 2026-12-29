@@ -141,15 +141,17 @@ it('asks a visitor who tapped before the session was known to sign in', async ()
   fireEvent.click(await screen.findByText('Solaris (novel) DEF pending'));
   expect(await screen.findByRole('dialog', { name: 'Solaris (novel)' })).toBeTruthy();
 });
-it('resets paging and chooses indexed name search after changing a title query', async () => {
+it('resets paging and shows the best match first after typing a search', async () => {
   render(<IndexedCatalogView />);
   await screen.findByText('Dune (novel) DEF pending');
   request.mockImplementation(() => Promise.resolve(Response.json(result([row(3, 'Alpha')]))));
   pickMenuOption('Sort full catalog', 'Attack: highest first');
   await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=atk-desc'));
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Alpha' } });
-  await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=name-asc'));
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=best'));
   expect(request.mock.calls.at(-1)?.[0]).not.toContain('cursor=');
+  pickMenuOption('Sort full catalog', 'Rarity');
+  await waitFor(() => expect(request.mock.calls.at(-1)?.[0]).toContain('sort=rarity'));
 });
 
 it('keeps the wishlist beside rarity filters, preserves filters, and updates matching counts', async () => {

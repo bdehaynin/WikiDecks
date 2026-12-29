@@ -55,8 +55,7 @@ import {
   RARITY_TIERS,
   type RarityTier,
 } from '@/lib/scoring';
-import { cardSearch } from '@/lib/search-text';
-import { plainMatches } from '@/lib/server/plain-search';
+import { inFoundOrder, searchWithin } from '@/lib/server/scoped-search';
 
 export const runtime = 'nodejs';
 /** The result depends on who is signed in, so it must not be cached. */
@@ -96,7 +95,6 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const search = cardSearch(searchParams.get('q'));
   const favoritesOnly = searchParams.get('favoritesOnly') === '1';
   const tags = [
     ...new Set(
@@ -113,6 +111,7 @@ export async function GET(request: Request) {
     requestedSort === 'name' ||
     requestedSort === 'rarity' ||
     requestedSort === 'favorites' ||
+    requestedSort === 'best' ||
     requestedSort === 'date-added'
       ? requestedSort
       : 'rarity';
@@ -153,8 +152,8 @@ export async function GET(request: Request) {
     ...(untagged ? [{ tags: { isEmpty: true } }] : []),
     ...(tags.length > 0 ? [{ tags: { hasSome: allCasings } }] : []),
   ];
-  const plain =
-    limitParam === 0 ? [] : await plainMatches(searchParams.get('q'), { ownedBy: userId });
+  const answers =
+    limitParam === 0 ? null : await searchWithin(searchParams.get('q'), { ownedBy: userId });
   const duplicates =
     limitParam !== 0 && searchParams.get('duplicatesOnly') === '1'
       ? await prisma.$queryRaw<Array<{ cardId: string }>>(Prisma.sql`
@@ -168,23 +167,9 @@ export async function GET(request: Request) {
     ...(duplicates ? { cardId: { in: duplicates.map((row) => row.cardId) } } : {}),
     ...(favoritesOnly ? { isFavorite: true } : {}),
     ...(searchParams.get('shinyOnly') === '1' ? { isShiny: true } : {}),
-    ...(tagMatches.length === 1
-      ? tagMatches[0]
-      : tagMatches.length > 1
-        ? { AND: [{ OR: tagMatches }] }
-        : {}),
+    ...(tagMatches.length === 1 ? tagMatches[0] : tagMatches.length > 1 ? { OR: tagMatches } : {}),
     ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
-    ...(search
-      ? {
-          OR: [
-            { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
-            { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
-            { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
-            { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
-            ...(plain.length ? [{ cardId: { in: plain } }] : []),
-          ],
-        }
-      : {}),
+    ...(answers ? { AND: [{ cardId: { in: answers } }] } : {}),
   };
 
   try {
@@ -260,14 +245,20 @@ export async function GET(request: Request) {
     } satisfies Prisma.UserCardFindManyArgs;
     const face = { include: { card: { select: CARD_FACE_SELECT } } };
 
-    let window: ReturnType<typeof pileWindow> | null = null;
-    if (searchParams.get('piles') === '1') {
+    const byMatch = sort === 'best' ? answers : null;
+    let window: (Pick<ReturnType<typeof pileWindow>, 'ids'> & { pileTotal?: number }) | null = null;
+    if (searchParams.get('piles') === '1' || byMatch) {
       const copies = await prisma.userCard.findMany({
         where,
         select: { id: true, cardId: true, isShiny: true, tags: rankByTags },
         ...order,
       });
-      window = pileWindow(rankByTags ? rankByTagMatches(copies, tags) : copies, offset, limit);
+      const matched = byMatch ? inFoundOrder(copies, byMatch, (copy) => copy.cardId) : copies;
+      const ordered = rankByTags ? rankByTagMatches(matched, tags) : matched;
+      window =
+        searchParams.get('piles') === '1'
+          ? pileWindow(ordered, offset, limit)
+          : { ids: ordered.slice(offset, offset + limit).map((copy) => copy.id) };
     }
     const found = window
       ? await prisma.userCard.findMany({ where: { userId, id: { in: window.ids } }, ...face })
@@ -360,7 +351,7 @@ export async function GET(request: Request) {
         };
       }),
       filteredCount,
-      ...(window ? { pileTotal: window.pileTotal } : {}),
+      ...(window?.pileTotal === undefined ? {} : { pileTotal: window.pileTotal }),
       returnedCount: rows.length,
       ...facets,
       ...account,

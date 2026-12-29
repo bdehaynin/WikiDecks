@@ -45,6 +45,7 @@ import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
 import { useTagColors } from './tag-color-provider';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useSearchSort } from '@/lib/use-search-sort';
 
 const PAGE_LIMIT = 60;
 
@@ -61,7 +62,8 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [tag, setTag] = useState<string | null>(null);
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [category, setCategory] = useState<CategoryChoice | null>(null);
-  const [sort, setSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
+  const [listSort, setListSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
+  const { sort, setSort, bestOption } = useSearchSort(debouncedSearch, listSort, setListSort);
   const [details, setDetails] = useState<DisplayCard | null>(null);
   const { colors: tagColors } = useTagColors();
   const [gridSize, setGridSize] = useCardGridSize();
@@ -145,6 +147,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           icon={ArrowUpDown}
           className="shrink-0"
           options={[
+            ...bestOption,
             { value: 'rarity', label: 'Rarity' },
             { value: 'name', label: 'Name' },
             { value: 'date-added', label: 'Date added' },

@@ -94,6 +94,7 @@ import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useSearchSort } from '@/lib/use-search-sort';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
 import type { CollectionCard } from '@/lib/api-client';
@@ -325,6 +326,7 @@ interface KeptBoard {
   pages: number;
   rarity: RarityTier | null;
   sort: BoardSort;
+  searchSort: BoardSort | 'best';
   search: string;
   tab: BoardTab;
   listingView: 'active' | 'sales';
@@ -347,9 +349,15 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [now, setNow] = useState(serverNow);
 
   const [rarity, setRarity] = useState<RarityTier | null>(kept?.rarity ?? null);
-  const [sort, setSort] = useState<BoardSort>(kept?.sort ?? 'ending');
+  const [boardSort, setBoardSort] = useState<BoardSort>(kept?.sort ?? 'ending');
   const [search, setSearch] = useState(kept?.search ?? initialSearch);
   const debouncedSearch = useDebouncedValue(search);
+  const { sort, setSort, searchSort, bestOption } = useSearchSort(
+    debouncedSearch,
+    boardSort,
+    setBoardSort,
+    kept?.searchSort,
+  );
   // A notice links to its card with `?q=`. The address is cleared once read, so
   // the same link works again after the player has moved on.
   const query = useSearchParams();
@@ -451,7 +459,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       auctions,
       pages: boardPagesRef.current,
       rarity,
-      sort,
+      sort: boardSort,
+      searchSort,
       search: debouncedSearch,
       tab,
       listingView,
@@ -1010,6 +1019,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                     onChange={setSort}
                     icon={ArrowUpDown}
                     options={[
+                      ...bestOption,
                       { value: 'ending', label: 'Ending soon', shortLabel: 'Ending' },
                       { value: 'recent', label: 'Recently listed', shortLabel: 'Recent' },
                       { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
