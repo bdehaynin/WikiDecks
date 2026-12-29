@@ -215,6 +215,8 @@ export interface HeadlineCard {
   displayTitle: string;
   rarity: RarityTier;
   imageUrl: string | null;
+  /** The article's views in 30 days, as the card keeps them. */
+  pageviews: number;
 }
 
 /** The theme's rarest, most-read cards, best first: shown in the shop. */
@@ -227,10 +229,11 @@ export async function rotatingThemeTopCards(slug: string, limit = 3): Promise<He
       rarity: RarityTier;
       imageUrl: string | null;
       customImageUrl: string | null;
+      pageviews: number;
     }>
   >`
     SELECT card."id", card."wikiTitle", card."displayTitle", card."rarity",
-      card."imageUrl", card."customImageUrl"
+      card."imageUrl", card."customImageUrl", card."pageviews"
     FROM "rotating_theme_cards" AS member
     JOIN "cards" AS card ON card."id" = member."card_id"
     WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
@@ -254,6 +257,7 @@ export async function rotatingThemeTopCards(slug: string, limit = 3): Promise<He
       customImageUrl: row.customImageUrl,
       imageUrl: row.imageUrl,
     }).url,
+    pageviews: row.pageviews,
   }));
 }
 

@@ -22,7 +22,7 @@ vi.mock('./player-provider', () => ({
   usePlayer: () => ({ coins: 100, setCoins: mocks.setCoins }),
 }));
 
-import { ThemeAlbum } from './themed-packs-panel';
+import { MostPopularCard, ThemeAlbum } from './themed-packs-panel';
 
 afterEach(() => {
   cleanup();
@@ -55,5 +55,25 @@ describe('theme album', () => {
     expect(mocks.claim).toHaveBeenCalledWith('volcanoes', 25);
     expect(onClaimed).toHaveBeenCalled();
     expect(screen.getAllByText('Claimed')).toHaveLength(2);
+  });
+});
+
+describe('most popular card', () => {
+  const card = {
+    id: 'c1',
+    wikiTitle: 'Roblox',
+    displayTitle: 'Roblox',
+    rarity: 'LEGENDARY' as const,
+    imageUrl: null,
+  };
+
+  it('names the card and how much its article is read', () => {
+    const { container } = render(<MostPopularCard card={{ ...card, pageviews: 612229 }} />);
+    expect(container.textContent).toBe('Most popular card: Roblox, 612,229 views a month.');
+  });
+
+  it('leaves the views out of an answer kept from before they were sent', () => {
+    const { container } = render(<MostPopularCard card={card} />);
+    expect(container.textContent).toBe('Most popular card: Roblox.');
   });
 });

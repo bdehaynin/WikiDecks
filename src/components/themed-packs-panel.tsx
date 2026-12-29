@@ -19,6 +19,7 @@ import {
   Check,
   Clock,
   Crown,
+  Eye,
   Layers,
   Loader2,
   LogIn,
@@ -40,6 +41,7 @@ import {
   toDisplayCard,
   withTurnstileStepUp,
   type RotatingThemeInfo,
+  type RotatingThemeCard,
   type RotationProgress,
 } from '@/lib/api-client';
 import { RARITY_LABELS } from '@/lib/scoring';
@@ -427,14 +429,8 @@ function ThemePackInfo({
   ];
   if (details?.headline) {
     facts.push({
-      Icon: Crown,
-      text: (
-        <>
-          Rarest card:{' '}
-          <span className="font-semibold text-ink">{details.headline.displayTitle}</span> (
-          {RARITY_LABELS[details.headline.rarity]}).
-        </>
-      ),
+      Icon: Eye,
+      text: <MostPopularCard card={details.headline} />,
     });
   }
 
@@ -516,6 +512,16 @@ function ThemePackInfo({
           <RarityRates rates={details.rates} />
         </PackInfoSection>
       ) : null}
+    </>
+  );
+}
+
+/** The theme's most-read article. Several cards share the top rarity, so none is "the rarest". */
+export function MostPopularCard({ card }: { card: RotatingThemeCard }) {
+  return (
+    <>
+      Most popular card: <span className="font-semibold text-ink">{card.displayTitle}</span>
+      {card.pageviews ? `, ${formatNumber(card.pageviews)} views a month` : ''}.
     </>
   );
 }
