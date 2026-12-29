@@ -2,7 +2,6 @@ import { ImageResponse } from 'next/og';
 
 import { APP_NAME } from '@/lib/brand';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
-import { rarityOddsLine } from '@/lib/packs/odds';
 import { getShareCard } from '@/lib/server/cards';
 import { artDataUrl, SHARE_SKIN, shareFonts } from '@/lib/server/share-image';
 
@@ -79,7 +78,6 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const skin = SHARE_SKIN[card.rarity];
   const title = clip(card.displayTitle, 60);
   const summary = clip(withoutEmptyBrackets(card.snippet).replace(/\s+/g, ' ').trim(), 70);
-  const odds = rarityOddsLine(card.rarity);
   const [art, logo, fonts] = await Promise.all([
     // Flagged photos stay off previews that unfurl in other apps.
     card.isSensitive ? null : artDataUrl(card.imageUrl),
@@ -209,23 +207,21 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           paddingRight: 56,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, fontSize: 25 }}>
-          <div
-            style={{
-              display: 'flex',
-              background: skin.pill,
-              border: `2px solid ${skin.frame}`,
-              color: '#ffffff',
-              fontWeight: 800,
-              padding: '7px 20px',
-              borderRadius: 999,
-              textTransform: 'uppercase',
-              letterSpacing: 2,
-            }}
-          >
-            {card.rarityLabel}
-          </div>
-          {odds ? <div style={{ display: 'flex', color: '#cbd5e1' }}>{odds}</div> : null}
+        <div
+          style={{
+            display: 'flex',
+            background: skin.pill,
+            border: `2px solid ${skin.frame}`,
+            color: '#ffffff',
+            fontSize: 25,
+            fontWeight: 800,
+            padding: '7px 20px',
+            borderRadius: 999,
+            textTransform: 'uppercase',
+            letterSpacing: 2,
+          }}
+        >
+          {card.rarityLabel}
         </div>
         <div
           style={{
