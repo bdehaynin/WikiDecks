@@ -90,6 +90,10 @@ export const HOST = {
  */
 export const SALES_TERMS_VERSION = '2026-12-16-gift';
 
+/** Said wherever the site credits Wikipedia, so nobody takes WikiDecks for one of its projects. */
+export const NOT_AFFILIATED =
+  'WikiDecks is an independent game. It is not affiliated with or endorsed by Wikipedia or the Wikimedia Foundation.';
+
 /** Date shown as "last updated" on the legal pages. */
 export const LEGAL_LAST_UPDATED = '29 December 2026';
 
