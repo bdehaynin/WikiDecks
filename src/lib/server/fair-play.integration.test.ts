@@ -207,18 +207,18 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
     };
     const before = await total();
     const bids = await Promise.allSettled([
-      placeBid(lot.id, id('old2'), 10),
-      placeBid(lot.id, id('old2'), 10),
-      placeBid(lot.id, id('old3'), 10),
+      placeBid(lot.id, id('old2'), 100),
+      placeBid(lot.id, id('old2'), 100),
+      placeBid(lot.id, id('old3'), 100),
     ]);
     expect(bids.filter((bid) => bid.status === 'fulfilled' && bid.value.kind === 'ok').length).toBe(
       1,
     );
-    expect(await total()).toBe(before - 10);
+    expect(await total()).toBe(before - 100);
     await prisma.auction.update({ where: { id: lot.id }, data: { expiresAt: new Date(0) } });
     await Promise.allSettled([1, 2, 3].map(() => settleDueAuctions(new Date())));
-    // The bid is paid out once, and the card has one new owner.
-    expect(await total()).toBe(before);
+    // The bid is paid out once, less the 5% fee, and the card has one new owner.
+    expect(await total()).toBe(before - 5);
     const sold = await prisma.auction.findUniqueOrThrow({ where: { id: lot.id } });
     const card = await prisma.userCard.findUniqueOrThrow({ where: { id: userCardId } });
     expect(sold.status).toBe('COMPLETED');
@@ -248,8 +248,8 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
     };
     const before = await coinsOf('friend');
     for (const price of [8, 8, 5_000]) await sell(price);
-    // The seller keeps every coin; only the first sale tells the market a price.
-    expect(await coinsOf('friend')).toBe(before + 5_016);
+    // The seller keeps every coin but the 5% fee (none under 20 coins); only the first sale tells the market a price.
+    expect(await coinsOf('friend')).toBe(before + 5_016 - 250);
     const prices = await prisma.marketSale.findMany({ where: { cardId: cards.COMMON! } });
     expect(prices.map((sale) => sale.price)).toEqual([8]);
   });

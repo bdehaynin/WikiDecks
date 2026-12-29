@@ -22,7 +22,7 @@ import {
   minNextBid,
   parseListingInput,
   settleOutcome,
-  splitBuyout,
+  splitSale,
   validateBid,
   type AuctionLike,
 } from './index';
@@ -383,21 +383,21 @@ describe('parseListingInput', () => {
 // Buyout fee split
 // ---------------------------------------------------------------------------
 
-describe('splitBuyout', () => {
+describe('splitSale', () => {
   it('takes 5% and credits the seller the rest', () => {
-    expect(splitBuyout(1000)).toEqual({ price: 1000, fee: 50, sellerReceives: 950 });
+    expect(splitSale(1000)).toEqual({ price: 1000, fee: 50, sellerReceives: 950 });
   });
 
   it('conserves coins: fee plus seller proceeds equal the price', () => {
     for (const price of [1, 7, 19, 100, 999, 10_000]) {
-      const split = splitBuyout(price);
+      const split = splitSale(price);
       expect(split.fee + split.sellerReceives).toBe(price);
     }
   });
 
   it('rounds the fee down so dust buyouts stay fee-free', () => {
-    expect(splitBuyout(1)).toEqual({ price: 1, fee: 0, sellerReceives: 1 });
-    expect(splitBuyout(19)).toEqual({ price: 19, fee: 0, sellerReceives: 19 });
+    expect(splitSale(1)).toEqual({ price: 1, fee: 0, sellerReceives: 1 });
+    expect(splitSale(19)).toEqual({ price: 19, fee: 0, sellerReceives: 19 });
   });
 });
 

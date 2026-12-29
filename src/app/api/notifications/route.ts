@@ -221,6 +221,7 @@ export async function GET() {
         select: {
           id: true,
           currentBid: true,
+          saleFee: true,
           updatedAt: true,
           card: { select: { displayTitle: true } },
           // Only the buyer's public username, to name them in the notice.
@@ -547,7 +548,7 @@ export async function GET() {
         id: `sale:${sale.id}`,
         kind: 'sale',
         title: `${sale.card.displayTitle} sold`,
-        detail: `${buyer} bought it for ${formatWikicoins(sale.currentBid)}. Your proceeds were added to your balance.`,
+        detail: `${buyer} bought it for ${formatWikicoins(sale.currentBid)}. You received ${formatWikicoins(sale.currentBid - sale.saleFee)}.`,
         href: '/auctions?tab=sales',
         createdAt: sale.updatedAt.toISOString(),
       });

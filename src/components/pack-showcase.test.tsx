@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ boosters: vi.fn(), open: vi.fn() }));
+const player = vi.hoisted(() => ({ proPackCredits: 0 }));
 const session = vi.hoisted(() => ({
   value: { status: 'authenticated', data: { user: { id: 'p1' } } },
 }));
@@ -17,7 +18,7 @@ const session = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('next-auth/react', () => ({ useSession: () => session.value }));
 vi.mock('./player-provider', () => ({
-  usePlayer: () => ({ coins: 500, isPro: false, isLoading: false, refresh: vi.fn() }),
+  usePlayer: () => ({ coins: 500, isPro: false, isLoading: false, refresh: vi.fn(), ...player }),
 }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 vi.mock('./turnstile-widget', () => ({
@@ -70,6 +71,7 @@ const show = async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  player.proPackCredits = 0;
   // Another player's answer empties what the page remembers of this one.
   keepAnswer('boosters', 'someone-else', null);
 });
@@ -129,6 +131,19 @@ describe('PackShowcase for a new player', () => {
     await show();
     expect(packs()).toHaveLength(ALL);
     expect(screen.queryAllByText('New packs unlocked')).toHaveLength(0);
+  });
+
+  it('shows the PRO pack a recharge came with, and keeps it on show once opened', async () => {
+    mock.boosters.mockResolvedValue(stock(3));
+    player.proPackCredits = 1;
+    const view = render(<PackShowcase themes={themes} monthlyEditions={getMonthlyEditions()} />);
+    await act(async () => {});
+    expect(packs()).toHaveLength(ALL);
+
+    player.proPackCredits = 0;
+    view.rerender(<PackShowcase themes={themes} monthlyEditions={getMonthlyEditions()} />);
+    await act(async () => {});
+    expect(packs()).toHaveLength(ALL);
   });
 
   it('still has its moment when the page was reloaded during the third pack', async () => {

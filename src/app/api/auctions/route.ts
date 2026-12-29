@@ -185,6 +185,7 @@ export async function GET(request: Request) {
           startingBid: row.startingBid,
           buyoutPrice: row.buyoutPrice,
           currentBid: row.currentBid,
+          saleFee: row.saleFee,
           highestBidderId: row.highestBidderId,
           highestBidder: row.highestBidder,
           expiresAt: row.expiresAt.toISOString(),
