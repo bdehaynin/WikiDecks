@@ -45,7 +45,10 @@ export default async function AdminTransfersPage() {
         ) : (
           <ul className="mt-2 divide-y divide-surface-border">
             {signals.map(({ players, reasons }) => (
-              <li key={players.map((player) => player.id).join(' ')} className="space-y-2 px-5 py-4">
+              <li
+                key={players.map((player) => player.id).join(' ')}
+                className="space-y-2 px-5 py-4"
+              >
                 <ul className="flex flex-wrap gap-x-6 gap-y-1">
                   {players.map((player) => (
                     <li key={player.id} className="min-w-0 text-sm text-ink-muted">

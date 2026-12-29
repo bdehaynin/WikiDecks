@@ -340,12 +340,7 @@ export async function placeBid(
       // An overpriced bid would hand another player what a gift may not. The
       // game's own lots pay nobody, so there a new player bids what they like.
       if (!options.botOnly && !auction.seller.isHouse && !auction.seller.isBot) {
-        const limit = await bidLimit(
-          tx,
-          bidderId,
-          auction.card.rarity as RarityTier,
-          new Date(),
-        );
+        const limit = await bidLimit(tx, bidderId, auction.card.rarity as RarityTier, new Date());
         if (limit !== null && Math.max(amount, maxBid ?? 0) > limit) {
           return { kind: 'over_limit', limit } as const;
         }

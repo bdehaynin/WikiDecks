@@ -14,7 +14,7 @@ import {
 
 const now = new Date('2027-02-16T12:00:00Z');
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
-const card = (rarity: 'COMMON' | 'RARE' | 'LEGENDARY', id = rarity) => ({ id, rarity });
+const card = (rarity: 'COMMON' | 'RARE' | 'LEGENDARY', id: string = rarity) => ({ id, rarity });
 const side = (coins: number, ...cards: ReturnType<typeof card>[]) => ({ coins, cards });
 
 describe('isRecentAccount', () => {

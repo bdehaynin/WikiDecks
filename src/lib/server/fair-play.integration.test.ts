@@ -98,7 +98,9 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
     expect(answers.map((answer) => answer.kind).sort()).toEqual(['gift_limit', 'gift_limit', 'ok']);
     expect(await coinsOf('main')).toBe(before + 600);
     // What was refused still waits: it can be accepted tomorrow.
-    expect(await prisma.trade.count({ where: { id: { in: tradeIds }, status: 'PENDING' } })).toBe(2);
+    expect(await prisma.trade.count({ where: { id: { in: tradeIds }, status: 'PENDING' } })).toBe(
+      2,
+    );
   });
 
   it('pays three battles a day between the same two players', async () => {
@@ -123,7 +125,14 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
             turnUserId: id('main'),
             quizzes: {},
             pending: null,
-            history: [{ attackerId: id('main'), defenderId: id('friend'), damage: 10 }],
+            history: [
+              {
+                attackerId: id('main'),
+                defenderId: id('friend'),
+                card: { id: cards.COMMON!, copyId: 'copy', title: 'Card', snippet: 'x' },
+                damage: 10,
+              },
+            ],
             winnerId: null,
             reason: null,
           },

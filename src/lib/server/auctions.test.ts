@@ -265,6 +265,13 @@ const tx = prisma as unknown as {
   marketSale: { create: ReturnType<typeof vi.fn> };
 };
 
+/** An account old enough to bid without a limit. */
+const established = {
+  isBot: false,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+};
+
 function liveAuction() {
   return {
     id: 'a-1',
@@ -285,12 +292,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
   tx.auction.findFirst.mockResolvedValue(null);
-  tx.user.findUnique.mockResolvedValue({
-    coins: 1000,
-    isBot: false,
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
-  });
+  tx.user.findUnique.mockResolvedValue({ coins: 1000, ...established });
 });
 
 describe('createListing capacity races', () => {
@@ -414,7 +416,7 @@ describe('placeBid proxy defense', () => {
     tx.auction.findUnique.mockResolvedValue(proxiedAuction());
     tx.user.updateMany.mockResolvedValue({ count: 1 });
     tx.auction.updateMany.mockResolvedValue({ count: 1 });
-    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500, ...established });
   });
 
   it('answers one raise above the challenger and keeps the rest of its ceiling', async () => {
@@ -461,7 +463,7 @@ describe('placeBid proxy defense', () => {
   });
 
   it('refuses a ceiling the challenger cannot cover', async () => {
-    tx.user.findUnique.mockResolvedValue({ coins: 200 });
+    tx.user.findUnique.mockResolvedValue({ coins: 200, ...established });
     const result = await placeBid('a-1', 'u-me', 150, 290);
     expect(result).toMatchObject({ kind: 'insufficient' });
     expect(tx.user.updateMany).not.toHaveBeenCalled();
@@ -597,7 +599,7 @@ describe('placeBid anti-sniping', () => {
   beforeEach(() => {
     tx.user.updateMany.mockResolvedValue({ count: 1 });
     tx.auction.updateMany.mockResolvedValue({ count: 1 });
-    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500, ...established });
   });
 
   it('extends the clock when bidding inside the snipe window', async () => {
@@ -632,7 +634,7 @@ describe('buyoutAuction race guard', () => {
     tx.user.updateMany.mockResolvedValue({ count: 1 });
     tx.auction.updateMany.mockResolvedValue({ count: 1 });
     vi.mocked(prisma.trade.updateMany).mockResolvedValue({ count: 0 });
-    tx.user.findUnique.mockResolvedValue({ coins: 500 });
+    tx.user.findUnique.mockResolvedValue({ coins: 500, ...established });
     expect(await buyoutAuction('a-1', 'u-me')).toMatchObject({ kind: 'ok', price: 500 });
     expect(tx.auction.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
