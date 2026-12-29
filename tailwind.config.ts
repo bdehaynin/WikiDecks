@@ -300,6 +300,11 @@ const config: Config = {
             opacity: '0',
           },
         },
+        // Packs a new player just unlocked slide in from the edges of the carousel. `translate`
+        // adds to the place `transform` gives each pack; the end is wherever that is.
+        'pack-arrive': {
+          '0%': { translate: 'var(--arrive-from) 0', opacity: '0' },
+        },
         'reward-float': {
           '0%': { transform: 'translate(-50%, 0) scale(0.8)', opacity: '0' },
           '20%': { transform: 'translate(-50%, -6px) scale(1.05)', opacity: '1' },
@@ -326,6 +331,7 @@ const config: Config = {
         'badge-pop': 'badge-pop 420ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both',
         'reward-float': 'reward-float 1.1s cubic-bezier(0.22, 1, 0.36, 1) both',
         'rise-in': 'rise-in 600ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        'pack-arrive': 'pack-arrive 900ms 350ms cubic-bezier(0.22, 1, 0.36, 1) backwards',
         'orb-drift': 'orb-drift 14s ease-in-out infinite',
         'halo-spin': 'halo-spin 9s linear infinite',
         'confetti-fall': 'confetti-fall 2.6s cubic-bezier(0.25, 0.6, 0.4, 1) both',

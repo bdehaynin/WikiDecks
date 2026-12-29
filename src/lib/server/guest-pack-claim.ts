@@ -21,9 +21,11 @@ import { createHash } from 'node:crypto';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { STANDARD_VARIANT } from '@/lib/cards/variants';
 import { GUEST_PACK_COOKIE, GUEST_PACK_MAX_AGE_SECONDS, isGuestPackToken } from '@/lib/guest-pack';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { prisma } from '@/lib/prisma';
 import { recordPackOpening } from '@/lib/server/guild-activity';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { DIRECT } from '@/lib/visit-source';
 
 export function hashGuestPackToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -51,8 +53,16 @@ export async function claimGuestPack(
       if (claimed.count === 0) return 0;
       const pack = await tx.guestPack.findUniqueOrThrow({
         where: { tokenHash },
-        select: { cardIds: true, shiny: true },
+        select: { cardIds: true, shiny: true, source: true },
       });
+      // The page forgets where a visit came from once it is reloaded or closed, and the
+      // cards wait for weeks: the link that brought the first pack keeps the credit.
+      if (pack.source && pack.source !== DIRECT) {
+        await tx.user.updateMany({
+          where: { id: userId, signupSource: DIRECT },
+          data: { signupSource: pack.source },
+        });
+      }
       // A card can leave the catalogue while it waits.
       const known = new Set(
         (await tx.card.findMany({ where: { id: { in: pack.cardIds } }, select: { id: true } })).map(
@@ -72,7 +82,7 @@ export async function claimGuestPack(
       await tx.user.update({
         where: { id: userId },
         // The date matters as much as the count: without one the stock reads as full.
-        data: { freeBoosters: BOOSTER_CAP - 1, lastPackRefillAt: now },
+        data: { freeBoosters: BOOSTER_CAP - 1, lastPackRefillAt: now, ...COUNT_OPENED_PACK },
       });
       await markFirstPulls(tx, userId, slots, now);
       await tx.userCard.createMany({ data: copies.data });

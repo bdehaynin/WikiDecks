@@ -9,6 +9,9 @@
  * `lib/server/guest-pack-claim.ts`), so nothing here moves money or stock.
  * A per-address limit stands in for the security check, which would come
  * before the visitor has seen a single card.
+ *
+ * Body, optional: `{ "source": "link:name" }`, kept with the pack so the account
+ * that takes the cards still counts for the link that brought it.
  */
 
 import { cookies } from 'next/headers';
@@ -18,8 +21,10 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { GUEST_PACK_COOKIE, GUEST_PACK_MAX_AGE_SECONDS } from '@/lib/guest-pack';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openGuestPack, readGuestPack } from '@/lib/server/guest-packs';
+import { readBody } from '@/lib/server/read-body';
 import { timedRoute } from '@/lib/server/request-timing';
 import { guestPackLimiter } from '@/lib/server/shared-rate-limit';
+import { validSource } from '@/lib/visit-source';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +56,8 @@ export const POST = timedRoute('pack.guest', async (request, timer) => {
   }
   timer.mark('guard');
 
-  const opened = await openGuestPack();
+  const body = (await readBody(request).catch(() => null)) as { source?: unknown } | null;
+  const opened = await openGuestPack(validSource(body?.source));
   if (!opened) return fail('No cards are available right now. Try again soon.', 503, 'NO_CARDS');
   timer.mark('draw');
 

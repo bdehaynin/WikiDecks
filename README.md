@@ -675,7 +675,8 @@ The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron
 Opening spends one under optimistic concurrency, requires a Turnstile token
 (`400` missing / `403` rejected), and mints 5 cards on the official drop
 rates below with a guaranteed Uncommon-or-better floor. `429` when empty (with
-`nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt }`.
+`nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt,
+packsToUnlock }`.
 When the stored anchor is missing or unusable (pre-stockpile rows), the
 read persists the reconciled anchor best-effort - otherwise the timer
 would reset on every reload and 0/10 could never accrue.
@@ -684,6 +685,12 @@ At 0/10 the stage swaps the Open action for a prominent PRO upgrade card
 auctions) with the one-time Stripe restock as the secondary action. Balance
 and refill clock live in `users.freeBoosters` / `lastPackRefillAt`, written
 only by spends, recharges and signup (10/10) - no login path resets them.
+
+New players see only the Standard Booster on `/pack` until they have opened 3
+packs ([`src/lib/pack-unlock.ts`](src/lib/pack-unlock.ts)). `users.packsOpened`
+counts every pack of every kind in the transaction that grants its cards;
+`packsToUnlock` is what is left (0 = everything shows, always so for PRO).
+This only decides what the page shows: the opening routes do not refuse.
 
 ### WikiMasters-matched drop rates (Standard Booster, per card)
 
