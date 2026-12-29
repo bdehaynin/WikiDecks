@@ -6,6 +6,11 @@ import {
   BOT_COIN_CEILING,
   BOT_LISTING_MAX_HOURS,
   BOT_LISTING_MIN_HOURS,
+  BOT_LISTING_MIX,
+  type BotSellableCopy,
+  botListingKind,
+  isWellKnown,
+  planBotListings,
   botRosterName,
   botAcceptsTrade,
   BOT_DAILY_TRADES_PER_PLAYER,
@@ -201,6 +206,120 @@ describe('botListingHours', () => {
   it('closes lots opened together at different moments', () => {
     // Whole hours gave both of these the same countdown.
     expect(botListingHours(() => 0.5)).not.toBe(botListingHours(() => 0.501));
+  });
+});
+
+describe('isWellKnown', () => {
+  const card = {
+    rarity: 'SUPER_RARE' as const,
+    pageviews: 20_000,
+    articleBytes: 80_000,
+    title: 'Pencil',
+    snippet: 'Writing implement',
+  };
+
+  it('wants both many views and a long article', () => {
+    expect(isWellKnown(card)).toBe(true);
+    expect(isWellKnown({ ...card, pageviews: 9_000 })).toBe(false);
+    expect(isWellKnown({ ...card, articleBytes: 12_000 })).toBe(false);
+    expect(isWellKnown({ ...card, articleBytes: null })).toBe(false);
+  });
+
+  it('asks more views of a living person', () => {
+    const person = { ...card, title: 'Someone', snippet: 'American actor (born 1980)' };
+    expect(isWellKnown(person)).toBe(false);
+    expect(isWellKnown({ ...person, rarity: 'ULTRA_RARE', pageviews: 60_000 })).toBe(true);
+    expect(isWellKnown({ ...person, snippet: 'English poet (1809–1892)' })).toBe(true);
+  });
+
+  it('skips lists and dated events, and every tier below Super Rare', () => {
+    expect(isWellKnown({ ...card, title: 'List of motor yachts by length' })).toBe(false);
+    expect(isWellKnown({ ...card, title: '2026 Ohio gubernatorial election' })).toBe(false);
+    expect(isWellKnown({ ...card, title: 'Some Show season 27' })).toBe(false);
+    expect(isWellKnown({ ...card, title: '12 Angry Men' })).toBe(true);
+    expect(isWellKnown({ ...card, rarity: 'RARE' })).toBe(false);
+  });
+});
+
+describe('BOT_LISTING_MIX', () => {
+  const share = (fits: (entry: (typeof BOT_LISTING_MIX)[number]) => boolean) =>
+    BOT_LISTING_MIX.filter(fits).reduce((sum, entry) => sum + entry.share, 0);
+
+  it('covers every tier and adds up to one', () => {
+    expect(share(() => true)).toBeCloseTo(1);
+    expect(new Set(BOT_LISTING_MIX.map((entry) => entry.tier)).size).toBe(6);
+  });
+
+  it('lists many well-known cards without filling the market with top tiers', () => {
+    expect(share((entry) => entry.known)).toBeGreaterThanOrEqual(0.6);
+    expect(
+      share((entry) => entry.tier === 'ULTRA_RARE' || entry.tier === 'LEGENDARY'),
+    ).toBeLessThanOrEqual(0.25);
+  });
+
+  it('draws the first and last kinds at the ends of the roll', () => {
+    expect(botListingKind(() => 0)).toEqual({ tier: 'LEGENDARY', known: true });
+    expect(botListingKind(() => 0.999999)).toEqual({ tier: 'COMMON', known: false });
+  });
+});
+
+describe('planBotListings', () => {
+  const copy = (copyId: string, tier: BotSellableCopy['tier'], known = false) => ({
+    copyId,
+    cardId: `card-${copyId}`,
+    tier,
+    known,
+  });
+
+  it('gives a wanted kind to the seller that holds it', () => {
+    const plans = planBotListings(
+      [
+        { botId: 'a', copies: [copy('a1', 'COMMON')] },
+        { botId: 'b', copies: [copy('b1', 'COMMON'), copy('b2', 'LEGENDARY', true)] },
+      ],
+      [
+        { tier: 'COMMON', known: false },
+        { tier: 'LEGENDARY', known: true },
+      ],
+      () => 0,
+    );
+    expect(plans.map((plan) => [plan.botId, plan.copy?.copyId])).toEqual([
+      ['b', 'b2'],
+      ['a', 'a1'],
+    ]);
+  });
+
+  it('asks for a new card only when no seller holds a well-known one', () => {
+    const plans = planBotListings(
+      [{ botId: 'a', copies: [copy('a1', 'SUPER_RARE')] }],
+      [{ tier: 'SUPER_RARE', known: true }],
+      () => 0,
+    );
+    expect(plans).toEqual([{ botId: 'a', copy: null, kind: { tier: 'SUPER_RARE', known: true } }]);
+  });
+
+  it('falls back to another ordinary card, never to a well-known one', () => {
+    const wanted = [{ tier: 'RARE' as const, known: false }];
+    const fallback = planBotListings([{ botId: 'a', copies: [copy('a1', 'PC')] }], wanted, () => 0);
+    expect(fallback[0]?.copy?.copyId).toBe('a1');
+    const none = planBotListings(
+      [{ botId: 'a', copies: [copy('a1', 'LEGENDARY', true)] }],
+      wanted,
+      () => 0,
+    );
+    expect(none).toEqual([]);
+  });
+
+  it('never plans two lots for one seller', () => {
+    const plans = planBotListings(
+      [{ botId: 'a', copies: [copy('a1', 'COMMON'), copy('a2', 'PC')] }],
+      [
+        { tier: 'COMMON', known: false },
+        { tier: 'PC', known: false },
+      ],
+      () => 0,
+    );
+    expect(plans).toHaveLength(1);
   });
 });
 

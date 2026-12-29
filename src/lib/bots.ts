@@ -21,6 +21,12 @@
  *   around each card's own value (`botCardValue`), which spreads within a
  *   range for its rarity, a little under it to open. A few bots
  *   start with an Ultra Rare or a Legendary, so the market shows every tier.
+ * - A market worth browsing: about two thirds of the lots bots list are cards on
+ *   well-known subjects (`isWellKnown`), most of them Super Rares, and the
+ *   rest are ordinary cards of every price (`BOT_LISTING_MIX`), so a visitor
+ *   recognises plenty of names and a new player still finds cheap lots. When
+ *   no bot at hand holds a well-known card of the wanted tier, one gets it
+ *   from the catalogue, like a card out of a pack. Prices do not change.
  * - Out of every ranking: the Hall of Fame, guild boards and weekly boards
  *   (`guildScoringDisabled`), the battle ladder (bot battles are unrated),
  *   monthly rewards. A player's purchase of a bot's lot counts in the market
@@ -298,6 +304,127 @@ export function botLastCallPrice(input: {
 export function botListingPrices(value: number, random: () => number): { startingBid: number } {
   const startingBid = Math.max(1, Math.round(value * (0.75 + 0.2 * random())));
   return { startingBid };
+}
+
+/** Monthly views a card needs to count as well known. */
+export const WELL_KNOWN_MIN_VIEWS = 15_000;
+/** The same for a living person, whose views are often a week's news. */
+export const WELL_KNOWN_LIVING_MIN_VIEWS = 50_000;
+/** Marks a living person in a card's one-line description: "(born 1980)". */
+export const WELL_KNOWN_LIVING_MARK = '\\(born ';
+/** Article length (bytes) a well-known card needs, per tier. */
+export const WELL_KNOWN_MIN_BYTES: Readonly<Partial<Record<RarityTier, number>>> = {
+  SUPER_RARE: 50_000,
+  ULTRA_RARE: 40_000,
+  LEGENDARY: 40_000,
+};
+/** Titles nobody would call a subject they know: lists, "2026 X election", "X season 8". */
+export const WELL_KNOWN_TITLE_SKIP = '^(List of|Lists of|[0-9]{4})|season [0-9]+$';
+
+/**
+ * Whether many visitors would recognise a card's subject. Views alone also
+ * catch a week's news or a minor name; a long article on top of them means
+ * people have written about the subject for years. The same rule is written
+ * in SQL in `drawWellKnownCards` (`lib/server/bots.ts`).
+ */
+export function isWellKnown(card: {
+  rarity: RarityTier;
+  pageviews: number;
+  articleBytes: number | null;
+  title: string;
+  snippet: string;
+}): boolean {
+  const minBytes = WELL_KNOWN_MIN_BYTES[card.rarity];
+  if (minBytes === undefined) return false;
+  const living = new RegExp(WELL_KNOWN_LIVING_MARK).test(card.snippet);
+  const minViews = living ? WELL_KNOWN_LIVING_MIN_VIEWS : WELL_KNOWN_MIN_VIEWS;
+  if ((card.articleBytes ?? 0) < minBytes || card.pageviews < minViews) return false;
+  return !new RegExp(WELL_KNOWN_TITLE_SKIP).test(card.title);
+}
+
+/** One kind of lot bots list: a tier, and whether it must be well known. */
+export interface BotListingKind {
+  tier: RarityTier;
+  known: boolean;
+}
+
+/**
+ * What bots list, as shares of their new lots (they sum to 1). The owner
+ * asked for a large share of well-known cards, but of every rarity: a market
+ * of only Ultra Rares and Legendaries would look odd.
+ */
+export const BOT_LISTING_MIX: readonly (BotListingKind & { share: number })[] = [
+  { tier: 'LEGENDARY', known: true, share: 0.03 },
+  { tier: 'ULTRA_RARE', known: true, share: 0.12 },
+  { tier: 'SUPER_RARE', known: true, share: 0.49 },
+  { tier: 'RARE', known: false, share: 0.13 },
+  { tier: 'PC', known: false, share: 0.12 },
+  { tier: 'COMMON', known: false, share: 0.11 },
+];
+
+/** The kind of one new lot, drawn from `BOT_LISTING_MIX`. */
+export function botListingKind(random: () => number): BotListingKind {
+  let roll = random();
+  for (const { tier, known, share } of BOT_LISTING_MIX) {
+    if (roll < share) return { tier, known };
+    roll -= share;
+  }
+  const last = BOT_LISTING_MIX[BOT_LISTING_MIX.length - 1]!;
+  return { tier: last.tier, known: last.known };
+}
+
+/** A copy a bot could list now. */
+export interface BotSellableCopy extends BotListingKind {
+  copyId: string;
+  cardId: string;
+}
+
+/** One planned lot: a copy the bot holds, or a well-known card it must get. */
+export interface BotListingPlan {
+  botId: string;
+  copy: BotSellableCopy | null;
+  kind: BotListingKind;
+}
+
+/**
+ * Shares the wanted kinds out between the sellers, one lot each. Kinds are
+ * served in the order of `BOT_LISTING_MIX`, rarest first, and each goes to a
+ * seller that already holds such a card, so few new cards are needed. A
+ * well-known kind nobody holds is planned with no copy (the caller draws the
+ * card); an ordinary one falls back to any ordinary copy, or is dropped.
+ */
+export function planBotListings(
+  sellers: readonly { botId: string; copies: readonly BotSellableCopy[] }[],
+  wanted: readonly BotListingKind[],
+  random: () => number,
+): BotListingPlan[] {
+  const free = [...sellers];
+  const plans: BotListingPlan[] = [];
+  const unmet: BotListingKind[] = [];
+  const assign = (kind: BotListingKind, fits: (copy: BotSellableCopy) => boolean): boolean => {
+    const index = free.findIndex((seller) => seller.copies.some(fits));
+    if (index < 0) return false;
+    const [seller] = free.splice(index, 1);
+    const copies = seller!.copies.filter(fits);
+    const copy = copies[Math.floor(random() * copies.length)]!;
+    plans.push({ botId: seller!.botId, copy, kind });
+    return true;
+  };
+  const order = (kind: BotListingKind) =>
+    BOT_LISTING_MIX.findIndex((entry) => entry.tier === kind.tier && entry.known === kind.known);
+  for (const kind of [...wanted].sort((a, b) => order(a) - order(b))) {
+    const exact = (copy: BotSellableCopy) => copy.tier === kind.tier && copy.known === kind.known;
+    if (!assign(kind, exact)) unmet.push(kind);
+  }
+  for (const kind of unmet) {
+    if (!kind.known) {
+      assign(kind, (copy) => !copy.known);
+      continue;
+    }
+    const seller = free.pop();
+    if (seller) plans.push({ botId: seller.botId, copy: null, kind });
+  }
+  return plans;
 }
 
 /** Coin change the daily routine applies to one bot (positive mints). */
