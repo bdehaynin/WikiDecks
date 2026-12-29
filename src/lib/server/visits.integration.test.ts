@@ -1,0 +1,167 @@
+/** Opt-in: point VISITS_TEST_DATABASE_URL at an isolated disposable branch. */
+import { createHash, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { prisma } from '@/lib/prisma';
+import { recordGuildActivity, recordPackOpening } from './guild-activity';
+import { claimGuestPack } from './guest-pack-claim';
+import { countVisit, visitStats } from './visits';
+
+vi.mock('server-only', () => ({}));
+
+const HOUR_MS = 60 * 60 * 1000;
+
+describe.skipIf(!process.env.VISITS_TEST_DATABASE_URL)('visit numbers with real PostgreSQL', () => {
+  const tag = randomUUID().slice(0, 8);
+  const rarran = `link:rarran-${tag}`;
+  const dex = `ad:dex-${tag}`;
+  const dan = `link:dan-${tag}`;
+  const userIds: string[] = [];
+  const token = createHash('sha256').update(tag).digest('base64url');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  let cardId = '';
+
+  async function signup(
+    source: string | null,
+    { hoursAgo = 1, ...extra }: { hoursAgo?: number } & Record<string, unknown> = {},
+  ): Promise<string> {
+    const name = randomUUID().slice(0, 12);
+    const { id } = await prisma.user.create({
+      data: {
+        username: name,
+        email: `${name}@example.invalid`,
+        signupSource: source,
+        createdAt: new Date(Date.now() - hoursAgo * HOUR_MS),
+        ...extra,
+      },
+      select: { id: true },
+    });
+    userIds.push(id);
+    return id;
+  }
+
+  const numbers = async (source: string) =>
+    (await visitStats(30)).sources.find((row) => row.source === source);
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = process.env.VISITS_TEST_DATABASE_URL;
+    cardId = (await prisma.card.findFirstOrThrow({ select: { id: true } })).id;
+  });
+
+  afterAll(async () => {
+    await prisma.guestPack.deleteMany({ where: { tokenHash } });
+    await prisma.visitCount.deleteMany({ where: { source: { endsWith: tag } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.$disconnect();
+  });
+
+  async function battle(challengerId: string, opponentId: string, change = {}): Promise<void> {
+    const { status = 'completed', ...state } = { history: [{}], ...change } as { status?: string };
+    await prisma.wikiBattle.create({
+      data: {
+        challengerId,
+        opponentId,
+        status,
+        state: { winnerId: challengerId, ...state },
+        expiresAt: new Date(),
+      },
+    });
+  }
+  const trade = (senderId: string, receiverId: string, status: string) =>
+    prisma.trade.create({ data: { senderId, receiverId, status } });
+  const party = (memberIds: string[], status: string) =>
+    prisma.wikiParty.create({
+      data: {
+        code: randomUUID().slice(0, 6),
+        hostId: memberIds[0]!,
+        creatorId: memberIds[0]!,
+        memberIds,
+        status,
+        state: {},
+        expiresAt: new Date(),
+      },
+    });
+
+  it('counts one first pack per person, free, bought or tried before signing up', async () => {
+    // Three visitors; one opened a pack without an account and then signed up.
+    for (let i = 0; i < 3; i += 1) await countVisit('visit', rarran);
+    await countVisit('first_pack', rarran);
+    await prisma.guestPack.create({ data: { tokenHash, cardIds: [cardId], shiny: [false] } });
+    const triedFirst = await signup(rarran);
+    expect(await claimGuestPack(triedFirst, token)).toBe(1);
+    // Later packs of the same player change nothing.
+    await prisma.$transaction((tx) => recordPackOpening(tx, triedFirst));
+    expect(await numbers(rarran)).toMatchObject({ visits: 3, firstPacks: 1, signups: 1 });
+
+    const free = await signup(rarran);
+    await prisma.$transaction(async (tx) => {
+      await recordPackOpening(tx, free);
+      await recordPackOpening(tx, free);
+    });
+    const buy = (userId: string) =>
+      prisma.packPurchase.create({
+        data: { userId, packId: 'standard', seed: randomUUID(), cost: 100 },
+      });
+    await buy(await signup(rarran));
+    await buy(free);
+    expect(await numbers(rarran)).toMatchObject({ firstPacks: 3, signups: 3 });
+
+    // Never opened one: points from a battle are not a pack.
+    const fought = await signup(rarran);
+    await prisma.$transaction((tx) => recordGuildActivity(tx, fought, `test:${tag}`, 'BATTLE', 10));
+    expect(await numbers(rarran)).toMatchObject({ firstPacks: 3, signups: 4, social: 0 });
+  });
+
+  it('tells per link who came back the next day and a week later', async () => {
+    await signup(dex, { hoursAgo: 24 * 10, cameBackDay1: true, cameBackDay7: true });
+    await signup(dex, { hoursAgo: 72, cameBackDay1: true });
+    await signup(dex, { hoursAgo: 72 });
+    // Too recent to tell: not in the "of" number.
+    await signup(dex, { hoursAgo: 30, cameBackDay1: true });
+    expect(await numbers(dex)).toMatchObject({
+      signups: 4,
+      day1: 2,
+      day1Of: 3,
+      day7: 1,
+      day7Of: 1,
+    });
+  });
+
+  it('counts players who finished a trade or a battle with a real player, once each', async () => {
+    const friend = await signup(null);
+    const bot = await signup(null, { isBot: true });
+    const house = await signup(null, { isHouse: true });
+
+    const sent = await signup(dan);
+    await trade(sent, friend, 'ACCEPTED');
+    await trade(sent, friend, 'ACCEPTED');
+    await battle(sent, friend);
+    await trade(friend, await signup(dan), 'ACCEPTED');
+    await battle(await signup(dan), friend);
+    await battle(friend, await signup(dan));
+    await party([friend, await signup(dan)], 'finished');
+    expect(await numbers(dan)).toMatchObject({ signups: 5, social: 5 });
+
+    // None of these is a finished game with a person.
+    await trade(await signup(dan), friend, 'PENDING');
+    await trade(await signup(dan), friend, 'CANCELLED');
+    await battle(await signup(dan), bot);
+    await battle(await signup(dan), house);
+    await battle(await signup(dan), friend, { status: 'active' });
+    await battle(await signup(dan), friend, { history: [], reason: 'forfeit' });
+    await party([await signup(dan), bot], 'finished');
+    await party([await signup(dan)], 'finished');
+    await party([await signup(dan), friend], 'cancelled');
+    expect(await numbers(dan)).toMatchObject({ signups: 14, social: 5 });
+  });
+
+  it('leaves out the owner, bots and test links', async () => {
+    const name = `link:left-out-${tag}`;
+    const owner = await signup(name);
+    await signup(name, { isBot: true });
+    await signup('link:test');
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: owner } });
+    const { sources } = await visitStats(30, [email]);
+    expect(sources.some(({ source }) => source === name || source === 'link:test')).toBe(false);
+  });
+});

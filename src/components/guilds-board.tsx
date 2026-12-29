@@ -75,7 +75,7 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
       <BoardRules
         summary={`Guilds with ${formatNumber(WEEKLY_REWARD_MIN_PLAYERS)}+ players score what their members do this week. Resets every Monday at 00:00 UTC.`}
       >
-        <p>{battlePointsText()}, plus auction income and gifted cards.</p>
+        <p>{battlePointsText()}, plus auction sales and gifted cards.</p>
         <p>The top three guilds pay every player who scored for them that week.</p>
       </BoardRules>
     </section>

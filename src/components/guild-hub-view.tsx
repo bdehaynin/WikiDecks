@@ -45,6 +45,7 @@ import { timeAgo } from '@/lib/friends-feed';
 import { UserAvatar } from './user-avatar';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { SALE_POINTS_DAILY_LIMIT } from '@/lib/fair-play';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
@@ -896,10 +897,14 @@ export function GuildHubDashboard({
           <BoardRules summary="Scores reset every Monday at 00:00 UTC.">
             <ul className="list-disc space-y-1 pl-5">
               <li>Battle win: 500 points, or 100 against a player run by the game.</li>
-              <li>Auction sale: 1 point for each WikiCoin earned.</li>
+              <li>
+                Auction sale: 1 point for each WikiCoin, up to twice the card&apos;s usual price and{' '}
+                {formatNumber(SALE_POINTS_DAILY_LIMIT)} points a day. One sale a week to the same
+                player counts.
+              </li>
               <li>
                 Gifted card: Common 100, Uncommon 200, Rare 300, Super Rare 500, Ultra Rare 1,000,
-                Legendary 2,000.
+                Legendary 2,000. No points if the player already has the card.
               </li>
               <li>
                 Each week the top three guilds with at least 3 players pay 100, 50 or 25 WikiCoins
