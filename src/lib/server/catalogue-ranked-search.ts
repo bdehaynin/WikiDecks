@@ -21,7 +21,7 @@ import {
   type TitleFit,
 } from '@/lib/search-rank';
 import { cardSearch, likeLiteral, plainText, searchesInside, typedText } from '@/lib/search-text';
-import { nicknameOf, otherNames } from '@/lib/search-nicknames';
+import { nicknameOf, otherNames, shortens } from '@/lib/search-nicknames';
 import { spellingCorrector, type KnownTitle } from '@/lib/spelling';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse-chunks';
 import { withinTime } from './catalogue-search';
@@ -342,7 +342,9 @@ async function readMeanings(typed: string, snapshotId: string | null): Promise<M
   if (same.length) return same;
   if (good.length && !ABBREVIATION.test(typed)) return [];
   const redirect = await redirectOf(typed);
-  if (redirect) return [{ text: redirect, guessed: false }];
+  // "cia" is the agency although Ciara starts like it; "napol" is Napoleon being typed, not Naples.
+  if (redirect && (!good.length || shortens(typed, redirect)))
+    return [{ text: redirect, guessed: false }];
   // "Newag" is a small town, not a misspelling of something better known.
   const real = articles.some(
     (one) =>

@@ -118,6 +118,16 @@ describe('what a search means', () => {
     expect(await titles('queen b', [], null)).toEqual(['Beyoncé']);
   });
 
+  it('lets a word being typed be, unless it is an abbreviation', async () => {
+    reads.mockResolvedValueOnce([card('Napoleon', 336_000, 'LEGENDARY')] as never);
+    vi.mocked(redirectOf).mockResolvedValueOnce('Naples');
+    expect(await titles('napo', [], null)).toEqual(['Napoleon']);
+    reads.mockResolvedValueOnce([card('Ciara', 90_000)] as never);
+    reads.mockResolvedValueOnce([card('Central Intelligence Agency', 80_000)] as never);
+    vi.mocked(redirectOf).mockResolvedValueOnce('Central Intelligence Agency');
+    expect(await titles('cia', [], null)).toEqual(['Central Intelligence Agency']);
+  });
+
   it('corrects a misspelling, but not a word that is in a title', async () => {
     holding(card('Albert Einstein', 300_000), card('Rome', 100_000), card('Romo', 5_000));
     expect(await titles('einstien', [], null)).toEqual(['Albert Einstein']);

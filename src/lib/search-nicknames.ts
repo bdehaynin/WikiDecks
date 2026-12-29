@@ -139,3 +139,16 @@ export function otherNames(search: string): string[] {
   const series = nicknameOf(search);
   return [series, otherNumerals(series ?? search)].filter((name) => name !== null);
 }
+
+/** Whether a search is made of the first letters of a title's words: "fbi", "cia". */
+export function shortens(search: string, title: string): boolean {
+  const initials = plainText(title)
+    .split(' ')
+    .map((word) => word[0] ?? '');
+  let next = 0;
+  for (const letter of plainText(search).replaceAll(' ', '')) {
+    next = initials.indexOf(letter, next) + 1;
+    if (!next) return false;
+  }
+  return true;
+}
