@@ -277,7 +277,7 @@ describe('CardDetailsModal details', () => {
     const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
     const view = render(<CardDetailsModal card={testCard(firstPull)} {...props} />);
     const facts = screen.getByLabelText('Article metrics');
-    expect(facts.textContent).toContain('First pulled by: MC_Smooth · Dec 28, 2026');
+    expect(facts.textContent).toMatch(/First pulled by: MC_Smooth$/);
     const link = within(facts).getByRole('link', { name: 'MC_Smooth' });
     expect(link.getAttribute('href')).toBe('/profile?userId=u-1');
     expect(link.getAttribute('target')).toBeNull();

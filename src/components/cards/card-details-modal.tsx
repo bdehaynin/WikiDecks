@@ -772,12 +772,6 @@ export function CardDetailsModal({
                               {/* Accounts deleted before nicknames were kept left none. */}
                               {card.firstPulledByUsername ?? 'Deleted player'}
                             </Link>
-                            <span className="whitespace-nowrap">
-                              {' · '}
-                              {new Date(card.firstPulledAt).toLocaleDateString('en-US', {
-                                dateStyle: 'medium',
-                              })}
-                            </span>
                           </dd>
                         </div>
                       ) : null}
