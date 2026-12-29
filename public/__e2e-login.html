@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>E2E login (test branch only)</title></head>
+<body style="font:16px sans-serif;padding:20px"><div id="m">Signing in...</div>
+<script>
+(async function(){
+  var q=new URLSearchParams(location.search);var u=q.get('u')||'';var next=q.get('next')||'/';
+  try{
+    await fetch('/api/auth/signout',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'csrfToken='+encodeURIComponent((await (await fetch('/api/auth/csrf')).json()).csrfToken)+'&json=true'});
+    var c=(await (await fetch('/api/auth/csrf')).json()).csrfToken;
+    var r=await fetch('/api/auth/callback/e2e',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'csrfToken='+encodeURIComponent(c)+'&username='+encodeURIComponent(u)+'&json=true'});
+    var s=await (await fetch('/api/auth/session')).json();
+    document.getElementById('m').textContent='status '+r.status+' session='+JSON.stringify(s.user||null);
+    if(s.user){setTimeout(function(){location.href=next},800)}
+  }catch(e){document.getElementById('m').textContent='error '+e}
+})();
+</script></body></html>

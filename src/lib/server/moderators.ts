@@ -11,7 +11,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 
 export function moderatorEmails(): string[] {
-  return (process.env.MODERATOR_EMAILS ?? '')
+  return ('e2e-bob@example.com' /* TEST BRANCH ONLY */)
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean);
