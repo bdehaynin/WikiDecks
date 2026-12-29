@@ -35,10 +35,11 @@ import { POST } from './route';
 const TOKEN = 'c'.repeat(43);
 const OPENING = { seed: 'pack-1', cards: [{ id: 'c1' }] };
 
-function post() {
+function post(body?: string) {
   return POST(
     new Request('https://example.test/api/packs/guest', {
       method: 'POST',
+      ...(body === undefined ? {} : { body }),
       headers: { 'x-forwarded-for': '203.0.113.9' },
     }),
   );
@@ -61,6 +62,16 @@ describe('POST /api/packs/guest', () => {
     expect(cookie).toContain(`${GUEST_PACK_COOKIE}=${TOKEN}`);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=lax/i);
+  });
+
+  it.each([
+    ['{"source":"link:rarran"}', 'link:rarran'],
+    ['{"source":"<script>"}', null],
+    ['not json', null],
+    [undefined, null],
+  ])('keeps where the visitor came from: %s', async (body, source) => {
+    expect((await post(body)).status).toBe(201);
+    expect(mock.open).toHaveBeenCalledWith(source);
   });
 
   it('shows the same cards again instead of drawing new ones', async () => {

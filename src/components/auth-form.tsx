@@ -101,6 +101,9 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
+  // The email of an account request whose answer never came, or whose sign-in failed: the
+  // account may exist, so the next try signs in first instead of saying the email is taken.
+  const maybeCreated = useRef<string | null>(null);
   // Single-use bot token for registration. Bumped after a rejected attempt
   // so the next try solves a fresh challenge.
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
@@ -177,8 +180,24 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
     }
     setPending(true);
 
+    const enter = () =>
+      signIn('credentials', {
+        email,
+        password,
+        redirect: false,
+        // NextAuth requires a trusted origin for credential sign-in from the
+        // browser; this is the documented value when not running on Vercel.
+        callbackUrl,
+      });
+
     try {
-      if (isRegister) {
+      let result =
+        isRegister && maybeCreated.current === email.trim().toLowerCase()
+          ? await enter()
+          : undefined;
+
+      if (isRegister && (!result || result.error)) {
+        maybeCreated.current = email.trim().toLowerCase();
         const response = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -197,6 +216,8 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
         };
 
         if (!response.ok) {
+          // A refusal is an answer: nothing was created. A server error says nothing.
+          if (response.status < 500) maybeCreated.current = null;
           const message = data.error ?? 'Could not create your account.';
           if (data.field === 'email' || data.field === 'username' || data.field === 'password') {
             setFieldErrors({ [data.field]: message });
@@ -207,16 +228,10 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
           setTurnstileSignal((signal) => signal + 1);
           return;
         }
+        result = undefined;
       }
 
-      const result = await signIn('credentials', {
-        email,
-        password,
-        redirect: false,
-        // NextAuth requires a trusted origin for credential sign-in from the
-        // browser; this is the documented value when not running on Vercel.
-        callbackUrl,
-      });
+      result ??= await enter();
 
       if (result?.error) {
         // Deliberately vague: the server returns the same message for an
@@ -242,6 +257,8 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
       window.location.assign(callbackUrl);
     } catch {
       setError('Something went wrong. Please try again.');
+      // The request may have spent the security check even though no answer came back.
+      setTurnstileSignal((signal) => signal + 1);
     } finally {
       setPending(false);
     }

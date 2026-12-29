@@ -329,3 +329,7 @@ One line each, newest last.
 - 2026-12-29: Wikipedia's own link list holds the boxes at the foot of a page, so Hitler "linked" to Bill Gates (both Time
   Person of the Year). Read links from the article's source (`readArticleLinks`). A busy Wikipedia search answers 200
   with only an `error`: require `query` in the schema, or an empty answer is cached as real.
+- 2026-12-29: a visitor's source lived in the page's memory, so a sign-up after a reload counted as "direct". Keep what must
+  outlast the page in the database (`guest_packs.source`): the privacy page promises nothing is stored on the device.
+- 2026-12-29: an account request whose answer is lost may still have created the account, and a second try said "email already
+  exists". After no answer, sign in first (`maybeCreated` in `auth-form.tsx`).

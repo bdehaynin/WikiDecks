@@ -54,6 +54,61 @@ describe('cards waiting from a first pack', () => {
   });
 });
 
+describe('an account request that got no answer', () => {
+  function submit() {
+    fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);
+  }
+  function fill() {
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'ada' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
+  }
+
+  it('signs in on the next try when the account was created after all', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('cut'));
+    render(<AuthForm mode="register" guestCards={5} />);
+    fill();
+    submit();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/try again/);
+    expect(signIn).not.toHaveBeenCalled();
+
+    signIn.mockResolvedValue({ error: undefined });
+    submit();
+    await vi.waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the account again when there is none', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('cut'));
+    render(<AuthForm mode="register" />);
+    fill();
+    submit();
+    await screen.findByRole('alert');
+
+    signIn.mockResolvedValueOnce({ error: 'CredentialsSignin' }).mockResolvedValue({});
+    send.mockResolvedValueOnce(Response.json({ user: {} }, { status: 201 }));
+    submit();
+    await vi.waitFor(() => expect(signIn).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('still says when an email belongs to someone else', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json(
+        { error: 'An account with that email already exists.', field: 'email' },
+        { status: 409 },
+      ),
+    );
+    render(<AuthForm mode="register" />);
+    fill();
+    submit();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/already exists/);
+    submit();
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    expect(signIn).not.toHaveBeenCalled();
+  });
+});
+
 describe('a suspended account', () => {
   it('reads why and until when after the right password, and how to answer', async () => {
     signIn.mockResolvedValue({ error: `SUSPENDED.cheating.${Date.UTC(2027, 0, 5, 12)}` });

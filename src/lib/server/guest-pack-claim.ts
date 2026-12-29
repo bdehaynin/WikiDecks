@@ -24,6 +24,7 @@ import { GUEST_PACK_COOKIE, GUEST_PACK_MAX_AGE_SECONDS, isGuestPackToken } from 
 import { prisma } from '@/lib/prisma';
 import { recordPackOpening } from '@/lib/server/guild-activity';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { DIRECT } from '@/lib/visit-source';
 
 export function hashGuestPackToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -51,8 +52,16 @@ export async function claimGuestPack(
       if (claimed.count === 0) return 0;
       const pack = await tx.guestPack.findUniqueOrThrow({
         where: { tokenHash },
-        select: { cardIds: true, shiny: true },
+        select: { cardIds: true, shiny: true, source: true },
       });
+      // The page forgets where a visit came from once it is reloaded or closed, and the
+      // cards wait for weeks: the link that brought the first pack keeps the credit.
+      if (pack.source && pack.source !== DIRECT) {
+        await tx.user.updateMany({
+          where: { id: userId, signupSource: DIRECT },
+          data: { signupSource: pack.source },
+        });
+      }
       // A card can leave the catalogue while it waits.
       const known = new Set(
         (await tx.card.findMany({ where: { id: { in: pack.cardIds } }, select: { id: true } })).map(
