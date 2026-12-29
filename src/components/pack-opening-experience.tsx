@@ -615,10 +615,15 @@ export function PackOpeningExperience({
           // In Settings the pack opens inside a blurred panel, which would hold the window in.
           portal
           listed={listed.has(details)}
-          onListOnMarket={() => {
-            setListing(details);
-            setDetails(null);
-          }}
+          // A visitor's first pack is nobody's yet: there is no copy to sell.
+          onListOnMarket={
+            cardAt(details)?.userCardId
+              ? () => {
+                  setListing(details);
+                  setDetails(null);
+                }
+              : undefined
+          }
         />
       ) : null}
 

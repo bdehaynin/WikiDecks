@@ -4,8 +4,8 @@
  * Global access control: the marketing landing page (`/`) is the only page
  * for signed-out visitors; every other page requires a session.
  *
- * - Signed out + public page (`/`, `/login`, `/register`, `/catalog`,
- *   `/catalog/sets`) -> through.
+ * - Signed out + public page (`/`, `/first-pack`, `/login`,
+ *   `/register`, `/catalog`, `/catalog/sets`) -> through.
  * - Signed out + an address that does not exist -> through, to the 404 page.
  * - Signed out + anything else -> redirect to `/` (the landing + signup).
  * - Signed in + public page -> redirect to `/pack` (authenticated users
@@ -26,12 +26,13 @@
 import { getToken } from 'next-auth/jwt';
 import { NextResponse, type NextRequest } from 'next/server';
 import { authLandingUrl, inviteLine } from '@/lib/auth-entry';
+import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 
 /** Where signed-in visitors land instead of the marketing/auth pages. */
 export const SIGNED_IN_ENTRY = '/pack';
 
 /** Pages a signed-out visitor may open. Everything else needs a session. */
-export const PUBLIC_PAGES = new Set(['/', '/login', '/register']);
+export const PUBLIC_PAGES = new Set(['/', GUEST_PACK_PATH, '/login', '/register']);
 
 /**
  * Pages anyone may open, signed in or not: legal pages (linked from every

@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
+import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
@@ -34,6 +35,8 @@ export type AuthMode = 'login' | 'register';
 interface AuthFormProps {
   mode: AuthMode;
   onModeChange?: (mode: AuthMode) => void;
+  /** Cards from a first pack opened without an account, waiting for a new one. */
+  guestCards?: number;
 }
 
 /**
@@ -60,11 +63,18 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   }
 }
 
-export function AuthForm({ mode, onModeChange }: AuthFormProps) {
+export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   const searchParams = useSearchParams();
-  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
+  const callbackUrl = guestCards
+    ? // Straight to the cards they just chose to keep.
+      '/collection'
+    : safeCallbackUrl(searchParams.get('callbackUrl'));
   // The form falls back to a page of its own when nobody asked for one.
-  const reason = searchParams.get('callbackUrl') ? signInLine(callbackUrl) : null;
+  const reason = guestCards
+    ? 'These cards go to a new account only. Sign in to play with your own.'
+    : searchParams.get('callbackUrl')
+      ? signInLine(callbackUrl)
+      : null;
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -124,7 +134,10 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
     // the like, with an error page that leads nowhere.
     if (isInAppBrowser(navigator.userAgent)) {
       setError(
-        `Google sign-in does not work inside this app. Open ${window.location.host} in your browser, or use an email and password.`,
+        guestCards
+          ? // Another browser would not have their cards.
+            'Google sign-in does not work inside this app. Use an email and password to keep your cards.'
+          : `Google sign-in does not work inside this app. Open ${window.location.host} in your browser, or use an email and password.`,
       );
       return;
     }
@@ -225,8 +238,10 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       </h2>
       {isRegister ? (
         <p className="mt-1 text-sm text-ink-muted">
-          {inviteLine(callbackUrl) ??
-            'New accounts start with 10 packs. Earn WikiCoins through play.'}
+          {guestCards
+            ? `Your ${guestCards} cards go to this account, and ${BOOSTER_CAP - 1} more packs are ready to open.`
+            : (inviteLine(callbackUrl) ??
+              'New accounts start with 10 packs. Earn WikiCoins through play.')}
         </p>
       ) : reason ? (
         <p className="mt-1 text-sm text-ink-muted">{reason}</p>

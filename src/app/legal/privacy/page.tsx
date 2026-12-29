@@ -110,9 +110,11 @@ export default function PrivacyPage() {
       <Section title="5. Cookies and local storage">
         <p>
           We only use what the site needs to work: a session cookie that keeps you signed in, a
-          security cookie against forged requests, and Cloudflare’s bot check. Your display settings
-          (theme, currency, grid size, wishlist) stay in your browser’s local storage. There is no
-          advertising or analytics tracking, so we do not ask for cookie consent.
+          security cookie against forged requests, and Cloudflare’s bot check. If you open a pack
+          before creating an account, a cookie remembers it for 30 days so its cards can go to your
+          new account. Your display settings (theme, currency, grid size, wishlist) stay in your
+          browser’s local storage. There is no advertising or analytics tracking, so we do not ask
+          for cookie consent.
         </p>
       </Section>
 

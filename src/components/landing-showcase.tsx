@@ -25,6 +25,8 @@ import {
 import type { DisplayCard } from '@/lib/card-types';
 import { authLandingUrl } from '@/lib/auth-entry';
 import { cn } from '@/lib/cn';
+import { GUEST_PACK_PATH } from '@/lib/guest-pack';
+import { SELLER } from '@/lib/legal';
 
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
@@ -75,6 +77,27 @@ export function LandingBrand() {
   );
 }
 
+/** Legal pages and contact address, for the pages without the app's footer. */
+export function LandingLegalLinks({ className }: { className?: string }) {
+  const link = 'text-ink-secondary hover:text-ink-accent';
+  return (
+    <nav aria-label="Legal" className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs', className)}>
+      <Link href="/legal/terms" className={link}>
+        Terms
+      </Link>
+      <Link href="/legal/privacy" className={link}>
+        Privacy
+      </Link>
+      <Link href="/legal/notice" className={link}>
+        Legal notice
+      </Link>
+      <a href={`mailto:${SELLER.contactEmail}`} className={link}>
+        Contact
+      </a>
+    </nav>
+  );
+}
+
 /** Headline and supporting copy below the carousel. */
 export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
   return (
@@ -87,11 +110,22 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
         to Michael Jackson. Complete sets, snap up bargains at auction, and beat other players with
         what you know.
       </p>
+      {/* Someone on their way to a page (an invite, a shared battle) needs the
+          account it asks for, not a detour through a pack. */}
+      {callbackUrl ? null : (
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link href={GUEST_PACK_PATH} className="btn-primary w-full sm:w-auto">
+            <PackageOpen className="h-4 w-4" aria-hidden />
+            Open your first pack
+          </Link>
+          <p className="text-sm text-ink-muted">Free, no account needed.</p>
+        </div>
+      )}
       {/* Wide screens show the form beside the headline. */}
-      <div className="mt-5 flex gap-3 lg:hidden">
+      <div className={cn('flex gap-3 lg:hidden', callbackUrl ? 'mt-5' : 'mt-4')}>
         <Link
           href={authLandingUrl('register', callbackUrl)}
-          className="btn-primary flex-1 sm:flex-none"
+          className={cn(callbackUrl ? 'btn-primary' : 'btn-ghost', 'flex-1 sm:flex-none')}
         >
           Create account
         </Link>

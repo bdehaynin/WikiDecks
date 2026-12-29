@@ -30,11 +30,13 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sameUsername } from '@/lib/username';
 import { BOOSTER_CAP } from '@/lib/boosters';
+import { guestPackTokenFromHeader } from '@/lib/guest-pack';
 import { clientIpFromHeaders, type RateLimitDecision } from '@/lib/rate-limit';
 import { registerAttemptLimiter, registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
+import { claimGuestPack } from '@/lib/server/guest-pack-claim';
 import { registerErrors } from '@/lib/register-input';
 import { readBody } from '@/lib/server/read-body';
 
@@ -141,6 +143,9 @@ export async function POST(request: Request) {
       },
       select: { id: true, username: true, email: true, coins: true },
     });
+
+    // The pack they opened before signing up, if there was one. Never fails the signup.
+    await claimGuestPack(user.id, guestPackTokenFromHeader(request.headers.get('cookie')));
 
     // Confirmation email: a failure here never fails the signup; the player
     // can send another link from Settings.

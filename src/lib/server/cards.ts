@@ -312,6 +312,19 @@ export async function getShareCard(id: string): Promise<DisplayCard | null> {
   return row ? rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null }) : null;
 }
 
+/** Catalogue cards by id, in the order asked for; ids that are gone are left out. */
+export async function getCardsByIds(ids: readonly string[]): Promise<DisplayCard[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.card.findMany({
+    where: { id: { in: [...ids] } },
+    select: { ...CARD_FACE_SELECT, extract: true },
+  });
+  const byId = new Map(
+    rows.map((row) => [row.id, rowToDisplayCard({ ...row, isFavorite: false, acquiredAt: null })]),
+  );
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Highest-impact cards for the home dashboard. */
 export async function getFeaturedCards(limit = 4): Promise<DisplayCard[]> {
   const result = await getCatalogueCards(Math.max(limit * 4, 16));
