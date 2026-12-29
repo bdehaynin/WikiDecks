@@ -7,6 +7,8 @@
 import { RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 
 export const CATALOG_SORTS = [
+  // The best match for a search; without one, by rarity.
+  'best',
   'rarity',
   'name-asc',
   'name-desc',
@@ -28,7 +30,7 @@ export interface CatalogUrlState {
 export const DEFAULT_CATALOG_STATE: CatalogUrlState = {
   q: '',
   rarities: [],
-  sort: 'rarity',
+  sort: 'best',
   wishlist: false,
   hideOwned: false,
 };
@@ -91,7 +93,11 @@ export function catalogIndexPath(
 
 /** What the full catalog can sort by: it has no DEF order, and a search has no ATK order. */
 export function catalogIndexSort(sort: CatalogSort, q: string) {
-  if (sort === 'def-desc' || sort === 'def-asc') return 'rarity';
-  if (q.trim() && (sort === 'atk-desc' || sort === 'atk-asc')) return 'name-asc';
-  return sort;
+  if (!q.trim()) return sort === 'best' || sort.startsWith('def') ? 'rarity' : catalogSort(sort);
+  return sort.startsWith('atk') ? 'best' : catalogSort(sort);
+}
+
+/** The picked sort as the full catalog keeps it. */
+export function catalogSort(sort: CatalogSort): Exclude<CatalogSort, 'def-desc' | 'def-asc'> {
+  return sort === 'def-desc' || sort === 'def-asc' ? 'best' : sort;
 }

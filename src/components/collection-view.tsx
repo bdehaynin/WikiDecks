@@ -91,6 +91,7 @@ import { LoadError } from './load-error';
 import { CollectionOrganizer } from './collection-organizer';
 import { groupCopies, pickCopies } from '@/lib/collection-groups';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useSearchSort } from '@/lib/use-search-sort';
 import {
   CardGridLoading,
   CardGridSizeControl,
@@ -124,6 +125,7 @@ interface KeptCollection {
   search: string;
   rarities: Set<RarityTier>;
   sortBy: CollectionSort;
+  searchSort: CollectionSort | 'best';
   favoritesOnly: boolean;
   duplicatesOnly: boolean;
   shinyOnly: boolean;
@@ -145,7 +147,14 @@ export function CollectionView() {
   const debouncedSearch = useDebouncedValue(search);
   // Inclusive-OR tier filter: an empty set means "all rarities".
   const [rarities, setRarities] = useState<Set<RarityTier>>(kept?.rarities ?? new Set());
-  const [sortBy, setSortBy] = useState<CollectionSort>(kept?.sortBy ?? 'rarity');
+  const [listSort, setListSort] = useState<CollectionSort>(kept?.sortBy ?? 'rarity');
+  const {
+    sort: sortBy,
+    setSort: setSortBy,
+    searchSort,
+    bestOption,
+  } = useSearchSort(debouncedSearch, listSort, setListSort, kept?.searchSort);
+  const sortOptions = [...bestOption, ...SORT_OPTIONS];
   const [favoritesOnly, setFavoritesOnly] = useState(kept?.favoritesOnly ?? false);
   const [duplicatesOnly, setDuplicatesOnly] = useState(kept?.duplicatesOnly ?? false);
   const [shinyOnly, setShinyOnly] = useState(kept?.shinyOnly ?? false);
@@ -300,7 +309,8 @@ export function CollectionView() {
     keep({
       search: debouncedSearch,
       rarities,
-      sortBy,
+      sortBy: listSort,
+      searchSort,
       favoritesOnly,
       duplicatesOnly,
       shinyOnly,
@@ -413,7 +423,7 @@ export function CollectionView() {
   const clearFilters = useCallback(() => {
     setSearch('');
     setRarities(new Set());
-    setSortBy('rarity');
+    setListSort('rarity');
     setFavoritesOnly(false);
     setDuplicatesOnly(false);
     setShinyOnly(false);
@@ -956,7 +966,7 @@ export function CollectionView() {
             <FilterMenu
               label="Sort"
               showLabel
-              summary={SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? 'Rarity'}
+              summary={sortOptions.find((option) => option.value === sortBy)?.label ?? 'Rarity'}
               align="right"
             >
               {(close) => (
@@ -966,7 +976,7 @@ export function CollectionView() {
                   onKeyDown={moveInMenu}
                   className="space-y-0.5"
                 >
-                  {SORT_OPTIONS.map((option) => (
+                  {sortOptions.map((option) => (
                     <button
                       key={option.value}
                       type="button"

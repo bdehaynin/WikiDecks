@@ -24,7 +24,7 @@ import {
   type PlayerSearchMatch,
   type PurchasedCard,
 } from '@/lib/api-client';
-import { plainText, titleDistance } from '@/lib/search-text';
+import { matchNames } from '@/lib/search-rank';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -40,8 +40,6 @@ export function openSearchPalette(): void {
 }
 
 const MAX_PER_SECTION = 5;
-/** They come rarest first, descriptions included: enough of them to find the titles that fit. */
-const CARDS_READ = 30;
 
 type Suggestion =
   | { kind: 'player'; id: string; label: string; detail: string; match: PlayerSearchMatch }
@@ -124,27 +122,17 @@ export function SearchPalette() {
     setActive(0);
     void Promise.allSettled([
       searchPlayers(debounced),
-      getCatalogue({ q: debounced, limit: CARDS_READ, suggest: false }),
+      getCatalogue({ q: debounced, sort: 'best', limit: MAX_PER_SECTION, suggest: false }),
       listCollectionSets(),
     ]).then(([players, catalogue, sets]) => {
       if (cancelled) return;
       if (players.status === 'fulfilled')
         setPeople(players.value.players.slice(0, MAX_PER_SECTION));
       if (catalogue.status === 'fulfilled')
-        setCards(
-          // The sort keeps the rarest first among equals.
-          [...catalogue.value.cards]
-            .sort(
-              (a, b) =>
-                titleDistance(a.displayTitle, debounced) - titleDistance(b.displayTitle, debounced),
-            )
-            .slice(0, MAX_PER_SECTION),
-        );
+        setCards(catalogue.value.cards.slice(0, MAX_PER_SECTION));
       if (sets.status === 'fulfilled') {
-        const needle = plainText(debounced);
         setCollections(
-          sets.value.sets
-            .filter((entry) => plainText(entry.category).includes(needle))
+          matchNames(sets.value.sets, debounced, (entry) => entry.category)
             .slice(0, MAX_PER_SECTION)
             .map((entry) => ({ category: entry.category, owned: entry.owned, total: entry.total })),
         );

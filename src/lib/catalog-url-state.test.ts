@@ -47,9 +47,12 @@ describe('catalogIndexPath', () => {
   it('asks for what the filters say, with a sort the full catalog has', () => {
     const state = parseCatalogUrlState({ q: 'moon', rarity: 'legendary', sort: 'atk-desc' });
     expect(catalogIndexPath({ ...state, sort: catalogIndexSort(state.sort, state.q) })).toBe(
-      '/api/catalog/index?q=moon&sort=name-asc&rarities=LEGENDARY&limit=60',
+      '/api/catalog/index?q=moon&sort=best&rarities=LEGENDARY&limit=60',
     );
     expect(catalogIndexSort('def-asc', '')).toBe('rarity');
+    expect(catalogIndexSort('best', '')).toBe('rarity');
+    expect(catalogIndexSort('best', 'moon')).toBe('best');
+    expect(catalogIndexSort('rarity', 'moon')).toBe('rarity');
     expect(catalogIndexSort('atk-asc', ' ')).toBe('atk-asc');
   });
 });

@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useSearchSort } from '@/lib/use-search-sort';
 import {
   CardGridSizeControl,
   cardContentSize,
@@ -112,7 +113,8 @@ export function OwnedCardPicker({
   const query = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | ''>('');
   const [filter, setFilter] = useState('');
-  const [sort, setSort] = useState<SortKey>('rarity');
+  const [listSort, setListSort] = useState<SortKey>('rarity');
+  const { sort, setSort, bestOption } = useSearchSort(query, listSort, setListSort);
   const [cards, setCards] = useState<CollectionCard[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
@@ -271,7 +273,7 @@ export function OwnedCardPicker({
             onChange={setSort}
             icon={ArrowUpDown}
             className="min-w-[6rem] flex-auto sm:flex-none"
-            options={SORT_OPTIONS}
+            options={[...bestOption, ...SORT_OPTIONS]}
           />
         </div>
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />

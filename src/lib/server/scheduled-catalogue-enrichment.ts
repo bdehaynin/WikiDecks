@@ -2,7 +2,7 @@ import { Client } from 'pg';
 import { explicitPostgresTls } from '../postgres-connection';
 import { showsUndressedMinor } from '@/lib/sensitivity';
 import { RARITY_TIERS } from '@/lib/scoring';
-import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse';
+import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse-chunks';
 import { getActiveSourceIndex } from './catalogue-source-index';
 import { assertSourceIndexTarget } from './source-index-import-guard';
 import { tookTooLong } from './transaction-errors';

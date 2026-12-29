@@ -109,9 +109,10 @@ function wikipediaUrl(wikiTitle: string): string {
   return wikipediaArticleUrl(wikiTitle);
 }
 
-/** Owned first, then rarest-to-commonest, then alphabetical by title. */
+/** The best answers to a search; otherwise owned first, then rarest to commonest, then by title. */
 function sortSetCards(cards: SetCardView[]): SetCardView[] {
   return [...cards].sort((a, b) => {
+    if (a.matchRank !== undefined && b.matchRank !== undefined) return a.matchRank - b.matchRank;
     if (a.owned !== b.owned) return a.owned ? -1 : 1;
     const rarityDelta =
       (b.rarity ? rarityRank(b.rarity) : -1) - (a.rarity ? rarityRank(a.rarity) : -1);

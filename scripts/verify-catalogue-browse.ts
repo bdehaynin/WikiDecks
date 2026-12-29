@@ -1,4 +1,7 @@
-/** Read-only end-to-end checks against an explicitly verified database endpoint. */
+/**
+ * Read-only end-to-end checks against an explicitly verified database endpoint. Run with
+ * `tsx --conditions=react-server`: the search is server-only.
+ */
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -31,7 +34,7 @@ async function main() {
       );
     if (q)
       assert(
-        page.articles.every((row) => normalizedTitle(row.wikiTitle).startsWith(normalizedTitle(q))),
+        page.articles.every((row) => normalizedTitle(row.wikiTitle).includes(normalizedTitle(q))),
       );
     if (sort.startsWith('atk'))
       assert(

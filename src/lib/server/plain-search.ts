@@ -21,10 +21,6 @@ const ENOUGH_AS_TYPED = 60;
 /** These matches are a bonus: the search itself never waits longer for them, all tries together. */
 const TIME_LIMIT_MS = 1_500;
 
-/** Where to look: the whole catalogue, or the few cards a list can show. */
-export type PlainScope =
-  'catalogue' | 'auctions' | { soldBy: string } | { ownedBy: string } | { wishedBy: string };
-
 /** The plain form of a title in SQL, to compare with `plainPattern`. */
 export function plainTitleSql(title: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`regexp_replace(
@@ -82,18 +78,7 @@ export function otherWords(words: readonly string[]): string[] {
     .slice(1, 4);
 }
 
-function scopeSql(scope: PlainScope, pattern: string): Prisma.Sql | null {
-  if (scope === 'auctions') {
-    return Prisma.sql`c.id IN (SELECT "cardId" FROM auctions WHERE status = 'ACTIVE')`;
-  }
-  if (typeof scope === 'object') {
-    if ('soldBy' in scope) {
-      return Prisma.sql`c.id IN (SELECT "cardId" FROM auctions WHERE "sellerId" = ${scope.soldBy})`;
-    }
-    return 'ownedBy' in scope
-      ? Prisma.sql`c.id IN (SELECT "cardId" FROM user_cards WHERE "userId" = ${scope.ownedBy})`
-      : Prisma.sql`c.id IN (SELECT "cardId" FROM profile_wishlist WHERE "userId" = ${scope.wishedBy})`;
-  }
+function spelledSql(pattern: string): Prisma.Sql | null {
   const written = writtenForms(pattern.match(/[a-z0-9]+/g) ?? []);
   if (written.length === 0) return null;
   const spellings = written.map((text) => `%${text}%`);
@@ -104,19 +89,16 @@ function scopeSql(scope: PlainScope, pattern: string): Prisma.Sql | null {
 }
 
 /** Ids of the cards a search misses only by how the title is written. Never throws. */
-export async function plainMatches(
-  typed: string | null | undefined,
-  scope: PlainScope,
-): Promise<string[]> {
+export async function plainMatches(typed: string | null | undefined): Promise<string[]> {
   const pattern = plainPattern(typed);
-  const within = pattern ? scopeSql(scope, pattern) : null;
+  const within = pattern ? spelledSql(pattern) : null;
   if (!pattern || !within) return [];
   const title = plainTitleSql(Prisma.sql`c."displayTitle"`);
   // One long word can also be two in the title.
   const matches = /^%[a-z0-9]{6,}%$/.test(pattern)
     ? Prisma.sql`(${title} LIKE ${pattern} OR replace(${title}, ' ', '') LIKE ${pattern})`
     : Prisma.sql`${title} LIKE ${pattern}`;
-  const others = scope === 'catalogue' ? otherWords(pattern.match(/[a-z0-9]+/g) ?? []) : [];
+  const others = otherWords(pattern.match(/[a-z0-9]+/g) ?? []);
   const allWords = others.map((word) => {
     const spellings = [word, ...titleSpellings(word)].map((text) => `%${text}%`);
     return Prisma.sql` AND c."displayTitle" ILIKE ANY (${spellings})`;
@@ -146,8 +128,7 @@ export async function plainMatches(
       }
       return found;
     };
-    // A player's own cards or the open lots are few: only a search of all cards waits its turn.
-    return await (scope === 'catalogue' ? takeSearchTurn(search, []) : search());
+    return await takeSearchTurn(search, []);
   } catch (error) {
     console.warn('[plain-search] skipped:', error);
     return [];

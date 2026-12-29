@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isInterfaceGraphic } from '@/lib/article-images';
 import { browseCatalogue, CatalogueCursorError } from '@/lib/server/catalogue-browse';
-import { catalogueTitleMatches } from '@/lib/server/catalogue-title-matches';
 import { prisma } from '@/lib/prisma';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
@@ -13,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const querySchema = z.object({
   q: z.string().trim().max(200).default(''),
-  sort: z.enum(['rarity', 'name-asc', 'name-desc', 'atk-asc', 'atk-desc']).default('rarity'),
+  sort: z.enum(['best', 'rarity', 'name-asc', 'name-desc', 'atk-asc', 'atk-desc']).default('best'),
   limit: z.coerce.number().int().min(1).max(100).default(60),
   cursor: z.string().max(8000).optional(),
   rarities: z
@@ -27,11 +26,7 @@ export async function GET(request: Request) {
   if (!parsed.success)
     return NextResponse.json({ error: 'Invalid catalog filters.' }, { status: 400 });
   try {
-    const { q, rarities } = parsed.data;
-    const page = await browseCatalogue({
-      ...parsed.data,
-      inside: q ? await catalogueTitleMatches(q, rarities) : [],
-    });
+    const page = await browseCatalogue(parsed.data);
     if (!page)
       return NextResponse.json({ error: 'The full catalog is not ready yet.' }, { status: 503 });
     const knownCards = prisma.card.findMany({
