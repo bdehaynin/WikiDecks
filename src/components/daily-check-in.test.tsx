@@ -108,7 +108,7 @@ describe('DailyCheckInPanel', () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Checked in\. Day 4 opens at/)).toBeTruthy();
+    expect(screen.getByText(/^Next: \+15 WikiCoins at /)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Check in/ })).toBeNull();
   });
 });
@@ -162,9 +162,9 @@ describe('Card of the day', () => {
         onChange={vi.fn()}
       />,
     );
-    const link = await screen.findByRole('link', { name: 'Look on the market' });
+    const link = await screen.findByRole('link', { name: 'See auctions' });
     expect(link.getAttribute('href')).toContain('/auctions?q=');
-    expect(screen.queryByRole('button', { name: /add to wishlist/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /add to wishlist/i })).toBeNull();
   });
 
   it('offers the wishlist when nobody sells the card', async () => {
@@ -176,10 +176,10 @@ describe('Card of the day', () => {
         onChange={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: /add to wishlist/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /add to wishlist/i }));
     await waitFor(() => expect(mocks.wantWishlistCard).toHaveBeenCalledWith('c1'));
     expect(await screen.findByText('On your wishlist')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Look on the market' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'See auctions' })).toBeNull();
   });
 });
 

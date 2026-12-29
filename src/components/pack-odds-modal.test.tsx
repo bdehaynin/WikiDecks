@@ -99,7 +99,7 @@ describe('PackOddsModal', () => {
     );
   });
 
-  it('marks the link when a reward waits inside the centered pack', () => {
+  it('marks the button when a reward waits inside the centered pack', () => {
     render(
       <Page>
         <PackHelpContent name="Dinosaurs" attention>
@@ -107,7 +107,7 @@ describe('PackOddsModal', () => {
         </PackHelpContent>
       </Page>,
     );
-    expect(screen.getByRole('img', { name: 'A reward is ready' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /a reward is ready/i })).toBeTruthy();
     expect(screen.queryByText('Claim your album reward')).toBeNull();
     openHelp();
     expect(screen.getByText('Claim your album reward')).toBeTruthy();

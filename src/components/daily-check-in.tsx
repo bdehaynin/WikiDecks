@@ -4,8 +4,8 @@
  * components/daily-check-in.tsx
  * ---------------------------------------------------------------------------
  * The daily check-in: a small chip on the pack page that opens a panel with
- * the card of the day (Wikipedia's featured article), the 7-day streak
- * track and the check-in button. Rewards are modest and climb across the
+ * the 7-day streak track, the check-in button and, below them, the card of
+ * the day (Wikipedia's featured article). Rewards are modest and climb across the
  * week; day 7 pays the most. One missed day per week is
  * forgiven, so a busy day never wipes a streak.
  */
@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { CalendarCheck, Check, Flame, Gift, Heart, Loader2, ShieldCheck } from 'lucide-react';
+import { CalendarCheck, Check, Flame, Gift, Heart, Loader2 } from 'lucide-react';
 
 import {
   ApiError,
@@ -116,7 +116,10 @@ export function DailyCheckInChip() {
         ) : null}
       </button>
       {open ? (
-        <ModalShell title="Today on WikiDecks" onClose={() => setOpen(false)}>
+        <ModalShell
+          title={streak > 0 ? `${streak}-day streak` : 'Daily check-in'}
+          onClose={() => setOpen(false)}
+        >
           <DailyCheckInPanel view={view} onChange={setView} onStale={() => void refresh()} />
         </ModalShell>
       ) : null}
@@ -165,6 +168,42 @@ export function DailyCheckInPanel({
 
   return (
     <div className="space-y-5">
+      <section aria-label="Your streak" className="space-y-4">
+        <StreakTrack streak={status.streak} claimedToday={status.claimedToday} />
+
+        {status.claimedToday ? (
+          <div role="status" className="space-y-0.5 text-center">
+            {earned ? (
+              <p className="text-lg font-bold text-amber-700 motion-safe:animate-answer-pop dark:text-amber-300">
+                {earned.day === 7 ? 'Week complete! ' : ''}+{earned.coins} WikiCoins
+              </p>
+            ) : null}
+            <p className="text-sm text-ink-secondary">
+              Next: +{status.nextReward} WikiCoins at {nextCheckInTime()}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {/* Only on the day it matters: the streak looks lost, and is not. */}
+            {status.usesGrace ? (
+              <p className="text-center text-sm text-ink-secondary">
+                You missed a day. Check in now to keep your streak.
+              </p>
+            ) : null}
+            <button
+              type="button"
+              data-claim-origin={CLAIM_ID}
+              onClick={() => void checkIn()}
+              disabled={claiming}
+              className="btn-primary w-full justify-center"
+            >
+              {claiming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              Check in · +{status.nextReward + bonus} WikiCoins
+            </button>
+          </div>
+        )}
+      </section>
+
       {cardOfTheDay ? (
         <CardOfTheDay
           card={cardOfTheDay}
@@ -172,59 +211,6 @@ export function DailyCheckInPanel({
           claimedToday={status.claimedToday}
         />
       ) : null}
-
-      <section aria-label="Your streak" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
-            <Flame className="h-4 w-4 text-orange-500" aria-hidden />
-            {status.streak > 0 ? `${status.streak}-day streak` : 'Start a streak today'}
-          </p>
-          {status.best > 1 ? (
-            <p className="text-xs text-ink-muted">Best: {status.best} days</p>
-          ) : null}
-        </div>
-        <StreakTrack streak={status.streak} claimedToday={status.claimedToday} />
-      </section>
-
-      {status.claimedToday ? (
-        <div
-          role="status"
-          className={cn(
-            'rounded-xl bg-emerald-500/10 px-3 py-2.5 text-center text-sm font-medium text-emerald-700 dark:text-emerald-300',
-            earned && 'motion-safe:animate-answer-pop',
-          )}
-        >
-          {earned ? (
-            <p className="text-base font-bold">
-              {earned.day === 7 ? 'Week complete! ' : ''}+{earned.coins} WikiCoins
-            </p>
-          ) : null}
-          <p className="flex items-center justify-center gap-1.5">
-            <Check className="h-4 w-4" aria-hidden />
-            Checked in. Day {status.nextDay} opens at {nextCheckInTime()}.
-          </p>
-        </div>
-      ) : (
-        <button
-          type="button"
-          data-claim-origin={CLAIM_ID}
-          onClick={() => void checkIn()}
-          disabled={claiming}
-          className="btn-primary w-full justify-center"
-        >
-          {claiming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          Check in · +{status.nextReward + bonus} WikiCoins
-        </button>
-      )}
-
-      <p className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-muted">
-        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        {status.usesGrace
-          ? `Days change at ${nextCheckInTime()}. One was missed, and your grace day keeps the streak going.`
-          : status.graceAvailable
-            ? 'Missed a day? One grace day each week keeps your streak going.'
-            : 'Your grace day is used for this week. It comes back after day 7.'}
-      </p>
     </div>
   );
 }
@@ -236,36 +222,37 @@ export function StreakTrack({ streak, claimedToday }: { streak: number; claimedT
   const weekDone = claimedToday ? done : done === 7 ? 0 : done;
   const today = claimedToday ? done : weekDone + 1;
   return (
-    <ol className="grid grid-cols-7 gap-1 sm:gap-1.5">
+    <ol className="grid grid-cols-7 gap-1.5 sm:gap-2">
       {DAILY_STREAK_REWARDS.map((coins, index) => {
         const day = index + 1;
         const filled = day <= weekDone;
         const isToday = day === today;
-        const isGift = day === 7;
         return (
           <li
             key={day}
             aria-label={`Day ${day}: ${coins} WikiCoins${filled ? ', done' : isToday ? ', today' : ''}`}
-            className={cn(
-              'flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center ring-1 ring-inset transition',
-              filled
-                ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white ring-orange-500'
-                : isToday
-                  ? 'bg-amber-50 text-amber-800 ring-2 ring-amber-400 dark:bg-amber-950/40 dark:text-amber-200'
-                  : 'bg-surface-sunken text-ink-muted ring-surface-border',
-            )}
+            className="flex min-w-0 flex-col items-center gap-1.5 text-center"
           >
-            <span className="whitespace-nowrap text-[10px] font-semibold uppercase opacity-80 sm:tracking-wide">
-              {isGift ? 'Gift' : `Day ${day}`}
+            <span
+              className={cn(
+                'flex aspect-square w-full max-w-11 items-center justify-center rounded-full text-xs font-bold tabular-nums ring-1 ring-inset transition',
+                filled
+                  ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white ring-orange-500'
+                  : isToday
+                    ? 'bg-amber-50 text-amber-800 ring-2 ring-amber-400 dark:bg-amber-400/10 dark:text-amber-200'
+                    : 'bg-surface-sunken text-ink-secondary ring-surface-border',
+              )}
+            >
+              {filled ? <Check className="h-5 w-5" strokeWidth={3} aria-hidden /> : `+${coins}`}
             </span>
-            {isGift ? (
-              <Gift className="h-4 w-4" aria-hidden />
-            ) : filled ? (
-              <Check className="h-4 w-4" aria-hidden />
-            ) : (
-              <span className="h-4" aria-hidden />
-            )}
-            <span className="font-mono text-[11px] font-bold tabular-nums">{coins}</span>
+            <span
+              className={cn(
+                'flex h-4 items-center whitespace-nowrap text-[11px]',
+                isToday ? 'font-semibold text-ink' : 'text-ink-muted',
+              )}
+            >
+              {day === 7 ? <Gift className="h-4 w-4" aria-hidden /> : `Day ${day}`}
+            </span>
           </li>
         );
       })}
@@ -333,20 +320,15 @@ function useMarketOrWishlist(face: DisplayCard | null): MarketState {
   return { kind: 'unlisted', cardId, wished, saving, onWant };
 }
 
-function MarketOrWishlist({
-  market,
-  href,
-  listedLabel,
-}: {
-  market: MarketState;
-  href: string;
-  listedLabel: string;
-}) {
+function MarketOrWishlist({ market, href }: { market: MarketState; href: string }) {
   if (market.kind === 'checking') return null;
   if (market.kind === 'listed') {
     return (
-      <Link href={href} className="font-medium text-blue-600 hover:underline dark:text-blue-400">
-        {listedLabel}
+      <Link
+        href={href}
+        className="tap-area relative inline-flex font-medium text-blue-600 hover:underline dark:text-blue-400"
+      >
+        See auctions
       </Link>
     );
   }
@@ -363,10 +345,10 @@ function MarketOrWishlist({
       type="button"
       onClick={market.onWant}
       disabled={market.saving}
-      className="inline-flex items-start gap-1 text-left font-medium text-blue-600 hover:underline disabled:opacity-60 dark:text-blue-400"
+      className="tap-area relative inline-flex items-center gap-1 font-medium text-blue-600 hover:underline disabled:opacity-60 dark:text-blue-400"
     >
-      <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-      Not on sale yet: add to wishlist
+      <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      Add to wishlist
     </button>
   );
 }
@@ -416,7 +398,10 @@ function CardOfTheDay({
   }, [card.title]);
 
   return (
-    <section aria-label="Card of the day" className="flex items-center gap-4">
+    <section
+      aria-label="Card of the day"
+      className="flex items-center gap-4 border-t border-surface-border pt-5"
+    >
       <div className="w-28 shrink-0 sm:w-32">
         {face ? (
           <WikiCard
@@ -437,37 +422,21 @@ function CardOfTheDay({
           </div>
         )}
       </div>
-      <div className="min-w-0 space-y-1.5">
-        <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-amber-600 dark:text-amber-300">
-          Card of the day
-        </p>
+      <div className="min-w-0 space-y-1.5 text-sm">
+        <p className="text-xs text-ink-muted">Card of the day</p>
         <h3 className="text-base font-semibold leading-snug text-ink">{card.displayTitle}</h3>
-        <p className="text-xs text-ink-muted">Today&apos;s featured article on Wikipedia.</p>
         {card.owned ? (
-          <p className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-            <Check className="h-3.5 w-3.5" aria-hidden />
-            In your collection: +{bonus} WikiCoins at check-in
-          </p>
-        ) : claimedToday ? (
-          <p className="text-xs text-ink-secondary">
-            <MarketOrWishlist
-              market={market}
-              href={marketHref}
-              listedLabel="Find this one on the market"
-            />
+          <p className="flex items-start gap-1 text-ink-secondary">
+            <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            {claimedToday ? 'In your collection' : `In your collection: +${bonus} WikiCoins`}
           </p>
         ) : (
-          <p className="text-xs text-ink-secondary">
-            Own it for +{bonus} WikiCoins at check-in.
-            {/* Its own line, so a long wishlist button never wraps beside the sentence. */}
-            <span className="mt-1 flex">
-              <MarketOrWishlist
-                market={market}
-                href={marketHref}
-                listedLabel="Look on the market"
-              />
-            </span>
-          </p>
+          <>
+            {claimedToday ? null : (
+              <p className="text-ink-secondary">Own it when you check in: +{bonus} WikiCoins</p>
+            )}
+            <MarketOrWishlist market={market} href={marketHref} />
+          </>
         )}
       </div>
       {detailsOpen && face ? (

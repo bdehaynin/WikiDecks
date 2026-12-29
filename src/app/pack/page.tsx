@@ -74,12 +74,18 @@ export default async function PackPage() {
             not even that on a phone held sideways:
             the chips give their place to the revealed card. */}
           <header className="contents text-center">
-            <h1 className="relative col-start-1 row-start-1 px-4 pt-3 text-xl font-bold tracking-tight text-ink short:group-has-[[data-pack-reveal]]/stage:invisible sm:px-6 sm:pt-4 md:text-2xl">
-              Open a Pack
-            </h1>
-            {/* On a phone the three do not fit on one line: the question goes above the two chips. */}
-            <div className="relative col-start-1 row-start-2 mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 px-4 group-has-[[data-pack-reveal]]/stage:invisible sm:px-6 max-sm:[&:has(a)>button:first-child]:basis-full max-sm:[&>button:first-child]:justify-center">
-              <PackOddsModal thresholds={thresholds} />
+            <div className="relative col-start-1 row-start-1 flex justify-center px-4 pt-3 short:group-has-[[data-pack-reveal]]/stage:invisible sm:px-6 sm:pt-4">
+              {/* The "?" hangs off the title, which stays centered over the packs. */}
+              <div className="relative">
+                <h1 className="text-xl font-bold tracking-tight text-ink md:text-2xl">
+                  Open a Pack
+                </h1>
+                <div className="absolute inset-y-0 left-full ml-2 flex items-center group-has-[[data-pack-reveal]]/stage:invisible">
+                  <PackOddsModal thresholds={thresholds} />
+                </div>
+              </div>
+            </div>
+            <div className="relative col-start-1 row-start-2 mt-1 flex min-h-6 flex-wrap items-center justify-center gap-2 px-4 group-has-[[data-pack-reveal]]/stage:invisible sm:px-6">
               {/* A newcomer with no pack opened yet has no season to look back on. */}
               <div className="contents group-has-[[data-first-visit-guide]]/packs:hidden">
                 <RecapChip />
