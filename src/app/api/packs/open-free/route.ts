@@ -36,6 +36,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openStandardBooster } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -143,6 +144,8 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
       nextRefillAt: new Date(Date.now() + state.nextRefillInMs).toISOString(),
     });
   }
+
+  await notePlayed(userId);
 
   const remaining = reconciled.available - 1;
   // Re-derive the clock from the persisted state: at cap the anchor parks at

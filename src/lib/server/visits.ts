@@ -52,22 +52,26 @@ export async function googleSignupSource(): Promise<string> {
   }
 }
 
-/** What to note when a player is seen, or null: only two days count, once each. */
+export interface Returns {
+  cameBackDay1: boolean;
+  cameBackDay7: boolean;
+  /** On any day from the first to the seventh after signing up. */
+  cameBackWeek: boolean;
+}
+
+/** What to note when a player plays, or null: only the week after signing up counts, once. */
 export function returnToRecord(
-  player: {
-    createdAt: Date;
-    timeZone: string | null;
-    signupSource: string | null;
-    cameBackDay1: boolean;
-    cameBackDay7: boolean;
-  },
+  player: { createdAt: Date; timeZone: string | null; signupSource: string | null } & Returns,
   now: Date,
-): { cameBackDay1: true } | { cameBackDay7: true } | null {
+): Partial<Returns> | null {
   if (!player.signupSource) return null;
   const days = calendarDaysBetween(player.createdAt, now, player.timeZone);
-  if (days === 1 && !player.cameBackDay1) return { cameBackDay1: true };
-  if (days === 7 && !player.cameBackDay7) return { cameBackDay7: true };
-  return null;
+  if (days < 1 || days > 7) return null;
+  const back: Partial<Returns> = {};
+  if (!player.cameBackWeek) back.cameBackWeek = true;
+  if (days === 1 && !player.cameBackDay1) back.cameBackDay1 = true;
+  if (days === 7 && !player.cameBackDay7) back.cameBackDay7 = true;
+  return Object.keys(back).length > 0 ? back : null;
 }
 
 export interface SourceNumbers {
@@ -76,11 +80,15 @@ export interface SourceNumbers {
   /** People who opened a first pack, before or after signing up. */
   firstPacks: number;
   signups: number;
-  /** Signups old enough for the day to be over, and how many of them came back on it. */
+  /**
+   * Signups who opened a pack and are old enough for the day to be over, and how many
+   * of them played on it. The week shares `day7Of`.
+   */
   day1Of: number;
   day1: number;
   day7Of: number;
   day7: number;
+  week: number;
   /** Signups who finished a trade or a battle with another real player. */
   social: number;
 }
@@ -100,6 +108,7 @@ const COLUMNS = [
   'day1',
   'day7Of',
   'day7',
+  'week',
   'social',
 ] as const;
 
@@ -113,6 +122,7 @@ function noNumbers(source: string): SourceNumbers {
     day1: 0,
     day7Of: 0,
     day7: 0,
+    week: 0,
     social: 0,
   };
 }
@@ -124,6 +134,9 @@ export async function visitStats(
   now = new Date(),
 ): Promise<VisitStats> {
   const since = new Date(now.getTime() - days * DAY_MS);
+  // Late enough for that day to be over in every time zone.
+  const day1Over = new Date(now.getTime() - 2 * DAY_MS);
+  const day7Over = new Date(now.getTime() - 8 * DAY_MS);
   const [visits, signups] = await Promise.all([
     prisma.visitCount.groupBy({
       by: ['source', 'kind'],
@@ -136,19 +149,28 @@ export async function visitStats(
     prisma.$queryRaw<Array<Omit<SourceNumbers, 'visits' | 'firstPacks'> & { ownPacks: number }>>`
       WITH "real" AS (
         SELECT "id" FROM "users" WHERE NOT "isBot" AND NOT "isHouse"
+      ), "new" AS (
+        SELECT u.*,
+          EXISTS (
+            SELECT 1 FROM "player_activities" a
+            WHERE a."userId" = u."id" AND a."kind" = 'PACK' AND a."createdAt" > ${since}
+              AND starts_with(a."sourceKey", ${GUEST_PACK_KEY})
+          ) AS "guestPack",
+          EXISTS (
+            SELECT 1 FROM "pack_purchases" p WHERE p."userId" = u."id"
+          ) OR EXISTS (
+            SELECT 1 FROM "player_activities" a
+            WHERE a."userId" = u."id" AND a."kind" = 'PACK' AND a."createdAt" > ${since}
+          ) AS "opened"
+        FROM "users" u
+        WHERE u."createdAt" > ${since}
+          AND u."signupSource" IS NOT NULL AND u."signupSource" <> ${TEST_SOURCE}
+          AND NOT u."isBot" AND NOT u."isHouse"
+          AND NOT (u."email" = ANY(${[...ownerEmails]}::text[]))
       )
       SELECT "signupSource" AS "source",
         COUNT(*)::int AS "signups",
-        COUNT(*) FILTER (WHERE (EXISTS (
-          SELECT 1 FROM "pack_purchases" p WHERE p."userId" = u."id"
-        ) OR EXISTS (
-          SELECT 1 FROM "player_activities" a
-          WHERE a."userId" = u."id" AND a."kind" = 'PACK' AND a."createdAt" > ${since}
-        )) AND NOT EXISTS (
-          SELECT 1 FROM "player_activities" a
-          WHERE a."userId" = u."id" AND a."kind" = 'PACK' AND a."createdAt" > ${since}
-            AND starts_with(a."sourceKey", ${GUEST_PACK_KEY})
-        ))::int AS "ownPacks",
+        COUNT(*) FILTER (WHERE "opened" AND NOT "guestPack")::int AS "ownPacks",
         COUNT(*) FILTER (WHERE EXISTS (
           SELECT 1 FROM "trades" t JOIN "real" r ON r."id" = t."receiverId"
           WHERE t."senderId" = u."id" AND t."status" = 'ACCEPTED'
@@ -165,15 +187,12 @@ export async function visitStats(
           SELECT 1 FROM "wiki_parties" g JOIN "real" r ON r."id" = ANY(g."memberIds")
           WHERE g."memberIds" @> ARRAY[u."id"] AND g."status" = 'finished' AND r."id" <> u."id"
         ))::int AS "social",
-        COUNT(*) FILTER (WHERE u."createdAt" <= ${new Date(now.getTime() - 2 * DAY_MS)})::int AS "day1Of",
-        COUNT(*) FILTER (WHERE u."cameBackDay1" AND u."createdAt" <= ${new Date(now.getTime() - 2 * DAY_MS)})::int AS "day1",
-        COUNT(*) FILTER (WHERE u."createdAt" <= ${new Date(now.getTime() - 8 * DAY_MS)})::int AS "day7Of",
-        COUNT(*) FILTER (WHERE u."cameBackDay7" AND u."createdAt" <= ${new Date(now.getTime() - 8 * DAY_MS)})::int AS "day7"
-      FROM "users" u
-      WHERE u."createdAt" > ${since}
-        AND u."signupSource" IS NOT NULL AND u."signupSource" <> ${TEST_SOURCE}
-        AND NOT u."isBot" AND NOT u."isHouse"
-        AND NOT (u."email" = ANY(${[...ownerEmails]}::text[]))
+        COUNT(*) FILTER (WHERE "opened" AND u."createdAt" <= ${day1Over})::int AS "day1Of",
+        COUNT(*) FILTER (WHERE "opened" AND "cameBackDay1" AND u."createdAt" <= ${day1Over})::int AS "day1",
+        COUNT(*) FILTER (WHERE "opened" AND u."createdAt" <= ${day7Over})::int AS "day7Of",
+        COUNT(*) FILTER (WHERE "opened" AND "cameBackDay7" AND u."createdAt" <= ${day7Over})::int AS "day7",
+        COUNT(*) FILTER (WHERE "opened" AND "cameBackWeek" AND u."createdAt" <= ${day7Over})::int AS "week"
+      FROM "new" u
       GROUP BY u."signupSource"`,
   ]);
 

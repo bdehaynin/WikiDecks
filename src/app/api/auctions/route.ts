@@ -38,6 +38,7 @@ import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
 import { inFoundOrder, searchWithin } from '@/lib/server/scoped-search';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -306,6 +307,7 @@ export async function POST(request: Request) {
           { code: 'AUCTION_LIMIT', limit: result.cap, upgradeUrl: '/pro' },
         );
       case 'ok':
+        await notePlayed(userId);
         return NextResponse.json(
           {
             auction: {

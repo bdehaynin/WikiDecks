@@ -34,6 +34,7 @@ import { openPackFromDefinition } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -174,6 +175,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
       );
     }
 
+    await notePlayed(userId);
     const opening: PackOpening = { ...draw, cards: copyPlan.cards };
 
     return NextResponse.json(

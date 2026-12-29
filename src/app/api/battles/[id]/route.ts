@@ -3,6 +3,7 @@ import { battleAction } from '@/lib/server/wiki-battles';
 import { sendWebPush } from '@/lib/server/web-push';
 import { isBotUser, runBotTurns } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,6 +26,8 @@ export async function PATCH(request: Request, context: Context) {
     const input = battleActionSchema.parse(await readBody(request));
     const id = (await context.params).id;
     let view = await battleAction(id, userId, input);
+    // Turning a battle down or giving up is not playing one.
+    if (!['decline', 'withdraw_invite', 'forfeit'].includes(input.action)) await notePlayed(userId);
     const other = view.players.find((p) => p.id !== userId)!;
     if (await isBotUser(other.id)) {
       // The bot answers and attacks right away; nobody to notify.

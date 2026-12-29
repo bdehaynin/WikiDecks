@@ -26,6 +26,7 @@ import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
 import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
 import { normalizeTitle, WikipediaBudgetExceededError } from '@/lib/wikipedia';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -164,6 +165,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
 
     if (result.kind === 'insufficient')
       return fail(`You need ${MONTHLY_PACK_COST} WikiCoins to open this pack.`, 402);
+    await notePlayed(userId);
 
     return NextResponse.json(
       {
