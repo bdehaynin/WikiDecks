@@ -4,8 +4,14 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: { $queryRaw: vi.fn(), card: { findMany: vi.fn() } },
 }));
+vi.mock('./catalogue-ranked-search', async (original) => ({
+  ...(await original<object>()),
+  meaningsOf: vi.fn(async () => []),
+}));
+vi.mock('./search-redirect', () => ({ redirectOf: vi.fn(async () => null) }));
 
 import { prisma } from '@/lib/prisma';
+import { meaningsOf } from './catalogue-ranked-search';
 import { inFoundOrder, searchWithin } from './scoped-search';
 
 const titles = vi.mocked(prisma.$queryRaw);
@@ -52,6 +58,12 @@ describe('searchWithin', () => {
   it('gives letters inside a word when nothing else has them', async () => {
     titles.mockResolvedValueOnce([row('Google Chrome', 900_000)]).mockResolvedValueOnce([]);
     await expect(searchWithin('hrom', owned)).resolves.toEqual(['Google Chrome']);
+  });
+
+  it('finds what a nickname or a misspelling means', async () => {
+    vi.mocked(meaningsOf).mockResolvedValueOnce([{ text: 'Albert Einstein', guessed: true }]);
+    titles.mockResolvedValueOnce([]).mockResolvedValueOnce([row('Albert Einstein', 300_000)]);
+    await expect(searchWithin('einstien', owned)).resolves.toEqual(['Albert Einstein']);
   });
 });
 

@@ -10,9 +10,10 @@ import 'server-only';
 
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
-import { rankTitles, titleFitter, worthShowing, type Ranked } from '@/lib/search-rank';
+import { otherNames } from '@/lib/search-nicknames';
+import { rankTitles, score, titleFitter, worthShowing, type Ranked } from '@/lib/search-rank';
 import { capitalForms, likeLiteral, plainText, typedText } from '@/lib/search-text';
-import { wordPatterns } from './catalogue-ranked-search';
+import { meaningsOf, wordPatterns } from './catalogue-ranked-search';
 import { plainTitleSql } from './plain-search';
 
 /** Most cards one search gives back, the best ones. */
@@ -124,22 +125,41 @@ export async function searchWithin(
 ): Promise<string[] | null> {
   const typed = typedText(query).slice(0, 100);
   if (!typed) return null;
+  const own = await answersTo(typed, scope);
+  // The list may only lack it: whether "rom" or "einstien" is something is asked of all cards.
+  const others =
+    own.titled.length && !otherNames(typed).length ? [] : await meaningsOf(typed, null);
+  const meant = await Promise.all(others.map((one) => answersTo(one.text, scope)));
+  const found = meant.flatMap((answer) => answer.titled);
+  // "uk" means the United Kingdom, so it is no longer the start of Ukraine.
+  const typedFound = found.length ? own.titled.filter((one) => one.fit !== 'starts') : own.titled;
+  const best = new Map<string, Match>();
+  for (const one of [...typedFound, ...found]) {
+    const before = best.get(one.key);
+    if (!before || score(one) > score(before)) best.set(one.key, one);
+  }
+  const keys = (found: readonly Row[]) => found.slice(0, MATCH_LIMIT).map((one) => one.key);
+  if (best.size) return keys(rankTitles([...best.values()], typed));
+
+  const described = await readDescriptions(typed, scope, own.finishedWord);
+  return keys(described.length ? described : own.inside);
+}
+
+type Match = Row & Ranked;
+
+/** The titles of a list that answer one search. */
+async function answersTo(typed: string, scope: SearchScope) {
   const [rows, namesakes] = await Promise.all([readTitles(typed, scope), readNamesake(typed)]);
   const fitOf = titleFitter(typed);
   const found = rows.map((row) => ({ ...row, wikiTitle: row.title, fit: fitOf(row.title) }));
   const fits = worthShowing([...found, ...namesakes]);
-  const shown = rankTitles(
-    found.filter((one) => fits.has(one.fit)),
-    typed,
-  );
-  if (!fits.has('inside') && shown.length) return shown.slice(0, MATCH_LIMIT).map((one) => one.key);
-
-  const described = await readDescriptions(
-    typed,
-    scope,
-    !fits.has('starts') && namesakes.length > 0,
-  );
-  return (described.length ? described : shown).slice(0, MATCH_LIMIT).map((one) => one.key);
+  const shown = found.filter((one) => fits.has(one.fit));
+  const inside = fits.has('inside');
+  return {
+    titled: inside ? [] : shown,
+    inside: inside ? rankTitles(shown, typed) : [],
+    finishedWord: !fits.has('starts') && namesakes.length > 0,
+  };
 }
 
 /** Puts rows in the order of `searchWithin`; rows of one card keep theirs. */
