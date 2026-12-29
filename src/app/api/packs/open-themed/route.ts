@@ -63,6 +63,7 @@ import { getOrCreateWikiCards, type ResolvedWikiCard } from '@/lib/server/wiki-c
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
 import { discoveryTitleSets, flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -258,6 +259,7 @@ export const POST = timedRoute('pack.open-themed', async (request, timer) => {
       return fail('You do not have enough WikiCoins for that pack.', 402, { required: theme.cost });
     }
 
+    await notePlayed(userId);
     const slots = dealtCards.map((card, index) =>
       themedSlot(
         card,
@@ -437,6 +439,7 @@ async function streamThemedOpening(
         });
         return;
       }
+      await notePlayed(userId);
       emit({
         type: 'done',
         purchaseId: result.purchaseId,
