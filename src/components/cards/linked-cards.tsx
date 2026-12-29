@@ -3,8 +3,8 @@
 /**
  * components/cards/linked-cards.tsx
  * ---------------------------------------------------------------------------
- * "Linked cards" in the card inspector: other cards whose Wikipedia articles
- * link to this one, owned ones first. It turns the collection into a web of
+ * "Linked cards" in the card inspector: the cards whose Wikipedia articles are
+ * closest to this one, owned ones first. It turns the collection into a web of
  * related articles, and gives a reason to hunt the missing neighbours.
  *
  * Folded by default to one line with the count: the full list can run to a
@@ -13,14 +13,16 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeftRight, Check, ChevronDown, Network } from 'lucide-react';
+import { Check, ChevronDown, Network } from 'lucide-react';
 
 import { getLinkedCards, type LinkedCards } from '@/lib/api-client';
-import { directionLabel, LINKED_ATTACK_BONUS } from '@/lib/linked-cards';
+import { LINKED_CARDS_SHOWN } from '@/lib/linked-cards';
 import { RarityLabel } from '../rarity-badge';
 
 export function LinkedCardsSection({ cardId }: { cardId: string }) {
   const [open, setOpen] = useState(false);
+  /** The card whose whole list was asked for: another card starts short again. */
+  const [allOf, setAllOf] = useState<string | null>(null);
   const [state, setState] = useState<{
     cardId: string;
     data: LinkedCards | null;
@@ -44,7 +46,8 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
   if (current?.failed || current?.data?.total === 0) return null;
 
   const data = current?.data ?? null;
-  const more = data ? data.total - data.cards.length : 0;
+  const shown = data && allOf !== cardId ? data.cards.slice(0, LINKED_CARDS_SHOWN) : data?.cards;
+  const more = data && shown ? data.cards.length - shown.length : 0;
 
   return (
     <section aria-label="Linked cards">
@@ -70,17 +73,13 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
       </button>
       {open && data ? (
         <div id={`linked-cards-${cardId}`} className="mt-2 space-y-2">
-          <p className="text-xs text-ink-muted">
-            Wikipedia articles that link to this one. In a battle deck, a card linked to another
-            card of the deck gets +{Math.round(LINKED_ATTACK_BONUS * 100)}% attack.
-          </p>
           <ul className="flex flex-wrap gap-1.5">
-            {data.cards.map((linked) => (
+            {shown?.map((linked) => (
               <li key={linked.id}>
                 <Link
                   prefetch={false}
                   href={`/card/${linked.id}`}
-                  title={`${directionLabel(linked.direction)}${linked.owned ? ' · in your collection' : ''}`}
+                  title={linked.owned ? 'In your collection' : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 transition-colors ${
                     linked.owned
                       ? 'bg-emerald-500/10 text-ink ring-emerald-500/40 hover:bg-emerald-500/20'
@@ -88,9 +87,6 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
                   }`}
                 >
                   {linked.owned ? <Check className="h-3 w-3" aria-hidden /> : null}
-                  {linked.direction === 'both' ? (
-                    <ArrowLeftRight className="h-3 w-3" aria-label="Linked both ways" />
-                  ) : null}
                   <span className="max-w-[14rem] truncate font-medium">{linked.displayTitle}</span>
                   <RarityLabel rarity={linked.rarity} className="text-[10px] uppercase" />
                 </Link>
@@ -98,9 +94,13 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
             ))}
           </ul>
           {more > 0 ? (
-            <p className="text-xs text-ink-muted">
-              {more} more linked card{more === 1 ? '' : 's'} in the catalog.
-            </p>
+            <button
+              type="button"
+              onClick={() => setAllOf(cardId)}
+              className="rounded py-1 text-xs font-medium text-ink-secondary underline-offset-2 hover:text-ink hover:underline"
+            >
+              Show {more} more
+            </button>
           ) : null}
         </div>
       ) : null}

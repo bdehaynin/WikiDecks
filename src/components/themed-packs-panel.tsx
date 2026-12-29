@@ -17,8 +17,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSession } from 'next-auth/react';
 import {
   Check,
-  Clock,
   Crown,
+  Eye,
   Layers,
   Loader2,
   LogIn,
@@ -296,7 +296,7 @@ export function ThemedPacksPanel({
       ) : null}
 
       {/* No framed panel or blurb: the cover names the theme, the caption gives the price
-          and the purchase dialog confirms it. The guarantee, the shop date and the real
+          and the purchase dialog confirms it. The guarantee and the real
           odds stay one tap away, because players pay coins for them. */}
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-1 text-center">
         {/* The page under the pack stays light: the price offer, the guarantee, the top
@@ -340,32 +340,6 @@ export function ThemedPacksPanel({
   );
 }
 
-const DAY_MS = 86_400_000;
-
-/** "Leaves in 5 days, back in about 2 months." from the shop dates. */
-export function formatShopWindow(
-  endsAt: string,
-  returnsAt: string | null,
-  now: number = Date.now(),
-): string {
-  const left = Math.max(0, new Date(endsAt).getTime() - now);
-  const hours = Math.floor(left / 3_600_000);
-  const leaves =
-    left > DAY_MS
-      ? `Leaves in ${Math.ceil(left / DAY_MS)} days`
-      : hours >= 1
-        ? `Leaves in ${hours}h`
-        : 'Leaves within the hour';
-  if (!returnsAt) return `${leaves}.`;
-  const awayDays = (new Date(returnsAt).getTime() - now) / DAY_MS;
-  if (awayDays < 45) {
-    const weeks = Math.max(1, Math.round(awayDays / 7));
-    return `${leaves}, back in about ${weeks} ${weeks === 1 ? 'week' : 'weeks'}.`;
-  }
-  const months = Math.round(awayDays / 30.44);
-  return `${leaves}, back in about ${months} months.`;
-}
-
 /** Text for the Super Rare safety net, from the packs opened since the last one. */
 export function pityText(dryPacks: number, pityPacks: number): string {
   const left = Math.max(1, pityPacks - dryPacks);
@@ -385,7 +359,7 @@ export function albumRewardReady(progress: RotationProgress | null): boolean {
 /**
  * The window behind a themed pack's "?" bubble: the offers on this pack, its
  * three best cards, how much of the theme the player owns, the album, the
- * Super Rare safety net, when the theme leaves, then what a pack deals and
+ * Super Rare safety net, then what a pack deals and
  * the real chance for each card.
  */
 function ThemePackInfo({
@@ -427,12 +401,13 @@ function ThemePackInfo({
   ];
   if (details?.headline) {
     facts.push({
-      Icon: Crown,
+      Icon: Eye,
+      // Several cards share the top rarity, so none is "the rarest". No view count: the card
+      // keeps the one from the month it was made, not today's.
       text: (
         <>
-          Rarest card:{' '}
-          <span className="font-semibold text-ink">{details.headline.displayTitle}</span> (
-          {RARITY_LABELS[details.headline.rarity]}).
+          Most read on Wikipedia:{' '}
+          <span className="font-semibold text-ink">{details.headline.displayTitle}</span>.
         </>
       ),
     });
@@ -502,12 +477,6 @@ function ThemePackInfo({
               <span>{text}</span>
             </li>
           ))}
-          {theme.kind === 'rotating' && theme.endsAt && details ? (
-            <li className="flex items-start gap-2">
-              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
-              <span>{formatShopWindow(theme.endsAt, details.returnsAt)}</span>
-            </li>
-          ) : null}
         </ul>
       </PackInfoSection>
 

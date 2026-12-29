@@ -797,8 +797,6 @@ export interface RotatingThemeInfo {
   headline: RotatingThemeCard | null;
   /** The three rarest, most-read cards, best first. */
   topCards: RotatingThemeCard[];
-  /** Monday the theme next arrives after it leaves, if it comes back. */
-  returnsAt: string | null;
 }
 
 export interface RotatingThemeCard {

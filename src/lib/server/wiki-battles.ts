@@ -750,22 +750,22 @@ async function otherArticles(): Promise<QuestionArticle[]> {
   }
 }
 
-/** A deck lock never waits longer than this for Wikipedia. */
-const DECK_LINKS_WAIT_MS = 2_500;
+/** A deck lock never waits longer than this for Wikipedia. The deck picker has usually read it all already. */
+const DECK_LINKS_WAIT_MS = 4_000;
 
 /**
- * Titles of the chosen copies whose articles link to another chosen card's
- * article. Best effort: when Wikipedia cannot be reached the deck still
+ * Titles of the chosen copies that are linked to another chosen card (see
+ * `lib/link-score.ts`). Best effort: when Wikipedia cannot be reached the deck still
  * locks, just without the linked-cards bonus.
  */
 async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>> {
   try {
     const copies = await prisma.userCard.findMany({
       where: { id: { in: copyIds.slice(0, 3) }, userId },
-      select: { card: { select: { wikiTitle: true } } },
+      select: { card: { select: { wikiTitle: true, categories: true } } },
     });
     return await withDeadline(
-      linkedTitles(copies.map((c) => c.card.wikiTitle)),
+      linkedTitles(copies.map((c) => c.card)),
       DECK_LINKS_WAIT_MS,
       new Set<string>(),
     );
