@@ -194,7 +194,13 @@ describe('botBidAmount', () => {
 describe('botListingHours', () => {
   it('stays within the spread', () => {
     expect(botListingHours(() => 0)).toBe(BOT_LISTING_MIN_HOURS);
-    expect(botListingHours(() => 0.9999)).toBe(BOT_LISTING_MAX_HOURS);
+    expect(botListingHours(() => 0.9999)).toBeLessThanOrEqual(BOT_LISTING_MAX_HOURS);
+    expect(botListingHours(() => 0.9999)).toBeGreaterThan(BOT_LISTING_MAX_HOURS - 1);
+  });
+
+  it('closes lots opened together at different moments', () => {
+    // Whole hours gave both of these the same countdown.
+    expect(botListingHours(() => 0.5)).not.toBe(botListingHours(() => 0.501));
   });
 });
 

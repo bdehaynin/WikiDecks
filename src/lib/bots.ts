@@ -153,12 +153,13 @@ export const BOT_MAX_LISTINGS = 3;
 export const BOT_LISTING_MIN_HOURS = 24;
 export const BOT_LISTING_MAX_HOURS = 72;
 
-/** Hours a new bot listing runs: spread out so lots keep closing. */
+/**
+ * Hours a new bot listing runs, to the second: lots opened in one round would
+ * otherwise all close at the same moment, and show the same countdown.
+ */
 export function botListingHours(random: () => number): number {
-  return (
-    BOT_LISTING_MIN_HOURS +
-    Math.floor(random() * (BOT_LISTING_MAX_HOURS - BOT_LISTING_MIN_HOURS + 1))
-  );
+  const spread = (BOT_LISTING_MAX_HOURS - BOT_LISTING_MIN_HOURS) * 3_600;
+  return BOT_LISTING_MIN_HOURS + Math.floor(random() * spread) / 3_600;
 }
 
 /** Market activity on page views runs at most this often. */
