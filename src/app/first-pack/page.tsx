@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 
 import { GUEST_PACK_COOKIE } from '@/lib/guest-pack';
+import { NOT_AFFILIATED } from '@/lib/legal';
 import { readGuestPack } from '@/lib/server/guest-packs';
 
 import { FirstPack } from '@/components/first-pack';
@@ -39,7 +40,10 @@ export default async function FirstPackPage() {
           <FirstPack initial={state} />
         </Suspense>
       </div>
-      <LandingLegalLinks className="justify-center" />
+      <footer>
+        <p className="mb-2 text-center text-xs text-ink-secondary">{NOT_AFFILIATED}</p>
+        <LandingLegalLinks className="justify-center" />
+      </footer>
     </main>
   );
 }
