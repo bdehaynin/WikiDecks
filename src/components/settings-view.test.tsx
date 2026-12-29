@@ -75,7 +75,13 @@ describe('SettingsView', () => {
     expect(signOut.closest('[aria-label="Session"]')).toBeTruthy();
     expect(signOut.className).toContain('btn-ghost');
     expect(signOut.className).not.toContain('red');
-    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect(nav.querySelector('a[href="#account"]')).toBeTruthy();
+  });
+
+  it('names its parts with headings, without a row of section links', () => {
+    render(<SettingsView />);
+    for (const name of ['Account', 'Preferences', 'PRO and WikiCoins', 'More']) {
+      expect(screen.getByRole('heading', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 });
