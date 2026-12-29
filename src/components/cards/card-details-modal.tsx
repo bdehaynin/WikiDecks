@@ -677,7 +677,7 @@ export function CardDetailsModal({
                       aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
                       title={wished ? 'Remove from wishlist' : 'Add to wishlist'}
                       // A heart, never a star: the star marks a favourite owned copy.
-                      className="flex h-9 w-9 items-center justify-center text-rose-500 dark:text-rose-400"
+                      className="flex h-9 w-9 items-center justify-center text-amber-500 dark:text-amber-400"
                     >
                       <Heart
                         className="h-7 w-7"
@@ -723,8 +723,8 @@ export function CardDetailsModal({
               {tab === 'market' ? findOnMarket : null}
               {tab === 'details' ? (
                 <>
-                  {/* Stats grid */}
-                  <dl className="grid grid-cols-2 gap-2">
+                  {/* Each box is as wide as its content, so the value sits by its label. */}
+                  <dl className="flex flex-wrap justify-center gap-2">
                     <StatTile
                       label="Attack"
                       value={formatNumber(card.atk)}
@@ -1246,7 +1246,7 @@ function PanelTab({
 function StatTile({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   const isAttack = label === 'Attack';
   return (
-    <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-surface-sunken px-2 py-1.5 ring-1 ring-surface-border sm:px-3">
+    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 ring-1 ring-surface-border">
       <dt className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
         <span
           aria-hidden
@@ -1258,9 +1258,9 @@ function StatTile({ label, value, icon }: { label: string; value: string; icon: 
           {icon}
         </span>
         {/* The narrowest phones have room for the icon and the number only. */}
-        <span className="truncate max-[359px]:sr-only">{label}</span>
+        <span className="max-[359px]:sr-only">{label}</span>
       </dt>
-      <dd className="ml-auto font-mono text-sm font-bold tabular-nums text-ink">{value}</dd>
+      <dd className="text-sm font-bold tabular-nums text-ink">{value}</dd>
     </div>
   );
 }

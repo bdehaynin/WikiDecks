@@ -145,11 +145,15 @@ export function CatalogFilterBar({
           className={cn(
             'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium transition-colors max-sm:min-h-8 max-sm:gap-1 max-sm:px-2 max-sm:text-xs',
             wishlistOnly
-              ? 'border-rose-400 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-              : 'border-transparent bg-white/5 text-ink-muted hover:border-rose-500/40 hover:text-rose-400',
+              ? 'border-amber-400 bg-amber-400/15 text-amber-800 dark:text-amber-300'
+              : 'border-transparent bg-white/5 text-ink-muted hover:border-amber-500/40 hover:text-amber-600 dark:hover:text-amber-300',
           )}
         >
-          <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />
+          <Heart
+            className={cn('h-4 w-4', wishlistOnly && 'text-amber-500 dark:text-amber-400')}
+            aria-hidden
+            fill={wishlistOnly ? 'currentColor' : 'none'}
+          />
           Wishlist
         </button>
       ) : (
@@ -157,7 +161,7 @@ export function CatalogFilterBar({
         // (a hover tooltip never shows there).
         <Link
           href={signInHref}
-          className="inline-flex items-center gap-2 rounded-full border border-dashed border-rose-500/40 px-3 py-1 text-sm font-medium text-ink-muted transition-colors hover:text-rose-400"
+          className="inline-flex items-center gap-2 rounded-full border border-dashed border-amber-500/40 px-3 py-1 text-sm font-medium text-ink-muted transition-colors hover:text-amber-600 dark:hover:text-amber-300"
         >
           <Heart className="h-4 w-4" aria-hidden />
           Sign in for your wishlist
