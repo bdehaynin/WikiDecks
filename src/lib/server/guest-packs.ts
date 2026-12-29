@@ -60,6 +60,7 @@ export async function readGuestPack(
 
 /** Draws and stores a new pack. Null when the catalogue has no cards to give. */
 export async function openGuestPack(
+  source: string | null = null,
   now = new Date(),
 ): Promise<{ token: string; opening: PackOpening } | null> {
   const opening = await openStandardBooster(randomUUID());
@@ -71,6 +72,7 @@ export async function openGuestPack(
       tokenHash: hashGuestPackToken(token),
       cardIds: opening.cards.map((card) => card.id),
       shiny: opening.cards.map((_, index) => opening.variants[index]?.isShiny ?? false),
+      source,
       createdAt: now,
     },
   });

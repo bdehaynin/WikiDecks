@@ -112,6 +112,23 @@ describe.skipIf(!process.env.VISITS_TEST_DATABASE_URL)('visit numbers with real 
     expect(await numbers(rarran)).toMatchObject({ firstPacks: 3, signups: 4, social: 0 });
   });
 
+  it('credits a sign-up days later to the link that brought the first pack', async () => {
+    const later = createHash('sha256').update(`${tag}-later`).digest('base64url');
+    await prisma.guestPack.create({
+      data: {
+        tokenHash: createHash('sha256').update(later).digest('hex'),
+        cardIds: [cardId],
+        shiny: [false],
+        source: dan,
+      },
+    });
+    // The page was closed meanwhile, so the form no longer knows the link.
+    expect(await claimGuestPack(await signup('direct'), later)).toBe(1);
+    expect(await numbers(dan)).toMatchObject({ signups: 1 });
+    await prisma.user.deleteMany({ where: { signupSource: dan } });
+    await prisma.guestPack.deleteMany({ where: { source: dan } });
+  });
+
   it('tells per link who came back the next day and a week later', async () => {
     await signup(dex, { hoursAgo: 24 * 10, cameBackDay1: true, cameBackDay7: true });
     await signup(dex, { hoursAgo: 72, cameBackDay1: true });

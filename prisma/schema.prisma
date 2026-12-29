@@ -1686,6 +1686,8 @@ model GuestPack {
   /// In reveal order; `shiny` is index-aligned.
   cardIds   String[]
   shiny     Boolean[]
+  /// Where the visitor came from (`lib/visit-source.ts`), for the account that takes the cards.
+  source    String?
   createdAt DateTime  @default(now())
   claimedAt DateTime?
 
