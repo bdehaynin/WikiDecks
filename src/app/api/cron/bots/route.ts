@@ -3,10 +3,9 @@
  * ---------------------------------------------------------------------------
  * `GET|POST /api/cron/bots` - the bots' market round once a day (Vercel cron,
  * see `vercel.json`), so they still list, bid, open packs and settle lots on
- * a day nobody visits. Pages that list auctions or battles still trigger it
- * too (`scheduleBotTick`); `bot_ticks` rows keep runs from overlapping, so
- * the market activity runs at most once per `BOT_ACTIVITY_INTERVAL_MS` and
- * the daily routine once a day, however often this is called. The daily
+ * a day nobody visits. Pages that list auctions or battles trigger a smaller
+ * round (`scheduleBotTick`). `bot_ticks` rows make this round and the daily
+ * routine run once a day, however often this is called. The daily
  * routine also rides on `/api/cron/auctions-settle`; calling it here again is
  * a no-op once it ran, and a retry if it failed there.
  *
@@ -19,7 +18,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { NextResponse } from 'next/server';
 
-import { botsEnabled, runBotActivity, runDailyBotTick } from '@/lib/server/bots';
+import { botsEnabled, runDailyBotMarket, runDailyBotTick } from '@/lib/server/bots';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,7 +51,7 @@ async function handle(request: Request) {
     console.error('[cron/bots] daily routine failed:', error);
   }
   try {
-    const activity = await runBotActivity(now);
+    const activity = await runDailyBotMarket(now);
     return NextResponse.json({ daily, activity }, { status: dailyFailed ? 500 : 200 });
   } catch (error) {
     console.error('[cron/bots] market activity failed:', error);

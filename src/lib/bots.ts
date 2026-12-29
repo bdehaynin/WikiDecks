@@ -31,8 +31,8 @@
  *   friend requests and battle challenges at once, and accept a player's
  *   trade offer only when it is fair to them (`botAcceptsTrade`).
  * - Battling: now and then two bots play a battle against each other
- *   (`botBattleDue`), unrated and unpaid, so the recent battles feed is
- *   never empty. Players only ever battle a bot when they ask to.
+ *   (`botBattleDue`), unrated and unpaid, and left out of the recent battles
+ *   feed. Players only ever battle a bot when they ask to.
  * - Busy: they open a free booster now and then (never claiming a card's
  *   "first pulled" credit), list often and bid on each other's lots.
  * - No real money: bots never buy coins, packs or PRO.
@@ -62,78 +62,6 @@ export function botRosterName(username: string): string {
     ? username.slice(0, -BOT_LEGACY_NAME_SUFFIX.length)
     : username;
 }
-
-/** The first bots, kept by name. */
-const FIRST_BOTS = [
-  'Marginalia',
-  'FootnoteFox',
-  'IbidAndCo',
-  'Lumen_Ink',
-  'TeaAndTrivia',
-  'Cartographe',
-  'SidebarSam',
-  'NovaArchive',
-];
-
-const NAME_STARTS = [
-  'Amber',
-  'Brisk',
-  'Cobalt',
-  'Dusty',
-  'Eager',
-  'Fable',
-  'Gilded',
-  'Hazel',
-  'Ivory',
-  'Jolly',
-  'Kindly',
-  'Lucky',
-  'Misty',
-  'Noble',
-  'Olive',
-  'Plucky',
-  'Quiet',
-  'Rosy',
-  'Sunny',
-  'Tidy',
-  'Witty',
-  'Zesty',
-  'Bright',
-  'Clever',
-  'Dapper',
-];
-const NAME_ENDS = [
-  'Atlas',
-  'Codex',
-  'Folio',
-  'Glossary',
-  'Index',
-  'Ledger',
-  'Margin',
-  'Quill',
-  'Scroll',
-  'Tome',
-  'Verse',
-  'Wren',
-  'Almanac',
-  'Digest',
-  'Gazette',
-  'Journal',
-  'Lexicon',
-  'Memo',
-  'Primer',
-  'Saga',
-];
-
-/**
- * The full roster: the first bots, then 500 names built from the two lists
- * above, in a fixed order, so every environment creates the same bots.
- * Each fits the player rules (letters, digits, `_`, at most 24 characters).
- */
-export const BOT_ROSTER: readonly string[] = [
-  ...FIRST_BOTS,
-  ...NAME_ENDS.flatMap((end) => NAME_STARTS.map((start) => `${start}${end}`)),
-];
 
 /** Starter collection minted once when a bot is created. */
 export const BOT_STARTER_CARDS: Readonly<Partial<Record<RarityTier, number>>> = {
@@ -218,7 +146,7 @@ export const BOT_COIN_FLOOR = 1_500;
 export const BOT_COIN_CEILING = 4_000;
 
 /**
- * Live listings each bot keeps, and how long one runs. The market round runs
+ * Live listings each bot keeps, and how long one runs. The daily round runs
  * once a day, so a lot lasts at least a day and the market is never empty.
  */
 export const BOT_MAX_LISTINGS = 3;
@@ -233,19 +161,53 @@ export function botListingHours(random: () => number): number {
   );
 }
 
-/**
- * Market activity runs at most this often (on page views), and each run does
- * a small batch, so no single request carries much work.
- */
+/** Market activity on page views runs at most this often. */
 export const BOT_ACTIVITY_INTERVAL_MS = 2 * 60_000;
-/** Bots created per run until the roster is complete. */
+
+/** The most one round of market activity does. */
+export interface BotRound {
+  /** Bots created until the roster is complete, at most 40 per transaction. */
+  create: number;
+  /** New lots. */
+  listings: number;
+  /**
+   * No new lot once all bots together have this many open. The Auction House
+   * ranks the 2,000 lots it reads, players' lots first, so keep it well under.
+   */
+  liveLots: number;
+  /** Bids on other bots' lots. */
+  bids: number;
+  /** Bots that open a standard booster. */
+  packs: number;
+}
 export const BOT_CREATE_BATCH = 40;
-/** New bot listings per run. */
-export const BOT_LISTINGS_PER_RUN = 30;
-/** Bot bids on other bots' lots per run. */
-export const BOT_BIDS_PER_RUN = 30;
-/** Bots that open a standard booster per run. */
-export const BOT_PACKS_PER_RUN = 6;
+
+/** On page views: small, since it follows a player's request. */
+export const BOT_VISIT_ROUND: BotRound = {
+  create: 40,
+  listings: 20,
+  liveLots: 1_200,
+  bids: 60,
+  packs: 6,
+};
+/**
+ * Once a day, from the cron: refills the market (a lot runs 48 hours on
+ * average, so about 500 close a day) even when nobody visits. It leaves room
+ * for new lots and bids while players are looking.
+ */
+export const BOT_DAILY_ROUND: BotRound = {
+  create: 400,
+  listings: 800,
+  liveLots: 900,
+  bids: 500,
+  packs: 60,
+};
+
+/** New lots a round may open, given how many bot lots are open. */
+export function botListingsWanted(round: BotRound, live: number): number {
+  return Math.max(0, Math.min(round.listings, round.liveLots - live));
+}
+
 /** A bot stops opening packs once it holds this many cards. */
 export const BOT_MAX_COLLECTION = 60;
 
@@ -291,8 +253,8 @@ export const BOT_ACCURACY = 0.5;
 
 /**
  * Chance that a market run (every `BOT_ACTIVITY_INTERVAL_MS`) also plays one
- * battle between two bots, so the recent battles feed shows play even when
- * no player is battling: about 7 an hour while the routine runs. Bot-only
+ * battle between two bots, about 7 an hour while the routine runs. The recent
+ * battles feed leaves these out (`lib/server/recent-battles.ts`). Bot-only
  * battles pay nothing and never count on the ladder or any board.
  */
 export const BOT_BATTLE_CHANCE = 0.25;
@@ -374,12 +336,20 @@ export function botEmail(username: string): string {
   return `${username.toLowerCase()}@players.wiki-decks.invalid`;
 }
 
-/** UTC day key, `YYYY-MM-DD`. */
 /** Midnight UTC of `now`'s day: the bots' daily budget resets then. */
 export function utcDayStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
+/** UTC day key, `YYYY-MM-DD`. */
 export function utcDayKey(now: Date): string {
   return now.toISOString().slice(0, 10);
+}
+
+/**
+ * `bot_ticks` key of a day's market round. The column holds 10 characters, and
+ * the plain day is the daily routine's key.
+ */
+export function botMarketKey(now: Date): string {
+  return `m${utcDayKey(now).replaceAll('-', '')}`;
 }

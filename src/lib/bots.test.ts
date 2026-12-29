@@ -9,7 +9,9 @@ import {
   botRosterName,
   botAcceptsTrade,
   BOT_DAILY_TRADES_PER_PLAYER,
-  BOT_ROSTER,
+  botListingsWanted,
+  BOT_DAILY_ROUND,
+  botMarketKey,
   BOT_STARTER_CARDS,
   BOT_VALUE_MAX_SHARE,
   BOT_VALUE_MIN_SHARE,
@@ -30,7 +32,8 @@ import {
   utcDayKey,
   utcDayStart,
 } from './bots';
-import { hasBotLabel } from './username';
+import { BOT_ROSTER } from './bot-names';
+import { usernameBlocked } from './username';
 
 describe('botsEnabledFlag', () => {
   it('is on only for "1"', () => {
@@ -148,18 +151,20 @@ describe('utc day helpers', () => {
 });
 
 describe('BOT_ROSTER', () => {
-  it('has 508 unique, plain names that follow the player rules', () => {
-    expect(BOT_ROSTER).toHaveLength(508);
-    expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(508);
+  it('has 2,000 unique, plain names that follow the player rules', () => {
+    expect(BOT_ROSTER).toHaveLength(2_000);
+    expect(new Set(BOT_ROSTER.map((name) => name.toLowerCase())).size).toBe(2_000);
     for (const name of BOT_ROSTER) {
       expect(name).toMatch(/^[a-zA-Z0-9_-]{3,24}$/);
-      expect(hasBotLabel(name)).toBe(false);
+      expect(usernameBlocked(name)).toBe(false);
       expect(botRosterName(name)).toBe(name);
     }
   });
 
-  it('keeps the first bots first', () => {
+  it('keeps the names of the bots that already exist, and adds after them', () => {
     expect(BOT_ROSTER[0]).toBe('Marginalia');
+    expect(BOT_ROSTER[507]).toBe('DapperSaga');
+    expect(BOT_ROSTER[508]).toBe('MossyHeron');
   });
 });
 
@@ -260,5 +265,21 @@ describe('botBattleDue', () => {
     expect(botBattleDue(() => BOT_BATTLE_CHANCE - 0.01)).toBe(true);
     expect(botBattleDue(() => BOT_BATTLE_CHANCE)).toBe(false);
     expect(botBattleDue(() => 0.99)).toBe(false);
+  });
+});
+
+describe('botListingsWanted', () => {
+  it('fills the market up to its size and never past it', () => {
+    expect(botListingsWanted(BOT_DAILY_ROUND, 0)).toBe(BOT_DAILY_ROUND.listings);
+    expect(botListingsWanted(BOT_DAILY_ROUND, BOT_DAILY_ROUND.liveLots - 5)).toBe(5);
+    expect(botListingsWanted(BOT_DAILY_ROUND, BOT_DAILY_ROUND.liveLots + 20)).toBe(0);
+  });
+});
+
+describe('botMarketKey', () => {
+  it('fits the 10 characters of bot_ticks.day and differs from the day itself', () => {
+    const now = new Date('2026-12-29T12:00:00Z');
+    expect(botMarketKey(now)).toBe('m20261229');
+    expect(botMarketKey(now)).not.toBe(utcDayKey(now));
   });
 });
