@@ -55,6 +55,7 @@ import {
   STANDARD_PACK_ART,
   themedPackArt,
   type PackArt,
+  flatCoverSrcSet,
 } from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
@@ -220,6 +221,8 @@ function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={art.front}
+          srcSet={flatCoverSrcSet(art.front)}
+          sizes="(min-width: 640px) and (min-height: 950px) 240px, 176px"
           alt=""
           className="h-full w-full object-contain"
           draggable={false}

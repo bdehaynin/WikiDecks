@@ -10,6 +10,7 @@ import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
 import { hasHolographicBorder, normalizeCardVariant, type CardVariant } from '@/lib/cards/variants';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { CARD_ARTWORK_SIZES } from '@/lib/card-artwork';
+import { cardFacePicture, tooSmallFor } from '@/lib/card-face-picture';
 import { HOLO_BORDER, rarityStyle } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
@@ -365,6 +366,14 @@ export function WikiCard({
   // the neutral placeholder instead of the browser's broken-image alt text.
   const [failedArtwork, setFailedArtwork] = useState<string | null>(null);
   const artworkFailed = Boolean(card.imageUrl) && failedArtwork === card.imageUrl;
+  // Grid cards ask for a lighter picture when theirs is oversized, and go back to the full one if
+  // it would look soft here or does not load.
+  const [fullArtwork, setFullArtwork] = useState<string | null>(null);
+  const artwork =
+    card.imageUrl && size !== 'lg' && fullArtwork !== card.imageUrl
+      ? cardFacePicture(card.imageUrl)
+      : card.imageUrl;
+  const lighterArtwork = artwork !== card.imageUrl;
   const [shouldLoadArticleText, setShouldLoadArticleText] = useState(false);
   const [loadedArticleText, setLoadedArticleText] = useState('');
   const articleRef = useRef<HTMLElement | null>(null);
@@ -537,9 +546,22 @@ export function WikiCard({
       >
         {card.imageUrl && !artworkFailed ? (
           <Image
-            src={card.imageUrl}
+            src={artwork ?? card.imageUrl}
             alt={card.displayTitle}
-            onError={() => setFailedArtwork(card.imageUrl ?? null)}
+            onError={() =>
+              lighterArtwork
+                ? setFullArtwork(card.imageUrl ?? null)
+                : setFailedArtwork(card.imageUrl ?? null)
+            }
+            onLoad={
+              lighterArtwork
+                ? ({ currentTarget: picture }) => {
+                    const box = { width: picture.clientWidth, height: picture.clientHeight };
+                    if (tooSmallFor(picture, box, window.devicePixelRatio))
+                      setFullArtwork(card.imageUrl ?? null);
+                  }
+                : undefined
+            }
             fill
             priority={priority}
             sizes={artworkSizes ?? CARD_ARTWORK_SIZES}

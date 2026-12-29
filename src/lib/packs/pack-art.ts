@@ -28,6 +28,15 @@ export const PRO_PACK_ART: PackArt = {
   back: '/img/packs/themed/pro-back.webp',
 };
 
+/**
+ * `srcset` of a front shown flat, where a lighter copy is often sharp enough (written by
+ * `scripts/pack-art/small-covers.mjs`). The Standard Booster's own front is light already.
+ */
+export function flatCoverSrcSet(front: string): string | undefined {
+  if (!front.startsWith('/img/packs/themed/')) return undefined;
+  return `${front.replace(/\.webp$/, '-480.webp')} 480w, ${front} 600w`;
+}
+
 /** Art of a weekly theme's pack, or null for a theme with no art yet. */
 export function themedPackArt(slug: string, featured = false): PackArt | null {
   if (!getRotatingThemeDefinition(slug)) return null;

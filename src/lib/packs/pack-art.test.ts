@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { STANDARD_BOOSTER_DEFINITION } from './index';
 import {
+  flatCoverSrcSet,
   monthlyPackArt,
   packArtFor,
   PRO_PACK_ART,
@@ -36,6 +37,19 @@ describe('3D pack art', () => {
     expect(monthlyPackArt('2026-11')!.front).toBe(monthlyPackArt('2025-11')!.front);
     expect(monthlyPackArt('2026-13')).toBeNull();
     expect(monthlyPackArt('november')).toBeNull();
+  });
+
+  it('has a lighter copy of every front the carousel can show flat', () => {
+    const fronts = readdirSync(path.join(process.cwd(), 'public/img/packs/themed')).filter((file) =>
+      /-front(-featured)?\.webp$/.test(file),
+    );
+    expect(fronts.length).toBeGreaterThan(0);
+    for (const file of fronts) {
+      const [small, full] = flatCoverSrcSet(`/img/packs/themed/${file}`)!.split(', ');
+      expect(onDisk(small!.split(' ')[0]!), small).toBe(true);
+      expect(full).toBe(`/img/packs/themed/${file} 600w`);
+    }
+    expect(flatCoverSrcSet(STANDARD_PACK_ART.front)).toBeUndefined();
   });
 
   it('finds the art of an opening from its pack', () => {

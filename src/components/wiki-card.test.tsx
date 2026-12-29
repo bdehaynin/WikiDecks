@@ -63,6 +63,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('WikiCard oversized pictures', () => {
+  const thumb = (width: number) =>
+    `https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Ada.jpg/${width}px-Ada.jpg`;
+  const picture = () => screen.getByAltText('Ada Lovelace') as HTMLImageElement;
+  const loaded = (natural: [number, number], box: [number, number]) => {
+    const values = {
+      naturalWidth: natural[0],
+      naturalHeight: natural[1],
+      clientWidth: box[0],
+      clientHeight: box[1],
+    };
+    for (const [key, value] of Object.entries(values))
+      Object.defineProperty(picture(), key, { value, configurable: true });
+    fireEvent.load(picture());
+  };
+
+  it('asks for a lighter copy on a grid card, and keeps it when it is sharp enough', () => {
+    render(<WikiCard card={testCard({ imageUrl: thumb(1280) })} />);
+    expect(picture().src).toBe(thumb(500));
+    loaded([500, 333], [200, 126]);
+    expect(picture().src).toBe(thumb(500));
+  });
+
+  it('goes back to the full picture for a banner too low to fill the card', () => {
+    render(<WikiCard card={testCard({ imageUrl: thumb(1280) })} />);
+    loaded([500, 91], [200, 126]);
+    expect(picture().src).toBe(thumb(1280));
+  });
+
+  it('goes back to the full picture when the lighter one does not load', () => {
+    render(<WikiCard card={testCard({ imageUrl: thumb(1280) })} />);
+    fireEvent.error(picture());
+    expect(picture().src).toBe(thumb(1280));
+    fireEvent.error(picture());
+    expect(screen.queryByAltText('Ada Lovelace')).toBeNull();
+  });
+
+  it('shows a large card with the picture it has', () => {
+    render(<WikiCard card={testCard({ imageUrl: thumb(1280) })} size="lg" skipArticleFetch />);
+    expect(picture().src).toBe(thumb(1280));
+  });
+});
+
 describe('WikiCard sensitive blur', () => {
   it('never blurs when the switch is explicitly off, even flagged cards', () => {
     window.localStorage.setItem(ARTWORK_BLUR_KEY, 'off');
