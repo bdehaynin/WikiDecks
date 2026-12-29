@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareRanked, titleFitter, worthShowing, type Ranked } from './search-rank';
+import { rankTitles, titleFitter, worthShowing, type Ranked } from './search-rank';
 
 /** What a search shows, in order. Readers as on the live site in December 2026. */
 function shown(search: string, titles: Record<string, number>): string[] {
@@ -11,10 +11,10 @@ function shown(search: string, titles: Record<string, number>): string[] {
     fit: fitOf(wikiTitle),
   }));
   const fits = worthShowing(found);
-  return found
-    .filter((one) => fits.has(one.fit))
-    .sort(compareRanked)
-    .map((one) => one.wikiTitle);
+  return rankTitles(
+    found.filter((one) => fits.has(one.fit)),
+    search,
+  ).map((one) => one.wikiTitle);
 }
 
 describe('titleFitter', () => {
@@ -68,7 +68,17 @@ describe('what a search shows', () => {
 
   it('puts the title itself before better read articles', () => {
     expect(
-      shown('mercury', { 'Freddie Mercury': 431_462, 'Mercury (planet)': 95_000, Mercury: 3 }),
+      shown('mercury', { 'Freddie Mercury': 431_462, 'Mercury (planet)': 77_645, Mercury: 3 }),
     ).toEqual(['Mercury', 'Mercury (planet)', 'Freddie Mercury']);
+  });
+
+  it('has one exact title, the one written as typed', () => {
+    const titles = { Rome: 108_884, Romé: 25, 'Ancient Rome': 50_338 };
+    expect(shown('rome', titles)).toEqual(['Rome', 'Ancient Rome', 'Romé']);
+    expect(shown('Romé', titles)[0]).toBe('Romé');
+  });
+
+  it('keeps a short finished word apart from the names that start like it', () => {
+    expect(shown('sun', { Sun: 90_000, 'Sunny Leone': 300_000 })).toEqual(['Sun']);
   });
 });

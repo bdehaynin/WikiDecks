@@ -18,10 +18,13 @@ import { plainText, typedText } from './search-text';
  */
 export type TitleFit = 'exact' | 'named' | 'words' | 'loose' | 'starts' | 'inside';
 
-/** How many readers one reader of such an article is worth; `exact` always comes first. */
+/**
+ * What one reader of such an article counts for. `exact` always comes first; its weight only says
+ * whether the search is a finished word. With 6, "mercury" gives the planet before Freddie.
+ */
 const WEIGHT: Record<TitleFit, number> = {
-  exact: 1,
-  named: 5,
+  exact: 6,
+  named: 6,
   words: 1,
   loose: 0.2,
   starts: 0.5,
@@ -83,31 +86,49 @@ export interface Ranked {
   wikiTitle: string;
 }
 
+const score = (one: Ranked) => one.pageviews * WEIGHT[one.fit];
+
 /** Best answer first. */
 export function compareRanked(a: Ranked, b: Ranked): number {
   if ((a.fit === 'exact') !== (b.fit === 'exact')) return a.fit === 'exact' ? -1 : 1;
   return (
-    b.pageviews * WEIGHT[b.fit] - a.pageviews * WEIGHT[a.fit] ||
-    (a.wikiTitle < b.wikiTitle ? -1 : a.wikiTitle > b.wikiTitle ? 1 : 0)
+    score(b) - score(a) || (a.wikiTitle < b.wikiTitle ? -1 : a.wikiTitle > b.wikiTitle ? 1 : 0)
   );
 }
 
 /**
- * Which titles are worth showing. "rome" is a finished word: its best read article is about as
- * popular as those that only start with it, so Romelu goes. "napol" is a word being typed: Napoleon
- * is far more read than anything with "napol" itself, so he stays. Letters inside a word only count
- * when there is nothing else.
+ * Best answer first, with one exact title: "Romé", a village with 25 readers, is no better an answer
+ * to "rome" than "Rome (TV series)". The title written as typed wins, then the most read.
+ */
+export function rankTitles<T extends Ranked>(found: readonly T[], search: string): T[] {
+  const typed = typedText(search).toLowerCase();
+  const asTyped = (one: Ranked) => typedText(one.wikiTitle).toLowerCase() === typed;
+  const [best] = found
+    .filter((one) => one.fit === 'exact')
+    .sort((a, b) => Number(asTyped(b)) - Number(asTyped(a)) || compareRanked(a, b));
+  return found
+    .map((one) => (one.fit === 'exact' && one !== best ? { ...one, fit: 'named' as const } : one))
+    .sort(compareRanked);
+}
+
+/**
+ * Which titles are worth showing. "rome" is a finished word: its best articles are about as popular
+ * as those that only start with it, so Romelu goes. "napol" is a word being typed: Napoleon is far
+ * more read than anything with "napol" itself, so he stays. Letters inside a word only count when
+ * there is nothing else.
  */
 export function worthShowing(found: readonly Ranked[]): Set<TitleFit> {
-  const top = (...fits: TitleFit[]) =>
+  const best = (starts: boolean) =>
     found.reduce(
-      (most, one) => (fits.includes(one.fit) ? Math.max(most, one.pageviews) : most),
+      (most, one) =>
+        one.fit !== 'inside' && (one.fit === 'starts') === starts
+          ? Math.max(most, score(one))
+          : most,
       -1,
     );
-  const whole = top('exact', 'named', 'words', 'loose');
-  const starts = top('starts');
+  const [whole, starts] = [best(false), best(true)];
   if (whole < 0 && starts < 0) return new Set(['inside']);
   const fits = new Set<TitleFit>(['exact', 'named', 'words', 'loose']);
-  if (whole < starts * WEIGHT.starts) fits.add('starts');
+  if (whole < starts) fits.add('starts');
   return fits;
 }

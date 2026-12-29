@@ -13,7 +13,7 @@ import { prisma } from '@/lib/prisma';
 import { normalizedTitle } from '@/lib/catalogue-browse';
 import { computeAtk, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import {
-  compareRanked,
+  rankTitles,
   titleFitter,
   worthShowing,
   type Ranked,
@@ -220,7 +220,7 @@ async function search(
     capped = index.capped || whole.capped;
   }
   const articles = [...found.values()].filter((article) => fits.has(article.fit));
-  return { articles: articles.sort(compareRanked), capped, fits };
+  return { articles: rankTitles(articles, typed), capped, fits };
 }
 
 const kept = new Map<string, { expires: number; found: ReturnType<typeof search> }>();
