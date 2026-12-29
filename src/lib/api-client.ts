@@ -27,6 +27,7 @@ import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
+import { createReadGroup, groupedRead, type GroupedAnswers } from './grouped-requests';
 import type { ReportInput, ReportReason, SuspensionLength } from './moderation';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
@@ -229,10 +230,20 @@ function refusalText(body: ApiErrorBody | null): string {
   return typeof body?.error === 'string' && body.error ? body.error : SERVER_TROUBLE;
 }
 
+/** Small reads made at the same moment go to the server as one: see `grouped-requests.ts`. */
+const askTogether = createReadGroup((names) =>
+  request<GroupedAnswers>(`/api/together?read=${names.join(',')}`),
+);
+
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
 
 export async function request<T>(input: string, init?: RequestInit): Promise<T> {
+  const grouped = init ? null : groupedRead(input);
+  if (grouped) {
+    const answer = await askTogether(grouped);
+    if (answer) return answer.body as T;
+  }
   let response: Response;
   try {
     response = await fetch(input, {
