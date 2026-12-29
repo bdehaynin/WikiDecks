@@ -97,7 +97,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const SUSPENSION_LENGTHS = [
   { id: 'day', label: '1 day', ms: DAY_MS },
   { id: 'week', label: '1 week', ms: 7 * DAY_MS },
-  { id: 'lifted', label: 'Until I lift it', ms: null },
+  { id: 'lifted', label: 'Until I end it', ms: null },
 ] as const;
 
 export type SuspensionLength = (typeof SUSPENSION_LENGTHS)[number]['id'];

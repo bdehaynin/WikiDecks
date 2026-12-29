@@ -5,6 +5,7 @@ import {
   isPaidSource,
   linkName,
   sourceFromAddress,
+  sourceHint,
   sourceName,
   trackedLink,
   validSource,
@@ -103,9 +104,15 @@ describe('the label itself', () => {
   it('reads well in the table', () => {
     expect(sourceName('reddit')).toBe('Reddit');
     expect(sourceName('youtube')).toBe('YouTube');
-    expect(sourceName('link:rarran')).toBe('rarran (your link)');
-    expect(sourceName('ad:rarran')).toBe('rarran (paid link)');
     expect(sourceName('site:polygon.com')).toBe('polygon.com');
+    expect(sourceHint('site:polygon.com')).toBeNull();
+    // The same name can be a free link and a paid one: the line below tells them apart.
+    expect(sourceName('link:rarran')).toBe('rarran');
+    expect(sourceHint('link:rarran')).toBe('Link you made');
+    expect(sourceName('ad:rarran')).toBe('rarran');
+    expect(sourceHint('ad:rarran')).toBe('Link you paid for');
+    expect(sourceName('link:other')).toBe('Other links');
+    expect(sourceHint('direct')).toMatch(/Typed the address/);
     expect(isPaidSource('ad:rarran')).toBe(true);
     expect(isPaidSource('link:rarran')).toBe(false);
   });
