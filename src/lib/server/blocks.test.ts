@@ -63,6 +63,17 @@ describe('blocking a player', () => {
     });
   });
 
+  it('lets nobody write to or challenge a suspended player, without saying why', async () => {
+    vi.mocked(prisma.friendship.findFirst).mockResolvedValue({ id: 'f' } as never);
+    const suspended = { ...player, suspendedAt: new Date(), suspendedUntil: null };
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(suspended as never);
+    for (const kind of ['message', 'challenge'] as const) {
+      const answer = await contactAllowed('me', 'them', kind);
+      expect(answer).toMatchObject({ ok: false, status: 403 });
+      expect(JSON.stringify(answer)).not.toMatch(/suspend/i);
+    }
+  });
+
   it('also ends the friendship and the offers waiting between them', async () => {
     expect(await blockPlayer('me', 'them')).toBe('ok');
     expect(prisma.friendship.deleteMany).toHaveBeenCalledTimes(1);

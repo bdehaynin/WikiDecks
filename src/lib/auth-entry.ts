@@ -1,3 +1,5 @@
+import { suspensionMessage } from './moderation';
+
 /** What NextAuth calls a Google sign-in that failed, or that the player cancelled. */
 const GOOGLE_FAILURES = new Set([
   'OAuthSignin',
@@ -17,7 +19,10 @@ export function authLandingUrl(
 ) {
   const params = new URLSearchParams({ auth: mode });
   if (typeof callbackUrl === 'string') params.set('callbackUrl', callbackUrl);
-  if (typeof error === 'string' && GOOGLE_FAILURES.has(error)) params.set('error', 'google');
+  if (typeof error === 'string') {
+    if (GOOGLE_FAILURES.has(error)) params.set('error', 'google');
+    else if (suspensionMessage(error)) params.set('error', error);
+  }
   // On a phone the form is far below the headline: the anchor goes straight to it.
   return `/?${params}#account`;
 }

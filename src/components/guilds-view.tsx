@@ -46,6 +46,7 @@ import { EmptyState } from './empty-state';
 import { ChatDay } from './chat-day';
 import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
+import { ReportButton } from './report-dialog';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { GuildEmblem } from './guild-emblem';
@@ -262,7 +263,7 @@ function GuildBrowser({
             <li key={guild.id} className="panel flex flex-col gap-3 p-4">
               <div className="flex items-start gap-3">
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <h2 translate="no" className="truncate text-base font-semibold text-ink">
                     {guild.name}
                   </h2>
@@ -277,6 +278,14 @@ function GuildBrowser({
                     </p>
                   )}
                 </div>
+                {guild.isHouse ? null : (
+                  <ReportButton
+                    title={`Report ${guild.name}`}
+                    target={{ context: 'guild', guildId: guild.id }}
+                    className={REPORT_ICON}
+                    iconOnly
+                  />
+                )}
               </div>
               {guild.description ? (
                 <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
@@ -541,6 +550,9 @@ function CreateGuildModal({ onClose, onCreated }: { onClose: () => void; onCreat
 /** Messages per read (`getGuildMessages`): a full page may hide earlier ones. */
 const CHAT_PAGE = 50;
 
+/** Quiet beside what it is about, but always there: a phone has no hover. */
+const REPORT_ICON = 'tap-area relative shrink-0 rounded p-1 text-ink-muted hover:text-ink';
+
 function photoOf(author: GuildChatMessage['author'], roster: readonly GuildRosterEntry[]) {
   const member = roster.find((entry) => entry.userId === author.id);
   return { username: author.username, src: member?.avatar, avatarCard: member?.avatarCard };
@@ -550,9 +562,12 @@ function photoOf(author: GuildChatMessage['author'], roster: readonly GuildRoste
 const GuildMessages = memo(function GuildMessages({
   messages,
   roster,
+  myId,
 }: {
   messages: GuildChatMessage[];
   roster: readonly GuildRosterEntry[];
+  /** Nobody reports themselves. */
+  myId: string | undefined;
 }) {
   return messages.map((message, index) => (
     <div key={message.id} className="text-sm">
@@ -569,6 +584,15 @@ const GuildMessages = memo(function GuildMessages({
           </span>
           <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
         </div>
+        {message.author.runByGame || !myId || message.author.id === myId ? null : (
+          <ReportButton
+            title={`Report the message from ${message.author.username}`}
+            target={{ context: 'guild_message', messageId: message.id }}
+            quote={message.content}
+            className={REPORT_ICON}
+            iconOnly
+          />
+        )}
       </div>
     </div>
   ));
@@ -735,7 +759,7 @@ function GuildChat({
             </button>
           ) : null}
           {messages.length > 0 ? (
-            <GuildMessages messages={messages} roster={roster} />
+            <GuildMessages messages={messages} roster={roster} myId={myId} />
           ) : (
             <p className="mb-auto py-6 text-center text-xs text-ink-muted">
               {opened === 'yes'

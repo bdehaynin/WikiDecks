@@ -26,6 +26,7 @@ import {
   MessagesSquare,
   Palette,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   UserRound,
   Volume2,
@@ -241,6 +242,12 @@ export function SettingsView() {
         </p>
       ) : null}
       <SettingsNav />
+      {account?.isModerator ? (
+        <Link href="/admin" className="btn-ghost w-full sm:w-auto">
+          <ShieldCheck className="h-4 w-4" aria-hidden />
+          Owner pages
+        </Link>
+      ) : null}
 
       <GroupHeading id="account">Account</GroupHeading>
       {/* -------------------------------------------------------- Account info */}

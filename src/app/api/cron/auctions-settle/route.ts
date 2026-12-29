@@ -2,7 +2,8 @@
  * app/api/cron/auctions-settle/route.ts
  * ---------------------------------------------------------------------------
  * `GET|POST /api/cron/auctions-settle` - close expired ACTIVE auctions and the
- * battles whose turn clock ran out, catch up unpaid weekly prizes, then run the daily routine of the players
+ * battles whose turn clock ran out, catch up unpaid weekly prizes, delete reports
+ * closed a year ago, then run the daily routine of the players
  * run by the game when BOTS_ENABLED=1 (see `lib/server/bots.ts`).
  *
  * Settlement is idempotent per auction (conditional stamps), so a retried
@@ -19,6 +20,7 @@ import { NextResponse } from 'next/server';
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
 import { closeEverythingDue } from '@/lib/server/close-due';
+import { forgetOldReports } from '@/lib/server/reports';
 import { settleWeeklyPayouts } from '@/lib/server/weekly-payouts';
 import { settleIdleParties } from '@/lib/server/wiki-battles';
 
@@ -70,6 +72,12 @@ async function handle(request: Request) {
     }
     // Catches up last week's prizes when the Monday job failed; paid weeks are skipped.
     if ((await settleWeeklyPayouts()).failed) failures.push('prizes');
+    try {
+      await forgetOldReports();
+    } catch (error) {
+      console.error('[cron/auctions-settle] old reports not deleted:', error);
+      failures.push('reports');
+    }
     // The bots' daily round rides on the full tick only (not single-auction
     // settles), and its failure never undoes or hides the settlement.
     try {

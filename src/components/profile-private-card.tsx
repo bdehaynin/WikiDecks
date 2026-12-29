@@ -18,6 +18,7 @@ import {
   type ProfileRelationship,
 } from '@/lib/api-client';
 import { BlockPlayerButton } from './block-player-button';
+import { ReportButton } from './report-dialog';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
@@ -118,8 +119,13 @@ export function ProfilePrivateCard({
           userId={player.id}
           username={player.username}
           blocked={tie === 'blocked'}
-          report
           onChange={onChanged}
+        />
+      ) : null}
+      {signedIn ? (
+        <ReportButton
+          title={`Report ${player.username}`}
+          target={{ context: 'profile', userId: player.id }}
         />
       ) : null}
     </div>

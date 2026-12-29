@@ -15,10 +15,8 @@ describe('BlockPlayerButton', () => {
       </ToastProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Block A & B' }));
-    const link = screen.getByRole('link', { name: 'Report this player' });
-    const href = new URL(link.getAttribute('href')!);
-    expect(href.protocol).toBe('mailto:');
-    expect(href.searchParams.get('subject')).toBe('Report a player: A & B');
-    expect(href.searchParams.get('body')).toContain('/profile?userId=u%261');
+    fireEvent.click(screen.getByRole('button', { name: 'Report this player' }));
+    expect(screen.getByRole('dialog', { name: 'Report A & B' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Block A & B?' })).toBeNull();
   });
 });

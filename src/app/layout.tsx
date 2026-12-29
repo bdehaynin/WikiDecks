@@ -21,6 +21,7 @@ import { PullToRefresh } from '@/components/pull-to-refresh';
 import { ProGiftReveal } from '@/components/pro-gift-reveal';
 import { SeasonalCampaignPopup } from '@/components/seasonal-campaign-popup';
 import { TagColorProvider } from '@/components/tag-color-provider';
+import { VisitBeacon } from '@/components/visit-beacon';
 import { AccountSettingsSync } from '@/components/account-settings-sync';
 import './fonts.css';
 import './globals.css';
@@ -125,6 +126,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ToastProvider>
               <ThemeProvider>
                 <PresenceBeacon />
+                <VisitBeacon />
                 <OfflineGuard />
                 <ServiceWorkerRegister />
                 <AccountSettingsSync />

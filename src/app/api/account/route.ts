@@ -31,8 +31,10 @@ import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
+import { isModerator } from '@/lib/server/moderators';
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { keepReachedChests } from '@/lib/server/guild-chest';
+import { handOverGuilds } from '@/lib/server/guilds';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
 import { forfeitLiveBattles, handOverParties } from '@/lib/server/wiki-battles';
 import { readBody } from '@/lib/server/read-body';
@@ -77,6 +79,7 @@ export async function GET() {
       tier: user.subscriptionTier,
       isPro,
       hasSubscription,
+      ...(isModerator(user) ? { isModerator: true } : {}),
       giftedProUntil:
         isPro && !hasSubscription ? (user.subscriptionExpiresAt?.toISOString() ?? null) : null,
     });
@@ -127,24 +130,10 @@ async function deleteUnlessCommitted(
   const blocked = await commitment(tx, userId);
   if (blocked) return blocked;
 
-  // A guild belongs to its leader's account row, so deleting the leader
-  // would delete the guild for everyone in it. Hand it to the player who
-  // has been in it longest first; a guild with no other player ends with
-  // the account, as it does when its last player leaves.
-  const ledGuilds = await tx.guild.findMany({
-    where: { leaderId: userId },
-    select: { id: true },
-  });
-  for (const guild of ledGuilds) {
-    const heir = await tx.guildMember.findFirst({
-      where: { guildId: guild.id, userId: { not: userId }, user: { isBot: false } },
-      orderBy: { joinedAt: 'asc' },
-      select: { userId: true },
-    });
-    if (!heir) continue;
-    await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } });
-    await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
-  }
+  // Deleting the leader would delete the guild for everyone in it. A guild
+  // with no other player ends with the account, as it does when its last
+  // player leaves.
+  await handOverGuilds(tx, userId);
 
   // The chests a guild already won stay won without this member's share.
   const membership = await tx.guildMember.findUnique({

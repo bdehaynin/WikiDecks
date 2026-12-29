@@ -26,6 +26,7 @@ import { battleRequest } from '@/lib/wiki-battle-client';
 import { sentOfferNotice } from '@/lib/trades';
 import { BlockPlayerButton } from './block-player-button';
 import { ConfirmDialog } from './confirm-dialog';
+import { ReportButton } from './report-dialog';
 import { TradeProposalModal } from './trade-proposal-modal';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -118,21 +119,22 @@ export function ProfileActions({
   const canChallenge = contact ? contact.challenge === true : friends;
   const canMessage = contact ? contact.message === true : friends;
 
+  const report = (
+    <ReportButton title={`Report ${username}`} target={{ context: 'profile', userId }} />
+  );
+
   if (relationship === 'blocked') {
     return (
-      <BlockPlayerButton
-        userId={userId}
-        username={username}
-        blocked
-        report
-        onChange={onBlockedChange}
-      />
+      <>
+        <BlockPlayerButton userId={userId} username={username} blocked onChange={onBlockedChange} />
+        {isBot ? null : report}
+      </>
     );
   }
 
   return (
     <div
-      className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+      className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>:first-child:nth-last-child(odd)]:col-span-2"
       aria-label={`Actions for ${username}`}
     >
       {canChallenge ? (
@@ -198,6 +200,7 @@ export function ProfileActions({
         blocked={false}
         onChange={onBlockedChange}
       />
+      {isBot ? null : report}
 
       {asking ? (
         <ConfirmDialog

@@ -70,6 +70,8 @@ export async function POST(request: Request) {
         return fail('Only the receiver can counter that trade, back to its sender.', 403);
       case 'receiver_not_found':
         return fail('Player not found.', 404);
+      case 'unavailable':
+        return fail(`${result.username} is not available right now.`, 403);
       case 'not_friends':
         return fail(`You can only trade with friends, and ${result.username} is not one.`, 403, {
           code: 'NOT_FRIENDS',

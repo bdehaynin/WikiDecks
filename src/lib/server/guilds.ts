@@ -14,6 +14,7 @@
 
 import 'server-only';
 
+import { suspendedWhere } from './suspended-now';
 import { weeklyGuildContributions } from './guild-weekly';
 import { recordGuildActivity } from './guild-activity';
 import { ACHIEVEMENTS } from '@/lib/achievements';
@@ -1174,4 +1175,28 @@ export function getGuildBoard(now: number = Date.now()): Promise<LeaderboardGuil
         score: Number(row.score),
       }));
   });
+}
+
+/**
+ * A guild belongs to its leader's account row. When that player goes for good,
+ * it is handed to the player who has been in it longest; with no other player
+ * it is left as it is.
+ */
+export async function handOverGuilds(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+  const led = await tx.guild.findMany({ where: { leaderId: userId }, select: { id: true } });
+  for (const guild of led) {
+    const heir = await tx.guildMember.findFirst({
+      where: {
+        guildId: guild.id,
+        userId: { not: userId },
+        user: { isBot: false, NOT: suspendedWhere(new Date()) },
+      },
+      orderBy: { joinedAt: 'asc' },
+      select: { userId: true },
+    });
+    if (!heir) continue;
+    await tx.guildMember.updateMany({ where: { userId }, data: { role: 'MEMBER' } });
+    await tx.guildMember.update({ where: { userId: heir.userId }, data: { role: 'LEADER' } });
+    await tx.guild.update({ where: { id: guild.id }, data: { leaderId: heir.userId } });
+  }
 }

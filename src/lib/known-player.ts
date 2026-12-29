@@ -21,15 +21,18 @@ export function rememberPlayer(signedIn: boolean): void {
   }
 }
 
+export function isKnownPlayer(): boolean {
+  try {
+    return localStorage.getItem(KEY) === '1';
+  } catch {
+    // Same as never seen.
+    return false;
+  }
+}
+
 /** False in the first render, like the server's, then what was remembered. */
 export function useKnownPlayer(): boolean {
   const [known, setKnown] = useState(false);
-  useEffect(() => {
-    try {
-      setKnown(localStorage.getItem(KEY) === '1');
-    } catch {
-      // Same as never seen.
-    }
-  }, []);
+  useEffect(() => setKnown(isKnownPlayer()), []);
   return known;
 }

@@ -22,6 +22,7 @@ vi.mock('@/lib/server/wiki-battles', () => ({
 vi.mock('@/lib/server/weekly-payouts', () => ({
   settleWeeklyPayouts: vi.fn(async () => ({ failed: false, result: {} })),
 }));
+vi.mock('@/lib/server/reports', () => ({ forgetOldReports: vi.fn(async () => 0) }));
 vi.mock('@/lib/server/bots', () => ({ runDailyBotTick: vi.fn(async () => null) }));
 
 const mockedSettle = vi.mocked(settleDueAuctions);

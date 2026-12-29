@@ -21,8 +21,11 @@ import { getProviders, signIn } from 'next-auth/react';
 
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
+import { SELLER } from '@/lib/legal';
+import { suspensionMessage } from '@/lib/moderation';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
+import { currentSource, withSource } from '@/lib/visit-memory';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { registerErrors, type RegisterField } from '@/lib/register-input';
@@ -63,6 +66,12 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   }
 }
 
+/** Said only after a right password, or by Google: nobody else learns that an account is suspended. */
+function suspendedLine(code: string | null | undefined): string | null {
+  const line = suspensionMessage(code);
+  return line && `${line} To answer, write to ${SELLER.contactEmail}.`;
+}
+
 export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   const searchParams = useSearchParams();
   const callbackUrl = guestCards
@@ -88,7 +97,7 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   const [error, setError] = useState<string | null>(
     searchParams.get('error') === 'google'
       ? 'Google sign-in did not finish. Try again, or use an email and password.'
-      : null,
+      : suspendedLine(searchParams.get('error')),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
@@ -148,7 +157,7 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
       // Stamp first: the tab survives the round trip, so the install sheet
       // still fires once for this login.
       markFreshLogin();
-      await signIn('google', { callbackUrl });
+      await signIn('google', { callbackUrl: withSource(callbackUrl) });
     } catch {
       setError('Something went wrong. Please try again.');
       setGooglePending(false);
@@ -173,7 +182,13 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
         const response = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, username, password, turnstileToken }),
+          body: JSON.stringify({
+            email,
+            username,
+            password,
+            turnstileToken,
+            source: currentSource(),
+          }),
         });
 
         const data = (await response.json().catch(() => ({}))) as {
@@ -208,11 +223,12 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
         // unknown account and a wrong password so this form cannot be used to
         // discover which emails are registered.
         setError(
-          result.error === SIGN_IN_THROTTLED
-            ? 'Too many attempts. Wait 15 minutes and try again.'
-            : isRegister || result.error === SIGN_IN_UNAVAILABLE
-              ? 'Could not sign you in. Please try again.'
-              : 'Invalid email or password.',
+          suspendedLine(result.error) ??
+            (result.error === SIGN_IN_THROTTLED
+              ? 'Too many attempts. Wait 15 minutes and try again.'
+              : isRegister || result.error === SIGN_IN_UNAVAILABLE
+                ? 'Could not sign you in. Please try again.'
+                : 'Invalid email or password.'),
         );
         return;
       }
