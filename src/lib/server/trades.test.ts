@@ -30,7 +30,7 @@ vi.mock('@/lib/prisma', () => {
     auction: { findMany: vi.fn(), updateMany: vi.fn() },
     userCard: { updateMany: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
     profileWishlist: { findMany: vi.fn() },
-    user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    user: { updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     tradeCard: { findMany: vi.fn() },
     friendship: { findFirst: vi.fn() },
   };
@@ -67,15 +67,45 @@ function pendingTrade() {
       {
         userCardId: 'copy-a',
         side: 'SENDER',
-        userCard: { id: 'copy-a', userId: 'u-sender', cardId: 'card-a', isFavorite: false },
+        userCard: {
+          id: 'copy-a',
+          userId: 'u-sender',
+          cardId: 'card-a',
+          isFavorite: false,
+          card: { id: 'card-a', rarity: 'RARE' },
+        },
       },
       {
         userCardId: 'copy-b',
         side: 'RECEIVER',
-        userCard: { id: 'copy-b', userId: 'u-me', cardId: 'card-b', isFavorite: false },
+        userCard: {
+          id: 'copy-b',
+          userId: 'u-me',
+          cardId: 'card-b',
+          isFavorite: false,
+          card: { id: 'card-b', rarity: 'RARE' },
+        },
       },
     ],
   } as never;
+}
+
+/** Everyone in a trade: players for a month with a verified email, unless told otherwise. */
+function players(overrides: Record<string, unknown>) {
+  vi.mocked(prisma.user.findMany).mockImplementation((({
+    where,
+  }: {
+    where: { id: { in: string[] } };
+  }) =>
+    Promise.resolve(
+      where.id.in.map((id) => ({
+        id,
+        isBot: false,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+        ...overrides,
+      })),
+    )) as never);
 }
 
 beforeEach(() => {
@@ -87,6 +117,8 @@ beforeEach(() => {
   mockedRivals.mockResolvedValue([]);
   mockedAuctionCancel.mockResolvedValue({ count: 0 });
   vi.mocked(prisma.trade.count).mockResolvedValue(0);
+  vi.mocked(prisma.trade.findMany).mockResolvedValue([]);
+  players({});
   vi.mocked(prisma.friendship.findFirst).mockResolvedValue({ id: 'f-1' } as never);
 });
 
@@ -202,7 +234,13 @@ describe('counterTrade', () => {
     } as never);
     mockedStamp.mockResolvedValue({ count: 1 });
     mockedCopies.mockResolvedValue([
-      { id: 'copy-b', userId: 'u-me', cardId: 'card-b', inAuction: false },
+      {
+        id: 'copy-b',
+        userId: 'u-me',
+        cardId: 'card-b',
+        inAuction: false,
+        card: { id: 'card-b', rarity: 'RARE' },
+      },
     ] as never);
     mockedCreate.mockResolvedValue({ id: 't-2' } as never);
     // One field set covers both lookups `createTradeInTx` makes through
@@ -396,6 +434,71 @@ describe('pending offer limits', () => {
     vi.mocked(prisma.trade.findMany).mockResolvedValueOnce([]);
     vi.mocked(prisma.trade.count).mockResolvedValueOnce(2).mockResolvedValueOnce(19);
     expect(await createTrade('u-me', offer())).toEqual({ kind: 'ok', trade: { id: 't-new' } });
+  });
+});
+
+describe('daily gift limit', () => {
+  const coins = (senderCoins: number) =>
+    ({ ...(pendingTrade() as object), senderCoins, offeredCards: [] }) as never;
+  const given = (senderCoins: number) => ({
+    senderId: 'u-sender',
+    receiverId: 'someone',
+    senderCoins,
+    receiverCoins: 0,
+    offeredCards: [],
+  });
+
+  beforeEach(() => {
+    mockedStamp.mockResolvedValue({ count: 1 });
+    vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 });
+  });
+
+  it('leaves an offer waiting when accepting it would pass the limit', async () => {
+    mockedFind.mockResolvedValue(coins(600));
+    vi.mocked(prisma.trade.findMany).mockResolvedValue([given(500)] as never);
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toMatchObject({
+      kind: 'gift_limit',
+      refusal: { giverId: 'u-sender', whose: 'giver', left: 500 },
+    });
+    expect(mockedStamp).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts a gift within the limit', async () => {
+    mockedFind.mockResolvedValue(coins(500));
+    vi.mocked(prisma.trade.findMany).mockResolvedValue([given(500)] as never);
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toMatchObject({ kind: 'ok' });
+  });
+
+  it('always lets a player say no', async () => {
+    mockedFind.mockResolvedValue(coins(50_000));
+    expect(await respondTrade('u-me', 't-1', 'REJECT')).toMatchObject({ kind: 'ok' });
+  });
+
+  it('tells a recent account before it sends a large gift', async () => {
+    players({ createdAt: new Date() });
+    mockedUser.mockResolvedValue({ id: 'u-pal', username: 'Pal', coins: 1000 } as never);
+    mockedCopies.mockResolvedValue([] as never);
+    const offer = {
+      receiverId: 'u-pal',
+      senderCardIds: [],
+      receiverCardIds: [],
+      senderNote: null,
+      senderCoins: 300,
+      receiverCoins: 0,
+    };
+    expect(await createTrade('u-me', offer)).toMatchObject({
+      kind: 'gift_limit',
+      username: 'Pal',
+      refusal: { recent: true, limit: 200 },
+    });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('leaves trades with a player run by the game alone', async () => {
+    players({ isBot: true });
+    mockedFind.mockResolvedValue(coins(3_000));
+    expect(await respondTrade('u-me', 't-1', 'ACCEPT')).toMatchObject({ kind: 'ok' });
   });
 });
 

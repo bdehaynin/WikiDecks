@@ -141,7 +141,8 @@ export interface BattleState {
   /**
    * Players paid nothing for this battle because it was a practice match: a
    * battle against a player run by the game past their daily rewarded ones
-   * (`TIER_LIMITS.dailyDuels`). Set when the battle is settled.
+   * (`TIER_LIMITS.dailyDuels`), or both players when they already had their
+   * paid battles of the day (`lib/fair-play.ts`). Set when the battle is settled.
    */
   practice?: string[];
 }

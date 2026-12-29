@@ -21,6 +21,8 @@ import { isSuspended } from '@/lib/moderation';
 import { plainMatches } from './plain-search';
 import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { giftLimitReached } from './fair-play';
+import type { GiftRefusal } from '@/lib/fair-play';
 import type { Prisma } from '@/generated/prisma/client';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import {
@@ -56,7 +58,9 @@ export type CreateTradeResult =
   | { kind: 'favorite'; userCardId: string; side: TradeSide }
   | { kind: 'insufficient_funds'; side: TradeSide }
   | { kind: 'too_many_pending'; scope: 'player' | 'total'; username: string }
-  | { kind: 'already_offered'; username: string };
+  | { kind: 'already_offered'; username: string }
+  /** It gives away more than one of the two has left for today. */
+  | { kind: 'gift_limit'; refusal: GiftRefusal; username: string };
 
 /** Thrown inside a trade transaction when a guarded debit finds no funds. */
 class FundsShortfall extends Error {
@@ -105,7 +109,10 @@ async function tradeTransaction<T>(run: (tx: Prisma.TransactionClient) => Promis
 // Interactive-transaction client: same model delegates as `prisma`, minus
 // the transaction entry points. Lets the counter flow reuse the proposal
 // core inside one transaction instead of duplicating its guards.
-type TradeTx = Pick<typeof prisma, 'user' | 'userCard' | 'auction' | 'trade' | 'friendship'>;
+type TradeTx = Pick<
+  typeof prisma,
+  '$queryRaw' | 'user' | 'userCard' | 'auction' | 'trade' | 'friendship'
+>;
 
 async function areFriends(tx: Pick<TradeTx, 'friendship'>, a: string, b: string) {
   const friendship = await tx.friendship.findFirst({
@@ -199,7 +206,14 @@ async function createTradeInTx(
 
   const copies = await tx.userCard.findMany({
     where: { id: { in: [...input.senderCardIds, ...input.receiverCardIds] } },
-    select: { id: true, userId: true, cardId: true, inAuction: true, isFavorite: true },
+    select: {
+      id: true,
+      userId: true,
+      cardId: true,
+      inAuction: true,
+      isFavorite: true,
+      card: { select: { id: true, rarity: true } },
+    },
   });
   const byId = new Map(copies.map((copy) => [copy.id, copy]));
 
@@ -242,6 +256,25 @@ async function createTradeInTx(
   if (locked.length > 0) {
     return { kind: 'locked', userCardId: locked[0]?.userCardId ?? '' } as const;
   }
+
+  // Said now rather than when the other player accepts, which checks it again.
+  const slots = (ids: readonly string[], side: TradeSide) =>
+    ids.map((id) => ({ side, userCard: { card: byId.get(id)!.card } }));
+  const refusal = await giftLimitReached(
+    tx,
+    {
+      senderId,
+      receiverId: input.receiverId,
+      senderCoins: input.senderCoins,
+      receiverCoins: input.receiverCoins,
+      offeredCards: [
+        ...slots(input.senderCardIds, 'SENDER'),
+        ...slots(input.receiverCardIds, 'RECEIVER'),
+      ],
+    },
+    new Date(),
+  );
+  if (refusal) return { kind: 'gift_limit', refusal, username: receiver.username } as const;
 
   const trade = await tx.trade.create({
     data: {
@@ -503,7 +536,8 @@ export type RespondResult =
   | { kind: 'locked'; userCardId: string }
   | { kind: 'battle_locked'; userCardId: string }
   | { kind: 'favorite'; userCardId: string; side: TradeSide }
-  | { kind: 'insufficient_funds'; side: TradeSide };
+  | { kind: 'insufficient_funds'; side: TradeSide }
+  | { kind: 'gift_limit'; refusal: GiftRefusal };
 
 /**
  * Move the coin stakes of an accepted trade: each side's quoted coins land
@@ -613,7 +647,15 @@ export async function respondTrade(
         include: {
           offeredCards: {
             include: {
-              userCard: { select: { id: true, userId: true, cardId: true, isFavorite: true } },
+              userCard: {
+                select: {
+                  id: true,
+                  userId: true,
+                  cardId: true,
+                  isFavorite: true,
+                  card: { select: { id: true, rarity: true } },
+                },
+              },
             },
           },
         },
@@ -674,6 +716,10 @@ export async function respondTrade(
           side: favorite.side === 'RECEIVER' ? 'RECEIVER' : 'SENDER',
         } as const;
       }
+
+      // The offer stays pending: what is left for gifts comes back tomorrow.
+      const refusal = await giftLimitReached(tx, currentTrade, now);
+      if (refusal) return { kind: 'gift_limit', refusal } as const;
 
       // Each side simply receives more rows: duplicates are plain instances,
       // so no fulfilment check is needed before the swap.

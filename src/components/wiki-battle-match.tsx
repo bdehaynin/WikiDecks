@@ -35,6 +35,7 @@ import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { flyCoins } from '@/components/coin-flight';
 import { cn } from '@/lib/cn';
+import { PAID_BATTLES_PER_DAY, PAID_BATTLES_PER_PAIR } from '@/lib/fair-play';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
@@ -540,7 +541,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                                   )}
                                 >
                                   {view.practice.includes(p.id)
-                                    ? 'Practice match: no WikiCoins'
+                                    ? other.isBot
+                                      ? 'Practice match: no WikiCoins'
+                                      : 'Friendly match: no WikiCoins'
                                     : `+${coins} WikiCoins`}
                                 </p>
                                 <RatingChange result={view.rating} playerId={p.id} />
@@ -552,6 +555,12 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           })}
                         </div>
                         <UnratedNote result={view.rating} />
+                        {view.practice.length > 0 && !other.isBot ? (
+                          <p className="text-xs text-ink-muted">
+                            Only your first {PAID_BATTLES_PER_PAIR} battles a day against the same
+                            player pay, up to {PAID_BATTLES_PER_DAY} a day in all.
+                          </p>
+                        ) : null}
                       </>
                     )}
                     <div className="flex flex-wrap items-center justify-center gap-3">

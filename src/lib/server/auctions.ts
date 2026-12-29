@@ -10,6 +10,7 @@
  * listings cannot overshoot the tier cap beyond the race window.
  */
 
+import { bidLimit, saleCounts } from '@/lib/server/fair-play';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { after } from 'next/server';
 
@@ -257,6 +258,8 @@ export type PlaceBidResult =
   | { kind: 'own_auction' }
   | { kind: 'too_low'; minimum: number }
   | { kind: 'insufficient'; minimum: number }
+  /** A recent account bidding far above the usual price on a player's lot. */
+  | { kind: 'over_limit'; limit: number }
   | { kind: 'outpaced' };
 
 /**
@@ -326,12 +329,27 @@ export async function placeBid(
           proxyBidderId: true,
           proxyCeiling: true,
           expiresAt: true,
+          card: { select: { rarity: true } },
+          seller: { select: { isHouse: true, isBot: true } },
         },
       });
       if (!auction) return { kind: 'not_found' } as const;
       if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
       if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' } as const;
       if (auction.sellerId === bidderId) return { kind: 'own_auction' } as const;
+      // An overpriced bid would hand another player what a gift may not. The
+      // game's own lots pay nobody, so there a new player bids what they like.
+      if (!options.botOnly && !auction.seller.isHouse && !auction.seller.isBot) {
+        const limit = await bidLimit(
+          tx,
+          bidderId,
+          auction.card.rarity as RarityTier,
+          new Date(),
+        );
+        if (limit !== null && Math.max(amount, maxBid ?? 0) > limit) {
+          return { kind: 'over_limit', limit } as const;
+        }
+      }
       if (options.botOnly) {
         // A bot's bid (lib/server/bots.ts): only on a lot no player has bid
         // on. Checked here, inside the bid's own transaction, so a player's
@@ -822,18 +840,29 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         where: { id: auction.sellerId },
         data: { coins: { increment: outcome.price } },
       });
+      // The week the lot ended in, however late it is settled.
+      const at = auction.expiresAt < now ? auction.expiresAt : now;
+      const { points, inPriceHistory } = await saleCounts(tx, {
+        auctionId: auction.id,
+        sellerId: auction.sellerId,
+        winnerId: outcome.winnerId,
+        rarity: auction.card.rarity as RarityTier,
+        price: outcome.price,
+        at,
+      });
       await recordGuildActivity(
         tx,
         auction.sellerId,
         `auction:${auction.id}`,
         'AUCTION',
-        outcome.price,
-        // The week the lot ended in, however late it is settled.
-        auction.expiresAt < now ? auction.expiresAt : now,
+        points,
+        at,
       );
-      await tx.marketSale.create({
-        data: { cardId: auction.cardId, price: outcome.price, soldAt: now },
-      });
+      if (inPriceHistory) {
+        await tx.marketSale.create({
+          data: { cardId: auction.cardId, price: outcome.price, soldAt: now },
+        });
+      }
     }
 
     // Rival pending trades pinning the copy can never complete now that it
@@ -933,6 +962,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           expiresAt: true,
           userCardId: true,
           cardId: true,
+          card: { select: { rarity: true } },
           seller: { select: { isHouse: true, isBot: true } },
         },
       });
@@ -1006,16 +1036,26 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
           where: { id: auction.sellerId },
           data: { coins: { increment: sellerReceives } },
         });
+        const at = new Date();
+        const { points, inPriceHistory } = await saleCounts(tx, {
+          auctionId: auction.id,
+          sellerId: auction.sellerId,
+          winnerId: buyerId,
+          rarity: auction.card.rarity as RarityTier,
+          price: sellerReceives,
+          at,
+        });
         await recordGuildActivity(
           tx,
           auction.sellerId,
           `auction:${auction.id}`,
           'AUCTION',
-          sellerReceives,
+          points,
+          at,
         );
-        await tx.marketSale.create({
-          data: { cardId: auction.cardId, price, soldAt: new Date() },
-        });
+        if (inPriceHistory) {
+          await tx.marketSale.create({ data: { cardId: auction.cardId, price, soldAt: at } });
+        }
       }
 
       // Rival pending trades pinning the copy can never complete now that it

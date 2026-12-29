@@ -3,14 +3,14 @@ import { ArrowLeft } from 'lucide-react';
 
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 
-/** The top of the owner's two pages: the way back, what the page is for, and the other page. */
+/** The top of the owner's pages: the way back, what the page is for, and the other pages. */
 export function AdminHeader({
   page,
   waiting,
   title,
   intro,
 }: {
-  page: 'visits' | 'reports';
+  page: 'visits' | 'reports' | 'transfers';
   /** How many reports wait for an answer. */
   waiting: number;
   title: string;
@@ -40,6 +40,13 @@ export function AdminHeader({
           className={sectionTab(page === 'reports')}
         >
           {waiting > 0 ? `Reports (${waiting})` : 'Reports'}
+        </Link>
+        <Link
+          href="/admin/transfers"
+          aria-current={page === 'transfers' ? 'page' : undefined}
+          className={sectionTab(page === 'transfers')}
+        >
+          Transfers
         </Link>
       </nav>
     </header>

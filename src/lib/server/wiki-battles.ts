@@ -67,6 +67,7 @@ import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
 import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
+import { playerBattleRewarded } from '@/lib/server/fair-play';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
 import { untilTomorrow } from '@/lib/leaderboard-hints';
@@ -1202,6 +1203,12 @@ export async function battleAction(
             const player = state.players.find((p) => !bots.has(p.id))!;
             if (!(await botBattleRewarded(tx, player.id, id, new Date(now))))
               state.practice = [player.id];
+          } else if (bots.size === 0) {
+            // The same two players past their first battles of the day, or
+            // either one past the daily total: friendly, nobody is paid.
+            const [first, second] = state.players;
+            if (!(await playerBattleRewarded(tx, [first.id, second.id], id, new Date(now))))
+              state.practice = [first.id, second.id];
           }
           const practice = new Set(state.practice ?? []);
           // The match row lock and balance updates make settlement exactly once.

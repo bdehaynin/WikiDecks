@@ -672,7 +672,12 @@ export async function giftWishlistCard(
       return { kind: 'capped' } as const;
     const receipt = await tx.guildGiftReceipt.create({ data: { userId: want.userId, day: today } });
 
-    const points = giftPointsForRarity(copy.card.rarity);
+    // Two members passing one card back and forth would score every day, so a
+    // gift only scores when the receiver did not have the card yet.
+    const alreadyOwned = await tx.userCard.count({
+      where: { userId: want.userId, cardId: copy.card.id },
+    });
+    const points = alreadyOwned > 0 ? 0 : giftPointsForRarity(copy.card.rarity);
 
     // Tags are the giver's own labels: they stay behind.
     await tx.userCard.update({
@@ -695,7 +700,7 @@ export async function giftWishlistCard(
       data: {
         guildId: giverMembership.guildId,
         authorId: giverId,
-        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username} (+${points} points).`,
+        content: `Gave “${copy.card.displayTitle}” to ${receiver.user.username}${points > 0 ? ` (+${points} points)` : ''}.`,
       },
     });
 
