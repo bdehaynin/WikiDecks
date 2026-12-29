@@ -42,7 +42,11 @@ import { serverNow } from '@/lib/server-clock';
 import type { PackOpening } from '@/lib/packs';
 import { usePrices, usePurchaseLock } from './price-provider';
 import { TIER_LIMITS } from '@/lib/pro';
-import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
+import {
+  PACK_RECHARGE_PACKS,
+  PACK_RECHARGE_PRICE_CENTS,
+  PACK_RECHARGE_PRO_PACKS,
+} from '@/lib/products';
 import { formatCountdownShort } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -206,7 +210,7 @@ export function StandardBoostersPanel({
     void open();
   }, [openRequest, isLoading, open]);
 
-  /** Stripe recharge: 10 stockpiled packs now (see `lib/products.ts`). */
+  /** Stripe recharge: 10 stockpiled packs and a PRO pack now (see `lib/products.ts`). */
   async function recharge() {
     if (isRecharging) return;
     setIsRecharging(true);
@@ -306,7 +310,7 @@ export function StandardBoostersPanel({
                   : purchaseLock.label
                 : isRecharging
                   ? 'Redirecting…'
-                  : `Restock ${PACK_RECHARGE_PACKS} packs - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
+                  : `Restock ${PACK_RECHARGE_PACKS} packs + ${PACK_RECHARGE_PRO_PACKS} PRO pack - ${formatPrice(PACK_RECHARGE_PRICE_CENTS)}`}
             </button>
           ) : null}
           {stock.boosters <= 0 && !isPro ? <ProCard /> : null}

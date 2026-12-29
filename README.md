@@ -157,7 +157,19 @@ in the routes, never just in the UI.
 | Free-pack cooldown      | 10 minutes | 3 minutes                        |
 | Daily PRO pack          | —          | 15 high-rarity cards, every 24 h |
 | Daily battle challenges | 3          | 20                               |
+| Bot battles that pay    | 3 a day    | 6 a day                          |
 | Active auction listings | 5          | 10                               |
+
+PRO members' bot battles past the sixth, up to the 20th of the day, earn guild points
+but no coins. The one-time products and their extras live in `src/lib/products.ts`:
+
+| Product          | Price | What the player gets                                                         |
+| ---------------- | ----- | ---------------------------------------------------------------------------- |
+| 2,500 WikiCoins  | $3.49 | 5,000 on a player's very first coin purchase (`firstPurchaseBonus`)          |
+| 6,000 WikiCoins  | $6.49 | Never doubled                                                                |
+| Booster Recharge | $1.99 | 10 boosters + 1 PRO pack (`User.proPackCredits`), opened with or without PRO |
+
+A refund or dispute takes the bonus coins and an unopened PRO pack back too.
 
 ### Money flow
 
@@ -682,7 +694,7 @@ read persists the reconciled anchor best-effort - otherwise the timer
 would reset on every reload and 0/10 could never accrue.
 At 0/10 the stage swaps the Open action for a prominent PRO upgrade card
 (FREE players; 3-minute refills, daily 15-card PRO pack, more duels and
-auctions) with the one-time Stripe restock as the secondary action. Balance
+auctions) with the one-time Stripe restock (10 boosters + 1 PRO pack) as the secondary action. Balance
 and refill clock live in `users.freeBoosters` / `lastPackRefillAt`, written
 only by spends, recharges and signup (10/10) - no login path resets them.
 
@@ -853,7 +865,8 @@ ceiling, `410` once the clock runs out, `403` on your own listing.
 ### `POST /api/auctions/settle`
 
 Closes expired `ACTIVE` listings: ownership moves to the highest bidder, the
-seller is credited, and a `MarketSale` row records the realised price.
+seller is credited 95% of the price (the 5% fee, `MARKETPLACE_FEE_BPS`, is
+destroyed and stored on the lot as `saleFee`), and a `MarketSale` row records the realised price.
 Bidless listings expire with no movement. Omit the body to settle every due
 listing (the marketplace page does this on load); pass `{"auctionId":"…"}`
 for one. Permissionless apart from sign-in, and idempotent: every terminal

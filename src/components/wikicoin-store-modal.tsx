@@ -19,7 +19,7 @@ import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
 import { usePrices, usePurchaseLock } from './price-provider';
 import { ProCard } from './pro-card';
-import { CoinBundleRows, GiftProOffer } from './store-offers';
+import { CoinBundleRows, GiftProOffer, useFirstPurchase } from './store-offers';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 
@@ -28,6 +28,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const { isPro } = usePlayer();
   const { notify } = useToast();
   const purchaseLock = usePurchaseLock();
+  const firstPurchase = useFirstPurchase();
   const [pending, setPending] = useState<string | null>(null);
   const [gifting, setGifting] = useState(false);
 
@@ -63,6 +64,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
         </p>
         <CoinBundleRows
           bundles={bundles}
+          firstPurchase={firstPurchase}
           pending={pending}
           onBuy={(bundle) => void buy(bundle.id, bundle.priceCents)}
         />

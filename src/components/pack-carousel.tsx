@@ -677,6 +677,9 @@ export function buildPackShowcaseSelections(
 /** When to look for a pack that was on its way at the reload: a monthly one can take 15 seconds. */
 const INTERRUPTED_PACK_CHECKS_MS = [2_500, 7_000, 14_000, 25_000, 45_000];
 
+/** When to read the player again after a paid recharge. */
+const RECHARGE_CHECKS_MS = [2_000, 6_000, 15_000];
+
 const utcDay = () => new Date(serverNow()).toISOString().slice(0, 10);
 
 /**
@@ -691,7 +694,13 @@ export function PackShowcase({
   themes: readonly ThemedPack[];
   monthlyEditions?: readonly MonthlyEdition[];
 }) {
-  const { coins, isPro, isLoading: playerLoading, refresh: refreshPlayer } = usePlayer();
+  const {
+    coins,
+    isPro,
+    proPackCredits = 0,
+    isLoading: playerLoading,
+    refresh: refreshPlayer,
+  } = usePlayer();
   /** A pack is on its way, on screen, or being confirmed. */
   const stageBusy = useRef(false);
   const openingsStarted = useRef(0);
@@ -733,6 +742,14 @@ export function PackShowcase({
     );
     return () => timers.forEach(clearTimeout);
   }, [userId, notify]);
+  // Back from paying for a recharge: its PRO pack can land a few seconds after the page.
+  useEffect(() => {
+    if (!userId || !new URLSearchParams(window.location.search).has('recharged')) return;
+    const timers = RECHARGE_CHECKS_MS.map((delay) =>
+      setTimeout(() => void refreshPlayerRef.current(), delay),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [userId]);
   // The themes, their prices and the monthly editions change at midnight UTC: read the shop again.
   const router = useRouter();
   const shopDay = useRef(utcDay());
@@ -771,6 +788,10 @@ export function PackShowcase({
     };
   }, [userId, themes.length, progressVersion]);
   const { shelf, onPacksToUnlock, announced } = usePackShelf(userId);
+  // A new player's recharge comes with a PRO pack: they must see it to open it.
+  useEffect(() => {
+    if (proPackCredits > 0) onPacksToUnlock(0);
+  }, [proPackCredits, onPacksToUnlock]);
   const unlocked = shelf.kind === 'unlocked';
   const allSelections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick, progress);
   // A new player starts with the Standard Booster alone (see `lib/pack-unlock.ts`).
@@ -792,9 +813,9 @@ export function PackShowcase({
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
   const [showingPro, setShowingPro] = useState(false);
   // Players without PRO who tap the PRO pack see what PRO gives instead of
-  // an Open button that could never work for them.
+  // an Open button that could never work for them, unless a recharge left them one.
   const onCoverTap = (item: CarouselItem) => {
-    if (item.id !== 'pro' || playerLoading || isPro) return false;
+    if (item.id !== 'pro' || playerLoading || isPro || proPackCredits > 0) return false;
     setShowingPro(true);
     return true;
   };

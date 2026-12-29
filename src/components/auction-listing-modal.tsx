@@ -17,7 +17,7 @@ import { copyTags } from '@/lib/collection-groups';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { TIER_LIMITS } from '@/lib/pro';
-import { AUCTION_MAX_STARTING_BID } from '@/lib/auctions';
+import { AUCTION_MAX_STARTING_BID, SELLER_SHARE_PERCENT } from '@/lib/auctions';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
 import { ModalShell } from './modal-shell';
@@ -370,7 +370,8 @@ export function AuctionListingModal({
             </div>
             <div className="mt-1 flex min-h-8 items-center justify-between gap-3">
               <p className="text-xs text-ink-muted">
-                From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}.
+                From 1 to {formatWikicoins(AUCTION_MAX_STARTING_BID)}. You receive{' '}
+                {SELLER_SHARE_PERCENT}% of the final price.
               </p>
               {suggestedPrice !== null && startingBid !== String(suggestedPrice) ? (
                 <button

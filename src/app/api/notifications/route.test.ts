@@ -243,6 +243,7 @@ describe('GET /api/notifications', () => {
       {
         id: 'sale-1',
         currentBid: 245,
+        saleFee: 12,
         updatedAt: new Date('2026-10-08T16:00:00Z'),
         card: { displayTitle: 'Sale card' },
         highestBidder: { username: 'Lumen' },
@@ -256,7 +257,7 @@ describe('GET /api/notifications', () => {
       expect.objectContaining({
         id: 'sale:sale-1',
         title: 'Sale card sold',
-        detail: expect.stringContaining('Lumen bought it for 245 WikiCoins'),
+        detail: 'Lumen bought it for 245 WikiCoins. You received 233 WikiCoins.',
       }),
     );
   });

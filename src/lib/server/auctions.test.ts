@@ -638,7 +638,7 @@ describe('buyoutAuction race guard', () => {
     expect(await buyoutAuction('a-1', 'u-me')).toMatchObject({ kind: 'ok', price: 500 });
     expect(tx.auction.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { status: 'COMPLETED', highestBidderId: 'u-me', currentBid: 500 },
+        data: { status: 'COMPLETED', highestBidderId: 'u-me', currentBid: 500, saleFee: 25 },
       }),
     );
     expect(tx.user.update).toHaveBeenCalledWith({
@@ -737,6 +737,7 @@ describe('settleOneAuction race guard', () => {
     await settleDueAuctions(new Date());
     expect(soldEmail).toHaveBeenCalledWith({
       price: 150,
+      fee: 7,
       buyerName: 'Lumen',
       cardTitle: 'Mount Fuji',
     });
@@ -782,7 +783,7 @@ describe('settleOneAuction race guard', () => {
     await settleDueAuctions(new Date());
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-seller' },
-      data: { coins: { increment: 150 } },
+      data: { coins: { increment: 143 } },
     });
     expect(tx.marketSale.create).toHaveBeenCalledWith({
       data: { cardId: 'card-1', price: 150, soldAt: expect.any(Date) },
@@ -798,7 +799,7 @@ describe('settleOneAuction race guard', () => {
     expect(settled[0]).toMatchObject({ outcome: 'sold', winnerId: 'u-winner', price: 150 });
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-seller' },
-      data: { coins: { increment: 150 } },
+      data: { coins: { increment: 143 } },
     });
     expect(tx.marketSale.create).not.toHaveBeenCalled();
   });
@@ -828,7 +829,7 @@ describe('settleOneAuction race guard', () => {
     await settleDueAuctions(new Date());
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-seller' },
-      data: { coins: { increment: 150 } },
+      data: { coins: { increment: 143 } },
     });
     expect(tx.marketSale.create).not.toHaveBeenCalled();
   });
