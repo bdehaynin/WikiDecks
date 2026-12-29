@@ -122,14 +122,16 @@ const MONTH = { revalidate: 30 * 24 * 60 * 60 };
 async function relatedArticles(wikiTitle: string): Promise<Map<string, RelatedArticle>> {
   const title = spaced(wikiTitle);
   const [links, similar] = await Promise.all([
-    unstable_cache(() => readLinks(title), ['article-links-v1', title], MONTH)(),
-    // The search is sometimes too busy to answer: the article's own links then do.
-    unstable_cache(() => readSimilar(title), ['similar-articles-v1', title], MONTH)().catch(
-      (error) => {
-        console.error('[linked-cards] similar articles failed:', error);
-        return [] as string[];
-      },
-    ),
+    unstable_cache(() => readLinks(title), ['article-links-v2', title], MONTH)(),
+    // The search is sometimes too busy to answer: ask once more, then the article's own links do.
+    unstable_cache(
+      () => readSimilar(title).catch(() => readSimilar(title)),
+      ['similar-articles-v1', title],
+      MONTH,
+    )().catch((error) => {
+      console.error('[linked-cards] similar articles failed:', error);
+      return [] as string[];
+    }),
   ]);
   const related = new Map<string, RelatedArticle>(
     links.map((link) => [link.title, { ...link, similarRank: null }]),

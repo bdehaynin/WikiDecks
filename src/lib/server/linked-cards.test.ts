@@ -72,6 +72,22 @@ describe('linked cards of a card', () => {
     expect(result).toMatchObject({ total: 3, owned: 1 });
   });
 
+  it('asks a busy search once more', async () => {
+    setup();
+    wikipedia({ Antoine: text }, { Antoine: ['Joueur du Grenier'] });
+    const answer = vi.mocked(fetchMediaWikiJson).getMockImplementation()!;
+    let busy = true;
+    vi.mocked(fetchMediaWikiJson).mockImplementation(async (params, schema, options) => {
+      if (params.list === 'search' && busy) {
+        busy = false;
+        throw new Error('cirrussearch-too-busy-error');
+      }
+      return answer(params, schema, options);
+    });
+    const result = await linkedCards('a', null);
+    expect(result!.cards.map((c) => c.id)).toContain('j');
+  });
+
   it('still lists the article’s own links when the search is too busy', async () => {
     setup();
     wikipedia({ Antoine: text }, 'busy', [{ from: 'ZeratoR', to: 'Zerator' }]);
