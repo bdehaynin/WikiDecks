@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   try {
     if (!(await canViewProfile(userId, await getCurrentUserId())))
       return NextResponse.json(
-        { error: 'This profile is visible to friends only, or is unavailable.' },
+        { error: 'This profile is private or unavailable.' },
         { status: 403 },
       );
     const limit = Number.parseInt(searchParams.get('limit') ?? '', 10);

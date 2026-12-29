@@ -11,8 +11,9 @@ export async function markFirstPulls(
 ): Promise<void> {
   const cardIds = [...new Set(cards.map((card) => card.id))];
   if (cardIds.length === 0) return;
+  // By date, not by player: a first pull stays taken after its player deletes their account.
   await tx.card.updateMany({
-    where: { id: { in: cardIds }, firstPulledByUserId: null },
+    where: { id: { in: cardIds }, firstPulledAt: null },
     data: { firstPulledByUserId: userId, firstPulledAt: pulledAt },
   });
 }

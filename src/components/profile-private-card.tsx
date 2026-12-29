@@ -77,7 +77,7 @@ export function ProfilePrivateCard({
           {player.username}
         </h2>
         <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
-          {player.username} shows their profile to friends only.
+          This profile is private.
           {tie === 'blocked'
             ? ''
             : tie === 'pending_outgoing'

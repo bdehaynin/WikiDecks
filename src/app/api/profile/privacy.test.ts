@@ -43,7 +43,7 @@ it('tells a visitor whose private profile it is, and nothing more', async () => 
   const response = await profile(new Request('http://localhost/api/users/profile?userId=owner'));
   expect(response.status).toBe(403);
   expect(await response.json()).toEqual({
-    error: 'This profile is visible to friends only.',
+    error: 'This profile is private.',
     code: 'PROFILE_PRIVATE',
     player: { id: 'owner', username: 'Owner' },
     relationship: 'none',

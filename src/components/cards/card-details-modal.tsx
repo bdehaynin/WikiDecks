@@ -99,6 +99,7 @@ import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 import { ConfirmDialog } from '../confirm-dialog';
 import { useDialogControls } from '../use-dialog-controls';
+import { DELETED_PROFILE_HREF, profileHref } from '../rank-row';
 import { UserAvatar } from '../user-avatar';
 import { LinkedCardsSection } from './linked-cards';
 
@@ -752,20 +753,31 @@ export function CardDetailsModal({
                         <dt className="inline">Views in 30 days:</dt>{' '}
                         <dd className="inline">{formatNumber(card.pageviews)}</dd>
                       </div>
+                      {card.firstPulledAt ? (
+                        <div>
+                          <dt className="inline">First pulled by:</dt>{' '}
+                          <dd className="inline">
+                            <Link
+                              href={
+                                card.firstPulledByUserId
+                                  ? profileHref(card.firstPulledByUserId)
+                                  : DELETED_PROFILE_HREF
+                              }
+                              prefetch={false}
+                              translate={card.firstPulledByUsername ? 'no' : undefined}
+                              // The rest of an opened pack must not be lost by looking someone up.
+                              target={packOpening ? '_blank' : undefined}
+                              className="tap-area relative font-semibold text-ink-secondary underline decoration-ink-muted/50 underline-offset-2 hover:text-ink"
+                            >
+                              {/* Accounts deleted before nicknames were kept left none. */}
+                              {card.firstPulledByUsername ?? 'Deleted player'}
+                            </Link>
+                          </dd>
+                        </div>
+                      ) : null}
                     </dl>
                     {findOnMarket}
                   </div>
-                  {card.firstPulledByUsername ? (
-                    <p className="text-xs text-ink-muted">
-                      First pulled by{' '}
-                      <span translate="no" className="font-semibold text-ink-secondary">
-                        {card.firstPulledByUsername}
-                      </span>
-                      {card.firstPulledAt
-                        ? ` · ${new Date(card.firstPulledAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
-                        : ''}
-                    </p>
-                  ) : null}
                   {tagCopyId ? (
                     <section aria-label="Card tags" className="space-y-2">
                       <label

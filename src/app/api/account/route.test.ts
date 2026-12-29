@@ -39,6 +39,7 @@ vi.mock('@/lib/prisma', () => {
   const tx = {
     user: { findUnique: vi.fn(), delete: vi.fn() },
     auction: { findFirst: vi.fn(), findMany: vi.fn(async () => [] as { id: string }[]) },
+    card: { updateMany: vi.fn() },
     guild: { findMany: vi.fn(async () => []), update: vi.fn() },
     guildMember: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   };
@@ -98,6 +99,18 @@ describe('DELETE /api/account', () => {
     expect(vi.mocked(prisma.$transaction).mock.calls[0]?.[1]).toMatchObject({
       isolationLevel: 'Serializable',
     });
+  });
+
+  it('leaves the nickname on the cards the player pulled first', async () => {
+    await DELETE(req({ confirm: 'tester' }));
+    const keep = vi.mocked(prisma.card.updateMany);
+    expect(keep).toHaveBeenCalledWith({
+      where: { firstPulledByUserId: 'u-1' },
+      data: { firstPulledByUserId: null, firstPulledByDeletedName: 'tester' },
+    });
+    expect(keep.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDelete.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('writes down the chests the guild won before the member goes', async () => {

@@ -20,7 +20,7 @@ export async function flagDiscoveries<T extends { id: string }>(
         distinct: ['cardId'],
       }),
       prisma.card.findMany({
-        where: { id: { in: ids }, firstPulledByUserId: { not: null } },
+        where: { id: { in: ids }, firstPulledAt: { not: null } },
         select: { id: true },
       }),
     ]);
@@ -55,7 +55,7 @@ export async function discoveryTitleSets(
         select: { card: { select: { wikiTitle: true } } },
       }),
       prisma.card.findMany({
-        where: { wikiTitle: { in: unique }, firstPulledByUserId: { not: null } },
+        where: { wikiTitle: { in: unique }, firstPulledAt: { not: null } },
         select: { wikiTitle: true },
       }),
     ]);

@@ -351,6 +351,8 @@ model Card {
   coverUsers      User[]             @relation("UserCoverCard")
   firstPulledBy   User?              @relation("CardFirstPuller", fields: [firstPulledByUserId], references: [id], onDelete: SetNull)
   firstPulledByUserId String?
+  /// Nickname of a first puller who has since deleted their account.
+  firstPulledByDeletedName String?
   firstPulledAt   DateTime?
   packDrawSlot    PackDrawSlot?
   triviaQuestions TriviaQuestion[]
