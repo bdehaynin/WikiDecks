@@ -18,6 +18,7 @@ import { AlertCircle } from 'lucide-react';
 
 import { ApiError, errorMessage, request } from '@/lib/api-client';
 import { authLandingUrl } from '@/lib/auth-entry';
+import { BOOSTER_REFILL_MS } from '@/lib/boosters';
 import { cn } from '@/lib/cn';
 import { GUEST_PACK_DAYS, type GuestPackState } from '@/lib/guest-pack';
 import type { PackOpening } from '@/lib/packs';
@@ -118,10 +119,11 @@ function SealedPack({
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center text-center">
       <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-        Your first pack is free
+        Open your first pack
       </h1>
       <p className="mt-2 max-w-md text-base leading-relaxed text-ink-secondary">
-        Five cards made from real Wikipedia articles. No account needed to open it.
+        Five cards made from real Wikipedia articles, no account needed. Players get a new free pack
+        every {BOOSTER_REFILL_MS / 60_000} minutes.
       </p>
       {/* The button below says the same thing: this one is for a tap on the pack itself. */}
       <button

@@ -118,7 +118,7 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
             <PackageOpen className="h-4 w-4" aria-hidden />
             Open your first pack
           </Link>
-          <p className="text-sm text-ink-muted">Free, no account needed.</p>
+          <p className="text-sm text-ink-muted">No account needed.</p>
         </div>
       )}
       {/* Wide screens show the form beside the headline. */}

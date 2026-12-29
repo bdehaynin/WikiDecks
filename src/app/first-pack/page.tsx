@@ -1,7 +1,7 @@
 /**
  * app/first-pack/page.tsx
  * ---------------------------------------------------------------------------
- * The free pack a visitor opens before creating an account. Signed-in players
+ * The pack a visitor opens before creating an account. Signed-in players
  * never see it: the middleware sends them to their own packs.
  */
 
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Open your first pack',
-  description: 'Open a free pack of five Wikipedia cards. No account needed.',
+  description: 'Open a pack of five Wikipedia cards. No account needed.',
   // What it shows depends on the visitor; search engines get the home page.
   robots: { index: false, follow: true },
 };
