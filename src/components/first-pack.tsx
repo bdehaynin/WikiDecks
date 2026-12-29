@@ -205,12 +205,16 @@ function KeepCards({ opening }: { opening: PackOpening }) {
         {/* The card face is designed at 13rem wide: the whole hand is scaled down instead. */}
         <ul
           aria-label="Your cards"
-          className="mt-6 flex justify-center py-6 [zoom:0.42] sm:py-8 sm:[zoom:0.62] lg:[zoom:0.72]"
+          className="mt-6 flex justify-center py-6 [zoom:0.48] sm:py-8 sm:[zoom:0.62] lg:[zoom:0.72]"
         >
           {opening.cards.map((card, index) => (
             <li
               key={`${card.id}-${index}`}
-              className={cn('w-52 shrink-0', index > 0 && '-ml-24', FAN[index % FAN.length])}
+              className={cn(
+                'isolate w-52 shrink-0',
+                index > 0 && '-ml-24',
+                FAN[index % FAN.length],
+              )}
             >
               <WikiCard
                 card={card}
