@@ -83,9 +83,12 @@ export function TrackedLinkMaker({ origin }: { origin: string }) {
           <p className="mt-1 text-sm text-ink-muted">Your link shows here once it has a name.</p>
         )}
       </div>
-      <p className="text-sm text-ink-muted">
-        3. Its line appears in the list above after the first visit.
-      </p>
+      <div>
+        <p className="text-sm font-medium text-ink">3. See who came</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          Its line appears in the list above after the first visit.
+        </p>
+      </div>
     </section>
   );
 }

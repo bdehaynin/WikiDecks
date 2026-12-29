@@ -93,11 +93,11 @@ function ReturnStep({
   );
 }
 
-function Source({ source }: { source: string }) {
+function Source({ source, as: Name = 'span' }: { source: string; as?: 'span' | 'h3' }) {
   const hint = sourceHint(source);
   return (
     <>
-      <span className="break-words font-medium text-ink">{sourceName(source)}</span>
+      <Name className="block break-words font-medium text-ink">{sourceName(source)}</Name>
       {hint ? (
         <span className="mt-0.5 block text-sm font-normal text-ink-muted">{hint}</span>
       ) : null}
@@ -188,12 +188,14 @@ export default async function AdminVisitsPage({
 
       <section className="panel overflow-hidden" aria-labelledby="sources">
         <div className="panel-header">
-          <h2 id="sources" className="font-semibold text-ink">
-            Where they come from
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            One line per site or link, the one that brings the most players first.
-          </p>
+          <div>
+            <h2 id="sources" className="font-semibold text-ink">
+              Where they come from
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              One line per site or link, the one that brings the most players first.
+            </p>
+          </div>
         </div>
         {sources.length === 0 ? (
           <p className="p-5 text-sm text-ink-muted">Nobody came in the last {days} days.</p>
@@ -206,7 +208,11 @@ export default async function AdminVisitsPage({
                     Site or link
                   </th>
                   {COLUMNS.map(({ label }) => (
-                    <th key={label} scope="col" className="px-3 py-3 text-right font-medium">
+                    <th
+                      key={label}
+                      scope="col"
+                      className="px-3 py-3 text-right font-medium last:pr-5"
+                    >
                       {label}
                     </th>
                   ))}
@@ -221,7 +227,7 @@ export default async function AdminVisitsPage({
                     {COLUMNS.map(({ label, value }) => (
                       <td
                         key={label}
-                        className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-ink-body"
+                        className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-ink-body last:pr-5"
                       >
                         {value(row)}
                       </td>
@@ -233,9 +239,7 @@ export default async function AdminVisitsPage({
             <ul className="divide-y divide-surface-border lg:hidden">
               {sources.map((row) => (
                 <li key={row.source} className="px-5 py-4">
-                  <h3>
-                    <Source source={row.source} />
-                  </h3>
+                  <Source source={row.source} as="h3" />
                   <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
                     {/* Nobody can come back before anybody signed up. */}
                     {COLUMNS.slice(0, row.signups > 0 ? undefined : 3).map(({ label, value }) => (

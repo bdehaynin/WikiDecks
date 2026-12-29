@@ -226,8 +226,8 @@ export default async function AdminReportsPage({
         ) : (
           <>
             <p className="text-sm text-ink-muted">
-              Read what was reported, then suspend the player, erase what they wrote, or choose
-              Nothing wrong to close the report.
+              Read what was reported. Then suspend the player, erase the content, or choose Nothing
+              wrong to close the report.
             </p>
             <ul className="space-y-3">
               {waiting.map((report) => (
