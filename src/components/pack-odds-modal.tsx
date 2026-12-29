@@ -51,15 +51,15 @@ export function PackOddsModal({ thresholds = RARITY_PAGEVIEW_THRESHOLDS }: PackO
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="tap-area relative inline-flex items-center gap-1.5 text-sm text-ink-accent transition-opacity hover:opacity-80"
+        aria-label={pack?.attention ? 'How does it work? A reward is ready' : 'How does it work?'}
+        title="How does it work?"
+        className="tap-area relative inline-flex rounded-full text-ink-accent transition-opacity hover:opacity-80"
       >
-        <CircleHelp className="h-4 w-4" aria-hidden />
-        How does it work?
+        <CircleHelp className="h-5 w-5" aria-hidden />
         {pack?.attention ? (
           <span
-            aria-label="A reward is ready"
-            role="img"
-            className="h-2 w-2 rounded-full bg-amber-400"
+            aria-hidden
+            className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-400"
           />
         ) : null}
       </button>
