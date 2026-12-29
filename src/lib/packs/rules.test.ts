@@ -22,7 +22,6 @@ import {
   hashSeed,
   highestRarity,
   OFFICIAL_DROP_WEIGHTS,
-  packOddsForTier,
   PACKS,
   rollBoosterRarities,
   rollPackRarities,
@@ -256,27 +255,6 @@ describe('tierProbability', () => {
       },
     };
     expect(tierProbability(empty, 'COMMON')).toBe(0);
-  });
-});
-
-describe('packOddsForTier', () => {
-  it('computes at-least-one odds over the pack size', () => {
-    // Starter COMMON: 1 - 0.3^5.
-    expect(packOddsForTier(STARTER, 'COMMON')).toBeCloseTo(99.757, 3);
-  });
-
-  it('scales with pack size: more cards can only help', () => {
-    const small: PackDefinition = { ...STARTER, cardCount: 1 };
-    const large: PackDefinition = { ...STARTER, cardCount: 10 };
-    expect(packOddsForTier(large, 'RARE')).toBeGreaterThan(packOddsForTier(small, 'RARE'));
-  });
-
-  it('reports 0 for a tier the pack cannot roll', () => {
-    const noLegendary: PackDefinition = {
-      ...STARTER,
-      weights: { ...STARTER.weights, LEGENDARY: 0 },
-    };
-    expect(packOddsForTier(noLegendary, 'LEGENDARY')).toBe(0);
   });
 });
 

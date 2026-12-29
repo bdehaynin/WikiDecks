@@ -20,7 +20,6 @@ import {
   summarize,
   WIKIPEDIA_TEXT_LICENSE,
 } from '@/lib/card-seo';
-import { rarityOddsLine } from '@/lib/packs/odds';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { reportCardHref } from '@/lib/report-card';
 import { readerRounds } from '@/lib/reader-rounds';
@@ -84,7 +83,6 @@ export default async function CardSharePage({ params }: Props) {
     (rarity) =>
       others.find((other) => other.rarity === rarity && !played.has(other.wikiTitle)) ?? [],
   );
-  const odds = rarityOddsLine(card.rarity);
   const colors = RARITY_COLORS[card.rarity];
 
   return (
@@ -118,14 +116,11 @@ export default async function CardSharePage({ params }: Props) {
           </div>
         </div>
         <div className="flex min-w-0 max-w-md flex-col items-center gap-3 text-center [overflow-wrap:anywhere] md:items-start md:gap-4 md:text-left">
-          <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold text-ink-secondary">
-            <span
-              className="rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider text-white"
-              style={{ background: SHARE_SKIN[card.rarity].pill }}
-            >
-              {card.rarityLabel}
-            </span>
-            {odds}
+          <p
+            className="rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider text-white"
+            style={{ background: SHARE_SKIN[card.rarity].pill }}
+          >
+            {card.rarityLabel}
           </p>
           <h1
             className={cn(

@@ -34,6 +34,7 @@ import {
 } from './catalog-filters';
 import { useOwnedTitles } from './use-owned-titles';
 import { useEarlyTyping } from './use-early-typing';
+import { useCatalogAddress } from './use-catalog-address';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
 import {
   catalogIndexPath,
@@ -153,10 +154,13 @@ interface KeptIndex {
 export function IndexedCatalogView({
   initialQuery = '',
   initialState,
+  startCard = null,
 }: {
   initialQuery?: string;
   /** Filters read from the address (`/catalog?rarity=…`). */
   initialState?: CatalogUrlState;
+  /** The card already open when this view takes over from the small catalogue. */
+  startCard?: DisplayCard | null;
 } = {}) {
   const { kept, keep } = useKeptPlace<KeptIndex>('catalog-index');
   // The wishlist changes elsewhere, so it is always read again.
@@ -169,13 +173,6 @@ export function IndexedCatalogView({
   const [search, setSearch] = useState(start.q);
   const searchBox = useRef<HTMLLabelElement>(null);
   useEarlyTyping(searchBox, { q: setSearch });
-  const address = initialState?.q ?? initialQuery;
-  const lastAddress = useRef(address);
-  useEffect(() => {
-    if (lastAddress.current === address) return;
-    lastAddress.current = address;
-    setSearch(address);
-  }, [address]);
   // Taken off the wishlist from the open card popup.
   const [unwished, setUnwished] = useState<string | null>(null);
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
@@ -185,7 +182,24 @@ export function IndexedCatalogView({
   // The indexed browse has no DEF order; a shared DEF link falls back to the default.
   const [sort, setSort] = useState<IndexedCatalogueSort>(catalogSort(start.sort));
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
-  useCatalogUrlSync({ q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned });
+  const [selected, setSelected] = useState<DisplayCard | null>(startCard);
+  const filters = { q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned };
+  useCatalogAddress({
+    filters,
+    onFilters: (next) => {
+      setSearch(next.q);
+      setRarities(new Set(next.rarities));
+      setSort(catalogSort(next.sort));
+      setWishlistOnly(next.wishlist);
+      setHideOwned(next.hideOwned);
+    },
+    onCard: (card) => {
+      setUnwished(null);
+      setSelected(card);
+    },
+    onError: notify,
+  });
+  useCatalogUrlSync(filters);
   const [page, setPage] = useState<IndexedCataloguePage | null>(keptRows?.page ?? null);
   const [articles, setArticles] = useState<IndexedCatalogueArticle[]>(keptRows?.articles ?? []);
   // Busy from the first paint: otherwise "No matching articles" flashes before the first page lands.
@@ -193,7 +207,6 @@ export function IndexedCatalogView({
   const [error, setError] = useState<string | null>(null);
   // Wishlist filter: wished articles that are not playable cards yet.
   const [unplayable, setUnplayable] = useState(0);
-  const [selected, setSelected] = useState<DisplayCard | null>(null);
   const [guest, setGuest] = useState<DisplayCard | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
   const [opening, setOpening] = useState<number | null>(null);
@@ -276,7 +289,7 @@ export function IndexedCatalogView({
   );
   useEffect(() => {
     keep({
-      filters: { q, rarities: [...rarities], sort, wishlist: wishlistOnly, hideOwned },
+      filters,
       page,
       // Rows still being fetched may belong to the filters before.
       articles: busy ? [] : articles,
@@ -505,6 +518,7 @@ export function IndexedCatalogView({
       <WishlistSelectionBar bulk={bulk} />
       {selected ? (
         <CardDetailsModal
+          key={selected.id}
           card={selected}
           owner={null}
           isPro={isPro}

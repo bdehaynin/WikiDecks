@@ -45,6 +45,7 @@ import {
   CatalogStatistics,
 } from './catalog-filters';
 import { useOwnedTitles } from './use-owned-titles';
+import { useCatalogAddress } from './use-catalog-address';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
 import {
   type CatalogSort,
@@ -116,13 +117,6 @@ export function CatalogView({
   const searchBox = useRef<HTMLDivElement>(null);
   useEarlyTyping(searchBox, { q: setSearch });
   const debouncedSearch = useDebouncedValue(search);
-  const address = initialState?.q ?? initialQuery;
-  const lastAddress = useRef(address);
-  useEffect(() => {
-    if (lastAddress.current === address) return;
-    lastAddress.current = address;
-    setSearch(address);
-  }, [address]);
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   const [sort, setSort] = useState<CatalogSort>(start.sort);
   // Taken off the wishlist from the open card popup.
@@ -134,14 +128,30 @@ export function CatalogView({
   const signedIn = Boolean(session?.user);
   const titles = useMemo(() => cards.map((card) => card.wikiTitle), [cards]);
   const owned = useOwnedTitles(titles, signedIn);
-  useCatalogUrlSync(
-    {
-      q: debouncedSearch,
-      rarities: [...rarities],
-      sort,
-      wishlist: wishlistOnly,
-      hideOwned,
+  const filters = {
+    q: debouncedSearch,
+    rarities: [...rarities],
+    sort,
+    wishlist: wishlistOnly,
+    hideOwned,
+  };
+  useCatalogAddress({
+    filters,
+    onFilters: (next) => {
+      setSearch(next.q);
+      setRarities(new Set(next.rarities));
+      setSort(next.sort);
+      setWishlistOnly(next.wishlist);
+      setHideOwned(next.hideOwned);
     },
+    onCard: (card) => {
+      setUnwished(null);
+      setDetails(card);
+    },
+    onError: setError,
+  });
+  useCatalogUrlSync(
+    filters,
     // The indexed browse below has its own filters and writes the address itself.
     !sourceIndex?.browseReady,
   );
@@ -218,13 +228,7 @@ export function CatalogView({
   );
   useEffect(() => {
     keep({
-      filters: {
-        q: debouncedSearch,
-        rarities: [...rarities],
-        sort,
-        wishlist: wishlistOnly,
-        hideOwned,
-      },
+      filters,
       // Rows still being fetched may belong to the filters before.
       cards: isLoading ? [] : cards,
       countByRarity,
@@ -263,7 +267,7 @@ export function CatalogView({
   }
 
   if (sourceIndex?.browseReady)
-    return <IndexedCatalogView initialState={{ ...start, q: search }} />;
+    return <IndexedCatalogView initialState={{ ...start, q: search }} startCard={details} />;
 
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
@@ -451,6 +455,7 @@ export function CatalogView({
 
       {details ? (
         <CardDetailsModal
+          key={details.id}
           card={details}
           owner={null}
           isPro={isPro}
