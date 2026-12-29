@@ -27,6 +27,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { recordPackOpening } from '@/lib/server/guild-activity';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
@@ -34,6 +35,7 @@ import { openPackFromDefinition } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -154,7 +156,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
           ],
           OR: [{ dailyProPackClaimedAt: null }, { dailyProPackClaimedAt: { lte: cutoff } }],
         },
-        data: { dailyProPackClaimedAt: new Date() },
+        data: { dailyProPackClaimedAt: new Date(), ...COUNT_OPENED_PACK },
       });
       if (claimed.count === 0) {
         return { kind: 'cooldown' as const };
@@ -174,6 +176,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
       );
     }
 
+    await notePlayed(userId);
     const opening: PackOpening = { ...draw, cards: copyPlan.cards };
 
     return NextResponse.json(

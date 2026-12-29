@@ -63,7 +63,10 @@ describe('FirstPack', () => {
 
     fireEvent.click(openButton());
     fireEvent.click(await screen.findByRole('button', { name: 'Finish reveal' }));
-    expect(request).toHaveBeenCalledWith('/api/packs/guest', { method: 'POST' });
+    expect(request).toHaveBeenCalledWith(
+      '/api/packs/guest',
+      expect.objectContaining({ method: 'POST', body: '{"source":"direct"}' }),
+    );
     const heading = screen.getByRole('heading', { name: 'Keep your 5 cards' });
     expect(document.activeElement).toBe(heading);
     expect(screen.getByRole('list', { name: 'Your cards' }).textContent).toContain('Cleopatra');

@@ -13,6 +13,7 @@ const db = vi.hoisted(() => ({
   findCards: vi.fn(),
   updateCards: vi.fn(),
   updateUser: vi.fn(),
+  creditSource: vi.fn(),
   createCopies: vi.fn(),
   recordPackOpening: vi.fn(),
   transaction: vi.fn(),
@@ -28,7 +29,7 @@ const NOW = new Date('2027-01-11T12:00:00Z');
 const tx = {
   guestPack: { updateMany: db.updatePack, findUniqueOrThrow: db.findPack },
   card: { findMany: db.findCards, updateMany: db.updateCards },
-  user: { update: db.updateUser },
+  user: { update: db.updateUser, updateMany: db.creditSource },
   userCard: { createMany: db.createCopies },
 };
 
@@ -53,9 +54,24 @@ describe('claimGuestPack', () => {
     ]);
     expect(db.updateUser).toHaveBeenCalledWith({
       where: { id: 'u-1' },
-      data: { freeBoosters: 9, lastPackRefillAt: NOW },
+      data: { freeBoosters: 9, lastPackRefillAt: NOW, packsOpened: { increment: 1 } },
     });
     expect(db.recordPackOpening).toHaveBeenCalledWith(tx, 'u-1', 'guest');
+  });
+
+  it('credits the link that brought the first pack, unless the sign-up names another', async () => {
+    db.findPack.mockResolvedValue({ cardIds: ['c1'], shiny: [false], source: 'link:rarran' });
+    await claimGuestPack('u-1', TOKEN, NOW);
+    expect(db.creditSource).toHaveBeenCalledWith({
+      where: { id: 'u-1', signupSource: 'direct' },
+      data: { signupSource: 'link:rarran' },
+    });
+  });
+
+  it.each([null, 'direct'])('has nothing to credit when the pack came from %s', async (source) => {
+    db.findPack.mockResolvedValue({ cardIds: ['c1'], shiny: [false], source });
+    expect(await claimGuestPack('u-1', TOKEN, NOW)).toBe(1);
+    expect(db.creditSource).not.toHaveBeenCalled();
   });
 
   it('looks the pack up by hash, unclaimed and at most 30 days old', async () => {

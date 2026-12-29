@@ -19,6 +19,7 @@ import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/li
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { discoveryFields } from '@/lib/discoveries';
 import { toPackDisplayCard } from '@/lib/server/pack-resolver';
@@ -26,6 +27,7 @@ import { getMonthlyPackTitles } from '@/lib/server/monthly-pack-source';
 import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
 import { normalizeTitle, WikipediaBudgetExceededError } from '@/lib/wikipedia';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -139,7 +141,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
     const result = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({
         where: { id: userId, coins: { gte: MONTHLY_PACK_COST } },
-        data: { coins: { decrement: MONTHLY_PACK_COST } },
+        data: { coins: { decrement: MONTHLY_PACK_COST }, ...COUNT_OPENED_PACK },
       });
       if (debit.count === 0) return { kind: 'insufficient' as const };
 
@@ -164,6 +166,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
 
     if (result.kind === 'insufficient')
       return fail(`You need ${MONTHLY_PACK_COST} WikiCoins to open this pack.`, 402);
+    await notePlayed(userId);
 
     return NextResponse.json(
       {

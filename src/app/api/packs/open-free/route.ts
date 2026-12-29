@@ -31,11 +31,13 @@ import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { computeBoosters } from '@/lib/boosters';
+import { COUNT_OPENED_PACK, packsUntilUnlock } from '@/lib/pack-unlock';
 import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openStandardBooster } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -63,6 +65,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
     select: {
       freeBoosters: true,
       lastPackRefillAt: true,
+      packsOpened: true,
       subscriptionTier: true,
       subscriptionExpiresAt: true,
     },
@@ -113,6 +116,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
       data: {
         freeBoosters: reconciled.available - 1,
         lastPackRefillAt: reconciled.lastRefillAt,
+        ...COUNT_OPENED_PACK,
       },
     });
     if (spent.count === 0) return { kind: 'conflict' as const };
@@ -144,6 +148,8 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
     });
   }
 
+  await notePlayed(userId);
+
   const remaining = reconciled.available - 1;
   // Re-derive the clock from the persisted state: at cap the anchor parks at
   // spend time, otherwise the leftover fraction carries forward.
@@ -155,6 +161,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
       duplicates: opening.cards.length - result.grantedCount,
       boosters: remaining,
       nextRefillAt: new Date(Date.now() + after.nextRefillInMs).toISOString(),
+      packsToUnlock: packsUntilUnlock({ ...holder, packsOpened: holder.packsOpened + 1 }),
     },
     { status: 201 },
   );

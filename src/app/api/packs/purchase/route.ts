@@ -44,6 +44,7 @@ import { timedRoute } from '@/lib/server/request-timing';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { discoveryFields } from '@/lib/discoveries';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
@@ -61,6 +62,7 @@ import {
   type RarityTier,
 } from '@/lib/scoring';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -178,7 +180,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
        */
       const debited = await tx.user.updateMany({
         where: { id: userId, coins: { gte: pack.cost } },
-        data: { coins: { decrement: pack.cost } },
+        data: { coins: { decrement: pack.cost }, ...COUNT_OPENED_PACK },
       });
 
       if (debited.count === 0) {
@@ -194,7 +196,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
         // rather than charge for nothing.
         await tx.user.update({
           where: { id: userId },
-          data: { coins: { increment: pack.cost } },
+          data: { coins: { increment: pack.cost }, packsOpened: { decrement: 1 } },
         });
         return { kind: 'empty' as const };
       }
@@ -269,6 +271,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
       return fail('That pack could not be opened. You have not been charged.', 503);
     }
 
+    await notePlayed(userId);
     const granted = result.slots.filter((slot) => slot.card !== null).length;
 
     return NextResponse.json(

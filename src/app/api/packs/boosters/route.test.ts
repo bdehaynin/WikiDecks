@@ -30,6 +30,7 @@ function holder(overrides: Record<string, unknown> = {}) {
     lastPackRefillAt: null,
     subscriptionTier: 'FREE',
     subscriptionExpiresAt: null,
+    packsOpened: 3,
     ...overrides,
   };
 }
@@ -93,6 +94,18 @@ describe('GET /api/packs/boosters', () => {
     const body = (await res.json()) as { boosters: number };
     expect(body.boosters).toBe(2);
     expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ packsOpened: 0 }, 3],
+    [{ packsOpened: 2 }, 1],
+    [{ packsOpened: 3 }, 0],
+    [{ packsOpened: 0, subscriptionTier: 'PRO' }, 0],
+  ])('tells how many packs are left before the others appear: %o', async (row, left) => {
+    mockedUserId.mockResolvedValue('u-1');
+    mockedFind.mockResolvedValue(holder({ ...row, lastPackRefillAt: new Date(T0) }) as never);
+    const body = (await (await GET()).json()) as { packsToUnlock: number };
+    expect(body.packsToUnlock).toBe(left);
   });
 
   it('reads through even when the anchor repair fails', async () => {

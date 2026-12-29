@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -17,23 +18,49 @@ export const dynamic = 'force-dynamic';
 
 const PERIODS = [7, 30, 90];
 
+/** "29.5%", rounded down so that a target never looks reached when it is not. */
+function percent(part: number, whole: number): string {
+  return `${Math.floor((part * 1000) / whole) / 10}%`;
+}
+
 /** "25% of visits", or nothing while there is nothing to compare with. */
 function shareOfVisits(part: number, visits: number): string | null {
-  return visits > 0 && part <= visits ? `${Math.round((part / visits) * 100)}% of visits` : null;
+  return visits > 0 && part <= visits ? `${percent(part, visits)} of visits` : null;
 }
 
-/** "3 of 12", once signups are old enough to tell. */
-function cameBack(part: number, whole: number, signups: number): string {
-  if (whole > 0) return `${formatNumber(part)} of ${formatNumber(whole)}`;
-  return signups > 0 ? 'Too early' : '-';
+/** "3 of 12", and its share, once signups are old enough to tell. */
+function CameBack({ part, whole, opened }: { part: number; whole: number; opened: number }) {
+  if (whole === 0) return opened > 0 ? 'Too early' : '-';
+  return (
+    <>
+      {formatNumber(part)} of {formatNumber(whole)}
+      <span className="block text-xs text-ink-muted">{percent(part, whole)}</span>
+    </>
+  );
 }
 
-const COLUMNS: ReadonlyArray<{ label: string; value: (row: SourceNumbers) => string }> = [
+const COLUMNS: ReadonlyArray<{ label: string; value: (row: SourceNumbers) => ReactNode }> = [
   { label: 'Visits', value: (row) => formatNumber(row.visits) },
   { label: 'Opened a pack', value: (row) => formatNumber(row.firstPacks) },
   { label: 'Signed up', value: (row) => formatNumber(row.signups) },
-  { label: 'Back the next day', value: (row) => cameBack(row.day1, row.day1Of, row.signups) },
-  { label: 'Back a week later', value: (row) => cameBack(row.day7, row.day7Of, row.signups) },
+  {
+    label: 'Back the next day',
+    value: (row) => (
+      <CameBack part={row.day1} whole={row.day1Of} opened={Math.min(row.signups, row.firstPacks)} />
+    ),
+  },
+  {
+    label: 'Back within a week',
+    value: (row) => (
+      <CameBack part={row.week} whole={row.day7Of} opened={Math.min(row.signups, row.firstPacks)} />
+    ),
+  },
+  {
+    label: 'Back on day 7',
+    value: (row) => (
+      <CameBack part={row.day7} whole={row.day7Of} opened={Math.min(row.signups, row.firstPacks)} />
+    ),
+  },
   { label: 'Played with someone', value: (row) => formatNumber(row.social) },
 ];
 
@@ -72,7 +99,7 @@ function ReturnStep({
   label: string;
   explained: string;
   back: number;
-  /** Signups old enough to tell. */
+  /** Players with a first pack who signed up long enough ago to tell. */
   of: number;
   /** Days after a signup before it counts here. */
   wait: number;
@@ -81,7 +108,7 @@ function ReturnStep({
     <Step
       label={label}
       explained={explained}
-      value={`${Math.round((back / of) * 100)}%`}
+      value={percent(back, of)}
       detail={`${formatNumber(back)} of ${formatNumber(of)} players`}
     />
   ) : (
@@ -172,14 +199,21 @@ export default async function AdminVisitsPage({
           />
           <ReturnStep
             label="Came back the next day"
-            explained="They played again the day after signing up."
+            explained="They opened a pack, battled, bid or traded the day after signing up."
             back={total.day1}
             of={total.day1Of}
             wait={2}
           />
           <ReturnStep
-            label="Came back a week later"
-            explained="They played again 7 days after signing up."
+            label="Came back within a week"
+            explained="They played on at least one of the 7 days after signing up."
+            back={total.week}
+            of={total.day7Of}
+            wait={8}
+          />
+          <ReturnStep
+            label="Came back on day 7"
+            explained="They played on the 7th day after signing up."
             back={total.day7}
             of={total.day7Of}
             wait={8}
@@ -273,6 +307,7 @@ export default async function AdminVisitsPage({
         </h2>
         <ul className="list-disc space-y-1 pl-5">
           <li>You while you are signed in, and the players run by the game.</li>
+          <li>For the three returns: players who never opened a pack.</li>
           <li>Players who already have an account: their visits are not new ones.</li>
           <li>Anyone who arrives through a link named test, so you can try one yourself.</li>
         </ul>

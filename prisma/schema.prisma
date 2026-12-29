@@ -130,6 +130,9 @@ model User {
   /// stocked at the cap (`BOOSTER_CAP`), so day one opens packs now.
   freeBoosters          Int                 @default(10)
   lastPackRefillAt      DateTime?
+  /// Packs of every kind opened so far (see `lib/pack-unlock.ts`). Accounts
+  /// older than this column started at 3, so it is not their real total.
+  packsOpened           Int                 @default(0)
   /// Last activity heartbeat (see `POST /api/presence/heartbeat`). Friends
   /// lists read this as "online" within a 10-minute window.
   lastSeenAt            DateTime?
@@ -140,10 +143,12 @@ model User {
   /// Where this player came from when they signed up ("reddit", "link:rarran",
   /// "direct": see `lib/visit-source.ts`). Null = joined before this was counted.
   signupSource          String?
-  /// Played on the day after signing up, and on the seventh day after it, in
-  /// their own time zone. Two yes/no answers, so no history of visits is kept.
+  /// Played on the day after signing up, on the seventh day after it, and on any
+  /// other day of that week, in their own time zone (see `lib/server/note-played.ts`).
+  /// Three yes/no answers, so no history of visits is kept.
   cameBackDay1          Boolean             @default(false)
   cameBackDay7          Boolean             @default(false)
+  cameBackWeek          Boolean             @default(false)
   /// Suspended by a moderator since then, until `suspendedUntil` (null = until
   /// lifted). A date in the past means the suspension is over: nothing clears it.
   suspendedAt           DateTime?
@@ -1683,6 +1688,8 @@ model GuestPack {
   /// In reveal order; `shiny` is index-aligned.
   cardIds   String[]
   shiny     Boolean[]
+  /// Where the visitor came from (`lib/visit-source.ts`), for the account that takes the cards.
+  source    String?
   createdAt DateTime  @default(now())
   claimedAt DateTime?
 

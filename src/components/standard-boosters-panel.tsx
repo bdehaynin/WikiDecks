@@ -63,11 +63,14 @@ const SLOW_OPEN_MS = 1800;
 export function StandardBoostersPanel({
   onOpeningChange,
   onBusyChange,
+  onPacksToUnlock,
   openRequest,
 }: {
   onOpeningChange?: (opening: boolean) => void;
   /** A pack is on its way: the page must keep this panel mounted to show it. */
   onBusyChange?: (busy: boolean) => void;
+  /** Packs left before the other packs appear, or null when it could not be read. */
+  onPacksToUnlock?: (left: number | null) => void;
   openRequest?: number;
 }) {
   const { formatPrice, chargeFor } = usePrices();
@@ -97,16 +100,19 @@ export function StandardBoostersPanel({
     lastLoadRef.current = Date.now();
     setLoadFailed(false);
     try {
-      setStock(await getBoosters());
+      const next = await getBoosters();
+      setStock(next);
+      onPacksToUnlock?.(next.packsToUnlock ?? null);
     } catch {
       // Offline or signed out: the paid panels below still work, and the
       // panel offers a retry instead of "Checking…" forever.
       setStock(null);
       setLoadFailed(true);
+      onPacksToUnlock?.(null);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [onPacksToUnlock]);
 
   useEffect(() => {
     void load();
@@ -166,7 +172,9 @@ export function StandardBoostersPanel({
         // FREE upgrade card after every opening.
         refillMinutes: stock?.refillMinutes,
         nextRefillAt: result.nextRefillAt,
+        packsToUnlock: result.packsToUnlock,
       });
+      onPacksToUnlock?.(result.packsToUnlock ?? null);
       await refreshPlayer();
     } catch (cause) {
       const message = errorMessage(cause, 'Could not open the pack.');
@@ -180,6 +188,7 @@ export function StandardBoostersPanel({
   }, [
     canOpen,
     onOpeningChange,
+    onPacksToUnlock,
     requestTurnstileToken,
     userId,
     setStock,

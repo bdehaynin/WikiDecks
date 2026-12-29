@@ -473,6 +473,7 @@ export interface StandardBoosterResult {
   duplicates: number;
   boosters: number;
   nextRefillAt: string;
+  packsToUnlock?: number;
 }
 
 export interface AuctionResult {
@@ -1844,6 +1845,8 @@ export interface BoosterState {
   /** Minutes per pack on the caller's tier (10 FREE, 3 PRO). Absent on old cached reads. */
   refillMinutes?: number;
   nextRefillAt: string;
+  /** Packs a new player still opens before the other packs appear; 0 once they do. */
+  packsToUnlock?: number;
 }
 
 export const BOOSTERS_PATH = '/api/packs/boosters';

@@ -7,7 +7,11 @@ import { getMonthlyEditions } from '@/lib/packs/monthly';
 import { PackShowcase } from '@/components/pack-carousel';
 import { FirstSteps } from '@/components/first-steps-list';
 import { PackOddsModal } from '@/components/pack-odds-modal';
-import { PACK_ACTIONS_MIN_HEIGHT, PACK_TRACK_HEIGHT } from '@/components/pack-stage-size';
+import {
+  PACK_ACTIONS_MIN_HEIGHT,
+  PACK_LINE_HEIGHT,
+  PACK_TRACK_HEIGHT,
+} from '@/components/pack-stage-size';
 import { PackHelpProvider } from '@/components/pack-help-context';
 import { RecapChip } from '@/components/season-recap-story';
 import { DailyCheckInChip } from '@/components/daily-check-in';
@@ -111,6 +115,9 @@ export default async function PackPage() {
             className="pointer-events-none invisible col-start-1 row-start-3 flex flex-col gap-2 pb-3 pt-2 tall:!pt-[calc((100dvh-55rem)*.38)] sm:pb-4 sm:pt-3"
           >
             <div className={PACK_TRACK_HEIGHT} />
+            <div
+              className={`hidden group-has-[[data-pack-line]]/stage:block ${PACK_LINE_HEIGHT}`}
+            />
             <div className={PACK_ACTIONS_MIN_HEIGHT} />
           </div>
         </div>
