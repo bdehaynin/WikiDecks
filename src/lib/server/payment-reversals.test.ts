@@ -24,8 +24,13 @@ import {
 } from './payment-reversals';
 
 /** Queues the purchase row, then the balance row, for the next reversal. */
-function rows(purchase: { total: number; done: number } | null, balance?: number) {
-  tx.$queryRaw.mockResolvedValueOnce(purchase ? [{ id: 'p1', userId: 'u1', ...purchase }] : []);
+function rows(
+  purchase: { total: number; done: number; proTotal?: number; proDone?: number } | null,
+  balance?: number,
+) {
+  tx.$queryRaw.mockResolvedValueOnce(
+    purchase ? [{ id: 'p1', userId: 'u1', proTotal: 0, proDone: 0, ...purchase }] : [],
+  );
   if (balance !== undefined) tx.$queryRaw.mockResolvedValueOnce([{ value: balance }]);
 }
 
@@ -122,11 +127,63 @@ describe('reverseCheckoutSession', () => {
     expect(outcome).toMatchObject({ kind: 'packs', reversed: 10, shortfall: 0, held: true });
     expect(tx.packRecharge.update).toHaveBeenCalledWith({
       where: { id: 'p1' },
-      data: { packsReversed: 10, reversedAt: expect.any(Date) },
+      data: { packsReversed: 10, proPacksReversed: 0, reversedAt: expect.any(Date) },
     });
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      data: { freeBoosters: 0, lastPackRefillAt: expect.any(Date) },
+      data: {
+        freeBoosters: 0,
+        proPackCredits: { decrement: 0 },
+        lastPackRefillAt: expect.any(Date),
+      },
+    });
+  });
+
+  it.each([
+    { credits: 1, taken: 1, shortfall: 0, held: false },
+    { credits: 0, taken: 0, shortfall: 1, held: true },
+  ])(
+    'takes the PRO pack of a refunded recharge back, $credits left to open',
+    async ({ credits, taken, shortfall, held }) => {
+      rows({ total: 10, done: 0, proTotal: 1 });
+      tx.user.findUnique
+        .mockResolvedValueOnce({
+          freeBoosters: 10,
+          lastPackRefillAt: new Date(),
+          subscriptionTier: 'FREE',
+          subscriptionExpiresAt: null,
+        })
+        .mockResolvedValueOnce({ proPackCredits: credits });
+      const outcome = await reverseCheckoutSession(
+        { id: 'cs_2', metadata: { kind: 'packs', userId: 'u1' } },
+        1,
+        'refund',
+      );
+      expect(outcome).toMatchObject({ reversed: 11, shortfall, held });
+      expect(tx.user.update.mock.calls[0]![0].data).toMatchObject({
+        freeBoosters: 0,
+        proPackCredits: { decrement: taken },
+      });
+    },
+  );
+
+  it('leaves the PRO pack on a partial refund of a recharge', async () => {
+    rows({ total: 10, done: 0, proTotal: 1 });
+    tx.user.findUnique.mockResolvedValueOnce({
+      freeBoosters: 10,
+      lastPackRefillAt: new Date(),
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+    });
+    const outcome = await reverseCheckoutSession(
+      { id: 'cs_2', metadata: { kind: 'packs', userId: 'u1' } },
+      0.5,
+      'refund',
+    );
+    expect(outcome).toMatchObject({ reversed: 5, shortfall: 0, held: false });
+    expect(tx.packRecharge.update.mock.calls[0]![0].data).toMatchObject({
+      packsReversed: 5,
+      proPacksReversed: 0,
     });
   });
 

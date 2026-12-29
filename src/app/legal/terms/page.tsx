@@ -3,9 +3,17 @@ import Link from 'next/link';
 
 import { Bullets, LegalPage, Mail, Section } from '@/components/legal/legal-page';
 import { SELLER, sellerField } from '@/lib/legal';
-import { PRO_PRICE_USD_MONTHLY } from '@/lib/pro';
+import { BOOSTER_CAP } from '@/lib/boosters';
+import { PRO_PRICE_USD_MONTHLY, TIER_LIMITS } from '@/lib/pro';
 import { giftDurationLabel, PRO_GIFT_OPTIONS } from '@/lib/pro-gifts';
-import { COIN_BUNDLES, PACK_RECHARGE_PACKS, PACK_RECHARGE_PRICE_CENTS } from '@/lib/products';
+import {
+  COIN_BUNDLES,
+  FIRST_PURCHASE_BUNDLE_ID,
+  firstPurchaseBonus,
+  PACK_RECHARGE_PACKS,
+  PACK_RECHARGE_PRICE_CENTS,
+  PACK_RECHARGE_PRO_PACKS,
+} from '@/lib/products';
 
 export const metadata: Metadata = {
   title: 'Terms of Use and Sale',
@@ -47,6 +55,7 @@ export default function TermsPage() {
             'Give a real email address you can read: we use it to confirm your account and to reset your password.',
             'Keep your password to yourself. You are responsible for what happens on your account.',
             'One person, one account. Accounts are personal and may not be sold or transferred.',
+            'You must be at least 16 years old to create an account.',
             'If you are a minor where you live, you need the permission of a parent or guardian to create an account and to buy anything.',
             <>
               You can delete your account at any time in{' '}
@@ -94,11 +103,16 @@ export default function TermsPage() {
             ...COIN_BUNDLES.map((bundle) => (
               <>
                 {bundle.label}: {usd(bundle.priceCents)}, one-time payment.
+                {bundle.id === FIRST_PURCHASE_BUNDLE_ID
+                  ? ` If it is your first WikiCoin purchase, you get ${firstPurchaseBonus(bundle.id, bundle.coins, true).toLocaleString('en-US')} more, once per player.`
+                  : null}
               </>
             )),
             <>
-              Booster recharge ({PACK_RECHARGE_PACKS} boosters): {usd(PACK_RECHARGE_PRICE_CENTS)},
-              one-time payment.
+              Booster recharge ({PACK_RECHARGE_PACKS} boosters and {PACK_RECHARGE_PRO_PACKS} PRO
+              pack of {TIER_LIMITS.PRO.proDailyPackSize} cards): {usd(PACK_RECHARGE_PRICE_CENTS)},
+              one-time payment. You can hold {BOOSTER_CAP} boosters at most: any above that are not
+              added.
             </>,
             <>
               WikiDecks PRO: US${PRO_PRICE_USD_MONTHLY.toFixed(2)} per month, renewed every month

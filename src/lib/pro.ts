@@ -20,6 +20,11 @@
  * `dailyDuels` (3 FREE / 20 PRO per UTC day) caps the battle challenges a
  * player sends (`lib/server/wiki-battles.ts`). `dailyGroupBattles` caps group
  * battles hosted. Accepting or joining never counts.
+ *
+ * Wins against players run by the game score for the guild up to `dailyDuels`
+ * a day too, but only the first `dailyPaidBotBattles` (3 FREE / 6 PRO) pay
+ * coins: 20 paid ones a day gave PRO members more coins than anything they
+ * could buy.
  */
 
 export const SUBSCRIPTION_TIERS = ['FREE', 'PRO'] as const;
@@ -42,6 +47,8 @@ export interface TierLimits {
    * never counts.
    */
   dailyDuels: number;
+  /** Battles against players run by the game that pay coins, per UTC day. */
+  dailyPaidBotBattles: number;
   /** Group battles a player may HOST per UTC day. Joining never counts. */
   dailyGroupBattles: number;
   /** Maximum ACTIVE auction listings at once. */
@@ -53,6 +60,7 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
     freePackCooldownMs: 10 * 60 * 1000,
     proDailyPackSize: 0,
     dailyDuels: 3,
+    dailyPaidBotBattles: 3,
     dailyGroupBattles: 3,
     maxActiveAuctions: 5,
   },
@@ -60,6 +68,7 @@ export const TIER_LIMITS: Record<SubscriptionTier, TierLimits> = {
     freePackCooldownMs: 3 * 60 * 1000,
     proDailyPackSize: 15,
     dailyDuels: 20,
+    dailyPaidBotBattles: 6,
     dailyGroupBattles: 10,
     maxActiveAuctions: 10,
   },

@@ -52,7 +52,8 @@ import {
 } from '@/lib/server/payment-reversals';
 import { sendPurchaseReceipt } from '@/lib/server/purchase-receipts';
 import type { PurchaseKind } from '@/lib/contract-email';
-import { PACK_RECHARGE_PACKS } from '@/lib/stripe';
+import { firstPurchaseBonus } from '@/lib/products';
+import { PACK_RECHARGE_PACKS, PACK_RECHARGE_PRO_PACKS } from '@/lib/stripe';
 import { mergeSubscriptionWithGift } from '@/lib/pro-gifts';
 import { grantProGift } from '@/lib/server/pro-gifts';
 import { lockBoosterStock } from '@/lib/server/booster-stock';
@@ -144,18 +145,23 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
     // can never credit twice. P2002 (unique violation) means "already done".
     try {
       await prisma.$transaction(async (tx) => {
+        // Locked first: two payments confirmed together must not both be the first purchase.
+        await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR UPDATE`;
+        const earlier = await tx.coinPurchase.count({ where: { userId } });
+        const credited = coins + firstPurchaseBonus(metadata.bundleId, coins, earlier === 0);
         await tx.coinPurchase.create({
           data: {
             userId,
             stripeSessionId: session.id,
-            coins,
+            // The bonus included, so that a refund takes back all of it.
+            coins: credited,
             amountCents: session.amount_total ?? 0,
             currency: (session.currency ?? 'usd').toLowerCase(),
           },
         });
         await tx.user.update({
           where: { id: userId },
-          data: { coins: { increment: coins } },
+          data: { coins: { increment: credited } },
         });
       });
     } catch (error) {
@@ -169,7 +175,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
 
   if (kind === 'packs') {
     // Instant booster recharge: credit PACK_RECHARGE_PACKS stockpiled packs,
-    // capped at BOOSTER_CAP. The count comes from the server table, never
+    // capped at BOOSTER_CAP, and its PRO pack. The counts come from the server table, never
     // from session metadata - a forged `packs` value buys nothing extra.
     try {
       await prisma.$transaction(async (tx) => {
@@ -183,6 +189,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
             userId,
             stripeSessionId: session.id,
             packs,
+            proPacks: PACK_RECHARGE_PRO_PACKS,
             amountCents: session.amount_total ?? 0,
             currency: (session.currency ?? 'usd').toLowerCase(),
           },
@@ -191,6 +198,7 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
           where: { id: userId },
           data: {
             freeBoosters: stock.available + packs,
+            proPackCredits: { increment: PACK_RECHARGE_PRO_PACKS },
             lastPackRefillAt: stock.lastPackRefillAt,
           },
         });

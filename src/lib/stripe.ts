@@ -29,6 +29,7 @@ import {
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
+  PACK_RECHARGE_PRO_PACKS,
   type CoinBundle,
 } from './products';
 
@@ -47,6 +48,7 @@ export {
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
+  PACK_RECHARGE_PRO_PACKS,
 };
 
 function requiredEnv(name: string): string {

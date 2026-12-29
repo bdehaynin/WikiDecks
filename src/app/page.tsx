@@ -8,6 +8,7 @@ import { authOptions } from '@/lib/auth';
 import { APP_NAME, APP_SHORT_TAGLINE } from '@/lib/brand';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { jsonLdScript, siteStructuredData } from '@/lib/card-seo';
+import { NOT_AFFILIATED } from '@/lib/legal';
 import { siteOrigin } from '@/lib/site';
 import { getLandingCards } from '@/lib/server/cards';
 
@@ -72,7 +73,10 @@ export default async function HomePage({
           <div className="mt-10 sm:mt-14">
             <LandingFeatures cards={features} />
           </div>
-          <p className="mt-4 border-t border-[var(--border)] pt-6 text-xs text-ink-muted">
+          <p className="mt-4 border-t border-[var(--border)] pt-6 text-xs text-ink-secondary">
+            {NOT_AFFILIATED}
+          </p>
+          <p className="mt-2 text-xs text-ink-muted">
             Card data derived from{' '}
             <a
               href="https://en.wikipedia.org"

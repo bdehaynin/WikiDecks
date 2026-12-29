@@ -59,6 +59,8 @@ interface PlayerContextValue {
   tier: string;
   /** Whether PRO is currently live. Display only - routes re-check. */
   isPro: boolean;
+  /** PRO packs from Booster Recharges, still to open. Display only. */
+  proPackCredits: number;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -68,6 +70,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [coins, setCoinsState] = useState<number | null>(null);
   const [tier, setTier] = useState('FREE');
   const [isPro, setIsPro] = useState(false);
+  const [proPackCredits, setProPackCredits] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
   const userId = session?.user?.id ?? null;
@@ -80,6 +83,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setCoinsState(null);
         setTier('FREE');
         setIsPro(false);
+        setProPackCredits(0);
       });
       return;
     }
@@ -91,6 +95,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setCoinsState(profile.coins);
         setTier(profile.subscriptionTier);
         setIsPro(profile.isPro);
+        setProPackCredits(profile.proPackCredits ?? 0);
       });
       readAt.current = Date.now();
     } catch {
@@ -151,8 +156,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const setCoins = useCallback((next: number) => setCoinsState(next), []);
 
   const value = useMemo<PlayerContextValue>(
-    () => ({ coins, isLoading, setCoins, refresh, tier, isPro }),
-    [coins, isLoading, setCoins, refresh, tier, isPro],
+    () => ({ coins, isLoading, setCoins, refresh, tier, isPro, proPackCredits }),
+    [coins, isLoading, setCoins, refresh, tier, isPro, proPackCredits],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
@@ -175,5 +180,6 @@ export function usePlayer(): PlayerContextValue {
     refresh: async () => undefined,
     tier: 'FREE',
     isPro: false,
+    proPackCredits: 0,
   };
 }

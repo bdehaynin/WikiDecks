@@ -14,7 +14,7 @@
  * - Duplicate email/username are reported with `409` and the *specific* field,
  *   because this is a first-party form where the user typed the value; it is
  *   not an enumeration oracle for arbitrary queries.
- * - Registration is rate-limited per IP, across servers (60 forms and 10 new
+ * - Registration is rate-limited per IP, across servers (200 forms and 50 new
  *   accounts / 10 min, `429` with a `Retry-After` hint): see
  *   `lib/server/shared-rate-limit.ts`.
  * - A Cloudflare Turnstile token is required (missing: 400, rejected: 403),
