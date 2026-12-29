@@ -53,8 +53,8 @@ const LEGENDARY_PREVIEW = 3;
 const LEGENDARY_WINDOW = 24;
 
 /**
- * A few Legendary cards the Standard and PRO packs can hold (both draw from
- * the whole catalogue), picked at random so the window changes from one
+ * A few Legendary cards the PRO pack can hold (it draws from the whole
+ * catalogue), picked at random so the window changes from one
  * visit to the next. Cards without a picture, or blurred as sensitive, are
  * left out. The first read gives the Legendary count; the second reads a
  * random stretch of it.
@@ -106,7 +106,6 @@ export function StandardPackHelp() {
     <PackHelpContent name="Standard Booster">
       {() => (
         <>
-          <LegendaryPreview />
           <PackInfoSection title="What's inside">
             <Facts
               facts={[
