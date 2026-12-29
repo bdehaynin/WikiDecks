@@ -10,6 +10,7 @@
  * copies dies in the same commit rather than dangling.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import type { CardVariant } from '@/lib/cards/variants';
 import 'server-only';
 
@@ -546,28 +547,40 @@ export type RespondResult =
  */
 async function transferTradeCoins(
   tx: TradeTx,
-  trade: { senderId: string; receiverId: string; senderCoins: number; receiverCoins: number },
+  trade: {
+    id: string;
+    senderId: string;
+    receiverId: string;
+    senderCoins: number;
+    receiverCoins: number;
+  },
 ): Promise<void> {
   if (trade.senderCoins > 0) {
     const debit = await tx.user.updateMany({
       where: { id: trade.senderId, coins: { gte: trade.senderCoins } },
-      data: { coins: { decrement: trade.senderCoins } },
+      data: { coins: { decrement: trade.senderCoins }, coinReason: coinReason('trade', trade.id) },
     });
     if (debit.count === 0) throw new FundsShortfall('SENDER');
     await tx.user.update({
       where: { id: trade.receiverId },
-      data: { coins: { increment: trade.senderCoins } },
+      data: { coins: { increment: trade.senderCoins }, coinReason: coinReason('trade', trade.id) },
     });
   }
   if (trade.receiverCoins > 0) {
     const debit = await tx.user.updateMany({
       where: { id: trade.receiverId, coins: { gte: trade.receiverCoins } },
-      data: { coins: { decrement: trade.receiverCoins } },
+      data: {
+        coins: { decrement: trade.receiverCoins },
+        coinReason: coinReason('trade', trade.id),
+      },
     });
     if (debit.count === 0) throw new FundsShortfall('RECEIVER');
     await tx.user.update({
       where: { id: trade.senderId },
-      data: { coins: { increment: trade.receiverCoins } },
+      data: {
+        coins: { increment: trade.receiverCoins },
+        coinReason: coinReason('trade', trade.id),
+      },
     });
   }
 }

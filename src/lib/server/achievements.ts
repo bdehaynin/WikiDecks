@@ -27,6 +27,7 @@
  */
 
 import { Prisma } from '@/generated/prisma/client';
+import { coinReason } from '@/lib/coin-ledger';
 import { isTopicalCategory, MAINTENANCE_CATEGORY_PATTERN } from '@/lib/categories/popular';
 import { prisma } from '@/lib/prisma';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
@@ -479,7 +480,7 @@ export async function claimAllAchievements(userId: string): Promise<ClaimAllResu
     }
     const updated = await tx.user.update({
       where: { id: userId },
-      data: { coins: { increment: totalWB } },
+      data: { coins: { increment: totalWB }, coinReason: coinReason('achievement') },
       select: { coins: true },
     });
     return { claimed, totalWB, coins: updated.coins };
@@ -519,7 +520,7 @@ export async function claimAchievement(userId: string, code: string): Promise<Cl
     if (!(await claimInTx(tx, userId, def, new Date()))) return null;
     const updated = await tx.user.update({
       where: { id: userId },
-      data: { coins: { increment: def.rewardWB } },
+      data: { coins: { increment: def.rewardWB }, coinReason: coinReason('achievement', def.code) },
       select: { coins: true },
     });
     return updated.coins;

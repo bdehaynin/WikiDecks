@@ -17,6 +17,7 @@ import 'server-only';
 import { suspendedWhere } from './suspended-now';
 import { weeklyGuildContributions } from './guild-weekly';
 import { recordGuildActivity } from './guild-activity';
+import { coinReason } from '@/lib/coin-ledger';
 import { ACHIEVEMENTS } from '@/lib/achievements';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import {
@@ -144,7 +145,7 @@ export async function createGuild(userId: string, input: GuildInput): Promise<Cr
     // statement, so concurrent foundings cannot both spend the same coins.
     const debited = await tx.user.updateMany({
       where: { id: userId, coins: { gte: GUILD_CREATE_COST } },
-      data: { coins: { decrement: GUILD_CREATE_COST } },
+      data: { coins: { decrement: GUILD_CREATE_COST }, coinReason: coinReason('guild_founded') },
     });
     if (debited.count === 0) {
       return { kind: 'insufficient', required: GUILD_CREATE_COST } as const;

@@ -45,7 +45,9 @@ describe('opening a guild chest', () => {
       data: { userId: 'me', guildId: 'g', weekKey: '2026-12-14', tier: 3, coins: 100 },
     });
     expect(tx.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { coins: { increment: 100 } } }),
+      expect.objectContaining({
+        data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^guild_chest:/) },
+      }),
     );
   });
 

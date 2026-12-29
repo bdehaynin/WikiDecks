@@ -8,6 +8,7 @@
  */
 
 import { Prisma } from '@/generated/prisma/client';
+import { coinReason } from '@/lib/coin-ledger';
 import { botLastCallPrice, botsEnabledFlag, utcDayStart } from '@/lib/bots';
 import type { RarityTier } from '@/lib/scoring';
 
@@ -60,7 +61,7 @@ export async function botLastCallBuy(
   if (!buyer) return null;
   const debited = await tx.user.updateMany({
     where: { id: buyer.id, isBot: true, coins: { gte: price } },
-    data: { coins: { decrement: price } },
+    data: { coins: { decrement: price }, coinReason: coinReason('auction_bid', lot.auctionId) },
   });
   if (debited.count === 0) return null;
   await tx.bid.create({ data: { auctionId: lot.auctionId, bidderId: buyer.id, amount: price } });

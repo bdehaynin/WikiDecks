@@ -425,7 +425,7 @@ describe('placeBid proxy defense', () => {
     // minNextBid(150) = max(151, ceil(150 * 1.05)) = 158; the leader tops up 58.
     expect(tx.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'u-proxy', coins: { gte: 58 } },
-      data: { coins: { decrement: 58 } },
+      data: { coins: { decrement: 58 }, coinReason: expect.stringMatching(/^auction_/) },
     });
     const claim = tx.auction.updateMany.mock.calls[0]?.[0] as { data: Record<string, unknown> };
     expect(claim.data).toMatchObject({ currentBid: 158, highestBidderId: 'u-proxy' });
@@ -482,7 +482,7 @@ describe('placeBid proxy defense', () => {
     });
     expect(tx.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'u-me', coins: { gte: 210 } },
-      data: { coins: { decrement: 210 } },
+      data: { coins: { decrement: 210 }, coinReason: expect.stringMatching(/^auction_/) },
     });
     expect(tx.auction.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -497,7 +497,7 @@ describe('placeBid proxy defense', () => {
     // The beaten leader gets back exactly the 100 they had in escrow.
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-proxy' },
-      data: { coins: { increment: 100 } },
+      data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^auction_/) },
     });
   });
 
@@ -511,7 +511,7 @@ describe('placeBid proxy defense', () => {
     });
     expect(tx.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'u-prev', coins: { gte: 50 } },
-      data: { coins: { decrement: 50 } },
+      data: { coins: { decrement: 50 }, coinReason: expect.stringMatching(/^auction_/) },
     });
     // Nobody is refunded.
     expect(tx.user.update).not.toHaveBeenCalled();
@@ -564,7 +564,7 @@ describe('placeBid proxy defense', () => {
     expect(debitedUsers()).toEqual(['u-proxy', 'u-me']);
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-proxy' },
-      data: { coins: { increment: 100 } },
+      data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^auction_/) },
     });
   });
 
@@ -643,7 +643,7 @@ describe('buyoutAuction race guard', () => {
     );
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-prev' },
-      data: { coins: { increment: 100 } },
+      data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^auction_/) },
     });
   });
   function buyoutRow() {
@@ -783,7 +783,7 @@ describe('settleOneAuction race guard', () => {
     await settleDueAuctions(new Date());
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-seller' },
-      data: { coins: { increment: 143 } },
+      data: { coins: { increment: 143 }, coinReason: expect.stringMatching(/^auction_/) },
     });
     expect(tx.marketSale.create).toHaveBeenCalledWith({
       data: { cardId: 'card-1', price: 150, soldAt: expect.any(Date) },
@@ -799,7 +799,7 @@ describe('settleOneAuction race guard', () => {
     expect(settled[0]).toMatchObject({ outcome: 'sold', winnerId: 'u-winner', price: 150 });
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-seller' },
-      data: { coins: { increment: 143 } },
+      data: { coins: { increment: 143 }, coinReason: expect.stringMatching(/^auction_/) },
     });
     expect(tx.marketSale.create).not.toHaveBeenCalled();
   });
@@ -829,7 +829,7 @@ describe('settleOneAuction race guard', () => {
     await settleDueAuctions(new Date());
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u-seller' },
-      data: { coins: { increment: 143 } },
+      data: { coins: { increment: 143 }, coinReason: expect.stringMatching(/^auction_/) },
     });
     expect(tx.marketSale.create).not.toHaveBeenCalled();
   });

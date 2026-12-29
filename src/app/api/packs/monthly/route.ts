@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
+import { coinReason } from '@/lib/coin-ledger';
 import { timedRoute } from '@/lib/server/request-timing';
 import { z } from 'zod';
 
@@ -141,7 +142,11 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
     const result = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({
         where: { id: userId, coins: { gte: MONTHLY_PACK_COST } },
-        data: { coins: { decrement: MONTHLY_PACK_COST }, ...COUNT_OPENED_PACK },
+        data: {
+          coins: { decrement: MONTHLY_PACK_COST },
+          coinReason: coinReason('monthly_pack'),
+          ...COUNT_OPENED_PACK,
+        },
       });
       if (debit.count === 0) return { kind: 'insufficient' as const };
 

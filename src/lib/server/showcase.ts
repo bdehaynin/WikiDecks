@@ -2,6 +2,7 @@
 
 import 'server-only';
 
+import { coinReason } from '@/lib/coin-ledger';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, type RarityTier } from '@/lib/scoring';
@@ -268,7 +269,12 @@ export async function updateShowcase(
         showcaseSnapshots: nextSnapshots as unknown as Prisma.InputJsonValue,
         showcaseTheme: theme.id,
         showcaseThemes: [...ownedThemes],
-        ...(purchasedTheme ? { coins: { decrement: theme.priceCoins } } : {}),
+        ...(purchasedTheme
+          ? {
+              coins: { decrement: theme.priceCoins },
+              coinReason: coinReason('showcase_theme', theme.id),
+            }
+          : {}),
       },
     });
     return {

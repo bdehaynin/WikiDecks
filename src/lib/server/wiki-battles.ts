@@ -1,4 +1,5 @@
 import 'server-only';
+import { coinReason } from '@/lib/coin-ledger';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
 import { randomInt, randomUUID } from 'node:crypto';
 
@@ -1230,7 +1231,7 @@ export async function battleAction(
             await tx.user.update({
               where: { id: p.id },
               select: { id: true },
-              data: { coins: { increment: coins } },
+              data: { coins: { increment: coins }, coinReason: coinReason('battle', id) },
             });
           }
           // A battle whose clock ran out counts for the week and the season it ran out in, however

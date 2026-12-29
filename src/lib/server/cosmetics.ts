@@ -15,6 +15,7 @@
  * ownership pair exactly like coin and pack purchases.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
 import { purchaseLock as defaultPurchaseLock, type PurchaseLock } from '@/lib/purchases';
@@ -219,7 +220,7 @@ export async function buyCosmetic(
       coinsRemaining = await prisma.$transaction(async (tx) => {
         const debited = await tx.user.updateMany({
           where: { id: userId, coins: { gte: price } },
-          data: { coins: { decrement: price } },
+          data: { coins: { decrement: price }, coinReason: coinReason('cosmetic', cosmeticId) },
         });
         if (debited.count === 0) return null;
         await tx.userCosmetic.create({ data: { userId, cosmeticId } });

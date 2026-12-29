@@ -6,6 +6,7 @@
  * the client. Both openings must charge and grant identically.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { CardVariant } from '@/lib/cards/variants';
@@ -73,7 +74,11 @@ export async function commitThemedPurchase(
     }
     const debited = await tx.user.updateMany({
       where: { id: userId, coins: { gte: cost } },
-      data: { coins: { decrement: cost }, ...COUNT_OPENED_PACK },
+      data: {
+        coins: { decrement: cost },
+        coinReason: coinReason('themed_pack', theme.slug),
+        ...COUNT_OPENED_PACK,
+      },
     });
     if (debited.count === 0) return { kind: 'insufficient' as const, cost };
 

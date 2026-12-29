@@ -74,6 +74,10 @@ model User {
   /// ranking, the ladder and the market price history.
   isBot                 Boolean             @default(false)
   coins                 Int                 @default(0)
+  /// Always null when read. Written beside `coins`, it tells the database why they
+  /// move, for `CoinMovement` (see `coinReason()` in lib/coin-ledger.ts).
+  coinReason            String?
+  coinMovements         CoinMovement[]
   avatar                String?
   /// Profile picture sourced from an owned card (`Card.id`, the article —
   /// not a single copy, so trading the copy away never orphans the photo).
@@ -2102,4 +2106,25 @@ model ModerationAction {
 
   @@index([userId, createdAt])
   @@map("moderation_actions")
+}
+
+/// Every change of a player's WikiCoins. Written by a database trigger on
+/// `users.coins`, never by the app, so no movement can be left out.
+model CoinMovement {
+  id        BigInt   @id @default(autoincrement())
+  userId    String
+  delta     Int
+  /// The balance right after this movement.
+  balance   Int
+  /// A `CoinReason` (lib/coin-ledger.ts), or 'unlabelled'.
+  reason    String
+  /// The lot, trade, battle... the coins moved for.
+  ref       String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, id])
+  @@index([createdAt])
+  @@map("coin_movements")
 }

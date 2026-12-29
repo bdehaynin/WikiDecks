@@ -314,7 +314,11 @@ describe('POST /api/packs/purchase', () => {
       expect((await POST(post({ packId: 'starter-folio' }))).status).toBe(201);
       expect(updateMany).toHaveBeenCalledWith({
         where: { id: 'u-1', coins: { gte: 250 } },
-        data: { coins: { decrement: 250 }, packsOpened: { increment: 1 } },
+        data: {
+          coins: { decrement: 250 },
+          coinReason: expect.stringMatching(/^pack:/),
+          packsOpened: { increment: 1 },
+        },
       });
       expect(updateMany.mock.invocationCallOrder[0]!).toBeLessThan(
         createMany.mock.invocationCallOrder[0]!,
