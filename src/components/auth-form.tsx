@@ -23,6 +23,7 @@ import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
+import { currentSource, withSource } from '@/lib/visit-memory';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { registerErrors, type RegisterField } from '@/lib/register-input';
@@ -148,7 +149,7 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
       // Stamp first: the tab survives the round trip, so the install sheet
       // still fires once for this login.
       markFreshLogin();
-      await signIn('google', { callbackUrl });
+      await signIn('google', { callbackUrl: withSource(callbackUrl) });
     } catch {
       setError('Something went wrong. Please try again.');
       setGooglePending(false);
@@ -173,7 +174,13 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
         const response = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, username, password, turnstileToken }),
+          body: JSON.stringify({
+            email,
+            username,
+            password,
+            turnstileToken,
+            source: currentSource(),
+          }),
         });
 
         const data = (await response.json().catch(() => ({}))) as {

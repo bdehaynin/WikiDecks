@@ -137,6 +137,13 @@ model User {
   /// with each heartbeat. Reminders go out in their local evening; null means
   /// unknown, and the day's last reminder run covers them.
   timeZone              String?
+  /// Where this player came from when they signed up ("reddit", "link:rarran",
+  /// "direct": see `lib/visit-source.ts`). Null = joined before this was counted.
+  signupSource          String?
+  /// Played on the day after signing up, and on the seventh day after it, in
+  /// their own time zone. Two yes/no answers, so no history of visits is kept.
+  cameBackDay1          Boolean             @default(false)
+  cameBackDay7          Boolean             @default(false)
   /// scrypt hash of the password, in the format produced by
   /// `src/lib/auth/password.ts`. Null for accounts created before
   /// authentication existed, or via OAuth; those users must use a
@@ -1671,6 +1678,19 @@ model GuestPack {
 
   @@index([createdAt])
   @@map("guest_packs")
+}
+
+/// Visits by signed-out people, counted per day and source (see
+/// `lib/visit-source.ts`). Totals only: nothing here says who visited.
+model VisitCount {
+  day    DateTime @db.Date
+  source String
+  /// "visit", or "first_pack" for a pack opened without an account.
+  kind   String
+  count  Int      @default(0)
+
+  @@id([day, source, kind])
+  @@map("visit_counts")
 }
 
 /// Single-use email links (verify email, reset password). Only a SHA-256 of

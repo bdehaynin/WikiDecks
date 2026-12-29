@@ -31,6 +31,7 @@ import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
+import { isModerator } from '@/lib/server/moderators';
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { keepReachedChests } from '@/lib/server/guild-chest';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
@@ -77,6 +78,7 @@ export async function GET() {
       tier: user.subscriptionTier,
       isPro,
       hasSubscription,
+      ...(isModerator(user) ? { isModerator: true } : {}),
       giftedProUntil:
         isPro && !hasSubscription ? (user.subscriptionExpiresAt?.toISOString() ?? null) : null,
     });

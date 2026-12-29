@@ -23,6 +23,7 @@ import { cn } from '@/lib/cn';
 import { GUEST_PACK_DAYS, type GuestPackState } from '@/lib/guest-pack';
 import type { PackOpening } from '@/lib/packs';
 import { STANDARD_PACK_ART } from '@/lib/packs/pack-art';
+import { countVisit } from '@/lib/visit-memory';
 
 import { AuthForm, type AuthMode } from './auth-form';
 import { BoosterReveal } from './booster-reveal';
@@ -100,6 +101,7 @@ function SealedPack({
       const { opening } = await request<{ opening: PackOpening }>('/api/packs/guest', {
         method: 'POST',
       });
+      countVisit('first_pack');
       onOpened(opening);
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.body?.code : undefined;

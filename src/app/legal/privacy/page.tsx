@@ -61,6 +61,14 @@ export default function PrivacyPage() {
               check from Cloudflare runs on signup and sign-in (legitimate interest).
             </>,
             <>
+              <strong>Visits:</strong> to know which sites, links and ads bring players, we count
+              the visits and first packs that come from each one per day. These are totals and do
+              not say who visited. If you create an account, it keeps where you came from (for
+              example “Reddit”) and whether you came back the next day and seven days later. We
+              measure this ourselves, share it with nobody and do not follow you on other sites
+              (legitimate interest). You can object by writing to us.
+            </>,
+            <>
               <strong>Emails:</strong> we email you to confirm your address and to reset your
               password. We also send game notifications you can switch off in Settings or with the
               unsubscribe link in each one: when you are outbid or sell a card (on unless you turn
@@ -113,7 +121,8 @@ export default function PrivacyPage() {
           security cookie against forged requests, and Cloudflare’s bot check. If you open a pack
           before creating an account, a cookie remembers it for 30 days so its cards can go to your
           new account. Your display settings (theme, currency, grid size, wishlist) stay in your
-          browser’s local storage. There is no advertising or analytics tracking, so we do not ask
+          browser’s local storage. We count visits without cookies and without storing anything on
+          your device, and there are no advertising or third-party analytics tools, so we do not ask
           for cookie consent.
         </p>
       </Section>

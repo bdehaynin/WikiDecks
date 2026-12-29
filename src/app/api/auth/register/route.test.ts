@@ -62,6 +62,18 @@ beforeEach(() => {
 });
 
 describe('POST /api/auth/register', () => {
+  it('keeps where the player came from, and never a made-up label', async () => {
+    mockedCreate.mockResolvedValue({ id: 'u-1', username: 'AdaLovelace', coins: 0 } as never);
+    await POST(post(signupBody({ source: 'link:rarran' })));
+    await POST(post(signupBody({ source: '<b>me</b>' })));
+    await POST(post(signupBody()));
+    expect(mockedCreate.mock.calls.map(([call]) => call.data.signupSource)).toEqual([
+      'link:rarran',
+      'direct',
+      'direct',
+    ]);
+  });
+
   it('requires bot verification before any database work', async () => {
     const res = await POST(post({ ...signupBody(), turnstileToken: '' }));
     expect(res.status).toBe(400);

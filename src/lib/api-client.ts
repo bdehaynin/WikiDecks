@@ -1330,6 +1330,8 @@ export interface AccountInfo {
   hasSubscription?: boolean;
   /** When PRO ends for a player who only has it as a gift: they pay nothing and have no plan. */
   giftedProUntil?: string | null;
+  /** Only sent to the people who run the game. */
+  isModerator?: boolean;
 }
 
 /** Settings profile for the signed-in player. */

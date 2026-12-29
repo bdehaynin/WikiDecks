@@ -36,7 +36,7 @@ describe('Continue with Google', () => {
 
     agent.mockReturnValue('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/17.0 Safari/604.1');
     fireEvent.click(button);
-    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/pack' });
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/pack#from=direct' });
   });
 });
 
@@ -45,7 +45,7 @@ describe('cards waiting from a first pack', () => {
     render(<AuthForm mode="register" guestCards={5} />);
     expect(screen.getByText(/your 5 cards go to this account, and 9 more packs/i)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
-    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/collection' });
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/collection#from=direct' });
   });
 
   it('warns that an existing account does not get them', () => {

@@ -68,6 +68,7 @@ export function isSharedRecapPath(pathname: string): boolean {
  * every folder under `src/app` with a page is accounted for.
  */
 export const MEMBER_SECTIONS = new Set([
+  'admin',
   'auctions',
   'battle',
   'catalog',

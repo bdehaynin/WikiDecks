@@ -38,6 +38,7 @@ import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
 import { claimGuestPack } from '@/lib/server/guest-pack-claim';
 import { registerErrors } from '@/lib/register-input';
+import { DIRECT, validSource } from '@/lib/visit-source';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -48,6 +49,8 @@ interface RegisterBody {
   password?: unknown;
   /** Cloudflare Turnstile token, issued by the widget and single-use. */
   turnstileToken?: unknown;
+  /** Where the visit came from, as a label from `lib/visit-source.ts`. */
+  source?: unknown;
 }
 
 function fail(message: string, status: number, field?: string) {
@@ -140,6 +143,7 @@ export async function POST(request: Request) {
         // Fully stocked: day one opens packs now instead of waiting out the
         // first refill period (mirrors the `freeBoosters` column default).
         freeBoosters: BOOSTER_CAP,
+        signupSource: validSource(body.source) ?? DIRECT,
       },
       select: { id: true, username: true, email: true, coins: true },
     });

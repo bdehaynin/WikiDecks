@@ -41,6 +41,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { neutralUsernames } from '@/lib/neutral-username';
 import { sameUsername } from '@/lib/username';
 import { claimGuestPackFromCookies } from '@/lib/server/guest-pack-claim';
+import { googleSignupSource } from '@/lib/server/visits';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -142,6 +143,7 @@ export async function ensureOAuthUser(input: {
     return linked;
   }
 
+  const signupSource = await googleSignupSource();
   for (const username of neutralUsernames()) {
     // Usernames are unique regardless of letter case everywhere else
     // (register, settings, lookups), so skip a name that only differs by
@@ -163,6 +165,7 @@ export async function ensureOAuthUser(input: {
           coins: 0,
           // Fully stocked like credentials signups (mirrors the column default).
           freeBoosters: BOOSTER_CAP,
+          signupSource,
         },
         select: { id: true, username: true, email: true, avatar: true },
       });
