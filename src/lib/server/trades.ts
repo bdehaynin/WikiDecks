@@ -18,7 +18,7 @@ import { tagCasings } from '@/lib/server/tag-casings';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
 import { prisma } from '@/lib/prisma';
 import { isSuspended } from '@/lib/moderation';
-import { plainMatches } from './plain-search';
+import { inFoundOrder, searchWithin } from './scoped-search';
 import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { giftLimitReached } from './fair-play';
@@ -40,7 +40,6 @@ import {
   type TradeSide,
 } from '@/lib/trades';
 import { pileWindow } from '@/lib/collection-groups';
-import { cardSearch } from '@/lib/search-text';
 
 // ---------------------------------------------------------------------------
 // Propose
@@ -869,7 +868,8 @@ export interface PublicInventoryCard extends TradeCardView {
   pileCount?: number;
 }
 
-export type PublicInventorySort = 'rarity' | 'name' | 'date-added';
+/** `best`: how well the title answers the search. */
+export type PublicInventorySort = 'rarity' | 'name' | 'date-added' | 'best';
 
 export interface PublicInventoryQuery {
   q?: string;
@@ -912,7 +912,6 @@ export async function getPublicInventory(
   /** Copies per entry of `userCollections`. */
   userCollectionCounts: Record<string, number>;
 }> {
-  const search = cardSearch(query.q);
   const tag = query.tag?.trim() ?? '';
   const category = query.category?.trim() ?? '';
   const categoryText = query.categoryText?.trim() ?? '';
@@ -927,7 +926,7 @@ export async function getPublicInventory(
     Number.isInteger(query.offset) && (query.offset as number) > 0 ? (query.offset as number) : 0;
 
   const rarity = query.rarity ?? null;
-  const plain = await plainMatches(query.q, { ownedBy: userId });
+  const found = await searchWithin(query.q, { ownedBy: userId });
   const where = {
     userId,
     ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
@@ -943,17 +942,7 @@ export async function getPublicInventory(
           },
         }
       : {}),
-    ...(search
-      ? {
-          OR: [
-            { card: { displayTitle: { contains: search, mode: 'insensitive' as const } } },
-            { card: { wikiTitle: { contains: search, mode: 'insensitive' as const } } },
-            { card: { snippet: { contains: search, mode: 'insensitive' as const } } },
-            { card: { primaryCategory: { contains: search, mode: 'insensitive' as const } } },
-            ...(plain.length ? [{ cardId: { in: plain } }] : []),
-          ],
-        }
-      : {}),
+    ...(found ? { AND: [{ cardId: { in: found } }] } : {}),
   };
 
   const user = await prisma.user.findUnique({
@@ -977,23 +966,31 @@ export async function getPublicInventory(
   const orderBy: Prisma.UserCardOrderByWithRelationInput[] =
     sort === 'name'
       ? [{ card: { displayTitle: 'asc' } }, { id: 'asc' }]
-      : sort === 'date-added'
+      : sort === 'date-added' || sort === 'best'
         ? [{ acquiredAt: 'desc' }, { id: 'desc' }]
         : [{ card: { rarity: 'desc' } }, { acquiredAt: 'desc' }, { id: 'desc' }];
-  const copies = query.piles
-    ? await prisma.userCard.findMany({
-        where,
-        select: { id: true, cardId: true, isShiny: true, tags: true },
-        orderBy,
-      })
-    : [];
+  const byMatch = found && sort === 'best' ? found : null;
+  const listed =
+    query.piles || byMatch
+      ? await prisma.userCard.findMany({
+          where,
+          select: { id: true, cardId: true, isShiny: true, tags: true },
+          orderBy,
+        })
+      : [];
+  const copies = byMatch ? inFoundOrder(listed, byMatch, (copy) => copy.cardId) : listed;
+  const page = byMatch && !query.piles ? copies.slice(offset, offset + limit) : null;
   const window = query.piles ? pileWindow(copies, offset, limit) : null;
   const pileOf = new Map(window?.piles.map((pile) => [pile[0]!, pile]));
   const tagsOf = new Map(copies.map((copy) => [copy.id, copy.tags]));
 
   const [rows, totalCount, facets] = await Promise.all([
     prisma.userCard.findMany({
-      where: window ? { userId, id: { in: [...pileOf.keys()] } } : where,
+      where: window
+        ? { userId, id: { in: [...pileOf.keys()] } }
+        : page
+          ? { userId, id: { in: page.map((copy) => copy.id) } }
+          : where,
       select: {
         id: true,
         acquiredAt: true,
@@ -1019,7 +1016,7 @@ export async function getPublicInventory(
         },
       },
       orderBy,
-      ...(window ? {} : { skip: offset, take: limit }),
+      ...(window || page ? {} : { skip: offset, take: limit }),
     }),
     prisma.userCard.count({ where }),
     // Later pages ask to go without the filter menus. A page open since before that keeps them.
@@ -1028,7 +1025,7 @@ export async function getPublicInventory(
 
   return {
     user: { id: user.id, username: user.username },
-    cards: rows.map((row) => {
+    cards: (byMatch ? inFoundOrder(rows, byMatch, (row) => row.card.id) : rows).map((row) => {
       const card = row.card;
       const art = resolveCardImage({
         wikiTitle: card.wikiTitle,

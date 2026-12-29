@@ -45,6 +45,7 @@ import { timeAgo } from '@/lib/friends-feed';
 import { UserAvatar } from './user-avatar';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useSearchSort } from '@/lib/use-search-sort';
 import { SALE_POINTS_DAILY_LIMIT } from '@/lib/fair-play';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isRunByGame } from '@/lib/house';
@@ -1164,7 +1165,8 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | ''>('');
-  const [sort, setSort] = useState<'rarity' | 'name-asc'>('rarity');
+  const [listSort, setListSort] = useState<'rarity' | 'name-asc'>('rarity');
+  const { sort, setSort, bestOption } = useSearchSort(q, listSort, setListSort);
   const [gridSize, setGridSize] = useCardGridSize();
   const [cards, setCards] = useState<PurchasedCard[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -1271,6 +1273,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             icon={ArrowUpDown}
             className="min-w-36 max-sm:flex-1 sm:shrink-0"
             options={[
+              ...bestOption,
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
             ]}

@@ -22,7 +22,6 @@ import {
   getCatalogueSourceStats,
   toDisplayCard,
   type PurchasedCard,
-  type CatalogueSort,
   type CatalogueSourceStats,
   type WikipediaSuggestionView,
 } from '@/lib/api-client';
@@ -46,8 +45,13 @@ import {
   CatalogStatistics,
 } from './catalog-filters';
 import { useOwnedTitles } from './use-owned-titles';
+import { useCatalogAddress } from './use-catalog-address';
 import { useCatalogUrlSync } from './use-catalog-url-sync';
-import { DEFAULT_CATALOG_STATE, type CatalogUrlState } from '@/lib/catalog-url-state';
+import {
+  type CatalogSort,
+  DEFAULT_CATALOG_STATE,
+  type CatalogUrlState,
+} from '@/lib/catalog-url-state';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import { useEarlyTyping } from './use-early-typing';
 import { useKeptPlace } from './use-kept-place';
@@ -113,15 +117,8 @@ export function CatalogView({
   const searchBox = useRef<HTMLDivElement>(null);
   useEarlyTyping(searchBox, { q: setSearch });
   const debouncedSearch = useDebouncedValue(search);
-  const address = initialState?.q ?? initialQuery;
-  const lastAddress = useRef(address);
-  useEffect(() => {
-    if (lastAddress.current === address) return;
-    lastAddress.current = address;
-    setSearch(address);
-  }, [address]);
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
-  const [sort, setSort] = useState<CatalogueSort>(start.sort);
+  const [sort, setSort] = useState<CatalogSort>(start.sort);
   // Taken off the wishlist from the open card popup.
   const [unwished, setUnwished] = useState<string | null>(null);
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
@@ -131,14 +128,30 @@ export function CatalogView({
   const signedIn = Boolean(session?.user);
   const titles = useMemo(() => cards.map((card) => card.wikiTitle), [cards]);
   const owned = useOwnedTitles(titles, signedIn);
-  useCatalogUrlSync(
-    {
-      q: debouncedSearch,
-      rarities: [...rarities],
-      sort,
-      wishlist: wishlistOnly,
-      hideOwned,
+  const filters = {
+    q: debouncedSearch,
+    rarities: [...rarities],
+    sort,
+    wishlist: wishlistOnly,
+    hideOwned,
+  };
+  useCatalogAddress({
+    filters,
+    onFilters: (next) => {
+      setSearch(next.q);
+      setRarities(new Set(next.rarities));
+      setSort(next.sort);
+      setWishlistOnly(next.wishlist);
+      setHideOwned(next.hideOwned);
     },
+    onCard: (card) => {
+      setUnwished(null);
+      setDetails(card);
+    },
+    onError: setError,
+  });
+  useCatalogUrlSync(
+    filters,
     // The indexed browse below has its own filters and writes the address itself.
     !sourceIndex?.browseReady,
   );
@@ -162,6 +175,7 @@ export function CatalogView({
 
   // On its own, so the session arriving reloads the list only when it filters by it.
   const wishedOnly = wishlistOnly && signedIn;
+  const canMatch = debouncedSearch.trim() !== '';
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
       const id = ++requestId.current;
@@ -171,7 +185,7 @@ export function CatalogView({
         const result = await getCatalogue({
           q: debouncedSearch,
           rarities: [...rarities],
-          sort,
+          sort: canMatch || sort !== 'best' ? sort : 'rarity',
           wishlistOnly: wishedOnly,
           limit: PAGE_LIMIT,
           offset: nextOffset,
@@ -195,7 +209,7 @@ export function CatalogView({
         if (id === requestId.current) startTransition(() => setIsLoading(false));
       }
     },
-    [debouncedSearch, rarities, sort, wishedOnly],
+    [debouncedSearch, rarities, sort, wishedOnly, canMatch],
   );
 
   const rowsAreKept = useRef(Boolean(keptRows));
@@ -214,13 +228,7 @@ export function CatalogView({
   );
   useEffect(() => {
     keep({
-      filters: {
-        q: debouncedSearch,
-        rarities: [...rarities],
-        sort,
-        wishlist: wishlistOnly,
-        hideOwned,
-      },
+      filters,
       // Rows still being fetched may belong to the filters before.
       cards: isLoading ? [] : cards,
       countByRarity,
@@ -259,7 +267,7 @@ export function CatalogView({
   }
 
   if (sourceIndex?.browseReady)
-    return <IndexedCatalogView initialState={{ ...start, q: search }} />;
+    return <IndexedCatalogView initialState={{ ...start, q: search }} startCard={details} />;
 
   return (
     <div className={cn('space-y-6', bulk.selecting && 'pb-24')}>
@@ -289,13 +297,14 @@ export function CatalogView({
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
-          <SelectMenu<CatalogueSort>
+          <SelectMenu<CatalogSort>
             label="Sort catalog"
-            value={sort}
-            onChange={setSort}
+            value={canMatch || sort !== 'best' ? sort : 'rarity'}
+            onChange={(value) => setSort(value === 'rarity' && !canMatch ? 'best' : value)}
             icon={ArrowUpDown}
             className="max-sm:flex-1 sm:shrink-0"
             options={[
+              ...(canMatch ? ([{ value: 'best', label: 'Best match' }] as const) : []),
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
               { value: 'name-desc', label: 'Name: Z–A' },
@@ -446,6 +455,7 @@ export function CatalogView({
 
       {details ? (
         <CardDetailsModal
+          key={details.id}
           card={details}
           owner={null}
           isPro={isPro}

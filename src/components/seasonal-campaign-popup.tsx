@@ -108,9 +108,15 @@ export function SeasonalCampaignPopup() {
     const timer = window.setTimeout(async () => {
       // Never stack over another dialog (a gift surprise, a store, a trade):
       // try again on the next page instead.
-      if (document.querySelector('[role="dialog"], [data-first-visit-guide]')) return;
+      if (
+        document.querySelector('[role="dialog"], [data-first-visit-guide], [data-packs-unlocked]')
+      )
+        return;
       if (!(await hasSettledIn()) || cancelled) return;
-      if (document.querySelector('[role="dialog"], [data-first-visit-guide]')) return;
+      if (
+        document.querySelector('[role="dialog"], [data-first-visit-guide], [data-packs-unlocked]')
+      )
+        return;
       setShown({ campaign: active.campaign, key });
     }, SHOW_DELAY_MS);
     return () => {

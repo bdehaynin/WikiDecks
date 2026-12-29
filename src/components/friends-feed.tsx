@@ -20,6 +20,7 @@ import {
   getFriendsFeed,
   type FriendsFeedItem,
 } from '@/lib/api-client';
+import { catalogCardHref } from '@/lib/catalog-url-state';
 import { foldWins, timeAgo } from '@/lib/friends-feed';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
@@ -131,7 +132,10 @@ export function FriendsFeed() {
                       ) : null}
                       <Link
                         prefetch={false}
-                        href={`/card/${item.cardId}`}
+                        href={catalogCardHref({
+                          id: item.cardId,
+                          displayTitle: item.subject ?? '',
+                        })}
                         className="font-medium hover:underline"
                       >
                         {item.subject}

@@ -16,7 +16,9 @@ import Link from 'next/link';
 import { Check, ChevronDown, Network } from 'lucide-react';
 
 import { getLinkedCards, type LinkedCards } from '@/lib/api-client';
+import { catalogCardHref } from '@/lib/catalog-url-state';
 import { LINKED_CARDS_SHOWN } from '@/lib/linked-cards';
+import { stayInCatalog } from '../use-catalog-address';
 import { RarityLabel } from '../rarity-badge';
 
 export function LinkedCardsSection({ cardId }: { cardId: string }) {
@@ -78,7 +80,8 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
               <li key={linked.id}>
                 <Link
                   prefetch={false}
-                  href={`/card/${linked.id}`}
+                  href={catalogCardHref(linked)}
+                  onClick={stayInCatalog}
                   title={linked.owned ? 'In your collection' : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 transition-colors ${
                     linked.owned

@@ -4,7 +4,7 @@ vi.mock('./catalogue-source-index', () => ({ getActiveSourceIndex: vi.fn() }));
 vi.mock('./source-index-import-guard', () => ({
   assertSourceIndexTarget: vi.fn(() => 'postgres://verified'),
 }));
-vi.mock('./catalogue-browse', () => ({ decodeBrowseChunk: vi.fn() }));
+vi.mock('./catalogue-browse-chunks', () => ({ decodeBrowseChunk: vi.fn() }));
 vi.mock('./environment-card-profiles', () => ({ getEnvironmentCardProfiles: vi.fn() }));
 vi.mock('./wiki-card-resolver', () => ({ persistProfile: vi.fn() }));
 vi.mock('@/lib/wikipedia', () => ({
@@ -15,7 +15,7 @@ vi.mock('@/lib/wikipedia', () => ({
   withWikipediaRequestBudget: vi.fn((_budget, operation) => operation()),
 }));
 import { getActiveSourceIndex } from './catalogue-source-index';
-import { decodeBrowseChunk } from './catalogue-browse';
+import { decodeBrowseChunk } from './catalogue-browse-chunks';
 import {
   runScheduledCatalogueEnrichment,
   DAILY_ENRICHMENT_LIMIT,

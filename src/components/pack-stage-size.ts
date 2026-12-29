@@ -16,3 +16,9 @@ export const PACK_TRACK_HEIGHT =
 
 /** The rows under it: the pack counter with its countdown, or "Opening…" in its place. */
 export const PACK_ACTIONS_MIN_HEIGHT = 'min-h-16';
+
+/**
+ * The one line under the pack while a new player's other packs are still to come. It sits in the
+ * free strip at the foot of the track, so it adds no height; a short window has no such strip.
+ */
+export const PACK_LINE_HEIGHT = '-mb-1 -mt-6 h-5 short:my-0';

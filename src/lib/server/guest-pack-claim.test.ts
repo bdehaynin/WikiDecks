@@ -54,7 +54,7 @@ describe('claimGuestPack', () => {
     ]);
     expect(db.updateUser).toHaveBeenCalledWith({
       where: { id: 'u-1' },
-      data: { freeBoosters: 9, lastPackRefillAt: NOW },
+      data: { freeBoosters: 9, lastPackRefillAt: NOW, packsOpened: { increment: 1 } },
     });
     expect(db.recordPackOpening).toHaveBeenCalledWith(tx, 'u-1', 'guest');
   });

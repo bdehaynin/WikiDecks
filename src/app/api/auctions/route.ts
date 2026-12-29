@@ -36,9 +36,7 @@ import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } fro
 import { TIER_LIMITS } from '@/lib/pro';
 import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
-import { cardSearch } from '@/lib/search-text';
-import type { Prisma } from '@/generated/prisma/client';
-import { plainMatches } from '@/lib/server/plain-search';
+import { inFoundOrder, searchWithin } from '@/lib/server/scoped-search';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -67,7 +65,6 @@ export async function GET(request: Request) {
     ? rarityParam
     : null;
   const sort = parseAuctionSort(searchParams.get('sort'));
-  const search = cardSearch(searchParams.get('q'));
   // One lot by id, whatever its status: an open lot page polls it so a bid,
   // an anti-snipe extension or the close shows without leaving the page.
   const lotId = searchParams.get('id')?.trim() || null;
@@ -92,22 +89,16 @@ export async function GET(request: Request) {
   try {
     const cardFilter: {
       rarity?: (typeof RARITY_TIERS)[number];
-      OR?: Prisma.CardWhereInput[];
+      id?: { in: string[] };
     } = {};
     if (rarity) cardFilter.rarity = rarity as (typeof RARITY_TIERS)[number];
-    if (search) {
-      cardFilter.OR = [
-        { displayTitle: { contains: search, mode: 'insensitive' } },
-        { wikiTitle: { contains: search, mode: 'insensitive' } },
-        { snippet: { contains: search, mode: 'insensitive' } },
-        { primaryCategory: { contains: search, mode: 'insensitive' } },
-      ];
-      const plain = await plainMatches(
-        searchParams.get('q'),
-        mine && callerId ? { soldBy: callerId } : 'auctions',
-      );
-      if (plain.length) cardFilter.OR.push({ id: { in: plain } });
-    }
+    const answers = lotId
+      ? null
+      : await searchWithin(
+          searchParams.get('q'),
+          mine && callerId ? { soldBy: callerId } : { onSale: true },
+        );
+    if (answers) cardFilter.id = { in: answers };
 
     const rows = await prisma.auction.findMany({
       where: lotId
@@ -116,10 +107,11 @@ export async function GET(request: Request) {
             status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
             // A lot past its time is waiting to be settled: nobody can bid on it.
             ...(mine && callerId ? { sellerId: callerId } : { expiresAt: { gt: new Date() } }),
-            ...(rarity || search ? { card: cardFilter } : {}),
+            ...(rarity || answers ? { card: cardFilter } : {}),
           },
       select: {
         id: true,
+        cardId: true,
         startingBid: true,
         currentBid: true,
         expiresAt: true,
@@ -141,7 +133,9 @@ export async function GET(request: Request) {
     const visibleRows = rows.filter((row) => withinPriceRange(row, priceRange));
     const ranked = pastSales
       ? visibleRows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-      : sortAuctions(visibleRows, sort);
+      : answers && searchParams.get('sort') === 'best'
+        ? inFoundOrder(sortAuctions(visibleRows, 'ending'), answers, (row) => row.cardId)
+        : sortAuctions(visibleRows, sort);
     const pageIds = ranked.slice(offset, offset + limit).map((row) => row.id);
 
     // Only the page's lots are read whole.

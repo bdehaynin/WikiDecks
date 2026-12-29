@@ -290,16 +290,6 @@ export function tierProbability(pack: PackDefinition, tier: RarityTier): number 
 }
 
 /**
- * Probability that a pack of this size contains *at least one* of a tier.
- * Computed as `1 - P(none)` under independence, which is how pack odds are
- * conventionally quoted.
- */
-export function packOddsForTier(pack: PackDefinition, tier: RarityTier): number {
-  const noneChance = (1 - tierProbability(pack, tier) / 100) ** pack.cardCount;
-  return (1 - noneChance) * 100;
-}
-
-/**
  * Roll the full rarity line-up for a pack.
  *
  * Drawn as a single pass so the *distribution* of results is reproducible

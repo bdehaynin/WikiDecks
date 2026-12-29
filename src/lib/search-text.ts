@@ -142,21 +142,3 @@ export function titleSpellings(word: string): string[] {
   );
   return /.s$/.test(word) ? [...accented, `${word.slice(0, -1)}'s`] : accented;
 }
-
-/**
- * How close a title is to what was typed, best first: the title itself, one that starts with it, one
- * with a word that starts with it, one that holds it, then a card found by its description only
- * ("mar" is also in "primarily").
- */
-export function titleDistance(title: string, typed: string): number {
-  const wanted = plainText(typed);
-  const whole = plainText(title);
-  if (whole === wanted) return 0;
-  if (whole.startsWith(wanted)) return 1;
-  let at = whole.indexOf(wanted);
-  if (at < 0) return 4;
-  for (; at >= 0; at = whole.indexOf(wanted, at + 1)) {
-    if (!/[\p{L}\p{N}]/u.test(whole[at - 1]!)) return 2;
-  }
-  return 3;
-}
