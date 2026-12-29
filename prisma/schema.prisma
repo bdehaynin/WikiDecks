@@ -1656,6 +1656,23 @@ model RateLimitHit {
   @@map("rate_limit_hits")
 }
 
+/// The one pack a visitor may open before creating an account (see
+/// `lib/server/guest-packs.ts`). Their browser holds the token; only its
+/// SHA-256 is stored, and nothing here says who opened it. `claimedAt` marks
+/// the cards as given to an account, so they are never given twice.
+model GuestPack {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  /// In reveal order; `shiny` is index-aligned.
+  cardIds   String[]
+  shiny     Boolean[]
+  createdAt DateTime  @default(now())
+  claimedAt DateTime?
+
+  @@index([createdAt])
+  @@map("guest_packs")
+}
+
 /// Single-use email links (verify email, reset password). Only a SHA-256 of
 /// the token is stored, so a database read never yields a working link.
 model AuthToken {

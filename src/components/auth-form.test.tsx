@@ -40,6 +40,20 @@ describe('Continue with Google', () => {
   });
 });
 
+describe('cards waiting from a first pack', () => {
+  it('says what the account keeps, and lands on those cards', async () => {
+    render(<AuthForm mode="register" guestCards={5} />);
+    expect(screen.getByText(/your 5 cards go to this account, and 9 more packs/i)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/collection' });
+  });
+
+  it('warns that an existing account does not get them', () => {
+    render(<AuthForm mode="login" guestCards={5} />);
+    expect(screen.getByText(/new account only/i)).toBeTruthy();
+  });
+});
+
 describe('safeCallbackUrl', () => {
   it('honours absolute app paths', () => {
     expect(safeCallbackUrl('/pack')).toBe('/pack');

@@ -40,6 +40,7 @@ import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { neutralUsernames } from '@/lib/neutral-username';
 import { sameUsername } from '@/lib/username';
+import { claimGuestPackFromCookies } from '@/lib/server/guest-pack-claim';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
 /**
@@ -151,7 +152,7 @@ export async function ensureOAuthUser(input: {
     });
     if (taken) continue;
     try {
-      return await prisma.user.create({
+      const created = await prisma.user.create({
         data: {
           email,
           username,
@@ -165,6 +166,9 @@ export async function ensureOAuthUser(input: {
         },
         select: { id: true, username: true, email: true, avatar: true },
       });
+      // The pack they opened before signing up, if there was one. Never throws.
+      await claimGuestPackFromCookies(created.id);
+      return created;
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       // The email appeared concurrently (double click on the Google

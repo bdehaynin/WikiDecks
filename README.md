@@ -658,6 +658,16 @@ stockpile endpoint below. The daily pack requires live PRO (`403` with an
 upgrade hint otherwise) and a 24-hour window, returning a `PackOpening` for
 the reveal animation.
 
+### `POST /api/packs/guest`
+
+One Standard pack without an account, for the `/first-pack` page. The draw is
+stored in `guest_packs` under the hash of a token that only the visitor's
+`wd_guest_pack` cookie holds (30 days), so asking again returns the same five
+cards (`200`; `201` the first time). Creating an account in that browser, by
+email or Google, moves the cards to it and starts it at 9 packs instead of 10.
+`409` when signed in (`SIGNED_IN`) or already moved (`CLAIMED`), `429` past 30
+new packs per hour and address.
+
 ### `POST /api/packs/open-free` and `GET /api/packs/boosters`
 
 The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron

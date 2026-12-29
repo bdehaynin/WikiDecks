@@ -698,6 +698,20 @@ describe('CardDetailsModal wishlist', () => {
     fireEvent.click(screen.getByRole('button', { name: /sell at auction/i }));
     expect(onListOnMarket).toHaveBeenCalledTimes(1);
   });
+
+  it('offers no sale for a pull that belongs to nobody yet', () => {
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={null}
+        isPro={false}
+        packOpening
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /sell at auction/i })).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
