@@ -149,10 +149,28 @@ export function giftRefusalMessage(
 // Battles between players
 // ---------------------------------------------------------------------------
 
-/** Battles against the same player that pay and score in a day. The rest are friendly. */
+/** Battles against the same player, whoever challenged, that pay in full and score in a day. */
 export const PAID_BATTLES_PER_PAIR = 3;
-/** Battles against players that pay and score in a day, whoever they are against. */
+/** The next ones that day pay a share of the coins and no longer score. The rest are friendly. */
+export const REDUCED_BATTLES_PER_PAIR = 3;
+export const REDUCED_BATTLE_SHARE = 0.25;
+/** Battles against players that pay in full in a day, whoever they are against. */
 export const PAID_BATTLES_PER_DAY = 20;
+
+export type BattlePay = 'full' | 'reduced' | 'none';
+
+/** What the next battle of the day between two players pays. */
+export function battlePay(today: {
+  /** Paid in full and in part between these two. */
+  pairFull: number;
+  pairReduced: number;
+  /** Paid in full to either player, whoever they were against: the higher count. */
+  busiestFull: number;
+}): BattlePay {
+  if (today.busiestFull >= PAID_BATTLES_PER_DAY) return 'none';
+  if (today.pairFull < PAID_BATTLES_PER_PAIR) return 'full';
+  return today.pairReduced < REDUCED_BATTLES_PER_PAIR ? 'reduced' : 'none';
+}
 
 // ---------------------------------------------------------------------------
 // Auctions between players

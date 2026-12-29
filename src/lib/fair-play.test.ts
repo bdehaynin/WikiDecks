@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { botCardValue, botFairPrice } from '@/lib/bots';
 import {
+  battlePay,
   giftInTrade,
   giftRefusal,
   giftRefusalMessage,
@@ -158,5 +159,22 @@ describe('prices', () => {
   it('lets a recent account bid well above the usual price', () => {
     expect(recentBidLimit('COMMON')).toBe(100);
     expect(recentBidLimit('LEGENDARY')).toBe(botFairPrice('LEGENDARY') * 3);
+  });
+});
+
+describe('battlePay', () => {
+  const pays = (pairFull: number, pairReduced = 0, busiestFull = pairFull) =>
+    battlePay({ pairFull, pairReduced, busiestFull });
+  it('pays three battles in full, three in part, then none', () => {
+    expect([pays(0), pays(2), pays(3), pays(3, 2), pays(3, 3)]).toEqual([
+      'full',
+      'full',
+      'reduced',
+      'reduced',
+      'none',
+    ]);
+  });
+  it('pays nothing once either player had their daily total', () => {
+    expect([pays(0, 0, 19), pays(0, 0, 20), pays(3, 0, 20)]).toEqual(['full', 'none', 'none']);
   });
 });

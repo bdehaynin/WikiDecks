@@ -12,6 +12,7 @@ import {
   partyDeadline,
   BATTLE_EXPIRY_MS,
   battleCoins,
+  paidBattleCoins,
   BATTLE_DECK_CARDS,
   BATTLE_UNAVAILABLE_LOCKS,
   NEED_CARDS_MESSAGE,
@@ -67,7 +68,7 @@ import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { botsEnabledFlag } from '@/lib/bots';
 import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
-import { playerBattleRewarded } from '@/lib/server/fair-play';
+import { playerBattlePay } from '@/lib/server/fair-play';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
 import { untilTomorrow } from '@/lib/leaderboard-hints';
@@ -1205,15 +1206,17 @@ export async function battleAction(
               state.practice = [player.id];
           } else if (bots.size === 0) {
             // The same two players past their first battles of the day, or
-            // either one past the daily total: friendly, nobody is paid.
+            // either one past the daily total: a share of the coins, then
+            // none, and no points either way.
             const [first, second] = state.players;
-            if (!(await playerBattleRewarded(tx, [first.id, second.id], id, new Date(now))))
-              state.practice = [first.id, second.id];
+            const reward = await playerBattlePay(tx, [first.id, second.id], id, new Date(now));
+            if (reward !== 'full') state.practice = [first.id, second.id];
+            if (reward === 'reduced') state.reducedPay = true;
           }
           const practice = new Set(state.practice ?? []);
           // The match row lock and balance updates make settlement exactly once.
           for (const p of [...state.players].sort((a, b) => a.id.localeCompare(b.id))) {
-            const coins = bots.has(p.id) || practice.has(p.id) ? 0 : battleCoins(state, p.id);
+            const coins = bots.has(p.id) ? 0 : paidBattleCoins(state, p.id);
             if (coins === 0) continue;
             await tx.user.update({
               where: { id: p.id },

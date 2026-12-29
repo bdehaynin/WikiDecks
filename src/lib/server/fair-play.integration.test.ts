@@ -103,49 +103,126 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
     );
   });
 
-  it('pays three battles a day between the same two players', async () => {
-    const paid: boolean[] = [];
-    for (let n = 0; n < 5; n += 1) {
-      const fighter = (name: string) => ({
-        id: id(name),
-        username: name,
-        deck: [],
-        hp: 100,
-        maxHp: 100,
-        used: [],
-      });
-      const battle = await prisma.wikiBattle.create({
-        data: {
-          challengerId: id('main'),
-          opponentId: id('friend'),
-          status: 'active',
-          expiresAt: new Date(Date.now() + DAY_MS),
-          state: {
-            players: [fighter('main'), fighter('friend')],
-            turnUserId: id('main'),
-            quizzes: {},
-            pending: null,
-            history: [
-              {
-                attackerId: id('main'),
-                defenderId: id('friend'),
-                card: { id: cards.COMMON!, copyId: 'copy', title: 'Card', snippet: 'x' },
-                damage: 10,
-              },
-            ],
-            winnerId: null,
-            reason: null,
-          },
+  const battle = (challenger: string, opponent: string, attacked = true) => {
+    const fighter = (name: string) => ({
+      id: id(name),
+      username: name,
+      deck: [],
+      hp: 100,
+      maxHp: 100,
+      used: [],
+    });
+    const card = { id: cards.COMMON!, copyId: 'copy', title: 'Card', snippet: 'x' };
+    return prisma.wikiBattle.create({
+      data: {
+        challengerId: id(challenger),
+        opponentId: id(opponent),
+        status: 'active',
+        expiresAt: new Date(Date.now() + DAY_MS),
+        state: {
+          players: [fighter(challenger), fighter(opponent)],
+          turnUserId: id(challenger),
+          quizzes: {},
+          pending: null,
+          history: attacked
+            ? [{ attackerId: id(challenger), defenderId: id(opponent), card, damage: 10 }]
+            : [],
+          winnerId: null,
+          reason: null,
         },
-        select: { id: true },
-      });
+      },
+      select: { id: true },
+    });
+  };
+
+  it('pays three battles a day between two players, then a quarter, then nothing', async () => {
+    const paid: number[] = [];
+    for (let n = 0; n < 8; n += 1) {
+      // Who challenges makes no difference: it is the same pair.
+      const { id: battleId } =
+        n % 2 ? await battle('friend', 'main') : await battle('main', 'friend');
       const before = await coinsOf('main');
-      await battleAction(battle.id, id('friend'), { action: 'forfeit' });
-      paid.push((await coinsOf('main')) > before);
-      const stored = await prisma.wikiBattle.findUniqueOrThrow({ where: { id: battle.id } });
+      await battleAction(battleId, id('friend'), { action: 'forfeit' });
+      paid.push((await coinsOf('main')) - before);
+      const stored = await prisma.wikiBattle.findUniqueOrThrow({ where: { id: battleId } });
       expect(stored.scoredWinnerId).toBe(n < 3 ? id('main') : null);
     }
-    expect(paid).toEqual([true, true, true, false, false]);
+    expect(paid).toEqual([50, 50, 50, 13, 13, 13, 0, 0]);
+  });
+
+  it('counts battles that finish at the same moment one after the other', async () => {
+    const open = await Promise.all(Array.from({ length: 5 }, () => battle('old1', 'old2')));
+    const before = await coinsOf('old1');
+    await Promise.all(
+      open.map((entry) => battleAction(entry.id, id('old2'), { action: 'forfeit' })),
+    );
+    expect(await coinsOf('old1')).toBe(before + 3 * 50 + 2 * 13);
+  });
+
+  it('does everything once when a request is repeated', async () => {
+    const { id: battleId } = await battle('old1', 'old3');
+    const before = await coinsOf('old1');
+    await Promise.allSettled(
+      [1, 2, 3].map(() => battleAction(battleId, id('old3'), { action: 'forfeit' })),
+    );
+    expect(await coinsOf('old1')).toBe(before + 50);
+
+    // One copy and 100 coins offered to two players, each of whom accepts twice.
+    const card = await copy('main', 'COMMON');
+    const offers = await Promise.all(
+      ['old2', 'old3'].map((name) => createTrade(id('main'), offer(name, 100, [card]))),
+    );
+    const mainBefore = await coinsOf('main');
+    const answers = await Promise.allSettled(
+      offers.flatMap((result, n) => {
+        const tradeId = result.kind === 'ok' ? result.trade.id : '';
+        const receiver = id(n === 0 ? 'old2' : 'old3');
+        return [1, 2].map(() => respondTrade(receiver, tradeId, 'ACCEPT'));
+      }),
+    );
+    expect(
+      answers.filter((answer) => answer.status === 'fulfilled' && answer.value.kind === 'ok'),
+    ).toHaveLength(1);
+    expect(await coinsOf('main')).toBe(mainBefore - 100);
+    const owner = await prisma.userCard.findUniqueOrThrow({ where: { id: card } });
+    expect([id('old2'), id('old3')]).toContain(owner.userId);
+  });
+
+  it('sells a card once when bids and the closing arrive together', async () => {
+    const userCardId = await copy('old1', 'LEGENDARY');
+    const lot = await prisma.auction.create({
+      data: {
+        userCardId,
+        cardId: cards.LEGENDARY!,
+        sellerId: id('old1'),
+        startingBid: 1,
+        expiresAt: new Date(Date.now() + DAY_MS),
+      },
+      select: { id: true },
+    });
+    const names = ['old1', 'old2', 'old3'];
+    const total = async () => {
+      const all = await Promise.all(names.map(coinsOf));
+      return all.reduce((sum, coins) => sum + coins, 0);
+    };
+    const before = await total();
+    const bids = await Promise.allSettled([
+      placeBid(lot.id, id('old2'), 10),
+      placeBid(lot.id, id('old2'), 10),
+      placeBid(lot.id, id('old3'), 10),
+    ]);
+    expect(bids.filter((bid) => bid.status === 'fulfilled' && bid.value.kind === 'ok').length).toBe(
+      1,
+    );
+    expect(await total()).toBe(before - 10);
+    await prisma.auction.update({ where: { id: lot.id }, data: { expiresAt: new Date(0) } });
+    await Promise.allSettled([1, 2, 3].map(() => settleDueAuctions(new Date())));
+    // The bid is paid out once, and the card has one new owner.
+    expect(await total()).toBe(before);
+    const sold = await prisma.auction.findUniqueOrThrow({ where: { id: lot.id } });
+    const card = await prisma.userCard.findUniqueOrThrow({ where: { id: userCardId } });
+    expect(sold.status).toBe('COMPLETED');
+    expect(card.userId).toBe(sold.highestBidderId);
   });
 
   it('counts one sale a week between two players, and caps a new account’s bids', async () => {

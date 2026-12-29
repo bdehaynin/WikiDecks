@@ -2,7 +2,11 @@ import type { ReactNode } from 'react';
 
 import { cardSkin } from '@/components/wiki-card';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
-import { PAID_BATTLES_PER_DAY, PAID_BATTLES_PER_PAIR } from '@/lib/fair-play';
+import {
+  PAID_BATTLES_PER_DAY,
+  PAID_BATTLES_PER_PAIR,
+  REDUCED_BATTLES_PER_PAIR,
+} from '@/lib/fair-play';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -57,8 +61,9 @@ export function BattleRules() {
           <li>You have 24 hours for each move. Run out of time and you lose.</li>
           <li>The winner earns 50 WikiCoins, the loser 10. A player who forfeits earns nothing.</li>
           <li>
-            Your first {PAID_BATTLES_PER_PAIR} battles a day against the same player pay and score,
-            up to {PAID_BATTLES_PER_DAY} a day in all. After that, keep playing for fun.
+            Your first {PAID_BATTLES_PER_PAIR} battles a day against the same player pay in full and
+            score. The next {REDUCED_BATTLES_PER_PAIR} pay a quarter of the coins, and later ones
+            are for fun. At most {PAID_BATTLES_PER_DAY} battles a day pay in full.
           </li>
         </Points>
       </Section>

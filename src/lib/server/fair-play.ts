@@ -9,14 +9,15 @@
 
 import { Prisma } from '@/generated/prisma/client';
 import {
+  battlePay,
   giftInTrade,
   giftRefusal,
   isRecentAccount,
-  PAID_BATTLES_PER_DAY,
   PAID_BATTLES_PER_PAIR,
   recentBidLimit,
   SALE_PAIR_DAYS,
   saleStanding,
+  type BattlePay,
   type GiftRefusal,
   type TradeStake,
 } from '@/lib/fair-play';
@@ -121,49 +122,56 @@ export async function giftLimitReached(
 }
 
 /**
- * Whether a battle between two players, settled now, still pays coins and
- * scores: the first few against the same player each UTC day do, within a
- * daily total per player. Later ones are friendly.
+ * What a battle between two players, settled now, pays: the first few against
+ * the same player each UTC day in full, the next few in part, later ones
+ * nothing, within a daily total per player. Only those paid in full score.
  */
-export async function playerBattleRewarded(
+export async function playerBattlePay(
   tx: Pick<Tx, '$queryRaw' | 'wikiBattle'>,
   players: readonly [string, string],
   battleId: string,
   now: Date,
-): Promise<boolean> {
+): Promise<BattlePay> {
   const [a, b] = players;
   // Battles finishing at the same moment are counted one after the other.
   await lockPlayers(tx, players);
-  const paidToday = {
-    id: { not: battleId },
-    // By finish time: battles started yesterday and won today count for today.
-    updatedAt: { gte: utcDay(now).gte },
-    // Finished, paid, and not given up before the first attack.
-    counted: true,
-  } satisfies Prisma.WikiBattleWhereInput;
-  const together = await tx.wikiBattle.count({
-    where: {
-      ...paidToday,
-      OR: [
-        { challengerId: a, opponentId: b },
-        { challengerId: b, opponentId: a },
-      ],
-    },
-  });
-  if (together >= PAID_BATTLES_PER_PAIR) return false;
-  for (const id of players) {
-    const all = await tx.wikiBattle.count({
+  // By finish time: battles started yesterday and won today count for today.
+  const today = { id: { not: battleId }, updatedAt: { gte: utcDay(now).gte } };
+  const together = {
+    OR: [
+      { challengerId: a, opponentId: b },
+      { challengerId: b, opponentId: a },
+    ],
+  };
+  // `counted` leaves out a win by the clock before the first defense, which pays too.
+  const full = { OR: [{ counted: true }, { scoredWinnerId: { not: null } }] };
+  const pairFull = await tx.wikiBattle.count({ where: { ...today, AND: [together, full] } });
+  const pairReduced =
+    pairFull < PAID_BATTLES_PER_PAIR
+      ? 0
+      : await tx.wikiBattle.count({
+          where: {
+            ...today,
+            AND: [together, { state: { path: ['reducedPay'], equals: true } }],
+          },
+        });
+  const fullOf = (id: string) =>
+    tx.wikiBattle.count({
       where: {
-        ...paidToday,
-        OR: [
-          { challengerId: id, opponent: { isBot: false } },
-          { opponentId: id, challenger: { isBot: false } },
+        ...today,
+        AND: [
+          full,
+          {
+            OR: [
+              { challengerId: id, opponent: { isBot: false } },
+              { opponentId: id, challenger: { isBot: false } },
+            ],
+          },
         ],
       },
     });
-    if (all >= PAID_BATTLES_PER_DAY) return false;
-  }
-  return true;
+  const busiestFull = Math.max(await fullOf(a), await fullOf(b));
+  return battlePay({ pairFull, pairReduced, busiestFull });
 }
 
 /**

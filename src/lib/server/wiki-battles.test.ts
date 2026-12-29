@@ -679,25 +679,37 @@ describe('battle persistence and permissions', () => {
     expect(tx.user.update).not.toHaveBeenCalled();
     expect(recordGuildActivity).not.toHaveBeenCalled();
   });
-  it('makes the fourth battle of the day between the same two players friendly', async () => {
-    tx.wikiBattle.count.mockResolvedValue(3);
-    battle.status = 'active';
-    battle.state.history.push({
-      attackerId: 'a',
-      defenderId: 'b',
-      card,
-      correct: 0,
-      total: 2,
-      damage: 100,
-      hpBefore: 1000,
-      hpAfter: 900,
-    });
-    const view = await battleAction('match', 'b', { action: 'forfeit' });
-    expect(view.winnerId).toBe('a');
-    expect(view.practice).toEqual(['a', 'b']);
-    expect(tx.user.update).not.toHaveBeenCalled();
-    expect(recordGuildActivity).not.toHaveBeenCalled();
-  });
+  it.each([
+    { earlier: 0, coins: 13 },
+    { earlier: 3, coins: 0 },
+  ])(
+    'pays $coins for a fourth battle of the day after $earlier paid in part, without points',
+    async ({ earlier, coins }) => {
+      tx.wikiBattle.count.mockImplementation((async ({ where }: { where: unknown }) =>
+        JSON.stringify(where).includes('reducedPay') ? earlier : 3) as never);
+      battle.status = 'active';
+      battle.state.history.push({
+        attackerId: 'a',
+        defenderId: 'b',
+        card,
+        correct: 0,
+        total: 2,
+        damage: 100,
+        hpBefore: 1000,
+        hpAfter: 900,
+      });
+      const view = await battleAction('match', 'b', { action: 'forfeit' });
+      expect(view).toMatchObject({
+        winnerId: 'a',
+        practice: ['a', 'b'],
+        reducedPay: coins > 0,
+      });
+      expect(tx.user.update.mock.calls.map(([call]) => call.data)).toEqual(
+        coins > 0 ? [{ coins: { increment: coins } }] : [],
+      );
+      expect(recordGuildActivity).not.toHaveBeenCalled();
+    },
+  );
   it('lets a player battle a player run by the game with no daily challenge left', async () => {
     tx.wikiBattle.count.mockResolvedValue(3);
     tx.user.findUnique.mockImplementation((async ({ where }: { where: { id: string } }) => ({

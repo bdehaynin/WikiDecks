@@ -12,6 +12,7 @@ import { battleAttack } from '@/lib/linked-cards';
 import {
   BATTLE_DECK_CARDS,
   battleCoins,
+  paidBattleCoins,
   DEFENSE_QUESTION_MS,
   LAST_ANSWER_MS,
   lastAnswerView,
@@ -35,7 +36,7 @@ import { SavedDecks, type DeckCard } from '@/components/saved-decks';
 import { PLAYER_BALANCE_REFRESH_EVENT } from '@/components/player-provider';
 import { flyCoins } from '@/components/coin-flight';
 import { cn } from '@/lib/cn';
-import { PAID_BATTLES_PER_DAY, PAID_BATTLES_PER_PAIR } from '@/lib/fair-play';
+import { PAID_BATTLES_PER_PAIR, REDUCED_BATTLES_PER_PAIR } from '@/lib/fair-play';
 import { formatCount } from '@/lib/format';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
@@ -500,7 +501,8 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           {view.players.map((p, i) => {
                             // A player run by the game earns nothing, so its box would only say zero.
                             if (p.isBot) return null;
-                            const coins = battleCoins(view, p.id);
+                            const coins = paidBattleCoins(view, p.id);
+                            const unpaid = view.practice.includes(p.id) && !view.reducedPay;
                             const perfect = view.history.filter(
                               (h) => h.defenderId === p.id && h.correct === h.total,
                             ).length;
@@ -528,10 +530,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                                 )}
                                 <p
                                   ref={
-                                    p.id === userId &&
-                                    view.winnerId === userId &&
-                                    coins > 0 &&
-                                    !view.practice.includes(p.id)
+                                    p.id === userId && view.winnerId === userId && coins > 0
                                       ? winCoins
                                       : undefined
                                   }
@@ -540,7 +539,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                                     other.isBot && 'text-lg',
                                   )}
                                 >
-                                  {view.practice.includes(p.id)
+                                  {unpaid
                                     ? other.isBot
                                       ? 'Practice match: no WikiCoins'
                                       : 'Friendly match: no WikiCoins'
@@ -557,8 +556,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         <UnratedNote result={view.rating} />
                         {view.practice.length > 0 && !other.isBot ? (
                           <p className="text-xs text-ink-muted">
-                            Only your first {PAID_BATTLES_PER_PAIR} battles a day against the same
-                            player pay, up to {PAID_BATTLES_PER_DAY} a day in all.
+                            Your first {PAID_BATTLES_PER_PAIR} battles a day against the same player
+                            pay in full, the next {REDUCED_BATTLES_PER_PAIR} pay a quarter and do
+                            not score. After that, play for fun.
                           </p>
                         ) : null}
                       </>
