@@ -43,6 +43,14 @@ export default function PrivacyPage() {
               people you write to can read them (contract).
             </>,
             <>
+              <strong>Reports and suspensions:</strong> when someone reports a player, a message or
+              a guild, we receive the reason, their note and a copy of what they report: the profile
+              and trade notes, the last 10 private messages that player sent them, the guild message
+              or the guild’s name and description. Only our moderators read it. If we suspend an
+              account or remove something, we record why and until when (legitimate interest:
+              keeping players safe).
+            </>,
+            <>
               <strong>Public profile:</strong> your username, showcase and stats are visible to
               other players unless you make your profile private in Settings.
             </>,
@@ -69,11 +77,11 @@ export default function PrivacyPage() {
               (legitimate interest). You can object by writing to us.
             </>,
             <>
-              <strong>Emails:</strong> we email you to confirm your address and to reset your
-              password. We also send game notifications you can switch off in Settings or with the
-              unsubscribe link in each one: when you are outbid or sell a card (on unless you turn
-              them off), and streak and free-pack reminders (only if you turn them on). We do not
-              send marketing emails.
+              <strong>Emails:</strong> we email you to confirm your address, to reset your password
+              and to tell you if your account is suspended. We also send game notifications you can
+              switch off in Settings or with the unsubscribe link in each one: when you are outbid
+              or sell a card (on unless you turn them off), and streak and free-pack reminders (only
+              if you turn them on). We do not send marketing emails.
             </>,
           ]}
         />
@@ -111,7 +119,8 @@ export default function PrivacyPage() {
           on the cards you were the first player to pull. Write to{' '}
           <Mail address={SELLER.contactEmail} /> if you want it removed too. Stripe keeps its own
           record of your payments for as long as financial law requires. Single-use email links
-          expire within 48 hours and are deleted soon after.
+          expire within 48 hours and are deleted soon after. Reports are deleted one year after we
+          answer them; suspensions stay on record as long as the account exists.
         </p>
       </Section>
 

@@ -17,6 +17,7 @@ import { resolveCardImage } from '@/lib/artwork-overrides';
 import { tagCasings } from '@/lib/server/tag-casings';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
 import { prisma } from '@/lib/prisma';
+import { isSuspended } from '@/lib/moderation';
 import { plainMatches } from './plain-search';
 import { retryOnConflict } from './transaction-errors';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
@@ -47,6 +48,8 @@ export type CreateTradeResult =
   | { kind: 'ok'; trade: { id: string } }
   | { kind: 'receiver_not_found' }
   | { kind: 'not_friends'; username: string }
+  /** Suspended: nobody would answer. */
+  | { kind: 'unavailable'; username: string }
   | { kind: 'self_trade' }
   | { kind: 'not_owned'; userCardId: string; side: TradeSide }
   | { kind: 'locked'; userCardId: string }
@@ -128,10 +131,18 @@ async function createTradeInTx(
 
   const receiver = await tx.user.findUnique({
     where: { id: input.receiverId },
-    select: { id: true, username: true, isHouse: true, isBot: true },
+    select: {
+      id: true,
+      username: true,
+      isHouse: true,
+      isBot: true,
+      suspendedAt: true,
+      suspendedUntil: true,
+    },
   });
   // Game-run accounts do not trade: only players can be trade partners.
   if (!receiver || receiver.isHouse === true) return { kind: 'receiver_not_found' } as const;
+  if (isSuspended(receiver)) return { kind: 'unavailable', username: receiver.username } as const;
   // Trades only go between friends (owner's rule, 2026-12-19). A counter
   // is a new offer too, so it needs the friendship to still stand.
   if (!(await areFriends(tx, senderId, input.receiverId)))

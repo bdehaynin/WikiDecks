@@ -13,6 +13,7 @@ import 'server-only';
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { AvatarCardView } from '@/lib/avatar';
+import { isSuspended } from '@/lib/moderation';
 import { ONLINE_WINDOW_MS } from '@/lib/social';
 import { blockBetween, UNBLOCK_FIRST_MESSAGE } from './blocks';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
@@ -72,11 +73,17 @@ export async function contactAllowed(
       isHouse: true,
       allowStrangerMessages: true,
       allowStrangerChallenges: true,
+      suspendedAt: true,
+      suspendedUntil: true,
     },
   });
   if (!receiver) return { ok: false, status: 404, message: 'Player not found.' };
   const block = await blockBetween(senderId, receiverId, db);
   if (block === 'mine') return { ok: false, status: 403, message: UNBLOCK_FIRST_MESSAGE };
+  // Nobody would answer. Why is between them and us.
+  if (isSuspended(receiver)) {
+    return { ok: false, status: 403, message: 'This player is not available right now.' };
+  }
   // Players run by the game take any battle challenge, but no messages.
   if (receiver.isBot && kind !== 'message') return { ok: true };
   // A block reads like a player who can't be reached: it is never announced.

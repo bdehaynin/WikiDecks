@@ -15,6 +15,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { DELETE, GET } from './route';
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 const retrieve = vi.hoisted(() => vi.fn());
 const sessions = vi.hoisted(() => ({
@@ -41,7 +42,12 @@ vi.mock('@/lib/prisma', () => {
     auction: { findFirst: vi.fn(), findMany: vi.fn(async () => [] as { id: string }[]) },
     card: { updateMany: vi.fn() },
     guild: { findMany: vi.fn(async () => []), update: vi.fn() },
-    guildMember: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    guildMember: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
   };
   const $transaction = vi.fn(async (run: (client: typeof tx) => unknown) => run(tx));
   return { prisma: { ...tx, $transaction } };
@@ -258,7 +264,11 @@ describe('DELETE /api/account', () => {
     expect(res.status).toBe(200);
     expect(prisma.guildMember.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { guildId: 'g-1', userId: { not: 'u-1' }, user: { isBot: false } },
+        where: {
+          guildId: 'g-1',
+          userId: { not: 'u-1' },
+          user: { isBot: false, NOT: expect.anything() },
+        },
       }),
     );
     expect(prisma.guild.update).toHaveBeenCalledWith({

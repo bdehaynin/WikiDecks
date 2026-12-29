@@ -38,6 +38,7 @@ import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
+import { ReportButton } from './report-dialog';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { LoadError } from './load-error';
@@ -525,7 +526,13 @@ function Conversation({
           userId={userId}
           username={username}
           blocked={blocked}
+          context="message"
           onChange={() => void load()}
+          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+        />
+        <ReportButton
+          title={`Report ${username}`}
+          target={{ context: 'message', userId }}
           className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
         />
       </div>

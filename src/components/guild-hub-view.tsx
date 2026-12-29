@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Check,
   Ellipsis,
+  Flag,
   Loader2,
   LogOut,
   MessageCircle,
@@ -50,6 +51,7 @@ import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
+import { ReportDialog } from './report-dialog';
 import { BoardRules, RankRow } from './rank-row';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
@@ -259,10 +261,13 @@ function MemberMenu({
 function GuildMenu({
   canEdit,
   onEdit,
+  onReport,
   onLeave,
 }: {
   canEdit: boolean;
   onEdit: () => void;
+  /** Left out for the leader, who can edit it, and for the game's own guilds. */
+  onReport?: () => void;
   onLeave: () => void;
 }) {
   const { open, setOpen, root } = useMenu();
@@ -298,6 +303,20 @@ function GuildMenu({
             >
               <Pencil className="h-4 w-4" aria-hidden />
               Edit guild
+            </button>
+          ) : null}
+          {onReport ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${MENU_ITEM} text-ink`}
+              onClick={() => {
+                setOpen(false);
+                onReport();
+              }}
+            >
+              <Flag className="h-4 w-4" aria-hidden />
+              Report guild
             </button>
           ) : null}
           <button
@@ -348,7 +367,9 @@ export function GuildHubDashboard({
   const [tab, setTab] = useState<Tab>('home');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'leave' | null>(null);
+  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'report' | 'leave' | null>(
+    null,
+  );
   const [inviteSearch, setInviteSearch] = useState('');
   const [confirm, setConfirm] = useState<MemberConfirm | null>(null);
   const [giftFor, setGiftFor] = useState<GuildWish | null>(null);
@@ -504,6 +525,9 @@ export function GuildHubDashboard({
               setDescription(guild.description ?? '');
               setModal('edit');
             }}
+            onReport={
+              guild.role === 'LEADER' || guild.isHouse ? undefined : () => setModal('report')
+            }
             onLeave={() => {
               setError('');
               setModal('leave');
@@ -935,6 +959,13 @@ export function GuildHubDashboard({
             setGiftFor(null);
             if (copyId) void donate(copyId, id);
           }}
+        />
+      ) : null}
+      {modal === 'report' ? (
+        <ReportDialog
+          title={`Report ${guild.name}`}
+          target={{ context: 'guild', guildId: guild.id }}
+          onClose={() => setModal(null)}
         />
       ) : null}
       {modal === 'leave' ? (

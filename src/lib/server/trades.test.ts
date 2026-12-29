@@ -297,6 +297,23 @@ describe('friends only', () => {
     });
   });
 
+  it('turns away an offer to a suspended friend', async () => {
+    mockedUser.mockResolvedValue({
+      id: 'u-other',
+      username: 'Other',
+      isHouse: false,
+      isBot: false,
+      coins: 1000,
+      suspendedAt: new Date(),
+      suspendedUntil: null,
+    } as never);
+    expect(await createTrade('u-me', { ...offer(), senderCoins: 10 })).toEqual({
+      kind: 'unavailable',
+      username: 'Other',
+    });
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
   it('lets a friend through', async () => {
     const result = await createTrade('u-me', { ...offer(), senderCoins: 10 });
     expect(result).toEqual({ kind: 'ok', trade: { id: 't-9' } });

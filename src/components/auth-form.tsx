@@ -21,6 +21,8 @@ import { getProviders, signIn } from 'next-auth/react';
 
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
+import { SELLER } from '@/lib/legal';
+import { suspensionMessage } from '@/lib/moderation';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
 import { currentSource, withSource } from '@/lib/visit-memory';
@@ -64,6 +66,12 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   }
 }
 
+/** Said only after a right password, or by Google: nobody else learns that an account is suspended. */
+function suspendedLine(code: string | null | undefined): string | null {
+  const line = suspensionMessage(code);
+  return line && `${line} To answer, write to ${SELLER.contactEmail}.`;
+}
+
 export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   const searchParams = useSearchParams();
   const callbackUrl = guestCards
@@ -89,7 +97,7 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   const [error, setError] = useState<string | null>(
     searchParams.get('error') === 'google'
       ? 'Google sign-in did not finish. Try again, or use an email and password.'
-      : null,
+      : suspendedLine(searchParams.get('error')),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
@@ -215,11 +223,12 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
         // unknown account and a wrong password so this form cannot be used to
         // discover which emails are registered.
         setError(
-          result.error === SIGN_IN_THROTTLED
-            ? 'Too many attempts. Wait 15 minutes and try again.'
-            : isRegister || result.error === SIGN_IN_UNAVAILABLE
-              ? 'Could not sign you in. Please try again.'
-              : 'Invalid email or password.',
+          suspendedLine(result.error) ??
+            (result.error === SIGN_IN_THROTTLED
+              ? 'Too many attempts. Wait 15 minutes and try again.'
+              : isRegister || result.error === SIGN_IN_UNAVAILABLE
+                ? 'Could not sign you in. Please try again.'
+                : 'Invalid email or password.'),
         );
         return;
       }

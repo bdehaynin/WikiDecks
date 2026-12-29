@@ -67,9 +67,10 @@ export default function LegalNoticePage() {
 
       <Section title="Reporting content">
         <p>
-          To report content that is unlawful or infringes your rights (a card image, a username, a
-          message), write to <Mail address={SELLER.contactEmail} /> with the page address and the
-          reason. We remove content that is clearly unlawful as soon as we are told about it.
+          To report a player, a message or a guild, use the Report button beside it in the game. For
+          anything else that is unlawful or infringes your rights (a card image, for example), write
+          to <Mail address={SELLER.contactEmail} /> with the page address and the reason. We remove
+          content that is clearly unlawful as soon as we are told about it.
         </p>
       </Section>
     </LegalPage>

@@ -15,7 +15,8 @@
  *
  * A JWT cannot be revoked by itself, so the token is checked against the
  * account every few minutes (`SESSION_RECHECK_MS`): a deleted account, or one
- * whose password was reset since that sign-in, is signed out then.
+ * whose password was reset since that sign-in, is signed out then. A suspended
+ * account is looked for on every request, from a short list kept in memory.
  *
  * ## What is and is not in the token
  *
@@ -40,7 +41,9 @@ import { verifyPassword } from '@/lib/auth/password';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { neutralUsernames } from '@/lib/neutral-username';
 import { sameUsername } from '@/lib/username';
+import { isSuspended, suspensionCode } from '@/lib/moderation';
 import { claimGuestPackFromCookies } from '@/lib/server/guest-pack-claim';
+import { isSuspendedNow } from '@/lib/server/suspended-now';
 import { googleSignupSource } from '@/lib/server/visits';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
 
@@ -301,7 +304,16 @@ export const authOptions: NextAuthOptions = {
         const user = await prisma.user
           .findUnique({
             where: { email },
-            select: { id: true, username: true, email: true, avatar: true, passwordHash: true },
+            select: {
+              id: true,
+              username: true,
+              email: true,
+              avatar: true,
+              passwordHash: true,
+              suspendedAt: true,
+              suspendedUntil: true,
+              suspensionReason: true,
+            },
           })
           .catch((error: unknown) => {
             // NextAuth sends the text of a thrown error to the browser: say only this.
@@ -330,6 +342,8 @@ export const authOptions: NextAuthOptions = {
           console.warn('[auth] failed sign-in attempt');
           return null;
         }
+        // Only said to whoever has the right password.
+        if (isSuspended(user)) throw new Error(suspensionCode(user));
 
         return {
           id: user.id,
@@ -363,6 +377,13 @@ export const authOptions: NextAuthOptions = {
             email,
             avatar: user.image,
           });
+          const suspension = await prisma.user.findUnique({
+            where: { id: linked.id },
+            select: { suspendedAt: true, suspendedUntil: true, suspensionReason: true },
+          });
+          // A string sends the player there instead of signing them in.
+          if (suspension && isSuspended(suspension))
+            return `/login?error=${suspensionCode(suspension)}`;
           user.id = linked.id;
           user.username = linked.username;
           user.avatar = linked.avatar;
@@ -395,6 +416,8 @@ export const authOptions: NextAuthOptions = {
         return token;
       }
       if (typeof token.id !== 'string') return token;
+      // Checked on every request, so an open tab stops with the rest.
+      if (await isSuspendedNow(token.id)) throw new Error('Session ended: account suspended.');
       const now = Date.now();
       if (trigger !== 'update' && now - (token.checkedAt ?? 0) < SESSION_RECHECK_MS) return token;
       let row;

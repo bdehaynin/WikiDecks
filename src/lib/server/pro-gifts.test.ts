@@ -78,6 +78,18 @@ describe('checkGiftRecipient', () => {
     });
   });
 
+  it('refuses a suspended friend, before any payment', async () => {
+    mocks.findUser.mockResolvedValue({
+      id: 'u-friend',
+      username: 'Friend',
+      isBot: false,
+      isHouse: false,
+      suspendedAt: new Date(),
+      suspendedUntil: null,
+    });
+    expect(await checkGiftRecipient('u-me', 'u-friend')).toMatchObject({ ok: false, status: 409 });
+  });
+
   it('refuses bots', async () => {
     mocks.findUser.mockResolvedValueOnce({ id: 'u-bot', isBot: true, isHouse: false });
     expect(await checkGiftRecipient('u-me', 'u-bot')).toMatchObject({ ok: false, status: 404 });

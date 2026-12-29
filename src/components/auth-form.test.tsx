@@ -54,6 +54,20 @@ describe('cards waiting from a first pack', () => {
   });
 });
 
+describe('a suspended account', () => {
+  it('reads why and until when after the right password, and how to answer', async () => {
+    signIn.mockResolvedValue({ error: `SUSPENDED.cheating.${Date.UTC(2027, 0, 5, 12)}` });
+    render(<AuthForm mode="login" />);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
+    fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);
+    const said = (await screen.findByRole('alert')).textContent;
+    expect(said).toContain('suspended until January 5, 2027');
+    expect(said).toContain('for cheating');
+    expect(said).toContain('wikidecks.support@gmail.com');
+  });
+});
+
 describe('safeCallbackUrl', () => {
   it('honours absolute app paths', () => {
     expect(safeCallbackUrl('/pack')).toBe('/pack');

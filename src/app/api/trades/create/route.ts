@@ -64,6 +64,8 @@ export async function POST(request: Request) {
     switch (result.kind) {
       case 'receiver_not_found':
         return fail('Player not found.', 404);
+      case 'unavailable':
+        return fail(`${result.username} is not available right now.`, 403);
       case 'not_friends':
         return fail(
           `You can only trade with friends. Send ${result.username} a friend request first.`,

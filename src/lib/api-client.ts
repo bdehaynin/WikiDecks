@@ -27,6 +27,7 @@ import type { LinkedCards } from './server/linked-cards';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
+import type { ReportInput, ReportReason, SuspensionLength } from './moderation';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
@@ -2151,6 +2152,29 @@ export function setPlayerBlocked(userId: string, blocked: boolean): Promise<{ bl
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ userId, blocked }),
+  });
+}
+
+/** The server copies what is reported itself: only which one, why and a note are sent. */
+export function sendReport(input: ReportInput): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input.target, reason: input.reason, note: input.note }),
+  });
+}
+
+/** What a moderator can decide on `/admin/reports`. */
+export type ModerationRequest =
+  | { action: 'suspend'; userId: string; length: SuspensionLength; reason: ReportReason }
+  | { action: 'lift'; userId: string }
+  | { action: 'remove' | 'dismiss'; reportId: string };
+
+export function moderate(action: ModerationRequest): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/admin/moderation', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action),
   });
 }
 

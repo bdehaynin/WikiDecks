@@ -5,6 +5,10 @@ it('keeps sign-in entry points on the landing page while preserving the intended
   expect(authLandingUrl('login')).toBe('/?auth=login#account');
   expect(authLandingUrl('login', undefined, 'OAuthCallback')).toContain('error=google');
   expect(authLandingUrl('login', undefined, 'SessionRequired')).toBe('/?auth=login#account');
+  expect(authLandingUrl('login', undefined, 'SUSPENDED.insults.0')).toContain(
+    'error=SUSPENDED.insults.0',
+  );
+  expect(authLandingUrl('login', undefined, 'SUSPENDED.<b>.0')).not.toContain('SUSPENDED');
   expect(authLandingUrl('register')).toBe('/?auth=register#account');
   const url = new URL(authLandingUrl('login', '/trades?tab=incoming'), 'https://wiki-decks.com');
   expect(url.pathname).toBe('/');

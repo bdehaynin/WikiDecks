@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdminTabs } from '@/components/admin/admin-tabs';
 import { TrackedLinkMaker } from '@/components/admin/tracked-link-maker';
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import { formatNumber } from '@/lib/format';
 import { currentModerator, moderatorEmails } from '@/lib/server/moderators';
+import { reportsWaiting } from '@/lib/server/reports';
 import { visitStats, type SourceNumbers } from '@/lib/server/visits';
 import { siteOrigin } from '@/lib/site';
 import { sourceName } from '@/lib/visit-source';
@@ -52,25 +54,30 @@ export default async function AdminVisitsPage({
   if (!(await currentModerator())) notFound();
   const asked = Number((await searchParams).days);
   const days = PERIODS.includes(asked) ? asked : 30;
-  const { sources, total, unpaidSignups } = await visitStats(days, moderatorEmails());
+  const [{ sources, total, unpaidSignups }, waiting] = await Promise.all([
+    visitStats(days, moderatorEmails()),
+    reportsWaiting(),
+  ]);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Visits</h1>
-        <nav aria-label="Period" className={SECTION_TABS}>
-          {PERIODS.map((period) => (
-            <Link
-              key={period}
-              href={`/admin?days=${period}`}
-              aria-current={period === days ? 'page' : undefined}
-              className={sectionTab(period === days)}
-            >
-              {period} days
-            </Link>
-          ))}
-        </nav>
+        <AdminTabs page="visits" waiting={waiting} />
       </header>
+
+      <nav aria-label="Period" className={SECTION_TABS}>
+        {PERIODS.map((period) => (
+          <Link
+            key={period}
+            href={`/admin?days=${period}`}
+            aria-current={period === days ? 'page' : undefined}
+            className={sectionTab(period === days)}
+          >
+            {period} days
+          </Link>
+        ))}
+      </nav>
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
