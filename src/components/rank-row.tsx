@@ -157,6 +157,9 @@ export function RankRow({
 }
 
 /** Link to a player's public profile. */
+/** Where a deleted player's nickname leads. */
+export const DELETED_PROFILE_HREF = '/profile?deleted=1';
+
 export function profileHref(userId: string): string {
   return `/profile?userId=${encodeURIComponent(userId)}`;
 }

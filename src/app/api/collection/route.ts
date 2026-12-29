@@ -341,7 +341,8 @@ export async function GET(request: Request) {
           categories: card.categories,
           isSensitive: card.isSensitive,
           firstPulledByUserId: card.firstPulledBy?.id ?? null,
-          firstPulledByUsername: card.firstPulledBy?.username ?? null,
+          firstPulledByUsername:
+            card.firstPulledBy?.username ?? card.firstPulledByDeletedName ?? null,
           firstPulledAt: card.firstPulledAt?.toISOString() ?? null,
           isFavorite: row.isFavorite,
           // Escrow lock: the sell modal hides copies already on the block.

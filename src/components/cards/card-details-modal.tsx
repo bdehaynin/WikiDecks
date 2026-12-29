@@ -99,7 +99,7 @@ import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 import { ConfirmDialog } from '../confirm-dialog';
 import { useDialogControls } from '../use-dialog-controls';
-import { profileHref } from '../rank-row';
+import { DELETED_PROFILE_HREF, profileHref } from '../rank-row';
 import { UserAvatar } from '../user-avatar';
 import { LinkedCardsSection } from './linked-cards';
 
@@ -753,32 +753,31 @@ export function CardDetailsModal({
                         <dt className="inline">Views in 30 days:</dt>{' '}
                         <dd className="inline">{formatNumber(card.pageviews)}</dd>
                       </div>
-                      {card.firstPulledByUsername ? (
+                      {card.firstPulledAt ? (
                         <div>
                           <dt className="inline">First pulled by:</dt>{' '}
                           <dd className="inline">
-                            {card.firstPulledByUserId ? (
-                              <Link
-                                href={profileHref(card.firstPulledByUserId)}
-                                prefetch={false}
-                                translate="no"
-                                // The rest of an opened pack must not be lost by looking someone up.
-                                target={packOpening ? '_blank' : undefined}
-                                className="tap-area relative font-semibold text-ink-secondary underline decoration-ink-muted/50 underline-offset-2 hover:text-ink"
-                              >
-                                {card.firstPulledByUsername}
-                              </Link>
-                            ) : (
-                              <span translate="no">{card.firstPulledByUsername}</span>
-                            )}
-                            {card.firstPulledAt ? (
-                              <span className="whitespace-nowrap">
-                                {' · '}
-                                {new Date(card.firstPulledAt).toLocaleDateString('en-US', {
-                                  dateStyle: 'medium',
-                                })}
-                              </span>
-                            ) : null}
+                            <Link
+                              href={
+                                card.firstPulledByUserId
+                                  ? profileHref(card.firstPulledByUserId)
+                                  : DELETED_PROFILE_HREF
+                              }
+                              prefetch={false}
+                              translate={card.firstPulledByUsername ? 'no' : undefined}
+                              // The rest of an opened pack must not be lost by looking someone up.
+                              target={packOpening ? '_blank' : undefined}
+                              className="tap-area relative font-semibold text-ink-secondary underline decoration-ink-muted/50 underline-offset-2 hover:text-ink"
+                            >
+                              {/* Accounts deleted before nicknames were kept left none. */}
+                              {card.firstPulledByUsername ?? 'Deleted player'}
+                            </Link>
+                            <span className="whitespace-nowrap">
+                              {' · '}
+                              {new Date(card.firstPulledAt).toLocaleDateString('en-US', {
+                                dateStyle: 'medium',
+                              })}
+                            </span>
                           </dd>
                         </div>
                       ) : null}

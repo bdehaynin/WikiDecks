@@ -99,9 +99,11 @@ export default function PrivacyPage() {
           <Link href="/settings" className={linkClass}>
             Settings
           </Link>
-          , we erase it from our database, purchase history included. Stripe keeps its own record of
-          your payments for as long as financial law requires. Single-use email links expire within
-          48 hours and are deleted soon after.
+          , we erase it from our database, purchase history included. One thing stays: your username
+          on the cards you were the first player to pull. Write to{' '}
+          <Mail address={SELLER.contactEmail} /> if you want it removed too. Stripe keeps its own
+          record of your payments for as long as financial law requires. Single-use email links
+          expire within 48 hours and are deleted soon after.
         </p>
       </Section>
 

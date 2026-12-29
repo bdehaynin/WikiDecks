@@ -122,6 +122,7 @@ async function settleOwnDueAuctions(userId: string): Promise<void> {
 async function deleteUnlessCommitted(
   tx: Prisma.TransactionClient,
   userId: string,
+  username: string,
 ): Promise<'deleted' | 'selling_with_bids' | 'highest_bidder'> {
   const blocked = await commitment(tx, userId);
   if (blocked) return blocked;
@@ -153,6 +154,11 @@ async function deleteUnlessCommitted(
   if (membership) await keepReachedChests(tx, membership.guildId);
 
   await handOverParties(tx, userId);
+  // Cards keep the nickname of whoever pulled them first (said in Settings and the privacy page).
+  await tx.card.updateMany({
+    where: { firstPulledByUserId: userId },
+    data: { firstPulledByUserId: null, firstPulledByDeletedName: username },
+  });
   await tx.user.delete({ where: { id: userId } });
   return 'deleted';
 }
@@ -253,7 +259,7 @@ export async function DELETE(request: Request) {
     // One transaction from the first check to the delete: a bid landing in
     // between would otherwise be erased with the account, coins included.
     const outcome = await retryOnConflict(() =>
-      prisma.$transaction((tx) => deleteUnlessCommitted(tx, userId), {
+      prisma.$transaction((tx) => deleteUnlessCommitted(tx, userId, user.username), {
         isolationLevel: 'Serializable',
         // Thousands of cards, bids and trades go with a big account.
         timeout: 30_000,

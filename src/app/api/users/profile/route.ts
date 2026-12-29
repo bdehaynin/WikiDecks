@@ -66,7 +66,7 @@ export async function GET(request: Request) {
       if (!owner) return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
       return NextResponse.json(
         {
-          error: 'This profile is visible to friends only.',
+          error: 'This profile is private.',
           code: 'PROFILE_PRIVATE',
           player: owner,
           relationship: await viewerRelationship(viewerId, userId),

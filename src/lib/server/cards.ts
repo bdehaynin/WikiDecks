@@ -156,6 +156,7 @@ function rowToDisplayCard(row: {
   acquiredAt: Date | null;
   isSensitive?: boolean;
   firstPulledBy?: { id: string; username: string } | null;
+  firstPulledByDeletedName?: string | null;
   firstPulledAt?: Date | null;
 }): DisplayCard {
   // DB custom value first, then the override map, then the scraped thumbnail.
@@ -186,7 +187,7 @@ function rowToDisplayCard(row: {
     isFavorite: row.isFavorite,
     isSensitive: row.isSensitive,
     firstPulledByUserId: row.firstPulledBy?.id ?? null,
-    firstPulledByUsername: row.firstPulledBy?.username ?? null,
+    firstPulledByUsername: row.firstPulledBy?.username ?? row.firstPulledByDeletedName ?? null,
     firstPulledAt: row.firstPulledAt?.toISOString() ?? null,
     acquiredAt: row.acquiredAt?.toISOString() ?? null,
     degraded: [],

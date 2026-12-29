@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { UserRoundX } from 'lucide-react';
 
+import { EmptyState } from '@/components/empty-state';
 import { ProfileView } from '@/components/profile-view';
 import { parseProfileTab } from '@/lib/profile-tabs';
 
@@ -10,7 +13,7 @@ export const metadata: Metadata = {
 
 /**
  * Self showcase by default; `?userId=` opens another player's public
- * showcase and `?tab=` opens the Collection or Wishlist tab. Read server-side (no Suspense needed) and handed down.
+ * showcase, `?deleted=1` says the player deleted their account, and `?tab=` opens the Collection or Wishlist tab. Read server-side (no Suspense needed) and handed down.
  */
 export default async function ProfilePage({
   searchParams,
@@ -29,7 +32,19 @@ export default async function ProfilePage({
         <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
       </header>
 
-      <ProfileView userId={userId} initialTab={initialTab} />
+      {params['deleted'] ? (
+        <EmptyState
+          icon={<UserRoundX className="h-9 w-9 text-ink-muted" aria-hidden />}
+          title="This account was deleted"
+          action={
+            <Link href="/friends" className="btn-primary">
+              Find players
+            </Link>
+          }
+        />
+      ) : (
+        <ProfileView userId={userId} initialTab={initialTab} />
+      )}
     </div>
   );
 }

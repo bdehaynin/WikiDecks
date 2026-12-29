@@ -65,6 +65,7 @@ export interface DisplayCard {
    */
   variant?: CardVariant;
   /** Public mint attribution for the card's first pack pull, when known. */
+  /** Null with a `firstPulledAt`: that player has since deleted their account. */
   firstPulledByUserId?: string | null;
   firstPulledByUsername?: string | null;
   firstPulledAt?: string | null;

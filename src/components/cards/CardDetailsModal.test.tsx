@@ -286,6 +286,19 @@ describe('CardDetailsModal details', () => {
     view.rerender(<CardDetailsModal card={testCard(firstPull)} {...props} packOpening />);
     expect(screen.getByRole('link', { name: 'MC_Smooth' }).getAttribute('target')).toBe('_blank');
 
+    // The player deleted their account: with the nickname kept, then from before it was.
+    const gone = { ...firstPull, firstPulledByUserId: null };
+    view.rerender(<CardDetailsModal card={testCard(gone)} {...props} />);
+    expect(screen.getByRole('link', { name: 'MC_Smooth' }).getAttribute('href')).toBe(
+      '/profile?deleted=1',
+    );
+    view.rerender(
+      <CardDetailsModal card={testCard({ ...gone, firstPulledByUsername: null })} {...props} />,
+    );
+    expect(screen.getByRole('link', { name: 'Deleted player' }).getAttribute('href')).toBe(
+      '/profile?deleted=1',
+    );
+
     view.rerender(<CardDetailsModal card={testCard()} {...props} />);
     expect(screen.queryByText('First pulled by:')).toBeNull();
   });

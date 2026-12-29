@@ -44,7 +44,7 @@ describe('markFirstPulls', () => {
 
     expect(updateMany).toHaveBeenCalledOnce();
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['card-1', 'card-2'] }, firstPulledByUserId: null },
+      where: { id: { in: ['card-1', 'card-2'] }, firstPulledAt: null },
       data: { firstPulledByUserId: 'player-1', firstPulledAt: timestamp },
     });
   });

@@ -15,5 +15,6 @@ export const CARD_FACE_SELECT = {
   categories: true,
   isSensitive: true,
   firstPulledBy: { select: { id: true, username: true } },
+  firstPulledByDeletedName: true,
   firstPulledAt: true,
 } as const;
