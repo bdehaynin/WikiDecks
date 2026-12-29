@@ -241,7 +241,6 @@ export function SettingsView() {
           {purchaseBanner}
         </p>
       ) : null}
-      <SettingsNav />
       {account?.isModerator ? (
         <Link href="/admin" className="btn-ghost w-full sm:w-auto">
           <ShieldCheck className="h-4 w-4" aria-hidden />
@@ -249,7 +248,7 @@ export function SettingsView() {
         </Link>
       ) : null}
 
-      <GroupHeading id="account">Account</GroupHeading>
+      <GroupHeading>Account</GroupHeading>
       {/* -------------------------------------------------------- Account info */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Account info">
         <h2 className="flex items-center gap-2 font-semibold text-ink">
@@ -285,7 +284,7 @@ export function SettingsView() {
         <SignOutEverywhere />
       </section>
 
-      <GroupHeading id="preferences">Preferences</GroupHeading>
+      <GroupHeading>Preferences</GroupHeading>
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="Appearance and sound">
         <h2 className="flex items-center gap-2 font-semibold text-ink">
           <Palette className="h-4 w-4 text-violet-400" aria-hidden />
@@ -316,7 +315,7 @@ export function SettingsView() {
       <PrivacySettings />
       <ContentPreferences />
 
-      <GroupHeading id="pro">PRO and WikiCoins</GroupHeading>
+      <GroupHeading>PRO and WikiCoins</GroupHeading>
       {/* ------------------------------------------------------------ PRO hub */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
         {/* The card below carries the same title. */}
@@ -370,7 +369,7 @@ export function SettingsView() {
         </p>
       </section>
 
-      <GroupHeading id="more">More</GroupHeading>
+      <GroupHeading>More</GroupHeading>
       {/* --------------------------------------- Community */}
       {DISCORD_URL ? (
         <section className="panel space-y-4 p-5 sm:p-6" aria-label="Community">
@@ -395,36 +394,9 @@ export function SettingsView() {
   );
 }
 
-const GROUPS = [
-  { id: 'account', label: 'Account' },
-  { id: 'preferences', label: 'Preferences' },
-  { id: 'pro', label: 'PRO and WikiCoins' },
-  { id: 'more', label: 'More' },
-] as const;
-
-/** One long page reads better in a few named parts, with a way to jump to each. */
-function SettingsNav() {
+function GroupHeading({ children }: { children: string }) {
   return (
-    <nav aria-label="Settings sections" className="flex flex-wrap gap-2 max-sm:gap-1.5">
-      {GROUPS.map((group) => (
-        <a
-          key={group.id}
-          href={`#${group.id}`}
-          className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-ink-secondary ring-1 ring-inset ring-surface-border transition-colors hover:text-ink max-sm:px-2.5"
-        >
-          {group.label}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
-function GroupHeading({ id, children }: { id: (typeof GROUPS)[number]['id']; children: string }) {
-  return (
-    <h2
-      id={id}
-      className="scroll-mt-24 px-1 pt-3 text-xs font-bold uppercase tracking-wider text-ink-muted first-of-type:pt-0"
-    >
+    <h2 className="px-1 pt-3 text-xs font-bold uppercase tracking-wider text-ink-muted first-of-type:pt-0">
       {children}
     </h2>
   );
