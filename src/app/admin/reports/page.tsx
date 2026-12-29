@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { AdminTabs } from '@/components/admin/admin-tabs';
+import { AdminHeader } from '@/components/admin/admin-header';
 import { ModerationButton, SuspendButton } from '@/components/admin/moderation-actions';
 import { timeAgo } from '@/lib/friends-feed';
 import { isSuspended, reasonLabel, REPORT_NOTE_MAX } from '@/lib/moderation';
@@ -32,7 +32,7 @@ const OUTCOME: Record<string, string> = {
   suspended: 'Suspended',
   removed: 'Removed',
   suspended_removed: 'Suspended and removed',
-  dismissed: 'Dismissed',
+  dismissed: 'Nothing wrong',
 };
 
 const REMOVES: Record<string, { label: string; body: string }> = {
@@ -70,9 +70,9 @@ function PlayerLink({ id, username }: { id: string; username: string }) {
 }
 
 function historyLine({ action, reason, until }: ModeratedPlayer['moderationActions'][number]) {
-  if (action === 'lift') return 'Suspension lifted';
+  if (action === 'lift') return 'Suspension ended early';
   if (action === 'remove') return `Content removed: ${reasonLabel(reason)}`;
-  return `Suspended ${until ? `until ${day(until)}` : 'until lifted'}: ${reasonLabel(reason)}`;
+  return `Suspended ${until ? `until ${day(until)}` : 'until you end it'}: ${reasonLabel(reason)}`;
 }
 
 /** What was decided about this player before: the second insult weighs more than the first. */
@@ -98,7 +98,7 @@ function SuspendOrLift({ player, reason }: { player: ModeratedPlayer; reason?: s
   return isSuspended(player) ? (
     <ModerationButton
       action={{ action: 'lift', userId: player.id }}
-      label="Lift suspension"
+      label="End suspension"
       done={`${player.username} can play again.`}
     />
   ) : (
@@ -122,7 +122,7 @@ function PlayerRow({ player }: { player: ModeratedPlayer }) {
         {isSuspended(player) ? (
           <p className="text-sm text-ink-secondary">
             Suspended{' '}
-            {player.suspendedUntil ? `until ${day(player.suspendedUntil)}` : 'until lifted'}:{' '}
+            {player.suspendedUntil ? `until ${day(player.suspendedUntil)}` : 'until you end it'}:{' '}
             {reasonLabel(player.suspensionReason)}
           </p>
         ) : null}
@@ -182,8 +182,8 @@ function ReportCard({ report }: { report: ReportRow }) {
         <RemoveButton report={report} />
         <ModerationButton
           action={{ action: 'dismiss', reportId: report.id }}
-          label="Dismiss"
-          done="Report dismissed."
+          label="Nothing wrong"
+          done="Report closed."
         />
       </div>
     </li>
@@ -208,23 +208,33 @@ export default async function AdminReportsPage({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Reports</h1>
-        <AdminTabs page="reports" waiting={count} />
-      </header>
+      <AdminHeader
+        page="reports"
+        waiting={count}
+        title="Reports"
+        intro="What players reported with the Report button, and the accounts you suspended."
+      />
 
       <section aria-labelledby="waiting" className="space-y-3">
         <h2 id="waiting" className="font-semibold text-ink">
-          Waiting
+          Reports to answer
         </h2>
         {waiting.length === 0 ? (
-          <p className="panel p-5 text-sm text-ink-muted">No report is waiting.</p>
+          <p className="panel p-5 text-sm text-ink-muted">
+            Nothing to answer. When a player reports someone, it shows up here.
+          </p>
         ) : (
-          <ul className="space-y-3">
-            {waiting.map((report) => (
-              <ReportCard key={report.id} report={report} />
-            ))}
-          </ul>
+          <>
+            <p className="text-sm text-ink-muted">
+              Read what was reported. Then suspend the player, erase the content, or choose Nothing
+              wrong to close the report.
+            </p>
+            <ul className="space-y-3">
+              {waiting.map((report) => (
+                <ReportCard key={report.id} report={report} />
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
@@ -232,6 +242,9 @@ export default async function AdminReportsPage({
         <h2 id="players" className="panel-header font-semibold text-ink">
           Find a player
         </h2>
+        <p className="px-5 pt-4 text-sm text-ink-muted">
+          To suspend someone nobody reported, or to see what you decided about them before.
+        </p>
         <form action="/admin/reports" className="flex gap-2 px-5 py-4">
           <input
             type="search"
@@ -258,7 +271,7 @@ export default async function AdminReportsPage({
 
       <section aria-labelledby="suspended" className="panel overflow-hidden">
         <h2 id="suspended" className="panel-header font-semibold text-ink">
-          Suspended players
+          Suspended now
         </h2>
         {suspended.length === 0 ? (
           <p className="p-5 text-sm text-ink-muted">Nobody is suspended.</p>
@@ -274,7 +287,7 @@ export default async function AdminReportsPage({
       {closed.length > 0 ? (
         <section aria-labelledby="closed" className="panel overflow-hidden">
           <h2 id="closed" className="panel-header font-semibold text-ink">
-            Last answered
+            Already answered
           </h2>
           <ul className="divide-y divide-surface-border">
             {closed.map((report) => (

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { AdminTabs } from '@/components/admin/admin-tabs';
+import { AdminHeader } from '@/components/admin/admin-header';
 import { TrackedLinkMaker } from '@/components/admin/tracked-link-maker';
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import { formatNumber } from '@/lib/format';
@@ -10,38 +10,98 @@ import { currentModerator, moderatorEmails } from '@/lib/server/moderators';
 import { reportsWaiting } from '@/lib/server/reports';
 import { visitStats, type SourceNumbers } from '@/lib/server/visits';
 import { siteOrigin } from '@/lib/site';
-import { sourceName } from '@/lib/visit-source';
+import { sourceHint, sourceName } from '@/lib/visit-source';
 
 export const metadata: Metadata = { title: 'Visits', robots: { index: false } };
 export const dynamic = 'force-dynamic';
 
 const PERIODS = [7, 30, 90];
 
-function percent(part: number, whole: number): string {
-  return whole > 0 ? `${Math.round((part / whole) * 100)}%` : '-';
+/** "25% of visits", or nothing while there is nothing to compare with. */
+function shareOfVisits(part: number, visits: number): string | null {
+  return visits > 0 && part <= visits ? `${Math.round((part / visits) * 100)}% of visits` : null;
 }
 
-/** "3 of 12", or a dash while no signup is old enough to tell. */
-function outOf(part: number, whole: number): string {
-  return whole > 0 ? `${formatNumber(part)} of ${formatNumber(whole)}` : '-';
+/** "3 of 12", once signups are old enough to tell. */
+function cameBack(part: number, whole: number, signups: number): string {
+  if (whole > 0) return `${formatNumber(part)} of ${formatNumber(whole)}`;
+  return signups > 0 ? 'Too early' : '-';
 }
 
 const COLUMNS: ReadonlyArray<{ label: string; value: (row: SourceNumbers) => string }> = [
   { label: 'Visits', value: (row) => formatNumber(row.visits) },
-  { label: 'First packs', value: (row) => formatNumber(row.firstPacks) },
-  { label: 'Signups', value: (row) => formatNumber(row.signups) },
-  { label: 'Opened a pack', value: (row) => outOf(row.opened, row.signups) },
-  { label: 'Back next day', value: (row) => outOf(row.day1, row.day1Of) },
-  { label: 'Back on day 7', value: (row) => outOf(row.day7, row.day7Of) },
+  { label: 'Tried a pack', value: (row) => formatNumber(row.firstPacks) },
+  { label: 'Signed up', value: (row) => formatNumber(row.signups) },
+  { label: 'Back the next day', value: (row) => cameBack(row.day1, row.day1Of, row.signups) },
+  { label: 'Back a week later', value: (row) => cameBack(row.day7, row.day7Of, row.signups) },
 ];
 
-function Tile({ label, value, detail }: { label: string; value: string; detail: string }) {
+function Step({
+  label,
+  explained,
+  value,
+  detail,
+}: {
+  label: string;
+  explained: string;
+  value: string;
+  detail?: string | null;
+}) {
   return (
-    <div className="panel p-4">
-      <dt className="text-sm text-ink-muted">{label}</dt>
-      <dd className="mt-1 text-2xl font-bold tabular-nums text-ink">{value}</dd>
-      <dd className="mt-0.5 text-sm text-ink-muted">{detail}</dd>
-    </div>
+    <li className="flex items-center justify-between gap-4 px-5 py-4">
+      <div className="min-w-0">
+        <h3 className="font-medium text-ink">{label}</h3>
+        <p className="mt-0.5 text-sm text-ink-muted">{explained}</p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-2xl font-bold tabular-nums text-ink">{value}</p>
+        {detail ? <p className="text-xs text-ink-muted">{detail}</p> : null}
+      </div>
+    </li>
+  );
+}
+
+function ReturnStep({
+  label,
+  explained,
+  back,
+  of,
+  wait,
+}: {
+  label: string;
+  explained: string;
+  back: number;
+  /** Signups old enough to tell. */
+  of: number;
+  /** Days after a signup before it counts here. */
+  wait: number;
+}) {
+  return of > 0 ? (
+    <Step
+      label={label}
+      explained={explained}
+      value={`${Math.round((back / of) * 100)}%`}
+      detail={`${formatNumber(back)} of ${formatNumber(of)} players`}
+    />
+  ) : (
+    <Step
+      label={label}
+      explained={`${explained} The first number comes ${wait} days after someone signs up.`}
+      value="-"
+      detail="Too early"
+    />
+  );
+}
+
+function Source({ source, as: Name = 'span' }: { source: string; as?: 'span' | 'h3' }) {
+  const hint = sourceHint(source);
+  return (
+    <>
+      <Name className="block break-words font-medium text-ink">{sourceName(source)}</Name>
+      {hint ? (
+        <span className="mt-0.5 block text-sm font-normal text-ink-muted">{hint}</span>
+      ) : null}
+    </>
   );
 }
 
@@ -58,74 +118,101 @@ export default async function AdminVisitsPage({
     visitStats(days, moderatorEmails()),
     reportsWaiting(),
   ]);
+  const paidSignups = total.signups - unpaidSignups;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Visits</h1>
-        <AdminTabs page="visits" waiting={waiting} />
-      </header>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <AdminHeader
+        page="visits"
+        waiting={waiting}
+        title="Visits"
+        intro="Where new players come from, and whether they stay."
+      />
 
-      <nav aria-label="Period" className={SECTION_TABS}>
-        {PERIODS.map((period) => (
-          <Link
-            key={period}
-            href={`/admin?days=${period}`}
-            aria-current={period === days ? 'page' : undefined}
-            className={sectionTab(period === days)}
-          >
-            {period} days
-          </Link>
-        ))}
-      </nav>
-
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile
-          label="First packs"
-          value={formatNumber(total.firstPacks)}
-          detail={
-            total.visits > 0
-              ? `${percent(total.firstPacks, total.visits)} of ${formatNumber(total.visits)} ${total.visits === 1 ? 'visit' : 'visits'}`
-              : 'No visit yet'
-          }
-        />
-        <Tile
-          label="Signups"
-          value={formatNumber(total.signups)}
-          detail={
-            total.signups > 0
-              ? `${percent(unpaidSignups, total.signups)} without ads`
-              : 'Nobody yet in this period'
-          }
-        />
-        <Tile
-          label="Back next day"
-          value={percent(total.day1, total.day1Of)}
-          detail={total.day1Of > 0 ? outOf(total.day1, total.day1Of) : 'Too early to tell'}
-        />
-        <Tile
-          label="Back on day 7"
-          value={percent(total.day7, total.day7Of)}
-          detail={total.day7Of > 0 ? outOf(total.day7, total.day7Of) : 'Too early to tell'}
-        />
-      </dl>
+      <section className="panel overflow-hidden" aria-labelledby="journey">
+        <div className="panel-header flex flex-wrap items-center justify-between gap-3">
+          <h2 id="journey" className="font-semibold text-ink">
+            From first visit to regular player
+          </h2>
+          <nav aria-label="Period" className={SECTION_TABS}>
+            {PERIODS.map((period) => (
+              <Link
+                key={period}
+                href={`/admin?days=${period}`}
+                aria-current={period === days ? 'page' : undefined}
+                className={sectionTab(period === days)}
+              >
+                Last {period} days
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <ol className="divide-y divide-surface-border">
+          <Step
+            label="Visited"
+            explained="Someone without an account arrived on the site."
+            value={formatNumber(total.visits)}
+          />
+          <Step
+            label="Tried a pack"
+            explained="They opened the free pack before signing up."
+            value={formatNumber(total.firstPacks)}
+            detail={shareOfVisits(total.firstPacks, total.visits)}
+          />
+          <Step
+            label="Signed up"
+            explained={
+              total.signups > 0
+                ? `They created an account. ${formatNumber(total.opened)} of ${formatNumber(total.signups)} opened a pack with it${paidSignups > 0 ? `, and ${formatNumber(paidSignups)} came from a link you paid for` : ''}.`
+                : 'They created an account.'
+            }
+            value={formatNumber(total.signups)}
+            detail={shareOfVisits(total.signups, total.visits)}
+          />
+          <ReturnStep
+            label="Came back the next day"
+            explained="They played again the day after signing up."
+            back={total.day1}
+            of={total.day1Of}
+            wait={2}
+          />
+          <ReturnStep
+            label="Came back a week later"
+            explained="They played again 7 days after signing up."
+            back={total.day7}
+            of={total.day7Of}
+            wait={8}
+          />
+        </ol>
+      </section>
 
       <section className="panel overflow-hidden" aria-labelledby="sources">
-        <h2 id="sources" className="panel-header font-semibold text-ink">
-          By source
-        </h2>
+        <div className="panel-header">
+          <div>
+            <h2 id="sources" className="font-semibold text-ink">
+              Where they come from
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              One line per site or link, the one that brings the most players first.
+            </p>
+          </div>
+        </div>
         {sources.length === 0 ? (
-          <p className="p-5 text-sm text-ink-muted">Nothing counted yet in this period.</p>
+          <p className="p-5 text-sm text-ink-muted">Nobody came in the last {days} days.</p>
         ) : (
           <>
             <table className="hidden w-full text-sm lg:table">
-              <thead>
-                <tr className="text-left text-ink-muted">
-                  <th scope="col" className="px-5 py-3 font-medium">
-                    Source
+              <thead className="text-xs text-ink-muted">
+                <tr>
+                  <th scope="col" className="px-5 py-3 text-left font-medium">
+                    Site or link
                   </th>
                   {COLUMNS.map(({ label }) => (
-                    <th key={label} scope="col" className="px-3 py-3 text-right font-medium">
+                    <th
+                      key={label}
+                      scope="col"
+                      className="px-3 py-3 text-right font-medium last:pr-5"
+                    >
                       {label}
                     </th>
                   ))}
@@ -134,14 +221,14 @@ export default async function AdminVisitsPage({
               <tbody>
                 {sources.map((row) => (
                   <tr key={row.source} className="border-t border-surface-border">
-                    <th
-                      scope="row"
-                      className="break-words px-5 py-3 text-left font-medium text-ink"
-                    >
-                      {sourceName(row.source)}
+                    <th scope="row" className="max-w-xs px-5 py-3 text-left">
+                      <Source source={row.source} />
                     </th>
                     {COLUMNS.map(({ label, value }) => (
-                      <td key={label} className="px-3 py-3 text-right tabular-nums text-ink-body">
+                      <td
+                        key={label}
+                        className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-ink-body last:pr-5"
+                      >
                         {value(row)}
                       </td>
                     ))}
@@ -151,13 +238,14 @@ export default async function AdminVisitsPage({
             </table>
             <ul className="divide-y divide-surface-border lg:hidden">
               {sources.map((row) => (
-                <li key={row.source} className="p-4">
-                  <h3 className="break-words font-medium text-ink">{sourceName(row.source)}</h3>
-                  <dl className="mt-2 grid grid-cols-3 gap-3 text-sm">
-                    {COLUMNS.map(({ label, value }) => (
+                <li key={row.source} className="px-5 py-4">
+                  <Source source={row.source} as="h3" />
+                  <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+                    {/* Nobody can come back before anybody signed up. */}
+                    {COLUMNS.slice(0, row.signups > 0 ? undefined : 3).map(({ label, value }) => (
                       <div key={label}>
                         <dt className="text-xs text-ink-muted">{label}</dt>
-                        <dd className="tabular-nums text-ink-body">{value(row)}</dd>
+                        <dd className="tabular-nums text-ink">{value(row)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -170,17 +258,15 @@ export default async function AdminVisitsPage({
 
       <TrackedLinkMaker origin={siteOrigin()} />
 
-      <section className="panel space-y-2 p-5 text-sm leading-relaxed text-ink-body">
-        <h2 className="font-semibold text-ink">How to read this</h2>
-        <p>
-          A visit is one arrival by someone without an account. &ldquo;Direct or unknown&rdquo; is a
-          typed address or an app that does not say where the link was, such as Discord or a private
-          message: a link made above fixes that.
-        </p>
-        <p>
-          The next day counts only signups at least 2 days old, and day 7 those at least 8 days old.
-          Computer players and your own account are left out.
-        </p>
+      <section className="panel space-y-2 p-5 text-sm text-ink-body" aria-labelledby="counted">
+        <h2 id="counted" className="font-semibold text-ink">
+          Who is not counted
+        </h2>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>You while you are signed in, and the players run by the game.</li>
+          <li>Players who already have an account: their visits are not new ones.</li>
+          <li>Anyone who arrives through a link named test, so you can try one yourself.</li>
+        </ul>
       </section>
     </div>
   );

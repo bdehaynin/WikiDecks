@@ -3,7 +3,7 @@
 /**
  * components/admin/moderation-actions.tsx
  * ---------------------------------------------------------------------------
- * The buttons of `/admin/reports`: suspend, lift, remove, dismiss. Each one
+ * The buttons of `/admin/reports`: suspend, end a suspension, remove, close. Each one
  * asks the server, then reads the page again.
  */
 
@@ -47,7 +47,7 @@ function useModeration() {
   return { busy: sending || refreshing, run };
 }
 
-/** Dismiss, remove or lift: one click, or two when `confirm` explains what it does. */
+/** Close, remove or end a suspension: one click, or two when `confirm` explains what it does. */
 export function ModerationButton({
   action,
   label,

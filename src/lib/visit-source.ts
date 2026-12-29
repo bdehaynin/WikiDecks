@@ -149,7 +149,7 @@ export function sourceFromAddress(address: string): string | null {
 
 const NAMES: Record<string, string> = {
   direct: 'Direct or unknown',
-  invite: 'Links between players',
+  invite: 'Shared by a player',
   youtube: 'YouTube',
   tiktok: 'TikTok',
   x: 'X (Twitter)',
@@ -160,15 +160,27 @@ const NAMES: Record<string, string> = {
   [OTHER_LINKS]: 'Other links',
 };
 
-/** What the owner reads in the table. */
+const HINTS: Record<string, string> = {
+  direct: 'Typed the address, or came from an app that hides it, like Discord or a private message',
+  invite: 'Opened a card, profile, recap, guild or battle link that a player sent',
+  [OTHER_LINKS]: 'Too many different links in one day to name each one',
+};
+
+/** The name of a source, as the owner reads it. */
 export function sourceName(source: string): string {
   const known = NAMES[source];
   if (known) return known;
   const colon = source.indexOf(':');
   if (colon < 0) return source.charAt(0).toUpperCase() + source.slice(1);
-  const rest = source.slice(colon + 1);
-  if (source.startsWith('ad:')) return `${rest} (paid link)`;
-  return source.startsWith('link:') ? `${rest} (your link)` : rest;
+  return source.slice(colon + 1);
+}
+
+/** One line under the name, for the sources whose name does not say it all. */
+export function sourceHint(source: string): string | null {
+  const known = HINTS[source];
+  if (known) return known;
+  if (source.startsWith('ad:')) return 'Link you paid for';
+  return source.startsWith('link:') ? 'Link you made' : null;
 }
 
 export function isPaidSource(source: string): boolean {
