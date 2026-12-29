@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { recordGuildActivity, recordPackOpening } from './guild-activity';
 import { claimGuestPack } from './guest-pack-claim';
+import { notePlayed } from './note-played';
 import { countVisit, visitStats } from './visits';
 
 vi.mock('server-only', () => ({}));
@@ -129,19 +130,44 @@ describe.skipIf(!process.env.VISITS_TEST_DATABASE_URL)('visit numbers with real 
     await prisma.guestPack.deleteMany({ where: { source: dan } });
   });
 
-  it('tells per link who came back the next day and a week later', async () => {
-    await signup(dex, { hoursAgo: 24 * 10, cameBackDay1: true, cameBackDay7: true });
-    await signup(dex, { hoursAgo: 72, cameBackDay1: true });
-    await signup(dex, { hoursAgo: 72 });
-    // Too recent to tell: not in the "of" number.
-    await signup(dex, { hoursAgo: 30, cameBackDay1: true });
+  it('tells per link who played again, among those who opened a first pack', async () => {
+    const opened = async (hoursAgo: number, extra = {}) => {
+      const id = await signup(dex, { hoursAgo, ...extra });
+      await prisma.$transaction((tx) => recordPackOpening(tx, id));
+    };
+    await opened(24 * 10, { cameBackDay1: true, cameBackDay7: true, cameBackWeek: true });
+    await opened(24 * 10, { cameBackWeek: true });
+    await opened(24 * 10);
+    await opened(72, { cameBackDay1: true, cameBackWeek: true });
+    // Too recent to tell: not in the "of" numbers.
+    await opened(30, { cameBackDay1: true, cameBackWeek: true });
+    // Never opened a pack: a signup, and nothing more.
+    await signup(dex, { hoursAgo: 24 * 10, cameBackDay1: true, cameBackWeek: true });
     expect(await numbers(dex)).toMatchObject({
-      signups: 4,
+      signups: 6,
+      firstPacks: 5,
       day1: 2,
-      day1Of: 3,
+      day1Of: 4,
+      week: 2,
       day7: 1,
-      day7Of: 1,
+      day7Of: 3,
     });
+  });
+
+  it('notes a return when the player plays', async () => {
+    const id = await signup(dan, { hoursAgo: 24 * 3 });
+    const returns = () =>
+      prisma.user.findUniqueOrThrow({
+        where: { id },
+        select: { cameBackDay1: true, cameBackDay7: true, cameBackWeek: true },
+      });
+    await notePlayed(id);
+    expect(await returns()).toEqual({
+      cameBackDay1: false,
+      cameBackDay7: false,
+      cameBackWeek: true,
+    });
+    await prisma.user.delete({ where: { id } });
   });
 
   it('counts players who finished a trade or a battle with a real player, once each', async () => {

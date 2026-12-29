@@ -143,10 +143,12 @@ model User {
   /// Where this player came from when they signed up ("reddit", "link:rarran",
   /// "direct": see `lib/visit-source.ts`). Null = joined before this was counted.
   signupSource          String?
-  /// Played on the day after signing up, and on the seventh day after it, in
-  /// their own time zone. Two yes/no answers, so no history of visits is kept.
+  /// Played on the day after signing up, on the seventh day after it, and on any
+  /// other day of that week, in their own time zone (see `lib/server/note-played.ts`).
+  /// Three yes/no answers, so no history of visits is kept.
   cameBackDay1          Boolean             @default(false)
   cameBackDay7          Boolean             @default(false)
+  cameBackWeek          Boolean             @default(false)
   /// Suspended by a moderator since then, until `suspendedUntil` (null = until
   /// lifted). A date in the past means the suspension is over: nothing clears it.
   suspendedAt           DateTime?

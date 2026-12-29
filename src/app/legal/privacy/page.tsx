@@ -73,9 +73,9 @@ export default function PrivacyPage() {
               the visits and first packs that come from each one per day. These are totals and do
               not say who visited. A pack opened before you have an account keeps where you came
               from (for example “Reddit”), and so does your account if you create one, with whether
-              you came back the next day and seven days later. We measure this ourselves, share it
-              with nobody and do not follow you on other sites (legitimate interest). You can object
-              by writing to us.
+              you played the next day, within a week and seven days later. We measure this
+              ourselves, share it with nobody and do not follow you on other sites (legitimate
+              interest). You can object by writing to us.
             </>,
             <>
               <strong>Emails:</strong> we email you to confirm your address, to reset your password

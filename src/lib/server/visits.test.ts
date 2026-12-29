@@ -32,16 +32,18 @@ describe('returnToRecord', () => {
     signupSource: 'reddit',
     cameBackDay1: false,
     cameBackDay7: false,
+    cameBackWeek: false,
   };
   const on = (day: number, change = {}) =>
     returnToRecord({ ...player, ...change }, new Date(`2027-01-${day}T08:00:00Z`));
 
-  it('notes the first and seventh day, once each', () => {
+  it('notes the first day, the seventh, and any day of the week, once each', () => {
     expect(on(10)).toBeNull();
-    expect(on(11)).toEqual({ cameBackDay1: true });
-    expect(on(11, { cameBackDay1: true })).toBeNull();
-    expect(on(12)).toBeNull();
-    expect(on(17)).toEqual({ cameBackDay7: true });
+    expect(on(11)).toEqual({ cameBackDay1: true, cameBackWeek: true });
+    expect(on(11, { cameBackDay1: true, cameBackWeek: true })).toBeNull();
+    expect(on(13)).toEqual({ cameBackWeek: true });
+    expect(on(13, { cameBackWeek: true })).toBeNull();
+    expect(on(17, { cameBackWeek: true })).toEqual({ cameBackDay7: true });
     expect(on(18)).toBeNull();
   });
   it('leaves accounts from before the measurement alone', () => {
@@ -56,7 +58,7 @@ describe('visitStats', () => {
       { source: 'reddit', kind: 'first_pack', _sum: { count: 20 } },
       { source: 'direct', kind: 'visit', _sum: { count: 5 } },
     ]);
-    const numbers = { ownPacks: 3, day1Of: 4, day1: 2, day7Of: 0, day7: 0, social: 1 };
+    const numbers = { ownPacks: 3, day1Of: 4, day1: 2, day7Of: 0, day7: 0, week: 0, social: 1 };
     db.$queryRaw.mockResolvedValue([
       { source: 'reddit', signups: 5, ...numbers },
       { source: 'ad:dex', signups: 3, ...numbers },
