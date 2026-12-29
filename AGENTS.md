@@ -329,3 +329,5 @@ One line each, newest last.
 - 2026-12-29: Wikipedia's own link list holds the boxes at the foot of a page, so Hitler "linked" to Bill Gates (both Time
   Person of the Year). Read links from the article's source (`readArticleLinks`). A busy Wikipedia search answers 200
   with only an `error`: require `query` in the schema, or an empty answer is cached as real.
+- 2026-12-29: the notification offer opens 1.2 s after any finished pack, and covered the "New packs unlocked" moment.
+  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).
