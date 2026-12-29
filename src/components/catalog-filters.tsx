@@ -149,7 +149,11 @@ export function CatalogFilterBar({
               : 'border-transparent bg-white/5 text-ink-muted hover:border-amber-500/40 hover:text-amber-600 dark:hover:text-amber-300',
           )}
         >
-          <Heart className="h-4 w-4" aria-hidden fill={wishlistOnly ? 'currentColor' : 'none'} />
+          <Heart
+            className={cn('h-4 w-4', wishlistOnly && 'text-amber-500 dark:text-amber-400')}
+            aria-hidden
+            fill={wishlistOnly ? 'currentColor' : 'none'}
+          />
           Wishlist
         </button>
       ) : (
