@@ -189,14 +189,8 @@ export async function browseCatalogue(options: {
       ).length;
     for (const { tier } of inside) countByRarity[tier] += 1;
   }
-  const candidates: { row: BrowseRow; tier: RarityTier }[] = [];
-  for (const tier of tiers) {
-    if (
-      options.sort === 'rarity' &&
-      after &&
-      tierOrder.indexOf(tier) < tierOrder.indexOf(after.tier)
-    )
-      continue;
+  type Candidate = { row: BrowseRow; tier: RarityTier };
+  const readTier = async (tier: RarityTier): Promise<Candidate[]> => {
     const key = after && (options.sort !== 'rarity' || tier === after.tier) ? after.key : null;
     const chunks = await prisma.$queryRawUnsafe<BrowseChunk[]>(
       `SELECT * FROM catalogue_browse_chunks WHERE snapshot_id=$1 AND sort=$2 AND rarity=$3
@@ -220,7 +214,18 @@ export async function browseCatalogue(options: {
       rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     }
     if (descending) rows.reverse();
-    for (const row of rows.slice(0, limit + 1)) candidates.push({ row, tier });
+    return rows.slice(0, limit + 1).map((row) => ({ row, tier }));
+  };
+  const candidates: Candidate[] = [];
+  if (options.sort === 'rarity') {
+    // Rarest first: once the page is full, the tiers below cannot appear on it, so they are not read.
+    for (const tier of tiers) {
+      if (after && tierOrder.indexOf(tier) < tierOrder.indexOf(after.tier)) continue;
+      candidates.push(...(await readTier(tier)));
+      if (candidates.length > limit) break;
+    }
+  } else {
+    candidates.push(...(await Promise.all(tiers.map(readTier))).flat());
   }
   candidates.sort((a, b) => {
     if (options.sort === 'rarity' && a.tier !== b.tier)

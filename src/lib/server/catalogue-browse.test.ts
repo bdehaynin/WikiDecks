@@ -89,6 +89,12 @@ describe('indexed catalog paging', () => {
     });
     expect(second?.articles[0]?.rarity).toBe('ULTRA_RARE');
   });
+  it('reads no rarity below the one that fills the page', async () => {
+    const page = await browseCatalogue({ q: '', rarities: [], sort: 'rarity', limit: 1 });
+    expect(page?.nextCursor).not.toBeNull();
+    // LEGENDARY fills the page, ULTRA_RARE shows that there is a next one.
+    expect(raw.mock.calls.map((call) => call[3])).toEqual(['LEGENDARY', 'ULTRA_RARE']);
+  });
   it('merges selected rarity streams in name order and rejects stale filter cursors', async () => {
     const first = await browseCatalogue({
       q: '',
