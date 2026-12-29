@@ -86,6 +86,7 @@ import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { MarketInsights } from '@/components/cards/market-insights';
+import { aRarityCard } from '@/lib/card-seo';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
 import { reportCardHref } from '@/lib/report-card';
@@ -504,7 +505,7 @@ export function CardDetailsModal({
   const shareCard = async () => {
     const outcome = await shareLink({
       title: `${card.displayTitle} · ${card.rarityLabel}`,
-      text: `${card.displayTitle}, a ${card.rarityLabel} card on WikiDecks`,
+      text: `${card.displayTitle}, ${aRarityCard(card.rarityLabel)} on WikiDecks`,
       url: buildCardShareUrl(window.location.origin, card.id),
     });
     if (outcome === 'copied') tell('Link copied. Anyone with it can see this card.', 'success');
