@@ -57,6 +57,8 @@ describe('readArticleLinks', () => {
   it('does not count a common word as a name, nor the subject itself', () => {
     const time = read('In [[Time (magazine)|Time]]. The first time, the last time.', 'X');
     expect(time.get('Time (magazine)')!.mentions).toBe(1);
+    const cricket = read('He made a [[Century (cricket)|century]]. A century ago, a century.', 'X');
+    expect(cricket.get('Century (cricket)')!.mentions).toBe(1);
     const slur = read('A banana. [[Banana (slur)|Another sense]]. Banana, banana.', 'Banana');
     expect(slur.get('Banana (slur)')!.mentions).toBe(1);
   });

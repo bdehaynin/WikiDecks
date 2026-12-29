@@ -171,7 +171,9 @@ export function readArticleLinks(wikitext: string, subject: string): ArticleLink
       if (anchor !== anchor.toLowerCase()) link.common = false;
       // Written small ("fruit"), it is a common word; written large ("Time"), only that counts.
       const plain = title.replace(/ \([^)]*\)$/, '');
-      if (anchor === anchor.toLowerCase()) link.names.add(plain.toLowerCase());
+      // A title with a note, "Century (cricket)", has a word of many meanings: written small it is
+      // not counted, or every "19th century" in the article on India would name it.
+      if (anchor === anchor.toLowerCase() && plain === title) link.names.add(plain.toLowerCase());
       link.names.add(plain);
       // "Macron" names Emmanuel Macron; "German" does not name the German Empire.
       if (anchor.length > 3 && plain.endsWith(` ${anchor}`)) link.names.add(anchor);
