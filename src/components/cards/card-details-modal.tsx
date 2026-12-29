@@ -724,7 +724,7 @@ export function CardDetailsModal({
               {tab === 'details' ? (
                 <>
                   {/* Each box is as wide as its content, so the value sits by its label. */}
-                  <dl className="flex flex-wrap gap-2">
+                  <dl className="flex flex-wrap justify-center gap-2">
                     <StatTile
                       label="Attack"
                       value={formatNumber(card.atk)}
