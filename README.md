@@ -940,7 +940,7 @@ curl -X POST localhost:3000/api/auth/register \
 Returns `201` with the created user, `400` for invalid input (or a missing bot
 token), `403` for a rejected bot challenge, `409` if the
 email or username is taken, or `429` past the per-IP registration budget
-(10 attempts / 10 minutes, with a `Retry-After` hint). New accounts start
+(200 forms and 50 new accounts per address every 10 minutes, with a `Retry-After` hint). New accounts start
 with **0 wikicoins** and a full 10-pack stockpile.
 
 All other auth endpoints (`/api/auth/signin`, `/api/auth/session`,
