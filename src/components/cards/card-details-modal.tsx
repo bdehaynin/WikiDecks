@@ -677,7 +677,7 @@ export function CardDetailsModal({
                       aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
                       title={wished ? 'Remove from wishlist' : 'Add to wishlist'}
                       // A heart, never a star: the star marks a favourite owned copy.
-                      className="flex h-9 w-9 items-center justify-center text-rose-500 dark:text-rose-400"
+                      className="flex h-9 w-9 items-center justify-center text-amber-500 dark:text-amber-400"
                     >
                       <Heart
                         className="h-7 w-7"
@@ -1246,21 +1246,30 @@ function PanelTab({
 function StatTile({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   const isAttack = label === 'Attack';
   return (
-    <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-surface-sunken px-2 py-1.5 ring-1 ring-surface-border sm:px-3">
-      <dt className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
+    // On a phone the label sits above the number: side by side, five digits cut it off.
+    <div
+      className={cn(
+        'relative flex min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl bg-gradient-to-br py-1.5 pl-[2.875rem] pr-2.5 ring-1 ring-inset sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:pr-3.5',
+        isAttack
+          ? 'from-red-500/20 to-orange-400/5 ring-red-500/25 dark:ring-red-400/25'
+          : 'from-blue-500/20 to-sky-400/5 ring-blue-500/25 dark:ring-blue-400/25',
+      )}
+    >
+      <dt className="text-xs font-medium leading-none text-ink-secondary sm:text-sm">
         <span
           aria-hidden
           className={cn(
-            'shrink-0',
-            isAttack ? 'text-red-500 dark:text-red-400' : 'text-blue-500 dark:text-blue-400',
+            'absolute left-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg bg-gradient-to-br text-white shadow-sm',
+            isAttack ? 'from-orange-500 to-red-600' : 'from-sky-500 to-blue-600',
           )}
         >
           {icon}
         </span>
-        {/* The narrowest phones have room for the icon and the number only. */}
-        <span className="truncate max-[359px]:sr-only">{label}</span>
+        {label}
       </dt>
-      <dd className="ml-auto font-mono text-sm font-bold tabular-nums text-ink">{value}</dd>
+      <dd className="font-display text-lg font-bold tabular-nums leading-none text-ink sm:text-xl">
+        {value}
+      </dd>
     </div>
   );
 }
