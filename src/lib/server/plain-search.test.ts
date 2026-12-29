@@ -55,24 +55,23 @@ describe('plainMatches', () => {
       .mockResolvedValueOnce([1, []] as never)
       .mockResolvedValueOnce([1, []] as never)
       .mockResolvedValueOnce([1, [{ id: 'avenue' }]] as never);
-    await expect(plainMatches('champs elysees', 'catalogue')).resolves.toEqual(['avenue']);
+    await expect(plainMatches('champs elysees')).resolves.toEqual(['avenue']);
   });
 
-  it('returns the cards found, in the catalogue or one list', async () => {
-    await expect(plainMatches('pokemon', 'catalogue')).resolves.toEqual(['card1']);
-    await expect(plainMatches('pokemon', { ownedBy: 'u1' })).resolves.toEqual(['card1']);
+  it('returns the cards found', async () => {
+    await expect(plainMatches('pokemon')).resolves.toEqual(['card1']);
   });
 
   it('asks nothing when it cannot help', async () => {
-    await expect(plainMatches('1984', 'catalogue')).resolves.toEqual([]);
-    await expect(plainMatches('東京', 'catalogue')).resolves.toEqual([]);
+    await expect(plainMatches('1984')).resolves.toEqual([]);
+    await expect(plainMatches('東京')).resolves.toEqual([]);
     expect(transaction).not.toHaveBeenCalled();
   });
 
   it('never fails the search it helps', async () => {
     transaction.mockRejectedValue(new Error('statement timeout'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    await expect(plainMatches('pokemon', 'auctions')).resolves.toEqual([]);
+    await expect(plainMatches('pokemon')).resolves.toEqual([]);
     expect(warn).toHaveBeenCalledOnce();
   });
 });

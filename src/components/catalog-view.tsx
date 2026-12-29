@@ -165,7 +165,7 @@ export function CatalogView({
 
   // On its own, so the session arriving reloads the list only when it filters by it.
   const wishedOnly = wishlistOnly && signedIn;
-  const canMatch = !wishlistOnly && debouncedSearch.trim() !== '';
+  const canMatch = debouncedSearch.trim() !== '';
   const load = useCallback(
     async (nextOffset: number, append: boolean) => {
       const id = ++requestId.current;

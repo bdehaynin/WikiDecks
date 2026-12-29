@@ -22,6 +22,10 @@ import { GET, POST } from './route';
 import { POST as postBid } from './[id]/bid/route';
 import { POST as postCancel } from './[id]/cancel/route';
 
+vi.mock('@/lib/server/scoped-search', async (original) => ({
+  ...(await original<object>()),
+  searchWithin: vi.fn(async (q: string | null) => (q ? ['c-2', 'c-1'] : null)),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/email-notices', () => ({
   emailAuctionNotice: vi.fn(),
@@ -162,12 +166,9 @@ describe('GET /api/auctions', () => {
   it('passes rarity and search into the card filter', async () => {
     mockedFindMany.mockResolvedValue([]);
     await GET(new Request('http://localhost/api/auctions?rarity=RARE&q=lovelace'));
-    const where = mockedFindMany.mock.calls[0]?.[0]?.where as {
-      card: { rarity: string; OR: unknown[] };
-    };
-    expect(where.card.rarity).toBe('RARE');
-    // Title, wiki title, snippet and collection name.
-    expect(where.card.OR).toHaveLength(4);
+    expect(mockedFindMany.mock.calls[0]?.[0]?.where).toMatchObject({
+      card: { rarity: 'RARE', id: { in: ['c-2', 'c-1'] } },
+    });
   });
 
   it('ignores an unknown rarity instead of filtering everything out', async () => {

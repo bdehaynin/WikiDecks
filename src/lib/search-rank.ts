@@ -54,6 +54,8 @@ export function titleFitter(search: string): (title: string) => TitleFit {
     }
     const plain = plainText(title);
     if (plain === wanted || withoutArticle(plain) === wanted) return 'exact';
+    // "spiderman" is "Spider-Man", "acdc" is "AC/DC".
+    if (plain.replaceAll(' ', '') === joined) return 'exact';
     const bare = plainText(title.replace(/\s*\([^()]*\)$/, ''));
     if (bare === wanted || withoutArticle(bare) === wanted) return 'named';
 
@@ -86,7 +88,30 @@ export interface Ranked {
   wikiTitle: string;
 }
 
-const score = (one: Ranked) => one.pageviews * WEIGHT[one.fit];
+/**
+ * The entries of a short list (sets, a player's cards) that a search means, in their own order: by a
+ * word of the name, else of the description, else by any letters of the name.
+ */
+export function matchNames<T>(
+  entries: readonly T[],
+  search: string,
+  nameOf: (entry: T) => string,
+  descriptionOf: (entry: T) => string = () => '',
+): T[] {
+  if (!typedText(search)) return [...entries];
+  const fitOf = titleFitter(search);
+  const holding = (textOf: (entry: T) => string) =>
+    entries.filter((entry) => fitOf(textOf(entry)) !== 'inside');
+  const named = holding(nameOf);
+  if (named.length) return named;
+  const described = holding(descriptionOf);
+  if (described.length) return described;
+  const letters = plainText(search);
+  return letters ? entries.filter((entry) => plainText(nameOf(entry)).includes(letters)) : [];
+}
+
+/** How much an answer weighs: how well it fits, and how many people read it. */
+export const score = (one: Ranked) => one.pageviews * WEIGHT[one.fit];
 
 /** Best answer first. */
 export function compareRanked(a: Ranked, b: Ranked): number {

@@ -135,7 +135,7 @@ export interface CollectionQuery {
   category?: string | null;
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
-  sort?: 'rarity' | 'name' | 'date-added' | 'favorites';
+  sort?: 'rarity' | 'name' | 'date-added' | 'favorites' | 'best';
   /** False leaves out the tags and sets of the filter menus, for later pages. */
   facets?: boolean;
   /** Page by pile, each with all its copies, instead of by copy. */
@@ -1140,7 +1140,7 @@ export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'recent' | 'lowest' | 'highest';
+  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'best';
   q?: string;
   limit?: number;
   offset?: number;
@@ -1725,6 +1725,8 @@ export interface SetCardView {
   power: number;
   owned: boolean;
   playable: boolean;
+  /** With a search: its place among the answers, 0 for the best. */
+  matchRank?: number;
 }
 
 export interface CollectionSetView {
@@ -2628,7 +2630,7 @@ export interface PublicInventoryQuery {
   categoryText?: string | null;
   /** Exact rarity tier (e.g. `RARE`), applied to the whole inventory. */
   rarity?: RarityTier | null;
-  sort?: 'rarity' | 'name' | 'date-added';
+  sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
   offset?: number;

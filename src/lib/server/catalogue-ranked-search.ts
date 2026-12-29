@@ -14,15 +14,16 @@ import { normalizedTitle } from '@/lib/catalogue-browse';
 import { computeAtk, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import {
   rankTitles,
+  score,
   titleFitter,
   worthShowing,
   type Ranked,
   type TitleFit,
 } from '@/lib/search-rank';
-import { cardSearch, searchesInside, typedText } from '@/lib/search-text';
+import { cardSearch, likeLiteral, plainText, searchesInside, typedText } from '@/lib/search-text';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse-chunks';
 import { withinTime } from './catalogue-search';
-import { plainMatches } from './plain-search';
+import { plainMatches, plainTitleSql } from './plain-search';
 
 /** Most cards one read brings: the most read ones. Past this the count shows a "+". */
 export const RANKED_LIMIT = 1_000;
@@ -32,6 +33,10 @@ const INSIDE_LIMIT = 200;
 const INDEX_CHUNKS = 12;
 /** The rarities whose titles can all be read in time: 200,000 cards of 4 million. */
 const POPULAR: readonly RarityTier[] = ['LEGENDARY', 'ULTRA_RARE', 'SUPER_RARE'];
+/** The rarities whose titles can all be compared letter by letter (0.3 s). */
+const FAMOUS: readonly RarityTier[] = ['LEGENDARY', 'ULTRA_RARE'];
+/** With an answer this good (see `score`), no famous title written another way is missing. */
+const GOOD_ANSWER = 15_000;
 /** The next pages of a search must hold the same cards. */
 const KEPT_MS = 60_000;
 const KEPT_SEARCHES = 50;
@@ -117,10 +122,27 @@ async function readOtherSpellings(
   typed: string,
   rarities: readonly RarityTier[],
 ): Promise<CardRow[]> {
-  const ids = await plainMatches(typed, 'catalogue');
+  const ids = await plainMatches(typed);
   if (!ids.length) return [];
   return prisma.$queryRaw<CardRow[]>`
     SELECT ${COLUMNS} FROM cards c WHERE c.id IN (${Prisma.join(ids)}) AND c.${among(rarities)}`;
+}
+
+/** Famous titles that match without their spaces and points: "acdc", "jrr tolkien", "jayz". */
+async function readJoined(typed: string, rarities: readonly RarityTier[]): Promise<CardRow[]> {
+  const joined = plainText(typed).replaceAll(' ', '');
+  const famous = FAMOUS.filter((tier) => rarities.includes(tier));
+  if (!searchesInside(joined) || !famous.length) return [];
+  const title = plainTitleSql(Prisma.sql`"displayTitle"`);
+  const rows = await withinTime(
+    () => prisma.$queryRaw<CardRow[]>`
+      SELECT ${COLUMNS} FROM (
+        SELECT id FROM cards WHERE ${among(famous)}
+          AND replace(${title}, ' ', '') LIKE ${`%${likeLiteral(joined)}%`} OFFSET 0
+      ) found JOIN cards c ON c.id = found.id
+      ORDER BY c.pageviews DESC LIMIT ${INSIDE_LIMIT}`,
+  );
+  return rows ?? [];
 }
 
 /** Cards with the letters anywhere in the title. */
@@ -206,6 +228,10 @@ async function search(
   add(words.rows);
   add(others);
   let capped = index.capped || words.capped;
+  const answered = [...found.values()].some(
+    (one) => one.fit !== 'inside' && score(one) >= GOOD_ANSWER,
+  );
+  if (!answered) add(await readJoined(typed, rarities));
 
   let fits = chosen ?? worthShowing([...found.values()]);
   if (fits.has('inside')) {

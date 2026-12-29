@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rankTitles, titleFitter, worthShowing, type Ranked } from './search-rank';
+import { matchNames, rankTitles, titleFitter, worthShowing, type Ranked } from './search-rank';
 
 /** What a search shows, in order. Readers as on the live site in December 2026. */
 function shown(search: string, titles: Record<string, number>): string[] {
@@ -29,7 +29,9 @@ describe('titleFitter', () => {
     ['rome', 'Google Chrome', 'inside'],
     ['pokemon', 'Pokémon Red', 'words'],
     ['spider man', 'Spider-Man in film', 'words'],
-    ['spiderman', 'Spider-Man', 'words'],
+    ['spiderman', 'Spider-Man', 'exact'],
+    ['spiderman', 'Spider-Man in film', 'words'],
+    ['jrr tolkien', 'J. R. R. Tolkien', 'exact'],
     ['mcdonalds', "McDonald's", 'exact'],
     ['rome total war', 'Rome: Total War', 'exact'],
     ['rome total war', 'Total War: Rome II', 'loose'],
@@ -80,5 +82,26 @@ describe('what a search shows', () => {
 
   it('keeps a short finished word apart from the names that start like it', () => {
     expect(shown('sun', { Sun: 90_000, 'Sunny Leone': 300_000 })).toEqual(['Sun']);
+  });
+});
+
+describe('matchNames', () => {
+  const find = (search: string) =>
+    matchNames(
+      [
+        { name: 'Earth sciences', about: 'Rocks and art' },
+        { name: 'Art museums', about: '' },
+        { name: 'Martial arts', about: '' },
+      ],
+      search,
+      (one) => one.name,
+      (one) => one.about,
+    ).map((one) => one.name);
+
+  it('goes by words of the name, then of the description, then by letters', () => {
+    expect(find('')).toHaveLength(3);
+    expect(find('art')).toEqual(['Art museums', 'Martial arts']);
+    expect(find('rock')).toEqual(['Earth sciences']);
+    expect(find('arth')).toEqual(['Earth sciences']);
   });
 });

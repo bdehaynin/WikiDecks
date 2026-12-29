@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({ prisma: { $queryRaw: vi.fn(), $queryRawUnsafe: vi.fn() } }));
 vi.mock('./catalogue-search', () => ({ withinTime: vi.fn((query: () => unknown) => query()) }));
-vi.mock('./plain-search', () => ({ plainMatches: vi.fn() }));
+vi.mock('./plain-search', () => ({ plainMatches: vi.fn(), plainTitleSql: vi.fn() }));
 
 import { prisma } from '@/lib/prisma';
 import { RANKED_LIMIT, rankedSearch, wordPatterns } from './catalogue-ranked-search';
@@ -38,6 +38,16 @@ describe('rankedSearch', () => {
     expect(reads).toHaveBeenCalledTimes(before);
   });
 
+  it('compares famous titles letter by letter when no good answer was found', async () => {
+    reads.mockResolvedValueOnce([card('ACDC Lane', 900)] as never);
+    reads.mockResolvedValueOnce([card('AC/DC', 196_000, 'LEGENDARY')] as never);
+    expect(await titles('acdc', [], null)).toEqual(['AC/DC', 'ACDC Lane']);
+    reads.mockClear();
+    reads.mockResolvedValueOnce([card('Napoleon', 336_000, 'LEGENDARY')] as never);
+    expect(await titles('napol', [], null)).toEqual(['Napoleon']);
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   it('fails without keeping the failure', async () => {
     reads.mockRejectedValueOnce(new Error('down'));
     await expect(rankedSearch('beatles', [], null)).rejects.toThrow('down');
@@ -47,8 +57,8 @@ describe('rankedSearch', () => {
 
   it('asks for whole words only when look-alikes took all the room', async () => {
     const lookAlikes = Array.from({ length: RANKED_LIMIT - 1 }, (_, n) => card(`Romero ${n}`));
-    reads.mockResolvedValueOnce([card('Rome', 100), ...lookAlikes] as never);
-    reads.mockResolvedValueOnce([card('Rome', 100), card('Treaty of Rome')] as never);
+    reads.mockResolvedValueOnce([card('Rome', 100_000), ...lookAlikes] as never);
+    reads.mockResolvedValueOnce([card('Rome', 100_000), card('Treaty of Rome')] as never);
     const found = await rankedSearch('rome', [], null);
     expect(found.articles.map((one) => one.wikiTitle)).toEqual(['Rome', 'Treaty of Rome']);
     expect(found.capped).toBe(false);

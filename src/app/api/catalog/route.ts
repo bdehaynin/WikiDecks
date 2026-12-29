@@ -35,6 +35,7 @@ import { cardSearch, searchesInside, typedText } from '@/lib/search-text';
 import { titleStartsWith, titleStartsWithSql, withinTime } from '@/lib/server/catalogue-search';
 import { rankedSearch } from '@/lib/server/catalogue-ranked-search';
 import { plainMatches } from '@/lib/server/plain-search';
+import { inFoundOrder, searchWithin } from '@/lib/server/scoped-search';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -226,16 +227,13 @@ export async function GET(request: Request) {
         ? await rankedSearch(typed, rarities, null)
         : { articles: [], capped: false };
     const isRanked = ranked.articles.length > 0;
-    const plain = isRanked
-      ? []
-      : await plainMatches(
-          searchParams.get('q'),
-          wishlistOnly && userId ? { wishedBy: userId } : 'catalogue',
-        );
+    const wished = wishlistOnly && userId ? await searchWithin(typed, { wishedBy: userId }) : null;
+    const plain = isRanked || wished ? [] : await plainMatches(searchParams.get('q'));
     const where: Prisma.CardWhereInput = {
       ...(rarities.length ? { rarity: { in: rarities } } : {}),
       ...(wishlistOnly && userId ? { profileWantedBy: { some: { userId } } } : {}),
-      ...(search
+      ...(wished ? { wikiTitle: { in: wished } } : {}),
+      ...(search && !wished
         ? {
             OR: !searchesInside(search)
               ? [...titleStart, ...(plain.length ? [{ id: { in: plain } }] : [])]
@@ -256,8 +254,21 @@ export async function GET(request: Request) {
           where: { wikiTitle: { in: page } },
           select: CARD_FACE_SELECT,
         });
-        const place = new Map(page.map((title, index) => [title, index]));
-        return cards.sort((a, b) => place.get(a.wikiTitle)! - place.get(b.wikiTitle)!);
+        return inFoundOrder(cards, page, (card) => card.wikiTitle);
+      }
+      if (wished && sort === 'best') {
+        const matching = await prisma.card.findMany({
+          where,
+          select: { id: true, wikiTitle: true },
+        });
+        const page = inFoundOrder(matching, wished, (card) => card.wikiTitle)
+          .slice(offset, offset + limit)
+          .map((card) => card.wikiTitle);
+        const cards = await prisma.card.findMany({
+          where: { wikiTitle: { in: page } },
+          select: CARD_FACE_SELECT,
+        });
+        return inFoundOrder(cards, page, (card) => card.wikiTitle);
       }
       const ids =
         search || wishlistOnly || !Object.hasOwn(SORT_ORDERS, sort)

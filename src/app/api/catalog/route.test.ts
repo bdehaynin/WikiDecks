@@ -15,6 +15,10 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { catalogueRarityCounts } from '@/lib/server/catalogue-counts';
 import { countUnplayableWishes, linkWishlistCards } from '@/lib/server/wishlist-links';
 
+vi.mock('@/lib/server/scoped-search', () => ({
+  searchWithin: vi.fn(async (q: string) => (q ? ['Moon', 'Full moon'] : null)),
+  inFoundOrder: (rows: unknown[]) => rows,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
@@ -95,7 +99,7 @@ describe('GET /api/catalog paging', () => {
         where: {
           rarity: { in: ['LEGENDARY'] },
           profileWantedBy: { some: { userId: 'user-1' } },
-          OR: expect.any(Array),
+          wikiTitle: { in: ['Moon', 'Full moon'] },
         },
       }),
     );

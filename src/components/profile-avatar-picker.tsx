@@ -17,7 +17,7 @@ import { useMemo, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 
 import { avatarObjectPosition } from '@/lib/avatar';
-import { plainText } from '@/lib/search-text';
+import { matchNames } from '@/lib/search-rank';
 import type { RarityTier } from '@/lib/scoring';
 import { cn } from '@/lib/cn';
 import { blockTouchMenu } from '@/lib/touch-menu';
@@ -60,13 +60,16 @@ export function ProfileAvatarPickerModal({
 }) {
   const [query, setQuery] = useState('');
 
-  const filtered = useMemo(() => {
-    const q = plainText(query);
-    if (!q) return cards;
-    return cards.filter(
-      (card) => plainText(card.displayTitle).includes(q) || plainText(card.snippet).includes(q),
-    );
-  }, [cards, query]);
+  const filtered = useMemo(
+    () =>
+      matchNames(
+        cards,
+        query,
+        (card) => card.displayTitle,
+        (card) => card.snippet,
+      ),
+    [cards, query],
+  );
 
   return (
     <ModalShell title="Profile photo" onClose={onClose} wide sheet>

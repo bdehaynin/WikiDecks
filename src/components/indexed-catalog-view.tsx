@@ -200,8 +200,11 @@ export function IndexedCatalogView({
   const requestId = useRef(0);
   const openingId = useRef(0);
   const needsSignIn = wishlistOnly && status === 'unauthenticated';
-  const effectiveSort = catalogIndexSort(sort, wishlistOnly ? '' : q);
-  const canMatch = !wishlistOnly && q.trim() !== '';
+  const canMatch = q.trim() !== '';
+  const effectiveSort =
+    wishlistOnly && canMatch && sort === 'best'
+      ? 'best'
+      : catalogIndexSort(sort, wishlistOnly ? '' : q);
   const load = useCallback(
     async (cursor: string | null = null) => {
       const id = ++requestId.current;
@@ -375,7 +378,7 @@ export function IndexedCatalogView({
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
               { value: 'name-desc', label: 'Name: Z–A' },
-              ...(!canMatch
+              ...(!canMatch || wishlistOnly
                 ? ([
                     { value: 'atk-desc', label: 'Attack: highest first' },
                     { value: 'atk-asc', label: 'Attack: lowest first' },
