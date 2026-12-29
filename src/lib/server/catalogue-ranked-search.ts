@@ -332,7 +332,9 @@ async function readMeanings(typed: string, snapshotId: string | null): Promise<M
   if (nicknameOf(typed)) return known.map((text) => ({ text, guessed: false }));
   const { articles } = await answersTo(typed, [], snapshotId);
   const good = articles.filter((one) => one.fit !== 'inside' && score(one) >= GOOD_ANSWER);
-  if (good.some((one) => one.fit === 'exact' || one.fit === 'named')) return [];
+  if (good.some((one) => one.fit === 'exact')) return [];
+  // "FBI (TV series)" is no reason to leave out the bureau itself.
+  if (!ABBREVIATION.test(typed) && good.some((one) => one.fit === 'named')) return [];
 
   const same: Meaning[] = [];
   for (const text of known) {

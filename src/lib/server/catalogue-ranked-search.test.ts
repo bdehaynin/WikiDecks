@@ -126,6 +126,13 @@ describe('what a search means', () => {
     reads.mockResolvedValueOnce([card('Central Intelligence Agency', 80_000)] as never);
     vi.mocked(redirectOf).mockResolvedValueOnce('Central Intelligence Agency');
     expect(await titles('cia', [], null)).toEqual(['Central Intelligence Agency']);
+    reads.mockResolvedValueOnce([card('FBI (TV series)', 90_000)] as never);
+    reads.mockResolvedValueOnce([card('Federal Bureau of Investigation', 80_000)] as never);
+    vi.mocked(redirectOf).mockResolvedValueOnce('Federal Bureau of Investigation');
+    expect(await titles('fbi', [], null)).toEqual([
+      'Federal Bureau of Investigation',
+      'FBI (TV series)',
+    ]);
   });
 
   it('corrects a misspelling, but not a word that is in a title', async () => {
