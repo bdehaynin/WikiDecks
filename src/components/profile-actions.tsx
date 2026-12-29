@@ -134,7 +134,7 @@ export function ProfileActions({
 
   return (
     <div
-      className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+      className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>:first-child:nth-last-child(odd)]:col-span-2"
       aria-label={`Actions for ${username}`}
     >
       {canChallenge ? (
