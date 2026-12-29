@@ -30,10 +30,11 @@ function cameBack(part: number, whole: number, signups: number): string {
 
 const COLUMNS: ReadonlyArray<{ label: string; value: (row: SourceNumbers) => string }> = [
   { label: 'Visits', value: (row) => formatNumber(row.visits) },
-  { label: 'Tried a pack', value: (row) => formatNumber(row.firstPacks) },
+  { label: 'Opened a pack', value: (row) => formatNumber(row.firstPacks) },
   { label: 'Signed up', value: (row) => formatNumber(row.signups) },
   { label: 'Back the next day', value: (row) => cameBack(row.day1, row.day1Of, row.signups) },
   { label: 'Back a week later', value: (row) => cameBack(row.day7, row.day7Of, row.signups) },
+  { label: 'Played with someone', value: (row) => formatNumber(row.social) },
 ];
 
 function Step({
@@ -154,16 +155,16 @@ export default async function AdminVisitsPage({
             value={formatNumber(total.visits)}
           />
           <Step
-            label="Tried a pack"
-            explained="They opened the free pack before signing up."
+            label="Opened a pack"
+            explained="They opened their first pack, before or after signing up."
             value={formatNumber(total.firstPacks)}
             detail={shareOfVisits(total.firstPacks, total.visits)}
           />
           <Step
             label="Signed up"
             explained={
-              total.signups > 0
-                ? `They created an account. ${formatNumber(total.opened)} of ${formatNumber(total.signups)} opened a pack with it${paidSignups > 0 ? `, and ${formatNumber(paidSignups)} came from a link you paid for` : ''}.`
+              paidSignups > 0
+                ? `They created an account. ${formatNumber(paidSignups)} of them came from a link you paid for.`
                 : 'They created an account.'
             }
             value={formatNumber(total.signups)}
@@ -182,6 +183,14 @@ export default async function AdminVisitsPage({
             back={total.day7}
             of={total.day7Of}
             wait={8}
+          />
+          <Step
+            label="Played with someone"
+            explained="They finished a trade or a battle with another real player."
+            value={formatNumber(total.social)}
+            detail={
+              total.signups > 0 ? `of ${formatNumber(total.signups)} who signed up` : undefined
+            }
           />
         </ol>
       </section>

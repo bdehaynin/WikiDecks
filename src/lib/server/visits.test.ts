@@ -56,15 +56,21 @@ describe('visitStats', () => {
       { source: 'reddit', kind: 'first_pack', _sum: { count: 20 } },
       { source: 'direct', kind: 'visit', _sum: { count: 5 } },
     ]);
-    const numbers = { opened: 3, day1Of: 4, day1: 2, day7Of: 0, day7: 0 };
+    const numbers = { ownPacks: 3, day1Of: 4, day1: 2, day7Of: 0, day7: 0, social: 1 };
     db.$queryRaw.mockResolvedValue([
       { source: 'reddit', signups: 5, ...numbers },
       { source: 'ad:dex', signups: 3, ...numbers },
     ]);
     const stats = await visitStats(30);
     expect(stats.sources.map((row) => row.source)).toEqual(['reddit', 'ad:dex', 'direct']);
-    expect(stats.sources[0]).toMatchObject({ visits: 40, firstPacks: 20, signups: 5 });
-    expect(stats.total).toMatchObject({ visits: 45, firstPacks: 20, signups: 8, day1: 4 });
+    expect(stats.sources[0]).toMatchObject({ visits: 40, firstPacks: 23, signups: 5 });
+    expect(stats.total).toMatchObject({
+      visits: 45,
+      firstPacks: 26,
+      signups: 8,
+      day1: 4,
+      social: 2,
+    });
     expect(stats.unpaidSignups).toBe(5);
   });
 });

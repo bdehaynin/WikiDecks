@@ -76,7 +76,7 @@ export async function claimGuestPack(
       });
       await markFirstPulls(tx, userId, slots, now);
       await tx.userCard.createMany({ data: copies.data });
-      await recordPackOpening(tx, userId);
+      await recordPackOpening(tx, userId, 'guest');
       return slots.length;
     });
   } catch (error) {

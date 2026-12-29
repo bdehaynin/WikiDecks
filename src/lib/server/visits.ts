@@ -2,12 +2,13 @@
  * lib/server/visits.ts
  * ---------------------------------------------------------------------------
  * Counts visits per source, and works out what each source is worth: how many
- * of its visitors signed up, opened a pack and came back.
+ * of its visitors opened a pack, signed up, came back and played with others.
  */
 
 import { cookies } from 'next/headers';
 
 import { prisma } from '@/lib/prisma';
+import { GUEST_PACK_KEY } from '@/lib/server/guild-activity';
 import {
   calendarDaysBetween,
   DIRECT,
@@ -72,16 +73,16 @@ export function returnToRecord(
 export interface SourceNumbers {
   source: string;
   visits: number;
-  /** Packs opened without an account. */
+  /** People who opened a first pack, before or after signing up. */
   firstPacks: number;
   signups: number;
-  /** Signups who opened a pack with their account. */
-  opened: number;
   /** Signups old enough for the day to be over, and how many of them came back on it. */
   day1Of: number;
   day1: number;
   day7Of: number;
   day7: number;
+  /** Signups who finished a trade or a battle with another real player. */
+  social: number;
 }
 
 export interface VisitStats {
@@ -95,11 +96,11 @@ const COLUMNS = [
   'visits',
   'firstPacks',
   'signups',
-  'opened',
   'day1Of',
   'day1',
   'day7Of',
   'day7',
+  'social',
 ] as const;
 
 function noNumbers(source: string): SourceNumbers {
@@ -108,11 +109,11 @@ function noNumbers(source: string): SourceNumbers {
     visits: 0,
     firstPacks: 0,
     signups: 0,
-    opened: 0,
     day1Of: 0,
     day1: 0,
     day7Of: 0,
     day7: 0,
+    social: 0,
   };
 }
 
@@ -129,12 +130,41 @@ export async function visitStats(
       where: { day: { gt: since }, source: { not: TEST_SOURCE } },
       _sum: { count: true },
     }),
-    prisma.$queryRaw<Array<Omit<SourceNumbers, 'visits' | 'firstPacks'>>>`
+    // "ownPacks": players whose first pack was opened with their account. Bought, themed
+    // and monthly packs leave a purchase, the others a `recordPackOpening` row. A pack
+    // opened before signing up is left out: "first_pack" above already counts it.
+    prisma.$queryRaw<Array<Omit<SourceNumbers, 'visits' | 'firstPacks'> & { ownPacks: number }>>`
+      WITH "real" AS (
+        SELECT "id" FROM "users" WHERE NOT "isBot" AND NOT "isHouse"
+      )
       SELECT "signupSource" AS "source",
         COUNT(*)::int AS "signups",
-        COUNT(*) FILTER (WHERE EXISTS (
+        COUNT(*) FILTER (WHERE (EXISTS (
           SELECT 1 FROM "pack_purchases" p WHERE p."userId" = u."id"
-        ))::int AS "opened",
+        ) OR EXISTS (
+          SELECT 1 FROM "player_activities" a
+          WHERE a."userId" = u."id" AND a."kind" = 'PACK' AND a."createdAt" > ${since}
+        )) AND NOT EXISTS (
+          SELECT 1 FROM "player_activities" a
+          WHERE a."userId" = u."id" AND a."kind" = 'PACK' AND a."createdAt" > ${since}
+            AND starts_with(a."sourceKey", ${GUEST_PACK_KEY})
+        ))::int AS "ownPacks",
+        COUNT(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM "trades" t JOIN "real" r ON r."id" = t."receiverId"
+          WHERE t."senderId" = u."id" AND t."status" = 'ACCEPTED'
+        ) OR EXISTS (
+          SELECT 1 FROM "trades" t JOIN "real" r ON r."id" = t."senderId"
+          WHERE t."receiverId" = u."id" AND t."status" = 'ACCEPTED'
+        ) OR EXISTS (
+          SELECT 1 FROM "wiki_battles" b JOIN "real" r ON r."id" = b."opponentId"
+          WHERE b."challengerId" = u."id" AND b."counted"
+        ) OR EXISTS (
+          SELECT 1 FROM "wiki_battles" b JOIN "real" r ON r."id" = b."challengerId"
+          WHERE b."opponentId" = u."id" AND b."counted"
+        ) OR EXISTS (
+          SELECT 1 FROM "wiki_parties" g JOIN "real" r ON r."id" = ANY(g."memberIds")
+          WHERE g."memberIds" @> ARRAY[u."id"] AND g."status" = 'finished' AND r."id" <> u."id"
+        ))::int AS "social",
         COUNT(*) FILTER (WHERE u."createdAt" <= ${new Date(now.getTime() - 2 * DAY_MS)})::int AS "day1Of",
         COUNT(*) FILTER (WHERE u."cameBackDay1" AND u."createdAt" <= ${new Date(now.getTime() - 2 * DAY_MS)})::int AS "day1",
         COUNT(*) FILTER (WHERE u."createdAt" <= ${new Date(now.getTime() - 8 * DAY_MS)})::int AS "day7Of",
@@ -156,7 +186,10 @@ export async function visitStats(
   for (const { source, kind, _sum } of visits) {
     row(source)[kind === 'first_pack' ? 'firstPacks' : 'visits'] += _sum.count ?? 0;
   }
-  for (const numbers of signups) Object.assign(row(numbers.source), numbers);
+  for (const { ownPacks, ...numbers } of signups) {
+    const known = row(numbers.source);
+    Object.assign(known, numbers, { firstPacks: known.firstPacks + ownPacks });
+  }
 
   const sources = [...bySource.values()].sort(
     (a, b) => b.signups - a.signups || b.visits - a.visits || a.source.localeCompare(b.source),
