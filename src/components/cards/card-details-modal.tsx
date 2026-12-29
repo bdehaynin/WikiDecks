@@ -723,8 +723,8 @@ export function CardDetailsModal({
               {tab === 'market' ? findOnMarket : null}
               {tab === 'details' ? (
                 <>
-                  {/* Stats grid */}
-                  <dl className="grid grid-cols-2 gap-2">
+                  {/* Each box is as wide as its content, so the value sits by its label. */}
+                  <dl className="flex flex-wrap gap-2">
                     <StatTile
                       label="Attack"
                       value={formatNumber(card.atk)}
@@ -1246,30 +1246,21 @@ function PanelTab({
 function StatTile({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   const isAttack = label === 'Attack';
   return (
-    // On a phone the label sits above the number: side by side, five digits cut it off.
-    <div
-      className={cn(
-        'relative flex min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl bg-gradient-to-br py-1.5 pl-[2.875rem] pr-2.5 ring-1 ring-inset sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:pr-3.5',
-        isAttack
-          ? 'from-red-500/20 to-orange-400/5 ring-red-500/25 dark:ring-red-400/25'
-          : 'from-blue-500/20 to-sky-400/5 ring-blue-500/25 dark:ring-blue-400/25',
-      )}
-    >
-      <dt className="text-xs font-medium leading-none text-ink-secondary sm:text-sm">
+    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-surface-sunken px-2.5 py-1.5 ring-1 ring-surface-border">
+      <dt className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
         <span
           aria-hidden
           className={cn(
-            'absolute left-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg bg-gradient-to-br text-white shadow-sm',
-            isAttack ? 'from-orange-500 to-red-600' : 'from-sky-500 to-blue-600',
+            'shrink-0',
+            isAttack ? 'text-red-500 dark:text-red-400' : 'text-blue-500 dark:text-blue-400',
           )}
         >
           {icon}
         </span>
-        {label}
+        {/* The narrowest phones have room for the icon and the number only. */}
+        <span className="max-[359px]:sr-only">{label}</span>
       </dt>
-      <dd className="font-display text-lg font-bold tabular-nums leading-none text-ink sm:text-xl">
-        {value}
-      </dd>
+      <dd className="text-sm font-bold tabular-nums text-ink">{value}</dd>
     </div>
   );
 }
