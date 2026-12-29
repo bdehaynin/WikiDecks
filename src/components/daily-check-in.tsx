@@ -33,7 +33,6 @@ import { serverNow } from '@/lib/server-clock';
 import { DAILY_STREAK_REWARDS } from '@/lib/daily-streak';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
-import { formatClock, nextUtcDay } from '@/lib/format';
 import { CardDetailsModal } from './cards/card-details-modal';
 import { claimOrigin, flyCoins } from './coin-flight';
 import { ModalShell } from './modal-shell';
@@ -43,11 +42,6 @@ import { WikiCard } from './wiki-card';
 
 /** Marks the button the coins fly from (see `coin-flight.ts`). */
 const CLAIM_ID = 'daily-check-in';
-
-/** Local time of the next UTC midnight, when a new check-in opens. */
-export function nextCheckInTime(now: Date = new Date()): string {
-  return formatClock(nextUtcDay(now));
-}
 
 export function DailyCheckInChip() {
   const { data: session, status } = useSession();
@@ -172,16 +166,14 @@ export function DailyCheckInPanel({
         <StreakTrack streak={status.streak} claimedToday={status.claimedToday} />
 
         {status.claimedToday ? (
-          <div role="status" className="space-y-0.5 text-center">
-            {earned ? (
-              <p className="text-lg font-bold text-amber-700 motion-safe:animate-answer-pop dark:text-amber-300">
-                {earned.day === 7 ? 'Week complete! ' : ''}+{earned.coins} WikiCoins
-              </p>
-            ) : null}
-            <p className="text-sm text-ink-secondary">
-              Next: +{status.nextReward} WikiCoins at {nextCheckInTime()}
+          earned ? (
+            <p
+              role="status"
+              className="text-center text-lg font-bold text-amber-700 motion-safe:animate-answer-pop dark:text-amber-300"
+            >
+              {earned.day === 7 ? 'Week complete! ' : ''}+{earned.coins} WikiCoins
             </p>
-          </div>
+          ) : null
         ) : (
           <div className="space-y-2">
             {/* Only on the day it matters: the streak looks lost, and is not. */}

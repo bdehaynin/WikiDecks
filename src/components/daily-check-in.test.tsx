@@ -101,14 +101,14 @@ describe('DailyCheckInPanel', () => {
     );
   });
 
-  it('says when today is done', () => {
+  it('has nothing left to press once today is done', () => {
     render(
       <DailyCheckInPanel
         view={{ ...view, status: { ...view.status, claimedToday: true, nextDay: 4 } }}
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByText(/^Next: \+15 WikiCoins at /)).toBeTruthy();
+    expect(screen.getByLabelText('Day 2: 10 WikiCoins, done')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Check in/ })).toBeNull();
   });
 });
