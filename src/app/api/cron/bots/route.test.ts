@@ -8,18 +8,18 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { botsEnabled, runBotActivity, runDailyBotTick } from '@/lib/server/bots';
+import { botsEnabled, runDailyBotMarket, runDailyBotTick } from '@/lib/server/bots';
 import { GET, POST } from './route';
 
 vi.mock('@/lib/server/bots', () => ({
   botsEnabled: vi.fn(() => true),
   runDailyBotTick: vi.fn(async () => ({ skipped: 'already_ran' })),
-  runBotActivity: vi.fn(async () => ({ skipped: null, created: 0, listed: 2 })),
+  runDailyBotMarket: vi.fn(async () => ({ skipped: null, created: 0, listed: 2 })),
 }));
 
 const mockedEnabled = vi.mocked(botsEnabled);
 const mockedDaily = vi.mocked(runDailyBotTick);
-const mockedActivity = vi.mocked(runBotActivity);
+const mockedActivity = vi.mocked(runDailyBotMarket);
 
 function tick(method: 'GET' | 'POST', secret?: string): Request {
   const headers: Record<string, string> = {};
