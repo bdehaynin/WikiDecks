@@ -14,8 +14,14 @@ describe('LinkedCardsSection', () => {
       total: 14,
       owned: 1,
       cards: [
-        { id: 'n', displayTitle: 'Nepal', rarity: 'RARE', direction: 'both', owned: true },
-        { id: 'k', displayTitle: 'K2', rarity: 'COMMON', direction: 'out', owned: false },
+        { id: 'n', displayTitle: 'Nepal', rarity: 'RARE', owned: true },
+        { id: 'k', displayTitle: 'K2', rarity: 'COMMON', owned: false },
+        ...Array.from({ length: 12 }, (_, i) => ({
+          id: `m${i}`,
+          displayTitle: `Mountain ${i}`,
+          rarity: 'COMMON' as const,
+          owned: false,
+        })),
       ],
     });
     render(<LinkedCardsSection cardId="everest" />);
@@ -27,9 +33,11 @@ describe('LinkedCardsSection', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Nepal')).toBeTruthy();
-    expect(screen.getByText(/\+10% attack/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Nepal/ }).getAttribute('href')).toBe('/card/n');
-    expect(screen.getByText(/12 more linked cards/)).toBeTruthy();
+    expect(screen.getAllByRole('link')).toHaveLength(12);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(screen.getAllByRole('link')).toHaveLength(14);
+    expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
   });
 
   it('stays out of the way when nothing links or the lookup fails', async () => {
