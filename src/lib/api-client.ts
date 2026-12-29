@@ -2474,8 +2474,9 @@ export function updateUsername(username: string): Promise<{ username: string }> 
   });
 }
 
+/** `best`: the best match for `q` first, without titles that only hold its letters. */
 export type CatalogueSort =
-  'rarity' | 'name-asc' | 'name-desc' | 'atk-desc' | 'atk-asc' | 'def-desc' | 'def-asc';
+  'best' | 'rarity' | 'name-asc' | 'name-desc' | 'atk-desc' | 'atk-asc' | 'def-desc' | 'def-asc';
 
 export interface CatalogueQuery {
   q?: string;

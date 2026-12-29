@@ -5,7 +5,7 @@
  *
  * Public (no session): the catalogue is the game's shop window. Filters
  * mirror the collection semantics - rarity exact-match, `q` across title,
- * wiki title and snippet - with per-rarity counts so the UI can render the
+ * wiki title and snippet, or the best matches first with `sort=best` - with per-rarity counts so the UI can render the
  * ladder at a glance.
  */
 
@@ -33,6 +33,7 @@ import {
 } from '@/lib/scoring';
 import { cardSearch, searchesInside, typedText } from '@/lib/search-text';
 import { titleStartsWith, titleStartsWithSql, withinTime } from '@/lib/server/catalogue-search';
+import { rankedSearch } from '@/lib/server/catalogue-ranked-search';
 import { plainMatches } from '@/lib/server/plain-search';
 
 export const runtime = 'nodejs';
@@ -219,10 +220,18 @@ export async function GET(request: Request) {
         console.warn('[catalog] wishlist linking failed:', error);
       }
     }
-    const plain = await plainMatches(
-      searchParams.get('q'),
-      wishlistOnly && userId ? { wishedBy: userId } : 'catalogue',
-    );
+    // The cards that answer the search, best first. With none, the descriptions are searched below.
+    const ranked =
+      search && sort === 'best' && !wishlistOnly
+        ? await rankedSearch(typed, rarities, null)
+        : { articles: [], capped: false };
+    const isRanked = ranked.articles.length > 0;
+    const plain = isRanked
+      ? []
+      : await plainMatches(
+          searchParams.get('q'),
+          wishlistOnly && userId ? { wishedBy: userId } : 'catalogue',
+        );
     const where: Prisma.CardWhereInput = {
       ...(rarities.length ? { rarity: { in: rarities } } : {}),
       ...(wishlistOnly && userId ? { profileWantedBy: { some: { userId } } } : {}),
@@ -241,6 +250,15 @@ export async function GET(request: Request) {
     };
 
     const readPage = async () => {
+      if (isRanked) {
+        const page = ranked.articles.slice(offset, offset + limit).map((card) => card.wikiTitle);
+        const cards = await prisma.card.findMany({
+          where: { wikiTitle: { in: page } },
+          select: CARD_FACE_SELECT,
+        });
+        const place = new Map(page.map((title, index) => [title, index]));
+        return cards.sort((a, b) => place.get(a.wikiTitle)! - place.get(b.wikiTitle)!);
+      }
       const ids =
         search || wishlistOnly || !Object.hasOwn(SORT_ORDERS, sort)
           ? null
@@ -264,13 +282,21 @@ export async function GET(request: Request) {
       if (wishlistOnly || !search) return page(where);
       return (
         (await withinTime(() => page(where))) ??
-        (await withinTime(() => page(where), true)) ??
+        (await withinTime(() => page(where), 'inOrder')) ??
         page({ ...where, OR: titleStart })
       );
     };
     const [rows, tally] = await Promise.all([
       offset > MAX_CATALOGUE_OFFSET ? [] : readPage(),
-      countMatches(where, { search, titleStart: titleStartSql, plain, wishlistOnly, rarities }),
+      isRanked
+        ? {
+            counts: RARITY_TIERS.map((rarity) => ({
+              rarity,
+              count: ranked.articles.filter((card) => card.rarity === rarity).length,
+            })),
+            capped: ranked.capped,
+          }
+        : countMatches(where, { search, titleStart: titleStartSql, plain, wishlistOnly, rarities }),
     ]);
     // Not counted in time: the cards read so far, and more when the page is full.
     const { counts, capped } = tally ?? {

@@ -329,3 +329,6 @@ One line each, newest last.
 - 2026-12-29: Wikipedia's own link list holds the boxes at the foot of a page, so Hitler "linked" to Bill Gates (both Time
   Person of the Year). Read links from the article's source (`readArticleLinks`). A busy Wikipedia search answers 200
   with only an `error`: require `query` in the schema, or an empty answer is cached as real.
+- 2026-12-29: a word search (`~*`) with `ORDER BY pageviews LIMIT` made PostgreSQL walk the cards by views: 11 s for "cat"
+  against 1 s. Run it through `withinTime(query, 'textIndex')`. Titles of Super Rare and up are all read in 0.1 s
+  from the rarity index, which serves words too short or too common for the text index.

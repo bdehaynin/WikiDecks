@@ -2,7 +2,9 @@
 import type { PurchasedCard } from './api-client';
 import type { RarityTier } from './scoring';
 
-export type IndexedCatalogueSort = 'rarity' | 'name-asc' | 'name-desc' | 'atk-asc' | 'atk-desc';
+/** `best` is the best match first; without a search it is by rarity. */
+export type IndexedCatalogueSort =
+  'best' | 'rarity' | 'name-asc' | 'name-desc' | 'atk-asc' | 'atk-desc';
 export interface IndexedCatalogueArticle {
   pageId: number;
   wikiTitle: string;
@@ -15,6 +17,8 @@ export interface IndexedCatalogueArticle {
 export interface IndexedCataloguePage {
   articles: IndexedCatalogueArticle[];
   totalCount: number;
+  /** A search found more than totalCount. */
+  totalCountCapped?: boolean;
   countByRarity: Record<RarityTier, number>;
   nextCursor: string | null;
   snapshotId: string;

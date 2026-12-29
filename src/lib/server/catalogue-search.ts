@@ -54,21 +54,25 @@ export async function takeSearchTurn<T, B>(search: () => Promise<T>, busy: B): P
 }
 
 /**
- * Runs one read with a time limit; null when it ran out, or when too many searches are running. `inOrder` makes
- * PostgreSQL walk the sorted cards and stop at the end of the page, which is
- * quick exactly when the text index is slow: when many cards match.
+ * Runs one read with a time limit; null when it ran out, or when too many searches are running. The plan
+ * `inOrder` makes PostgreSQL walk the sorted cards and stop at the end of the page, which is
+ * quick exactly when the text index is slow: when many cards match. `textIndex` keeps it off that
+ * walk, which it wrongly chose for "cat": 11 s instead of 1.
  */
 export async function withinTime<T>(
   query: () => Prisma.PrismaPromise<T>,
-  inOrder = false,
+  plan: 'any' | 'inOrder' | 'textIndex' = 'any',
 ): Promise<T | null> {
   try {
     return await takeSearchTurn(async () => {
       const [, rows] = await prisma.$transaction([
-        inOrder
+        plan === 'inOrder'
           ? prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true),
               set_config('enable_bitmapscan', 'off', true), set_config('enable_seqscan', 'off', true)`
-          : prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true)`,
+          : plan === 'textIndex'
+            ? prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true),
+                set_config('enable_indexscan', 'off', true), set_config('enable_seqscan', 'off', true)`
+            : prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TRY_MS)}, true)`,
         query(),
       ]);
       return rows;
