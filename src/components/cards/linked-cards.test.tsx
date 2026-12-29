@@ -33,7 +33,9 @@ describe('LinkedCardsSection', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Nepal')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Nepal/ }).getAttribute('href')).toBe('/card/n');
+    expect(screen.getByRole('link', { name: /Nepal/ }).getAttribute('href')).toBe(
+      '/catalog?q=Nepal&card=n',
+    );
     expect(screen.getAllByRole('link')).toHaveLength(12);
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
     expect(screen.getAllByRole('link')).toHaveLength(14);

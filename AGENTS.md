@@ -329,3 +329,5 @@ One line each, newest last.
 - 2026-12-29: Wikipedia's own link list holds the boxes at the foot of a page, so Hitler "linked" to Bill Gates (both Time
   Person of the Year). Read links from the article's source (`readArticleLinks`). A busy Wikipedia search answers 200
   with only an `error`: require `query` in the schema, or an empty answer is cached as real.
+- 2026-12-29: Next.js 15.5 loses about 1 in 25 moves from the Catalog to the Catalog with another search: the answer
+  arrives and nothing changes. Links to a card there use `stayInCatalog`. Repeat a new link 50 times, not once.

@@ -2319,6 +2319,11 @@ export function updateWishlistNotifications(cardId: string, notify: boolean) {
   });
 }
 
+/** One catalogue card by id, for the Catalog's `?card=` links. */
+export function getCard(cardId: string): Promise<{ card: DisplayCard }> {
+  return request<{ card: DisplayCard }>(`/api/cards/${encodeURIComponent(cardId)}`);
+}
+
 /**
  * Fetch one card's article lead by catalogue id.
  *
