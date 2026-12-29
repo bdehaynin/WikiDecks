@@ -30,7 +30,10 @@ import { ratesFromWeights } from './pack-info-button';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import { PackOddsModal } from './pack-odds-modal';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  getCatalogue.mockClear();
+});
 
 function Page({ children }: { children?: ReactNode }) {
   return (
@@ -58,7 +61,7 @@ describe('PackOddsModal', () => {
     expect(packs.textContent).toContain('3 with PRO');
   });
 
-  it('tells about the centered Standard Booster, with Legendary cards and its odds', async () => {
+  it('tells about the centered Standard Booster and its odds, without sample cards', () => {
     render(
       <Page>
         <StandardPackHelp />
@@ -69,11 +72,9 @@ describe('PackOddsModal', () => {
     expect(within(pack).getByText('Chance for each card')).toBeTruthy();
     expect(within(pack).getByText('71.8%')).toBeTruthy();
     expect(pack.textContent).toMatch(/at least one Uncommon or better/i);
-    await waitFor(() => expect(within(pack).getByText('Taylor Swift')).toBeTruthy());
-    expect(within(pack).getByRole('region', { name: 'Legendary cards' })).toBeTruthy();
-    expect(within(pack).queryByText('Hidden')).toBeNull();
-    expect(within(pack).queryByText('No picture')).toBeNull();
-    expect(getCatalogue).toHaveBeenCalledWith(expect.objectContaining({ rarity: 'LEGENDARY' }));
+    // It can hold any card, so a few picked ones say nothing about it.
+    expect(within(pack).queryByRole('region', { name: 'Legendary cards' })).toBeNull();
+    expect(getCatalogue).not.toHaveBeenCalled();
   });
 
   it('tells about a monthly edition and the PRO pack', () => {
@@ -97,6 +98,21 @@ describe('PackOddsModal', () => {
     expect(screen.getByRole('region', { name: 'PRO pack' }).textContent).toMatch(
       /once every 24 hours/,
     );
+  });
+
+  it('shows a few Legendary cards of the PRO pack, with a picture and not sensitive', async () => {
+    render(
+      <Page>
+        <ProPackHelp />
+      </Page>,
+    );
+    openHelp();
+    const pack = screen.getByRole('region', { name: 'PRO pack' });
+    await waitFor(() => expect(within(pack).getByText('Taylor Swift')).toBeTruthy());
+    expect(within(pack).getByRole('region', { name: 'Legendary cards' })).toBeTruthy();
+    expect(within(pack).queryByText('Hidden')).toBeNull();
+    expect(within(pack).queryByText('No picture')).toBeNull();
+    expect(getCatalogue).toHaveBeenCalledWith(expect.objectContaining({ rarity: 'LEGENDARY' }));
   });
 
   it('marks the button when a reward waits inside the centered pack', () => {
