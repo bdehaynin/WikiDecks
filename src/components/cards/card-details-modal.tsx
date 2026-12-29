@@ -924,15 +924,17 @@ export function CardDetailsModal({
                   ) : null}
                   {/* A freshly acquired card should be listed, not wished for. */}
                   {packOpening ? (
-                    <button
-                      type="button"
-                      onClick={onListOnMarket}
-                      disabled={listed}
-                      className="btn-primary w-full"
-                    >
-                      <Gavel className="h-4 w-4" aria-hidden />
-                      {listed ? 'Listed at auction' : 'Sell at auction'}
-                    </button>
+                    onListOnMarket ? (
+                      <button
+                        type="button"
+                        onClick={onListOnMarket}
+                        disabled={listed}
+                        className="btn-primary w-full"
+                      >
+                        <Gavel className="h-4 w-4" aria-hidden />
+                        {listed ? 'Listed at auction' : 'Sell at auction'}
+                      </button>
+                    ) : null
                   ) : wished && wishEntry ? (
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
                       <input

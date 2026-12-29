@@ -427,8 +427,8 @@ export function TradeProposalModal({
         ? `${refused.displayTitle} ${reason}, so it was taken out of your offer.`
         : answerLost(cause)
           ? 'The connection was lost. Check your Sent offers before trying again.'
-          : cause instanceof ApiError && cause.body?.code === 'ALREADY_OFFERED'
-            ? cause.message
+          : code === 'ALREADY_OFFERED' || code === 'GIFT_LIMIT'
+            ? errorMessage(cause, 'Could not send this offer.')
             : cause instanceof ApiError && cause.status === 409
               ? `${cause.message} Their inventory may have changed - re-pick and retry.`
               : errorMessage(

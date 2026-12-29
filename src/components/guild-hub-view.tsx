@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Check,
   Ellipsis,
+  Flag,
   Loader2,
   LogOut,
   MessageCircle,
@@ -44,12 +45,14 @@ import { timeAgo } from '@/lib/friends-feed';
 import { UserAvatar } from './user-avatar';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { SALE_POINTS_DAILY_LIMIT } from '@/lib/fair-play';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isRunByGame } from '@/lib/house';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
+import { ReportDialog } from './report-dialog';
 import { BoardRules, RankRow } from './rank-row';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
@@ -259,10 +262,13 @@ function MemberMenu({
 function GuildMenu({
   canEdit,
   onEdit,
+  onReport,
   onLeave,
 }: {
   canEdit: boolean;
   onEdit: () => void;
+  /** Left out for the leader, who can edit it, and for the game's own guilds. */
+  onReport?: () => void;
   onLeave: () => void;
 }) {
   const { open, setOpen, root } = useMenu();
@@ -298,6 +304,20 @@ function GuildMenu({
             >
               <Pencil className="h-4 w-4" aria-hidden />
               Edit guild
+            </button>
+          ) : null}
+          {onReport ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${MENU_ITEM} text-ink`}
+              onClick={() => {
+                setOpen(false);
+                onReport();
+              }}
+            >
+              <Flag className="h-4 w-4" aria-hidden />
+              Report guild
             </button>
           ) : null}
           <button
@@ -348,7 +368,9 @@ export function GuildHubDashboard({
   const [tab, setTab] = useState<Tab>('home');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'leave' | null>(null);
+  const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'report' | 'leave' | null>(
+    null,
+  );
   const [inviteSearch, setInviteSearch] = useState('');
   const [confirm, setConfirm] = useState<MemberConfirm | null>(null);
   const [giftFor, setGiftFor] = useState<GuildWish | null>(null);
@@ -504,6 +526,9 @@ export function GuildHubDashboard({
               setDescription(guild.description ?? '');
               setModal('edit');
             }}
+            onReport={
+              guild.role === 'LEADER' || guild.isHouse ? undefined : () => setModal('report')
+            }
             onLeave={() => {
               setError('');
               setModal('leave');
@@ -872,10 +897,14 @@ export function GuildHubDashboard({
           <BoardRules summary="Scores reset every Monday at 00:00 UTC.">
             <ul className="list-disc space-y-1 pl-5">
               <li>Battle win: 500 points, or 100 against a player run by the game.</li>
-              <li>Auction sale: 1 point for each WikiCoin earned.</li>
+              <li>
+                Auction sale: 1 point for each WikiCoin, up to twice the card&apos;s usual price and{' '}
+                {formatNumber(SALE_POINTS_DAILY_LIMIT)} points a day. One sale a week to the same
+                player counts.
+              </li>
               <li>
                 Gifted card: Common 100, Uncommon 200, Rare 300, Super Rare 500, Ultra Rare 1,000,
-                Legendary 2,000.
+                Legendary 2,000. No points if the player already has the card.
               </li>
               <li>
                 Each week the top three guilds with at least 3 players pay 100, 50 or 25 WikiCoins
@@ -935,6 +964,13 @@ export function GuildHubDashboard({
             setGiftFor(null);
             if (copyId) void donate(copyId, id);
           }}
+        />
+      ) : null}
+      {modal === 'report' ? (
+        <ReportDialog
+          title={`Report ${guild.name}`}
+          target={{ context: 'guild', guildId: guild.id }}
+          onClose={() => setModal(null)}
         />
       ) : null}
       {modal === 'leave' ? (

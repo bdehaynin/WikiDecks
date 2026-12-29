@@ -38,6 +38,13 @@ const tx = {
   guildMessage: { create: mocks.messageCreate },
 };
 
+/** How many copies of the gifted card each of the two has. */
+function copies(owned: Record<string, number>) {
+  mocks.copyCount.mockImplementation(
+    async ({ where }: { where: { userId: string } }) => owned[where.userId] ?? 0,
+  );
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.transaction.mockImplementation((run) => run(tx));
@@ -61,7 +68,7 @@ beforeEach(() => {
   });
   mocks.auctionFind.mockResolvedValue(null);
   mocks.tradeCardFind.mockResolvedValue(null);
-  mocks.copyCount.mockResolvedValue(2);
+  copies({ giver: 2, receiver: 0 });
   mocks.wishFind.mockResolvedValue({ id: 'wish', userId: 'receiver' });
   mocks.receiptFind.mockResolvedValue(null);
   mocks.receiptCreate.mockResolvedValue({ id: 'receipt' });
@@ -77,6 +84,15 @@ describe('giftWishlistCard', () => {
       data: { userId: 'receiver', tags: [] },
     });
     expect(mocks.wishDelete).toHaveBeenCalledWith({ where: { id: 'wish' } });
+  });
+
+  it('scores nothing for a card the receiver already has', async () => {
+    copies({ giver: 2, receiver: 1 });
+    const result = await giftWishlistCard('giver', 'copy', Date.now(), 'wish');
+
+    expect(result).toMatchObject({ kind: 'ok', points: 0 });
+    expect(mocks.copyUpdate).toHaveBeenCalledOnce();
+    expect(mocks.messageCreate.mock.calls[0]![0].data.content).toBe('Gave “Moon” to Rae.');
   });
 
   it('never gifts the copy on display in the profile', async () => {

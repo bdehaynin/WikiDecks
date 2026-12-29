@@ -39,6 +39,7 @@ import {
   sendNoticeEmail,
   wantsEmail,
 } from '@/lib/server/email-notices';
+import { suspendedWhere } from '@/lib/server/suspended-now';
 import { PUSH_KEEP_SECONDS, pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -237,6 +238,7 @@ function streakCandidates(today: Date, after?: string) {
     where: {
       isBot: false,
       isHouse: false,
+      NOT: suspendedWhere(new Date()),
       dailyStreak: { gte: 2 },
       lastDailyClaimDate: { gte: new Date(today.getTime() - 2 * DAY_MS), lt: today },
     },
@@ -344,6 +346,7 @@ function awayPlayers(now: Date, after?: string) {
     where: {
       isBot: false,
       isHouse: false,
+      NOT: suspendedWhere(new Date()),
       OR: [{ emailFreePack: true }, { webPushSubscriptions: { some: {} } }],
       lastSeenAt: {
         lte: new Date(now.getTime() - FREE_PACK_AWAY_MS),

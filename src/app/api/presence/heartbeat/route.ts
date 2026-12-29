@@ -8,12 +8,16 @@
  * row write, no response body beyond acknowledgement. The body may carry the
  * browser's time zone (`{ "timeZone": "Asia/Tokyo" }`), kept for reminders;
  * a missing or unknown one leaves the stored zone as it was.
+ *
+ * On the first and seventh day after signing up it also notes that the player
+ * came back, which is all the game keeps of when somebody plays.
  */
 
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { returnToRecord } from '@/lib/server/visits';
 import { validTimeZone } from '@/lib/time-zone';
 
 export const runtime = 'nodejs';
@@ -31,11 +35,21 @@ export async function POST(request: Request) {
   );
 
   try {
+    const now = new Date();
     // updateMany: a session can outlive its account by a few minutes, which is not an error.
-    await prisma.user.updateMany({
+    const [player] = await prisma.user.updateManyAndReturn({
       where: { id: userId },
-      data: { lastSeenAt: new Date(), ...(timeZone ? { timeZone } : {}) },
+      data: { lastSeenAt: now, ...(timeZone ? { timeZone } : {}) },
+      select: {
+        createdAt: true,
+        timeZone: true,
+        signupSource: true,
+        cameBackDay1: true,
+        cameBackDay7: true,
+      },
     });
+    const back = player ? returnToRecord(player, now) : null;
+    if (back) await prisma.user.updateMany({ where: { id: userId }, data: back });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('[presence/heartbeat] failed:', error);

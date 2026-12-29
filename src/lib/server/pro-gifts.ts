@@ -11,6 +11,7 @@
 
 import 'server-only';
 
+import { isSuspended } from '@/lib/moderation';
 import { prisma } from '@/lib/prisma';
 import {
   applyGift,
@@ -50,6 +51,8 @@ export async function checkGiftRecipient(
       subscriptionTier: true,
       subscriptionExpiresAt: true,
       giftedProUntil: true,
+      suspendedAt: true,
+      suspendedUntil: true,
     },
   });
   if (!recipient || recipient.isBot || recipient.isHouse) {
@@ -61,6 +64,9 @@ export async function checkGiftRecipient(
       status: 403,
       message: 'You can only gift PRO to players on your friends list.',
     };
+  }
+  if (isSuspended(recipient)) {
+    return { ok: false, status: 409, message: `${recipient.username} is not available right now.` };
   }
   if (hasPaidPro(recipient)) {
     return {

@@ -36,7 +36,35 @@ describe('Continue with Google', () => {
 
     agent.mockReturnValue('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/17.0 Safari/604.1');
     fireEvent.click(button);
-    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/pack' });
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/pack#from=direct' });
+  });
+});
+
+describe('cards waiting from a first pack', () => {
+  it('says what the account keeps, and lands on those cards', async () => {
+    render(<AuthForm mode="register" guestCards={5} />);
+    expect(screen.getByText(/your 5 cards go to this account, and 9 more packs/i)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/collection#from=direct' });
+  });
+
+  it('warns that an existing account does not get them', () => {
+    render(<AuthForm mode="login" guestCards={5} />);
+    expect(screen.getByText(/new account only/i)).toBeTruthy();
+  });
+});
+
+describe('a suspended account', () => {
+  it('reads why and until when after the right password, and how to answer', async () => {
+    signIn.mockResolvedValue({ error: `SUSPENDED.cheating.${Date.UTC(2027, 0, 5, 12)}` });
+    render(<AuthForm mode="login" />);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
+    fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);
+    const said = (await screen.findByRole('alert')).textContent;
+    expect(said).toContain('suspended until January 5, 2027');
+    expect(said).toContain('for cheating');
+    expect(said).toContain('wikidecks.support@gmail.com');
   });
 });
 

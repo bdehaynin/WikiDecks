@@ -18,6 +18,9 @@ import { POST } from './route';
 const sendVerificationEmail = vi.hoisted(() => vi.fn().mockResolvedValue({ sent: true }));
 vi.mock('@/lib/server/account-emails', () => ({ sendVerificationEmail }));
 
+const claimGuestPack = vi.hoisted(() => vi.fn().mockResolvedValue(0));
+vi.mock('@/lib/server/guest-pack-claim', () => ({ claimGuestPack }));
+
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findFirst: vi.fn(), create: vi.fn() },
@@ -59,6 +62,18 @@ beforeEach(() => {
 });
 
 describe('POST /api/auth/register', () => {
+  it('keeps where the player came from, and never a made-up label', async () => {
+    mockedCreate.mockResolvedValue({ id: 'u-1', username: 'AdaLovelace', coins: 0 } as never);
+    await POST(post(signupBody({ source: 'link:rarran' })));
+    await POST(post(signupBody({ source: '<b>me</b>' })));
+    await POST(post(signupBody()));
+    expect(mockedCreate.mock.calls.map(([call]) => call.data.signupSource)).toEqual([
+      'link:rarran',
+      'direct',
+      'direct',
+    ]);
+  });
+
   it('requires bot verification before any database work', async () => {
     const res = await POST(post({ ...signupBody(), turnstileToken: '' }));
     expect(res.status).toBe(400);
@@ -85,6 +100,23 @@ describe('POST /api/auth/register', () => {
       expect.objectContaining({ id: 'u-1', email: 'ada@example.com' }),
       expect.any(String),
     );
+  });
+
+  it('hands over the pack opened before signing up', async () => {
+    mockedCreate.mockResolvedValue({
+      id: 'u-5',
+      username: 'AdaLovelace',
+      email: 'ada@example.com',
+      coins: 0,
+    } as never);
+    const token = 'e'.repeat(43);
+    const request = post(signupBody());
+    request.headers.set('cookie', `theme=dark; wd_guest_pack=${token}`);
+    expect((await POST(request)).status).toBe(201);
+    expect(claimGuestPack).toHaveBeenCalledWith('u-5', token);
+
+    await POST(post(signupBody()));
+    expect(claimGuestPack).toHaveBeenLastCalledWith('u-5', null);
   });
 
   it('still creates the account when the confirmation email fails', async () => {

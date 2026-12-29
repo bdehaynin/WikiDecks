@@ -4,43 +4,37 @@
  * components/block-player-button.tsx
  * ---------------------------------------------------------------------------
  * Block or unblock a player. Blocking asks first, because it also ends the
- * friendship; unblocking is immediate.
+ * friendship; unblocking is immediate. The question also offers a report, for
+ * someone who came to stop a player and may not have seen the Report button.
  */
 
 import { useState } from 'react';
 import { Ban, Loader2 } from 'lucide-react';
 
 import { errorMessage, setPlayerBlocked } from '@/lib/api-client';
-import { SELLER } from '@/lib/legal';
 import { ConfirmDialog } from './confirm-dialog';
+import { ReportDialog } from './report-dialog';
 import { useToast } from './toast-provider';
-
-/** A report is an email to the publisher that already says who it is about. */
-function reportHref(userId: string, username: string): string {
-  const profile = `${window.location.origin}/profile?userId=${encodeURIComponent(userId)}`;
-  const subject = encodeURIComponent(`Report a player: ${username}`);
-  const body = encodeURIComponent(`Player: ${username}\nProfile: ${profile}\n\nWhat happened:\n`);
-  return `mailto:${SELLER.contactEmail}?subject=${subject}&body=${body}`;
-}
 
 export function BlockPlayerButton({
   userId,
   username,
   blocked,
   onChange,
-  report = false,
+  context = 'profile',
   className = 'btn-ghost !px-3 !py-1.5 text-sm',
 }: {
   userId: string;
   username: string;
   blocked: boolean;
   onChange: (blocked: boolean) => void;
-  /** Offer a report beside Unblock, on a profile. */
-  report?: boolean;
+  /** What a report from here is about: the profile, or the messages in this conversation. */
+  context?: 'profile' | 'message';
   className?: string;
 }) {
   const { notify } = useToast();
   const [asking, setAsking] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function save(next: boolean) {
@@ -74,11 +68,6 @@ export function BlockPlayerButton({
         )}
         {blocked ? 'Unblock' : 'Block'}
       </button>
-      {blocked && report ? (
-        <a className="btn-ghost !px-3 !py-1.5 text-sm" href={reportHref(userId, username)}>
-          Report
-        </a>
-      ) : null}
       {asking ? (
         <ConfirmDialog
           title={`Block ${username}?`}
@@ -90,13 +79,24 @@ export function BlockPlayerButton({
         >
           You won’t get messages, challenges or friend requests from each other. This ends your
           friendship and any trade offers between you.{' '}
-          <a
+          <button
+            type="button"
             className="font-semibold text-ink-accent hover:underline"
-            href={reportHref(userId, username)}
+            onClick={() => {
+              setAsking(false);
+              setReporting(true);
+            }}
           >
             Report this player
-          </a>
+          </button>
         </ConfirmDialog>
+      ) : null}
+      {reporting ? (
+        <ReportDialog
+          title={`Report ${username}`}
+          target={{ context, userId }}
+          onClose={() => setReporting(false)}
+        />
       ) : null}
     </>
   );

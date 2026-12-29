@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { giftRefusalMessage } from '@/lib/fair-play';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
 import { readBody } from '@/lib/server/read-body';
 import { isTransactionConflict } from '@/lib/server/transaction-errors';
@@ -83,6 +84,8 @@ export async function POST(request: Request) {
           409,
           { code: 'INSUFFICIENT_FUNDS' },
         );
+      case 'gift_limit':
+        return fail(giftRefusalMessage(result.refusal, userId), 409, { code: 'GIFT_LIMIT' });
       case 'ok':
         return NextResponse.json({
           tradeId: result.tradeId,

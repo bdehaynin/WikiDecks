@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { isSuspended } from '@/lib/moderation';
 import { relationshipWith, validateFriendRequest } from '@/lib/social';
 import { blockBetween, lockPlayerPair, UNBLOCK_FIRST_MESSAGE } from '@/lib/server/blocks';
 import { readBody } from '@/lib/server/read-body';
@@ -45,7 +46,14 @@ export async function POST(request: Request) {
   try {
     const other = await prisma.user.findUnique({
       where: { id: otherId },
-      select: { id: true, username: true, isHouse: true, isBot: true },
+      select: {
+        id: true,
+        username: true,
+        isHouse: true,
+        isBot: true,
+        suspendedAt: true,
+        suspendedUntil: true,
+      },
     });
     if (!other) return fail('Player not found.', 404);
     if (other.isHouse) {
@@ -53,6 +61,7 @@ export async function POST(request: Request) {
         code: 'HOUSE_ACCOUNT',
       });
     }
+    if (isSuspended(other)) return fail('This player is not available right now.', 403);
     // A player run by the game accepts a friend request at once.
     const acceptsAtOnce = other.isBot;
 

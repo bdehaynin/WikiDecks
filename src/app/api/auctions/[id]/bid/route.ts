@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { notifyOutbid } from '@/lib/server/outbid-notice';
 import { placeBid } from '@/lib/auctions/engine';
+import { recentBidMessage } from '@/lib/fair-play';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -100,6 +101,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return fail(`That bid is too low. The minimum is ${result.minimum} WikiCoins.`, 409, {
           code: 'BID_TOO_LOW',
           minimum: result.minimum,
+        });
+      case 'over_limit':
+        return fail(recentBidMessage(result.limit), 403, {
+          code: 'BID_LIMIT',
+          limit: result.limit,
         });
       case 'insufficient':
         return fail('You do not have enough WikiCoins for that bid.', 402, {

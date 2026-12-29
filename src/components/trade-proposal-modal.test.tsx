@@ -23,7 +23,8 @@ vi.mock('next/image', () => ({
   ),
 }));
 
-vi.mock('@/lib/api-client', () => ({
+vi.mock('@/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createTrade: vi.fn(),
   counterTrade: vi.fn(),
   getCollection: vi.fn(),
@@ -41,7 +42,13 @@ vi.mock('@/lib/api-client', () => ({
   }),
 }));
 
-import { counterTrade, createTrade, getCollection, getPublicInventory } from '@/lib/api-client';
+import {
+  ApiError,
+  counterTrade,
+  createTrade,
+  getCollection,
+  getPublicInventory,
+} from '@/lib/api-client';
 
 const mockedCollection = vi.mocked(getCollection);
 const mockedInventory = vi.mocked(getPublicInventory);
@@ -282,6 +289,26 @@ describe('TradeProposalModal', () => {
       expect.objectContaining({ senderCardIds: ['copy-a'], receiverCardIds: [] }),
     );
     expect(onCreated).toHaveBeenCalled();
+  });
+
+  it('says why a gift is too big, without blaming the partner inventory', async () => {
+    const refusal = 'You give about 1,200 WikiCoins more than you get.';
+    mockedCreate.mockRejectedValue(
+      new ApiError(409, refusal, { error: refusal, code: 'GIFT_LIMIT' }),
+    );
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^send offer$/i }));
+    await act(async () => {});
+    expect(screen.getByRole('alert').textContent).toBe(refusal);
   });
 
   it('sends an optional message with the offer', async () => {

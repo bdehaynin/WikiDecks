@@ -3,6 +3,7 @@ import { wikipediaArticleUrl } from '@/lib/card-details';
 import { evaluateTacticalEnd, tacticalDamage, type BattleQuizQuestion } from '@/lib/battles';
 import type { RarityTier } from '@/lib/scoring';
 import type { BattleRatingResult } from './battle-rating';
+import { REDUCED_BATTLE_SHARE } from './fair-play';
 import { battleAttack } from './linked-cards';
 import { trendingBonus } from './trending';
 
@@ -141,9 +142,15 @@ export interface BattleState {
   /**
    * Players paid nothing for this battle because it was a practice match: a
    * battle against a player run by the game past their daily rewarded ones
-   * (`TIER_LIMITS.dailyDuels`). Set when the battle is settled.
+   * (`TIER_LIMITS.dailyDuels`), or both players when they already had their
+   * paid battles of the day (`lib/fair-play.ts`). Set when the battle is settled.
    */
   practice?: string[];
+  /**
+   * The two players' first battles of the day against each other were over: this one paid
+   * `REDUCED_BATTLE_SHARE` of the coins and, like a practice match, did not score.
+   */
+  reducedPay?: boolean;
 }
 
 export interface PartyPlayer {
@@ -225,6 +232,16 @@ export function battleCoins(
   // settleTurnTimeout); the player who let the clock run out earns nothing.
   if (state.reason === 'timeout') return won ? WIKI_BATTLE_WIN_COINS + bonus : 0;
   return won ? WIKI_BATTLE_WIN_COINS + bonus : WIKI_BATTLE_LOSS_COINS;
+}
+
+/** What a settled battle put in a player's balance: nothing or a share when it was not paid in full. */
+export function paidBattleCoins(
+  state: Parameters<typeof battleCoins>[0] & Pick<BattleState, 'practice' | 'reducedPay'>,
+  playerId: string,
+): number {
+  const coins = battleCoins(state, playerId);
+  if (state.reducedPay) return Math.round(coins * REDUCED_BATTLE_SHARE);
+  return state.practice?.includes(playerId) ? 0 : coins;
 }
 
 /**
@@ -441,6 +458,7 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
     winnerId: state.winnerId,
     reason: state.reason,
     practice: state.practice ?? [],
+    reducedPay: state.reducedPay ?? false,
     pending: pending
       ? {
           ...pending,

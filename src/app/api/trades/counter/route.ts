@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { counterTrade } from '@/lib/server/trades';
 import { parseTradeProposal, TRADE_PENDING_PER_PLAYER, TRADE_PENDING_TOTAL } from '@/lib/trades';
+import { giftRefusalMessage } from '@/lib/fair-play';
 import { readBody } from '@/lib/server/read-body';
 import { isTransactionConflict } from '@/lib/server/transaction-errors';
 
@@ -70,6 +71,8 @@ export async function POST(request: Request) {
         return fail('Only the receiver can counter that trade, back to its sender.', 403);
       case 'receiver_not_found':
         return fail('Player not found.', 404);
+      case 'unavailable':
+        return fail(`${result.username} is not available right now.`, 403);
       case 'not_friends':
         return fail(`You can only trade with friends, and ${result.username} is not one.`, 403, {
           code: 'NOT_FRIENDS',
@@ -108,6 +111,10 @@ export async function POST(request: Request) {
       case 'already_offered':
         return fail(`This offer is already waiting for ${result.username}’s answer.`, 409, {
           code: 'ALREADY_OFFERED',
+        });
+      case 'gift_limit':
+        return fail(giftRefusalMessage(result.refusal, userId, result.username), 409, {
+          code: 'GIFT_LIMIT',
         });
       case 'insufficient_funds':
         return fail('You cannot cover the WikiCoin stake on your side.', 409, {

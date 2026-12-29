@@ -5,6 +5,7 @@ import {
   PARTY_GRACE_MS,
   articleFactUrl,
   battleCoins,
+  paidBattleCoins,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
   expireDefense,
@@ -311,6 +312,18 @@ describe('battleCoins', () => {
     const state = { winnerId: 'b', reason: 'forfeit' as const, history: attack };
     expect(battleCoins(state, 'a')).toBe(0);
     expect(battleCoins(state, 'b')).toBe(50);
+  });
+  it('pays a quarter of a repeated battle, and nothing of a friendly one', () => {
+    const state = {
+      winnerId: 'a',
+      reason: 'ko' as const,
+      history: attack,
+      practice: ['a', 'b'],
+    };
+    expect(paidBattleCoins(state, 'a')).toBe(0);
+    expect(paidBattleCoins({ ...state, reducedPay: true }, 'a')).toBe(13);
+    expect(paidBattleCoins({ ...state, reducedPay: true }, 'b')).toBe(3);
+    expect(paidBattleCoins({ ...state, practice: [] }, 'a')).toBe(50);
   });
   it('pays no one for a forfeit before the first attack', () => {
     const state = { winnerId: 'b', reason: 'forfeit' as const, history: [] };

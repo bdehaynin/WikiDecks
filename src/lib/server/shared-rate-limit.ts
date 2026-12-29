@@ -153,6 +153,12 @@ export const wishlistAlertLimiter = new SharedRateLimiter('wishlist-alert', 1, 6
 export const discoverLimiter = new SharedRateLimiter('discover', 40, 60 * 60 * 1000);
 
 /**
+ * First packs opened without an account, per address. Roomy, because phones on
+ * one mobile network can share an address; each browser still gets one pack.
+ */
+export const guestPackLimiter = new SharedRateLimiter('guest-pack', 30, 60 * 60 * 1000);
+
+/**
  * Pages that ask Wikimedia on behalf of a visitor, per address. In memory only:
  * a database write for every card opened would cost more than it protects.
  */

@@ -78,6 +78,19 @@ describe('LandingHero', () => {
       '/?auth=register#account',
     );
   });
+
+  it('offers a first pack before an account', () => {
+    render(<LandingHero />);
+    expect(screen.getByRole('link', { name: 'Open your first pack' }).getAttribute('href')).toBe(
+      '/first-pack',
+    );
+  });
+
+  it('goes straight to the account for someone on their way to a page', () => {
+    render(<LandingHero callbackUrl="/guilds?invite=abc" />);
+    expect(screen.queryByRole('link', { name: 'Open your first pack' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
+  });
 });
 
 describe('LandingFeatures', () => {

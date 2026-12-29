@@ -82,6 +82,7 @@ describe('middleware, signed out', () => {
 
   it.each([
     '/',
+    '/first-pack',
     '/login',
     '/register',
     '/catalog',
@@ -157,11 +158,14 @@ describe('middleware, signed in', () => {
     mockedGetToken.mockResolvedValue({ id: 'user-1' } as never);
   });
 
-  it.each(['/', '/login', '/register'])('sends %s to the pack stage', async (path) => {
-    const response = await middleware(request(path));
-    expect(response.status).toBe(307);
-    expect(locationOf(response)).toBe('http://localhost/pack');
-  });
+  it.each(['/', '/first-pack', '/login', '/register'])(
+    'sends %s to the pack stage',
+    async (path) => {
+      const response = await middleware(request(path));
+      expect(response.status).toBe(307);
+      expect(locationOf(response)).toBe('http://localhost/pack');
+    },
+  );
 
   it.each(['/collection', '/pack', '/rewards', '/settings'])(
     'lets signed-in players open %s',

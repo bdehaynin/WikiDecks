@@ -53,6 +53,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
 
@@ -206,7 +207,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // small header instead.
   const sharedRecap = pathname.startsWith('/recap/');
   if (
-    (['/', '/login', '/register'].includes(pathname) || sharedRecap) &&
+    (['/', GUEST_PACK_PATH, '/login', '/register'].includes(pathname) || sharedRecap) &&
     status !== 'authenticated'
   ) {
     return (

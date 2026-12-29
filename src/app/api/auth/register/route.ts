@@ -30,12 +30,15 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sameUsername } from '@/lib/username';
 import { BOOSTER_CAP } from '@/lib/boosters';
+import { guestPackTokenFromHeader } from '@/lib/guest-pack';
 import { clientIpFromHeaders, type RateLimitDecision } from '@/lib/rate-limit';
 import { registerAttemptLimiter, registerLimiter } from '@/lib/server/shared-rate-limit';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
+import { claimGuestPack } from '@/lib/server/guest-pack-claim';
 import { registerErrors } from '@/lib/register-input';
+import { DIRECT, validSource } from '@/lib/visit-source';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -46,6 +49,8 @@ interface RegisterBody {
   password?: unknown;
   /** Cloudflare Turnstile token, issued by the widget and single-use. */
   turnstileToken?: unknown;
+  /** Where the visit came from, as a label from `lib/visit-source.ts`. */
+  source?: unknown;
 }
 
 function fail(message: string, status: number, field?: string) {
@@ -138,9 +143,13 @@ export async function POST(request: Request) {
         // Fully stocked: day one opens packs now instead of waiting out the
         // first refill period (mirrors the `freeBoosters` column default).
         freeBoosters: BOOSTER_CAP,
+        signupSource: validSource(body.source) ?? DIRECT,
       },
       select: { id: true, username: true, email: true, coins: true },
     });
+
+    // The pack they opened before signing up, if there was one. Never fails the signup.
+    await claimGuestPack(user.id, guestPackTokenFromHeader(request.headers.get('cookie')));
 
     // Confirmation email: a failure here never fails the signup; the player
     // can send another link from Settings.

@@ -17,15 +17,24 @@ import {
   loginAttemptAllowed,
   SESSION_RECHECK_MS,
 } from './auth';
+import { hashPassword } from './auth/password';
+import { forgetSuspended } from './server/suspended-now';
 import { isNeutralUsername, neutralUsernames } from './neutral-username';
 import { parseUsername } from './username';
+
+const suspended = vi.hoisted(() => ({ ids: [] as string[] }));
 
 /** Stands in for the shared attempts table: one more hit per bucket and call. */
 const attempts = vi.hoisted(() => new Map<unknown, number>());
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    user: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
+    user: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      findMany: vi.fn(async () => suspended.ids.map((id) => ({ id }))),
+    },
     $queryRaw: vi.fn(async (_sql: unknown, bucket: unknown) => {
       const hits = attempts.get(bucket) ?? 0;
       attempts.set(bucket, hits + 1);
@@ -289,6 +298,64 @@ describe('session check', () => {
   it('keeps players signed in while the database is unreachable', async () => {
     mockedFind.mockRejectedValue(new Error('down'));
     await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1', username: 'old' });
+  });
+});
+
+describe('a suspended account', () => {
+  const account = {
+    id: 'u-1',
+    username: 'Ada',
+    email: 'ada@example.com',
+    avatar: null,
+    emailVerifiedAt: new Date(),
+    suspendedAt: new Date(),
+    suspendedUntil: null,
+    suspensionReason: 'insults',
+  };
+  const authorize = (password: string) =>
+    (
+      authOptions.providers.find((entry) => entry.id === 'credentials') as unknown as {
+        options: { authorize: (input: Record<string, string>, req: unknown) => Promise<unknown> };
+      }
+    ).options.authorize({ email: account.email, password }, undefined);
+
+  it('is told so only after the right password, and gets in again after the end date', async () => {
+    const passwordHash = await hashPassword('the-right-password');
+    mockedFind.mockResolvedValue({ ...account, passwordHash } as never);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(authorize('a-wrong-password')).resolves.toBeNull();
+    await expect(authorize('the-right-password')).rejects.toThrow('SUSPENDED.insults.0');
+    mockedFind.mockResolvedValue({
+      ...account,
+      passwordHash,
+      suspendedUntil: new Date(Date.now() - 1),
+    } as never);
+    await expect(authorize('the-right-password')).resolves.toMatchObject({ id: 'u-1' });
+  });
+
+  it('is sent back from Google with the reason', async () => {
+    mockedFind.mockResolvedValue(account as never);
+    const answer = await authOptions.callbacks!.signIn!({
+      user: { id: 'google-id', email: account.email, name: 'Ada' },
+      account: { provider: 'google', type: 'oauth', providerAccountId: 'google-id' },
+      profile: { email_verified: true },
+    } as never);
+    expect(answer).toBe('/login?error=SUSPENDED.insults.0');
+  });
+
+  it('loses its open sessions, even one checked a moment ago', async () => {
+    const jwt = authOptions.callbacks!.jwt! as unknown as (args: {
+      token: Record<string, unknown>;
+    }) => Promise<unknown>;
+    const token = { id: 'u-1', signedInAt: Date.now(), checkedAt: Date.now() };
+    await expect(jwt({ token })).resolves.toBe(token);
+    suspended.ids = ['u-1'];
+    forgetSuspended();
+    await expect(jwt({ token })).rejects.toThrow('suspended');
+    await expect(jwt({ token: { ...token, id: 'u-2' } })).resolves.toMatchObject({ id: 'u-2' });
+    suspended.ids = [];
+    forgetSuspended();
+    await expect(jwt({ token })).resolves.toBe(token);
   });
 });
 

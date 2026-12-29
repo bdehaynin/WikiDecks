@@ -137,6 +137,19 @@ model User {
   /// with each heartbeat. Reminders go out in their local evening; null means
   /// unknown, and the day's last reminder run covers them.
   timeZone              String?
+  /// Where this player came from when they signed up ("reddit", "link:rarran",
+  /// "direct": see `lib/visit-source.ts`). Null = joined before this was counted.
+  signupSource          String?
+  /// Played on the day after signing up, and on the seventh day after it, in
+  /// their own time zone. Two yes/no answers, so no history of visits is kept.
+  cameBackDay1          Boolean             @default(false)
+  cameBackDay7          Boolean             @default(false)
+  /// Suspended by a moderator since then, until `suspendedUntil` (null = until
+  /// lifted). A date in the past means the suspension is over: nothing clears it.
+  suspendedAt           DateTime?
+  suspendedUntil        DateTime?
+  /// One of `REPORT_REASONS` in `lib/moderation.ts`; shown to the player.
+  suspensionReason      String?
   /// scrypt hash of the password, in the format produced by
   /// `src/lib/auth/password.ts`. Null for accounts created before
   /// authentication existed, or via OAuth; those users must use a
@@ -260,9 +273,13 @@ model User {
   weeklyResults        PlayerWeeklyResult[]
   contestResults       ContestResult[]
   authTokens           AuthToken[]
+  reportsMade          Report[]              @relation("Reporter")
+  reportsReceived      Report[]              @relation("Reported")
+  moderationActions    ModerationAction[]
 
   @@index([createdAt])
   @@index([isBot])
+  @@index([suspendedAt])
   @@index([coverCardId])
   @@map("users")
 }
@@ -1656,6 +1673,36 @@ model RateLimitHit {
   @@map("rate_limit_hits")
 }
 
+/// The one pack a visitor may open before creating an account (see
+/// `lib/server/guest-packs.ts`). Their browser holds the token; only its
+/// SHA-256 is stored, and nothing here says who opened it. `claimedAt` marks
+/// the cards as given to an account, so they are never given twice.
+model GuestPack {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  /// In reveal order; `shiny` is index-aligned.
+  cardIds   String[]
+  shiny     Boolean[]
+  createdAt DateTime  @default(now())
+  claimedAt DateTime?
+
+  @@index([createdAt])
+  @@map("guest_packs")
+}
+
+/// Visits by signed-out people, counted per day and source (see
+/// `lib/visit-source.ts`). Totals only: nothing here says who visited.
+model VisitCount {
+  day    DateTime @db.Date
+  source String
+  /// "visit", or "first_pack" for a pack opened without an account.
+  kind   String
+  count  Int      @default(0)
+
+  @@id([day, source, kind])
+  @@map("visit_counts")
+}
+
 /// Single-use email links (verify email, reset password). Only a SHA-256 of
 /// the token is stored, so a database read never yields a working link.
 model AuthToken {
@@ -1989,4 +2036,53 @@ model BotTick {
   finishedAt DateTime?
 
   @@map("bot_ticks")
+}
+
+/// One player reporting another. `evidence` is copied by the server when the
+/// report is made, so the text stays readable after its author changes it.
+/// Closed reports are deleted a year later (`forgetOldReports`).
+model Report {
+  id          String    @id @default(cuid())
+  reporterId  String?
+  reportedId  String
+  /// "profile", "message", "guild_message" or "guild".
+  context     String
+  /// The guild message or the guild; null for a profile or private messages.
+  contextId   String?
+  /// One of `REPORT_REASONS` in `lib/moderation.ts`.
+  reason      String
+  note        String?
+  /// `[{ label, text }]`
+  evidence    Json
+  createdAt   DateTime  @default(now())
+  /// Null while the report waits for a moderator.
+  closedAt    DateTime?
+  /// "suspended", "removed", "suspended_removed" or "dismissed" once closed.
+  outcome     String?
+
+  reporter User? @relation("Reporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reported User  @relation("Reported", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, createdAt])
+  @@index([reportedId])
+  @@index([reporterId])
+  @@map("reports")
+}
+
+/// What moderators did to an account, kept as long as the account exists.
+model ModerationAction {
+  id          String    @id @default(cuid())
+  userId      String
+  moderatorId String
+  /// "suspend", "lift" or "remove" (a name, a text).
+  action      String
+  reason      String?
+  /// End of a suspension; null = until lifted.
+  until       DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("moderation_actions")
 }

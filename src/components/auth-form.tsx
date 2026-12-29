@@ -19,9 +19,13 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
+import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
+import { SELLER } from '@/lib/legal';
+import { suspensionMessage } from '@/lib/moderation';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
+import { currentSource, withSource } from '@/lib/visit-memory';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { registerErrors, type RegisterField } from '@/lib/register-input';
@@ -34,6 +38,8 @@ export type AuthMode = 'login' | 'register';
 interface AuthFormProps {
   mode: AuthMode;
   onModeChange?: (mode: AuthMode) => void;
+  /** Cards from a first pack opened without an account, waiting for a new one. */
+  guestCards?: number;
 }
 
 /**
@@ -60,11 +66,24 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   }
 }
 
-export function AuthForm({ mode, onModeChange }: AuthFormProps) {
+/** Said only after a right password, or by Google: nobody else learns that an account is suspended. */
+function suspendedLine(code: string | null | undefined): string | null {
+  const line = suspensionMessage(code);
+  return line && `${line} To answer, write to ${SELLER.contactEmail}.`;
+}
+
+export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
   const searchParams = useSearchParams();
-  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
+  const callbackUrl = guestCards
+    ? // Straight to the cards they just chose to keep.
+      '/collection'
+    : safeCallbackUrl(searchParams.get('callbackUrl'));
   // The form falls back to a page of its own when nobody asked for one.
-  const reason = searchParams.get('callbackUrl') ? signInLine(callbackUrl) : null;
+  const reason = guestCards
+    ? 'These cards go to a new account only. Sign in to play with your own.'
+    : searchParams.get('callbackUrl')
+      ? signInLine(callbackUrl)
+      : null;
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -78,7 +97,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
   const [error, setError] = useState<string | null>(
     searchParams.get('error') === 'google'
       ? 'Google sign-in did not finish. Try again, or use an email and password.'
-      : null,
+      : suspendedLine(searchParams.get('error')),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [pending, setPending] = useState(false);
@@ -124,7 +143,10 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
     // the like, with an error page that leads nowhere.
     if (isInAppBrowser(navigator.userAgent)) {
       setError(
-        `Google sign-in does not work inside this app. Open ${window.location.host} in your browser, or use an email and password.`,
+        guestCards
+          ? // Another browser would not have their cards.
+            'Google sign-in does not work inside this app. Use an email and password to keep your cards.'
+          : `Google sign-in does not work inside this app. Open ${window.location.host} in your browser, or use an email and password.`,
       );
       return;
     }
@@ -135,7 +157,7 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       // Stamp first: the tab survives the round trip, so the install sheet
       // still fires once for this login.
       markFreshLogin();
-      await signIn('google', { callbackUrl });
+      await signIn('google', { callbackUrl: withSource(callbackUrl) });
     } catch {
       setError('Something went wrong. Please try again.');
       setGooglePending(false);
@@ -160,7 +182,13 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         const response = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, username, password, turnstileToken }),
+          body: JSON.stringify({
+            email,
+            username,
+            password,
+            turnstileToken,
+            source: currentSource(),
+          }),
         });
 
         const data = (await response.json().catch(() => ({}))) as {
@@ -195,11 +223,12 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
         // unknown account and a wrong password so this form cannot be used to
         // discover which emails are registered.
         setError(
-          result.error === SIGN_IN_THROTTLED
-            ? 'Too many attempts. Wait 15 minutes and try again.'
-            : isRegister || result.error === SIGN_IN_UNAVAILABLE
-              ? 'Could not sign you in. Please try again.'
-              : 'Invalid email or password.',
+          suspendedLine(result.error) ??
+            (result.error === SIGN_IN_THROTTLED
+              ? 'Too many attempts. Wait 15 minutes and try again.'
+              : isRegister || result.error === SIGN_IN_UNAVAILABLE
+                ? 'Could not sign you in. Please try again.'
+                : 'Invalid email or password.'),
         );
         return;
       }
@@ -225,8 +254,10 @@ export function AuthForm({ mode, onModeChange }: AuthFormProps) {
       </h2>
       {isRegister ? (
         <p className="mt-1 text-sm text-ink-muted">
-          {inviteLine(callbackUrl) ??
-            'New accounts start with 10 packs. Earn WikiCoins through play.'}
+          {guestCards
+            ? `Your ${guestCards} cards go to this account, and ${BOOSTER_CAP - 1} more packs are ready to open.`
+            : (inviteLine(callbackUrl) ??
+              'New accounts start with 10 packs. Earn WikiCoins through play.')}
         </p>
       ) : reason ? (
         <p className="mt-1 text-sm text-ink-muted">{reason}</p>
