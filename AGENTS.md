@@ -329,6 +329,10 @@ One line each, newest last.
 - 2026-12-29: Wikipedia's own link list holds the boxes at the foot of a page, so Hitler "linked" to Bill Gates (both Time
   Person of the Year). Read links from the article's source (`readArticleLinks`). A busy Wikipedia search answers 200
   with only an `error`: require `query` in the schema, or an empty answer is cached as real.
+- 2026-12-29: a visitor's source lived in the page's memory, so a sign-up after a reload counted as "direct". Keep what must
+  outlast the page in the database (`guest_packs.source`): the privacy page promises nothing is stored on the device.
+- 2026-12-29: an account request whose answer is lost may still have created the account, and a second try said "email already
+  exists". After no answer, sign in first (`maybeCreated` in `auth-form.tsx`).
 - 2026-12-29: Next.js 15.5 loses about 1 in 25 moves from the Catalog to the Catalog with another search: the answer
   arrives and nothing changes. Links to a card there use `stayInCatalog`. Repeat a new link 50 times, not once.
 - 2026-12-29: a word search (`~*`) with `ORDER BY pageviews LIMIT` made PostgreSQL walk the cards by views: 11 s for "cat"
@@ -336,3 +340,5 @@ One line each, newest last.
   from the rarity index, which serves words too short or too common for the text index.
 - 2026-12-29: each list had its own copy of the card search, so a fix to one missed the others. A new search over all cards
   uses `rankedSearch()`, one over a player's cards, lots, wishes or a set uses `searchWithin()`, and names use `matchNames()`.
+- 2026-12-29: the notification offer opens 1.2 s after any finished pack, and covered the "New packs unlocked" moment.
+  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).

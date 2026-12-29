@@ -27,6 +27,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { recordPackOpening } from '@/lib/server/guild-activity';
 import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
+import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { isProTier, PRO_DAILY_WINDOW_MS, TIER_LIMITS } from '@/lib/pro';
 import { getPack, type PackOpening } from '@/lib/packs';
@@ -154,7 +155,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
           ],
           OR: [{ dailyProPackClaimedAt: null }, { dailyProPackClaimedAt: { lte: cutoff } }],
         },
-        data: { dailyProPackClaimedAt: new Date() },
+        data: { dailyProPackClaimedAt: new Date(), ...COUNT_OPENED_PACK },
       });
       if (claimed.count === 0) {
         return { kind: 'cooldown' as const };

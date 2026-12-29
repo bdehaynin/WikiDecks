@@ -51,20 +51,21 @@ describe('openGuestPack', () => {
       cards: [{ id: 'c1' }, { id: 'c2' }],
       variants: [{ isShiny: false }, { isShiny: true }],
     });
-    const opened = await openGuestPack(NOW);
+    const opened = await openGuestPack('link:rarran', NOW);
     expect(isGuestPackToken(opened?.token)).toBe(true);
     const { data } = mock.create.mock.calls[0]![0] as { data: Record<string, unknown> };
     expect(data).toEqual({
       tokenHash: hashGuestPackToken(opened!.token),
       cardIds: ['c1', 'c2'],
       shiny: [false, true],
+      source: 'link:rarran',
       createdAt: NOW,
     });
   });
 
   it('stores nothing when no cards came out', async () => {
     mock.open.mockResolvedValue({ source: 'database', cards: [], variants: [] });
-    expect(await openGuestPack(NOW)).toBeNull();
+    expect(await openGuestPack(null, NOW)).toBeNull();
     expect(mock.create).not.toHaveBeenCalled();
   });
 });

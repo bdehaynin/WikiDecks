@@ -42,6 +42,7 @@ import type { ThemedPack } from '@/lib/packs/themed';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { fetchRotationProgress, getCollection, type RotationProgress } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { packUnlockHint } from '@/lib/pack-unlock';
 import { serverNow } from '@/lib/server-clock';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -64,11 +65,12 @@ import { ProCard } from './pro-card';
 import { TurnstileChallengeProvider } from './turnstile-widget';
 import { BoosterReveal } from './booster-reveal';
 import { MonthlyPackPanel } from './monthly-packs-panel';
-import { PACK_TRACK_HEIGHT } from './pack-stage-size';
+import { PACK_LINE_HEIGHT, PACK_TRACK_HEIGHT } from './pack-stage-size';
 import { MonthlyPackHelp, ProPackHelp, StandardPackHelp } from './pack-info-windows';
 import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
 import { useBackToClose } from './use-back-to-close';
+import { usePackShelf } from './use-pack-shelf';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -352,6 +354,7 @@ export function PackCarousel({
   onIndex,
   onOpen,
   onCoverTap,
+  arriving = false,
 }: {
   items: readonly CarouselItem[];
   index: number;
@@ -363,6 +366,8 @@ export function PackCarousel({
    * handled (e.g. the PRO window): the cover is still centered, never opened.
    */
   onCoverTap?: (item: CarouselItem) => boolean;
+  /** The packs beside the centered one slide in from the edges. */
+  arriving?: boolean;
 }) {
   const gesture = useRef<{ x: number; y: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -455,6 +460,7 @@ export function PackCarousel({
                     if (event.repeat && event.key === 'Enter') event.preventDefault();
                     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                       event.preventDefault();
+                      if (items.length < 2) return;
                       const next =
                         (current + (event.key === 'ArrowLeft' ? -1 : 1) + items.length) %
                         items.length;
@@ -467,6 +473,7 @@ export function PackCarousel({
                     }
                   }}
                   style={{
+                    ['--arrive-from' as string]: offset < 0 ? '-90%' : '90%',
                     transform: `translateX(calc(-50% + ${offset * 70}%)) translateY(${active ? 0 : 18}px) scale(${active ? 1 : 0.8}) rotate(${active ? 0 : offset < 0 ? -3 : 3}deg)`,
                   }}
                   className={cn(
@@ -477,6 +484,7 @@ export function PackCarousel({
                       : visible
                         ? 'saturate-75 z-10 opacity-60 hover:opacity-90'
                         : 'pointer-events-none opacity-0',
+                    arriving && visible && !active && 'motion-safe:animate-pack-arrive',
                   )}
                 >
                   <PackCover item={item} live={visible} />
@@ -515,31 +523,33 @@ export function PackCarousel({
               );
             })}
           </div>
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            disabled={items.length < 2}
-            aria-label="Previous pack"
-            // Halfway between the track's edge and the neighboring cover's
-            // near edge, not flush against the edge. The neighbor's near
-            // edge sits at ~(track width)/4 - 126px from this edge (derived
-            // from the cards' own offset/scale transform below), so half of
-            // that gap is (track width)/4 - 126px minus half this button's
-            // width; clamped at 0 so it never drifts past the edge on a
-            // narrow track.
-            className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary backdrop-blur transition-colors [box-shadow:var(--shadow-btn)] hover:text-ink disabled:opacity-30 tall:left-[max(0px,calc(25%-160px))] sm:p-3"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => step(1)}
-            disabled={items.length < 2}
-            aria-label="Next pack"
-            className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary backdrop-blur transition-colors [box-shadow:var(--shadow-btn)] hover:text-ink disabled:opacity-30 tall:right-[max(0px,calc(25%-160px))] sm:p-3"
-          >
-            <ChevronRight className="h-5 w-5" aria-hidden />
-          </button>
+          {items.length > 1 ? (
+            <>
+              <button
+                type="button"
+                onClick={() => step(-1)}
+                aria-label="Previous pack"
+                // Halfway between the track's edge and the neighboring cover's
+                // near edge, not flush against the edge. The neighbor's near
+                // edge sits at ~(track width)/4 - 126px from this edge (derived
+                // from the cards' own offset/scale transform below), so half of
+                // that gap is (track width)/4 - 126px minus half this button's
+                // width; clamped at 0 so it never drifts past the edge on a
+                // narrow track.
+                className="absolute left-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary backdrop-blur transition-colors [box-shadow:var(--shadow-btn)] hover:text-ink tall:left-[max(0px,calc(25%-160px))] sm:p-3"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => step(1)}
+                aria-label="Next pack"
+                className="absolute right-[max(0px,calc(25%-126px))] top-[42%] z-30 rounded-full border border-[var(--border2)] bg-[var(--surface)] p-2 text-ink-secondary backdrop-blur transition-colors [box-shadow:var(--shadow-btn)] hover:text-ink tall:right-[max(0px,calc(25%-160px))] sm:p-3"
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden />
+              </button>
+            </>
+          ) : null}
           <p
             className="sr-only"
             aria-live="polite"
@@ -760,13 +770,23 @@ export function PackShowcase({
       cancelled = true;
     };
   }, [userId, themes.length, progressVersion]);
-  const selections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick, progress);
+  const { shelf, onPacksToUnlock, announced } = usePackShelf(userId);
+  const unlocked = shelf.kind === 'unlocked';
+  const allSelections = buildPackShowcaseSelections(themes, monthlyEditions, monthlyPick, progress);
+  // A new player starts with the Standard Booster alone (see `lib/pack-unlock.ts`).
+  const selections = unlocked || shelf.kind === 'open' ? allSelections : allSelections.slice(0, 1);
   const defaultIndex = Math.max(
     0,
     selections.findIndex((entry) => entry.id === 'free'),
   );
   const [index, setIndex] = useState(defaultIndex);
   const [isOpening, setIsOpening] = useState(false);
+  // "New packs unlocked" stays until the player moves on to a pack.
+  const [movedOn, setMovedOn] = useState(false);
+  const celebrating = unlocked && !movedOn && !isOpening && !resumed;
+  useEffect(() => {
+    if (celebrating) announced();
+  }, [celebrating, announced]);
   const [packOnItsWay, setPackOnItsWay] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
   const [confirmingPack, setConfirmingPack] = useState<ConfirmablePack | null>(null);
@@ -782,12 +802,14 @@ export function PackShowcase({
   const selectPack = (nextIndex: number) => {
     // The panel that asked for the pack is the one that shows it.
     if (packOnItsWay) return;
+    if (unlocked) setMovedOn(true);
     setIsOpening(false);
     setIndex(nextIndex);
   };
   stageBusy.current = isOpening || packOnItsWay || confirmingPack !== null;
   const requestOpen = (selection: PackShowcaseSelection) => {
     openingsStarted.current += 1;
+    if (unlocked) setMovedOn(true);
     if (selection.kind === 'themed' || selection.kind === 'monthly') {
       setConfirmingPack(selection);
       return;
@@ -811,7 +833,16 @@ export function PackShowcase({
   }
 
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}>
+    <div
+      // The page keeps room for the line under the pack, also while a pack is open.
+      data-pack-line={shelf.kind === 'locked' || unlocked ? '' : undefined}
+      // No other prompt may open over the moment.
+      data-packs-unlocked={celebrating ? '' : undefined}
+      className={cn('flex min-h-0 flex-1 flex-col', isOpening ? '' : 'gap-2')}
+    >
+      <p role="status" className="sr-only">
+        {celebrating ? 'New packs unlocked' : ''}
+      </p>
       {/* The page's "How does it work?" window tells about the centered pack; a
           themed pack's panel fills it itself, since it owns the theme's cards. */}
       {isOpening ? null : current.kind === 'free' ? (
@@ -828,8 +859,32 @@ export function PackShowcase({
           onIndex={selectPack}
           onOpen={() => requestOpen(current)}
           onCoverTap={onCoverTap}
+          arriving={celebrating}
         />
       )}
+      {isOpening ? null : celebrating ? (
+        <p
+          aria-hidden
+          // Just after the packs have started to move.
+          style={{ animationDelay: '600ms' }}
+          className={cn(
+            PACK_LINE_HEIGHT,
+            'pointer-events-none relative z-10 flex items-center justify-center gap-1.5 text-sm font-bold text-ink-accent motion-safe:animate-rise-in',
+          )}
+        >
+          <Sparkles className="h-4 w-4" />
+          New packs unlocked
+        </p>
+      ) : shelf.kind === 'locked' ? (
+        <p
+          className={cn(
+            PACK_LINE_HEIGHT,
+            'pointer-events-none relative z-10 text-center text-xs leading-5 text-ink-muted',
+          )}
+        >
+          {packUnlockHint(shelf.left)}
+        </p>
+      ) : null}
 
       {/* ------------------------------------------------------ Central stage */}
       <section
@@ -842,6 +897,7 @@ export function PackShowcase({
               key="free"
               onOpeningChange={setIsOpening}
               onBusyChange={setPackOnItsWay}
+              onPacksToUnlock={onPacksToUnlock}
               openRequest={openRequest}
             />
           ) : current.kind === 'themed' ? (
