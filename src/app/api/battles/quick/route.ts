@@ -8,6 +8,7 @@
 
 import { battleHttp } from '@/lib/server/wiki-battle-http';
 import { startQuickMatch } from '@/lib/server/bots';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -15,5 +16,9 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 export async function POST() {
-  return battleHttp((userId) => startQuickMatch(userId), 201);
+  return battleHttp(async (userId) => {
+    const match = await startQuickMatch(userId);
+    await notePlayed(userId);
+    return match;
+  }, 201);
 }

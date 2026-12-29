@@ -47,6 +47,7 @@ export default function TermsPage() {
             'Give a real email address you can read: we use it to confirm your account and to reset your password.',
             'Keep your password to yourself. You are responsible for what happens on your account.',
             'One person, one account. Accounts are personal and may not be sold or transferred.',
+            'You must be at least 16 years old to create an account.',
             'If you are a minor where you live, you need the permission of a parent or guardian to create an account and to buy anything.',
             <>
               You can delete your account at any time in{' '}

@@ -15,6 +15,7 @@ import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -100,6 +101,7 @@ export async function POST(request: Request) {
           { code: 'AUCTION_LIMIT', limit: result.cap, upgradeUrl: '/pro' },
         );
       case 'ok':
+        await notePlayed(userId);
         return NextResponse.json(
           {
             auction: {

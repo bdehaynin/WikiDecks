@@ -62,6 +62,7 @@ import {
   type RarityTier,
 } from '@/lib/scoring';
 import { readBody } from '@/lib/server/read-body';
+import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -270,6 +271,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
       return fail('That pack could not be opened. You have not been charged.', 503);
     }
 
+    await notePlayed(userId);
     const granted = result.slots.filter((slot) => slot.card !== null).length;
 
     return NextResponse.json(

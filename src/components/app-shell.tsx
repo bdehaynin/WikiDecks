@@ -21,7 +21,7 @@
  */
 
 import Link from 'next/link';
-import { SELLER } from '@/lib/legal';
+import { NOT_AFFILIATED, SELLER } from '@/lib/legal';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
@@ -324,6 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]',
             )}
           >
+            <p className="mb-2 text-xs text-[var(--text2)]">{NOT_AFFILIATED}</p>
             <p className="text-xs text-[var(--muted)]">
               Card data derived from{' '}
               <a
