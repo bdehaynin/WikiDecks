@@ -26,6 +26,7 @@ import {
   BOT_LEGACY_NAME_SUFFIX,
   BOT_STARTER_GUILD_SEATS,
   BOT_VISIT_ROUND,
+  type BotSellableCopy,
   botAcceptsTrade,
   botBattleDue,
   botAnswer,
@@ -35,14 +36,22 @@ import {
   botEmail,
   botRosterName,
   botListingHours,
+  botListingKind,
   botListingPrices,
   botListingsWanted,
   botMarketKey,
   botStarterCards,
   botsEnabledFlag,
+  isWellKnown,
+  planBotListings,
   utcDayKey,
   utcDayStart,
   type BotRound,
+  WELL_KNOWN_LIVING_MARK,
+  WELL_KNOWN_LIVING_MIN_VIEWS,
+  WELL_KNOWN_MIN_BYTES,
+  WELL_KNOWN_MIN_VIEWS,
+  WELL_KNOWN_TITLE_SKIP,
 } from '@/lib/bots';
 import { minNextBid } from '@/lib/auctions';
 import { STARTER_GUILD_ID } from '@/lib/house';
@@ -399,7 +408,6 @@ async function playRound(now: Date, round: BotRound, budgetMs: number): Promise<
   result.listed = await listBotCards(
     now,
     sellers.map((row) => row.id),
-    1,
     until(0.5),
   );
   result.bids = await placeBotBids(now, round.bids, until(0.75));
@@ -582,58 +590,179 @@ async function seatBotsInGuilds(): Promise<number> {
   return joined;
 }
 
-/** Copies a bot holds in a live battle, which it can neither list nor field. */
-async function botCopiesInBattle(botId: string): Promise<Set<string>> {
+/** Copies these bots hold in a live battle, which they can neither list nor field. */
+async function botCopiesInBattle(...botIds: string[]): Promise<Set<string>> {
   const rows = await prisma.wikiBattle.findMany({
-    where: { OR: [{ opponentId: botId }, { challengerId: botId }], status: { in: LIVE_BATTLE } },
+    where: {
+      OR: [{ opponentId: { in: botIds } }, { challengerId: { in: botIds } }],
+      status: { in: LIVE_BATTLE },
+    },
     select: { cardIds: true },
   });
   return new Set(rows.flatMap((row) => row.cardIds));
 }
 
-/** The given bots each list up to `perBot` cards, within `BOT_MAX_LISTINGS`. */
-async function listBotCards(
+/** Most catalogue rows one draw of well-known cards reads. */
+const WELL_KNOWN_DRAW_MAX = 800;
+/** Rows to read per well-known card wanted, from each tier's measured share. */
+const WELL_KNOWN_DRAW_PER_CARD: Readonly<Partial<Record<RarityTier, number>>> = {
+  SUPER_RARE: 35,
+  ULTRA_RARE: 6,
+  LEGENDARY: 6,
+};
+
+/**
+ * Random well-known cards of a tier (`isWellKnown`, same rule) that no bot
+ * holds yet, so the market does not show the same names twice. Reads a few
+ * random slots of the tier by primary key, never the table: a tier's slots
+ * are dense, from 0 to its card count.
+ */
+async function drawWellKnownCards(
+  tier: RarityTier,
+  count: number,
+  tierSize: number,
+): Promise<string[]> {
+  if (count <= 0 || tierSize <= 0) return [];
+  const reads = Math.min(count * (WELL_KNOWN_DRAW_PER_CARD[tier] ?? 0), WELL_KNOWN_DRAW_MAX);
+  const slots = Array.from({ length: reads }, () => Math.floor(Math.random() * tierSize));
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    WITH drawn AS MATERIALIZED (
+      SELECT c.id
+      FROM pack_draw_slots s
+      JOIN cards c ON c.id = s."cardId"
+      WHERE s.rarity = ${tier}::"Rarity" AND s.slot = ANY(${slots}::int[])
+        AND c.pageviews >= ${WELL_KNOWN_MIN_VIEWS}
+        AND (c.pageviews >= ${WELL_KNOWN_LIVING_MIN_VIEWS} OR c.snippet !~ ${WELL_KNOWN_LIVING_MARK})
+        AND c."articleBytes" >= ${WELL_KNOWN_MIN_BYTES[tier] ?? 0}
+        AND c."displayTitle" !~ ${WELL_KNOWN_TITLE_SKIP}
+        AND NOT c."isSensitive"
+        AND (c."imageUrl" IS NOT NULL OR c."customImageUrl" IS NOT NULL)
+    )
+    SELECT d.id FROM drawn d
+    WHERE NOT EXISTS (
+      SELECT 1 FROM user_cards uc JOIN users u ON u.id = uc."userId"
+      WHERE uc."cardId" = d.id AND u."isBot"
+    )
+    ORDER BY random() LIMIT ${count}
+  `);
+  return rows.map((row) => row.id);
+}
+
+/** Sellers served at a time, so each batch's catalogue draw stays short. */
+const BOT_LISTING_BATCH = 40;
+
+/** The given bots, all under `BOT_MAX_LISTINGS`, each list one card. */
+async function listBotCards(now: Date, botIds: readonly string[], stopAt: number): Promise<number> {
+  let listed = 0;
+  for (let at = 0; at < botIds.length && Date.now() < stopAt; at += BOT_LISTING_BATCH) {
+    listed += await listBotCardBatch(now, botIds.slice(at, at + BOT_LISTING_BATCH), stopAt);
+  }
+  return listed;
+}
+
+/**
+ * One batch of `listBotCards`. What is listed follows `BOT_LISTING_MIX`; which
+ * bot lists what is `planBotListings`.
+ */
+async function listBotCardBatch(
   now: Date,
   botIds: readonly string[],
-  perBot: number,
   stopAt: number,
 ): Promise<number> {
-  const listed: string[] = [];
-  for (const botId of botIds) {
-    if (Date.now() >= stopAt) break;
-    const live = await prisma.auction.count({ where: { sellerId: botId, status: 'ACTIVE' } });
-    const wanted = Math.min(perBot, BOT_MAX_LISTINGS - live);
-    if (wanted <= 0) continue;
-    const fielded = await botCopiesInBattle(botId);
-    const copies = await prisma.userCard.findMany({
-      where: { userId: botId, inAuction: false, isFavorite: false },
-      select: { id: true, card: { select: { id: true, rarity: true } } },
+  const fielded = await botCopiesInBattle(...botIds);
+  const held = await prisma.userCard.findMany({
+    where: { userId: { in: [...botIds] }, inAuction: false, isFavorite: false },
+    select: {
+      id: true,
+      userId: true,
+      card: {
+        select: {
+          id: true,
+          rarity: true,
+          pageviews: true,
+          articleBytes: true,
+          displayTitle: true,
+          snippet: true,
+          isSensitive: true,
+          imageUrl: true,
+          customImageUrl: true,
+        },
+      },
+    },
+  });
+  const copiesByBot = new Map<string, BotSellableCopy[]>(botIds.map((id) => [id, []]));
+  for (const { id, userId, card } of held) {
+    if (fielded.has(id)) continue;
+    const tier = card.rarity as RarityTier;
+    copiesByBot.get(userId)?.push({
+      copyId: id,
+      cardId: card.id,
+      tier,
+      known:
+        !card.isSensitive &&
+        Boolean(card.imageUrl ?? card.customImageUrl) &&
+        isWellKnown({ ...card, rarity: tier, title: card.displayTitle }),
     });
-    // Any rarity, in random order, so the market shows every tier.
-    const pool = copies.filter((copy) => !fielded.has(copy.id)).sort(() => Math.random() - 0.5);
-    for (const copy of pool.slice(0, wanted)) {
-      const value = botCardValue(copy.card.rarity as RarityTier, copy.card.id);
-      const prices = botListingPrices(value, Math.random);
-      const auction = await prisma.$transaction(async (tx) => {
+  }
+  const plans = planBotListings(
+    [...copiesByBot].map(([botId, copies]) => ({ botId, copies })),
+    botIds.map(() => botListingKind(Math.random)),
+    Math.random,
+  );
+
+  // Well-known cards no seller holds come from the catalogue, one draw per tier.
+  const needed = new Map<RarityTier, number>();
+  for (const { copy, kind } of plans) {
+    if (!copy) needed.set(kind.tier, (needed.get(kind.tier) ?? 0) + 1);
+  }
+  const drawn = new Map<RarityTier, string[]>();
+  if (needed.size > 0) {
+    const { byTier } = await catalogueSize();
+    for (const [tier, count] of needed) {
+      drawn.set(tier, await drawWellKnownCards(tier, count, byTier[tier] ?? 0));
+    }
+  }
+
+  const listed: string[] = [];
+  for (const { botId, copy: planned, kind } of plans) {
+    if (Date.now() >= stopAt) break;
+    const newCardId = planned ? undefined : drawn.get(kind.tier)?.pop();
+    // A draw that came up short must not leave the market short: any copy will do.
+    const spare = copiesByBot.get(botId) ?? [];
+    const copy =
+      planned ?? (newCardId ? undefined : spare[Math.floor(Math.random() * spare.length)]);
+    const cardId = copy?.cardId ?? newCardId;
+    if (!cardId) continue;
+    const value = botCardValue(copy?.tier ?? kind.tier, cardId);
+    const prices = botListingPrices(value, Math.random);
+    const auction = await prisma.$transaction(async (tx) => {
+      let userCardId = copy?.copyId;
+      if (userCardId) {
         const flagged = await tx.userCard.updateMany({
-          where: { id: copy.id, userId: botId, inAuction: false },
+          where: { id: userCardId, userId: botId, inAuction: false },
           data: { inAuction: true },
         });
         if (flagged.count === 0) return null;
-        return tx.auction.create({
-          data: {
-            userCardId: copy.id,
-            cardId: copy.card.id,
-            sellerId: botId,
-            startingBid: prices.startingBid,
-            currentBid: 0,
-            expiresAt: new Date(now.getTime() + botListingHours(Math.random) * 3_600_000),
-          },
+      } else {
+        const created = await tx.userCard.create({
+          data: { userId: botId, cardId, acquiredAt: now, inAuction: true },
           select: { id: true },
         });
+        userCardId = created.id;
+      }
+      return tx.auction.create({
+        data: {
+          userCardId,
+          cardId,
+          sellerId: botId,
+          startingBid: prices.startingBid,
+          currentBid: 0,
+          expiresAt: new Date(now.getTime() + botListingHours(Math.random) * 3_600_000),
+        },
+        select: { id: true },
       });
-      if (auction) listed.push(auction.id);
-    }
+    });
+    if (auction) listed.push(auction.id);
   }
   // Players who wishlisted a listed card hear about it, like any listing.
   for (const id of listed) {
