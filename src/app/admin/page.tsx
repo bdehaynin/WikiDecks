@@ -83,22 +83,30 @@ export default async function AdminVisitsPage({
         <Tile
           label="First packs"
           value={formatNumber(total.firstPacks)}
-          detail={`${percent(total.firstPacks, total.visits)} of ${formatNumber(total.visits)} visits`}
+          detail={
+            total.visits > 0
+              ? `${percent(total.firstPacks, total.visits)} of ${formatNumber(total.visits)} ${total.visits === 1 ? 'visit' : 'visits'}`
+              : 'No visit yet'
+          }
         />
         <Tile
           label="Signups"
           value={formatNumber(total.signups)}
-          detail={`${percent(unpaidSignups, total.signups)} without ads`}
+          detail={
+            total.signups > 0
+              ? `${percent(unpaidSignups, total.signups)} without ads`
+              : 'Nobody yet in this period'
+          }
         />
         <Tile
           label="Back next day"
           value={percent(total.day1, total.day1Of)}
-          detail={outOf(total.day1, total.day1Of)}
+          detail={total.day1Of > 0 ? outOf(total.day1, total.day1Of) : 'Too early to tell'}
         />
         <Tile
           label="Back on day 7"
           value={percent(total.day7, total.day7Of)}
-          detail={outOf(total.day7, total.day7Of)}
+          detail={total.day7Of > 0 ? outOf(total.day7, total.day7Of) : 'Too early to tell'}
         />
       </dl>
 

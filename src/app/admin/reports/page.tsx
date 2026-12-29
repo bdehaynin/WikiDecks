@@ -81,7 +81,7 @@ function History({ player }: { player: ModeratedPlayer }) {
   return (
     <details className="text-sm text-ink-secondary">
       <summary className="cursor-pointer text-ink-muted">
-        Earlier decisions ({player.moderationActions.length})
+        Decisions so far ({player.moderationActions.length})
       </summary>
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
         {player.moderationActions.map((entry) => (
@@ -113,7 +113,7 @@ function SuspendOrLift({ player, reason }: { player: ModeratedPlayer; reason?: s
 
 function PlayerRow({ player }: { player: ModeratedPlayer }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 p-4">
+    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
       <div className="min-w-0 space-y-0.5">
         <PlayerLink id={player.id} username={player.username} />
         <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">
@@ -232,7 +232,7 @@ export default async function AdminReportsPage({
         <h2 id="players" className="panel-header font-semibold text-ink">
           Find a player
         </h2>
-        <form action="/admin/reports" className="flex gap-2 p-4">
+        <form action="/admin/reports" className="flex gap-2 px-5 py-4">
           <input
             type="search"
             name="q"
@@ -252,7 +252,7 @@ export default async function AdminReportsPage({
             ))}
           </ul>
         ) : query ? (
-          <p className="px-4 pb-4 text-sm text-ink-muted">No player found.</p>
+          <p className="px-5 pb-4 text-sm text-ink-muted">No player found.</p>
         ) : null}
       </section>
 
@@ -280,7 +280,7 @@ export default async function AdminReportsPage({
             {closed.map((report) => (
               <li
                 key={report.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm"
               >
                 <p className="min-w-0 text-ink-secondary">
                   <PlayerLink id={report.reported.id} username={report.reported.username} />:{' '}
