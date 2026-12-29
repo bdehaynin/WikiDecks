@@ -65,9 +65,12 @@ describe('contract email', () => {
 
   it('describes each kind of purchase', () => {
     expect(describePurchase(input())).toBe('2,500 WikiCoins');
+    expect(describePurchase(input({ coinsCredited: 5000 }))).toBe(
+      '2,500 WikiCoins + 2,500 first purchase bonus',
+    );
     expect(describePurchase(input({ metadata: { coins: '7000' } }))).toBe('7,000 WikiCoins');
     expect(describePurchase(input({ kind: 'packs' }))).toBe(
-      'Booster Recharge (10 standard boosters)',
+      'Booster Recharge (10 standard boosters + 1 PRO pack)',
     );
     expect(describePurchase(input({ kind: 'cosmetic', cosmeticName: 'Gold mat' }))).toBe(
       'Cosmetic item: Gold mat',

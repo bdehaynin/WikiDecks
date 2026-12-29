@@ -11,13 +11,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COIN_BUNDLES, formatCents, getCoinBundle } from './products';
+import { COIN_BUNDLES, firstPurchaseBonus, formatCents, getCoinBundle } from './products';
 
 describe('COIN_BUNDLES', () => {
-  it('sells exactly two bundles, 2,500 for $3.49 and 5,000 for $6.49', () => {
+  it('sells exactly two bundles, 2,500 for $3.49 and 6,000 for $6.49', () => {
     expect(COIN_BUNDLES.map((bundle) => [bundle.id, bundle.coins, bundle.priceCents])).toEqual([
       ['coins-2500', 2_500, 349],
-      ['coins-5000', 5_000, 649],
+      ['coins-6000', 6_000, 649],
     ]);
   });
 
@@ -39,9 +39,18 @@ describe('COIN_BUNDLES', () => {
   });
 });
 
+describe('firstPurchaseBonus', () => {
+  it('doubles the small bundle once, and never the large one', () => {
+    expect(firstPurchaseBonus('coins-2500', 2_500, true)).toBe(2_500);
+    expect(firstPurchaseBonus('coins-2500', 2_500, false)).toBe(0);
+    expect(firstPurchaseBonus('coins-6000', 6_000, true)).toBe(0);
+    expect(firstPurchaseBonus(undefined, 5_000, true)).toBe(0);
+  });
+});
+
 describe('getCoinBundle', () => {
   it('returns the bundle for a known id', () => {
-    expect(getCoinBundle('coins-5000')?.coins).toBe(5_000);
+    expect(getCoinBundle('coins-6000')?.coins).toBe(6_000);
   });
 
   it('returns null for unknown ids', () => {

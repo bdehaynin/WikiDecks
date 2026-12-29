@@ -28,6 +28,7 @@ import {
   EMAIL_PREFERENCE_LABELS,
   type EmailNoticeKind,
 } from '@/lib/email-preferences';
+import { SELLER_SHARE_PERCENT } from '@/lib/auctions';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/stripe';
@@ -110,14 +111,21 @@ export function outbidEmail(lot: { cardTitle: string | null; amount: number }): 
 
 export interface SoldNotice extends SaleNoticeParties {
   price: number;
+  /** Coins kept as the marketplace fee; the seller received the rest. */
+  fee: number;
 }
 
 export function soldEmail(notice: SoldNotice): NoticeContent {
   const { buyer, card } = soldNoticeParts(notice);
+  const received = notice.price - notice.fee;
+  const added = `${formatWikicoins(received)} ${received === 1 ? 'was' : 'were'} added to your balance`;
   return {
     subject: `${buyer} bought your card on WikiDecks`,
     heading: 'Your auction sold',
-    body: `${buyer} won your auction for ${card}. ${formatWikicoins(notice.price)} ${notice.price === 1 ? 'was' : 'were'} added to your balance.`,
+    body:
+      notice.fee > 0
+        ? `${buyer} won your auction for ${card} at ${formatWikicoins(notice.price)}. ${added}, after the ${100 - SELLER_SHARE_PERCENT}% auction fee.`
+        : `${buyer} won your auction for ${card}. ${added}.`,
     cta: 'See your sales',
     path: '/auctions?tab=sales',
   };

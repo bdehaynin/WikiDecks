@@ -67,7 +67,7 @@ import {
   type MarketStats,
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
-import { minNextBid } from '@/lib/auctions';
+import { minNextBid, SELLER_SHARE_PERCENT } from '@/lib/auctions';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -184,7 +184,9 @@ function LotEnded({ auction, onBack }: { auction: AuctionListing; onBack: () => 
     : auction.isSeller
       ? sold
         ? settled
-          ? 'The WikiCoins are in your balance.'
+          ? auction.saleFee
+            ? `${formatWikicoins(auction.currentBid - auction.saleFee)} are in your balance, after the ${100 - SELLER_SHARE_PERCENT}% fee.`
+            : 'The WikiCoins are in your balance.'
           : 'The WikiCoins are on their way.'
         : settled
           ? 'Nobody bid. The card is still yours.'
@@ -1414,12 +1416,15 @@ function EndedMeta({
   sold,
   soldLabel = 'Sold for',
   amount,
+  received,
   endedAt,
   byLine,
 }: {
   sold: boolean;
   soldLabel?: string;
   amount: number;
+  /** What the seller got of `amount`, on their own sales. */
+  received?: number;
   endedAt: string;
   byLine?: React.ReactNode;
 }) {
@@ -1450,6 +1455,9 @@ function EndedMeta({
           </p>
         </div>
       </div>
+      {received === undefined ? null : (
+        <p className="truncate text-ink-muted">You received {formatNumber(received)}</p>
+      )}
       {byLine ? <p className="truncate text-ink-muted">{byLine}</p> : null}
     </div>
   );
@@ -1542,6 +1550,7 @@ function MyListingsPanel({
               <EndedMeta
                 sold
                 amount={auction.currentBid}
+                received={auction.saleFee ? auction.currentBid - auction.saleFee : undefined}
                 endedAt={auction.expiresAt}
                 byLine={
                   auction.highestBidder ? (
@@ -2208,7 +2217,8 @@ function AuctionPage({
                 </button>
               ) : (
                 <p className="text-center text-xs text-ink-muted">
-                  Your listing has bids. Payment is credited automatically after it ends.
+                  Your listing has bids. You receive {SELLER_SHARE_PERCENT}% of the final price when
+                  it ends.
                 </p>
               )}
             </div>

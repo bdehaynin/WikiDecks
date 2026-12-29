@@ -36,11 +36,14 @@ export const AUCTION_MAX_PRICE = 2_147_483_647;
 export const AUCTION_MIN_RAISE_BPS = 500;
 
 /**
- * Marketplace fee on instant buyouts, in basis points (500 = 5%). Burned -
- * credited to nobody - as a coin sink against economy inflation. Auctions
- * won by bidding pay no fee.
+ * Marketplace fee on every sale, in basis points (500 = 5%). Burned -
+ * credited to nobody - as a coin sink against economy inflation. The buyer
+ * pays the price they bid; the fee comes out of what the seller receives.
  */
 export const MARKETPLACE_FEE_BPS = 500;
+
+/** The seller's part of the final price, in percent, for player-facing text. */
+export const SELLER_SHARE_PERCENT = 100 - MARKETPLACE_FEE_BPS / 100;
 
 /** Default listing duration when the client omits it. */
 export const AUCTION_DEFAULT_DURATION_HOURS = 72;
@@ -301,8 +304,8 @@ export function parseListingInput(body: {
   return { ok: true, input: { userCardId, startingBid, buyoutPrice, durationHours } };
 }
 
-export interface BuyoutSplit {
-  /** What the buyer pays (the listed buyout price). */
+export interface SaleSplit {
+  /** What the buyer pays. */
   price: number;
   /** Marketplace fee, burned as a coin sink. */
   fee: number;
@@ -311,12 +314,12 @@ export interface BuyoutSplit {
 }
 
 /**
- * Split a buyout price into buyer cost, burned fee and seller proceeds.
+ * Split a sale price into buyer cost, burned fee and seller proceeds.
  *
  * The fee rounds down, so the seller is never shorted by a fraction and a
- * 1-coin buyout stays fee-free rather than rounding against someone.
+ * sale under 20 coins stays fee-free rather than rounding against someone.
  */
-export function splitBuyout(price: number): BuyoutSplit {
+export function splitSale(price: number): SaleSplit {
   const fee = Math.floor((price * MARKETPLACE_FEE_BPS) / 10_000);
   return { price, fee, sellerReceives: price - fee };
 }

@@ -193,6 +193,9 @@ model User {
   giftedProUntil        DateTime?
   /// Last daily PRO pack claim. Null = never claimed.
   dailyProPackClaimedAt DateTime?
+  /// PRO packs bought with a Booster Recharge and not opened yet. Opened from
+  /// the PRO pack's place on /pack, with or without a membership.
+  proPackCredits        Int       @default(0)
   /// Last free-pack claim. Drives the 10-min FREE / 3-min PRO cooldown.
   /// (Addition beyond the original spec: the cooldown needs a timestamp.)
   lastFreePackClaimedAt DateTime?
@@ -811,6 +814,9 @@ model Auction {
   /// not a relation: a dangling id simply never defends.
   proxyBidderId   String?
   proxyCeiling    Int?
+  /// Coins kept out of the seller's payment when the lot sold (`splitSale`).
+  /// 0 for sales settled before the fee existed.
+  saleFee         Int           @default(0)
   expiresAt       DateTime
   status          AuctionStatus @default(ACTIVE)
   createdAt       DateTime      @default(now())
@@ -1565,6 +1571,10 @@ model PackRecharge {
   packs           Int
   /// Packs taken back after refunds or a dispute (cumulative, at most `packs`).
   packsReversed   Int       @default(0)
+  /// PRO packs credited with this purchase (none before they were part of it).
+  proPacks        Int       @default(0)
+  /// PRO packs taken back, like `packsReversed`.
+  proPacksReversed Int       @default(0)
   reversedAt      DateTime?
   /// Amount actually charged, in the smallest currency unit (cents).
   amountCents     Int

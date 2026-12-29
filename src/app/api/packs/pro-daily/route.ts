@@ -3,13 +3,15 @@
  * ---------------------------------------------------------------------------
  * `POST /api/packs/pro-daily` - the daily PRO pack: 15 cards with boosted
  * rarity odds,
- * claimable once every 24 hours by players with a live PRO subscription.
+ * claimable once every 24 hours by players with a live PRO subscription. The same
+ * pack also comes with each Booster Recharge (`User.proPackCredits`), and those open
+ * here too, with or without PRO. The daily one goes first: it comes back tomorrow.
  *
  * ## Gating
  *
  * Lapsed subscriptions do not pass: `isProTier` requires a live period, so a
  * player whose PRO expired yesterday gets a 403 with an upgrade hint, not
- * cards. The 24-hour window is enforced with the same atomic-guard pattern as
+ * cards (unless a recharge left them a pack). The 24-hour window is enforced with the same atomic-guard pattern as
  * the free-pack cooldown - check and timestamp update in one statement.
  *
  * ## The draw
@@ -78,13 +80,16 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
         subscriptionTier: true,
         subscriptionExpiresAt: true,
         dailyProPackClaimedAt: true,
+        proPackCredits: true,
       },
     });
     if (!user) {
       return NextResponse.json({ error: 'Account no longer exists.' }, { status: 401 });
     }
 
-    if (!isProTier(user.subscriptionTier, user.subscriptionExpiresAt)) {
+    const isPro = isProTier(user.subscriptionTier, user.subscriptionExpiresAt);
+    const hasCredit = user.proPackCredits > 0;
+    if (!isPro && !hasCredit) {
       return NextResponse.json(
         {
           error: 'The daily pack is a WikiDecks PRO perk.',
@@ -97,7 +102,8 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
 
     const cutoff = new Date(Date.now() - PRO_DAILY_WINDOW_MS);
     const lastClaim = user.dailyProPackClaimedAt?.getTime() ?? 0;
-    if (lastClaim > cutoff.getTime()) {
+    const dailyDue = isPro && lastClaim <= cutoff.getTime();
+    if (!dailyDue && !hasCredit) {
       return NextResponse.json(
         {
           error: 'Daily PRO pack already claimed. Come back tomorrow.',
@@ -131,7 +137,12 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
     timer.mark('guard');
     const vault = getPack('encyclopedic-vault');
     const draw = await openPackFromDefinition(
-      { ...vault, id: 'pro-daily', name: 'Daily PRO Pack', cardCount: PACK_SIZE },
+      {
+        ...vault,
+        id: 'pro-daily',
+        name: dailyDue ? 'Daily PRO Pack' : 'PRO Pack',
+        cardCount: PACK_SIZE,
+      },
       randomUUID(),
     );
     // Never consume the daily entitlement for a short/failed opening.
@@ -145,19 +156,27 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
     const copyPlan = planPackCopies(userId, flagged, draw.variants);
     timer.mark('draw');
     const result = await prisma.$transaction(async (tx) => {
-      const claimed = await tx.user.updateMany({
-        where: {
-          id: userId,
-          subscriptionTier: 'PRO',
-          AND: [
-            {
-              OR: [{ subscriptionExpiresAt: null }, { subscriptionExpiresAt: { gt: new Date() } }],
+      const claimed = dailyDue
+        ? await tx.user.updateMany({
+            where: {
+              id: userId,
+              subscriptionTier: 'PRO',
+              AND: [
+                {
+                  OR: [
+                    { subscriptionExpiresAt: null },
+                    { subscriptionExpiresAt: { gt: new Date() } },
+                  ],
+                },
+              ],
+              OR: [{ dailyProPackClaimedAt: null }, { dailyProPackClaimedAt: { lte: cutoff } }],
             },
-          ],
-          OR: [{ dailyProPackClaimedAt: null }, { dailyProPackClaimedAt: { lte: cutoff } }],
-        },
-        data: { dailyProPackClaimedAt: new Date(), ...COUNT_OPENED_PACK },
-      });
+            data: { dailyProPackClaimedAt: new Date(), ...COUNT_OPENED_PACK },
+          })
+        : await tx.user.updateMany({
+            where: { id: userId, proPackCredits: { gt: 0 } },
+            data: { proPackCredits: { decrement: 1 }, ...COUNT_OPENED_PACK },
+          });
       if (claimed.count === 0) {
         return { kind: 'cooldown' as const };
       }
@@ -171,20 +190,24 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
 
     if (result.kind === 'cooldown') {
       return NextResponse.json(
-        { error: 'Daily PRO pack already claimed.', code: 'COOLDOWN' },
+        {
+          error: dailyDue ? 'Daily PRO pack already claimed.' : 'This PRO pack is already open.',
+          code: 'COOLDOWN',
+        },
         { status: 429 },
       );
     }
 
     await notePlayed(userId);
     const opening: PackOpening = { ...draw, cards: copyPlan.cards };
+    const nextClaim = (dailyDue ? Date.now() : lastClaim) + PRO_DAILY_WINDOW_MS;
 
     return NextResponse.json(
       {
         opening,
         granted: result.grantedCount,
         duplicates: 0,
-        nextClaimAt: new Date(Date.now() + PRO_DAILY_WINDOW_MS).toISOString(),
+        nextClaimAt: isPro ? new Date(nextClaim).toISOString() : null,
       },
       { status: 201 },
     );

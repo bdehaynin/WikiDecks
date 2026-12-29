@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/stripe', () => ({
   PACK_RECHARGE_PACKS: 10,
+  PACK_RECHARGE_PRO_PACKS: 1,
   getWebhookSecret: () => 'test-signing-secret',
   getStripe: () => ({
     webhooks: { constructEvent: mocks.constructEvent },
@@ -204,13 +205,18 @@ describe('Stripe webhook', () => {
           userId: 'user_test',
           stripeSessionId: 'cs_recharge',
           packs: 10,
+          proPacks: 1,
           amountCents: 199,
           currency: 'usd',
         },
       });
       expect(credit).toHaveBeenCalledWith({
         where: { id: 'user_test' },
-        data: { freeBoosters: 10, lastPackRefillAt: expect.any(Date) },
+        data: {
+          freeBoosters: 10,
+          proPackCredits: { increment: 1 },
+          lastPackRefillAt: expect.any(Date),
+        },
       });
     },
   );
@@ -287,6 +293,7 @@ describe('Stripe webhook', () => {
       expect(create.mock.calls[0]![0].data.packs).toBe(added);
       expect(credit.mock.calls[0]![0].data).toEqual({
         freeBoosters: BOOSTER_CAP,
+        proPackCredits: { increment: 1 },
         lastPackRefillAt: expect.any(Date),
       });
     },
@@ -535,14 +542,41 @@ describe('Stripe webhook', () => {
       currency: 'usd',
     };
 
-    function creditCoins() {
+    function creditCoins(earlier = 1) {
       const create = vi.fn().mockResolvedValue({});
       const update = vi.fn().mockResolvedValue({});
       mocks.transaction.mockImplementation((run) =>
-        run({ coinPurchase: { create }, user: { update } }),
+        run({
+          $queryRaw: vi.fn(),
+          coinPurchase: { create, count: vi.fn().mockResolvedValue(earlier) },
+          user: { update },
+        }),
       );
       return { create, update };
     }
+
+    it.each([
+      { bundleId: 'coins-2500', coins: '2500', earlier: 0, credited: 5000 },
+      { bundleId: 'coins-2500', coins: '2500', earlier: 1, credited: 2500 },
+      { bundleId: 'coins-6000', coins: '6000', earlier: 0, credited: 6000 },
+    ])(
+      'credits $credited coins for $bundleId after $earlier earlier purchases',
+      async ({ bundleId, coins, earlier, credited }) => {
+        const { create, update } = creditCoins(earlier);
+        mocks.constructEvent.mockReturnValue({
+          type: 'checkout.session.completed',
+          created: 1_800_000_000,
+          data: { object: { ...paid, metadata: { ...paid.metadata, bundleId, coins } } },
+        });
+        expect((await POST(request())).status).toBe(200);
+        // The recorded amount is the credited one, so a refund takes the bonus back too.
+        expect(create.mock.calls[0]![0].data.coins).toBe(credited);
+        expect(update).toHaveBeenCalledWith({
+          where: { id: 'user_test' },
+          data: { coins: { increment: credited } },
+        });
+      },
+    );
 
     it('sends the copy after the grant, dated when Stripe confirmed the payment', async () => {
       const { create } = creditCoins();

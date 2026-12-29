@@ -65,6 +65,7 @@ export async function GET() {
         subscriptionExpiresAt: true,
         emailVerifiedAt: true,
         stripeSubscriptionId: true,
+        _count: { select: { coinPurchases: true } },
       },
     });
     if (!user) return fail('Account no longer exists.', 401);
@@ -79,6 +80,7 @@ export async function GET() {
       tier: user.subscriptionTier,
       isPro,
       hasSubscription,
+      firstPurchase: user._count.coinPurchases === 0,
       ...(isModerator(user) ? { isModerator: true } : {}),
       giftedProUntil:
         isPro && !hasSubscription ? (user.subscriptionExpiresAt?.toISOString() ?? null) : null,

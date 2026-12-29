@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   findReceipt: vi.fn(),
   findUser: vi.fn(),
   findCosmetic: vi.fn(),
+  findCoins: vi.fn(),
   send: vi.fn(),
 }));
 
@@ -20,6 +21,7 @@ vi.mock('@/lib/prisma', () => ({
     },
     user: { findUnique: mocks.findUser },
     cosmeticItem: { findUnique: mocks.findCosmetic },
+    coinPurchase: { findUnique: mocks.findCoins },
   },
 }));
 vi.mock('@/lib/server/email', () => ({ sendEmail: mocks.send }));
@@ -50,6 +52,7 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({});
   mocks.updateMany.mockResolvedValue({ count: 1 });
   mocks.findUser.mockResolvedValue({ email: 'ada@example.com', username: 'ada' });
+  mocks.findCoins.mockResolvedValue({ coins: 2500 });
   mocks.send.mockResolvedValue({ sent: true });
 });
 
@@ -66,6 +69,13 @@ describe('sendPurchaseReceipt', () => {
     expect(message.text).toContain('cs_1');
     const stamp = mocks.updateMany.mock.calls.at(-1)![0] as { data: { sentAt?: Date } };
     expect(stamp.data.sentAt).toBeInstanceOf(Date);
+  });
+
+  it('names the bonus a first purchase really received', async () => {
+    mocks.findCoins.mockResolvedValue({ coins: 5000 });
+    await run();
+    const message = mocks.send.mock.calls[0]![0] as { text: string };
+    expect(message.text).toContain('2,500 WikiCoins + 2,500 first purchase bonus');
   });
 
   it('claims only an unsent receipt with no live lease', async () => {
