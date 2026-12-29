@@ -114,17 +114,22 @@ export class SharedRateLimiter {
  * Sign-up forms sent, right or wrong, per IP. Loose, because a taken name or a
  * short password is not abuse, and one school or office shares one address.
  */
-export const registerAttemptLimiter = new SharedRateLimiter('register-try', 60, 10 * 60 * 1000);
-/** Registration abuse guard: 10 accounts created per 10 minutes per IP. */
-export const registerLimiter = new SharedRateLimiter('register', 10, 10 * 60 * 1000);
+export const registerAttemptLimiter = new SharedRateLimiter('register-try', 200, 10 * 60 * 1000);
+/**
+ * Registration abuse guard: 50 accounts created per 10 minutes per IP. A class,
+ * an office or one mobile network arrives together from one address when a link
+ * goes round, so the security check on every form is the guard against scripts
+ * and this only stops a flood.
+ */
+export const registerLimiter = new SharedRateLimiter('register', 50, 10 * 60 * 1000);
 
 /**
- * Credential-stuffing guards for sign-in: 100 attempts per 10 minutes per
+ * Credential-stuffing guards for sign-in: 200 attempts per 10 minutes per
  * IP (right passwords count too, and a class signs in from one address) plus 10
  * attempts per 15 minutes per email (blunts targeted guessing even when the
  * attacker rotates addresses). Either ceiling denies the attempt.
  */
-export const loginIpLimiter = new SharedRateLimiter('login-ip', 100, 10 * 60 * 1000);
+export const loginIpLimiter = new SharedRateLimiter('login-ip', 200, 10 * 60 * 1000);
 export const loginEmailLimiter = new SharedRateLimiter('login-email', 10, 15 * 60 * 1000);
 
 /** Password reset requests: per IP and per address, so one inbox is not flooded. */
@@ -139,7 +144,7 @@ export const passwordResetEmailLimiter = new SharedRateLimiter(
   15 * 60 * 1000,
 );
 /** Token redemption (reset and verify links): blunts guessing, which is hopeless anyway. */
-export const authTokenIpLimiter = new SharedRateLimiter('auth-token-ip', 30, 15 * 60 * 1000);
+export const authTokenIpLimiter = new SharedRateLimiter('auth-token-ip', 100, 15 * 60 * 1000);
 /** "Send the verification email again", per account. */
 export const verificationResendLimiter = new SharedRateLimiter('verify-resend', 3, 15 * 60 * 1000);
 
@@ -156,7 +161,7 @@ export const discoverLimiter = new SharedRateLimiter('discover', 40, 60 * 60 * 1
  * First packs opened without an account, per address. Roomy, because phones on
  * one mobile network can share an address; each browser still gets one pack.
  */
-export const guestPackLimiter = new SharedRateLimiter('guest-pack', 30, 60 * 60 * 1000);
+export const guestPackLimiter = new SharedRateLimiter('guest-pack', 200, 60 * 60 * 1000);
 
 /**
  * Pages that ask Wikimedia on behalf of a visitor, per address. In memory only:
