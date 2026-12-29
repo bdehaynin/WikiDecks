@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, request, withTurnstileStepUp } from './api-client';
+import { answerLost, ApiError, request, withTurnstileStepUp } from './api-client';
 
 describe('withTurnstileStepUp', () => {
   it('starts without a token and retries only after an explicit step-up response', async () => {
@@ -60,5 +60,20 @@ describe('request', () => {
     await expect(request('/api/x')).rejects.toThrow('Guild is full.');
     await expect(request('/api/x')).rejects.toThrow('Something went wrong on our side.');
     await expect(request('/api/x')).rejects.toThrow('Could not reach the server.');
+  });
+
+  it('says the site is busy when the host answers in its place, and what that leaves unknown', async () => {
+    const answer = async (status: number, text: string) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(text, { status })));
+      return request('/api/x').catch((error: unknown) => error);
+    };
+    const busy = await answer(503, 'FUNCTION_THROTTLED');
+    expect((busy as Error).message).toMatch(/very busy.*cards and WikiCoins are safe/);
+    // It never started, so nothing happened.
+    expect(answerLost(busy)).toBe(false);
+    // Cut short on the way: it may have been done.
+    expect(answerLost(await answer(504, 'FUNCTION_INVOCATION_TIMEOUT'))).toBe(true);
+    // The site's own refusal says what happened.
+    expect(answerLost(await answer(500, '{"error":"Could not open the pack."}'))).toBe(false);
   });
 });

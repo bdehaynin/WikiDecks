@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as DailyCheckIn from './daily-check-in';
+
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findUniqueOrThrow: vi.fn(),
@@ -27,13 +29,17 @@ vi.mock('@/lib/prisma', () => {
   };
 });
 
-import { claimDailyCheckIn, getDailyCheckIn } from './daily-check-in';
+let claimDailyCheckIn: typeof DailyCheckIn.claimDailyCheckIn;
+let getDailyCheckIn: typeof DailyCheckIn.getDailyCheckIn;
 
 const now = new Date('2026-12-16T03:00:00Z');
 const yesterday = new Date('2026-12-15T00:00:00Z');
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  // The module remembers a silent Wikipedia, so each test starts it afresh.
+  vi.resetModules();
+  ({ claimDailyCheckIn, getDailyCheckIn } = await import('./daily-check-in'));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   mocks.getFeaturedFeed.mockResolvedValue({
     featured: { title: 'Halley’s Comet', displayTitle: 'Halley’s Comet', extract: '' },
@@ -71,6 +77,14 @@ describe('daily check-in', () => {
     const view = await getDailyCheckIn('u-1', now);
     expect(view?.cardOfTheDay).toBeNull();
     expect(view?.status.nextDay).toBe(3);
+    // The next players are answered at once, without asking it again.
+    await getDailyCheckIn('u-2', now);
+    expect(mocks.getFeaturedFeed).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks Wikipedia once for everyone who arrives together', async () => {
+    await Promise.all(['u-1', 'u-2', 'u-3'].map((id) => getDailyCheckIn(id, now)));
+    expect(mocks.getFeaturedFeed).toHaveBeenCalledTimes(1);
   });
 
   it('pays the day reward plus the owned-card bonus, guarded on the last day', async () => {

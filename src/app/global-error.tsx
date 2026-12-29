@@ -31,6 +31,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
         <main style={{ padding: 24 }}>
           <title>Something went wrong · WikiDecks</title>
           <h1 style={{ fontSize: 24 }}>Something went wrong</h1>
+          <p style={{ margin: '8px 0' }}>Your cards and WikiCoins are safe.</p>
           <button
             type="button"
             onClick={() => window.location.reload()}

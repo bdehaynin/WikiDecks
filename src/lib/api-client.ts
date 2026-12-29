@@ -176,9 +176,15 @@ const UNREACHABLE = 'Could not reach the server. Check your connection and try a
 const CONNECTION_LOST =
   'The connection was lost while opening the pack. Check your collection before trying again.';
 
-/** True when no answer came back: what was asked may or may not have been done. */
+/**
+ * True when no answer came back: what was asked may or may not have been done. A request cut
+ * short by the host (too long, or its server crashed) answers with the host's own page and
+ * says nothing about it either. A 503 page means it never started.
+ */
 export function answerLost(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 0;
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 0) return true;
+  return error.status >= 500 && error.status !== 503 && ownWords(error.body) === null;
 }
 
 /** Ask once more when the answer is lost. Only for requests that say what must be, never "do it again". */
@@ -226,8 +232,15 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 /** The server's own words for a refusal. A crash page can answer with anything else. */
-function refusalText(body: ApiErrorBody | null): string {
-  return typeof body?.error === 'string' && body.error ? body.error : SERVER_TROUBLE;
+function ownWords(body: ApiErrorBody | null): string | null {
+  return typeof body?.error === 'string' && body.error ? body.error : null;
+}
+
+/** What the host answers in the site's place when it has too much to do. */
+const TOO_BUSY = new Set([429, 502, 503, 504]);
+
+function refusalText(status: number, body: ApiErrorBody | null): string {
+  return ownWords(body) ?? (TOO_BUSY.has(status) ? VERY_BUSY : SERVER_TROUBLE);
 }
 
 /** Small reads made at the same moment go to the server as one: see `grouped-requests.ts`. */
@@ -237,6 +250,8 @@ const askTogether = createReadGroup((names) =>
 
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
+const VERY_BUSY =
+  'WikiDecks is very busy right now. Your cards and WikiCoins are safe. Try again in a minute.';
 
 export async function request<T>(input: string, init?: RequestInit): Promise<T> {
   const grouped = init ? null : groupedRead(input);
@@ -279,7 +294,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
     if (response.status === 401 && typeof window !== 'undefined')
       window.dispatchEvent(new Event(SESSION_REFUSED_EVENT));
     const body = (payload ?? null) as ApiErrorBody | null;
-    throw new ApiError(response.status, refusalText(body), body);
+    throw new ApiError(response.status, refusalText(response.status, body), body);
   }
 
   return (payload ?? {}) as T;
@@ -936,7 +951,7 @@ export async function openThemedPackProgressive(
     }
     if (!response.ok) {
       const body = (payload ?? null) as ApiErrorBody | null;
-      throw new ApiError(response.status, refusalText(body), body);
+      throw new ApiError(response.status, refusalText(response.status, body), body);
     }
     const result = (payload ?? {}) as ThemedPackResult;
     handlers.onLineup?.(
