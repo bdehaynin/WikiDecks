@@ -32,6 +32,7 @@ import { isTopicalCategory, MAINTENANCE_CATEGORY_PATTERN } from '@/lib/categorie
 import { prisma } from '@/lib/prisma';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
+import { catalogueRowIds } from './achievement-rows';
 import { collectBattleRecord } from './battle-record';
 
 /** Everything the threshold checks need, gathered in a few queries. */
@@ -363,16 +364,6 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
 
 type Tx = Prisma.TransactionClient;
 
-async function catalogueRowId(tx: Tx, def: AchievementDefinition): Promise<string> {
-  const row = await tx.achievement.upsert({
-    where: { code: def.code },
-    create: { code: def.code, name: def.name, description: def.description },
-    update: { name: def.name, description: def.description },
-    select: { id: true },
-  });
-  return row.id;
-}
-
 /**
  * Write the unlock row of every goal the player has just been seen reaching,
  * unclaimed, so the reward stays theirs even if the number drops later.
@@ -385,8 +376,7 @@ export async function lockInReached(userId: string, entries: readonly ProgressEn
     .filter((def): def is AchievementDefinition => def !== null);
   if (fresh.length === 0) return 0;
   return prisma.$transaction(async (tx) => {
-    const ids: string[] = [];
-    for (const def of fresh) ids.push(await catalogueRowId(tx, def));
+    const ids = await catalogueRowIds(tx, fresh);
     const created = await tx.userAchievement.createMany({
       data: ids.map((achievementId) => ({ userId, achievementId })),
       skipDuplicates: true,
@@ -432,7 +422,7 @@ export async function countReadyAchievements(userId: string): Promise<number | n
  * claimed, or an unclaimed row stamped now.
  */
 async function claimInTx(tx: Tx, userId: string, def: AchievementDefinition, now: Date) {
-  const achievementId = await catalogueRowId(tx, def);
+  const achievementId = (await catalogueRowIds(tx, [def]))[0]!;
   // Skipping duplicates in SQL keeps the transaction alive: a caught
   // unique-constraint error would leave Postgres in an aborted transaction.
   const created = await tx.userAchievement.createMany({

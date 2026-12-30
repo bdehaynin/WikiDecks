@@ -105,6 +105,14 @@ describe('claimGuestPack', () => {
     expect(db.transaction).not.toHaveBeenCalled();
   });
 
+  it('tries again when the first try is cut short, with more than the usual 5 seconds', async () => {
+    db.transaction.mockRejectedValueOnce(Object.assign(new Error('expired'), { code: 'P2028' }));
+    expect(await claimGuestPack('u-1', TOKEN, NOW)).toBe(3);
+    expect(db.transaction).toHaveBeenCalledTimes(2);
+    expect(db.transaction.mock.calls[0]![1]).toEqual({ timeout: 15_000 });
+    expect(db.createCopies).toHaveBeenCalledTimes(1);
+  });
+
   it('does not fail the sign-up when the database does', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     db.transaction.mockRejectedValue(new Error('down'));

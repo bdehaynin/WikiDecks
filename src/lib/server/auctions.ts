@@ -24,7 +24,7 @@ import { wishlistAlertLimiter } from './shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
 import { bidCounts } from './page-counts';
-import { retryOnConflict } from './transaction-errors';
+import { isTransactionConflict, retryOnConflict } from './transaction-errors';
 import type { CardVariant } from '@/lib/cards/variants';
 import type { Prisma } from '@/generated/prisma/client';
 import { limitsForUser, TIER_LIMITS } from '@/lib/pro';
@@ -566,7 +566,11 @@ export async function placeBid(
       } as const;
     });
   } catch (error) {
-    if (error instanceof AuctionRace) return { kind: 'outpaced' } as const;
+    // Every new try lost to another bid on a crowded lot: this bid was not placed, and the player
+    // should look at the new price, not read that something broke.
+    if (error instanceof AuctionRace || isTransactionConflict(error)) {
+      return { kind: 'outpaced' } as const;
+    }
     throw error;
   }
 }
