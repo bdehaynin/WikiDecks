@@ -31,7 +31,7 @@ describe('LinkedCardsSection', () => {
     expect(screen.queryByText('Nepal')).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     // Tall enough for a thumb: it was one thin line of text.
-    expect(toggle.className).toContain('min-h-12');
+    expect(toggle.parentElement?.className).toContain('min-h-12');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Nepal')).toBeTruthy();
@@ -42,6 +42,37 @@ describe('LinkedCardsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
     expect(screen.getAllByRole('link')).toHaveLength(14);
     expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
+  });
+
+  it('explains itself on hover or a tap, and a mouse click does nothing', async () => {
+    vi.mocked(getLinkedCards).mockResolvedValue({
+      total: 1,
+      owned: 0,
+      cards: [{ id: 'n', displayTitle: 'Nepal', rarity: 'RARE', owned: false }],
+    });
+    render(<LinkedCardsSection cardId="everest" />);
+    const toggle = await screen.findByRole('button', { name: /you own 0 of 1/ });
+    const help = screen.getByRole('button', { name: 'About linked cards' });
+    const tile = document.getElementById(help.getAttribute('aria-describedby')!)!;
+    const shown = () => !tile.className.includes('invisible');
+    const press = (pointerType: string) => {
+      fireEvent.pointerDown(help, { pointerType });
+      fireEvent.click(help);
+    };
+    expect(shown()).toBe(false);
+    fireEvent.pointerEnter(help, { pointerType: 'mouse' });
+    expect(shown()).toBe(true);
+    press('mouse');
+    expect(shown()).toBe(true);
+    fireEvent.pointerLeave(help, { pointerType: 'mouse' });
+    expect(shown()).toBe(false);
+
+    press('touch');
+    expect(shown()).toBe(true);
+    fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+    expect(shown()).toBe(false);
+    // None of it opened the list.
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('stays out of the way when nothing links or the lookup fails', async () => {

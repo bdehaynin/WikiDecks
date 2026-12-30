@@ -71,15 +71,6 @@ export function countryCurrency(country?: string | null): string | undefined {
   return country ? COUNTRY_CURRENCY[country.toUpperCase()] : undefined;
 }
 
-export function localeCurrency(locale: string): string {
-  try {
-    // Language alone (e.g. "en") is not evidence of a user's country.
-    return countryCurrency(new Intl.Locale(locale).region) ?? 'USD';
-  } catch {
-    return 'USD';
-  }
-}
-
 export function parseExchangeRates(xml: string, now = Date.now()): ExchangeRates {
   const date = /<Cube\s+time=['"](\d{4}-\d{2}-\d{2})['"]/.exec(xml)?.[1];
   const timestamp = date ? Date.parse(date) : NaN;

@@ -6,6 +6,7 @@ import { pickMenuOption } from './select-menu-testing';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -22,7 +23,8 @@ function Prices() {
   );
 }
 
-it('detects location, allows a saved override and keeps other prices consistent', async () => {
+it('starts in the currency of the visitor country, and keeps the one they pick', async () => {
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({
@@ -32,12 +34,24 @@ it('detects location, allows a saved override and keeps other prices consistent'
   );
   const view = render(<Prices />);
   await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('CA$11.99 CAD'));
-  pickMenuOption('Display currency', 'GBP');
+  pickMenuOption('Currency', 'GBP');
   expect(screen.getByTestId('price').textContent).toBe('£6.39');
   expect(localStorage.getItem('wikidecks.currency.v1')).toBe('GBP');
   view.unmount();
   render(<Prices />);
   await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('£6.39'));
+});
+
+it('shows USD when the country has no currency here, whatever the browser language', async () => {
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rates: { USD: 1, EUR: 0.9 } }) }),
+  );
+  await act(async () => {
+    render(<Prices />);
+  });
+  expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
 });
 
 it('keeps USD prices usable when the rate service fails', async () => {
@@ -77,7 +91,7 @@ it('shows "not available in your country" for visitors in Japan and never offers
     ),
   );
   expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
-  fireEvent.click(screen.getByRole('combobox', { name: 'Display currency' }));
+  fireEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
   const options = screen.getAllByRole('option').map((option) => option.textContent);
   expect(options).not.toContain('JPY');
   expect(options.length).toBeGreaterThan(0);

@@ -4,9 +4,11 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({ prisma: { $queryRaw: vi.fn(), $queryRawUnsafe: vi.fn() } }));
 vi.mock('./catalogue-search', () => ({ withinTime: vi.fn((query: () => unknown) => query()) }));
 vi.mock('./search-redirect', () => ({ redirectOf: vi.fn(async () => null) }));
+vi.mock('./catalogue-browse-chunks', () => ({ decodeBrowseChunk: vi.fn() }));
 vi.mock('./plain-search', () => ({ plainMatches: vi.fn(), plainTitleSql: vi.fn() }));
 
 import { prisma } from '@/lib/prisma';
+import { decodeBrowseChunk } from './catalogue-browse-chunks';
 import { RANKED_LIMIT, rankedSearch, wordPatterns } from './catalogue-ranked-search';
 import { withinTime } from './catalogue-search';
 import { plainMatches } from './plain-search';
@@ -71,6 +73,29 @@ describe('rankedSearch', () => {
     reads.mockResolvedValue([card('The The', 9, 'SUPER_RARE')] as never);
     const found = await rankedSearch('the the', [], null);
     expect(found).toMatchObject({ capped: true, articles: [{ wikiTitle: 'The The' }] });
+  });
+
+  it('goes by the rarity of the card, unless it was made from an older index', async () => {
+    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([{ rarity: 'PC' }] as never);
+    vi.mocked(decodeBrowseChunk).mockReturnValue(
+      ['Kangla Fort', 'Kangla Sha'].map((title, n) => [
+        Buffer.from(title.toLowerCase()).toString('hex'),
+        n + 1,
+        title,
+        208,
+        5_000,
+      ]),
+    );
+    reads.mockResolvedValue([
+      { ...card('Kangla Fort', 182, 'COMMON'), indexId: 'now' },
+      { ...card('Kangla Sha', 182, 'COMMON'), indexId: 'before' },
+    ] as never);
+    const { articles } = await rankedSearch('kangla', [], 'now');
+    expect(Object.fromEntries(articles.map((one) => [one.wikiTitle, one.rarity]))).toEqual({
+      'Kangla Fort': 'COMMON',
+      'Kangla Sha': 'PC',
+    });
+    expect((await rankedSearch('kangla', ['PC'], 'now')).articles).toHaveLength(1);
   });
 
   it('gives each word its own pattern', () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import type { ProfileShowcaseView } from '@/lib/api-client';
+import { SHOWCASE_LAYOUTS, showcasePlace, type ShowcaseLayoutId } from '@/lib/showcase-layouts';
 vi.mock('next/image', () => ({
   // eslint-disable-next-line @next/next/no-img-element -- image mock
   default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
@@ -50,24 +51,83 @@ describe('profile showcase card presentation', () => {
   });
 });
 
-it('opens the clicked empty slot and preserves a later occupied slot', () => {
-  const pick = vi.fn();
-  render(
-    <ProfileShowcaseComponent
-      showcase={{
-        ...showcase,
-        slots: 3,
-        maxSlots: 3,
-        cards: showcase.cards.map((card) => ({ ...card, slotIndex: 2 })),
-      }}
-      isSelf
-      onPickSlot={pick}
-    />,
+const CARD = showcase.cards[0]!;
+/** Cards named A, B, C... in the first gallery's places. */
+function withCards(count: number, layout: ShowcaseLayoutId): ProfileShowcaseView {
+  return {
+    ...showcase,
+    slots: 4,
+    galleries: [{ index: 0, name: 'Gallery 1', layout }],
+    cards: Array.from({ length: count }, (_, place) => ({
+      ...CARD,
+      id: `card-${place}`,
+      userCardId: `copy-${place}`,
+      displayTitle: 'ABCDEFGHIJKL'[place]!,
+      slotIndex: showcasePlace(0, place),
+    })),
+  };
+}
+/** Card titles in the order they are drawn. */
+const titles = (container: HTMLElement) =>
+  [...container.querySelectorAll('article h3')].map((title) => title.textContent);
+
+it.each(SHOWCASE_LAYOUTS.map((layout) => [layout.id, layout.max] as const))(
+  'draws every card of a full %s gallery',
+  (layout, max) => {
+    const { container } = render(
+      <ProfileShowcaseComponent showcase={withCards(max, layout)} isSelf={false} />,
+    );
+    expect(container.querySelector(`[data-showcase-layout="${layout}"]`)).toBeTruthy();
+    expect(titles(container)).toEqual([...'ABCDEFGHIJKL'].slice(0, max));
+  },
+);
+
+it('saves the name, the layout and the swapped cards together', async () => {
+  const save = vi.fn(async () => true);
+  const { container } = render(
+    <ProfileShowcaseComponent showcase={withCards(4, 'classic')} isSelf onSaveGallery={save} />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Choose card for showcase slot 2' }));
-  expect(pick).toHaveBeenCalledWith(1);
-  expect(screen.getByRole('button', { name: 'Change showcase slot 3' })).toBeTruthy();
-  expect(screen.queryByText('Strongest cards')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Gallery 1' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Gallery name' }), {
+    target: { value: 'Favorites' },
+  });
+  const layouts = within(screen.getByRole('group', { name: 'Layout' }));
+  fireEvent.click(layouts.getByRole('button', { name: /Podium/ }));
+  expect(screen.getByRole('status').textContent).toBe('3 / 3 cards · 1 card will be left out');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit A, place 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Swap A with C' }));
+  expect(titles(container)).toEqual(['C', 'B', 'A']);
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(save).toHaveBeenCalledWith({
+    index: 0,
+    name: 'Favorites',
+    layout: 'podium',
+    cardIds: ['copy-2', 'copy-1', 'copy-0'],
+  });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Done' })).toBeNull());
+});
+
+it('brings back the cards of a larger layout when the player only tried a smaller one', () => {
+  const { container } = render(
+    <ProfileShowcaseComponent showcase={withCards(6, 'grid')} isSelf onSaveGallery={vi.fn()} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Gallery 1' }));
+  fireEvent.click(screen.getByRole('button', { name: /Podium/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit A, place 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  fireEvent.click(screen.getByRole('button', { name: /Grid/ }));
+  expect(titles(container)).toEqual(['B', 'C', 'D', 'E', 'F']);
+});
+
+it('keeps the gallery open when it could not be saved', async () => {
+  const save = vi.fn(async () => false);
+  render(<ProfileShowcaseComponent showcase={withCards(3, 'fan')} isSelf onSaveGallery={save} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Gallery 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Done' }).disabled).toBe(false),
+  );
 });
 
 it('lets the owner open the themes, and nobody else', () => {

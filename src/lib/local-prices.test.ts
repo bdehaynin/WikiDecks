@@ -3,21 +3,16 @@ import {
   chargeAmount,
   countryCurrency,
   isChargeableCurrency,
-  localeCurrency,
   localPrice,
   parseExchangeRates,
 } from './local-prices';
 
 describe('local prices', () => {
-  it('uses explicit regions without inventing a country from language alone', () => {
-    expect(localeCurrency('en-CA')).toBe('CAD');
-    expect(localeCurrency('en-AU')).toBe('AUD');
-    expect(localeCurrency('en-GB')).toBe('GBP');
-    expect(localeCurrency('fr-FR')).toBe('EUR');
-    expect(localeCurrency('en')).toBe('USD');
-    expect(localeCurrency('invalid_locale')).toBe('USD');
+  it('knows the currency of a country, and none for the others', () => {
     expect(countryCurrency('ca')).toBe('CAD');
+    expect(countryCurrency('FR')).toBe('EUR');
     expect(countryCurrency('ZZ')).toBeUndefined();
+    expect(countryCurrency(null)).toBeUndefined();
   });
 
   it('converts EUR reference rates into USD rates and shows exact amounts', () => {
@@ -51,7 +46,6 @@ describe('local prices', () => {
   it('never offers or charges JPY', () => {
     const rates = { USD: 1, JPY: 150 };
     expect(countryCurrency('JP')).toBeUndefined();
-    expect(localeCurrency('ja-JP')).toBe('USD');
     expect(isChargeableCurrency('JPY', rates)).toBe(false);
     expect(chargeAmount(199, 'JPY', rates)).toEqual({ currency: 'USD', minor: 199 });
     expect(localPrice(199, 'JPY', rates)).toBe('$1.99 USD');
