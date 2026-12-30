@@ -344,3 +344,5 @@ One line each, newest last.
   Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).
 - 2026-12-30: rewriting a row all players share (an achievement's text) inside each player's transaction made them wait in
   line, up to 20 s at 500 players. Read a shared row first and write it only when it changed (`catalogueRowIds`).
+- 2026-12-30: a load test reported "nothing lost" while 2 of 616 new accounts never got their first pack: the grant hit
+  Prisma's 5 s limit and its error is only logged. After a load test, count what each account holds, not only failed requests.
