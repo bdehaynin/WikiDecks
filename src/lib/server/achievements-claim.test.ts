@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const tx = vi.hoisted(() => ({
-  achievement: { upsert: vi.fn() },
+  achievement: { upsert: vi.fn(), findMany: vi.fn() },
   userAchievement: { createMany: vi.fn(), updateMany: vi.fn() },
   user: { update: vi.fn() },
 }));
@@ -64,6 +64,7 @@ beforeEach(() => {
   db.trade.count.mockResolvedValue(0);
   db.auction.count.mockResolvedValue(0);
   db.auction.findMany.mockResolvedValue([]);
+  tx.achievement.findMany.mockResolvedValue([]);
   tx.achievement.upsert.mockImplementation(({ where }: { where: { code: string } }) => ({
     id: `id-${where.code}`,
   }));

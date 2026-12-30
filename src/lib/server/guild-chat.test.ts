@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   tx.guildMember.findUnique.mockResolvedValue({ guildId: 'g' });
   tx.achievement.findMany.mockResolvedValue([]);
+  tx.achievement.upsert.mockResolvedValue({ id: 'voice' });
 });
 
 describe('guild chat flood limit', () => {
