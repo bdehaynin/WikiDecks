@@ -25,6 +25,7 @@ import {
 import type { DisplayCard } from '@/lib/card-types';
 import { authLandingUrl } from '@/lib/auth-entry';
 import { cn } from '@/lib/cn';
+import { DISCORD_URL } from '@/lib/community';
 import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import { SELLER } from '@/lib/legal';
 
@@ -94,6 +95,11 @@ export function LandingLegalLinks({ className }: { className?: string }) {
       <a href={`mailto:${SELLER.contactEmail}`} className={link}>
         Contact
       </a>
+      {DISCORD_URL ? (
+        <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className={link}>
+          Discord
+        </a>
+      ) : null}
     </nav>
   );
 }

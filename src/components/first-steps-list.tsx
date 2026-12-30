@@ -20,6 +20,7 @@ import { ArrowRight, Check, ChevronDown, Coins, Compass, Loader2, X } from 'luci
 
 import { claimFirstStep, dismissFirstSteps, errorMessage, getFirstSteps } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
+import { DISCORD_URL } from '@/lib/community';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import {
   nextStep,
@@ -232,6 +233,19 @@ export function FirstStepsPanel({
               </li>
             ))}
           </ol>
+          {DISCORD_URL ? (
+            <p className="mt-2 px-2 text-xs text-ink-secondary">
+              Questions?{' '}
+              <a
+                href={DISCORD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-ink-accent underline underline-offset-2"
+              >
+                Join the Discord
+              </a>
+            </p>
+          ) : null}
           <div className="mt-2 flex items-center justify-between gap-3 px-2">
             <p className="text-xs text-ink-secondary">
               {view.bonusClaimed
