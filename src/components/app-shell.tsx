@@ -53,6 +53,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { DISCORD_URL } from '@/lib/community';
 import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import { formatCompact, formatNumber } from '@/lib/format';
 import { bottomBarPin } from '@/lib/visual-viewport-pin';
@@ -366,6 +367,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 Contact
               </a>
+              {DISCORD_URL ? (
+                <a
+                  href={DISCORD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[var(--text2)] hover:text-[var(--accent-text)]"
+                >
+                  Discord
+                </a>
+              ) : null}
             </nav>
           </footer>
         </div>

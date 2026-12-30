@@ -57,7 +57,7 @@ describe('common-card discard', () => {
     expect(mocks.remove.mock.calls[0]![0].where.id).toEqual({ notIn: ['battle-copy'] });
     expect(mocks.update).toHaveBeenCalledWith({
       where: { id: 'player' },
-      data: { coins: { increment: 2 } },
+      data: { coins: { increment: 2 }, coinReason: expect.stringMatching(/^recycle/) },
       select: { coins: true },
     });
   });

@@ -59,6 +59,7 @@ import {
 } from '@/components/settings-account-controls';
 import { EmailVerificationNotice } from '@/components/account/email-verification-notice';
 import { cn } from '@/lib/cn';
+import { DISCORD_URL } from '@/lib/community';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
@@ -73,9 +74,6 @@ import { WikicoinIcon } from './wikicoin-icon';
 const ProDailyPackPanel = dynamic(() =>
   import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
 );
-
-/** Community invite, configured per deployment. Hidden when unset. */
-const DISCORD_URL = process.env.NEXT_PUBLIC_DISCORD_INVITE_URL ?? '';
 
 export function SettingsView() {
   const { formatPrice, chargeFor } = usePrices();

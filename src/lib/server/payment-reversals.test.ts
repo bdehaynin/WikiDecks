@@ -73,7 +73,7 @@ describe('reverseCheckoutSession', () => {
     });
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      data: { coins: { decrement: 2750 } },
+      data: { coins: { decrement: 2750 }, coinReason: expect.stringMatching(/^payment_reversed:/) },
     });
     expect(tx.user.updateMany).not.toHaveBeenCalled();
   });
@@ -84,7 +84,7 @@ describe('reverseCheckoutSession', () => {
     expect(outcome.reversed).toBe(2750);
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      data: { coins: { decrement: 2750 } },
+      data: { coins: { decrement: 2750 }, coinReason: expect.stringMatching(/^payment_reversed:/) },
     });
   });
 
@@ -102,7 +102,7 @@ describe('reverseCheckoutSession', () => {
     expect(outcome).toMatchObject({ reversed: 5500, shortfall: 4500, held: true });
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      data: { coins: { decrement: 1000 } },
+      data: { coins: { decrement: 1000 }, coinReason: expect.stringMatching(/^payment_reversed:/) },
     });
     expect(tx.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'u1', paymentHoldAt: null },

@@ -11,6 +11,7 @@
  * unique (userId, category) pair is the double-claim backstop.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import {
   getRotatingThemeDefinition,
@@ -79,6 +80,7 @@ export async function claimThemeAlbumStep(
       where: { id: userId },
       data: {
         coins: { increment: step.coins },
+        coinReason: coinReason('theme_album', category),
         ...(title
           ? {
               profileTitle: player.profileTitle ?? title,

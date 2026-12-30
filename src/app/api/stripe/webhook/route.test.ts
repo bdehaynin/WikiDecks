@@ -573,7 +573,10 @@ describe('Stripe webhook', () => {
         expect(create.mock.calls[0]![0].data.coins).toBe(credited);
         expect(update).toHaveBeenCalledWith({
           where: { id: 'user_test' },
-          data: { coins: { increment: credited } },
+          data: {
+            coins: { increment: credited },
+            coinReason: expect.stringMatching(/^coins_bought:/),
+          },
         });
       },
     );

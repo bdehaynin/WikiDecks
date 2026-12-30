@@ -264,7 +264,7 @@ export function StandardBoostersPanel({
         </div>
       ) : !isLoading && !stock && loadFailed ? (
         <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-ink-muted">
-          <p>Couldn’t check your packs right now.</p>
+          <p>Couldn’t check your packs right now. They are safe.</p>
           <button
             type="button"
             onClick={() => {

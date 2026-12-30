@@ -20,6 +20,7 @@ import {
   utcDayStart,
   type DailyStreakStatus,
 } from '@/lib/daily-streak';
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { getFeaturedFeed } from '@/lib/wikipedia';
 import { withDeadline } from '@/lib/with-deadline';
@@ -75,12 +76,42 @@ function toState(row: {
 /** A check-in never waits longer than this on Wikipedia. */
 const FEATURED_WAIT_MS = 5_000;
 
+/** After a failure, how long players are answered without asking Wikipedia again. */
+const FEATURED_RETRY_MS = 60_000;
+
+/** The question on its way to Wikipedia, shared by everyone who opens Packs meanwhile. */
+let asking: { day: string; feed: ReturnType<typeof getFeaturedFeed> } | null = null;
+let askAgainAt = 0;
+
+function askFeed(now: Date) {
+  const day = now.toISOString().slice(0, 10);
+  if (asking?.day === day) return asking.feed;
+  const feed = getFeaturedFeed(now);
+  const mine = { day, feed };
+  asking = mine;
+  const done = () => {
+    if (asking === mine) asking = null;
+  };
+  // An answer that comes after the deadline still counts: it is cached for the next player.
+  void feed.then(
+    () => {
+      askAgainAt = 0;
+      done();
+    },
+    () => done(),
+  );
+  return feed;
+}
+
 /** The day's featured article, or null when Wikipedia can't be reached. */
 async function featuredTitle(now: Date) {
+  if (Date.now() < askAgainAt) return null;
   try {
-    const feed = await withDeadline(getFeaturedFeed(now), FEATURED_WAIT_MS, null);
+    const feed = await withDeadline(askFeed(now), FEATURED_WAIT_MS, null);
+    if (!feed) askAgainAt = Date.now() + FEATURED_RETRY_MS;
     return feed?.featured ?? null;
   } catch (error) {
+    askAgainAt = Date.now() + FEATURED_RETRY_MS;
     console.warn('[daily] featured article unavailable:', error);
     return null;
   }
@@ -141,6 +172,7 @@ export async function claimDailyCheckIn(
         lastDailyClaimDate: plan.next.lastClaimDate,
         dailyStreakGraceUsed: plan.next.graceUsed,
         coins: { increment: plan.reward + bonus },
+        coinReason: coinReason('daily_reward'),
       },
     });
     if (written.count !== 1) return { ok: false, code: 'CONFLICT' } as const;

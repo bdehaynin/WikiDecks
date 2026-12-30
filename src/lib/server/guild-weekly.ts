@@ -1,5 +1,6 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { guildWeek, WEEKLY_GUILD_REWARDS, WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { retryPayout } from './transaction-errors';
@@ -94,7 +95,10 @@ export async function settleGuildWeek(now = Date.now()) {
             `);
           await tx.user.updateMany({
             where: { id: { in: scorers.map((s) => s.userId) } },
-            data: { coins: { increment: coins } },
+            data: {
+              coins: { increment: coins },
+              coinReason: coinReason('guild_weekly', entry.guildId),
+            },
           });
           payouts.push({
             guildId: entry.guildId,

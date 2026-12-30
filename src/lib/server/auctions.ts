@@ -10,6 +10,7 @@
  * listings cannot overshoot the tier cap beyond the race window.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { bidLimit, saleCounts } from '@/lib/server/fair-play';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { after } from 'next/server';
@@ -432,7 +433,10 @@ export async function placeBid(
         );
         const topUp = await tx.user.updateMany({
           where: { id: rivalId, coins: { gte: defensePrice - auction.currentBid } },
-          data: { coins: { decrement: defensePrice - auction.currentBid } },
+          data: {
+            coins: { decrement: defensePrice - auction.currentBid },
+            coinReason: coinReason('auction_bid', auction.id),
+          },
         });
         if (topUp.count === 1) {
           const claimed = await tx.auction.updateMany({
@@ -493,7 +497,10 @@ export async function placeBid(
 
       const debited = await tx.user.updateMany({
         where: { id: bidderId, coins: { gte: movement.debitBidder } },
-        data: { coins: { decrement: movement.debitBidder } },
+        data: {
+          coins: { decrement: movement.debitBidder },
+          coinReason: coinReason('auction_bid', auction.id),
+        },
       });
       if (debited.count === 0) return { kind: 'insufficient', minimum } as const;
 
@@ -530,7 +537,10 @@ export async function placeBid(
       if (movement.refundBidderId !== null && movement.refundAmount > 0) {
         await tx.user.update({
           where: { id: movement.refundBidderId },
-          data: { coins: { increment: movement.refundAmount } },
+          data: {
+            coins: { increment: movement.refundAmount },
+            coinReason: coinReason('auction_refund', auction.id),
+          },
         });
       }
 
@@ -760,7 +770,10 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
         // history: bots stay out of rankings and market statistics.
         await tx.user.update({
           where: { id: auction.sellerId },
-          data: { coins: { increment: sellerReceives } },
+          data: {
+            coins: { increment: sellerReceives },
+            coinReason: coinReason('auction_sale', auction.id),
+          },
         });
         await tx.trade.updateMany({
           where: {
@@ -833,7 +846,10 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       // a sale between two bots does not, since the game set both prices.
       await tx.user.update({
         where: { id: auction.sellerId },
-        data: { coins: { increment: sellerReceives } },
+        data: {
+          coins: { increment: sellerReceives },
+          coinReason: coinReason('auction_sale', auction.id),
+        },
       });
       const winner = await tx.user.findUnique({
         where: { id: outcome.winnerId },
@@ -849,7 +865,10 @@ async function settleOneAuctionTx(auctionId: string, now: Date): Promise<Settled
       // stay out of the market price history (only sales by players and bots).
       await tx.user.update({
         where: { id: auction.sellerId },
-        data: { coins: { increment: sellerReceives } },
+        data: {
+          coins: { increment: sellerReceives },
+          coinReason: coinReason('auction_sale', auction.id),
+        },
       });
       // The week the lot ended in, however late it is settled.
       const at = auction.expiresAt < now ? auction.expiresAt : now;
@@ -993,7 +1012,7 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
       // Charge the full buyout price atomically; losers of the check hear 402.
       const debited = await tx.user.updateMany({
         where: { id: buyerId, coins: { gte: price } },
-        data: { coins: { decrement: price } },
+        data: { coins: { decrement: price }, coinReason: coinReason('auction_buyout', auction.id) },
       });
       if (debited.count === 0) return { kind: 'insufficient' } as const;
 
@@ -1021,7 +1040,10 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
       if (auction.highestBidderId !== null && auction.currentBid > 0) {
         await tx.user.update({
           where: { id: auction.highestBidderId },
-          data: { coins: { increment: auction.currentBid } },
+          data: {
+            coins: { increment: auction.currentBid },
+            coinReason: coinReason('auction_refund', auction.id),
+          },
         });
       }
 
@@ -1036,7 +1058,10 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
         // but kept out of rankings (no guild points).
         await tx.user.update({
           where: { id: auction.sellerId },
-          data: { coins: { increment: sellerReceives } },
+          data: {
+            coins: { increment: sellerReceives },
+            coinReason: coinReason('auction_sale', auction.id),
+          },
         });
         await tx.marketSale.create({
           data: { cardId: auction.cardId, price, soldAt: new Date() },
@@ -1044,7 +1069,10 @@ export async function buyoutAuction(auctionId: string, buyerId: string): Promise
       } else if (auction.seller?.isHouse !== true) {
         await tx.user.update({
           where: { id: auction.sellerId },
-          data: { coins: { increment: sellerReceives } },
+          data: {
+            coins: { increment: sellerReceives },
+            coinReason: coinReason('auction_sale', auction.id),
+          },
         });
         const at = new Date();
         const { points, inPriceHistory } = await saleCounts(tx, {

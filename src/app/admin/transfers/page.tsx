@@ -59,7 +59,13 @@ export default async function AdminTransfersPage() {
                       >
                         {player.username}
                       </Link>{' '}
-                      joined {joined(player.createdAt)}
+                      joined {joined(player.createdAt)},{' '}
+                      <Link
+                        href={`/admin/coins?q=${encodeURIComponent(player.username)}`}
+                        className="underline"
+                      >
+                        coin history
+                      </Link>
                     </li>
                   ))}
                 </ul>

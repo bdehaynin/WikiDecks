@@ -1,5 +1,6 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { BATTLE_VICTORY_POINTS, guildWeek } from '@/lib/guilds';
 import {
@@ -202,7 +203,10 @@ export async function claimGuildChest(userId: string, tier: number, now = Date.n
       });
       const user = await tx.user.update({
         where: { id: userId },
-        data: { coins: { increment: coins } },
+        data: {
+          coins: { increment: coins },
+          coinReason: coinReason('guild_chest', `${state.week.key}/${tier}`),
+        },
         select: { coins: true },
       });
       const name = CHEST_TIERS.find((t) => t.tier === tier)!.name;

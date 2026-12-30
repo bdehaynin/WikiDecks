@@ -15,6 +15,7 @@
  * refused with `locked` - deleting them would strand escrow or break a match.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { dustValue } from '../card-details';
 import { TRADE_PENDING } from '../trades';
@@ -66,7 +67,7 @@ export async function dustUserCard(userId: string, userCardId: string): Promise<
     await tx.userCard.delete({ where: { id: userCardId } });
     const updated = await tx.user.update({
       where: { id: userId },
-      data: { coins: { increment: coinsCredited } },
+      data: { coins: { increment: coinsCredited }, coinReason: coinReason('recycle', userCardId) },
       select: { coins: true },
     });
 

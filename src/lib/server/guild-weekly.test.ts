@@ -69,7 +69,7 @@ describe('weekly guild competition', () => {
     expect(tx.user.updateMany).toHaveBeenCalledTimes(3);
     expect(tx.user.updateMany.mock.calls[0]![0]).toEqual({
       where: { id: { in: ['one', 'two'] } },
-      data: { coins: { increment: 100 } },
+      data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^guild_weekly:/) },
     });
     expect(tx.guildSeason.create.mock.invocationCallOrder[0]).toBeLessThan(
       tx.user.updateMany.mock.invocationCallOrder[0]!,
@@ -105,7 +105,7 @@ describe('weekly guild competition', () => {
     ]);
     expect(tx.user.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['left-after-scoring'] } },
-      data: { coins: { increment: 100 } },
+      data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^guild_weekly:/) },
     });
   });
 

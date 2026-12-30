@@ -29,6 +29,7 @@
  * partial refunds never take back twice.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { lockBoosterStock } from './booster-stock';
 import { reverseProGift } from './pro-gifts';
@@ -217,7 +218,10 @@ async function reverseBalance(
         });
         await tx.user.update({
           where: { id: purchase.userId },
-          data: { coins: { decrement: taken } },
+          data: {
+            coins: { decrement: taken },
+            coinReason: coinReason('payment_reversed', purchase.id),
+          },
         });
       } else {
         // `lockBoosterStock` holds the player's row. A PRO pack already opened cannot come back.

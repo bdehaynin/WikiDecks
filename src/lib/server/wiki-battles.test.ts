@@ -620,7 +620,13 @@ describe('battle persistence and permissions', () => {
     });
     const view = await battleAction('match', 'a', { action: 'forfeit' });
     expect(tx.user.update.mock.calls).toEqual([
-      [{ where: { id: 'b' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+      [
+        {
+          where: { id: 'b' },
+          select: { id: true },
+          data: { coins: { increment: 50 }, coinReason: expect.stringMatching(/^battle:/) },
+        },
+      ],
     ]);
     // The win also scores for the winner's guild and the weekly board, once.
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
@@ -653,7 +659,13 @@ describe('battle persistence and permissions', () => {
     await battleAction('match', 'b', { action: 'forfeit' });
     // The player keeps the usual coins; the bot earns none.
     expect(tx.user.update.mock.calls).toEqual([
-      [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+      [
+        {
+          where: { id: 'a' },
+          select: { id: true },
+          data: { coins: { increment: 50 }, coinReason: expect.stringMatching(/^battle:/) },
+        },
+      ],
     ]);
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
       [tx, 'a', 'wikibattle:match', 'BATTLE', 100, expect.any(Date)],
@@ -709,7 +721,9 @@ describe('battle persistence and permissions', () => {
       const view = await battleAction('match', 'b', { action: 'forfeit' });
       expect(view).toMatchObject({ practice, scoreOnly });
       expect(tx.user.update.mock.calls.map(([call]) => call.data)).toEqual(
-        coins > 0 ? [{ coins: { increment: coins } }] : [],
+        coins > 0
+          ? [{ coins: { increment: coins }, coinReason: expect.stringMatching(/^battle:/) }]
+          : [],
       );
       expect(recordGuildActivity).toHaveBeenCalledTimes(points);
     },
@@ -740,7 +754,9 @@ describe('battle persistence and permissions', () => {
         reducedPay: coins > 0,
       });
       expect(tx.user.update.mock.calls.map(([call]) => call.data)).toEqual(
-        coins > 0 ? [{ coins: { increment: coins } }] : [],
+        coins > 0
+          ? [{ coins: { increment: coins }, coinReason: expect.stringMatching(/^battle:/) }]
+          : [],
       );
       expect(recordGuildActivity).not.toHaveBeenCalled();
     },
@@ -792,7 +808,13 @@ describe('battle persistence and permissions', () => {
     const view = await battleAction('match', 'a', { action: 'read' });
     expect(view).toMatchObject({ status: 'completed', winnerId: 'a', reason: 'timeout' });
     expect(tx.user.update.mock.calls).toEqual([
-      [{ where: { id: 'a' }, select: { id: true }, data: { coins: { increment: 50 } } }],
+      [
+        {
+          where: { id: 'a' },
+          select: { id: true },
+          data: { coins: { increment: 50 }, coinReason: expect.stringMatching(/^battle:/) },
+        },
+      ],
     ]);
     expect(vi.mocked(recordGuildActivity).mock.calls).toEqual([
       // Dated when the clock ran out, not when the battle was closed.

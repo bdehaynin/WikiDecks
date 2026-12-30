@@ -21,9 +21,12 @@ import {
   type TitleFit,
 } from '@/lib/search-rank';
 import { cardSearch, likeLiteral, plainText, searchesInside, typedText } from '@/lib/search-text';
+import { nicknameOf, otherNames, shortens } from '@/lib/search-nicknames';
+import { spellingCorrector, type KnownTitle } from '@/lib/spelling';
 import { decodeBrowseChunk, type BrowseChunk } from './catalogue-browse-chunks';
 import { withinTime } from './catalogue-search';
 import { plainMatches, plainTitleSql } from './plain-search';
+import { redirectOf } from './search-redirect';
 
 /** Most cards one read brings: the most read ones. Past this the count shows a "+". */
 export const RANKED_LIMIT = 1_000;
@@ -37,6 +40,8 @@ const POPULAR: readonly RarityTier[] = ['LEGENDARY', 'ULTRA_RARE', 'SUPER_RARE']
 const FAMOUS: readonly RarityTier[] = ['LEGENDARY', 'ULTRA_RARE'];
 /** With an answer this good (see `score`), no famous title written another way is missing. */
 const GOOD_ANSWER = 15_000;
+/** Readers of an article that has a word as typed, for that word not to be a misspelling. */
+const WELL_SPELLED = 1_000;
 /** The next pages of a search must hold the same cards. */
 const KEPT_MS = 60_000;
 const KEPT_SEARCHES = 50;
@@ -264,6 +269,112 @@ function remember(key: string, read: () => ReturnType<typeof search>): ReturnTyp
   return found;
 }
 
+/** Every article that has the search in its title. */
+async function answersTo(
+  typed: string,
+  rarities: readonly RarityTier[],
+  snapshotId: string | null,
+): ReturnType<typeof search> {
+  const key = [snapshotId, typed.toLowerCase()];
+  const all = await remember(JSON.stringify(key), () =>
+    search(typed, RARITY_TIERS, snapshotId, null),
+  );
+  const tiers = RARITY_TIERS.filter((tier) => rarities.includes(tier));
+  if (!tiers.length || tiers.length === RARITY_TIERS.length) return all;
+  if (!all.capped)
+    return { ...all, articles: all.articles.filter((one) => tiers.includes(one.rarity)) };
+  return remember(JSON.stringify([...key, tiers]), () =>
+    search(typed, tiers, snapshotId, all.fits),
+  );
+}
+
+let spelling: { expires: number; correct: ReturnType<typeof readSpelling> } | null = null;
+/** The famous titles change little: read twice a day by each server. */
+const SPELLING_KEPT_MS = 12 * 60 * 60 * 1000;
+
+async function readSpelling(): Promise<(typed: string) => string | null> {
+  const titles = await withinTime(
+    () => prisma.$queryRaw<KnownTitle[]>`
+      SELECT "displayTitle" AS title, pageviews FROM cards WHERE ${among(FAMOUS)}`,
+  );
+  if (!titles) throw new Error('famous titles not read in time');
+  return spellingCorrector(titles);
+}
+
+/** The search without its misspellings, or null. Never throws. */
+async function corrected(typed: string): Promise<string | null> {
+  if (!spelling || spelling.expires < Date.now()) {
+    spelling = { expires: Date.now() + SPELLING_KEPT_MS, correct: readSpelling() };
+  }
+  const mine = spelling;
+  try {
+    return (await mine.correct)(typed);
+  } catch (error) {
+    if (spelling === mine) spelling = null;
+    console.warn('[spelling] skipped:', error);
+    return null;
+  }
+}
+
+/** Another search that means the same, and whether it only guesses at a misspelling. */
+export interface Meaning {
+  text: string;
+  guessed: boolean;
+}
+
+/** A search as short as an abbreviation: "jfk", "cr7". */
+const ABBREVIATION = /^[\p{L}\p{N}.]{2,5}$/u;
+
+const meanings = new Map<string, { expires: number; found: Promise<Meaning[]> }>();
+
+async function readMeanings(typed: string, snapshotId: string | null): Promise<Meaning[]> {
+  const known = otherNames(typed);
+  if (nicknameOf(typed)) return known.map((text) => ({ text, guessed: false }));
+  const { articles } = await answersTo(typed, [], snapshotId);
+  const good = articles.filter((one) => one.fit !== 'inside' && score(one) >= GOOD_ANSWER);
+  if (good.some((one) => one.fit === 'exact')) return [];
+  // "FBI (TV series)" is no reason to leave out the bureau itself.
+  if (!ABBREVIATION.test(typed) && good.some((one) => one.fit === 'named')) return [];
+
+  const same: Meaning[] = [];
+  for (const text of known) {
+    const answer = await answersTo(text, [], snapshotId);
+    if (answer.articles.some((one) => one.fit !== 'inside')) same.push({ text, guessed: false });
+  }
+  if (same.length) return same;
+  if (good.length && !ABBREVIATION.test(typed)) return [];
+  const redirect = await redirectOf(typed);
+  // "cia" is the agency although Ciara starts like it; "napol" is Napoleon being typed, not Naples.
+  if (redirect && (!good.length || shortens(typed, redirect)))
+    return [{ text: redirect, guessed: false }];
+  // "Newag" is a small town, not a misspelling of something better known.
+  const real = articles.some(
+    (one) =>
+      one.fit === 'exact' ||
+      one.fit === 'named' ||
+      (one.fit === 'words' && one.pageviews >= WELL_SPELLED),
+  );
+  const guess = good.length || real ? null : await corrected(typed);
+  return guess ? [{ text: guess, guessed: true }] : [];
+}
+
+/** What else a search can mean: a nickname, other numerals, a misspelling. */
+export function meaningsOf(query: string, snapshotId: string | null): Promise<Meaning[]> {
+  const typed = typedText(query);
+  if (!typed) return Promise.resolve([]);
+  const key = JSON.stringify([snapshotId, typed.toLowerCase()]);
+  const entry = meanings.get(key);
+  if (entry && entry.expires > Date.now()) return entry.found;
+  meanings.delete(key);
+  if (meanings.size >= KEPT_SEARCHES) meanings.delete(meanings.keys().next().value!);
+  const found = readMeanings(typed, snapshotId);
+  meanings.set(key, { expires: Date.now() + KEPT_MS, found });
+  found.catch(() => {
+    if (meanings.get(key)?.found === found) meanings.delete(key);
+  });
+  return found;
+}
+
 /** Every article worth showing for a search, best first. `rarities` empty is all of them. */
 export async function rankedSearch(
   query: string,
@@ -272,15 +383,27 @@ export async function rankedSearch(
 ): Promise<RankedSearch> {
   const typed = typedText(query);
   if (!typed) return { articles: [], capped: false };
-  const key = [snapshotId, typed.toLowerCase()];
-  const all = await remember(JSON.stringify(key), () =>
-    search(typed, RARITY_TIERS, snapshotId, null),
+  const others = await meaningsOf(typed, snapshotId);
+  const [own, ...meant] = await Promise.all(
+    [typed, ...others.map((one) => one.text)].map((text) => answersTo(text, rarities, snapshotId)),
   );
-  const tiers = RARITY_TIERS.filter((tier) => rarities.includes(tier));
-  if (!tiers.length || tiers.length === RARITY_TIERS.length) return all;
-  if (!all.capped)
-    return { articles: all.articles.filter((one) => tiers.includes(one.rarity)), capped: false };
-  return remember(JSON.stringify([...key, tiers]), () =>
-    search(typed, tiers, snapshotId, all.fits),
-  );
+  if (!meant.some((one) => one.articles.length)) return own!;
+
+  // "uk" means the United Kingdom, so it is no longer the start of Ukraine.
+  const typedFound = own!.articles.filter((one) => one.fit !== 'inside' && one.fit !== 'starts');
+  const best = new Map(typedFound.map((one) => [one.wikiTitle, one]));
+  const guessed: RankedArticle[] = [];
+  for (const [index, { articles }] of meant.entries()) {
+    for (const one of articles) {
+      const before = best.get(one.wikiTitle);
+      if (others[index]!.guessed) {
+        if (!before) guessed.push(one);
+      } else if (!before || score(one) > score(before)) best.set(one.wikiTitle, one);
+    }
+  }
+  return {
+    // What was typed comes before what may have been meant.
+    articles: [...rankTitles([...best.values()], typed), ...guessed],
+    capped: own!.capped || meant.some((one) => one.capped),
+  };
 }

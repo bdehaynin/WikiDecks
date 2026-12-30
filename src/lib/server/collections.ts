@@ -14,6 +14,7 @@ import 'server-only';
 
 import { unstable_cache } from 'next/cache';
 
+import { coinReason } from '@/lib/coin-ledger';
 import { isCollectionSetCategory, MIN_COLLECTION_SET_SIZE } from '@/lib/categories/popular';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
@@ -462,6 +463,7 @@ export async function claimCategoryReward(
       where: { id: userId },
       data: {
         coins: { increment: reward },
+        coinReason: coinReason('collection_set', category),
         profileTitle: player.profileTitle ?? rewardTitle,
         unlockedProfileTitles: player.unlockedProfileTitles.includes(rewardTitle)
           ? player.unlockedProfileTitles
