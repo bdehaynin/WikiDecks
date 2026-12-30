@@ -25,6 +25,15 @@ let recent = [];
 let sent = 0,
   failed = 0;
 const bases = BASE.split(',');
+/** A cookie sent again replaces the old one, as in a browser. */
+function keep(u, set) {
+  const all = new Map(
+    [...(u.jar || '').split('; '), ...set.split('; ')]
+      .filter(Boolean)
+      .map((x) => [x.slice(0, x.indexOf('=')), x]),
+  );
+  u.jar = [...all.values()].join('; ');
+}
 async function hit(u, method, path, body) {
   const t = performance.now(),
     k = method + ' ' + path.replace(/\?.*/, '').replace(/\/[a-z0-9-]{20,}/g, '/ID');
@@ -48,7 +57,7 @@ async function hit(u, method, path, body) {
       .getSetCookie()
       .map((x) => x.split(';')[0])
       .join('; ');
-    if (c) u.jar = (u.jar ? u.jar + '; ' : '') + c;
+    if (c) keep(u, c);
     const x = await r.text();
     if (x[0] === '{') j = JSON.parse(x);
   } catch {}
@@ -56,7 +65,7 @@ async function hit(u, method, path, body) {
   sent++;
   (stat[k] ??= []).push(ms);
   recent.push(ms);
-  const bad = s === 0 || s >= 500;
+  const bad = s === 0 || s >= 500 || s === 401 || s === 431;
   if (bad) failed++;
   if (bad || s >= 400) {
     const e = k + ' ' + s + ' ' + (j.code || '');
@@ -244,12 +253,13 @@ async function visitor(i) {
   (stat['POST sign in'] ??= []).push(performance.now() - t);
   if (!f || f.status >= 500) failed++;
   if (!f) return 2;
-  u.jar +=
-    '; ' +
+  keep(
+    u,
     f.headers
       .getSetCookie()
       .map((x) => x.split(';')[0])
-      .join('; ');
+      .join('; '),
+  );
   await page.pack(u);
   await nap(3000);
   await hit(u, 'POST', '/api/packs/open-free', {});
