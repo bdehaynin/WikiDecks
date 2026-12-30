@@ -43,5 +43,8 @@
       "schedule": "0 20 * * *"
     }
   ],
-  "buildCommand": "npm run db:deploy && npm run build"
+  "buildCommand": "npm run db:deploy && npm run build",
+  "git": {
+    "deploymentEnabled": false
+  }
 }

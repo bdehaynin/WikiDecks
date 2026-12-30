@@ -1,0 +1,75 @@
+name: Load test on a temporary copy
+# Runs the app on these machines against a throwaway database without personal data. Never the live
+# site. This file only exists on its own branch.
+on:
+  push:
+    branches: [claude/project-thread-xaez7t-load]
+permissions:
+  contents: read
+concurrency:
+  group: load-test
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      runners: ${{ steps.p.outputs.runners }}
+      start: ${{ steps.p.outputs.start }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: p
+        env:
+          URL: ${{ secrets.LOAD_TEST_DATABASE_URL }}
+        run: |
+          test -n "$URL" || { echo "LOAD_TEST_DATABASE_URL is not set"; exit 1; }
+          case "$URL" in *ep-blue-firefly-b4basz32*) echo "This is the live database"; exit 1;; esac
+          echo "runners=$(jq -c .runners loadtest/run.json)" >> "$GITHUB_OUTPUT"
+          echo "start=$(( $(date +%s) + $(jq .lead loadtest/run.json) ))" >> "$GITHUB_OUTPUT"
+  load:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.plan.outputs.runners) }}
+    env:
+      RUNNER: ${{ matrix.runner }}
+      START: ${{ needs.plan.outputs.start }}
+      KEEP: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Build
+        env:
+          DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+        run: npx --no-install prisma generate > /dev/null && npx --no-install next build > /dev/null
+      - name: Play
+        env:
+          U: ${{ secrets.LOAD_TEST_DATABASE_URL }}
+        run: |
+          echo "::add-mask::$(node -p 'new URL(process.env.U).password')"
+          echo "::add-mask::$(node -p 'new URL(process.env.U).hostname')"
+          export SECRET="$(openssl rand -hex 32)"; echo "::add-mask::$SECRET"
+          for port in 3000 3001 3002; do
+            DATABASE_URL="$U" NEXTAUTH_SECRET="$SECRET" NEXTAUTH_URL=http://localhost:3000 \
+            VERCEL_ENV=development NEON_BRANCH=vercel-preview BOTS_ENABLED=1 \
+            WIKIMEDIA_USER_AGENT="WikiDecks load test, no outside calls" \
+            NODE_OPTIONS="--require $PWD/loadtest/no-outside-calls.cjs" \
+            npx --no-install next start -p $port > app-$port.log 2>&1 &
+          done
+          sleep 8
+          curl -s -o /dev/null -w "home %{http_code} in %{time_total} s\n" localhost:3000/
+          left=$(( START - $(date +%s) )); echo "waiting $left s for the others"
+          [ "$left" -gt 0 ] && sleep "$left"
+          export BASE=http://localhost:3000,http://localhost:3001,http://localhost:3002
+          node loadtest/load.cjs "$(jq -r .mode loadtest/run.json)" "$(jq .players loadtest/run.json)" "$(jq .seconds loadtest/run.json)"
+          uptime
+          echo "app errors:"; cat app-*.log | grep -oE "Code: \`[0-9A-Z]+\`|P20[0-9]+|\[[a-z/-]+\] [a-z ]*failed|timeout exceeded[a-z ]*" | sort | uniq -c | sort -rn | head -20
