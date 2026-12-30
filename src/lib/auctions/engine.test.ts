@@ -354,24 +354,24 @@ describe('resolveExpiredAuction', () => {
   it('maps a sold settlement through', async () => {
     mockedSettle.mockResolvedValue({
       failed: 0,
-      settled: [{ auctionId: 'a-1', outcome: 'sold', price: 150, winnerId: 'b-1' }],
+      settled: [{ auctionId: 'a-1', outcome: 'sold', price: 150, fee: 7, winnerId: 'b-1' }],
     });
     const result = await resolveExpiredAuction({ auctionId: 'a-1' });
     expect(result).toEqual({
       kind: 'settled',
-      auction: { auctionId: 'a-1', outcome: 'sold', price: 150, winnerId: 'b-1' },
+      auction: { auctionId: 'a-1', outcome: 'sold', price: 150, fee: 7, winnerId: 'b-1' },
     });
   });
 
   it('maps a bidless expiry through (card returns to seller)', async () => {
     mockedSettle.mockResolvedValue({
       failed: 0,
-      settled: [{ auctionId: 'a-1', outcome: 'expired', price: null, winnerId: null }],
+      settled: [{ auctionId: 'a-1', outcome: 'expired', price: null, fee: null, winnerId: null }],
     });
     const result = await resolveExpiredAuction({ auctionId: 'a-1' });
     expect(result).toEqual({
       kind: 'settled',
-      auction: { auctionId: 'a-1', outcome: 'expired', price: null, winnerId: null },
+      auction: { auctionId: 'a-1', outcome: 'expired', price: null, fee: null, winnerId: null },
     });
   });
 });

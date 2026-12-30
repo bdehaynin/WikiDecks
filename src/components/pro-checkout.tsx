@@ -23,6 +23,7 @@ import {
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
+  PACK_RECHARGE_PRO_PACKS,
 } from '@/lib/products';
 import {
   errorMessage,
@@ -38,7 +39,7 @@ import { GiftProModal } from './gift-pro-modal';
 import { usePlayer } from './player-provider';
 import { CurrencySelector, usePrices, usePurchaseLock } from './price-provider';
 import { ProCard } from './pro-card';
-import { CoinBundleRows, GiftProOffer } from './store-offers';
+import { CoinBundleRows, GiftProOffer, useFirstPurchase } from './store-offers';
 
 /**
  * Redirect to a Checkout Session.
@@ -62,6 +63,7 @@ export function ProCheckout() {
   // Which button is right is only known once the account is read: a member was shown "Subscribe".
   const reading = coins === null && status !== 'unauthenticated';
   const purchaseLock = usePurchaseLock();
+  const firstPurchase = useFirstPurchase();
   const paused = purchaseLock !== null;
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -252,6 +254,7 @@ export function ProCheckout() {
         </h2>
         <CoinBundleRows
           bundles={COIN_BUNDLES}
+          firstPurchase={firstPurchase}
           pending={pending?.startsWith('bundle:') ? pending.slice('bundle:'.length) : null}
           onBuy={(bundle) => void buyBundle(bundle.id, bundle.priceCents)}
         />
@@ -269,14 +272,14 @@ export function ProCheckout() {
               <p className="mt-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 {packsFull
                   ? `You hold ${BOOSTER_CAP} packs already. Open some first to recharge.`
-                  : `You hold ${heldPacks} ${heldPacks === 1 ? 'pack' : 'packs'}, so a recharge would add ${packsAdded} now.`}
+                  : `You hold ${heldPacks} ${heldPacks === 1 ? 'pack' : 'packs'}, so a recharge would add ${packsAdded} now, and a PRO pack.`}
               </p>
             ) : (
               <p className="mt-0.5 text-xs text-ink-muted">{PACK_RECHARGE_BLURB}</p>
             )}
             <p className="mt-3 flex items-baseline gap-2">
               <span className="font-mono text-lg tabular-nums text-emerald-700 dark:text-emerald-300">
-                {PACK_RECHARGE_PACKS} packs
+                {PACK_RECHARGE_PACKS} packs + {PACK_RECHARGE_PRO_PACKS} PRO pack
               </span>
               <span className="font-mono text-sm tabular-nums text-ink-muted">
                 {formatPrice(PACK_RECHARGE_PRICE_CENTS)}

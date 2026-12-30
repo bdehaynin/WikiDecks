@@ -43,6 +43,7 @@ import {
 } from '@/lib/pro-gifts';
 import { PriceChangedError, resolveCharge } from '@/lib/server/charge-currency';
 import { PURCHASES_PAUSED_MESSAGE, purchaseLockForRequest } from '@/lib/purchases';
+import { FIRST_PURCHASE_BUNDLE_ID, firstPurchaseBonus } from '@/lib/products';
 import { legalDetailsComplete, SALES_TERMS_VERSION } from '@/lib/legal';
 import {
   getAppUrl,
@@ -54,6 +55,7 @@ import {
   PACK_RECHARGE_LABEL,
   PACK_RECHARGE_PACKS,
   PACK_RECHARGE_PRICE_CENTS,
+  PACK_RECHARGE_PRO_PACKS,
 } from '@/lib/stripe';
 import { readBody } from '@/lib/server/read-body';
 
@@ -183,6 +185,12 @@ export async function POST(request: Request) {
       }
 
       const charge = await resolveCharge(bundle.priceCents, body.currency, body.expectedMinor);
+      // Said on the payment page, granted by the webhook, which checks again under a lock.
+      const earlierPurchases =
+        bundle.id === FIRST_PURCHASE_BUNDLE_ID
+          ? await prisma.coinPurchase.count({ where: { userId } })
+          : 1;
+      const bonus = firstPurchaseBonus(bundle.id, bundle.coins, earlierPurchases === 0);
       const session = await stripe.checkout.sessions.create({
         integration_identifier: getCheckoutIntegrationIdentifier(),
         mode: 'payment',
@@ -193,7 +201,14 @@ export async function POST(request: Request) {
             price_data: {
               currency: charge.currency.toLowerCase(),
               unit_amount: charge.minor,
-              product_data: { name: `WikiDecks - ${bundle.label} (${bundle.coins} coins)` },
+              product_data: {
+                name: `WikiDecks - ${bundle.label}`,
+                ...(bonus > 0
+                  ? {
+                      description: `First purchase bonus: ${bonus.toLocaleString('en-US')} extra WikiCoins, once per player.`,
+                    }
+                  : {}),
+              },
             },
             quantity: 1,
           },
@@ -230,7 +245,7 @@ export async function POST(request: Request) {
           { code: 'BOOSTERS_FULL' },
         );
       }
-      // Instant stockpile recharge: 10 boosters for $1.99 USD, one-time.
+      // Instant stockpile recharge: 10 boosters and a PRO pack for $1.99 USD, one-time.
       // Priced inline via `price_data` (like the coin bundles) so no
       // dashboard price id is needed; the pack count credited comes from
       // `PACK_RECHARGE_PACKS` in the webhook, never from the request.
@@ -250,7 +265,7 @@ export async function POST(request: Request) {
               currency: charge.currency.toLowerCase(),
               unit_amount: charge.minor,
               product_data: {
-                name: `WikiDecks - ${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} boosters)`,
+                name: `WikiDecks - ${PACK_RECHARGE_LABEL} (${PACK_RECHARGE_PACKS} boosters + ${PACK_RECHARGE_PRO_PACKS} PRO pack)`,
               },
             },
             quantity: 1,

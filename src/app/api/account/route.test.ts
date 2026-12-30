@@ -84,6 +84,7 @@ describe('GET /api/account', () => {
     createdAt: new Date(),
     subscriptionTier: 'PRO',
     subscriptionExpiresAt: ends,
+    _count: { coinPurchases: 0 },
   };
 
   it('says when a gifted PRO ends, so nobody is told they pay for it', async () => {
@@ -94,6 +95,14 @@ describe('GET /api/account', () => {
   it('gives a paying member no gift date', async () => {
     mockedUser.mockResolvedValue({ ...pro, stripeSubscriptionId: 'sub_1' } as never);
     expect((await (await GET()).json()).giftedProUntil).toBeNull();
+  });
+
+  it.each([
+    [0, true],
+    [1, false],
+  ])('after %i coin purchases, says the first one is still ahead: %s', async (bought, first) => {
+    mockedUser.mockResolvedValue({ ...pro, _count: { coinPurchases: bought } } as never);
+    expect((await (await GET()).json()).firstPurchase).toBe(first);
   });
 });
 

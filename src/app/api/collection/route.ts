@@ -187,6 +187,7 @@ export async function GET(request: Request) {
         username: true,
         subscriptionTier: true,
         subscriptionExpiresAt: true,
+        proPackCredits: true,
         showcaseCards: true,
         _count: { select: { collection: true } },
       },
@@ -206,6 +207,7 @@ export async function GET(request: Request) {
       // gated route re-reads the row and checks expiry itself.
       subscriptionTier: owner.subscriptionTier,
       isPro: isProTier(owner.subscriptionTier, owner.subscriptionExpiresAt),
+      proPackCredits: owner.proPackCredits,
     };
     // `limit=0`: the header's balance, read on every page. No cards, tags or
     // categories, so it costs the same for a collection of any size.

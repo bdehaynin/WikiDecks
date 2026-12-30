@@ -31,6 +31,7 @@ beforeEach(() => {
     subscriptionTier: 'PRO',
     subscriptionExpiresAt: new Date(Date.now() + 86400000),
     dailyProPackClaimedAt: null,
+    proPackCredits: 0,
   });
   mock.guard.mockResolvedValue({ allowed: true });
   mock.draw.mockResolvedValue({
@@ -101,8 +102,74 @@ describe('daily PRO opening', () => {
     expect((await POST(request())).status).toBe(429);
     expect(mock.grant).not.toHaveBeenCalled();
   });
+  describe('with a pack from a Booster Recharge', () => {
+    const spends = {
+      where: { id: 'owner', proPackCredits: { gt: 0 } },
+      data: { proPackCredits: { decrement: 1 }, packsOpened: { increment: 1 } },
+    };
+
+    it('opens it without PRO', async () => {
+      mock.user.mockResolvedValue({
+        subscriptionTier: 'FREE',
+        subscriptionExpiresAt: null,
+        dailyProPackClaimedAt: null,
+        proPackCredits: 1,
+      });
+      const response = await POST(request());
+      expect(response.status).toBe(201);
+      expect((await response.json()).nextClaimAt).toBeNull();
+      expect(mock.claim).toHaveBeenCalledWith(spends);
+      expect(mock.grant.mock.calls[0]![0].data).toHaveLength(15);
+    });
+
+    it('keeps it for later while the daily pack is due', async () => {
+      mock.user.mockResolvedValue({
+        subscriptionTier: 'PRO',
+        subscriptionExpiresAt: null,
+        dailyProPackClaimedAt: null,
+        proPackCredits: 1,
+      });
+      expect((await POST(request())).status).toBe(201);
+      expect(mock.claim.mock.calls[0]![0].data).toEqual({
+        dailyProPackClaimedAt: expect.any(Date),
+        packsOpened: { increment: 1 },
+      });
+    });
+
+    it('opens it once the daily pack is claimed, and leaves the daily clock alone', async () => {
+      const claimedAt = new Date(Date.now() - 3_600_000);
+      mock.user.mockResolvedValue({
+        subscriptionTier: 'PRO',
+        subscriptionExpiresAt: null,
+        dailyProPackClaimedAt: claimedAt,
+        proPackCredits: 1,
+      });
+      const response = await POST(request());
+      expect(response.status).toBe(201);
+      expect((await response.json()).nextClaimAt).toBe(
+        new Date(claimedAt.getTime() + 86_400_000).toISOString(),
+      );
+      expect(mock.claim).toHaveBeenCalledWith(spends);
+    });
+
+    it('grants nothing when another tab spent the last one first', async () => {
+      mock.user.mockResolvedValue({
+        subscriptionTier: 'FREE',
+        subscriptionExpiresAt: null,
+        dailyProPackClaimedAt: null,
+        proPackCredits: 1,
+      });
+      mock.claim.mockResolvedValue({ count: 0 });
+      expect((await POST(request())).status).toBe(429);
+      expect(mock.grant).not.toHaveBeenCalled();
+    });
+  });
   it('rejects expired PRO before drawing or checking Turnstile', async () => {
-    mock.user.mockResolvedValue({ subscriptionTier: 'PRO', subscriptionExpiresAt: new Date(0) });
+    mock.user.mockResolvedValue({
+      subscriptionTier: 'PRO',
+      subscriptionExpiresAt: new Date(0),
+      proPackCredits: 0,
+    });
     expect((await POST(request())).status).toBe(403);
     expect(mock.draw).not.toHaveBeenCalled();
     expect(mock.guard).not.toHaveBeenCalled();

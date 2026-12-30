@@ -151,6 +151,11 @@ export interface BattleState {
    * `REDUCED_BATTLE_SHARE` of the coins and, like a practice match, did not score.
    */
   reducedPay?: boolean;
+  /**
+   * Players paid no coins although the battle scored: against a player run by the game, past
+   * their daily paid ones (`TIER_LIMITS.dailyPaidBotBattles`) but not yet practice.
+   */
+  scoreOnly?: string[];
 }
 
 export interface PartyPlayer {
@@ -236,12 +241,13 @@ export function battleCoins(
 
 /** What a settled battle put in a player's balance: nothing or a share when it was not paid in full. */
 export function paidBattleCoins(
-  state: Parameters<typeof battleCoins>[0] & Pick<BattleState, 'practice' | 'reducedPay'>,
+  state: Parameters<typeof battleCoins>[0] &
+    Pick<BattleState, 'practice' | 'reducedPay' | 'scoreOnly'>,
   playerId: string,
 ): number {
   const coins = battleCoins(state, playerId);
   if (state.reducedPay) return Math.round(coins * REDUCED_BATTLE_SHARE);
-  return state.practice?.includes(playerId) ? 0 : coins;
+  return state.practice?.includes(playerId) || state.scoreOnly?.includes(playerId) ? 0 : coins;
 }
 
 /**
@@ -459,6 +465,7 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
     reason: state.reason,
     practice: state.practice ?? [],
     reducedPay: state.reducedPay ?? false,
+    scoreOnly: state.scoreOnly ?? [],
     pending: pending
       ? {
           ...pending,

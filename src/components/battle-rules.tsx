@@ -7,6 +7,7 @@ import {
   PAID_BATTLES_PER_PAIR,
   REDUCED_BATTLES_PER_PAIR,
 } from '@/lib/fair-play';
+import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -72,8 +73,10 @@ export function BattleRules() {
           <li>You play at once against a player run by the game.</li>
           <li>It never uses up a daily challenge.</li>
           <li>
-            The first ones each day pay WikiCoins, and a win scores 100 points for your guild
-            instead of 500. The rest are practice.
+            Your first {TIER_LIMITS.FREE.dailyPaidBotBattles} each day pay WikiCoins (
+            {TIER_LIMITS.PRO.dailyPaidBotBattles} with PRO), and a win scores 100 points for your
+            guild instead of 500. With PRO, wins keep scoring up to {TIER_LIMITS.PRO.dailyDuels}{' '}
+            battles a day. The rest are practice.
           </li>
         </Points>
       </Section>

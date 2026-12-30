@@ -14,10 +14,13 @@
  * PRO itself is `ProCard` (standard-boosters-panel.tsx), shared the same way.
  */
 
+import { useSession } from 'next-auth/react';
+import { useEffect, useState } from 'react';
 import { Gift, Loader2 } from 'lucide-react';
 
+import { getAccount } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
-import type { CoinBundle } from '@/lib/products';
+import { firstPurchaseBonus, type CoinBundle } from '@/lib/products';
 
 import { GiftArt, PRO_FOIL, PRO_HOLO_SURFACE } from './gift-art';
 import { usePrices, usePurchaseLock } from './price-provider';
@@ -26,12 +29,32 @@ import { WikicoinIcon } from './wikicoin-icon';
 const OFFER_BUTTON =
   'inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--pro-action-bg)] px-3 py-2 text-sm font-bold text-[var(--pro-action-text)] ring-1 ring-inset ring-[var(--pro-action-border)] transition-colors hover:bg-[var(--pro-action-hover)] disabled:opacity-50';
 
+/** Whether this player's first WikiCoin purchase is still ahead of them. False until known. */
+export function useFirstPurchase(): boolean {
+  const { status } = useSession();
+  const [firstPurchase, setFirstPurchase] = useState(false);
+  useEffect(() => {
+    if (status !== 'authenticated') return setFirstPurchase(status === 'unauthenticated');
+    let live = true;
+    getAccount()
+      .then((account) => live && setFirstPurchase(account.firstPurchase === true))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [status]);
+  return firstPurchase;
+}
+
 export function CoinBundleRows({
   bundles,
+  firstPurchase,
   pending,
   onBuy,
 }: {
   bundles: readonly CoinBundle[];
+  /** The player never bought WikiCoins: the row says what their first purchase brings. */
+  firstPurchase: boolean;
   /** The bundle whose checkout is starting, if any. */
   pending: string | null;
   onBuy: (bundle: CoinBundle) => void;
@@ -40,41 +63,53 @@ export function CoinBundleRows({
   const purchaseLock = usePurchaseLock();
   return (
     <ul className="space-y-3">
-      {bundles.map((bundle) => (
-        <li
-          key={bundle.id}
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3 sm:gap-3"
-        >
-          <span
-            aria-hidden
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30 max-[350px]:hidden"
+      {bundles.map((bundle) => {
+        const bonus = firstPurchaseBonus(bundle.id, bundle.coins, firstPurchase);
+        return (
+          <li
+            key={bundle.id}
+            className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-3 sm:gap-3"
           >
-            <WikicoinIcon />
-          </span>
-          <div className="min-w-[6rem] flex-1">
-            <p className="text-base font-bold text-[var(--pro-text)] sm:text-lg">{bundle.label}</p>
-            <p className="font-mono text-xs tabular-nums text-ink-secondary">
-              {formatPrice(bundle.priceCents)}, <span className="whitespace-nowrap">one-time</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onBuy(bundle)}
-            disabled={purchaseLock !== null || pending !== null}
-            aria-label={
-              purchaseLock
-                ? `${bundle.label}: ${purchaseLock.label}`
-                : `Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`
-            }
-            className={OFFER_BUTTON}
-          >
-            {pending === bundle.id ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : null}
-            {purchaseLock ? purchaseLock.label : 'Buy'}
-          </button>
-        </li>
-      ))}
+            <span
+              aria-hidden
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-inset ring-amber-400/30 max-[350px]:hidden"
+            >
+              <WikicoinIcon />
+            </span>
+            <div className="min-w-[6rem] flex-1">
+              <p className="text-base font-bold text-[var(--pro-text)] sm:text-lg">
+                {bundle.label}
+              </p>
+              <p className="font-mono text-xs tabular-nums text-ink-secondary">
+                {formatPrice(bundle.priceCents)},{' '}
+                <span className="whitespace-nowrap">one-time</span>
+              </p>
+              {bonus > 0 ? (
+                <p className="mt-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                  First purchase: {(bundle.coins + bonus).toLocaleString('en-US')} instead of{' '}
+                  {bundle.coins.toLocaleString('en-US')}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => onBuy(bundle)}
+              disabled={purchaseLock !== null || pending !== null}
+              aria-label={
+                purchaseLock
+                  ? `${bundle.label}: ${purchaseLock.label}`
+                  : `Buy ${bundle.label} for ${formatPrice(bundle.priceCents)}`
+              }
+              className={OFFER_BUTTON}
+            >
+              {pending === bundle.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : null}
+              {purchaseLock ? purchaseLock.label : 'Buy'}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

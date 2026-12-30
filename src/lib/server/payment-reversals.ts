@@ -164,6 +164,16 @@ async function placeHold(client: HoldClient, userId: string): Promise<void> {
   });
 }
 
+interface PurchaseRow {
+  id: string;
+  userId: string;
+  total: number;
+  done: number;
+  /** The PRO packs that came with a recharge; 0 for coins and for recharges sold before them. */
+  proTotal: number;
+  proDone: number;
+}
+
 async function reverseBalance(
   kind: 'coins' | 'packs',
   sessionId: string,
@@ -173,11 +183,13 @@ async function reverseBalance(
   return prisma.$transaction(async (tx) => {
     const rows =
       kind === 'coins'
-        ? await tx.$queryRaw<Array<{ id: string; userId: string; total: number; done: number }>>`
-            SELECT "id", "userId", "coins" AS total, "coinsReversed" AS done
+        ? await tx.$queryRaw<PurchaseRow[]>`
+            SELECT "id", "userId", "coins" AS total, "coinsReversed" AS done,
+              0 AS "proTotal", 0 AS "proDone"
             FROM "coin_purchases" WHERE "stripeSessionId" = ${sessionId} FOR UPDATE`
-        : await tx.$queryRaw<Array<{ id: string; userId: string; total: number; done: number }>>`
-            SELECT "id", "userId", "packs" AS total, "packsReversed" AS done
+        : await tx.$queryRaw<PurchaseRow[]>`
+            SELECT "id", "userId", "packs" AS total, "packsReversed" AS done,
+              "proPacks" AS "proTotal", "proPacksReversed" AS "proDone"
             FROM "pack_recharges" WHERE "stripeSessionId" = ${sessionId} FOR UPDATE`;
     const purchase = rows[0];
     // Never credited (or the account is gone): nothing to take back.
@@ -185,16 +197,18 @@ async function reverseBalance(
 
     const target = reversalTarget(purchase.total, fraction);
     const delta = target - purchase.done;
+    const proTarget = reversalTarget(purchase.proTotal, fraction);
+    const proDelta = proTarget - purchase.proDone;
     let shortfall = 0;
-    if (delta > 0) {
+    if (delta > 0 || proDelta > 0) {
       const stock = kind === 'coins' ? null : await lockBoosterStock(tx, purchase.userId);
       const [balance] =
         kind === 'coins'
           ? await tx.$queryRaw<Array<{ value: number }>>`
               SELECT "coins" AS value FROM "users" WHERE "id" = ${purchase.userId} FOR UPDATE`
           : [{ value: stock?.available ?? 0 }];
-      const taken = Math.min(delta, Math.max(0, balance?.value ?? 0));
-      shortfall = delta - taken;
+      const taken = Math.min(Math.max(0, delta), Math.max(0, balance?.value ?? 0));
+      shortfall = Math.max(0, delta) - taken;
       const now = new Date();
       if (kind === 'coins') {
         await tx.coinPurchase.update({
@@ -206,14 +220,29 @@ async function reverseBalance(
           data: { coins: { decrement: taken } },
         });
       } else {
+        // `lockBoosterStock` holds the player's row. A PRO pack already opened cannot come back.
+        const credits =
+          proDelta > 0
+            ? await tx.user.findUnique({
+                where: { id: purchase.userId },
+                select: { proPackCredits: true },
+              })
+            : null;
+        const proTaken = Math.min(Math.max(0, proDelta), credits?.proPackCredits ?? 0);
+        shortfall += Math.max(0, proDelta) - proTaken;
         await tx.packRecharge.update({
           where: { id: purchase.id },
-          data: { packsReversed: target, reversedAt: now },
+          data: {
+            packsReversed: Math.max(target, purchase.done),
+            proPacksReversed: Math.max(proTarget, purchase.proDone),
+            reversedAt: now,
+          },
         });
         await tx.user.update({
           where: { id: purchase.userId },
           data: {
             freeBoosters: (stock?.available ?? 0) - taken,
+            proPackCredits: { decrement: proTaken },
             lastPackRefillAt: stock?.lastPackRefillAt,
           },
         });
@@ -221,6 +250,12 @@ async function reverseBalance(
     }
     const held = disputed || shortfall > 0;
     if (held) await placeHold(tx, purchase.userId);
-    return { kind, userId: purchase.userId, reversed: Math.max(0, delta), shortfall, held };
+    return {
+      kind,
+      userId: purchase.userId,
+      reversed: Math.max(0, delta) + Math.max(0, proDelta),
+      shortfall,
+      held,
+    };
   });
 }

@@ -112,8 +112,18 @@ export async function sendPurchaseReceipt({
       cosmeticName = item?.name ?? null;
     }
 
+    // The amount really credited: only the grant knows whether it was the first purchase.
+    const coinPurchase =
+      kind === 'coins'
+        ? await prisma.coinPurchase.findUnique({
+            where: { stripeSessionId: session.id },
+            select: { coins: true },
+          })
+        : null;
+
     const email = buildContractEmail({
       kind,
+      coinsCredited: coinPurchase?.coins ?? null,
       username: user.username,
       orderReference: session.id,
       metadata: (session.metadata ?? {}) as Record<string, string>,
