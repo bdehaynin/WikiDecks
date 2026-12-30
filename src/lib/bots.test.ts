@@ -369,6 +369,18 @@ describe('botAcceptsTrade', () => {
     ).toBe(false);
   });
 
+  it('never pays coins, however good the offer', () => {
+    const offer = {
+      gives: [],
+      gets: [card('y')],
+      coinsOut: 0,
+      coinsIn: 5_000,
+      acceptedTodayFromPlayer: 0,
+    };
+    expect(botAcceptsTrade(offer)).toBe(true);
+    expect(botAcceptsTrade({ ...offer, coinsOut: 1 })).toBe(false);
+  });
+
   it('stops after the daily cap with one player', () => {
     expect(
       botAcceptsTrade({
