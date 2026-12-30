@@ -519,6 +519,9 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
 - **`PackPurchase`** — an immutable record of a paid opening: `seed` (unique),
   `cost`, `refunded` (audit column, always 0 since duplicates grant instances).
 - **`PackPurchaseCard`** — which cards a purchase delivered, in slot order.
+- **`CoinMovement`** — one row for every change of a player's coins, written by a
+  database trigger on `users.coins`. Code that moves coins names the reason in the
+  same update (`coinReason()`); the owner reads the rows at `/admin/coins`.
 - **`CoinPurchase`** — a Stripe one-time purchase: unique `stripeSessionId`
   (webhook replay protection), `coins`, `amountCents`, `currency`.
 - **`Duel`** — one 3v3 match: challenger/opponent ids and round-1 card ids,

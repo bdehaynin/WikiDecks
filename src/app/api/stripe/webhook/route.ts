@@ -39,6 +39,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { coinReason } from '@/lib/coin-ledger';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import type Stripe from 'stripe';
 
@@ -161,7 +162,10 @@ async function handleSessionCompleted(session: Stripe.Checkout.Session): Promise
         });
         await tx.user.update({
           where: { id: userId },
-          data: { coins: { increment: credited } },
+          data: {
+            coins: { increment: credited },
+            coinReason: coinReason('coins_bought', session.id),
+          },
         });
       });
     } catch (error) {

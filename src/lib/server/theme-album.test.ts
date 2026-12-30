@@ -81,6 +81,7 @@ describe('theme album claims', () => {
     });
     expect(mocks.updateUser.mock.calls[0]![0].data).toEqual({
       coins: { increment: 400 },
+      coinReason: expect.stringMatching(/^theme_album:/),
       profileTitle: 'Volcanologist',
       unlockedProfileTitles: ['Bookworm', 'Volcanologist'],
     });
@@ -89,7 +90,10 @@ describe('theme album claims', () => {
   it('pays an early step with coins only', async () => {
     mocks.query.mockResolvedValue([{ owned: 12 }]);
     await claimThemeAlbumStep('me', 'volcanoes', 10);
-    expect(mocks.updateUser.mock.calls[0]![0].data).toEqual({ coins: { increment: 50 } });
+    expect(mocks.updateUser.mock.calls[0]![0].data).toEqual({
+      coins: { increment: 50 },
+      coinReason: expect.stringMatching(/^theme_album:/),
+    });
   });
 
   it('lists the steps already claimed', async () => {

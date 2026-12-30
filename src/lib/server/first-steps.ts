@@ -15,6 +15,7 @@ import {
   type FirstStepsProgress,
   type FirstStepsView,
 } from '@/lib/first-steps';
+import { coinReason } from '@/lib/coin-ledger';
 import { botsEnabledFlag } from '@/lib/bots';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@/generated/prisma/client';
@@ -87,7 +88,11 @@ export async function claimFirstStep(
     // Only a row that has not recorded this step yet may pay it.
     const written = await tx.user.updateMany({
       where: { id: userId, NOT: { firstStepsClaimed: { has: step } } },
-      data: { firstStepsClaimed: { push: plan.claims }, coins: { increment: plan.coins } },
+      data: {
+        firstStepsClaimed: { push: plan.claims },
+        coins: { increment: plan.coins },
+        coinReason: coinReason('first_steps', step),
+      },
     });
     if (written.count !== 1) return { ok: false, code: 'ALREADY_CLAIMED' } as const;
     const after = await tx.user.findUniqueOrThrow({

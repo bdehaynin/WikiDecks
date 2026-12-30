@@ -73,7 +73,11 @@ describe('first steps', () => {
     expect(result).toMatchObject({ ok: true, reward: 25, coins: 125 });
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: { id: 'u1', NOT: { firstStepsClaimed: { has: 'open_pack' } } },
-      data: { firstStepsClaimed: { push: ['open_pack'] }, coins: { increment: 25 } },
+      data: {
+        firstStepsClaimed: { push: ['open_pack'] },
+        coins: { increment: 25 },
+        coinReason: expect.stringMatching(/^first_steps:/),
+      },
     });
   });
 

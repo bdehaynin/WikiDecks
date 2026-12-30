@@ -35,6 +35,7 @@
  * protection without trusting the client for anything.
  */
 
+import { coinReason } from '@/lib/coin-ledger';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
@@ -180,7 +181,11 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
        */
       const debited = await tx.user.updateMany({
         where: { id: userId, coins: { gte: pack.cost } },
-        data: { coins: { decrement: pack.cost }, ...COUNT_OPENED_PACK },
+        data: {
+          coins: { decrement: pack.cost },
+          coinReason: coinReason('pack', pack.id),
+          ...COUNT_OPENED_PACK,
+        },
       });
 
       if (debited.count === 0) {
@@ -196,7 +201,11 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
         // rather than charge for nothing.
         await tx.user.update({
           where: { id: userId },
-          data: { coins: { increment: pack.cost }, packsOpened: { decrement: 1 } },
+          data: {
+            coins: { increment: pack.cost },
+            coinReason: coinReason('pack_refund', pack.id),
+            packsOpened: { decrement: 1 },
+          },
         });
         return { kind: 'empty' as const };
       }

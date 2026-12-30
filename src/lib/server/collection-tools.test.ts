@@ -49,7 +49,7 @@ it('skips protected, transferred and missing copies and credits only actual dele
   });
   expect(m.update).toHaveBeenCalledWith({
     where: { id: 'owner' },
-    data: { coins: { increment: 1 } },
+    data: { coins: { increment: 1 }, coinReason: expect.stringMatching(/^recycle/) },
   });
 });
 it('pays each discarded copy by its rarity', async () => {
@@ -62,7 +62,7 @@ it('pays each discarded copy by its rarity', async () => {
   expect((await bulkCollectionAction('owner', ['a', 'b'], 'discard')).coinsCredited).toBe(33);
   expect(m.update).toHaveBeenCalledWith({
     where: { id: 'owner' },
-    data: { coins: { increment: 33 } },
+    data: { coins: { increment: 33 }, coinReason: expect.stringMatching(/^recycle/) },
   });
 });
 it('does not credit a replay after copies were already deleted', async () => {

@@ -92,7 +92,9 @@ describe('dustUserCard payout', () => {
       coins: 600,
     });
     expect(mocks.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { coins: { increment: 100 } } }),
+      expect.objectContaining({
+        data: { coins: { increment: 100 }, coinReason: expect.stringMatching(/^recycle/) },
+      }),
     );
   });
 });

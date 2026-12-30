@@ -20,6 +20,7 @@ import {
   utcDayStart,
   type DailyStreakStatus,
 } from '@/lib/daily-streak';
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { getFeaturedFeed } from '@/lib/wikipedia';
 import { withDeadline } from '@/lib/with-deadline';
@@ -171,6 +172,7 @@ export async function claimDailyCheckIn(
         lastDailyClaimDate: plan.next.lastClaimDate,
         dailyStreakGraceUsed: plan.next.graceUsed,
         coins: { increment: plan.reward + bonus },
+        coinReason: coinReason('daily_reward'),
       },
     });
     if (written.count !== 1) return { ok: false, code: 'CONFLICT' } as const;

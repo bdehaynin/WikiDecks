@@ -1,5 +1,6 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { DUST_COINS, dustValue } from '@/lib/card-details';
 import { normalizeTag, MAX_TAGS_PER_CARD } from '@/lib/tags';
@@ -157,7 +158,7 @@ export async function bulkCollectionAction(
       if (coinsCredited)
         await tx.user.update({
           where: { id: userId },
-          data: { coins: { increment: coinsCredited } },
+          data: { coins: { increment: coinsCredited }, coinReason: coinReason('recycle') },
         });
     } else if (action === 'favorite' || action === 'unfavorite') {
       const locked = new Set(

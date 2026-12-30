@@ -105,7 +105,9 @@ describe('claiming', () => {
       }),
     );
     expect(tx.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { coins: { increment: 150 } } }),
+      expect.objectContaining({
+        data: { coins: { increment: 150 }, coinReason: expect.stringMatching(/^achievement/) },
+      }),
     );
   });
 

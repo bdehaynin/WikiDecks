@@ -1,5 +1,6 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
+import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { BATTLE_VICTORY_POINTS, guildWeek } from '@/lib/guilds';
 import {
@@ -149,7 +150,7 @@ export async function claimWeeklyQuest(userId: string, claimId: unknown, now = D
       });
       const user = await tx.user.update({
         where: { id: userId },
-        data: { coins: { increment: coins } },
+        data: { coins: { increment: coins }, coinReason: coinReason('weekly_quest', claimId) },
         select: { coins: true },
       });
       return { claimId, coins, balance: user.coins };
