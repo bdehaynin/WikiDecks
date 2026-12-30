@@ -82,15 +82,10 @@ export function LinkedCardsHelp() {
           open ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
         )}
       >
-        {/* Broken by hand, so the tile is as wide as its words and close to a square. */}
-        <span className="block">
-          Closely related <br />
-          on Wikipedia.
-        </span>
-        <span className="mt-1 block">
-          Yours first, then <br />
-          the closest.
-        </span>
+        {/* Broken by hand, so the tile is only as wide as its words. */}
+        Closely related on <br />
+        Wikipedia. Yours first, <br />
+        then the closest.
       </span>
     </span>
   );
