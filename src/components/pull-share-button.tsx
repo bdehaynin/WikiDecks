@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link2, Share2 } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
+import { aRarityCard } from '@/lib/card-seo';
 import { cn } from '@/lib/cn';
 import { rarityRank, type RarityTier } from '@/lib/scoring';
 import {
@@ -31,7 +32,7 @@ export function isShareworthyPull(rarity: RarityTier | undefined): boolean {
 
 /** What the post says, before the link. */
 export function pullShareText(card: Pick<DisplayCard, 'displayTitle' | 'rarityLabel'>): string {
-  return `I just pulled ${card.displayTitle}, a ${card.rarityLabel} card, on WikiDecks!`;
+  return `I just pulled ${card.displayTitle}, ${aRarityCard(card.rarityLabel)}, on WikiDecks!`;
 }
 
 /** X's compose page with the text and link filled in. */
