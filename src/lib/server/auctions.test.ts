@@ -359,6 +359,15 @@ describe('placeBid race guard', () => {
     expect(tx.bid.create).toHaveBeenCalled();
   });
 
+  it('reports outpaced, not an error, when rival bids keep winning every new try', async () => {
+    const calls = vi.mocked(prisma.$transaction).mock.calls.length;
+    for (let i = 0; i < 7; i += 1) {
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce({ code: 'P2034' });
+    }
+    expect(await placeBid('a-1', 'u-me', 150)).toEqual({ kind: 'outpaced' });
+    expect(vi.mocked(prisma.$transaction).mock.calls.length - calls).toBe(7);
+  });
+
   it('reports outpaced when a rival moves the board first', async () => {
     tx.auction.findUnique.mockResolvedValue(liveAuction());
     tx.user.updateMany.mockResolvedValue({ count: 1 });
