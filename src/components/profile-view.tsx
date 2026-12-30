@@ -33,8 +33,8 @@ import {
   privateProfileFrom,
   removeUserAvatar,
   setUserAvatar,
-  renameGallery,
   setProfileVisibility,
+  updateGallery,
   updateShowcase,
   ApiError,
   type PlayerProfileView,
@@ -110,7 +110,6 @@ export function ProfileView({
   } | null>(null);
 
   // Showcase curation (self only); public visitors see the same frame read-only.
-  const [showcaseSlot, setShowcaseSlot] = useState<number | null>(null);
   const [editingShowcase, setEditingShowcase] = useState(false);
   const [isSavingShowcase, setIsSavingShowcase] = useState(false);
 
@@ -237,22 +236,12 @@ export function ProfileView({
     }
   }
 
-  function pickShowcaseCard(userCardId: string) {
-    if (showcaseSlot === null || !profile || isSavingShowcase) return;
-    const picks = Array.from({ length: profile.showcase.slots }, () => '');
-    profile.showcase.cards.forEach((card, index) => {
-      if (card.userCardId !== userCardId) picks[card.slotIndex ?? index] = card.userCardId;
-    });
-    picks[showcaseSlot] = userCardId;
-    void saveShowcase(picks, profile.showcase.theme);
-  }
-
-  /** Persist curated picks + theme (locked themes buy on save when affordable). */
-  async function saveShowcase(cardIds: string[] | undefined, themeId: string) {
+  /** Save the background theme (a locked one is bought when affordable). */
+  async function saveShowcaseTheme(themeId: string) {
     if (isSavingShowcase) return;
     setIsSavingShowcase(true);
     try {
-      const result = await updateShowcase({ cardIds, themeId });
+      const result = await updateShowcase({ themeId });
       setCoins(result.coins);
       notify(
         result.purchasedTheme
@@ -260,7 +249,6 @@ export function ProfileView({
           : 'Showcase saved.',
         'success',
       );
-      setShowcaseSlot(null);
       setEditingShowcase(false);
       await load();
     } catch (cause) {
@@ -568,26 +556,15 @@ export function ProfileView({
               showcase={profile.showcase}
               isSelf={isSelf}
               onEdit={SHOWCASE_THEMES_OPEN ? () => setEditingShowcase(true) : undefined}
-              onPickSlot={(slot) => {
-                if (!isSavingShowcase) setShowcaseSlot(slot);
-              }}
-              onRemoveSlot={(slot) => {
-                const picks = Array.from({ length: profile.showcase.slots }, () => '');
-                profile.showcase.cards.forEach((c, i) => {
-                  picks[c.slotIndex ?? i] = c.userCardId;
-                });
-                picks[slot] = '';
-                void saveShowcase(picks, profile.showcase.theme);
-              }}
-              onRename={async (index, name) => {
+              onSaveGallery={async (gallery) => {
                 try {
-                  await renameGallery(index, name);
-                  await load();
-                  return true;
-                } catch (e) {
-                  notify(errorMessage(e, 'Could not rename the gallery.'));
+                  await updateGallery(gallery);
+                } catch (cause) {
+                  notify(errorMessage(cause, 'Could not save the gallery.'));
                   return false;
                 }
+                await load();
+                return true;
               }}
             />
           ) : ownerId ? (
@@ -679,20 +656,8 @@ export function ProfileView({
         <ProfileShowcaseEditModal
           showcase={profile.showcase}
           isSaving={isSavingShowcase}
-          onSave={(themeId) => void saveShowcase(undefined, themeId)}
+          onSave={(themeId) => void saveShowcaseTheme(themeId)}
           onClose={() => setEditingShowcase(false)}
-        />
-      ) : null}
-      {isSelf && showcaseSlot !== null ? (
-        <OwnedCardPicker
-          busy={isSavingShowcase}
-          onClose={() => setShowcaseSlot(null)}
-          onSelect={(card) => pickShowcaseCard(card.userCardId)}
-          onClear={
-            profile.showcase.cards.some((card, index) => (card.slotIndex ?? index) === showcaseSlot)
-              ? () => pickShowcaseCard('')
-              : undefined
-          }
         />
       ) : null}
     </div>

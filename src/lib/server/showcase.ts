@@ -11,11 +11,19 @@ import { prisma } from '@/lib/prisma';
 import { visibleText } from '@/lib/visible-text';
 import type { Prisma } from '@/generated/prisma/client';
 import {
+  GALLERY_MAX_CARDS,
+  SHOWCASE_STORED_PLACES,
+  galleryPlaces,
+  showcaseLayout,
+  showcasePlace,
+  type ShowcaseLayoutId,
+} from '../showcase-layouts';
+import {
   SHOWCASE_DEFAULT_THEME,
+  SHOWCASE_GALLERY_NAME_MAX_LENGTH,
   SHOWCASE_MAX_SLOTS,
   galleryCountForCards,
   readShowcaseSnapshots,
-  showcaseDisplayIds,
   showcaseThemeById,
 } from '../showcase';
 
@@ -27,6 +35,7 @@ export interface ShowcaseCardView {
   pageUrl: string;
   variant: { isFullArt: boolean; isShiny: boolean };
   userCardId: string;
+  /** Place in the stored list (see `showcasePlace`). */
   slotIndex?: number;
   displayTitle: string;
   imageUrl: string | null;
@@ -48,7 +57,7 @@ export interface ShowcaseView {
   cards: ShowcaseCardView[];
   /** Whether the frame contains any user-selected cards. */
   customized: boolean;
-  galleries?: Array<{ index: number; name: string }>;
+  galleries?: Array<{ index: number; name: string; layout: ShowcaseLayoutId }>;
   totalCards?: number;
 }
 
@@ -106,6 +115,7 @@ export function resolveShowcase(input: {
   copies: ShowcaseCopy[];
   totalCards?: number;
   galleryNames?: string[];
+  layouts?: readonly string[];
   snapshots?: unknown;
 }): ShowcaseView {
   const slots =
@@ -117,11 +127,25 @@ export function resolveShowcase(input: {
     row,
     power: computePower(row.card.atk, row.card.def, row.card.rarity),
   }));
-  const display = showcaseDisplayIds({ storedIds: input.storedIds, slots, strongestIds: [] });
+  const galleries = Array.from({ length: Math.ceil(slots / 4) }, (_, index) => ({
+    index,
+    name: input.galleryNames?.[index] || `Gallery ${index + 1}`,
+    layout: showcaseLayout(input.layouts?.[index]).id,
+  }));
+  const seen = new Set<string>();
+  const display = galleries.flatMap((gallery) =>
+    Array.from({ length: showcaseLayout(gallery.layout).max }, (_, place) => {
+      const slotIndex = showcasePlace(gallery.index, place);
+      const id = input.storedIds[slotIndex] ?? '';
+      if (!id || seen.has(id)) return { id: '', slotIndex };
+      seen.add(id);
+      return { id, slotIndex };
+    }),
+  );
 
   const byId = new Map(scored.map(({ row, power }) => [row.id, toCardView(row, power)]));
-  const cards = display.ids
-    .map((id, slotIndex) => {
+  const cards = display
+    .map(({ id, slotIndex }) => {
       const card = byId.get(id);
       if (!card) return undefined;
       const snapshot = snapshots[String(slotIndex)];
@@ -152,11 +176,54 @@ export function resolveShowcase(input: {
     cards,
     customized: cards.length > 0,
     totalCards: input.totalCards ?? input.copies.length,
-    galleries: Array.from({ length: Math.ceil(slots / 4) }, (_, index) => ({
-      index,
-      name: input.galleryNames?.[index] || `Gallery ${index + 1}`,
-    })),
+    galleries,
   };
+}
+
+const COPY_FIELDS = {
+  card: {
+    select: {
+      id: true,
+      wikiTitle: true,
+      displayTitle: true,
+      snippet: true,
+      pageviews: true,
+      pageUrl: true,
+      imageUrl: true,
+      customImageUrl: true,
+      rarity: true,
+      atk: true,
+      def: true,
+      isSensitive: true,
+    },
+  },
+} satisfies Prisma.UserCardInclude;
+
+/** Freeze the stats of newly placed copies; a copy that only moved keeps its first snapshot. */
+function nextSnapshotsFor(
+  storedIds: readonly string[],
+  copies: readonly ShowcaseCopy[],
+  stored: unknown,
+): ReturnType<typeof readShowcaseSnapshots> {
+  const previous = new Map(
+    Object.values(readShowcaseSnapshots(stored)).map((snapshot) => [snapshot.copyId, snapshot]),
+  );
+  const byId = new Map(copies.map((copy) => [copy.id, copy]));
+  const next: ReturnType<typeof readShowcaseSnapshots> = {};
+  storedIds.forEach((id, position) => {
+    const copy = byId.get(id);
+    if (!copy) return;
+    next[String(position)] = previous.get(id) ?? {
+      copyId: id,
+      atk: copy.card.atk,
+      def: copy.card.def,
+      rarity: copy.card.rarity,
+      isShiny: copy.isShiny,
+      isFullArt: false,
+      pinnedAt: new Date().toISOString(),
+    };
+  });
+  return next;
 }
 
 export type UpdateShowcaseResult =
@@ -189,6 +256,7 @@ export async function updateShowcase(
         showcaseTheme: true,
         showcaseThemes: true,
         showcaseGalleryNames: true,
+        showcaseLayouts: true,
       },
     });
     if (!user) return { kind: 'not_found' } as const;
@@ -210,24 +278,7 @@ export async function updateShowcase(
     });
     const copies = await tx.userCard.findMany({
       where: { userId, id: { in: nextCards.filter(Boolean) } },
-      include: {
-        card: {
-          select: {
-            id: true,
-            wikiTitle: true,
-            displayTitle: true,
-            snippet: true,
-            pageviews: true,
-            pageUrl: true,
-            imageUrl: true,
-            customImageUrl: true,
-            rarity: true,
-            atk: true,
-            def: true,
-            isSensitive: true,
-          },
-        },
-      },
+      include: COPY_FIELDS,
     });
     if (cardIds && cardIds.filter(Boolean).some((id) => !copies.some((c) => c.id === id)))
       return { kind: 'not_owned' } as const;
@@ -245,22 +296,7 @@ export async function updateShowcase(
       purchasedTheme = theme.id;
       ownedThemes.add(theme.id);
     }
-    const snapshots = readShowcaseSnapshots(user.showcaseSnapshots);
-    const nextSnapshots: ReturnType<typeof readShowcaseSnapshots> = {};
-    nextCards.forEach((id, position) => {
-      const copy = copies.find((c) => c.id === id);
-      if (!copy) return;
-      const previous = Object.values(snapshots).find((v) => v.copyId === id);
-      nextSnapshots[String(position)] = previous ?? {
-        copyId: id,
-        atk: copy.card.atk,
-        def: copy.card.def,
-        rarity: copy.card.rarity,
-        isShiny: copy.isShiny,
-        isFullArt: false,
-        pinnedAt: new Date().toISOString(),
-      };
-    });
+    const nextSnapshots = nextSnapshotsFor(nextCards, copies, user.showcaseSnapshots);
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -286,6 +322,7 @@ export async function updateShowcase(
         slots,
         totalCards,
         galleryNames: user.showcaseGalleryNames,
+        layouts: user.showcaseLayouts,
         snapshots: nextSnapshots,
         themeId: theme.id,
         themeIds: [...ownedThemes],
@@ -313,25 +350,93 @@ export async function unlockShowcaseSlot(userId: string): Promise<UnlockSlotResu
   };
 }
 
-export async function renameShowcaseGallery(userId: string, index: number, name: string) {
+export interface GalleryUpdate {
+  name?: string;
+  layout?: ShowcaseLayoutId;
+  /** Copy ids by place, '' for an empty one. */
+  cardIds?: string[];
+}
+
+export type UpdateGalleryResult = 'ok' | 'not_found' | 'locked' | 'bad_name' | 'not_owned';
+
+/** Save one gallery's name, layout and cards together. What is left out stays as it was. */
+export async function updateShowcaseGallery(
+  userId: string,
+  index: number,
+  update: GalleryUpdate,
+): Promise<UpdateGalleryResult> {
   // Visitors read these names on the profile.
-  const clean = visibleText(name).trim();
-  if (!clean || clean.length > 40 || hasOffensiveWord(clean)) return { ok: false };
+  const name = update.name === undefined ? undefined : visibleText(update.name).trim();
+  if (
+    name !== undefined &&
+    (!name || name.length > SHOWCASE_GALLERY_NAME_MAX_LENGTH || hasOffensiveWord(name))
+  )
+    return 'bad_name';
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-    const user = await tx.user.findUniqueOrThrow({
+    const user = await tx.user.findUnique({
       where: { id: userId },
-      select: { showcaseGalleryNames: true },
+      select: {
+        showcaseCards: true,
+        showcaseSnapshots: true,
+        showcaseGalleryNames: true,
+        showcaseLayouts: true,
+      },
     });
-    const count = await tx.userCard.count({ where: { userId } });
-    if (!Number.isInteger(index) || index < 0 || index >= galleryCountForCards(count))
-      return { ok: false };
-    const names = Array.from(
-      { length: Math.max(index + 1, user.showcaseGalleryNames.length) },
-      (_, i) => user.showcaseGalleryNames[i] || `Gallery ${i + 1}`,
-    );
-    names[index] = clean;
-    await tx.user.update({ where: { id: userId }, data: { showcaseGalleryNames: names } });
-    return { ok: true };
+    if (!user) return 'not_found';
+    const total = await tx.userCard.count({ where: { userId } });
+    if (index < 0 || index >= galleryCountForCards(total)) return 'locked';
+
+    const layout = showcaseLayout(update.layout ?? user.showcaseLayouts[index]);
+    const data: Prisma.UserUpdateInput = {};
+    if (name !== undefined) {
+      const names = Array.from(
+        { length: Math.max(index + 1, user.showcaseGalleryNames.length) },
+        (_, i) => user.showcaseGalleryNames[i] || `Gallery ${i + 1}`,
+      );
+      names[index] = name;
+      data.showcaseGalleryNames = names;
+    }
+    if (update.layout !== undefined) {
+      const layouts = Array.from(
+        { length: Math.max(index + 1, user.showcaseLayouts.length) },
+        (_, i) => showcaseLayout(user.showcaseLayouts[i]).id,
+      );
+      layouts[index] = layout.id;
+      data.showcaseLayouts = layouts;
+    }
+    if (update.layout !== undefined || update.cardIds !== undefined) {
+      const stored = Array.from(
+        { length: SHOWCASE_STORED_PLACES },
+        (_, i) => user.showcaseCards[i] ?? '',
+      );
+      const places = Array.from({ length: GALLERY_MAX_CARDS }, (_, i) => showcasePlace(index, i));
+      const wanted = (update.cardIds ?? places.map((place) => stored[place]!)).map((id) =>
+        id ? id : null,
+      );
+      // Only what the layout shows is kept: a card pinned out of sight could not be
+      // traded up or thrown away, with no way to see why.
+      const kept = galleryPlaces(layout, wanted, false);
+      const chosen = new Set(kept.filter((id) => id !== null));
+      // A card stands in one gallery only: choosing it here takes it out of the other.
+      const nextCards = stored.map((id) => (chosen.has(id) ? '' : id));
+      places.forEach((place, i) => {
+        nextCards[place] = kept[i] ?? '';
+      });
+      const copies = await tx.userCard.findMany({
+        where: { userId, id: { in: nextCards.filter(Boolean) } },
+        include: COPY_FIELDS,
+      });
+      const owned = new Set(copies.map((copy) => copy.id));
+      if (update.cardIds && [...chosen].some((id) => !owned.has(id))) return 'not_owned';
+      data.showcaseCards = nextCards;
+      data.showcaseSnapshots = nextSnapshotsFor(
+        nextCards,
+        copies,
+        user.showcaseSnapshots,
+      ) as unknown as Prisma.InputJsonValue;
+    }
+    await tx.user.update({ where: { id: userId }, data });
+    return 'ok';
   });
 }

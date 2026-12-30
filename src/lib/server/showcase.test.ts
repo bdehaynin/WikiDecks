@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({
   user: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock('@/lib/prisma', () => {
   };
   return { prisma: { ...tx, $transaction: vi.fn((run) => run(tx)) } };
 });
-import { resolveShowcase, updateShowcase } from './showcase';
+import { resolveShowcase, updateShowcase, updateShowcaseGallery } from './showcase';
 it('preserves sensitive flags and owned printing variants without loading full article text', () => {
   const input: Parameters<typeof resolveShowcase>[0] = {
     storedIds: ['', 'copy'],
@@ -157,4 +157,60 @@ it('freezes attack, defense, rarity and shiny state while continuing to recheck 
     variant: { isShiny: true, isFullArt: false },
   });
   expect(resolveShowcase({ ...input, copies: [] }).cards).toEqual([]);
+});
+
+describe('updateShowcaseGallery', () => {
+  const copyOf = (id: string) => ({
+    id,
+    isFullArt: false,
+    isShiny: false,
+    card: { atk: 100, def: 50, rarity: 'RARE' },
+  });
+  const saved = () => mocks.update.mock.calls.at(-1)?.[0].data;
+
+  beforeEach(() => {
+    mocks.update.mockReset().mockResolvedValue({});
+    mocks.count.mockReset().mockResolvedValue(6000);
+    mocks.copies
+      .mockReset()
+      .mockImplementation(async ({ where }) =>
+        where.id.in.filter((id: string) => id.startsWith('mine')).map(copyOf),
+      );
+    mocks.user.mockReset().mockResolvedValue({
+      showcaseCards: ['mine-0', 'mine-1', '', 'mine-3', 'mine-4'],
+      showcaseSnapshots: {
+        '4': { copyId: 'mine-4', atk: 7, def: 7, rarity: 'PC', isShiny: true, pinnedAt: 'then' },
+      },
+      showcaseGalleryNames: [],
+      showcaseLayouts: [],
+    });
+  });
+
+  it('stores a large layout, moving a card out of the other gallery with its frozen stats', async () => {
+    const cardIds = ['mine-0', 'mine-1', 'mine-3', 'mine-4', 'mine-5', 'mine-6'];
+    expect(await updateShowcaseGallery('me', 0, { layout: 'grid', cardIds })).toBe('ok');
+    const data = saved();
+    expect(data.showcaseLayouts).toEqual(['grid']);
+    expect(data.showcaseCards.slice(0, 5)).toEqual(['mine-0', 'mine-1', 'mine-3', 'mine-4', '']);
+    expect(data.showcaseCards.slice(40, 43)).toEqual(['mine-5', 'mine-6', '']);
+    expect(data.showcaseSnapshots['3']).toMatchObject({ copyId: 'mine-4', atk: 7, isShiny: true });
+    expect(data.showcaseGalleryNames).toBeUndefined();
+  });
+
+  it('unpins the cards a smaller layout has no place for', async () => {
+    expect(await updateShowcaseGallery('me', 0, { layout: 'podium' })).toBe('ok');
+    expect(saved().showcaseCards.slice(0, 5)).toEqual(['mine-0', 'mine-1', '', '', 'mine-4']);
+  });
+
+  it('changes only the name when only a name is sent', async () => {
+    expect(await updateShowcaseGallery('me', 1, { name: ' Space ' })).toBe('ok');
+    expect(saved()).toEqual({ showcaseGalleryNames: ['Gallery 1', 'Space'] });
+  });
+
+  it('refuses a locked gallery, a card of someone else and an empty name', async () => {
+    expect(await updateShowcaseGallery('me', 2, { name: 'Space' })).toBe('locked');
+    expect(await updateShowcaseGallery('me', 0, { cardIds: ['theirs'] })).toBe('not_owned');
+    expect(await updateShowcaseGallery('me', 0, { name: ' ' })).toBe('bad_name');
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
 });

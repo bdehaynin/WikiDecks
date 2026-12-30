@@ -98,7 +98,7 @@ model User {
   coverFocalY           Int                 @default(50)
   /// Up to three achievements shown under the name, by code.
   pinnedBadges          String[]            @default([])
-  /// Named four-slot galleries: snapshots freeze stats; capacity comes from collection size.
+  /// Named galleries: snapshots freeze stats; capacity comes from collection size.
   /// Legacy slot/card fields remain readable for old clients and migrated pins.
   profilePublic         Boolean             @default(true)
   /// Set-completion title shown beside the player's name. Null = none earned
@@ -107,6 +107,8 @@ model User {
   unlockedProfileTitles String[]            @default([])
   showcaseSnapshots     Json?
   showcaseGalleryNames  String[]            @default([])
+  /// How each gallery arranges its cards, by gallery (`lib/showcase-layouts.ts`).
+  showcaseLayouts       String[]            @default([])
   showcaseSlots         Int                 @default(4)
   showcaseCards         String[]            @default([])
   showcaseTheme         String              @default("default_slate")

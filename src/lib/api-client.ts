@@ -24,6 +24,7 @@ import type { guildHub } from './server/guild-hub';
 import type { WeeklyQuestBoard } from './server/weekly-quests';
 import type { FeedItem } from './server/friends-feed';
 import type { LinkedCards } from './server/linked-cards';
+import type { ShowcaseLayoutId } from './showcase-layouts';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
@@ -2104,6 +2105,7 @@ export interface ShowcaseCardView {
   pageUrl: string;
   variant: { isFullArt: boolean; isShiny: boolean };
   userCardId: string;
+  /** Place in the stored list (see `showcasePlace`). */
   slotIndex?: number;
   displayTitle: string;
   imageUrl: string | null;
@@ -2116,7 +2118,7 @@ export interface ShowcaseCardView {
 }
 
 export interface ProfileShowcaseView {
-  galleries?: Array<{ index: number; name: string }>;
+  galleries?: Array<{ index: number; name: string; layout?: ShowcaseLayoutId }>;
   totalCards?: number;
   slots: number;
   maxSlots: number;
@@ -2882,11 +2884,17 @@ export function setProfileVisibility(isPublic: boolean): Promise<{ public: boole
     }),
   );
 }
-export function renameGallery(index: number, name: string): Promise<{ ok: boolean }> {
+/** Save a showcase gallery: its name, its layout and the copy in each place ('' for none). */
+export function updateGallery(gallery: {
+  index: number;
+  name: string;
+  layout: ShowcaseLayoutId;
+  cardIds: string[];
+}): Promise<{ ok: boolean }> {
   return request('/api/user/showcase/gallery', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ index, name }),
+    body: JSON.stringify(gallery),
   });
 }
 

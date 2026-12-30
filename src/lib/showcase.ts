@@ -1,4 +1,11 @@
-/** Named four-slot galleries, unlocked by collection size. Pure validation helpers. */
+/** Named galleries, unlocked by collection size. Pure validation helpers. */
+
+import {
+  GALLERY_MAX_CARDS,
+  SHOWCASE_GALLERIES,
+  isShowcaseLayoutId,
+  type ShowcaseLayoutId,
+} from './showcase-layouts';
 
 /** Base display slots every profile starts with. */
 export const SHOWCASE_BASE_SLOTS = 4;
@@ -185,6 +192,39 @@ export const SHOWCASE_GALLERY_NAME_MAX_LENGTH = 40;
 export function galleryCountForCards(cards: number): number {
   return Math.min(10, Math.max(1, Math.ceil(Math.max(0, cards) / 5000)));
 }
+
+export interface GalleryUpdateInput {
+  index: number;
+  name?: string;
+  layout?: ShowcaseLayoutId;
+  cardIds?: string[];
+}
+
+/** Read a `PUT /api/user/showcase/gallery` body; null when any part of it is wrong. */
+export function parseGalleryUpdate(body: unknown): GalleryUpdateInput | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { index, name, layout, cardIds } = body as Record<string, unknown>;
+  if (typeof index !== 'number' || !Number.isInteger(index)) return null;
+  if (index < 0 || index >= SHOWCASE_GALLERIES) return null;
+  const input: GalleryUpdateInput = { index };
+  if (name !== undefined) {
+    if (typeof name !== 'string') return null;
+    input.name = name;
+  }
+  if (layout !== undefined) {
+    if (!isShowcaseLayoutId(layout)) return null;
+    input.layout = layout;
+  }
+  if (cardIds !== undefined) {
+    if (!Array.isArray(cardIds) || cardIds.length > GALLERY_MAX_CARDS) return null;
+    const ids = cardIds.filter((id): id is string => typeof id === 'string');
+    const chosen = ids.filter(Boolean);
+    if (ids.length !== cardIds.length || new Set(chosen).size !== chosen.length) return null;
+    input.cardIds = ids;
+  }
+  return input;
+}
+
 export interface ShowcaseSnapshot {
   copyId: string;
   atk: number;
