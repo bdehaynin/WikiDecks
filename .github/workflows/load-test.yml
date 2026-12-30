@@ -24,7 +24,7 @@ jobs:
         run: |
           test -n "$URL" || { echo "LOAD_TEST_DATABASE_URL is not set"; exit 1; }
           case "$URL" in *ep-blue-firefly-b4basz32*) echo "This is the live database"; exit 1;; esac
-          echo "runners=$(jq -c .runners loadtest/run.json)" >> "$GITHUB_OUTPUT"
+          echo "runners=$(jq -c '[range(1; ([.machines * 3, 20] | min) + 1)]' loadtest/run.json)" >> "$GITHUB_OUTPUT"
           echo "start=$(( $(date +%s) + $(jq .lead loadtest/run.json) ))" >> "$GITHUB_OUTPUT"
   load:
     needs: plan
@@ -42,16 +42,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # The live site runs beside its database. A machine across the country would measure the
+      # distance instead, so only machines near the database take one of the places.
+      - id: near
+        env:
+          U: ${{ secrets.LOAD_TEST_DATABASE_URL }}
+        run: |
+          echo "::add-mask::$(node -p 'new URL(process.env.U).password')"
+          echo "::add-mask::$(node -p 'new URL(process.env.U).hostname')"
+          ms=$(node loadtest/distance.cjs); echo "database is $ms ms away"
+          [ "$ms" -le 25 ] || { echo "too far, leaving"; exit 0; }
+          want=$(jq .machines loadtest/run.json)
+          for try in 1 2 3 4 5 6 7 8; do
+            slot=$(psql "$U" -qtA -c "insert into load_slots select '$GITHUB_RUN_ID', s from generate_series(1, $want) s where not exists (select 1 from load_slots where run_id = '$GITHUB_RUN_ID' and slot = s) order by s limit 1 on conflict do nothing returning slot" 2>&1 | head -1)
+            [ -n "$slot" ] && break; sleep 0.$RANDOM
+          done
+          case "$slot" in [0-9]*) echo "place $slot"; echo "slot=$slot" >> "$GITHUB_OUTPUT";; *) echo "no place left: $slot";; esac
+      - if: steps.near.outputs.slot
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci --ignore-scripts
+      - if: steps.near.outputs.slot
+        run: npm ci --ignore-scripts
       - name: Build
+        if: steps.near.outputs.slot
         env:
           DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
         run: npx --no-install prisma generate > /dev/null && npx --no-install next build > /dev/null
       - name: Play
+        if: steps.near.outputs.slot
         env:
           U: ${{ secrets.LOAD_TEST_DATABASE_URL }}
         run: |
