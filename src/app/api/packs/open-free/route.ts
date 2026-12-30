@@ -101,31 +101,35 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
   const flagged = await flagDiscoveries(userId, opening.cards);
   const copyPlan = planPackCopies(userId, flagged, opening.variants);
   timer.mark('draw');
-  const result = await prisma.$transaction(async (tx) => {
-    // Optimistic concurrency: only spend when the counter AND the refill
-    // stamp are exactly what the reconciliation above read. Matching the
-    // counter alone is not enough: when a refill tick lands, a concurrent
-    // open can write back the same count (old + 1 - 1) with a new stamp,
-    // and the second update would still match and hand out a free pack.
-    const spent = await tx.user.updateMany({
-      where: {
-        id: userId,
-        freeBoosters: holder.freeBoosters,
-        lastPackRefillAt: holder.lastPackRefillAt,
-      },
-      data: {
-        freeBoosters: reconciled.available - 1,
-        lastPackRefillAt: reconciled.lastRefillAt,
-        ...COUNT_OPENED_PACK,
-      },
-    });
-    if (spent.count === 0) return { kind: 'conflict' as const };
+  const result = await prisma.$transaction(
+    async (tx) => {
+      // Optimistic concurrency: only spend when the counter AND the refill
+      // stamp are exactly what the reconciliation above read. Matching the
+      // counter alone is not enough: when a refill tick lands, a concurrent
+      // open can write back the same count (old + 1 - 1) with a new stamp,
+      // and the second update would still match and hand out a free pack.
+      const spent = await tx.user.updateMany({
+        where: {
+          id: userId,
+          freeBoosters: holder.freeBoosters,
+          lastPackRefillAt: holder.lastPackRefillAt,
+        },
+        data: {
+          freeBoosters: reconciled.available - 1,
+          lastPackRefillAt: reconciled.lastRefillAt,
+          ...COUNT_OPENED_PACK,
+        },
+      });
+      if (spent.count === 0) return { kind: 'conflict' as const };
 
-    await markFirstPulls(tx, userId, opening.cards);
-    const granted = await tx.userCard.createMany({ data: copyPlan.data });
-    await recordPackOpening(tx, userId);
-    return { kind: 'ok' as const, grantedCount: granted.count };
-  });
+      await markFirstPulls(tx, userId, opening.cards);
+      const granted = await tx.userCard.createMany({ data: copyPlan.data });
+      await recordPackOpening(tx, userId);
+      return { kind: 'ok' as const, grantedCount: granted.count };
+    },
+    // In a sudden crowd Prisma's default 5 s ran out and the player got an error.
+    { timeout: 15_000 },
+  );
 
   if (result.kind === 'conflict') {
     // No retry of the spend itself: the winner already consumed the pack, so
