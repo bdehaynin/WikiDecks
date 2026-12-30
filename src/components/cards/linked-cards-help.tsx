@@ -77,13 +77,20 @@ export function LinkedCardsHelp() {
         id={id}
         role="tooltip"
         className={cn(
-          'absolute left-1/2 z-30 w-36 -translate-x-1/2 rounded-xl bg-black/75 px-3 py-2.5 text-center text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity [text-wrap:balance]',
+          'absolute left-1/2 z-30 w-max -translate-x-1/2 rounded-xl bg-black/75 px-3 py-2.5 text-center text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity',
           below ? 'top-full mt-3' : 'bottom-full mb-3',
           open ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
         )}
       >
-        <span className="block">Closely related on Wikipedia.</span>
-        <span className="mt-1 block">Yours first, then the closest.</span>
+        {/* Broken by hand, so the tile is as wide as its words and close to a square. */}
+        <span className="block">
+          Closely related <br />
+          on Wikipedia.
+        </span>
+        <span className="mt-1 block">
+          Yours first, then <br />
+          the closest.
+        </span>
       </span>
     </span>
   );
