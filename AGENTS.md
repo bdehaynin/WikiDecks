@@ -342,3 +342,5 @@ One line each, newest last.
   uses `rankedSearch()`, one over a player's cards, lots, wishes or a set uses `searchWithin()`, and names use `matchNames()`.
 - 2026-12-29: the notification offer opens 1.2 s after any finished pack, and covered the "New packs unlocked" moment.
   Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).
+- 2026-12-30: rewriting a row all players share (an achievement's text) inside each player's transaction made them wait in
+  line, up to 20 s at 500 players. Read a shared row first and write it only when it changed (`catalogueRowIds`).

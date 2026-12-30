@@ -4,6 +4,8 @@ import { achievementByCode } from './achievements';
 import {
   AVATAR_FRAMES,
   badgeInfo,
+  BETA_TESTER_BADGE,
+  isBetaTester,
   parseCustomization,
   pinnableBadges,
   shownBadges,
@@ -42,6 +44,37 @@ describe('badges', () => {
     expect(badgeInfo('TEN_LEGENDARY')?.kind).toBe('legendary');
     expect(badgeInfo('COLLECT_100')?.kind).toBe('collection');
     expect(badgeInfo('NOPE')).toBeNull();
+  });
+});
+
+describe('beta tester badge', () => {
+  const player = {
+    createdAt: new Date('2030-01-10T12:00:00Z'),
+    packsOpened: 1,
+    isBot: false,
+    isHouse: false,
+  };
+
+  it('goes to everyone who played before the end of the beta', () => {
+    expect(isBetaTester(player, '2030-01-10T12:00:01Z')).toBe(true);
+    expect(isBetaTester(player, '2030-01-10T12:00:00Z')).toBe(false);
+    for (const running of [undefined, '', 'soon']) expect(isBetaTester(player, running)).toBe(true);
+  });
+
+  it('never goes to a bot, or to an account that opened no pack', () => {
+    expect(isBetaTester({ ...player, packsOpened: 0 }, undefined)).toBe(false);
+    expect(isBetaTester({ ...player, isBot: true }, undefined)).toBe(false);
+    expect(isBetaTester({ ...player, isHouse: true }, undefined)).toBe(false);
+  });
+
+  it('can be pinned and shown like an earned one', () => {
+    const unlocked = new Set([BETA_TESTER_BADGE, 'WINS_25']);
+    expect(pinnableBadges(unlocked, 0).map((badge) => badge.name)).toEqual([
+      'Beta tester',
+      badgeInfo('WINS_25')!.name,
+    ]);
+    expect(shownBadges([BETA_TESTER_BADGE], unlocked, 0)).toEqual([{ code: BETA_TESTER_BADGE }]);
+    expect(shownBadges([BETA_TESTER_BADGE], new Set(), 0)).toEqual([]);
   });
 });
 

@@ -16,9 +16,26 @@ export const MAX_PINNED_BADGES = 3;
 /** Not an achievement: cards this player was the first of all to pull. */
 export const WORLD_FIRST_BADGE = 'WORLD_FIRST';
 
+/** For everyone who played during the beta. Nobody can earn it afterwards. */
+export const BETA_TESTER_BADGE = 'BETA_TESTER';
+
+/**
+ * Whether an account belongs to a beta tester. `betaEndsAt` is an ISO date (`BETA_ENDS_AT`);
+ * while it is not set, or cannot be read, the beta is still running.
+ */
+export function isBetaTester(
+  player: { createdAt: Date; packsOpened: number; isBot: boolean; isHouse: boolean },
+  betaEndsAt: string | undefined,
+): boolean {
+  if (player.isBot || player.isHouse || !(player.packsOpened > 0)) return false;
+  const end = Date.parse(betaEndsAt ?? '');
+  return Number.isNaN(end) || player.createdAt.getTime() < end;
+}
+
 /** Look of a badge; the component maps it to an icon and a colour. */
 export type BadgeKind =
   | 'world_first'
+  | 'beta_tester'
   | 'legendary'
   | 'collection'
   | 'trading'
@@ -42,6 +59,14 @@ export function badgeInfo(code: string): BadgeInfo | null {
       name: 'World first',
       description: 'Be the first player ever to pull a card.',
       kind: 'world_first',
+    };
+  }
+  if (code === BETA_TESTER_BADGE) {
+    return {
+      code,
+      name: 'Beta tester',
+      description: 'Played WikiDecks before its launch.',
+      kind: 'beta_tester',
     };
   }
   const achievement = achievementByCode(code);
@@ -69,6 +94,7 @@ export function pinnableBadges(unlocked: ReadonlySet<string>, worldFirsts: numbe
   // The achievement's reward follows how hard it is.
   const worth = (code: string) => achievementByCode(code)?.rewardWB ?? 0;
   codes.sort((a, b) => worth(b) - worth(a) || a.localeCompare(b));
+  if (unlocked.has(BETA_TESTER_BADGE)) codes.unshift(BETA_TESTER_BADGE);
   if (worldFirsts > 0) codes.unshift(WORLD_FIRST_BADGE);
   return codes.map(badgeInfo).filter((badge): badge is BadgeInfo => badge !== null);
 }

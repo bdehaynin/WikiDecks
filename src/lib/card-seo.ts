@@ -24,11 +24,15 @@ export function cardPageTitle(card: SeoCard): string {
   return `${card.displayTitle} card · ${card.rarityLabel}`;
 }
 
+/** "an Ultra Rare card", "a Legendary card". */
+export function aRarityCard(rarityLabel: string): string {
+  return `${/^[aeiou]/i.test(rarityLabel) ? 'an' : 'a'} ${rarityLabel} card`;
+}
+
 /** Also the text under the link in chat apps: no attack or defense, which mean nothing to a newcomer. */
 export function cardPageDescription(card: SeoCard): string {
   const lead = summarize(card.snippet, 100);
-  const article = /^[aeiou]/i.test(card.rarityLabel) ? 'an' : 'a';
-  return `${card.displayTitle} is ${article} ${card.rarityLabel} card on WikiDecks, the trading card game made from Wikipedia.${lead ? ` ${lead}` : ''}`;
+  return `${card.displayTitle} is ${aRarityCard(card.rarityLabel)} on WikiDecks, the trading card game made from Wikipedia.${lead ? ` ${lead}` : ''}`;
 }
 
 /** schema.org JSON-LD for the card page. */

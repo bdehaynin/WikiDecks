@@ -68,6 +68,22 @@ describe('saveCustomization', () => {
     expect(await saveCustomization('u-1', input)).toBe('ok');
   });
 
+  it('lets a player of the beta pin its badge, and nobody else', async () => {
+    const input = { ...plain, badges: ['BETA_TESTER'] };
+    expect(await saveCustomization('u-1', input)).toBe('not_earned');
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      coverCardId: null,
+      profileTitle: null,
+      unlockedProfileTitles: [],
+      createdAt: new Date(),
+      packsOpened: 3,
+      isBot: false,
+      isHouse: false,
+    } as never);
+    expect(await saveCustomization('u-1', input)).toBe('ok');
+  });
+
   it('remembers a hidden title, but lets the first title earned show by itself', async () => {
     await saveCustomization('u-1', plain);
     expect(vi.mocked(prisma.user.update).mock.lastCall?.[0].data.profileTitle).toBe('');

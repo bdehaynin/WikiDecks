@@ -14,6 +14,7 @@
 
 import 'server-only';
 
+import { catalogueRowIds } from './achievement-rows';
 import { suspendedWhere } from './suspended-now';
 import { weeklyGuildContributions } from './guild-weekly';
 import { recordGuildActivity } from './guild-activity';
@@ -70,19 +71,9 @@ export async function awardAchievements(userIds: readonly string[], codes: reado
   if (defs.length === 0) return;
 
   await prisma.$transaction(async (tx) => {
-    for (const def of defs) {
-      await tx.achievement.upsert({
-        where: { code: def.code },
-        create: { code: def.code, name: def.name, description: def.description },
-        update: { name: def.name, description: def.description },
-      });
-    }
-    const rows = await tx.achievement.findMany({
-      where: { code: { in: defs.map((def) => def.code) } },
-      select: { id: true },
-    });
+    const ids = await catalogueRowIds(tx, defs);
     await tx.userAchievement.createMany({
-      data: userIds.flatMap((userId) => rows.map((row) => ({ userId, achievementId: row.id }))),
+      data: userIds.flatMap((userId) => ids.map((achievementId) => ({ userId, achievementId }))),
       skipDuplicates: true,
     });
   });

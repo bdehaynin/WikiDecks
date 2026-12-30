@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Coins,
+  FlaskConical,
   Gavel,
   Globe,
   Layers,
@@ -17,6 +18,7 @@ import { badgeInfo, type BadgeKind, type PinnedBadge } from '@/lib/profile-custo
 /** Fixed deep colours: the white icon reads on them in both themes. */
 const LOOK: Record<BadgeKind, { icon: LucideIcon; color: string }> = {
   world_first: { icon: Globe, color: '#0369a1' },
+  beta_tester: { icon: FlaskConical, color: '#0f766e' },
   legendary: { icon: Star, color: '#8a5600' },
   collection: { icon: Layers, color: '#a31b68' },
   trading: { icon: ArrowLeftRight, color: '#1f7349' },

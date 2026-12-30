@@ -86,6 +86,7 @@ import { tagColor, tagColorStyle } from '@/lib/tag-colors';
 import { formatNumber } from '@/lib/format';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { MarketInsights } from '@/components/cards/market-insights';
+import { aRarityCard } from '@/lib/card-seo';
 import { cn } from '@/lib/cn';
 import { buildCardShareUrl, isShareableCardId, shareLink } from '@/lib/share';
 import { reportCardHref } from '@/lib/report-card';
@@ -504,7 +505,7 @@ export function CardDetailsModal({
   const shareCard = async () => {
     const outcome = await shareLink({
       title: `${card.displayTitle} · ${card.rarityLabel}`,
-      text: `${card.displayTitle}, a ${card.rarityLabel} card on WikiDecks`,
+      text: `${card.displayTitle}, ${aRarityCard(card.rarityLabel)} on WikiDecks`,
       url: buildCardShareUrl(window.location.origin, card.id),
     });
     if (outcome === 'copied') tell('Link copied. Anyone with it can see this card.', 'success');
@@ -589,7 +590,7 @@ export function CardDetailsModal({
   const modal = (
     <>
       <div
-        className={`fixed inset-0 ${portal ? 'z-[70]' : 'z-50'} flex items-center justify-center bg-black/70 p-4`}
+        className={`fixed inset-0 ${portal ? 'z-[70]' : 'z-50'} flex items-end justify-center bg-black/70 md:items-center md:p-4`}
         aria-hidden={listingCard ? true : undefined}
         inert={listingCard ? true : undefined}
         onClick={onClose}
@@ -601,7 +602,8 @@ export function CardDetailsModal({
           role="dialog"
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
-          className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] sm:max-h-[92dvh] sm:p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden"
+          // On a phone, a sheet as wide as the screen: the card gets the room it needs.
+          className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] max-md:rounded-b-none max-md:rounded-t-3xl max-md:border-x-0 max-md:border-b-0 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))] md:max-h-[92dvh] md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden md:p-5"
           onClick={(event) => event.stopPropagation()}
         >
           {/* Stays in the corner while a phone scrolls the window. It spans
@@ -619,9 +621,10 @@ export function CardDetailsModal({
           {/* -------------------------------------------------- Left: preview */}
           {/* Centred both ways in its column. On desktop the card is capped
               to the height the dialog can give it (5:7 face), so it never
-              overflows the row and never forces a scrollbar. */}
-          <div className="col-start-1 row-start-1 flex min-w-0 items-center justify-center md:min-h-0">
-            <div className="w-full max-w-[18rem] md:max-w-[min(100%,calc((92dvh-2.5rem-4px)*5/7))]">
+              overflows the row and never forces a scrollbar. On a phone it
+              starts below the X, and is capped so the title shows under it. */}
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center justify-center max-md:pb-1 max-md:pt-9 md:min-h-0">
+            <div className="w-full max-w-[min(20rem,calc(65dvh*5/7))] md:max-w-[min(100%,calc((92dvh-2.5rem-4px)*5/7))]">
               <CardTilt>
                 <WikiCard
                   card={{
@@ -648,7 +651,7 @@ export function CardDetailsModal({
             ref={detailsColumn}
             className="col-start-1 row-start-2 flex min-w-0 flex-col gap-3 md:col-start-2 md:row-start-1 md:min-h-0"
           >
-            <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:overscroll-y-contain">
+            <div className="scrollbar-none flex min-w-0 flex-1 flex-col gap-3 md:min-h-0 md:gap-4 md:overflow-y-auto md:overscroll-y-contain">
               <div className="flex items-start justify-between gap-3 max-md:flex-wrap">
                 <div className="min-w-0 max-md:flex-[1_1_7rem]">
                   <h2 className="line-clamp-4 text-xl font-bold text-ink [overflow-wrap:anywhere]">
@@ -778,6 +781,7 @@ export function CardDetailsModal({
                     </dl>
                     {findOnMarket}
                   </div>
+                  <LinkedCardsSection cardId={card.id} />
                   {tagCopyId ? (
                     <section aria-label="Card tags" className="space-y-2">
                       <label
@@ -1023,7 +1027,6 @@ export function CardDetailsModal({
                       </button>
                     ) : null}
                   </div>
-                  <LinkedCardsSection cardId={card.id} />
                 </>
               ) : (
                 <MarketPanel
@@ -1057,7 +1060,7 @@ export function CardDetailsModal({
                 once the details are in view (the owner found them under the fold). It
                 reaches over the dialog's bottom padding, so no text shows under it. */}
             {tab === 'details' && owner ? (
-              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-4">
+              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-[calc(1rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-4 max-md:-mb-[calc(1rem+env(safe-area-inset-bottom))] max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 {ownerLock ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
                     {lockedCopyMessage(ownerLock)}
