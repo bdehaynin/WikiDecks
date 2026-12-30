@@ -35,7 +35,8 @@
  * - No private messages: bots never send or take direct messages and never
  *   post in guild chat. They never start contact either, but they accept
  *   friend requests and battle challenges at once, and accept a player's
- *   trade offer only when it is fair to them (`botAcceptsTrade`).
+ *   trade offer only when it is fair to them and asks for no coins
+ *   (`botAcceptsTrade`).
  * - Battling: now and then two bots play a battle against each other
  *   (`botBattleDue`), unrated and unpaid, and left out of the recent battles
  *   feed. Players only ever battle a bot when they ask to.
@@ -221,7 +222,8 @@ export const BOT_MAX_COLLECTION = 60;
 /**
  * A bot accepts a player's trade offer only when what it gets is worth at
  * least this many times what it gives (cards at `botCardValue`, plus coins),
- * so trading with bots is fair but never a way to drain them.
+ * so trading with bots is fair but never a way to drain them. It never pays
+ * coins: bots buy at auction instead, within `BOT_DAILY_BUY_BUDGET`.
  */
 export const BOT_TRADE_MARGIN = 1.1;
 /** Trades one bot accepts from one player per UTC day. */
@@ -236,9 +238,10 @@ export function botAcceptsTrade(input: {
   acceptedTodayFromPlayer: number;
 }): boolean {
   if (input.acceptedTodayFromPlayer >= BOT_DAILY_TRADES_PER_PLAYER) return false;
+  if (input.coinsOut > 0) return false;
   const worth = (cards: readonly { rarity: RarityTier; cardId: string }[]) =>
     cards.reduce((sum, card) => sum + botCardValue(card.rarity, card.cardId), 0);
-  const give = worth(input.gives) + Math.max(0, input.coinsOut);
+  const give = worth(input.gives);
   const get = worth(input.gets) + Math.max(0, input.coinsIn);
   if (get <= 0) return false;
   return get >= give * BOT_TRADE_MARGIN;
