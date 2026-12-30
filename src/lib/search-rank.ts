@@ -6,7 +6,9 @@
  * What counts is the word itself, then how much the article is read.
  */
 
+import { otherNames } from './search-nicknames';
 import { plainText, typedText } from './search-text';
+import { spellingCorrector } from './spelling';
 
 /**
  * - `exact`: the title itself ("Rome", "The Beatles" for "beatles").
@@ -99,15 +101,32 @@ export function matchNames<T>(
   descriptionOf: (entry: T) => string = () => '',
 ): T[] {
   if (!typedText(search)) return [...entries];
+  const own = holdingWords(entries, search, nameOf, descriptionOf);
+  if (own.length) return own;
+  for (const name of otherNames(search)) {
+    const meant = holdingWords(entries, name, nameOf, descriptionOf);
+    if (meant.length) return meant;
+  }
+  const letters = plainText(search);
+  const inside = entries.filter((entry) => plainText(nameOf(entry)).includes(letters));
+  if (!letters || inside.length) return letters ? inside : [];
+  const names = entries.map((entry) => ({ title: nameOf(entry), pageviews: 1_000_000 }));
+  const corrected = spellingCorrector(names)(search);
+  return corrected ? holdingWords(entries, corrected, nameOf, descriptionOf) : [];
+}
+
+/** The entries with every word of a search in their name, or else in their description. */
+function holdingWords<T>(
+  entries: readonly T[],
+  search: string,
+  nameOf: (entry: T) => string,
+  descriptionOf: (entry: T) => string,
+): T[] {
   const fitOf = titleFitter(search);
   const holding = (textOf: (entry: T) => string) =>
     entries.filter((entry) => fitOf(textOf(entry)) !== 'inside');
   const named = holding(nameOf);
-  if (named.length) return named;
-  const described = holding(descriptionOf);
-  if (described.length) return described;
-  const letters = plainText(search);
-  return letters ? entries.filter((entry) => plainText(nameOf(entry)).includes(letters)) : [];
+  return named.length ? named : holding(descriptionOf);
 }
 
 /** How much an answer weighs: how well it fits, and how many people read it. */
