@@ -6,6 +6,7 @@ import { pickMenuOption } from './select-menu-testing';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -22,7 +23,8 @@ function Prices() {
   );
 }
 
-it('detects location, allows a saved override and keeps other prices consistent', async () => {
+it('starts in USD wherever the visitor is, and keeps the currency they pick', async () => {
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({
@@ -31,8 +33,11 @@ it('detects location, allows a saved override and keeps other prices consistent'
     }),
   );
   const view = render(<Prices />);
-  await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('CA$11.99 CAD'));
-  pickMenuOption('Display currency', 'GBP');
+  fireEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
+  await screen.findByRole('option', { name: 'GBP' });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
+  expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
+  pickMenuOption('Currency', 'GBP');
   expect(screen.getByTestId('price').textContent).toBe('£6.39');
   expect(localStorage.getItem('wikidecks.currency.v1')).toBe('GBP');
   view.unmount();
@@ -77,7 +82,7 @@ it('shows "not available in your country" for visitors in Japan and never offers
     ),
   );
   expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
-  fireEvent.click(screen.getByRole('combobox', { name: 'Display currency' }));
+  fireEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
   const options = screen.getAllByRole('option').map((option) => option.textContent);
   expect(options).not.toContain('JPY');
   expect(options.length).toBeGreaterThan(0);

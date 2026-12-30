@@ -36,9 +36,6 @@ export default async function ProPage({ searchParams }: ProPageProps) {
           Membership
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-ink">WikiCoins and WikiDecks PRO</h1>
-        <p className="mx-auto mt-1 max-w-xl text-sm text-ink-muted">
-          Payments are processed by Stripe: card details never touch our servers.
-        </p>
       </header>
 
       {sessionId ? (

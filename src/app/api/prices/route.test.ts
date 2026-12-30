@@ -4,7 +4,7 @@ import { GET } from './route';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('returns display rates and the visitor currency without shared geo caching', async () => {
+it('returns the rates without shared geo caching', async () => {
   const date = new Date().toISOString().slice(0, 10);
   vi.stubGlobal(
     'fetch',
@@ -21,7 +21,6 @@ it('returns display rates and the visitor currency without shared geo caching', 
   );
   expect(await response.json()).toEqual({
     date,
-    currency: 'CAD',
     purchasesBlocked: false,
     rates: { EUR: 1 / 1.2, USD: 1, CAD: 1.5 },
   });
@@ -64,6 +63,5 @@ it('flags visitors in Japan as unable to buy and never offers JPY', async () => 
   );
   const body = await response.json();
   expect(body.purchasesBlocked).toBe(true);
-  expect(body.currency).toBeUndefined();
   expect(body.rates).not.toHaveProperty('JPY');
 });

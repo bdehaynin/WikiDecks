@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { chargeAmount, isChargeableCurrency, localPrice, localeCurrency } from '@/lib/local-prices';
+import { chargeAmount, isChargeableCurrency, localPrice } from '@/lib/local-prices';
 import { purchaseLock, type PurchaseLock } from '@/lib/purchases';
 import { SelectMenu } from './select-menu';
 
@@ -31,13 +31,11 @@ const PriceContext = createContext({
 export function PriceProvider({ children }: { children: React.ReactNode }) {
   const [rates, setRates] = useState<Record<string, number>>(DEFAULT_RATES);
   const [preferred, setPreferred] = useState('');
-  const [detected, setDetected] = useState('USD');
   const [purchasesBlocked, setPurchasesBlocked] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     // Transitions: see `auth-provider.tsx`.
     startTransition(() => {
-      setDetected(localeCurrency(navigator.language));
       try {
         setPreferred(localStorage.getItem(STORAGE_KEY) ?? '');
       } catch {
@@ -65,17 +63,15 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
           }
           startTransition(() => setRates(valid));
         }
-        startTransition(() => {
-          if (typeof data.currency === 'string') setDetected(data.currency);
-          if (data.purchasesBlocked === true) setPurchasesBlocked(true);
-        });
+        if (data.purchasesBlocked === true) startTransition(() => setPurchasesBlocked(true));
       })
       .catch(() => {
         /* USD remains available offline. */
       });
     return () => controller.abort();
   }, []);
-  const currency = rates[preferred || detected] ? preferred || detected : 'USD';
+  // USD for everyone, wherever they are, until they pick another currency (owner's choice).
+  const currency = rates[preferred] ? preferred : 'USD';
   const value = useMemo(
     () => ({
       currency,
@@ -122,20 +118,17 @@ export function CurrencySelector() {
   const { currency, currencies, setCurrency } = usePrices();
   const id = useId();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-ink-muted">
-      <div className="inline-flex items-center gap-2">
-        <label htmlFor={id}>Display currency</label>
-        <SelectMenu
-          id={id}
-          label="Display currency"
-          size="sm"
-          value={currency}
-          onChange={setCurrency}
-          className="min-w-[5.5rem]"
-          options={currencies.map((code) => ({ value: code, label: code }))}
-        />
-      </div>
-      <p>Everything, PRO included, is charged in {currency} at exactly the price shown.</p>
+    <div className="flex items-center gap-2 text-xs text-ink-muted">
+      <label htmlFor={id}>Currency</label>
+      <SelectMenu
+        id={id}
+        label="Currency"
+        size="sm"
+        value={currency}
+        onChange={setCurrency}
+        className="min-w-[5.5rem]"
+        options={currencies.map((code) => ({ value: code, label: code }))}
+      />
     </div>
   );
 }
