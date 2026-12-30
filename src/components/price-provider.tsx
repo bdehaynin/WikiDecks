@@ -31,6 +31,7 @@ const PriceContext = createContext({
 export function PriceProvider({ children }: { children: React.ReactNode }) {
   const [rates, setRates] = useState<Record<string, number>>(DEFAULT_RATES);
   const [preferred, setPreferred] = useState('');
+  const [local, setLocal] = useState('USD');
   const [purchasesBlocked, setPurchasesBlocked] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -63,15 +64,19 @@ export function PriceProvider({ children }: { children: React.ReactNode }) {
           }
           startTransition(() => setRates(valid));
         }
-        if (data.purchasesBlocked === true) startTransition(() => setPurchasesBlocked(true));
+        startTransition(() => {
+          if (typeof data.currency === 'string') setLocal(data.currency);
+          if (data.purchasesBlocked === true) setPurchasesBlocked(true);
+        });
       })
       .catch(() => {
         /* USD remains available offline. */
       });
     return () => controller.abort();
   }, []);
-  // USD for everyone, wherever they are, until they pick another currency (owner's choice).
-  const currency = rates[preferred] ? preferred : 'USD';
+  // The visitor's country decides, never the browser's language: a French browser in Japan
+  // gets USD, the default for every country without a currency of its own here.
+  const currency = rates[preferred || local] ? preferred || local : 'USD';
   const value = useMemo(
     () => ({
       currency,

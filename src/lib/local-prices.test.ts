@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { chargeAmount, isChargeableCurrency, localPrice, parseExchangeRates } from './local-prices';
+import {
+  chargeAmount,
+  countryCurrency,
+  isChargeableCurrency,
+  localPrice,
+  parseExchangeRates,
+} from './local-prices';
 
 describe('local prices', () => {
+  it('knows the currency of a country, and none for the others', () => {
+    expect(countryCurrency('ca')).toBe('CAD');
+    expect(countryCurrency('FR')).toBe('EUR');
+    expect(countryCurrency('ZZ')).toBeUndefined();
+    expect(countryCurrency(null)).toBeUndefined();
+  });
+
   it('converts EUR reference rates into USD rates and shows exact amounts', () => {
     const data = parseExchangeRates(
       "<Cube time='2026-10-13'><Cube currency='USD' rate='1.2'/><Cube currency='CAD' rate='1.8'/><Cube currency='KRW' rate='1800'/></Cube>",
@@ -32,6 +45,7 @@ describe('local prices', () => {
 
   it('never offers or charges JPY', () => {
     const rates = { USD: 1, JPY: 150 };
+    expect(countryCurrency('JP')).toBeUndefined();
     expect(isChargeableCurrency('JPY', rates)).toBe(false);
     expect(chargeAmount(199, 'JPY', rates)).toEqual({ currency: 'USD', minor: 199 });
     expect(localPrice(199, 'JPY', rates)).toBe('$1.99 USD');

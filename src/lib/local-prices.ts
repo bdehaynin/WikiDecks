@@ -8,6 +8,69 @@ export interface ExchangeRates {
   rates: Record<string, number>;
 }
 
+const COUNTRY_CURRENCY: Record<string, string> = {
+  US: 'USD',
+  CA: 'CAD',
+  GB: 'GBP',
+  AU: 'AUD',
+  NZ: 'NZD',
+  CH: 'CHF',
+  LI: 'CHF',
+  NO: 'NOK',
+  SE: 'SEK',
+  DK: 'DKK',
+  IS: 'ISK',
+  CZ: 'CZK',
+  HU: 'HUF',
+  PL: 'PLN',
+  RO: 'RON',
+  TR: 'TRY',
+  BR: 'BRL',
+  CN: 'CNY',
+  HK: 'HKD',
+  ID: 'IDR',
+  IL: 'ILS',
+  IN: 'INR',
+  KR: 'KRW',
+  MX: 'MXN',
+  MY: 'MYR',
+  PH: 'PHP',
+  SG: 'SGD',
+  TH: 'THB',
+  ZA: 'ZAR',
+  AT: 'EUR',
+  BE: 'EUR',
+  HR: 'EUR',
+  CY: 'EUR',
+  EE: 'EUR',
+  FI: 'EUR',
+  FR: 'EUR',
+  DE: 'EUR',
+  GR: 'EUR',
+  IE: 'EUR',
+  IT: 'EUR',
+  LV: 'EUR',
+  LT: 'EUR',
+  LU: 'EUR',
+  MT: 'EUR',
+  NL: 'EUR',
+  PT: 'EUR',
+  SK: 'EUR',
+  SI: 'EUR',
+  ES: 'EUR',
+  AD: 'EUR',
+  MC: 'EUR',
+  SM: 'EUR',
+  VA: 'EUR',
+  ME: 'EUR',
+  XK: 'EUR',
+  BG: 'EUR',
+};
+
+export function countryCurrency(country?: string | null): string | undefined {
+  return country ? COUNTRY_CURRENCY[country.toUpperCase()] : undefined;
+}
+
 export function parseExchangeRates(xml: string, now = Date.now()): ExchangeRates {
   const date = /<Cube\s+time=['"](\d{4}-\d{2}-\d{2})['"]/.exec(xml)?.[1];
   const timestamp = date ? Date.parse(date) : NaN;

@@ -23,7 +23,7 @@ function Prices() {
   );
 }
 
-it('starts in USD wherever the visitor is, and keeps the currency they pick', async () => {
+it('starts in the currency of the visitor country, and keeps the one they pick', async () => {
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
   vi.stubGlobal(
     'fetch',
@@ -33,16 +33,25 @@ it('starts in USD wherever the visitor is, and keeps the currency they pick', as
     }),
   );
   const view = render(<Prices />);
-  fireEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
-  await screen.findByRole('option', { name: 'GBP' });
-  fireEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
-  expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
+  await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('CA$11.99 CAD'));
   pickMenuOption('Currency', 'GBP');
   expect(screen.getByTestId('price').textContent).toBe('£6.39');
   expect(localStorage.getItem('wikidecks.currency.v1')).toBe('GBP');
   view.unmount();
   render(<Prices />);
   await waitFor(() => expect(screen.getByTestId('price').textContent).toBe('£6.39'));
+});
+
+it('shows USD when the country has no currency here, whatever the browser language', async () => {
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('fr-FR');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rates: { USD: 1, EUR: 0.9 } }) }),
+  );
+  await act(async () => {
+    render(<Prices />);
+  });
+  expect(screen.getByTestId('price').textContent).toBe('$7.99 USD');
 });
 
 it('keeps USD prices usable when the rate service fails', async () => {
