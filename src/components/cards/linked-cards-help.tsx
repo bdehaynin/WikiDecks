@@ -77,7 +77,7 @@ export function LinkedCardsHelp() {
         id={id}
         role="tooltip"
         className={cn(
-          'absolute left-1/2 z-30 w-36 -translate-x-1/2 rounded-xl bg-black/75 px-3 py-2.5 text-center [text-wrap:balance] text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity',
+          'absolute left-1/2 z-30 w-36 -translate-x-1/2 rounded-xl bg-black/75 px-3 py-2.5 text-center text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity [text-wrap:balance]',
           below ? 'top-full mt-3' : 'bottom-full mb-3',
           open ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
         )}
