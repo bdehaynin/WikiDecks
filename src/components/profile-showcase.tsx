@@ -3,18 +3,17 @@
 /**
  * components/profile-showcase.tsx
  * ---------------------------------------------------------------------------
- * The customizable card showcase: a themed frame of unlockable slots.
+ * The customizable card showcase: a themed frame of galleries.
  *
- * `ProfileShowcaseComponent` renders the frame (active theme background,
- * user-selected cards, locked slots with the unlock
- * action) on self and public profiles alike - only the owner sees the edit
- * buttons. `ProfileShowcaseEditModal` is the background theme picker (a
+ * `ProfileShowcaseComponent` renders the frame (active theme background and
+ * its galleries, see `ShowcaseGallery`) on self and public profiles alike -
+ * only the owner sees the edit buttons. `ProfileShowcaseEditModal` is the background theme picker (a
  * locked theme is bought on save). Coins and persistence stay with
  * the caller (`ProfileView`); these components only collect intent.
  */
 
 import { useState } from 'react';
-import { Palette, Plus, X } from 'lucide-react';
+import { Palette } from 'lucide-react';
 
 import type { ProfileShowcaseView } from '@/lib/api-client';
 import {
@@ -23,12 +22,12 @@ import {
   showcaseThemeById,
   type ShowcaseTheme,
 } from '@/lib/showcase';
+import { GALLERY_MAX_CARDS, showcasePlace } from '@/lib/showcase-layouts';
 import { formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 import { ModalShell } from './modal-shell';
-import { WikiCard } from './wiki-card';
-import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { ShowcaseGallery, type GalleryDraft } from './showcase-gallery';
 
 /** Background for the frame: custom asset wins, gradient otherwise. */
 export function showcaseFrameStyle(theme: ShowcaseTheme): React.CSSProperties {
@@ -41,40 +40,37 @@ export function showcaseFrameStyle(theme: ShowcaseTheme): React.CSSProperties {
 export function ProfileShowcaseComponent({
   showcase,
   isSelf,
-  onPickSlot,
-  onRemoveSlot,
-  onRename,
+  onSaveGallery,
   onEdit,
 }: {
   showcase: ProfileShowcaseView;
   isSelf: boolean;
-  onPickSlot?: (slot: number) => void;
-  onRemoveSlot?: (slot: number) => void;
-  onRename?: (index: number, name: string) => Promise<boolean>;
+  /** Saves one gallery's name, layout and cards; false when it could not. */
+  onSaveGallery?: (draft: GalleryDraft) => Promise<boolean>;
   /** Opens the background themes; no button without it (see `SHOWCASE_THEMES_OPEN`). */
   onEdit?: () => void;
 }) {
   const theme = showcaseThemeById(showcase.theme) ?? defaultShowcaseTheme();
-  const [editing, setEditing] = useState<number | null>(null);
-  const [name, setName] = useState('');
-  const [saving, setSaving] = useState(false);
   const galleries =
     showcase.galleries ??
     Array.from({ length: Math.ceil(showcase.slots / 4) }, (_, index) => ({
       index,
       name: `Gallery ${index + 1}`,
     }));
-  const cardAt = (slot: number) => showcase.cards.find((c, i) => (c.slotIndex ?? i) === slot);
-  // Visitors see the cards, not the owner's empty places.
+  const byPlace = new Map(showcase.cards.map((card, i) => [card.slotIndex ?? i, card]));
+  const cardsOf = (index: number) =>
+    Array.from(
+      { length: GALLERY_MAX_CARDS },
+      (_, place) => byPlace.get(showcasePlace(index, place)) ?? null,
+    );
+  // Visitors see the cards, not the owner's empty galleries.
   const shownGalleries = isSelf
     ? galleries
-    : galleries.filter((gallery) =>
-        [0, 1, 2, 3].some((offset) => cardAt(gallery.index * 4 + offset)),
-      );
+    : galleries.filter((gallery) => cardsOf(gallery.index).some(Boolean));
   return (
     <section className="panel overflow-hidden p-0" aria-label="Card showcase">
       <div
-        className={cn('space-y-5 bg-slate-700 bg-gradient-to-br p-4', theme.frameClass)}
+        className={cn('space-y-6 bg-slate-700 bg-gradient-to-br p-4', theme.frameClass)}
         style={showcaseFrameStyle(theme)}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -87,109 +83,13 @@ export function ProfileShowcaseComponent({
           ) : null}
         </div>
         {shownGalleries.map((gallery) => (
-          <div key={gallery.index} className="space-y-3">
-            <div className="flex items-center gap-2">
-              {editing === gallery.index ? (
-                <form
-                  className="flex min-w-0 flex-wrap gap-2"
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    if (!onRename || saving) return;
-                    setSaving(true);
-                    try {
-                      if (await onRename(gallery.index, name)) setEditing(null);
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                >
-                  <input
-                    aria-label="Gallery name"
-                    maxLength={40}
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="min-w-0 rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink"
-                  />
-                  <button className="btn-primary" disabled={saving || !name.trim()}>
-                    Save name
-                  </button>
-                  <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <h4 className="min-w-0 font-medium text-white [overflow-wrap:anywhere]">
-                    {gallery.name}
-                  </h4>
-                  {isSelf && onRename ? (
-                    <button
-                      className="btn-ghost shrink-0"
-                      onClick={() => {
-                        setName(gallery.name);
-                        setEditing(gallery.index);
-                      }}
-                    >
-                      Rename
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </div>
-            <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {Array.from(
-                { length: Math.min(4, showcase.slots - gallery.index * 4) },
-                (_, offset) => {
-                  const index = gallery.index * 4 + offset;
-                  const card = cardAt(index);
-                  if (!card && !isSelf) return null;
-                  return (
-                    <li key={index} className="relative min-w-0">
-                      {card ? (
-                        <>
-                          <WikiCard
-                            card={{
-                              ...card,
-                              rarity: card.rarity as RarityTier,
-                              raritySlug: RARITY_SLUGS[card.rarity as RarityTier],
-                              categories: [],
-                              isFavorite: false,
-                              acquiredAt: null,
-                              degraded: [],
-                            }}
-                            action={null}
-                            onSelect={isSelf && onPickSlot ? () => onPickSlot(index) : undefined}
-                            selectLabel={`Change showcase slot ${index + 1}`}
-                          />
-                          {isSelf && onRemoveSlot ? (
-                            <button
-                              className="absolute right-2 top-2 z-30 rounded-full bg-black/80 p-2 text-white"
-                              aria-label={`Remove showcase slot ${index + 1}`}
-                              onClick={() => onRemoveSlot(index)}
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          ) : null}
-                        </>
-                      ) : (
-                        <button
-                          className="group flex aspect-[5/7] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/25 bg-gradient-to-b from-white/10 to-black/20 p-3 text-slate-100 transition hover:border-emerald-300 hover:from-emerald-300/15 hover:text-emerald-200"
-                          onClick={() => onPickSlot?.(index)}
-                          aria-label={`Choose card for showcase slot ${index + 1}`}
-                        >
-                          <span className="grid h-11 w-11 place-items-center rounded-full bg-white/15 ring-1 ring-white/25 transition group-hover:scale-110">
-                            <Plus className="h-5 w-5" aria-hidden />
-                          </span>
-                          <span className="text-sm font-semibold">Choose a card</span>
-                        </button>
-                      )}
-                    </li>
-                  );
-                },
-              )}
-            </ul>
-          </div>
+          <ShowcaseGallery
+            key={gallery.index}
+            gallery={gallery}
+            cards={cardsOf(gallery.index)}
+            isSelf={isSelf}
+            onSave={onSaveGallery}
+          />
         ))}
         {!showcase.cards.length && !isSelf ? (
           <p className="w-fit rounded-lg bg-surface-raised/90 px-3 py-2 text-sm text-ink-body ring-1 ring-inset ring-surface-border">
