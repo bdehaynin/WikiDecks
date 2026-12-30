@@ -60,10 +60,18 @@ export interface RankedSearch {
   capped: boolean;
 }
 
-type CardRow = { wikiTitle: string; rarity: RarityTier; pageviews: number; atk: number };
+type CardRow = {
+  wikiTitle: string;
+  rarity: RarityTier;
+  pageviews: number;
+  atk: number;
+  /** The index the card's figures were made from. */
+  indexId?: string | null;
+};
 type Found = { rows: CardRow[]; capped: boolean; popularOnly?: boolean };
 
-const COLUMNS = Prisma.sql`c."wikiTitle", c.rarity::text AS rarity, c.pageviews, c.atk`;
+const COLUMNS = Prisma.sql`c."wikiTitle", c.rarity::text AS rarity, c.pageviews, c.atk,
+  c.stats_source_index_id AS "indexId"`;
 
 /** Compared as the enum: a cast to text would skip the rarity index. */
 function among(rarities: readonly RarityTier[]): Prisma.Sql {
@@ -210,12 +218,18 @@ async function search(
   const fitOf = titleFitter(typed);
   const found = new Map<string, RankedArticle>();
   const add = (rows: CardRow[]) => {
-    for (const row of rows) {
+    for (const { indexId, ...row } of rows) {
       const title = row.wikiTitle.replace(/_/g, ' ');
       const known = found.get(title);
-      // The index has the page number and today's rarity.
-      if (known) known.playable = true;
-      else {
+      if (known) {
+        known.playable = true;
+        // The index counted the views its own way, so near a limit its rarity can differ from the
+        // card's, which is the one players see. A card made from an older index is out of date.
+        if (indexId && indexId === snapshotId) {
+          known.rarity = row.rarity;
+          known.atk = row.atk;
+        }
+      } else {
         const fit = fitOf(title);
         found.set(title, { ...row, pageId: -found.size - 1, fit, playable: true });
       }
