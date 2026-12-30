@@ -108,7 +108,7 @@ function Fan({ count, renderPlace }: ArrangementProps) {
   // The outer cards lean out, so they need a little more than their own width.
   const width = `min(${(102 / (1.6 + (count - 1) * 0.58)).toFixed(1)}cqw, 210px)`;
   return (
-    <ul className="flex justify-center pb-[6cqw] pt-2 sm:pb-10">
+    <ul className="flex justify-center pb-[7cqw] pt-2 sm:pb-16">
       {places(count).map((place) => {
         const away = place - middle;
         return (

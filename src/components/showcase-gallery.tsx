@@ -315,7 +315,7 @@ export function ShowcaseGallery({
               <>
                 <button
                   type="button"
-                  className="btn-ghost"
+                  className="btn-ghost max-sm:!px-3"
                   onClick={() => {
                     setPicked([]);
                     setPicking({ place: edit.selected!, replace: true });
@@ -326,7 +326,7 @@ export function ShowcaseGallery({
                 </button>
                 <button
                   type="button"
-                  className="btn-ghost"
+                  className="btn-ghost max-sm:!px-3"
                   onClick={() =>
                     setPlaces(places.map((card, i) => (i === edit.selected ? null : card)))
                   }
