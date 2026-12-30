@@ -13,7 +13,7 @@ import { CircleHelp } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 
-/** The tile sits on the nearest positioned ancestor, just above it (or below, without room). */
+/** The tile sits just above the "?" (or below it, without room). */
 export function LinkedCardsHelp() {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -41,7 +41,7 @@ export function LinkedCardsHelp() {
   }, [open]);
 
   return (
-    <>
+    <span className="relative inline-flex shrink-0">
       <button
         ref={button}
         type="button"
@@ -77,13 +77,14 @@ export function LinkedCardsHelp() {
         id={id}
         role="tooltip"
         className={cn(
-          'absolute left-0 z-30 max-w-full rounded-xl bg-black/75 px-3.5 py-2.5 text-left text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity',
-          below ? 'top-full mt-2' : 'bottom-full mb-2',
+          'absolute left-1/2 z-30 w-36 -translate-x-1/2 rounded-xl bg-black/75 px-3 py-2.5 text-center [text-wrap:balance] text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity',
+          below ? 'top-full mt-3' : 'bottom-full mb-3',
           open ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
         )}
       >
-        Closely related on Wikipedia. Yours first, then the closest.
+        <span className="block">Closely related on Wikipedia.</span>
+        <span className="mt-1 block">Yours first, then the closest.</span>
       </span>
-    </>
+    </span>
   );
 }
