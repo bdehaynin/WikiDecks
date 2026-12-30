@@ -59,22 +59,22 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
         disabled={!data}
         aria-expanded={open}
         aria-controls={`linked-cards-${cardId}`}
-        className="flex w-full items-center gap-1.5 rounded-lg py-1 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted transition-colors hover:text-ink disabled:cursor-default disabled:hover:text-ink-muted"
+        className="flex min-h-12 w-full items-center gap-2 rounded-xl bg-surface-sunken px-3.5 py-2 text-left text-sm font-semibold text-ink-body ring-1 ring-surface-border transition-colors hover:text-ink disabled:cursor-default disabled:hover:text-ink-body"
       >
-        <Network className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <Network className="h-4 w-4 shrink-0" aria-hidden />
         Linked cards
-        <span className="font-normal normal-case tracking-normal">
+        <span className="font-normal text-ink-muted">
           {data ? `· you own ${data.owned} of ${data.total}` : '…'}
         </span>
         {data ? (
           <ChevronDown
-            className={`ml-auto h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`ml-auto h-5 w-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
             aria-hidden
           />
         ) : null}
       </button>
       {open && data ? (
-        <div id={`linked-cards-${cardId}`} className="mt-2 space-y-2">
+        <div id={`linked-cards-${cardId}`} className="mt-3 space-y-2">
           <ul className="flex flex-wrap gap-1.5">
             {shown?.map((linked) => (
               <li key={linked.id}>
@@ -83,7 +83,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
                   href={catalogCardHref(linked)}
                   onClick={stayInCatalog}
                   title={linked.owned ? 'In your collection' : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 transition-colors max-md:px-3 max-md:py-2 max-md:text-sm ${
                     linked.owned
                       ? 'bg-emerald-500/10 text-ink ring-emerald-500/40 hover:bg-emerald-500/20'
                       : 'bg-surface-sunken text-ink-secondary ring-surface-border hover:text-ink'
@@ -100,7 +100,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
             <button
               type="button"
               onClick={() => setAllOf(cardId)}
-              className="rounded py-1 text-xs font-medium text-ink-secondary underline-offset-2 hover:text-ink hover:underline"
+              className="rounded py-1 text-xs font-medium text-ink-secondary underline-offset-2 hover:text-ink hover:underline max-md:py-2.5 max-md:text-sm"
             >
               Show {more} more
             </button>

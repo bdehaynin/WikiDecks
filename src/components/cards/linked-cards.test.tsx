@@ -30,6 +30,8 @@ describe('LinkedCardsSection', () => {
     // Folded by default: one line with the count, the chips after a tap.
     expect(screen.queryByText('Nepal')).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    // Tall enough for a thumb: it was one thin line of text.
+    expect(toggle.className).toContain('min-h-12');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Nepal')).toBeTruthy();
