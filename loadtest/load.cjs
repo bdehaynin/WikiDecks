@@ -21,6 +21,7 @@ const rnd = (n) => Math.floor(Math.random() * n),
 const tag = 'l' + (process.env.RUNNER || '') + Date.now().toString(36),
   stat = {},
   codes = {};
+let recent = [];
 let sent = 0,
   failed = 0;
 const bases = BASE.split(',');
@@ -54,6 +55,7 @@ async function hit(u, method, path, body) {
   const ms = performance.now() - t;
   sent++;
   (stat[k] ??= []).push(ms);
+  recent.push(ms);
   const bad = s === 0 || s >= 500;
   if (bad) failed++;
   if (bad || s >= 400) {
@@ -263,8 +265,14 @@ const pc = (a, p) => a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a
     const s = await sums(),
       b = Date.now();
     const w = setInterval(
-      () =>
-        console.log((((Date.now() - b) / 1000) | 0) + ' s, sent ' + sent + ', failed ' + failed),
+      () => {
+        const l = recent.sort((x, y) => x - y);
+        recent = [];
+        const at = (p) => Math.round(l[Math.floor(l.length * p)] ?? 0);
+        console.log(
+          `${((Date.now() - b) / 1000) | 0} s, sent ${sent}, failed ${failed}, last 30 s: half ${at(0.5)} ms, 95% ${at(0.95)} ms`,
+        );
+      },
       30000,
     );
     await Promise.all(U.map((u, i) => player(u, i, b + SEC * 1000)));
