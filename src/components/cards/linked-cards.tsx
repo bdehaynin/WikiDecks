@@ -20,6 +20,7 @@ import { catalogCardHref } from '@/lib/catalog-url-state';
 import { LINKED_CARDS_SHOWN } from '@/lib/linked-cards';
 import { stayInCatalog } from '../use-catalog-address';
 import { RarityLabel } from '../rarity-badge';
+import { LinkedCardsHelp } from './linked-cards-help';
 
 export function LinkedCardsSection({ cardId }: { cardId: string }) {
   const [open, setOpen] = useState(false);
@@ -53,26 +54,38 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
 
   return (
     <section aria-label="Linked cards">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        disabled={!data}
-        aria-expanded={open}
-        aria-controls={`linked-cards-${cardId}`}
-        className="flex min-h-12 w-full items-center gap-2 rounded-xl bg-surface-sunken px-3.5 py-2 text-left text-sm font-semibold text-ink-body ring-1 ring-surface-border transition-colors hover:text-ink disabled:cursor-default disabled:hover:text-ink-body"
-      >
-        <Network className="h-4 w-4 shrink-0" aria-hidden />
-        Linked cards
-        <span className="font-normal text-ink-muted">
+      {/* The toggle covers the row, under the "?": a button cannot hold another one. */}
+      <div className="group relative flex min-h-12 w-full items-center gap-2 rounded-xl bg-surface-sunken px-3.5 py-2 text-sm font-semibold text-ink-body ring-1 ring-surface-border">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          disabled={!data}
+          aria-expanded={open}
+          aria-controls={`linked-cards-${cardId}`}
+          aria-labelledby={`linked-title-${cardId} linked-count-${cardId}`}
+          className="absolute inset-0 rounded-xl disabled:cursor-default"
+        />
+        <Network className="pointer-events-none relative h-4 w-4 shrink-0" aria-hidden />
+        <span
+          id={`linked-title-${cardId}`}
+          className="pointer-events-none relative transition-colors group-hover:text-ink"
+        >
+          Linked cards
+        </span>
+        <LinkedCardsHelp />
+        <span
+          id={`linked-count-${cardId}`}
+          className="pointer-events-none relative font-normal text-ink-muted"
+        >
           {data ? `· you own ${data.owned} of ${data.total}` : '…'}
         </span>
         {data ? (
           <ChevronDown
-            className={`ml-auto h-5 w-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`pointer-events-none relative ml-auto h-5 w-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
             aria-hidden
           />
         ) : null}
-      </button>
+      </div>
       {open && data ? (
         <div id={`linked-cards-${cardId}`} className="mt-3 space-y-2">
           <ul className="flex flex-wrap gap-1.5">
