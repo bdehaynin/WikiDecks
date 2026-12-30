@@ -6,6 +6,8 @@ import { prisma } from '@/lib/prisma';
 import { COLLECTION_SET_REWARDS } from '../collection-set-rewards';
 import {
   AVATAR_FRAMES,
+  BETA_TESTER_BADGE,
+  isBetaTester,
   pinnableBadges,
   shownBadges,
   WORLD_FIRST_BADGE,
@@ -15,12 +17,24 @@ import {
 } from '../profile-customization';
 import { getAchievementProgress } from './achievements';
 
-async function unlockedCodes(userId: string): Promise<Set<string>> {
-  const rows = await prisma.userAchievement.findMany({
-    where: { userId },
-    select: { achievement: { select: { code: true } } },
+/** Read from the account itself, so there is nothing to hand out. */
+async function betaTesterCode(userId: string): Promise<string[]> {
+  const player = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { createdAt: true, packsOpened: true, isBot: true, isHouse: true },
   });
-  return new Set(rows.map((row) => row.achievement.code));
+  return player && isBetaTester(player, process.env.BETA_ENDS_AT) ? [BETA_TESTER_BADGE] : [];
+}
+
+async function unlockedCodes(userId: string): Promise<Set<string>> {
+  const [rows, betaTester] = await Promise.all([
+    prisma.userAchievement.findMany({
+      where: { userId },
+      select: { achievement: { select: { code: true } } },
+    }),
+    betaTesterCode(userId),
+  ]);
+  return new Set([...rows.map((row) => row.achievement.code), ...betaTester]);
 }
 
 function countWorldFirsts(userId: string): Promise<number> {
@@ -51,16 +65,18 @@ export interface CustomizationOptions {
 
 /** Everything the player can choose from on the Customize screen. */
 export async function customizationOptions(userId: string): Promise<CustomizationOptions | null> {
-  const [user, progress, worldFirsts] = await Promise.all([
+  const [user, progress, worldFirsts, betaTester] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { unlockedProfileTitles: true } }),
     // Records goals reached since the last look, so a save right after finds them.
     getAchievementProgress(userId),
     countWorldFirsts(userId),
+    betaTesterCode(userId),
   ]);
   if (!user || !progress) return null;
-  const unlocked = new Set(
-    progress.entries.filter((entry) => entry.unlocked).map((entry) => entry.code),
-  );
+  const unlocked = new Set([
+    ...progress.entries.filter((entry) => entry.unlocked).map((entry) => entry.code),
+    ...betaTester,
+  ]);
   return {
     titles: user.unlockedProfileTitles.map((title) => ({
       title,
