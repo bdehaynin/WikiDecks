@@ -1,1 +1,1 @@
-{ "mode": "arrive", "players": 125, "seconds": 60, "machines": 8, "lead": 260 }
+{ "mode": "play", "players": 125, "seconds": 150, "machines": 8, "lead": 260 }
