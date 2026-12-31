@@ -228,7 +228,17 @@ export function checkAchievements(snapshot: AchievementSnapshot): ProgressEntry[
   );
 }
 
+interface AuctionTotalsRow {
+  sold: number;
+  won: number;
+  legendarySold: number;
+  legendaryWon: number;
+  snipeWon: boolean;
+}
+
+/** A player's cards of one rarity. */
 interface CardTotalsRow {
+  rarity: string;
   total: number;
   favorites: number;
   maxAtk: number;
@@ -259,30 +269,14 @@ export async function collectSnapshot(
   const skipCategories =
     onlyOpen && unlocked.some((row) => row.achievement.code === 'CATEGORY_HOARDER');
 
-  const [
-    cardTotals,
-    rarityCounts,
-    topCategory,
-    tradesAccepted,
-    battleRecord,
-    auctionsSold,
-    auctionsWon,
-    legendarySold,
-    legendaryWon,
-    snipeCandidates,
-  ] = await Promise.all([
+  const [cardTotals, topCategory, tradesAccepted, battleRecord, auctionTotals] = await Promise.all([
     prisma.$queryRaw<CardTotalsRow[]>(Prisma.sql`
-      SELECT
+      SELECT c."rarity"::text AS "rarity",
         count(*)::int AS "total",
         count(*) FILTER (WHERE uc."isFavorite")::int AS "favorites",
         coalesce(max(c."atk"), 0)::int AS "maxAtk",
         coalesce(max(c."def"), 0)::int AS "maxDef",
         (count(*) > count(DISTINCT uc."cardId")) AS "hasDuplicate"
-      FROM "user_cards" uc
-      JOIN "cards" c ON c."id" = uc."cardId"
-      WHERE uc."userId" = ${userId}`),
-    prisma.$queryRaw<{ rarity: string; count: number }[]>(Prisma.sql`
-      SELECT c."rarity"::text AS "rarity", count(*)::int AS "count"
       FROM "user_cards" uc
       JOIN "cards" c ON c."id" = uc."cardId"
       WHERE uc."userId" = ${userId}
@@ -316,59 +310,48 @@ export async function collectSnapshot(
     }),
     // Battle wins, on the same terms as their points.
     collectBattleRecord(userId),
-    prisma.auction.count({
-      where: { sellerId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
-    }),
-    prisma.auction.count({
-      where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
-    }),
-    prisma.auction.count({
-      where: {
-        sellerId: userId,
-        status: { in: ['SOLD', 'COMPLETED'] },
-        card: { rarity: 'LEGENDARY' },
-      },
-    }),
-    prisma.auction.count({
-      where: {
-        highestBidderId: userId,
-        status: { in: ['SOLD', 'COMPLETED'] },
-        card: { rarity: 'LEGENDARY' },
-      },
-    }),
-    prisma.auction.findMany({
-      where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
-      select: { startingBid: true, currentBid: true },
-    }),
+    prisma.$queryRaw<AuctionTotalsRow[]>(Prisma.sql`
+      SELECT
+        count(*) FILTER (WHERE a."sellerId" = ${userId})::int AS "sold",
+        count(*) FILTER (WHERE a."highestBidderId" = ${userId})::int AS "won",
+        count(*) FILTER (WHERE a."sellerId" = ${userId} AND c."rarity" = 'LEGENDARY')::int
+          AS "legendarySold",
+        count(*) FILTER (WHERE a."highestBidderId" = ${userId} AND c."rarity" = 'LEGENDARY')::int
+          AS "legendaryWon",
+        coalesce(bool_or(a."highestBidderId" = ${userId} AND a."startingBid" > 0
+          AND a."currentBid"::bigint > a."startingBid"::bigint * 5), false) AS "snipeWon"
+      FROM "auctions" a
+      JOIN "cards" c ON c."id" = a."cardId"
+      WHERE (a."sellerId" = ${userId} OR a."highestBidderId" = ${userId})
+        AND a."status" IN ('SOLD', 'COMPLETED')`),
   ]);
 
-  const totals = cardTotals[0];
   const countByRarity: Partial<Record<string, number>> = {};
-  for (const row of rarityCounts) {
-    if (row.count > 0) countByRarity[row.rarity] = row.count;
-  }
+  for (const row of cardTotals) countByRarity[row.rarity] = row.total;
+  const sum = (pick: (row: CardTotalsRow) => number) =>
+    cardTotals.reduce((total, row) => total + pick(row), 0);
+  const best = (pick: (row: CardTotalsRow) => number) => Math.max(0, ...cardTotals.map(pick));
+  const auctions = auctionTotals[0];
 
   return {
     coins: user.coins,
-    totalCards: totals?.total ?? 0,
+    totalCards: sum((row) => row.total),
     countByRarity,
-    favorites: totals?.favorites ?? 0,
-    maxAtk: totals?.maxAtk ?? 0,
-    maxDef: totals?.maxDef ?? 0,
+    favorites: sum((row) => row.favorites),
+    maxAtk: best((row) => row.maxAtk),
+    maxDef: best((row) => row.maxDef),
     tiersOwned: Object.keys(countByRarity),
     maxSharedCategory: topCategory[0]?.count ?? 0,
     topCategoryName: topCategory[0]?.name ?? null,
-    hasDuplicate: totals?.hasDuplicate === true,
+    hasDuplicate: cardTotals.some((row) => row.hasDuplicate),
     tradesAccepted,
     duelWins: battleRecord.wins,
     recentDuels: battleRecord.recent,
-    auctionsSold,
-    auctionsWon,
-    legendarySold,
-    legendaryWon,
-    snipeWon: snipeCandidates.some(
-      (auction) => auction.startingBid > 0 && auction.currentBid > auction.startingBid * 5,
-    ),
+    auctionsSold: auctions?.sold ?? 0,
+    auctionsWon: auctions?.won ?? 0,
+    legendarySold: auctions?.legendarySold ?? 0,
+    legendaryWon: auctions?.legendaryWon ?? 0,
+    snipeWon: auctions?.snipeWon === true,
     unlockedCodes: unlocked.map((row) => row.achievement.code),
     claimedCodes: unlocked
       .filter((row) => row.claimedAt !== null)

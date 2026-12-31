@@ -19,7 +19,6 @@ vi.mock('@/lib/prisma', () => ({
     user: { findUnique: vi.fn() },
     $queryRaw: vi.fn(),
     trade: { count: vi.fn() },
-    auction: { count: vi.fn(), findMany: vi.fn() },
     userAchievement: { findMany: vi.fn() },
     $transaction: vi.fn((run: (client: typeof tx) => unknown) => run(tx)),
   },
@@ -35,7 +34,6 @@ const db = prisma as unknown as {
   user: { findUnique: ReturnType<typeof vi.fn> };
   $queryRaw: ReturnType<typeof vi.fn>;
   trade: { count: ReturnType<typeof vi.fn> };
-  auction: { count: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
   userAchievement: { findMany: ReturnType<typeof vi.fn> };
 };
 
@@ -47,10 +45,16 @@ function player(input: {
   db.user.findUnique.mockResolvedValue({ coins: input.coins ?? 0 });
   db.$queryRaw
     .mockResolvedValueOnce([
-      { total: input.cards ?? 0, favorites: 0, maxAtk: 0, maxDef: 0, hasDuplicate: false },
+      {
+        rarity: 'COMMON',
+        total: input.cards ?? 0,
+        favorites: 0,
+        maxAtk: 0,
+        maxDef: 0,
+        hasDuplicate: false,
+      },
     ])
-    .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([]);
+    .mockResolvedValue([]);
   db.userAchievement.findMany.mockResolvedValue(
     (input.rows ?? []).map((row) => ({
       claimedAt: row.claimed ? new Date() : null,
@@ -62,8 +66,6 @@ function player(input: {
 beforeEach(() => {
   vi.clearAllMocks();
   db.trade.count.mockResolvedValue(0);
-  db.auction.count.mockResolvedValue(0);
-  db.auction.findMany.mockResolvedValue([]);
   tx.achievement.findMany.mockResolvedValue([]);
   tx.achievement.upsert.mockImplementation(({ where }: { where: { code: string } }) => ({
     id: `id-${where.code}`,

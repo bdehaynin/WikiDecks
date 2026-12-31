@@ -131,10 +131,10 @@ it('stops on a page nobody has touched for a long while, until the mouse moves',
   const task = vi.fn().mockResolvedValue(undefined);
   renderHook(() => useVisiblePolling(task, 45_000));
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(21 * 60_000);
+    await vi.advanceTimersByTimeAsync(25 * 60_000);
   });
   const before = task.mock.calls.length;
-  expect(before).toBeGreaterThan(20);
+  expect(before).toBeGreaterThan(8);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(8 * 3_600_000);
   });
@@ -181,4 +181,20 @@ it('asks again on return when the last read failed', async () => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
   expect(task).toHaveBeenCalledTimes(2);
+});
+it('asks a third as often after three minutes without a sign, until the mouse moves', async () => {
+  const task = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useVisiblePolling(task, 45_000));
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const move = () => act(async () => void window.dispatchEvent(new Event('pointermove')));
+  await wait(6 * 60_000);
+  const before = task.mock.calls.length;
+  await wait(9 * 60_000);
+  expect(task.mock.calls.length - before).toBe(4);
+  // Nothing newer than 45 s: read at once, then at the normal pace.
+  await wait(60_000);
+  await move();
+  expect(task.mock.calls.length - before).toBe(5);
+  await wait(90_000);
+  expect(task.mock.calls.length - before).toBe(7);
 });
