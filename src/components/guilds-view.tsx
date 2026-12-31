@@ -97,7 +97,7 @@ export function GuildsView() {
     }
   }, [debouncedSearch]);
 
-  useVisiblePolling(refresh, 15_000, status === 'authenticated');
+  useVisiblePolling(refresh, 45_000, status === 'authenticated');
 
   if (status === 'loading') {
     return (

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
 import { CatalogView } from '@/components/catalog-view';
+import { EarlyLink } from '@/components/early-link';
 import { IndexedCatalogView } from '@/components/indexed-catalog-view';
 import { catalogIndexPath, catalogIndexSort, parseCatalogUrlState } from '@/lib/catalog-url-state';
 import { isCatalogueBrowseReady } from '@/lib/server/catalogue-browse';
@@ -46,9 +46,9 @@ export default async function CatalogPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Catalog</h1>
-        <Link href="/catalog/sets" className="btn-ghost">
+        <EarlyLink href="/catalog/sets" className="btn-ghost">
           Sets
-        </Link>
+        </EarlyLink>
       </header>
 
       {full ? (

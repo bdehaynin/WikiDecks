@@ -1,9 +1,9 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 
 import { cn } from '@/lib/cn';
+import { EarlyLink } from './early-link';
 import { useTheme } from './theme-provider';
 
 /**
@@ -44,7 +44,7 @@ export function Logo({
   const src = resolved === 'dark' ? '/brand/mark-13a-dark.svg' : '/brand/mark-13a-light.svg';
 
   return (
-    <Link
+    <EarlyLink
       href={href}
       aria-label="WikiDecks home"
       className={cn('inline-flex items-center', className)}
@@ -74,6 +74,6 @@ export function Logo({
           Wiki<span style={{ color: ACCENT }}>Decks</span>
         </span>
       )}
-    </Link>
+    </EarlyLink>
   );
 }

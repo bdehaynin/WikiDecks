@@ -356,3 +356,6 @@ One line each, newest last.
 - 2026-12-31: the streak reminder said the streak ends "about 13 hours after this email was sent", which nobody would say.
   It may be read late: name the day and time on the player's clock ("before 9 AM on Friday"), and read
   every variant aloud.
+- 2026-12-31: opening ten pages asked the server 66 times, 26 of them for links nobody opened, reads that could travel
+  together, or a bell read twice. Every request is paid for: link with `EarlyLink`, add small reads to `GROUPED_READS`, and
+  before a poll under 15 s ask whether a stream or a push already brings the news.

@@ -25,7 +25,7 @@ it('returns display rates and the visitor currency without shared geo caching', 
     purchasesBlocked: false,
     rates: { EUR: 1 / 1.2, USD: 1, CAD: 1.5 },
   });
-  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.get('cache-control')).toBe('private, max-age=3600');
 });
 
 it('keeps USD usable when the feed fails', async () => {

@@ -396,7 +396,7 @@ export function GuildHubDashboard({
       setError(errorMessage(e, 'Couldn’t load guild activity.'));
     }
   }, [onChanged, notify, guild.name]);
-  useVisiblePolling(load, 15_000);
+  useVisiblePolling(load, 30_000);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const value = params.get('tab');

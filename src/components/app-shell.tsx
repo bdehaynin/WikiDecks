@@ -61,6 +61,7 @@ import { bottomBarPin } from '@/lib/visual-viewport-pin';
 import { KeepFocus } from '@/components/keep-focus';
 import { useBackScroll } from '@/components/use-kept-place';
 import { usePlayer } from './player-provider';
+import { useEarly } from './early-link';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
 import { NotificationBell } from './notification-bell';
@@ -443,9 +444,11 @@ function BottomNav({
             const Icon = item.icon;
             const isActive = matchesNavHref(pathname, item.href);
             return (
+              // Fetched whole and at once: these are opened all the time, and a tap has no hover.
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
                   'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors md:text-[11px] [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',
@@ -582,19 +585,9 @@ function SidebarBody({
 }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
-  // The computer's side menu shows every link at once. Fetching them all with
-  // each page made up a third of a visit's requests, so a link is fetched when
-  // the pointer or the keyboard reaches it, still before the click.
-  const [reached, setReached] = useState<readonly string[]>([]);
-  const early = (href: string) => {
-    if (mobileMore) return {};
-    const reach = () => setReached((was) => (was.includes(href) ? was : [...was, href]));
-    return {
-      prefetch: reached.includes(href) ? null : false,
-      onPointerEnter: reach,
-      onFocus: reach,
-    };
-  };
+  // The menu shows every link at once. Fetching them all with each page made up a third of a
+  // visit's requests.
+  const early = useEarly();
   const badgeClass = cn(
     'ml-auto rounded-full bg-amber-400 px-1.5 font-bold text-amber-950',
     mobileMore ? 'text-[10px] leading-4' : 'text-[0.8em] leading-[1.6]',

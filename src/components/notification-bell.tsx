@@ -30,6 +30,7 @@ import { createPortal } from 'react-dom';
 import {
   countUnread,
   isLiveAuctionRoute,
+  NOTICES_DUE_EVENT,
   NOTIFICATION_POLL_FAST_MS,
   NOTIFICATION_POLL_MS,
 } from '@/lib/notifications';
@@ -122,6 +123,11 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     live ? NOTIFICATION_POLL_FAST_MS : NOTIFICATION_POLL_MS,
     status === 'authenticated',
   );
+  useEffect(() => {
+    const due = () => void load();
+    window.addEventListener(NOTICES_DUE_EVENT, due);
+    return () => window.removeEventListener(NOTICES_DUE_EVENT, due);
+  }, [load]);
 
   const unread = countUnread(items, seen, readIds);
 
