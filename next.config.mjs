@@ -98,6 +98,27 @@ const nextConfig = {
     NEXT_PUBLIC_PURCHASES_PAUSED: String(purchasesPaused),
   },
 
+  /**
+   * The code every page loads (the layout: menu, bell, providers) in one file instead of some
+   * fifteen. Each file is a paid request, and a new visitor's first page asked for 47 of them.
+   * No page loads more code for it: they all need the layout anyway.
+   */
+  webpack(config, { isServer, dev }) {
+    const split = config.optimization?.splitChunks;
+    if (!isServer && !dev && split && split.cacheGroups) {
+      split.cacheGroups.shell = {
+        name: 'shell',
+        chunks: 'all',
+        priority: 35,
+        enforce: true,
+        test: (module, { chunkGraph }) =>
+          module.type.startsWith('javascript/') &&
+          [...chunkGraph.getModuleChunksIterable(module)].some(({ name }) => name === 'app/layout'),
+      };
+    }
+    return config;
+  },
+
   async redirects() {
     return Object.entries(GUESSED_ADDRESSES).map(([guess, destination]) => ({
       source: `/${guess}`,

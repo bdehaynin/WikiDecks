@@ -1,6 +1,8 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
-import { MessagesView } from '@/components/messages-view';
+import { MessagesFromAddress } from '@/components/messages-view';
+import { MessagesOutline } from '@/components/messages-outline';
 
 export const metadata: Metadata = {
   title: 'Messages',
@@ -9,23 +11,17 @@ export const metadata: Metadata = {
 
 /**
  * `?with=<userId>` deep-links from the friends list into one thread.
- * Read server-side (no Suspense needed) and handed to the client view.
+ * Read in the browser, so the page is built once.
  */
-export default async function MessagesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const params = await searchParams;
-  const raw = params['with'];
-  const initialWith = (Array.isArray(raw) ? raw[0] : raw)?.trim() || null;
-
+export default function MessagesPage() {
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Messages</h1>
       </header>
-      <MessagesView initialWith={initialWith} />
+      <Suspense fallback={<MessagesOutline />}>
+        <MessagesFromAddress />
+      </Suspense>
     </div>
   );
 }

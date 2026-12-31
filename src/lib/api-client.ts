@@ -28,7 +28,14 @@ import type { ShowcaseLayoutId } from './showcase-layouts';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
-import { createReadGroup, groupedRead, type GroupedAnswers } from './grouped-requests';
+import {
+  createEarlyGroup,
+  createReadGroup,
+  groupedRead,
+  groupPath,
+  type GroupedAnswers,
+  type GroupedRead,
+} from './grouped-requests';
 import type { ReportInput, ReportReason, SuspensionLength } from './moderation';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
@@ -249,9 +256,9 @@ function refusalText(status: number, body: ApiErrorBody | null): string {
 }
 
 /** Small reads made at the same moment go to the server as one: see `grouped-requests.ts`. */
-const askTogether = createReadGroup((names) =>
-  request<GroupedAnswers>(`/api/together?read=${names.join(',')}`),
-);
+const readGroup = (names: GroupedRead[]) => request<GroupedAnswers>(groupPath(names));
+const askTogether = createReadGroup(readGroup);
+const takeEarly = createEarlyGroup(readGroup);
 
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
@@ -261,7 +268,7 @@ const VERY_BUSY =
 export async function request<T>(input: string, init?: RequestInit): Promise<T> {
   const grouped = init ? null : groupedRead(input);
   if (grouped) {
-    const answer = await askTogether(grouped);
+    const answer = (await takeEarly(grouped)) ?? (await askTogether(grouped));
     if (answer) return answer.body as T;
   }
   let response: Response;
@@ -1180,10 +1187,15 @@ export interface AuctionListQuery {
   id?: string;
 }
 
+export interface AuctionBoard {
+  auctions: AuctionListing[];
+  hasMore?: boolean;
+  /** Some lots are past their time and wait to be closed. */
+  lotsDue?: boolean;
+}
+
 /** Active auction listings with card previews. */
-export function listAuctions(
-  query: AuctionListQuery = {},
-): Promise<{ auctions: AuctionListing[]; hasMore?: boolean }> {
+export function listAuctions(query: AuctionListQuery = {}): Promise<AuctionBoard> {
   const params = new URLSearchParams();
   if (query.mine) params.set('mine', '1');
   if (query.pastSales) params.set('pastSales', '1');
@@ -1194,9 +1206,7 @@ export function listAuctions(
   if (query.offset) params.set('offset', String(query.offset));
   if (query.id) params.set('id', query.id);
   const qs = params.toString();
-  return request<{ auctions: AuctionListing[]; hasMore?: boolean }>(
-    `/api/auctions${qs ? `?${qs}` : ''}`,
-  );
+  return request<AuctionBoard>(`/api/auctions${qs ? `?${qs}` : ''}`);
 }
 
 /**

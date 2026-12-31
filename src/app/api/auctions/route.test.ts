@@ -41,7 +41,7 @@ vi.mock('@/lib/auctions/engine', () => ({
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    auction: { findMany: vi.fn() },
+    auction: { findMany: vi.fn(), findFirst: vi.fn(async () => null) },
     bid: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
   },
 }));
@@ -176,6 +176,20 @@ describe('GET /api/auctions', () => {
     await GET(new Request('http://localhost/api/auctions?rarity=BOGUS'));
     const where = mockedFindMany.mock.calls[0]?.[0]?.where as Record<string, unknown>;
     expect(where).not.toHaveProperty('card');
+  });
+
+  it('says when lots wait to be closed, on the first page of the board only', async () => {
+    mockedFindMany.mockResolvedValue([]);
+    const due = vi.mocked(prisma.auction.findFirst);
+    const read = async (query: string) =>
+      (await GET(new Request(`http://localhost/api/auctions${query}`))).json();
+    expect(await read('')).toEqual({ hasMore: false, auctions: [] });
+    due.mockResolvedValueOnce({ id: 'late' } as never);
+    expect(await read('')).toEqual({ hasMore: false, lotsDue: true, auctions: [] });
+    due.mockClear();
+    await read('?offset=60');
+    await read('?id=a');
+    expect(due).not.toHaveBeenCalled();
   });
 
   it('says when more lots wait, and serves them from an offset', async () => {

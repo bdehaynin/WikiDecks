@@ -25,11 +25,15 @@ export const GROUPED_READS = {
   bids: '/api/auctions/bids',
   friends: '/api/friends',
   feed: '/api/friends/feed',
+  achievements: '/api/achievements',
+  quests: '/api/quests',
 } as const;
 
 export type GroupedRead = keyof typeof GROUPED_READS;
 
 const NAMES = Object.keys(GROUPED_READS) as GroupedRead[];
+
+export const groupPath = (names: readonly GroupedRead[]) => `/api/together?read=${names.join(',')}`;
 
 /** How long the first one waits for company. */
 export const GROUP_WAIT_MS = 15;
@@ -65,6 +69,40 @@ export function createReadGroup(send: (names: GroupedRead[]) => Promise<GroupedA
     }
     waiting.names.add(name);
     const answers = await waiting.answers;
+    return answers && answers[name] !== undefined ? { body: answers[name] } : null;
+  };
+}
+
+/** An answer asked for with the page itself is as good as a new one for this long. */
+const EARLY_FRESH_MS = 30_000;
+
+declare global {
+  interface Window {
+    /** The group a page asked for before its code came (`askGroupEarlyScript`), and when. */
+    __earlyGroup?: [names: GroupedRead[], askedAt: number];
+  }
+}
+
+/**
+ * Hands out the group that came with the page: each read once, while it is fresh. Null for any
+ * other read, or one that failed: the caller asks as usual.
+ */
+export function createEarlyGroup(fetchGroup: (names: GroupedRead[]) => Promise<GroupedAnswers>) {
+  let group: {
+    left: Set<GroupedRead>;
+    at: number;
+    answers: Promise<GroupedAnswers | null>;
+  } | null = null;
+  return async (name: GroupedRead): Promise<{ body: unknown } | null> => {
+    const early = typeof window === 'undefined' ? undefined : window.__earlyGroup;
+    if (early) {
+      delete window.__earlyGroup;
+      const [names, at] = early;
+      if (Date.now() - at < EARLY_FRESH_MS)
+        group = { left: new Set(names), at, answers: fetchGroup(names).catch(() => null) };
+    }
+    if (!group || Date.now() - group.at >= EARLY_FRESH_MS || !group.left.delete(name)) return null;
+    const answers = await group.answers;
     return answers && answers[name] !== undefined ? { body: answers[name] } : null;
   };
 }

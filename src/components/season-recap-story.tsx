@@ -755,15 +755,17 @@ export function Snowfall() {
 
 /** Small pill linking to the recap while it is in season. */
 export function RecapChip() {
+  const { status } = useSession();
   const [inSeason, setInSeason] = useState(false);
   useEffect(() => {
-    // Decided on the client so a cached page never shows it out of season.
-    if (!isRecapSeason(new Date())) return;
+    // Decided on the client so a cached page never shows it out of season. Asked once the
+    // player is known, with the page's other small reads.
+    if (status !== 'authenticated' || !isRecapSeason(new Date())) return;
     hasSeasonRecap().then(
       ({ available }) => setInSeason(available),
       () => undefined,
     );
-  }, []);
+  }, [status]);
   if (!inSeason) return null;
   return (
     <EarlyLink
