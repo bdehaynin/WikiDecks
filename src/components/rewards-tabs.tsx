@@ -7,9 +7,9 @@
  * own address, like the Collection tabs.
  */
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { EarlyLink } from './early-link';
 import { SECTION_TABS, sectionTab } from './section-tabs';
 
 const TABS = [
@@ -24,14 +24,14 @@ export function RewardsTabs() {
       {TABS.map((tab) => {
         const active = pathname === tab.href;
         return (
-          <Link
+          <EarlyLink
             key={tab.href}
             href={tab.href}
             aria-current={active ? 'page' : undefined}
             className={sectionTab(active)}
           >
             {tab.label}
-          </Link>
+          </EarlyLink>
         );
       })}
     </nav>

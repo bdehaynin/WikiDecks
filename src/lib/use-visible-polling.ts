@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /** Without a touch or a key for this long, nobody is waiting for the next second's news. */
 const IDLE_AFTER_MS = 3 * 60_000;
@@ -11,6 +11,7 @@ const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 /**
  * Poll only a visible, online page; wait for each read before scheduling another.
  * A page left open slows down, and catches up on the next touch.
+ * A new interval alone does not ask again: it only moves the next read.
  * `idleAfterMs`: how long without a touch before it slows, for pages that are
  * watched rather than used.
  */
@@ -20,6 +21,7 @@ export function useVisiblePolling(
   enabled = true,
   idleAfterMs = IDLE_AFTER_MS,
 ) {
+  const last = useRef<{ task: () => Promise<void>; at: number } | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let disposed = false;
@@ -37,6 +39,7 @@ export function useVisiblePolling(
       clear();
       if (!visible() || running) return;
       running = true;
+      last.current = { task, at: Date.now() };
       try {
         await task();
       } catch {
@@ -60,7 +63,9 @@ export function useVisiblePolling(
       lastInput = Date.now();
       if (wasIdle && intervalMs < IDLE_INTERVAL_MS) sync();
     };
-    void tick();
+    const since = last.current?.task === task ? Date.now() - last.current.at : Infinity;
+    if (since < intervalMs && visible()) timer = setTimeout(() => void tick(), intervalMs - since);
+    else void tick();
     for (const name of INPUT_EVENTS) window.addEventListener(name, onInput, { passive: true });
     document.addEventListener('visibilitychange', sync);
     window.addEventListener('online', sync);

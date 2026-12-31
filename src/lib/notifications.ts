@@ -17,10 +17,14 @@ export const NOTIFICATION_SEEN_KEY = 'wikidecks:notifications-seen';
 export const NOTIFICATION_POLL_MS = 45_000;
 
 /**
- * Accelerated cadence while watching live auctions: outbid and wishlist
- * alerts must land inside the anti-sniping window, not after it.
+ * Quicker while watching live auctions: a bid in the last 30 seconds leaves a
+ * minute on the clock, and the notice must come well within it. Lots on screen
+ * do not wait for this: see `NOTICES_DUE_EVENT`.
  */
-export const NOTIFICATION_POLL_FAST_MS = 5_000;
+export const NOTIFICATION_POLL_FAST_MS = 15_000;
+
+/** Sent when the page already knows there is news (a rival's bid just landed): read it now. */
+export const NOTICES_DUE_EVENT = 'wikidecks:notices-due';
 
 /**
  * True on routes where bids land live. Centralized so the bell and its

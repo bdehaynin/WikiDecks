@@ -783,7 +783,7 @@ shows as many whole lines of it as fit (the short summary when it has none).
 ### Notification bell polling
 
 `GET /api/notifications` aggregates outbids, requests, offers, challenges,
-invites and wishlist lots. The bell polls every 45s, accelerating to every 5s
+invites and wishlist lots. The bell polls every 45s, accelerating to every 15s
 on `/auctions` and `/marketplace`. Polling waits for each request to finish,
 pauses in hidden/offline tabs, and refreshes when the page becomes visible or
 online again. Multiple visible tabs still poll independently; push fan-out is

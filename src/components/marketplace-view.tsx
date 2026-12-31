@@ -96,6 +96,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
+import { NOTICES_DUE_EVENT } from '@/lib/notifications';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useLotStream, type LotUpdate } from '@/lib/use-lot-stream';
 import { useSearchSort } from '@/lib/use-search-sort';
@@ -706,6 +707,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   // Prices and clocks on the tiles move as bids land, for everyone looking.
   useLotStream(isSignedIn && !lotOpen && !isLoading ? onScreen.map(lotId) : [], false, (lot) => {
     if (lot.status !== 'ACTIVE') return;
+    const shown = onScreen.find((entry) => lotId(entry) === lot.id);
+    if (shown && lostLead(shown, lot, session?.user?.id))
+      window.dispatchEvent(new Event(NOTICES_DUE_EVENT));
     startTransition(() => {
       setAuctions((current) => followPrice(current, lot));
       setMyListings((current) => followPrice(current, lot));
@@ -1910,6 +1914,13 @@ const BUSY_LOT_MS = 60_000;
 
 const lotId = (lot: AuctionListing | MyBid) => ('auctionId' in lot ? lot.auctionId : lot.id);
 
+/** A rival's bid just passed this player's. */
+const lostLead = (
+  shown: { highestBidderId?: string | null },
+  lot: LotUpdate,
+  me: string | undefined,
+) => Boolean(me) && shown.highestBidderId === me && !lot.isHighestBidder;
+
 /** The list with this lot's new price and clock; the same list when nothing moved. */
 function followPrice(lots: AuctionListing[], lot: LotUpdate): AuctionListing[] {
   const shown = lots.find((entry) => entry.id === lot.id);
@@ -2177,6 +2188,8 @@ function AuctionPage({
       if (lot.status !== 'ACTIVE') return readLot.current();
       if (lot.currentBid < shown.currentBid || lot.bidsCount < shown.bidsCount) return;
       if (bids) setNewestBids(bids);
+      if (shown.isHighestBidder && !lot.isHighestBidder)
+        window.dispatchEvent(new Event(NOTICES_DUE_EVENT));
       const next = { ...lot, hasBid: Boolean(shown.hasBid) || lot.isHighestBidder };
       if (sameStanding(shown, next)) return;
       if (lot.currentBid !== shown.currentBid) {

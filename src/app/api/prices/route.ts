@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     data
       ? { ...data, rates, currency, purchasesBlocked }
       : { date: null, rates: { USD: 1 }, currency, purchasesBlocked },
-    { headers: { 'Cache-Control': 'private, no-store' } },
+    // Rates change once a day, and every page opened asks for them. The checkout checks the price again.
+    { headers: { 'Cache-Control': data ? 'private, max-age=3600' : 'private, no-store' } },
   );
 }

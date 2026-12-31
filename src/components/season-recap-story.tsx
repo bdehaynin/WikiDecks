@@ -57,6 +57,7 @@ import {
 } from '@/lib/share';
 
 import { CardDetailsModal } from './cards/card-details-modal';
+import { EarlyLink } from './early-link';
 import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
@@ -765,12 +766,12 @@ export function RecapChip() {
   }, []);
   if (!inSeason) return null;
   return (
-    <Link
+    <EarlyLink
       href="/recap"
       className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-indigo-500 to-fuchsia-500 px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
     >
       <Sparkles className="h-3.5 w-3.5" aria-hidden />
       Your season recap
-    </Link>
+    </EarlyLink>
   );
 }

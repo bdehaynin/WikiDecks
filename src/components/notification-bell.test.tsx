@@ -50,6 +50,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 
 import { getNotifications } from '@/lib/api-client';
+import { NOTICES_DUE_EVENT } from '@/lib/notifications';
 import { noteServerDate } from '@/lib/server-clock';
 
 const mockedFeed = vi.mocked(getNotifications);
@@ -201,7 +202,7 @@ describe('NotificationBell sidebar entry', () => {
 });
 
 describe('NotificationBell polling cadence', () => {
-  it('polls every 5s on the trading floor', async () => {
+  it('polls every 15s on the trading floor, and at once when a lot on screen has news', async () => {
     vi.useFakeTimers();
     currentPath = '/auctions';
     render(<NotificationBell layout="nav" />);
@@ -211,7 +212,11 @@ describe('NotificationBell polling cadence', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
     });
-    expect(mockedFeed).toHaveBeenCalledTimes(4);
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      window.dispatchEvent(new Event(NOTICES_DUE_EVENT));
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(3);
   });
 
   it('polls every 45s away from auctions', async () => {
@@ -241,10 +246,13 @@ describe('NotificationBell polling cadence', () => {
     currentPath = '/collection';
     rerender(<NotificationBell layout="nav" />);
     await act(async () => {});
-    // Arrival refetches once, then the 45s cadence owns it.
-    expect(mockedFeed).toHaveBeenCalledTimes(2);
+    // The feed was just read: changing page only moves the next read.
     await act(async () => {
-      vi.advanceTimersByTime(30_000);
+      vi.advanceTimersByTime(44_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
     });
     expect(mockedFeed).toHaveBeenCalledTimes(2);
   });
@@ -266,7 +274,7 @@ describe('NotificationBell polling cadence', () => {
       Object.defineProperty(document, 'hidden', { value: false, configurable: true });
     }
     await act(async () => {
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(15_000);
     });
     expect(mockedFeed).toHaveBeenCalledTimes(2);
   });

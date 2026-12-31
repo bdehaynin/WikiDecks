@@ -103,3 +103,26 @@ it('slows down on a page left open and catches up on the next touch', async () =
   });
   expect(task.mock.calls.length - before).toBe(5);
 });
+it('keeps the time of the last read when only the interval changes', async () => {
+  const task = vi.fn().mockResolvedValue(undefined);
+  const other = vi.fn().mockResolvedValue(undefined);
+  const hook = renderHook(({ run, every }) => useVisiblePolling(run, every), {
+    initialProps: { run: task, every: 45_000 },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  hook.rerender({ run: task, every: 15_000 });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4_000);
+  });
+  expect(task).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(task).toHaveBeenCalledTimes(2);
+  // Something else to read is read at once.
+  hook.rerender({ run: other, every: 15_000 });
+  await act(async () => {});
+  expect(other).toHaveBeenCalledTimes(1);
+});

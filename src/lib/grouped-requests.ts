@@ -5,6 +5,7 @@
  * player is known. Asked one by one, each was a call to a server of its own,
  * and after a quiet spell each of those servers had to start first. Those asked
  * within a few milliseconds of each other now travel as one (`/api/together`).
+ * Each request is also paid for, so a page asks for as few as it can.
  *
  * Only quick reads belong here: the group is as slow as its slowest member.
  */
@@ -16,6 +17,14 @@ export const GROUPED_READS = {
   gifts: '/api/gifts/pro',
   recap: '/api/recap?check=1',
   steps: '/api/first-steps',
+  notices: '/api/notifications',
+  rewards: '/api/achievements/summary',
+  daily: '/api/daily',
+  themes: '/api/packs/rotation/me',
+  listings: '/api/auctions?mine=1&sort=ending&limit=60',
+  bids: '/api/auctions/bids',
+  friends: '/api/friends',
+  feed: '/api/friends/feed',
 } as const;
 
 export type GroupedRead = keyof typeof GROUPED_READS;

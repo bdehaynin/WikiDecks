@@ -25,6 +25,9 @@ import { NEED_CARDS_MESSAGE } from '@/lib/wiki-battle';
 import { FirstSteps } from '@/components/first-steps-list';
 import { TrendingPanel, useTrendingToday } from './trending-panel';
 
+/** Turns last a day, and a phone gets a push at once: the list has no need to hurry. */
+const HUB_POLL_MS = 15_000;
+
 /** The room's stored phase, in the player's words. */
 const PARTY_STATUS: Record<string, string> = {
   lobby: 'Waiting to start',
@@ -58,7 +61,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not load battles.');
     }
   }, []);
-  useVisiblePolling(load, 5000, status === 'authenticated');
+  useVisiblePolling(load, HUB_POLL_MS, status === 'authenticated');
   useEffect(() => {
     if (modal !== 'friends' || status !== 'authenticated') return;
     let cancelled = false;

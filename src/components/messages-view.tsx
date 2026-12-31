@@ -47,7 +47,7 @@ import { useToast } from './toast-provider';
 import { useStayAtEnd } from './use-stay-at-end';
 import { UserAvatar } from './user-avatar';
 
-const THREAD_POLL_MS = 10_000;
+const THREAD_POLL_MS = 20_000;
 const OPEN_POLL_MS = 4_000;
 /** Messages per read (`MESSAGE_LIMIT` in app/api/messages): a full page may hide earlier ones. */
 const THREAD_PAGE = 50;

@@ -7,6 +7,7 @@ const routes = vi.hoisted(() => ({
   gifts: vi.fn(),
   recap: vi.fn(),
   steps: vi.fn(),
+  other: vi.fn(),
 }));
 vi.mock('@/app/api/collection/route', () => ({ GET: routes.collection }));
 vi.mock('@/app/api/user/settings/route', () => ({ GET: routes.settings }));
@@ -14,6 +15,14 @@ vi.mock('@/app/api/collection/tag-colors/route', () => ({ GET: routes.tags }));
 vi.mock('@/app/api/gifts/pro/route', () => ({ GET: routes.gifts }));
 vi.mock('@/app/api/recap/route', () => ({ GET: routes.recap }));
 vi.mock('@/app/api/first-steps/route', () => ({ GET: routes.steps }));
+vi.mock('@/app/api/achievements/summary/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/auctions/bids/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/auctions/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/daily/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/friends/feed/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/friends/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/notifications/route', () => ({ GET: routes.other }));
+vi.mock('@/app/api/packs/rotation/me/route', () => ({ GET: routes.other }));
 
 import { GET } from './route';
 

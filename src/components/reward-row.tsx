@@ -6,12 +6,12 @@
  */
 
 import type { ReactNode } from 'react';
-import Link from 'next/link';
 import { ArrowRight, Check, Loader2 } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 
+import { EarlyLink } from './early-link';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** Rows sit in one panel, split by lines instead of boxes: two columns on a PC. */
@@ -101,14 +101,14 @@ export function RewardRow({
             <Check className="h-3.5 w-3.5" aria-hidden /> Claimed
           </span>
         ) : href ? (
-          <Link
+          <EarlyLink
             href={href}
             className="tap-area relative inline-flex items-center gap-1 text-xs font-medium text-ink-accent hover:underline"
             aria-label={`Go: ${title}`}
           >
             Go
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-          </Link>
+          </EarlyLink>
         ) : null}
       </div>
       {children}
