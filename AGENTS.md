@@ -381,3 +381,8 @@ One line each, newest last.
 - 2027-01-01: a sign-in older than five minutes was checked in the database on every request, up to ten times in a grouped
   one, because only a page load can rewrite its cookie. Test requests with a cookie checked long ago too, and keep such
   a check in memory (`account-check.ts`).
+- 2027-01-01: `"categoryKeys" && keys LIMIT 40` with keys from a join read the cards table from its start (41 s live), so
+  each battle spent its 1.5 s limit and got no related wrong answers. PostgreSQL cannot see how common such keys are:
+  turn `enable_seqscan` off for that query, and look for "timeout" among the live errors, even caught ones.
+- 2027-01-01: Prisma's `_count` for a list of rows counts the whole other table first. For one row it is fine; for a list
+  use `groupBy` with the ids (see `botDeckCandidates`).

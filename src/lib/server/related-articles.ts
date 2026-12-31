@@ -38,7 +38,11 @@ export async function relatedDescriptions(
       .filter(({ keys }) => keys.length);
     if (!asked.length) return related;
     const [, rows] = await prisma.$transaction([
-      prisma.$executeRaw`SELECT set_config('statement_timeout', ${String(RELATED_TIMEOUT_MS)}, true)`,
+      // PostgreSQL cannot see how common the categories are, and with a LIMIT it chose to read the
+      // cards table from its start: 41 s against 0.4 s for six cards on the live site.
+      prisma.$executeRaw`
+        SELECT set_config('statement_timeout', ${String(RELATED_TIMEOUT_MS)}, true),
+          set_config('enable_seqscan', 'off', true), set_config('enable_indexscan', 'off', true)`,
       prisma.$queryRaw<{ id: string; description: string }[]>`
         SELECT asked."id", near."snippet" AS "description"
         FROM jsonb_to_recordset(${JSON.stringify(asked)}::jsonb) AS asked("id" text, "keys" text[])

@@ -76,6 +76,8 @@ export function botsEnabled(): boolean {
   return botsEnabledFlag(process.env.BOTS_ENABLED);
 }
 
+/** Bots tried for a quick match before saying that none is free. */
+const QUICK_MATCH_TRIES = 50;
 const LIVE_BATTLE = ['pending', 'deck_selection', 'active'];
 
 // ---------------------------------------------------------------------------
@@ -819,11 +821,17 @@ async function botDeckCandidates(botId: string, target?: number): Promise<string
           atk: true,
           def: true,
           rarity: true,
-          _count: { select: { triviaQuestions: true } },
         },
       },
     },
   });
+  // Asked with `_count`, Prisma counts the questions of every card of the game first.
+  const written = await prisma.triviaQuestion.groupBy({
+    by: ['cardId'],
+    where: { cardId: { in: [...new Set(copies.map((copy) => copy.card.id))] } },
+    _count: true,
+  });
+  const questionsOf = new Map(written.map((row) => [row.cardId, row._count]));
   const free: BotCopy[] = copies
     .filter((copy) => !fielded.has(copy.id))
     .map((copy) => ({
@@ -831,7 +839,7 @@ async function botDeckCandidates(botId: string, target?: number): Promise<string
       cardId: copy.card.id,
       power: copy.card.atk + copy.card.def,
       quizReady:
-        copy.card._count.triviaQuestions >=
+        (questionsOf.get(copy.card.id) ?? 0) >=
         tacticalQuestionsForRarity(copy.card.rarity as RarityTier),
     }))
     .sort(() => Math.random() - 0.5);
@@ -884,25 +892,20 @@ async function playerDeckStrength(playerId: string): Promise<number> {
  */
 export async function startQuickMatch(playerId: string): Promise<{ id: string }> {
   if (!botsEnabled()) throw new BattleError('Quick match is not available right now.', 503);
-  const bots = await prisma.user.findMany({
-    where: { isBot: true },
-    select: {
-      id: true,
-      _count: { select: { wikiBattlesAgainst: { where: { status: { in: LIVE_BATTLE } } } } },
-    },
-  });
-  const blocked = new Set(
-    (
-      await prisma.userBlock.findMany({
-        where: { blockerId: playerId },
-        select: { blockedId: true },
-      })
-    ).map((row) => row.blockedId),
-  );
-  const order = bots
-    .filter((bot) => !blocked.has(bot.id))
-    .sort(() => Math.random() - 0.5)
-    .sort((a, b) => a._count.wikiBattlesAgainst - b._count.wikiBattlesAgainst);
+  // The least busy ones first, in random order. Chosen by the database: the whole list of
+  // bots weighed 90 kB, for each quick match.
+  const order = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT u.id FROM users u
+    LEFT JOIN (
+      SELECT "opponentId", COUNT(*) AS live FROM wiki_battles
+      WHERE status = ANY(${LIVE_BATTLE}) GROUP BY "opponentId"
+    ) busy ON busy."opponentId" = u.id
+    WHERE u."isBot" AND NOT EXISTS (
+      SELECT 1 FROM user_blocks b WHERE b."blockerId" = ${playerId} AND b."blockedId" = u.id
+    )
+    ORDER BY COALESCE(busy.live, 0), random()
+    LIMIT ${QUICK_MATCH_TRIES}
+  `;
   // The bot's deck is picked near the player's best deck, so a strong
   // collection meets a real fight and a new player is not crushed.
   const target = Math.round((await playerDeckStrength(playerId)) * BOT_DECK_STRENGTH);

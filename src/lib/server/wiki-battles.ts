@@ -54,6 +54,7 @@ import {
 } from '@/lib/article-questions';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
 import { relatedDescriptions } from '@/lib/server/related-articles';
+import { cachedBoard } from '@/lib/server/board-cache';
 import { requestTriviaFor, waitForTrivia } from '@/lib/server/trivia-on-demand';
 import {
   TACTICAL_QUESTIONS_PER_RARITY,
@@ -743,35 +744,37 @@ const OTHER_ARTICLES_PER_TIER = 15;
 
 /**
  * Random articles whose descriptions and topics serve as wrong options (see
- * `articleQuestions`), read by primary key from the pack slots. Best effort:
- * without them a card is asked fewer kinds of question.
+ * `articleQuestions`), read by primary key from the pack slots. They weigh 100 kB,
+ * so the battles that start within a minute share them. Best effort: without
+ * them a card is asked fewer kinds of question.
  */
 async function otherArticles(): Promise<QuestionArticle[]> {
   try {
-    const counters = await prisma.packDrawCounter.findMany({ where: { nextSlot: { gt: 0 } } });
-    if (!counters.length) return [];
-    const slots = await prisma.packDrawSlot.findMany({
-      where: {
-        OR: counters.map(({ rarity, nextSlot }) => ({
-          rarity,
-          slot: { in: Array.from({ length: OTHER_ARTICLES_PER_TIER }, () => randomInt(nextSlot)) },
-        })),
-        card: { isSensitive: false },
-      },
-      select: {
-        card: { select: { displayTitle: true, snippet: true, extract: true, categories: true } },
-      },
-    });
-    return slots.map(({ card }) => ({
-      title: card.displayTitle,
-      snippet: (card.extract || card.snippet).slice(0, 600),
-      description: card.snippet,
-      categories: card.categories,
-    }));
+    return await cachedBoard('other-articles', Date.now(), 60_000, drawOtherArticles);
   } catch (error) {
     console.error('[wiki-battles] articles for wrong options failed:', error);
     return [];
   }
+}
+
+async function drawOtherArticles(): Promise<QuestionArticle[]> {
+  const counters = await prisma.packDrawCounter.findMany({ where: { nextSlot: { gt: 0 } } });
+  if (!counters.length) return [];
+  const drawn = counters.flatMap(({ rarity, nextSlot }) =>
+    [...new Set(Array.from({ length: OTHER_ARTICLES_PER_TIER }, () => randomInt(nextSlot)))].map(
+      (slot) => ({ rarity, slot }),
+    ),
+  );
+  return prisma.$queryRaw<QuestionArticle[]>`
+      SELECT c."displayTitle" AS title,
+        LEFT(COALESCE(NULLIF(c.extract, ''), c.snippet), 600) AS snippet,
+        c.snippet AS description, c.categories
+      FROM unnest(${drawn.map((one) => one.rarity)}::"Rarity"[], ${drawn.map((one) => one.slot)}::int[])
+        AS drawn(rarity, slot)
+      JOIN pack_draw_slots s ON s.rarity = drawn.rarity AND s.slot = drawn.slot
+      JOIN cards c ON c.id = s."cardId"
+      WHERE NOT c."isSensitive"
+    `;
 }
 
 /** A deck lock never waits longer than this for Wikipedia. The deck picker has usually read it all already. */

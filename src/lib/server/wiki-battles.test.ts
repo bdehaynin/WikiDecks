@@ -70,24 +70,19 @@ vi.mock('@/lib/prisma', () => ({
     wikiParty: { findUnique: vi.fn() },
     packDrawCounter: { findMany: vi.fn(async () => [{ rarity: 'COMMON', nextSlot: 9 }]) },
     // Other articles, whose descriptions are the wrong options.
-    packDrawSlot: {
-      findMany: vi.fn(async () =>
-        [
-          'Baked pasta dish made with ground beef',
-          'Chemical element found in volcanic rock',
-          'Series of water waves caused by earthquakes',
-          'Unfair lending practice of some banks',
-        ].map((snippet, n) => ({
-          card: {
-            id: `other-${n}`,
-            displayTitle: `Other ${n}`,
-            snippet,
-            extract: '',
-            categories: [],
-          },
-        })),
-      ),
-    },
+    $queryRaw: vi.fn(async () =>
+      [
+        'Baked pasta dish made with ground beef',
+        'Chemical element found in volcanic rock',
+        'Series of water waves caused by earthquakes',
+        'Unfair lending practice of some banks',
+      ].map((description, n) => ({
+        title: `Other ${n}`,
+        snippet: description,
+        description,
+        categories: [],
+      })),
+    ),
     userCard: { findMany: vi.fn(async () => []) },
     user: {
       findMany: vi.fn(async () => []),

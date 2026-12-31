@@ -20,8 +20,13 @@ export function clearLeaderboardCache(): void {
   boardCache.clear();
 }
 
+/** The longest a slow board is kept. */
+const KEPT_AT_MOST_MS = 60 * 60_000;
+
 /**
- * Reuse `compute()` for `ttlMs` under `key`. Concurrent callers share one
+ * Reuse `compute()` for `ttlMs` under `key`, or for 60 times as long as it took when that is
+ * more: rankings that read every copy take 3 s at 20,000 players, and asked again every minute
+ * by each server they would keep the database busy all day. Concurrent callers share one
  * in-flight query, and a failed query is not cached.
  */
 export function cachedBoard<T>(
@@ -36,11 +41,18 @@ export function cachedBoard<T>(
   for (const [stale, entry] of boardCache) {
     if (now - entry.at >= entry.ttlMs) boardCache.delete(stale);
   }
+  const began = performance.now();
   const value = compute();
   const entry = { at: now, ttlMs, value };
   boardCache.set(key, entry);
-  value.catch(() => {
-    if (boardCache.get(key) === entry) boardCache.delete(key);
-  });
+  value.then(
+    () => {
+      const took = performance.now() - began;
+      entry.ttlMs = Math.max(ttlMs, Math.min(KEPT_AT_MOST_MS, 60 * took));
+    },
+    () => {
+      if (boardCache.get(key) === entry) boardCache.delete(key);
+    },
+  );
   return value;
 }
