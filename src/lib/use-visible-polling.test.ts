@@ -126,3 +126,25 @@ it('keeps the time of the last read when only the interval changes', async () =>
   await act(async () => {});
   expect(other).toHaveBeenCalledTimes(1);
 });
+it('stops on a page nobody has touched for a long while, until the mouse moves', async () => {
+  window.dispatchEvent(new Event('keydown'));
+  const task = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useVisiblePolling(task, 45_000));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(21 * 60_000);
+  });
+  const before = task.mock.calls.length;
+  expect(before).toBeGreaterThan(20);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(8 * 3_600_000);
+  });
+  expect(task).toHaveBeenCalledTimes(before);
+  await act(async () => {
+    window.dispatchEvent(new Event('pointermove'));
+  });
+  expect(task).toHaveBeenCalledTimes(before + 1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(90_000);
+  });
+  expect(task).toHaveBeenCalledTimes(before + 3);
+});

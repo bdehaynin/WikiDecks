@@ -998,7 +998,7 @@ export async function isBotUser(userId: string): Promise<boolean> {
  * at a player's move, so in a battle against a player it is called after
  * each of the player's requests and the player never waits on the bot; in a
  * battle between two bots it plays the whole battle. Returns whether the
- * battle has a bot in it.
+ * battle may have changed since the caller read it.
  */
 export async function runBotTurns(
   battleId: string,
@@ -1018,6 +1018,7 @@ export async function runBotTurns(
   );
   if (bots.size === 0) return false;
   if (battle.status === 'completed' || battle.status === 'cancelled') return true;
+  let moved = false;
   // A battle between two bots takes about 30 moves (3 per card's questions).
   for (let step = 0; step < 64; step += 1) {
     const row = await prisma.wikiBattle.findUnique({
@@ -1028,38 +1029,41 @@ export async function runBotTurns(
     const state = row.state as unknown as BattleState;
     try {
       if (row.status === 'pending') {
-        if (!bots.has(row.opponentId)) return true;
+        if (!bots.has(row.opponentId)) return moved;
         await battleAction(battleId, row.opponentId, { action: 'accept' });
+        moved = true;
         continue;
       }
       if (row.status === 'deck_selection') {
         const chooser = state.players.find((p) => bots.has(p.id) && p.deck.length === 0);
-        if (!chooser) return true;
+        if (!chooser) return moved;
         // Lock the first playable trio.
         let locked = false;
         for (const deck of await botDeckCandidates(chooser.id)) {
           try {
             await battleAction(battleId, chooser.id, { action: 'submit_deck', cardIds: deck });
             locked = true;
+            moved = true;
             break;
           } catch (error) {
             if (!(error instanceof BattleError)) throw error;
           }
         }
-        if (!locked) return true;
+        if (!locked) return moved;
         continue;
       }
       if (row.status !== 'active') return true;
       const pending = state.pending;
       if (pending) {
         const defender = state.players.find((p) => p.id !== pending.attackerId);
-        if (!defender || !bots.has(defender.id)) return true;
+        if (!defender || !bots.has(defender.id)) return moved;
         const question = state.quizzes[pending.cardId]?.[pending.answers.length];
-        if (!question) return true;
+        if (!question) return moved;
         await battleAction(battleId, defender.id, {
           action: 'open_question',
           cardId: pending.cardId,
         });
+        moved = true;
         await battleAction(battleId, defender.id, {
           action: 'submit_single_answer',
           cardId: pending.cardId,
@@ -1069,17 +1073,18 @@ export async function runBotTurns(
         continue;
       }
       const attacker = state.players.find((p) => p.id === state.turnUserId);
-      if (!attacker || !bots.has(attacker.id)) return true;
+      if (!attacker || !bots.has(attacker.id)) return moved;
       const cardId = botAttackCard(attacker.deck, attacker.used, random);
-      if (!cardId) return true;
+      if (!cardId) return moved;
       await battleAction(battleId, attacker.id, { action: 'submit_attack', cardId });
+      moved = true;
     } catch (error) {
       // A player moved at the same moment: their next request resumes.
       if (error instanceof BattleError) return true;
       throw error;
     }
   }
-  return true;
+  return moved;
 }
 
 /**

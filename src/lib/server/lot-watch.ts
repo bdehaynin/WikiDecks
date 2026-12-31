@@ -6,8 +6,10 @@
  * One loop per server looks at all the lots its players have on screen, in one
  * small query, several times a second, and hands each change to the pages showing
  * that lot. The database does the same work for 10 viewers as for 1,000, where
- * pages asking by themselves cost one query each. The loop stops with the last
- * page.
+ * pages asking by themselves cost one query each. It is told what this server
+ * already knows and sends back only the lots that differ: sending them all, 7 times
+ * a second, came to 340 GB a month for a server with 300 lots on screen. The loop
+ * stops with the last page.
  */
 
 import { Prisma } from '@/generated/prisma/client';
@@ -36,8 +38,6 @@ export interface WatchedLot {
   /** The newest bids, only when a page on this server shows the bid history. */
   bids?: LotBid[];
 }
-
-type LotRow = Omit<WatchedLot, 'leaderName' | 'bidsCount' | 'bids'>;
 
 interface Viewer {
   withBids: boolean;
@@ -120,7 +120,7 @@ async function run(): Promise<void> {
   running = false;
 }
 
-function same(lot: WatchedLot | undefined, row: LotRow): boolean {
+function same(lot: WatchedLot | undefined, row: WatchedLot): boolean {
   return (
     lot !== undefined &&
     lot.currentBid === row.currentBid &&
@@ -133,22 +133,33 @@ function same(lot: WatchedLot | undefined, row: LotRow): boolean {
 }
 
 async function look(): Promise<void> {
-  const rows = await prisma.$queryRaw<LotRow[]>(Prisma.sql`
-    SELECT id, status::text AS status, "currentBid", "highestBidderId", "expiresAt",
-           "proxyBidderId", "proxyCeiling"
-    FROM auctions WHERE id = ANY(${[...viewers.keys()]})`);
-  const moved = rows.filter((row) => !same(known.get(row.id), row)).map((row) => row.id);
-  if (moved.length === 0) return;
-  const withBids = moved.filter((id) =>
-    [...(viewers.get(id) ?? [])].some((viewer) => viewer.withBids),
-  );
-  // The bids after the price: a history may be ahead of it, never behind.
-  const lots = await prisma.$queryRaw<WatchedLot[]>(Prisma.sql`
+  const ids = [...viewers.keys()];
+  const before = ids.map((id) => known.get(id));
+  // The price before the bids below: a history may be ahead of it, never behind.
+  const rows = await prisma.$queryRaw<WatchedLot[]>(Prisma.sql`
     SELECT a.id, a.status::text AS status, a."currentBid", a."highestBidderId", a."expiresAt",
-           a."proxyBidderId", a."proxyCeiling", u.username AS "leaderName",
+           a."proxyBidderId", a."proxyCeiling",
+           (SELECT u.username FROM users u WHERE u.id = a."highestBidderId") AS "leaderName",
            (SELECT count(*)::int FROM bids b WHERE b."auctionId" = a.id) AS "bidsCount"
-    FROM auctions a LEFT JOIN users u ON u.id = a."highestBidderId"
-    WHERE a.id = ANY(${moved})`);
+    FROM unnest(
+      ${ids}::text[],
+      ${before.map((lot) => lot?.status ?? null)}::text[],
+      ${before.map((lot) => lot?.currentBid ?? null)}::int[],
+      ${before.map((lot) => lot?.highestBidderId ?? null)}::text[],
+      ${before.map((lot) => lot?.expiresAt.toISOString().slice(0, -1) ?? null)}::text[],
+      ${before.map((lot) => lot?.proxyBidderId ?? null)}::text[],
+      ${before.map((lot) => lot?.proxyCeiling ?? null)}::int[]
+    ) AS seen(id, status, bid, leader, ends, proxy, ceiling)
+    JOIN auctions a ON a.id = seen.id
+    WHERE (a.status::text, a."currentBid", a."highestBidderId", a."expiresAt", a."proxyBidderId",
+           a."proxyCeiling")
+      IS DISTINCT FROM
+      (seen.status, seen.bid, seen.leader, seen.ends::timestamp, seen.proxy, seen.ceiling)`);
+  const lots = rows.filter((row) => !same(known.get(row.id), row));
+  if (lots.length === 0) return;
+  const withBids = lots
+    .map((lot) => lot.id)
+    .filter((id) => [...(viewers.get(id) ?? [])].some((viewer) => viewer.withBids));
   const bids = await newestBids(withBids, NEWEST_BIDS_SENT);
   for (const lot of lots) {
     const watching = viewers.get(lot.id);

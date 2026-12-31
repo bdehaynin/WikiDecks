@@ -308,17 +308,13 @@ export function BattleMenu({ onForfeit }: { onForfeit: () => void }) {
   );
 }
 
-/**
- * How often to read the battle: every 2 seconds while something is moving
- * (a live defense, or a change in the last two minutes), else every 30
- * seconds. A turn can take a day, and each read wakes the database.
- */
-export function useBattlePollInterval(signature: string, live: boolean): number {
+/** True for two minutes after each change in the battle: a turn can take a day. */
+export function useRecentChange(signature: string): boolean {
   const [recent, setRecent] = useState(true);
   useEffect(() => {
     setRecent(true);
     const timer = setTimeout(() => setRecent(false), 2 * 60 * 1000);
     return () => clearTimeout(timer);
   }, [signature]);
-  return live || recent ? 2000 : 30_000;
+  return recent;
 }

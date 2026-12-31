@@ -239,14 +239,25 @@ interface CardTotalsRow {
 /**
  * Gather one user's snapshot in a handful of read queries. Card counts are
  * aggregated in SQL, so a 100,000-card collection costs the same few rows
- * as a 10-card one.
+ * as a 10-card one. `onlyOpen` leaves out what can no longer change which
+ * achievements are ready, for the menu badge.
  */
-export async function collectSnapshot(userId: string): Promise<AchievementSnapshot | null> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { coins: true },
-  });
+export async function collectSnapshot(
+  userId: string,
+  { onlyOpen = false }: { onlyOpen?: boolean } = {},
+): Promise<AchievementSnapshot | null> {
+  const [user, unlocked] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { coins: true } }),
+    prisma.userAchievement.findMany({
+      where: { userId },
+      select: { claimedAt: true, achievement: { select: { code: true } } },
+    }),
+  ]);
   if (!user) return null;
+  // The one read that goes through every subject of every card. Counting what is ready to claim
+  // has no use for it once its only goal is reached.
+  const skipCategories =
+    onlyOpen && unlocked.some((row) => row.achievement.code === 'CATEGORY_HOARDER');
 
   const [
     cardTotals,
@@ -259,7 +270,6 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     legendarySold,
     legendaryWon,
     snipeCandidates,
-    unlocked,
   ] = await Promise.all([
     prisma.$queryRaw<CardTotalsRow[]>(Prisma.sql`
       SELECT
@@ -278,20 +288,28 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
       WHERE uc."userId" = ${userId}
       GROUP BY c."rarity"`),
     // Grouped the way categoryKeys fold them, keeping one written name to show.
-    // Housekeeping and stub categories are not subjects, so they don't count.
-    prisma.$queryRaw<{ name: string; count: number }[]>(Prisma.sql`
-      SELECT min(btrim(k."name")) AS "name", sum(owned."copies")::int AS "count"
+    // Housekeeping and stub categories are not subjects, so they don't count. They are
+    // checked from the most shared name down, stopping at the first real one: checking every
+    // name first took 95% of the time of this read (OFFSET 0 keeps that order).
+    skipCategories
+      ? []
+      : prisma.$queryRaw<{ name: string; count: number }[]>(Prisma.sql`
+      SELECT ranked."name", ranked."count"
       FROM (
-        SELECT "cardId", count(*) AS "copies" FROM "user_cards"
-        WHERE "userId" = ${userId} GROUP BY "cardId"
-      ) owned
-      JOIN "cards" c ON c."id" = owned."cardId"
-      CROSS JOIN LATERAL unnest(c."categories") AS k("name")
-      WHERE btrim(k."name") <> ''
-        AND btrim(k."name") !~* ${MAINTENANCE_CATEGORY_PATTERN}
-        AND k."name" !~* '\\mstubs?\\M'
-      GROUP BY lower(btrim(k."name"))
-      ORDER BY 2 DESC, 1
+        SELECT min(btrim(k."name")) AS "name", sum(owned."copies")::int AS "count"
+        FROM (
+          SELECT "cardId", count(*) AS "copies" FROM "user_cards"
+          WHERE "userId" = ${userId} GROUP BY "cardId"
+        ) owned
+        JOIN "cards" c ON c."id" = owned."cardId"
+        CROSS JOIN LATERAL unnest(c."categories") AS k("name")
+        GROUP BY lower(btrim(k."name"))
+        ORDER BY 2 DESC, 1
+        OFFSET 0
+      ) ranked
+      WHERE ranked."name" <> ''
+        AND ranked."name" !~* ${MAINTENANCE_CATEGORY_PATTERN}
+        AND ranked."name" !~* '\\mstubs?\\M'
       LIMIT 1`),
     prisma.trade.count({
       where: { status: 'ACCEPTED', OR: [{ senderId: userId }, { receiverId: userId }] },
@@ -321,10 +339,6 @@ export async function collectSnapshot(userId: string): Promise<AchievementSnapsh
     prisma.auction.findMany({
       where: { highestBidderId: userId, status: { in: ['SOLD', 'COMPLETED'] } },
       select: { startingBid: true, currentBid: true },
-    }),
-    prisma.userAchievement.findMany({
-      where: { userId },
-      select: { claimedAt: true, achievement: { select: { code: true } } },
     }),
   ]);
 
@@ -394,8 +408,9 @@ function unrecorded(snapshot: AchievementSnapshot, entries: readonly ProgressEnt
 /** Progress entries for the achievements page, with fresh unlocks recorded. */
 export async function getAchievementProgress(
   userId: string,
+  options?: { onlyOpen?: boolean },
 ): Promise<{ entries: ProgressEntry[] } | null> {
-  const snapshot = await collectSnapshot(userId);
+  const snapshot = await collectSnapshot(userId, options);
   if (!snapshot) return null;
   const entries = checkAchievements(snapshot);
   // Best effort: a failed write (say, two tabs racing on a brand-new
@@ -411,7 +426,7 @@ export async function getAchievementProgress(
  * fresh unlocks on the way, so the bell can list them too.
  */
 export async function countReadyAchievements(userId: string): Promise<number | null> {
-  const progress = await getAchievementProgress(userId);
+  const progress = await getAchievementProgress(userId, { onlyOpen: true });
   if (!progress) return null;
   return progress.entries.filter((item) => item.unlocked && !item.claimed).length;
 }

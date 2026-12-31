@@ -5,6 +5,7 @@ import {
   PARTY_GRACE_MS,
   articleFactUrl,
   battleCoins,
+  battleReadMs,
   paidBattleCoins,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
@@ -436,5 +437,44 @@ describe('publicBattle deck privacy', () => {
     expect(view.players[1]!.deck).toHaveLength(0);
     expect(view.players[1]!.deckReady).toBe(true);
     expect(publicBattle(state).players[1]!.deck).toHaveLength(1);
+  });
+});
+
+describe('battleReadMs', () => {
+  const view = (over: object, rivalIsBot = false) =>
+    ({
+      status: 'active',
+      turnUserId: 'me',
+      pending: null,
+      players: [
+        { id: 'me', deckReady: true },
+        { id: 'rival', deckReady: true, isBot: rivalIsBot },
+      ],
+      ...over,
+    }) as unknown as Parameters<typeof battleReadMs>[0];
+  const attack = (attackerId: string, openedAt: number | null = null) => ({
+    pending: { attackerId, openedAt },
+    turnUserId: null,
+  });
+
+  it('asks every two seconds while the rival has to move', () => {
+    expect(battleReadMs(null, 'me', true)).toBe(2_000);
+    expect(battleReadMs(view({ status: 'pending' }), 'me', true)).toBe(2_000);
+    expect(battleReadMs(view({ turnUserId: 'rival' }), 'me', true)).toBe(2_000);
+    expect(battleReadMs(view(attack('me')), 'me', true)).toBe(2_000);
+    expect(battleReadMs(view({ status: 'deck_selection' }), 'me', true)).toBe(2_000);
+  });
+
+  it('asks less on your own move, and hardly at all against a bot', () => {
+    expect(battleReadMs(view({}), 'me', true)).toBe(10_000);
+    expect(battleReadMs(view(attack('rival', 1)), 'me', true)).toBe(10_000);
+    expect(battleReadMs(view({}, true), 'me', true)).toBe(30_000);
+    expect(battleReadMs(view(attack('rival'), true), 'me', true)).toBe(30_000);
+    // The open question has a clock.
+    expect(battleReadMs(view(attack('rival', 1), true), 'me', true)).toBe(10_000);
+  });
+
+  it('slows down once nothing has changed for a while', () => {
+    expect(battleReadMs(view({ turnUserId: 'rival' }), 'me', false)).toBe(30_000);
   });
 });

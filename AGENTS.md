@@ -362,3 +362,11 @@ One line each, newest last.
 - 2026-12-31: putting the layout's code in one file (27 files to 13 on Packs) made the pages ready sooner, yet the coin counter
   came 0.45 s later: the 3D pack then started just before its answer arrived. After a loading change, time when each part
   appears on a slowed phone (4x CPU, 4 Mbit/s), not only the first paint and the totals.
+- 2026-12-31: a battle page asked the server every 2 s even on the player's own move against a bot, when nothing can
+  change (39 reads in 90 s, now 8). A page that waits on the player asks rarely (`battleReadMs`), and a page nobody
+  has touched for 20 minutes stops asking (`player-away.ts`): one forgotten tab is enough to keep the database awake.
+- 2026-12-31: data leaving the database is billed ($0.09 per GB past 500 GB). The live-price loop fetched every followed
+  lot 7 times a second and the Auction House list fetched up to 2,000 rows to show 60. Let the database compare, sort
+  and cut, and select only the fields shown.
+- 2026-12-31: testing patterns on every category of every owned card cost 100 ms of database time at each site load. Group
+  and sort first, then test from the top until one passes (`collectSnapshot`).

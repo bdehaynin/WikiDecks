@@ -15,6 +15,7 @@ import {
   paidBattleCoins,
   DEFENSE_QUESTION_MS,
   LAST_ANSWER_MS,
+  battleReadMs,
   lastAnswerView,
   TIMED_OUT,
   WIKI_BATTLE_WIN_COINS,
@@ -57,7 +58,7 @@ import {
   TurnClock,
   TurnImpact,
   turnResult,
-  useBattlePollInterval,
+  useRecentChange,
 } from '@/components/battle-turn';
 
 /** Where the lights sit around the trophy, in rem from its centre. */
@@ -103,7 +104,8 @@ export function WikiBattleMatch({ id }: { id: string }) {
     return view;
   }, [id]);
   const [signature, setSignature] = useState('');
-  const pollMs = useBattlePollInterval(signature, false);
+  const recent = useRecentChange(signature);
+  const [pollMs, setPollMs] = useState(2_000);
   const {
     view: latest,
     busy,
@@ -137,6 +139,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
   useEffect(() => {
     setSignature(nextSignature);
   }, [nextSignature]);
+  const nextPollMs = battleReadMs(latest, userId, recent);
+  useEffect(() => {
+    setPollMs(nextPollMs);
+  }, [nextPollMs]);
   const defenseHeld = useDefenseHold(view, userId);
   useBattleSounds(view, userId);
   // The turn history grows above the result, which can end up off screen.

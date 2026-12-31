@@ -15,6 +15,7 @@ import { useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 
 import { sendHeartbeat } from '@/lib/api-client';
+import { PLAYER_BACK_EVENT, playerIsAway, watchPlayer } from '@/lib/player-away';
 
 const HEARTBEAT_MS = 5 * 60 * 1000;
 
@@ -33,10 +34,13 @@ export function PresenceBeacon() {
 
   useEffect(() => {
     if (status !== 'authenticated' || !userId) return;
+    watchPlayer();
     let inFlight = false;
     let lastSentAt = 0;
     const heartbeat = async () => {
       if (document.hidden || navigator.onLine === false || inFlight) return;
+      // A page left open on a desk is not a player online.
+      if (playerIsAway()) return;
       if (Date.now() - lastSentAt < HEARTBEAT_MS) return;
       inFlight = true;
       try {
@@ -53,10 +57,12 @@ export function PresenceBeacon() {
     const timer = setInterval(resume, HEARTBEAT_MS);
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
+    window.addEventListener(PLAYER_BACK_EVENT, resume);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', resume);
+      window.removeEventListener(PLAYER_BACK_EVENT, resume);
     };
   }, [status, userId]);
 
