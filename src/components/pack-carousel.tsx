@@ -71,6 +71,7 @@ import { useToast } from './toast-provider';
 import { ModalShell } from './modal-shell';
 import { useBackToClose } from './use-back-to-close';
 import { usePackShelf } from './use-pack-shelf';
+import { packShop, utcDay, type PackShop } from '@/lib/packs/shop';
 import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
@@ -680,20 +681,20 @@ const INTERRUPTED_PACK_CHECKS_MS = [2_500, 7_000, 14_000, 25_000, 45_000];
 /** When to read the player again after a paid recharge. */
 const RECHARGE_CHECKS_MS = [2_000, 6_000, 15_000];
 
-const utcDay = () => new Date(serverNow()).toISOString().slice(0, 10);
-
 /**
  * Central stage for the pack page: a three-pack cover carousel centers
  * the active pack, with its neighbors faded behind it, over the selected
  * booster panel.
  */
-export function PackShowcase({
-  themes,
-  monthlyEditions = [],
-}: {
+export function PackShowcase(prepared: {
+  /** The UTC day the page was prepared for; today's when left out. */
+  day?: string;
   themes: readonly ThemedPack[];
   monthlyEditions?: readonly MonthlyEdition[];
 }) {
+  // The themes, their prices and the monthly editions change at midnight UTC.
+  const [renewed, setRenewed] = useState<PackShop | null>(null);
+  const { themes, monthlyEditions = [] } = renewed ?? prepared;
   const {
     coins,
     isPro,
@@ -750,17 +751,23 @@ export function PackShowcase({
     );
     return () => timers.forEach(clearTimeout);
   }, [userId]);
-  // The themes, their prices and the monthly editions change at midnight UTC: read the shop again.
-  const router = useRouter();
-  const shopDay = useRef(utcDay());
-  const renewShop = useCallback(async () => {
+  const shopDay = useRef(prepared.day ?? utcDay(new Date(serverNow())));
+  const renewShop = useCallback(async (refused = false) => {
+    const now = new Date(serverNow());
+    if (shopDay.current === utcDay(now)) return;
     // Not under a pack being opened: its panel goes away with its theme.
-    if (shopDay.current === utcDay() || stageBusy.current) return;
-    shopDay.current = utcDay();
-    router.refresh();
+    if (stageBusy.current && !refused) return;
+    shopDay.current = utcDay(now);
+    setRenewed(packShop(now));
     setProgressVersion((version) => version + 1);
-  }, [router]);
+  }, []);
   useVisiblePolling(renewShop, 30_000);
+  const router = useRouter();
+  // The server refused a pack that left the shop, or whose price changed in a new version.
+  const readShopAgain = useCallback(() => {
+    void renewShop(true);
+    router.refresh();
+  }, [renewShop, router]);
   // Decode the rip sounds while the player picks a pack, and resume audio on
   // their tap on the pack, so the rip plays the instant the pack tears.
   // On a slow phone the 3D pack comes first: nobody can tear it before it is drawn.
@@ -782,11 +789,13 @@ export function PackShowcase({
       })
       .catch(() => {
         // The shop still works at the usual prices without it.
-      });
+      })
+      // An answer has told the time by now, so a device with a wrong date is not believed.
+      .then(() => renewShop());
     return () => {
       cancelled = true;
     };
-  }, [userId, themes.length, progressVersion]);
+  }, [userId, themes.length, progressVersion, renewShop]);
   const { shelf, onPacksToUnlock, announced } = usePackShelf(userId);
   // A new player's recharge comes with a PRO pack: they must see it to open it.
   useEffect(() => {
@@ -927,7 +936,7 @@ export function PackShowcase({
               themes={[current.theme]}
               progress={progress}
               onOpened={() => setProgressVersion((version) => version + 1)}
-              onOutdated={() => router.refresh()}
+              onOutdated={readShopAgain}
               onOpeningChange={setIsOpening}
               openRequest={openRequest}
             />
@@ -965,7 +974,7 @@ export function PackShowcase({
               <MonthlyPackPanel
                 key={current.edition.month}
                 edition={current.edition}
-                onOutdated={() => router.refresh()}
+                onOutdated={readShopAgain}
                 onOpeningChange={setIsOpening}
                 openRequest={openRequest}
               />

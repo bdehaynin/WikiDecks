@@ -1,10 +1,8 @@
-import { CORE_THEMED_PACKS, CORE_THEMED_PACKS_ON_SALE } from '@/lib/packs/themed';
 import { BOOSTERS_PATH } from '@/lib/api-client';
 import { askEarlyScript, askGroupEarlyScript } from '@/lib/early-session';
 import type { GroupedRead } from '@/lib/grouped-requests';
 import { isRecapSeason } from '@/lib/season-recap';
-import { rotatingPacksOnSale } from '@/lib/packs/rotation';
-import { getMonthlyEditions } from '@/lib/packs/monthly';
+import { packShop } from '@/lib/packs/shop';
 
 import { PackShowcase } from '@/components/pack-carousel';
 import { FirstSteps } from '@/components/first-steps-list';
@@ -19,7 +17,11 @@ import { RecapChip } from '@/components/season-recap-story';
 import { DailyCheckInChip } from '@/components/daily-check-in';
 import { getActiveSourceIndex } from '@/lib/server/catalogue-source-index';
 
-export const dynamic = 'force-dynamic';
+/**
+ * The same page for every player: prepared at most every 15 minutes and kept close to them. The
+ * packs change at midnight UTC; `PackShowcase` corrects a page prepared the day before.
+ */
+export const revalidate = 900;
 
 export const metadata = {
   title: 'Packs',
@@ -124,10 +126,7 @@ export default async function PackPage() {
           {/* On an upright tablet the packs and the cards sit lower, not all at the top.
               On a wide screen the revealed cards do too: they are shorter than the packs. */}
           <div className="relative col-start-1 row-start-3 flex min-w-0 flex-col px-4 pb-3 pt-2 group-has-[[data-pack-reveal]]/stage:row-start-2 group-has-[[data-pack-reveal]]/stage:row-end-4 tall:!pt-[calc((100dvh-55rem)*.38)] short:group-has-[[data-pack-reveal]]/stage:row-start-1 sm:px-6 sm:pb-4 sm:pt-3 lg:group-has-[[data-pack-reveal]]/stage:pt-[max(0.75rem,calc((100dvh-40rem)*.4))]">
-            <PackShowcase
-              themes={CORE_THEMED_PACKS_ON_SALE ? CORE_THEMED_PACKS : rotatingPacksOnSale()}
-              monthlyEditions={getMonthlyEditions()}
-            />
+            <PackShowcase {...packShop(new Date())} />
           </div>
 
           {/* The room the packs need, kept while a card is on screen or another pack is
