@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     const page = await browseCatalogue(parsed.data);
     if (!page)
       return NextResponse.json({ error: 'The full catalog is not ready yet.' }, { status: 503 });
-    const knownCards = prisma.card.findMany({
+    const known = await prisma.card.findMany({
       where: {
         OR: [
           {
@@ -46,14 +46,20 @@ export async function GET(request: Request) {
       },
       select: CARD_FACE_SELECT,
     });
-    const previewRows = prisma.$queryRawUnsafe<
-      { page_id: number; snippet: string; image_url: string | null; is_sensitive: boolean }[]
-    >(
-      'SELECT page_id,snippet,image_url,is_sensitive FROM catalogue_article_previews WHERE snapshot_id=$1 AND page_id=ANY($2::int[])',
-      page.snapshotId,
-      page.articles.flatMap((article) => (article.pageId > 0 ? article.pageId : [])),
+    // Shown only for an article with no card yet: a card brings its own picture and text.
+    const have = new Set(known.map((card) => card.wikiTitle));
+    const cardless = page.articles.flatMap((article) =>
+      article.pageId > 0 && !have.has(article.wikiTitle) ? article.pageId : [],
     );
-    const [known, previews] = await Promise.all([knownCards, previewRows]);
+    const previews = cardless.length
+      ? await prisma.$queryRawUnsafe<
+          { page_id: number; snippet: string; image_url: string | null; is_sensitive: boolean }[]
+        >(
+          'SELECT page_id,snippet,image_url,is_sensitive FROM catalogue_article_previews WHERE snapshot_id=$1 AND page_id=ANY($2::int[])',
+          page.snapshotId,
+          cardless,
+        )
+      : [];
     const previewByPage = new Map(
       previews.map((row) => [
         row.page_id,
