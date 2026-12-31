@@ -19,7 +19,7 @@
 
 import { NextResponse } from 'next/server';
 
-import { cachedBoard } from '@/lib/server/board-cache';
+import { cachedBoard, sameForEveryone } from '@/lib/server/board-cache';
 import { prisma } from '@/lib/prisma';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 
@@ -46,6 +46,7 @@ export async function GET(request: Request) {
       await cachedBoard(`market-stats:${wantsDetail}`, Date.now(), KEPT_MS, () =>
         marketStats(wantsDetail),
       ),
+      sameForEveryone(60),
     );
   } catch (error) {
     console.error('[market/stats] failed:', error);

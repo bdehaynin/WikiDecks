@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isInterfaceGraphic } from '@/lib/article-images';
+import { sameForEveryone } from '@/lib/server/board-cache';
 import { browseCatalogue, CatalogueCursorError } from '@/lib/server/catalogue-browse';
 import { prisma } from '@/lib/prisma';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
@@ -92,7 +93,7 @@ export async function GET(request: Request) {
           preview: previewByPage.get(article.pageId) ?? null,
         })),
       },
-      { headers: { 'Cache-Control': 'public, max-age=0, must-revalidate' } },
+      sameForEveryone(60),
     );
   } catch (error) {
     if (error instanceof CatalogueCursorError)

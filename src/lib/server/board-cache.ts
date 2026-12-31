@@ -5,6 +5,14 @@
  * each server keeps its last answer for a short while.
  */
 
+/**
+ * Headers for an answer that is the same for everyone: Vercel's network, close to the player,
+ * keeps it for `seconds`, so it costs no server time and no trip to the database.
+ */
+export function sameForEveryone(seconds: number): { headers: { 'Cache-Control': string } } {
+  return { headers: { 'Cache-Control': `public, max-age=0, s-maxage=${seconds}` } };
+}
+
 const boardCache = new Map<string, { at: number; ttlMs: number; value: Promise<unknown> }>();
 
 /** Drops the cached boards (tests, or after a known large change). */

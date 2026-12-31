@@ -375,3 +375,6 @@ One line each, newest last.
   that is the same for everyone with `cachedBoard`.
 - 2026-12-31: in the Large card size each card asked for its own text, 60 requests for one page of the Collection. When every
   card of a list needs something, group the asks: `articleLeads` brings 20 texts per request, those of the next cards included.
+- 2027-01-01: an answer kept by Vercel's network carries the date it was made, so the pack timer read it as a wrong device clock and
+  ran up to 5 minutes off. Add the `Age` header to that date (`noteServerDate`). A new list that is the same for everyone uses
+  `sameForEveryone()`; never put it on an answer that depends on the player.

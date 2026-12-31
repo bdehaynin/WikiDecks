@@ -296,6 +296,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
   noteServerDate(
     response.headers?.get('date'),
     (response as Response & { arrivedAt?: number }).arrivedAt,
+    response.headers?.get('age'),
   );
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
