@@ -126,6 +126,7 @@ export async function GET(request: Request) {
       timedOutBattles,
       unsoldLots,
       acceptedRequests,
+      stake,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: {
@@ -349,6 +350,15 @@ export async function GET(request: Request) {
         orderBy: { updatedAt: 'desc' },
         take: 10,
       }),
+      // A lot not closed yet or a bid on one: the bell then asks more often on the auction pages.
+      prisma.$queryRaw<Array<{ atStake: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM "auctions" WHERE "sellerId" = ${userId} AND "status" = 'ACTIVE'
+        ) OR EXISTS (
+          SELECT 1 FROM "bids" b JOIN "auctions" a ON a."id" = b."auctionId"
+          WHERE b."bidderId" = ${userId} AND a."status" = 'ACTIVE'
+        ) AS "atStake"
+      `,
     ]);
 
     const turns = await readTurnStates(
@@ -664,6 +674,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       notifications: feed,
       unreadConversations: unreadMessages.length,
+      atStake: stake[0]?.atStake !== false,
     });
   } catch (error) {
     console.error('[notifications] failed:', error);

@@ -50,7 +50,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 
 import { getNotifications } from '@/lib/api-client';
-import { NOTICES_DUE_EVENT } from '@/lib/notifications';
+import { AUCTION_ENTERED_EVENT, NOTICES_DUE_EVENT } from '@/lib/notifications';
 import { noteServerDate } from '@/lib/server-clock';
 
 const mockedFeed = vi.mocked(getNotifications);
@@ -215,6 +215,27 @@ describe('NotificationBell polling cadence', () => {
     expect(mockedFeed).toHaveBeenCalledTimes(2);
     await act(async () => {
       window.dispatchEvent(new Event(NOTICES_DUE_EVENT));
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(3);
+  });
+
+  it('stays slow there for a player with no lot and no bid, until they bid', async () => {
+    vi.useFakeTimers();
+    currentPath = '/auctions';
+    mockedFeed.mockResolvedValue({ notifications: [], atStake: false });
+    render(<NotificationBell layout="nav" />);
+    await act(async () => {});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(1);
+    mockedFeed.mockResolvedValue({ notifications: [], atStake: true });
+    await act(async () => {
+      window.dispatchEvent(new Event(AUCTION_ENTERED_EVENT));
+    });
+    expect(mockedFeed).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
     });
     expect(mockedFeed).toHaveBeenCalledTimes(3);
   });

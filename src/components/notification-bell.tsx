@@ -30,6 +30,7 @@ import { createPortal } from 'react-dom';
 import {
   countUnread,
   isLiveAuctionRoute,
+  AUCTION_ENTERED_EVENT,
   NOTICES_DUE_EVENT,
   NOTIFICATION_POLL_FAST_MS,
   NOTIFICATION_POLL_MS,
@@ -63,7 +64,9 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
     if (open) panelRef.current?.focus({ preventScroll: true });
   }, [open]);
 
-  const live = isLiveAuctionRoute(pathname);
+  // Without a lot of their own or a bid, nothing here can run out in seconds.
+  const [atStake, setAtStake] = useState(true);
+  const live = isLiveAuctionRoute(pathname) && atStake;
 
   // `notify` rides a ref so toast-context churn can never recreate the
   // loader and restart the interval: one mount, one timer per cadence.
@@ -101,6 +104,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
         window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
       if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
+      setAtStake(result.atStake !== false);
       setItems(result.notifications);
       window.dispatchEvent(new CustomEvent(NOTICES_READ_EVENT, { detail: result.notifications }));
       announceUnreadMessages(
@@ -125,8 +129,13 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   );
   useEffect(() => {
     const due = () => void load();
+    const entered = () => setAtStake(true);
     window.addEventListener(NOTICES_DUE_EVENT, due);
-    return () => window.removeEventListener(NOTICES_DUE_EVENT, due);
+    window.addEventListener(AUCTION_ENTERED_EVENT, entered);
+    return () => {
+      window.removeEventListener(NOTICES_DUE_EVENT, due);
+      window.removeEventListener(AUCTION_ENTERED_EVENT, entered);
+    };
   }, [load]);
 
   const unread = countUnread(items, seen, readIds);

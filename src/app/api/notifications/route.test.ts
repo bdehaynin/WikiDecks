@@ -18,6 +18,7 @@ vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: vi.fn(async () => [{ atStake: false }]),
     bid: { findMany: vi.fn() },
     friendship: { findMany: vi.fn(), count: vi.fn() },
     trade: { findMany: vi.fn() },

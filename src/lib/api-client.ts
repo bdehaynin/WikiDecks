@@ -14,6 +14,7 @@
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
 import { noteServerDate } from '@/lib/server-clock';
+import { AUCTION_ENTERED_EVENT } from '@/lib/notifications';
 import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
@@ -1162,6 +1163,12 @@ export function getCardTags(userCardId: string): Promise<{ userCardId: string; t
   return request(`/api/collection/tags?userCardId=${encodeURIComponent(userCardId)}`);
 }
 
+/** Tells the bell to watch closely: this player's auctions can now change in seconds. */
+function auctionEntered<T>(result: T): T {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUCTION_ENTERED_EVENT));
+  return result;
+}
+
 /** List an owned copy for auction. */
 export function createAuction(input: {
   userCardId: string;
@@ -1172,7 +1179,7 @@ export function createAuction(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
-  });
+  }).then(auctionEntered);
 }
 
 /** Average realised price from completed market sales for one catalogue card. */
@@ -1232,7 +1239,7 @@ export function placeAuctionBid(
     body: JSON.stringify(
       maxBid === undefined ? { auctionId, amount } : { auctionId, amount, maxBid },
     ),
-  });
+  }).then(auctionEntered);
 }
 
 /** Price, leader and clock of one lot: small enough to ask every few seconds. */
@@ -1944,6 +1951,8 @@ export function getNotifications(): Promise<{
   notifications: FeedNotification[];
   /** Conversations with an unread message, those without a line of their own included. */
   unreadConversations?: number;
+  /** False when the player has no running lot and no bid on one. */
+  atStake?: boolean;
 }> {
   return request('/api/notifications');
 }
