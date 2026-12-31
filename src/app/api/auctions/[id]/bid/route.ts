@@ -19,6 +19,7 @@ import { notifyOutbid } from '@/lib/server/outbid-notice';
 import { placeBid } from '@/lib/auctions/engine';
 import { recentBidMessage } from '@/lib/fair-play';
 import { readBody } from '@/lib/server/read-body';
+import { lotAfterBid } from '@/lib/server/lot-standing';
 import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
@@ -91,10 +92,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       case 'not_found':
         return fail('Auction not found.', 404);
       case 'not_active':
-        return fail('That auction is no longer active.', 410);
+        return fail('That auction is no longer active.', 410, await lotAfterBid(auctionId, userId));
       case 'ended':
         return fail('That auction has ended. Run settlement to close it.', 410, {
           code: 'AUCTION_ENDED',
+          ...(await lotAfterBid(auctionId, userId)),
         });
       case 'own_auction':
         return fail('You cannot bid on your own listing.', 403);
@@ -102,6 +104,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return fail(`That bid is too low. The minimum is ${result.minimum} WikiCoins.`, 409, {
           code: 'BID_TOO_LOW',
           minimum: result.minimum,
+          ...(await lotAfterBid(auctionId, userId)),
         });
       case 'over_limit':
         return fail(recentBidMessage(result.limit), 403, {
@@ -116,6 +119,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       case 'outpaced':
         return fail('Someone bid just before you. Check the new price and bid again.', 409, {
           code: 'OUTPACED',
+          ...(await lotAfterBid(auctionId, userId)),
         });
       case 'ok':
         await notePlayed(userId);
@@ -132,6 +136,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             proxyDefended: result.defended,
             leadingBid: result.leadingBid,
             expiresAt: result.expiresAt.toISOString(),
+            ...(await lotAfterBid(auctionId, userId)),
           },
           { status: 201 },
         );

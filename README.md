@@ -363,6 +363,7 @@ wiki-masters-english/
 │   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
 │   │       ├── auctions/           GET board; POST: list a copy (tier-capped)
 │   │       ├── auctions/bid/       Escrowed bids + proxy ceilings (anti-sniping)
+│   │       ├── auctions/[id]/live/ Price, leader and clock of one lot (open lot pages)
 │   │       ├── auctions/settle/    Close expired listings, credit sellers
 │   │       ├── auctions/cancel/    Withdraw an unbid listing
 │   │       ├── auctions/create/    Listing alias for trading clients

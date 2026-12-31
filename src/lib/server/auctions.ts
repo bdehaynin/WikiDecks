@@ -64,6 +64,9 @@ async function auctionTransaction<T>(
   return retryOnConflict(() => prisma.$transaction(run, { isolationLevel: 'Serializable' }));
 }
 
+/** Times a bid looks at the lot again because another one landed first. */
+const BID_LOOKS = 7;
+
 // ---------------------------------------------------------------------------
 // Create listing
 // ---------------------------------------------------------------------------
@@ -309,6 +312,37 @@ async function changeLeaderMaximum(
   };
 }
 
+const LOT_PRICE_SELECT = {
+  id: true,
+  status: true,
+  sellerId: true,
+  startingBid: true,
+  currentBid: true,
+  highestBidderId: true,
+  proxyBidderId: true,
+  proxyCeiling: true,
+  expiresAt: true,
+} satisfies Prisma.AuctionSelect;
+
+type LotPrice = Prisma.AuctionGetPayload<{ select: typeof LOT_PRICE_SELECT }>;
+
+/** Why this bid cannot be taken whatever happens next, or null. A lot's price never goes down. */
+function refusedBid(
+  auction: LotPrice | null,
+  bidderId: string,
+  amount: number,
+  maxBid: number | undefined,
+): PlaceBidResult | null {
+  if (!auction) return { kind: 'not_found' };
+  if (auction.status !== 'ACTIVE') return { kind: 'not_active' };
+  if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' };
+  if (auction.sellerId === bidderId) return { kind: 'own_auction' };
+  // At the current price the leader only changes their maximum.
+  if (auction.highestBidderId === bidderId && maxBid !== undefined) return null;
+  const minimum = minNextBid(auction);
+  return amount < minimum ? { kind: 'too_low', minimum } : null;
+}
+
 export async function placeBid(
   auctionId: string,
   bidderId: string,
@@ -317,254 +351,21 @@ export async function placeBid(
   options: { botOnly?: boolean } = {},
 ): Promise<PlaceBidResult> {
   try {
-    return await auctionTransaction(async (tx) => {
-      const auction = await tx.auction.findUnique({
+    for (let look = 0; look < BID_LOOKS; look += 1) {
+      // On a crowded lot most bids are already beaten when they arrive. They are answered here,
+      // without waiting in line for the lot or holding a database connection others need.
+      const seen = await prisma.auction.findUnique({
         where: { id: auctionId },
-        select: {
-          id: true,
-          status: true,
-          sellerId: true,
-          startingBid: true,
-          currentBid: true,
-          highestBidderId: true,
-          proxyBidderId: true,
-          proxyCeiling: true,
-          expiresAt: true,
-          card: { select: { rarity: true } },
-          seller: { select: { isHouse: true, isBot: true } },
-        },
+        select: LOT_PRICE_SELECT,
       });
-      if (!auction) return { kind: 'not_found' } as const;
-      if (auction.status !== 'ACTIVE') return { kind: 'not_active' } as const;
-      if (isAuctionExpired(auction.expiresAt)) return { kind: 'ended' } as const;
-      if (auction.sellerId === bidderId) return { kind: 'own_auction' } as const;
-      // An overpriced bid would hand another player what a gift may not. The
-      // game's own lots pay nobody, so there a new player bids what they like.
-      if (!options.botOnly && !auction.seller.isHouse && !auction.seller.isBot) {
-        const limit = await bidLimit(tx, bidderId, auction.card.rarity as RarityTier, new Date());
-        if (limit !== null && Math.max(amount, maxBid ?? 0) > limit) {
-          return { kind: 'over_limit', limit } as const;
-        }
-      }
-      if (options.botOnly) {
-        // A bot's bid (lib/server/bots.ts): only on a lot no player has bid
-        // on. Checked here, inside the bid's own transaction, so a player's
-        // bid that lands first always stops it.
-        const playerBid = await tx.bid.findFirst({
-          where: { auctionId, bidder: { isBot: false } },
-          select: { id: true },
-        });
-        if (playerBid) return { kind: 'outpaced' } as const;
-      }
-
-      // The leader may raise their own bid like anyone else (owner's rule,
-      // 2026-12-23). At the current price they only change their maximum.
-      if (
-        auction.highestBidderId === bidderId &&
-        maxBid !== undefined &&
-        amount <= auction.currentBid
-      ) {
-        return await changeLeaderMaximum(tx, auction, bidderId, maxBid);
-      }
-
-      const minimum = minNextBid(auction);
-      if (!Number.isInteger(amount) || amount < minimum) {
-        return { kind: 'too_low', minimum } as const;
-      }
-      const ceiling = maxBid ?? amount;
-      if (!Number.isInteger(ceiling) || ceiling < amount) {
-        return { kind: 'too_low', minimum } as const;
-      }
-
-      const nowMs = Date.now();
-      const sniped = auction.expiresAt.getTime() - nowMs <= SNIPE_WINDOW_MS;
-      const closesAt = sniped ? new Date(nowMs + SNIPE_EXTENSION_MS) : auction.expiresAt;
-      const clockWrite = sniped ? { expiresAt: closesAt } : {};
-      /*
-       * Optimistic-concurrency claim: the standing bid (and holder) must be
-       * exactly what was read above, and the clock must still run. A rival
-       * bid, buyout or settlement landing first makes the claim a no-op
-       * instead of stranding escrow or double-refunding the previous holder -
-       * the throw rolls every balance change in this transaction back.
-       */
-      const claimWhere = {
-        id: auctionId,
-        status: 'ACTIVE' as const,
-        currentBid: auction.currentBid,
-        highestBidderId: auction.highestBidderId,
-        expiresAt: { gt: new Date(nowMs) },
-      };
-      const clearProxy = { proxyBidderId: null, proxyCeiling: null };
-
-      /*
-       * A standing proxy only counts when its owner still holds the lead:
-       * only then is part of the ceiling already in escrow. Anything else is
-       * stale and is cleared by whichever bid lands next.
-       */
-      const rivalId =
-        auction.proxyBidderId !== null &&
-        auction.proxyBidderId !== bidderId &&
-        auction.proxyBidderId === auction.highestBidderId &&
-        auction.proxyCeiling !== null
-          ? auction.proxyBidderId
-          : null;
-      const rivalMax = rivalId !== null ? (auction.proxyCeiling ?? 0) : 0;
-
-      /*
-       * Proxy defense, second-price style: the earlier ceiling wins ties, and
-       * the leader answers one minimum raise above the challenger's ceiling,
-       * capped at their own. The challenger's ceiling must be covered by
-       * their balance, so an unfunded maximum can never push the leader's
-       * price up. Nothing leaves the challenger's balance on this path; the
-       * leader's escrow tops up by the difference (guarded - a short balance
-       * forfeits the proxy and the challenger takes the lead below).
-       */
-      let rivalForfeited = false;
-      if (rivalId !== null && rivalMax >= ceiling) {
-        const funds = await tx.user.findUnique({
-          where: { id: bidderId },
-          select: { coins: true },
-        });
-        if ((funds?.coins ?? 0) < ceiling) return { kind: 'insufficient', minimum } as const;
-
-        const defensePrice = Math.min(
-          rivalMax,
-          minNextBid({ startingBid: auction.startingBid, currentBid: ceiling }),
-        );
-        const topUp = await tx.user.updateMany({
-          where: { id: rivalId, coins: { gte: defensePrice - auction.currentBid } },
-          data: {
-            coins: { decrement: defensePrice - auction.currentBid },
-            coinReason: coinReason('auction_bid', auction.id),
-          },
-        });
-        if (topUp.count === 1) {
-          const claimed = await tx.auction.updateMany({
-            where: claimWhere,
-            data: {
-              currentBid: defensePrice,
-              highestBidderId: rivalId,
-              ...clockWrite,
-              // The leader keeps whatever ceiling is left above the new price.
-              ...(rivalMax > defensePrice ? {} : clearProxy),
-            },
-          });
-          if (claimed.count === 0) throw new AuctionRace();
-          await tx.bid.create({ data: { auctionId, bidderId, amount: ceiling } });
-          await tx.bid.create({
-            data: { auctionId, bidderId: rivalId, amount: defensePrice },
-          });
-          return {
-            kind: 'ok',
-            auctionId,
-            amount: ceiling,
-            coinsRemaining: funds?.coins ?? 0,
-            outbidBidderId: null,
-            extended: sniped,
-            defended: true,
-            leadingBid: defensePrice,
-            expiresAt: closesAt,
-          } as const;
-        }
-        rivalForfeited = true;
-      }
-
-      /*
-       * The bidder takes the lead. Against a beaten proxy they pay one
-       * minimum raise above its ceiling (never less than the amount they
-       * typed, never more than their own ceiling). Duplicate copies are
-       * first-class rows, so winning a card already in the collection simply
-       * adds another instance. A bidder raising their own standing bid only
-       * owes the difference - the rest is already escrowed. Everyone else
-       * pays in full up front, and the previous holder is refunded below.
-       */
-      const pay =
-        rivalId !== null && !rivalForfeited
-          ? Math.max(
-              amount,
-              Math.min(
-                ceiling,
-                minNextBid({ startingBid: auction.startingBid, currentBid: rivalMax }),
-              ),
-            )
-          : amount;
-      const movement = escrowMovement({
-        auction,
-        highestBidderId: auction.highestBidderId,
-        bidderId,
-        amount: pay,
-      });
-
-      const debited = await tx.user.updateMany({
-        where: { id: bidderId, coins: { gte: movement.debitBidder } },
-        data: {
-          coins: { decrement: movement.debitBidder },
-          coinReason: coinReason('auction_bid', auction.id),
-        },
-      });
-      if (debited.count === 0) return { kind: 'insufficient', minimum } as const;
-
-      /*
-       * Proxy registration: a ceiling above the paid amount auto-defends
-       * later bids; a ceiling at/below it leaves plain highest-bid-wins. With
-       * no ceiling stated, a proxy the bidder already owns survives unless
-       * this bid reaches it, and any other proxy (beaten or stale) is cleared.
-       */
-      const ownProxy = auction.proxyBidderId === bidderId;
-      const proxyWrite =
-        maxBid !== undefined
-          ? ceiling > pay
-            ? { proxyBidderId: bidderId, proxyCeiling: ceiling }
-            : clearProxy
-          : ownProxy
-            ? (auction.proxyCeiling ?? 0) <= pay
-              ? clearProxy
-              : {}
-            : auction.proxyBidderId !== null
-              ? clearProxy
-              : {};
-      const claimed = await tx.auction.updateMany({
-        where: claimWhere,
-        data: {
-          currentBid: pay,
-          highestBidderId: bidderId,
-          ...clockWrite,
-          ...proxyWrite,
-        },
-      });
-      if (claimed.count === 0) throw new AuctionRace();
-
-      if (movement.refundBidderId !== null && movement.refundAmount > 0) {
-        await tx.user.update({
-          where: { id: movement.refundBidderId },
-          data: {
-            coins: { increment: movement.refundAmount },
-            coinReason: coinReason('auction_refund', auction.id),
-          },
-        });
-      }
-
-      await tx.bid.create({
-        data: { auctionId, bidderId, amount: pay },
-      });
-
-      const after = await tx.user.findUnique({
-        where: { id: bidderId },
-        select: { coins: true },
-      });
-
-      return {
-        kind: 'ok',
-        auctionId,
-        amount: pay,
-        coinsRemaining: after?.coins ?? 0,
-        outbidBidderId: movement.refundBidderId,
-        extended: sniped,
-        defended: false,
-        leadingBid: pay,
-        expiresAt: closesAt,
-      } as const;
-    });
+      const beaten = refusedBid(seen, bidderId, amount, maxBid);
+      if (beaten || !seen) return beaten ?? { kind: 'not_found' };
+      const result = await retryOnConflict(() =>
+        bidOnce(seen.currentBid, auctionId, bidderId, amount, maxBid, options),
+      );
+      if (result) return result;
+    }
+    return { kind: 'outpaced' };
   } catch (error) {
     // Every new try lost to another bid on a crowded lot: this bid was not placed, and the player
     // should look at the new price, not read that something broke.
@@ -573,6 +374,273 @@ export async function placeBid(
     }
     throw error;
   }
+}
+
+/**
+ * One try at a bid on a lot last seen at `seenBid`; null when another bid landed since.
+ *
+ * It holds the lot's row, so players bidding at the same moment go one after the other. Read
+ * Committed on purpose: PostgreSQL checks the price again after the wait, so everybody the winner
+ * beat leaves the line at once, where Serializable would undo their work and start them all over.
+ */
+async function bidOnce(
+  seenBid: number,
+  auctionId: string,
+  bidderId: string,
+  amount: number,
+  maxBid: number | undefined,
+  options: { botOnly?: boolean },
+): Promise<PlaceBidResult | null> {
+  return prisma.$transaction(async (tx) => {
+    const held = await tx.$queryRaw<unknown[]>`
+      SELECT "id" FROM "auctions"
+      WHERE "id" = ${auctionId} AND "currentBid" = ${seenBid} FOR UPDATE`;
+    if (held.length === 0) return null;
+    const auction = await tx.auction.findUnique({
+      where: { id: auctionId },
+      select: {
+        ...LOT_PRICE_SELECT,
+        card: { select: { rarity: true } },
+        seller: { select: { isHouse: true, isBot: true } },
+      },
+    });
+    const refused = refusedBid(auction, bidderId, amount, maxBid);
+    if (refused || !auction) return refused ?? { kind: 'not_found' };
+    // An overpriced bid would hand another player what a gift may not. The
+    // game's own lots pay nobody, so there a new player bids what they like.
+    if (!options.botOnly && !auction.seller.isHouse && !auction.seller.isBot) {
+      const limit = await bidLimit(tx, bidderId, auction.card.rarity as RarityTier, new Date());
+      if (limit !== null && Math.max(amount, maxBid ?? 0) > limit) {
+        return { kind: 'over_limit', limit } as const;
+      }
+    }
+    if (options.botOnly) {
+      // A bot's bid (lib/server/bots.ts): only on a lot no player has bid
+      // on. Checked here, inside the bid's own transaction, so a player's
+      // bid that lands first always stops it.
+      const playerBid = await tx.bid.findFirst({
+        where: { auctionId, bidder: { isBot: false } },
+        select: { id: true },
+      });
+      if (playerBid) return { kind: 'outpaced' } as const;
+    }
+
+    // The leader may raise their own bid like anyone else (owner's rule,
+    // 2026-12-23). At the current price they only change their maximum.
+    if (
+      auction.highestBidderId === bidderId &&
+      maxBid !== undefined &&
+      amount <= auction.currentBid
+    ) {
+      return await changeLeaderMaximum(tx, auction, bidderId, maxBid);
+    }
+
+    const minimum = minNextBid(auction);
+    if (!Number.isInteger(amount) || amount < minimum) {
+      return { kind: 'too_low', minimum } as const;
+    }
+    const ceiling = maxBid ?? amount;
+    if (!Number.isInteger(ceiling) || ceiling < amount) {
+      return { kind: 'too_low', minimum } as const;
+    }
+
+    // Both balances this bid may move, always in the same order: two players who outbid each
+    // other on two lots at once would otherwise each hold what the other needs.
+    const purses = [
+      ...new Set([bidderId, ...(auction.highestBidderId ? [auction.highestBidderId] : [])]),
+    ].sort();
+    await tx.$queryRaw`
+        SELECT "id" FROM "users" WHERE "id" = ANY(${purses}) ORDER BY "id" FOR NO KEY UPDATE`;
+
+    const nowMs = Date.now();
+    const sniped = auction.expiresAt.getTime() - nowMs <= SNIPE_WINDOW_MS;
+    const closesAt = sniped ? new Date(nowMs + SNIPE_EXTENSION_MS) : auction.expiresAt;
+    const clockWrite = sniped ? { expiresAt: closesAt } : {};
+    /*
+     * Optimistic-concurrency claim: the standing bid (and holder) must be
+     * exactly what was read above, and the clock must still run. A rival
+     * bid, buyout or settlement landing first makes the claim a no-op
+     * instead of stranding escrow or double-refunding the previous holder -
+     * the throw rolls every balance change in this transaction back.
+     */
+    const claimWhere = {
+      id: auctionId,
+      status: 'ACTIVE' as const,
+      currentBid: auction.currentBid,
+      highestBidderId: auction.highestBidderId,
+      expiresAt: { gt: new Date(nowMs) },
+    };
+    const clearProxy = { proxyBidderId: null, proxyCeiling: null };
+
+    /*
+     * A standing proxy only counts when its owner still holds the lead:
+     * only then is part of the ceiling already in escrow. Anything else is
+     * stale and is cleared by whichever bid lands next.
+     */
+    const rivalId =
+      auction.proxyBidderId !== null &&
+      auction.proxyBidderId !== bidderId &&
+      auction.proxyBidderId === auction.highestBidderId &&
+      auction.proxyCeiling !== null
+        ? auction.proxyBidderId
+        : null;
+    const rivalMax = rivalId !== null ? (auction.proxyCeiling ?? 0) : 0;
+
+    /*
+     * Proxy defense, second-price style: the earlier ceiling wins ties, and
+     * the leader answers one minimum raise above the challenger's ceiling,
+     * capped at their own. The challenger's ceiling must be covered by
+     * their balance, so an unfunded maximum can never push the leader's
+     * price up. Nothing leaves the challenger's balance on this path; the
+     * leader's escrow tops up by the difference (guarded - a short balance
+     * forfeits the proxy and the challenger takes the lead below).
+     */
+    let rivalForfeited = false;
+    if (rivalId !== null && rivalMax >= ceiling) {
+      const funds = await tx.user.findUnique({
+        where: { id: bidderId },
+        select: { coins: true },
+      });
+      if ((funds?.coins ?? 0) < ceiling) return { kind: 'insufficient', minimum } as const;
+
+      const defensePrice = Math.min(
+        rivalMax,
+        minNextBid({ startingBid: auction.startingBid, currentBid: ceiling }),
+      );
+      const topUp = await tx.user.updateMany({
+        where: { id: rivalId, coins: { gte: defensePrice - auction.currentBid } },
+        data: {
+          coins: { decrement: defensePrice - auction.currentBid },
+          coinReason: coinReason('auction_bid', auction.id),
+        },
+      });
+      if (topUp.count === 1) {
+        const claimed = await tx.auction.updateMany({
+          where: claimWhere,
+          data: {
+            currentBid: defensePrice,
+            highestBidderId: rivalId,
+            ...clockWrite,
+            // The leader keeps whatever ceiling is left above the new price.
+            ...(rivalMax > defensePrice ? {} : clearProxy),
+          },
+        });
+        if (claimed.count === 0) throw new AuctionRace();
+        await tx.bid.create({ data: { auctionId, bidderId, amount: ceiling } });
+        await tx.bid.create({
+          data: { auctionId, bidderId: rivalId, amount: defensePrice },
+        });
+        return {
+          kind: 'ok',
+          auctionId,
+          amount: ceiling,
+          coinsRemaining: funds?.coins ?? 0,
+          outbidBidderId: null,
+          extended: sniped,
+          defended: true,
+          leadingBid: defensePrice,
+          expiresAt: closesAt,
+        } as const;
+      }
+      rivalForfeited = true;
+    }
+
+    /*
+     * The bidder takes the lead. Against a beaten proxy they pay one
+     * minimum raise above its ceiling (never less than the amount they
+     * typed, never more than their own ceiling). Duplicate copies are
+     * first-class rows, so winning a card already in the collection simply
+     * adds another instance. A bidder raising their own standing bid only
+     * owes the difference - the rest is already escrowed. Everyone else
+     * pays in full up front, and the previous holder is refunded below.
+     */
+    const pay =
+      rivalId !== null && !rivalForfeited
+        ? Math.max(
+            amount,
+            Math.min(
+              ceiling,
+              minNextBid({ startingBid: auction.startingBid, currentBid: rivalMax }),
+            ),
+          )
+        : amount;
+    const movement = escrowMovement({
+      auction,
+      highestBidderId: auction.highestBidderId,
+      bidderId,
+      amount: pay,
+    });
+
+    const debited = await tx.user.updateMany({
+      where: { id: bidderId, coins: { gte: movement.debitBidder } },
+      data: {
+        coins: { decrement: movement.debitBidder },
+        coinReason: coinReason('auction_bid', auction.id),
+      },
+    });
+    if (debited.count === 0) return { kind: 'insufficient', minimum } as const;
+
+    /*
+     * Proxy registration: a ceiling above the paid amount auto-defends
+     * later bids; a ceiling at/below it leaves plain highest-bid-wins. With
+     * no ceiling stated, a proxy the bidder already owns survives unless
+     * this bid reaches it, and any other proxy (beaten or stale) is cleared.
+     */
+    const ownProxy = auction.proxyBidderId === bidderId;
+    const proxyWrite =
+      maxBid !== undefined
+        ? ceiling > pay
+          ? { proxyBidderId: bidderId, proxyCeiling: ceiling }
+          : clearProxy
+        : ownProxy
+          ? (auction.proxyCeiling ?? 0) <= pay
+            ? clearProxy
+            : {}
+          : auction.proxyBidderId !== null
+            ? clearProxy
+            : {};
+    const claimed = await tx.auction.updateMany({
+      where: claimWhere,
+      data: {
+        currentBid: pay,
+        highestBidderId: bidderId,
+        ...clockWrite,
+        ...proxyWrite,
+      },
+    });
+    if (claimed.count === 0) throw new AuctionRace();
+
+    if (movement.refundBidderId !== null && movement.refundAmount > 0) {
+      await tx.user.update({
+        where: { id: movement.refundBidderId },
+        data: {
+          coins: { increment: movement.refundAmount },
+          coinReason: coinReason('auction_refund', auction.id),
+        },
+      });
+    }
+
+    await tx.bid.create({
+      data: { auctionId, bidderId, amount: pay },
+    });
+
+    const after = await tx.user.findUnique({
+      where: { id: bidderId },
+      select: { coins: true },
+    });
+
+    return {
+      kind: 'ok',
+      auctionId,
+      amount: pay,
+      coinsRemaining: after?.coins ?? 0,
+      outbidBidderId: movement.refundBidderId,
+      extended: sniped,
+      defended: false,
+      leadingBid: pay,
+      expiresAt: closesAt,
+    } as const;
+  });
 }
 
 // ---------------------------------------------------------------------------

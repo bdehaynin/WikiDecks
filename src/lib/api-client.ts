@@ -157,6 +157,8 @@ export interface ApiErrorBody {
   available?: string[];
   /** The copy a refusal is about, such as a card that became a favorite. */
   userCardId?: string;
+  /** After a refused bid: the lot as it stands now. */
+  lot?: LotStanding;
 }
 
 /**
@@ -537,6 +539,12 @@ export interface AuctionListing {
   card: AuctionListingCard;
 }
 
+/** Where a lot stands for this player: what every answer to a bid carries. */
+export type LotStanding = Pick<
+  AuctionListing,
+  'id' | 'status' | 'currentBid' | 'highestBidderId' | 'highestBidder' | 'expiresAt' | 'bidsCount'
+> & { isHighestBidder: boolean; hasBid: boolean; myMaxBid: number | null };
+
 export interface BidResult {
   auctionId: string;
   amount: number;
@@ -550,6 +558,8 @@ export interface BidResult {
   leadingBid: number;
   /** The lot's closing time after this bid, anti-sniping included. */
   expiresAt: string;
+  /** Absent when it could not be read back. */
+  lot?: LotStanding;
 }
 
 export interface SettleResult {
@@ -1206,6 +1216,11 @@ export function placeAuctionBid(
       maxBid === undefined ? { auctionId, amount } : { auctionId, amount, maxBid },
     ),
   });
+}
+
+/** Price, leader and clock of one lot: small enough to ask every few seconds. */
+export function getLotStanding(auctionId: string): Promise<{ lot: LotStanding }> {
+  return request<{ lot: LotStanding }>(`/api/auctions/${encodeURIComponent(auctionId)}/live`);
 }
 
 /** Settle expired auctions (one listing, or every due listing). */
