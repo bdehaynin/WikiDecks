@@ -41,6 +41,7 @@ import {
   type PartyState,
   type PartyView,
 } from '@/lib/wiki-battle';
+import { readTurnStates } from '@/lib/server/battle-turns';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { collectionLocks } from '@/lib/server/collection-tools';
 import {
@@ -350,22 +351,22 @@ export async function battleHub(userId: string) {
     }),
   ]);
   // A battle's full record is about 10 kB and the hub reads this every few seconds, so finished
-  // battles send only their winner.
+  // battles send only their winner and running ones only who has to play.
   const live = battles.filter((b) => liveBattle.includes(b.status)).map((b) => b.id);
   const done = battles.filter((b) => b.status === 'completed').map((b) => b.id);
-  const [states, winners] = await Promise.all([
+  const [states, turns, winners] = await Promise.all([
     live.length
       ? prisma.wikiBattle.findMany({
           where: { id: { in: live } },
           select: {
             id: true,
-            state: true,
             expiresAt: true,
             challenger: { select: photoSelect },
             opponent: { select: photoSelect },
           },
         })
       : [],
+    readTurnStates(live),
     done.length
       ? prisma.$queryRaw<Array<{ id: string; winnerId: string | null; counted: boolean }>>`
           SELECT "id", "state"->>'winnerId' AS "winnerId",
@@ -383,7 +384,7 @@ export async function battleHub(userId: string) {
   return {
     battles: battles.map((b) => {
       const running = liveOf.get(b.id);
-      const state = running?.state as unknown as BattleState | undefined;
+      const state = turns.get(b.id);
       const rival = running?.challenger.id === userId ? running.opponent : running?.challenger;
       return {
         id: b.id,

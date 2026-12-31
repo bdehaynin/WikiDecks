@@ -37,7 +37,7 @@ const ROUTES: Record<GroupedRead, (request: Request) => Promise<Response>> = {
   gifts: () => proGifts(),
   recap: (request) => recap(request),
   steps: () => firstSteps(),
-  notices: () => notices(),
+  notices: (request) => notices(request),
   rewards: () => rewards(),
   daily: () => daily(),
   themes: () => themes(),

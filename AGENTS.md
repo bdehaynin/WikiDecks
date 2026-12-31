@@ -370,3 +370,6 @@ One line each, newest last.
   and cut, and select only the fields shown.
 - 2026-12-31: testing patterns on every category of every owned card cost 100 ms of database time at each site load. Group
   and sort first, then test from the top until one passes (`collectSnapshot`).
+- 2026-12-31: lists of battles read each battle's whole record (7 to 14 kB) to show one line: 210 kB for "Recent battles",
+  asked once a minute by every open battle page. Take the needed fields out in the database (`battle-turns.ts`), and keep a list
+  that is the same for everyone with `cachedBoard`.

@@ -8,6 +8,8 @@ import { PLAYER_BACK_EVENT, playerIsAway, watchPlayer } from '@/lib/player-away'
 const IDLE_AFTER_MS = 3 * 60_000;
 /** The quickest a page left open keeps asking: every read wakes the database. */
 const IDLE_INTERVAL_MS = 30_000;
+/** Back on the page this soon after a read, what it shows is still new: no need to ask again. */
+const STILL_NEW_MS = 10_000;
 const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 
 /**
@@ -15,6 +17,7 @@ const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
  * A page left open slows down, and catches up on the next touch.
  * One nobody has touched for a long while stops asking until the player is back.
  * A new interval alone does not ask again: it only moves the next read.
+ * Nor does a glance at another tab or app right after a read.
  * `idleAfterMs`: how long without a touch before it slows, for pages that are
  * watched rather than used.
  */
@@ -47,6 +50,7 @@ export function useVisiblePolling(
       try {
         await task();
       } catch {
+        last.current = null;
         /* The next visible tick retries; callers own error UI. */
       } finally {
         running = false;
@@ -63,6 +67,13 @@ export function useVisiblePolling(
       lastInput = Date.now();
       if (visible()) void tick();
     };
+    const onVisibility = () => {
+      const age = last.current?.task === task ? Date.now() - last.current.at : Infinity;
+      if (!visible() || running || age >= Math.min(intervalMs, STILL_NEW_MS)) return sync();
+      clear();
+      lastInput = Date.now();
+      timer = setTimeout(() => void tick(), intervalMs - age);
+    };
     const onInput = () => {
       const wasIdle = idle();
       lastInput = Date.now();
@@ -72,7 +83,7 @@ export function useVisiblePolling(
     if (since < intervalMs && visible()) timer = setTimeout(() => void tick(), intervalMs - since);
     else void tick();
     for (const name of INPUT_EVENTS) window.addEventListener(name, onInput, { passive: true });
-    document.addEventListener('visibilitychange', sync);
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener(PLAYER_BACK_EVENT, sync);
     window.addEventListener('online', sync);
     window.addEventListener('offline', sync);
@@ -80,7 +91,7 @@ export function useVisiblePolling(
       disposed = true;
       clear();
       for (const name of INPUT_EVENTS) window.removeEventListener(name, onInput);
-      document.removeEventListener('visibilitychange', sync);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener(PLAYER_BACK_EVENT, sync);
       window.removeEventListener('online', sync);
       window.removeEventListener('offline', sync);

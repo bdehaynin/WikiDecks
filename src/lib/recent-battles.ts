@@ -12,7 +12,7 @@
  * `battle-ladder.ts`).
  */
 
-import { battleHighlights } from '@/lib/battle-highlights';
+import { battleHighlights, type HighlightTurn } from '@/lib/battle-highlights';
 import type { BattleState } from '@/lib/wiki-battle';
 
 export interface RecentBattle {
@@ -31,10 +31,18 @@ export interface RecentBattle {
   endedAt: string;
 }
 
+/** What the feed needs of a stored battle, a small part of its record. */
+export interface FinishedBattle {
+  players: Array<{ id: string; username: string; hp: number; maxHp: number }>;
+  history: Array<HighlightTurn & { card: { isSensitive?: boolean } }>;
+  winnerId: string | null;
+  reason: BattleState['reason'];
+}
+
 /** Feed line for one finished battle, or null when it has nothing to show. */
 export function recentBattleLine(
   id: string,
-  state: Pick<BattleState, 'players' | 'history' | 'winnerId' | 'reason'>,
+  state: FinishedBattle,
   endedAt: Date,
 ): RecentBattle | null {
   if (!state.winnerId || !state.reason || state.history.length === 0) return null;

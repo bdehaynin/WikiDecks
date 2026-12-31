@@ -371,7 +371,9 @@ async function queryRankedGuilds(
 /** Return the globally highest-ranked guilds without transferring member collections to the app. */
 export async function listGuilds(search: string): Promise<{ guilds: GuildListEntry[] }> {
   // Browsing lists the game's starter guild too (labelled); boards do not.
-  const rows = await queryRankedGuilds(search, BROWSE_LIMIT, true);
+  const read = () => queryRankedGuilds(search, BROWSE_LIMIT, true);
+  // Without a search the list is the same for everyone and adds up every guild's week.
+  const rows = await (search ? read() : cachedBoard('guild-list', Date.now(), 10_000, read));
   return {
     guilds: rows.map((row) => ({
       id: row.id,

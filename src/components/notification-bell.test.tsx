@@ -106,7 +106,7 @@ describe('NotificationBell sidebar entry', () => {
     expect(refreshed).not.toHaveBeenCalled();
 
     mockedFeed.mockResolvedValue({ notifications: [sale('sale:1'), sale('sale:2')] });
-    fireEvent(document, new Event('visibilitychange'));
+    fireEvent(window, new Event(NOTICES_DUE_EVENT));
     await screen.findByRole('button', { name: /notifications, 2 unread/i });
     expect(refreshed).toHaveBeenCalledTimes(1);
     window.removeEventListener('wikidecks:player-auction-sale', refreshed);
@@ -409,7 +409,7 @@ describe('NotificationBell panel anchoring', () => {
     const later = { ...notifications[0], id: 'duel:2', title: 'Duel challenge from Newcomer' };
     mockedFeed.mockResolvedValue({ notifications: [later, ...notifications] });
     const reads = mockedFeed.mock.calls.length;
-    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => void window.dispatchEvent(new Event(NOTICES_DUE_EVENT)));
     await screen.findByText('Duel challenge from Newcomer');
     expect(mockedFeed.mock.calls.length).toBe(reads + 1);
   });

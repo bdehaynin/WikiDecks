@@ -35,12 +35,15 @@ import { timeAgo } from '@/lib/friends-feed';
 import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { announceUnreadMessages } from '@/lib/unread-messages-event';
+import { chatReadMs } from '@/lib/chat-pace';
+import { serverNow } from '@/lib/server-clock';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
 import { ReportButton } from './report-dialog';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
+import { EarlyLink } from './early-link';
 import { LoadError } from './load-error';
 import { MessagesOutline } from './messages-outline';
 import { NewMessagesButton } from './new-messages-button';
@@ -271,9 +274,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
             <p className="max-w-[16rem] text-xs text-ink-muted">
               Message a friend about a trade, a battle or a lucky pull.
             </p>
-            <Link href="/friends" className="btn-ghost text-xs">
+            <EarlyLink href="/friends" className="btn-ghost text-xs">
               Find friends
-            </Link>
+            </EarlyLink>
           </div>
         )}
       </section>
@@ -382,10 +385,12 @@ function Conversation({
   const onReadRef = useRef(onSent);
   onReadRef.current = onSent;
 
+  const [readMs, setReadMs] = useState(OPEN_POLL_MS);
   const load = useCallback(async () => {
     try {
       const thread = await getThread(userId);
       showLatest(thread.messages);
+      setReadMs(chatReadMs(OPEN_POLL_MS, thread.messages.at(-1)?.createdAt, serverNow()));
       if (!openedRef.current) {
         openedRef.current = true;
         setOpened('yes');
@@ -405,7 +410,7 @@ function Conversation({
     }
   }, [userId, showLatest]);
 
-  useVisiblePolling(load, OPEN_POLL_MS);
+  useVisiblePolling(load, readMs);
 
   async function loadEarlier() {
     const first = messages[0];
@@ -464,6 +469,8 @@ function Conversation({
       // The next message may already be half typed.
       setDraft((now) => (now.trim() === content ? '' : now));
       atEndRef.current = true;
+      // An answer may come soon.
+      setReadMs(OPEN_POLL_MS);
       setMessages((current) => mergeChat(current, [result.message]));
       onSent();
     } catch (cause) {
@@ -502,6 +509,7 @@ function Conversation({
         </button>
         <h2 className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
           <Link
+            prefetch={false}
             href={`/profile?userId=${encodeURIComponent(userId)}`}
             className="flex items-center gap-2 hover:text-ink-accent"
           >

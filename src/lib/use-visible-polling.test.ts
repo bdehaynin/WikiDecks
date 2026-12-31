@@ -148,3 +148,37 @@ it('stops on a page nobody has touched for a long while, until the mouse moves',
   });
   expect(task).toHaveBeenCalledTimes(before + 3);
 });
+it('does not ask again after a glance at another tab, and keeps the rhythm', async () => {
+  const task = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useVisiblePolling(task, 45_000));
+  const look = async (awayMs: number) => {
+    act(() => {
+      hidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(awayMs);
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+  await act(async () => {});
+  await look(4_000);
+  expect(task).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(41_000);
+  });
+  expect(task).toHaveBeenCalledTimes(2);
+  await look(12_000);
+  expect(task).toHaveBeenCalledTimes(3);
+});
+it('asks again on return when the last read failed', async () => {
+  const task = vi.fn().mockRejectedValue(new Error('offline'));
+  renderHook(() => useVisiblePolling(task, 45_000));
+  await act(async () => {});
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(task).toHaveBeenCalledTimes(2);
+});

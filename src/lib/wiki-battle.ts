@@ -291,9 +291,17 @@ export function battleReadMs(
   return againstBot && !view.pending?.openedAt ? QUIET_READ_MS : OWN_MOVE_READ_MS;
 }
 
+/** The part of a battle that says who has to play and who won (see `readTurnStates`). */
+export interface TurnState {
+  players: Array<{ id: string; deck: { length: number } }>;
+  pending: { attackerId: string } | null;
+  turnUserId: string | null;
+  winnerId: string | null;
+}
+
 /** Whether a live battle waits for this player: to answer, lock a deck, attack or defend. */
-export function owesMove(status: string, state: BattleState, userId: string): boolean {
-  if (status === 'pending') return state.players[1].id === userId;
+export function owesMove(status: string, state: TurnState, userId: string): boolean {
+  if (status === 'pending') return state.players[1]?.id === userId;
   if (status === 'deck_selection') {
     return state.players.some((player) => player.id === userId && player.deck.length === 0);
   }

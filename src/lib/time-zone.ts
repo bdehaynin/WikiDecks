@@ -5,6 +5,18 @@
  * their own evening.
  */
 
+/** Carries the browser's zone on the bell's read (see `lib/server/presence.ts`). */
+export const TIME_ZONE_HEADER = 'x-time-zone';
+
+/** "Asia/Tokyo", or null when the browser does not say. */
+export function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The zone when it is a real IANA name this server knows ("Asia/Tokyo"), else null. */
 export function validTimeZone(value: unknown): string | null {
   if (typeof value !== 'string' || value.length === 0 || value.length > 64) return null;

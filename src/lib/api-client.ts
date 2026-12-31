@@ -14,6 +14,7 @@
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
 import { noteServerDate } from '@/lib/server-clock';
+import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -260,6 +261,12 @@ const readGroup = (names: GroupedRead[]) => request<GroupedAnswers>(groupPath(na
 const askTogether = createReadGroup(readGroup);
 const takeEarly = createEarlyGroup(readGroup);
 
+/** The bell's read also marks the player as online, and keeps their time zone for reminders. */
+function zoneHeader(path: string): Record<string, string> {
+  const zone = /notifications$|[=,]notices\b/.test(path) ? browserTimeZone() : null;
+  return zone ? { [TIME_ZONE_HEADER]: zone } : {};
+}
+
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
 const VERY_BUSY =
@@ -277,7 +284,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
       ...init,
       // Never let a cached response show a stale balance or collection.
       cache: 'no-store',
-      headers: { Accept: 'application/json', ...init?.headers },
+      headers: { Accept: 'application/json', ...zoneHeader(input), ...init?.headers },
     });
   } catch {
     // Status 0 marks "the request never completed" (offline, DNS failure), as
@@ -2105,17 +2112,6 @@ export function sendDirectMessage(
 /** Latest conversation per partner, newest first. */
 export function listThreads(): Promise<{ threads: MessageThreadView[] }> {
   return request<{ threads: MessageThreadView[] }>('/api/messages/threads');
-}
-
-/**
- * Stamp presence (drives friend online status), with the browser's time zone so
- * reminders reach the player in their own evening. Fire-and-forget.
- */
-export function sendHeartbeat(timeZone?: string): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>('/api/presence/heartbeat', {
-    method: 'POST',
-    ...(timeZone ? { body: JSON.stringify({ timeZone }) } : {}),
-  });
 }
 
 // ---------------------------------------------------------------------------

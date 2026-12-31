@@ -12,7 +12,6 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
   ArrowLeftRight,
   Award,
@@ -33,6 +32,7 @@ import {
 } from 'lucide-react';
 
 import type { FeedNotification } from '@/lib/api-client';
+import { EarlyLink } from './early-link';
 import { cn } from '@/lib/cn';
 import { timeAgo } from '@/lib/friends-feed';
 import {
@@ -180,7 +180,7 @@ export function NotificationRows({
         const fresh = isUnread(item, seen, readIds);
         return (
           <li key={item.id}>
-            <Link
+            <EarlyLink
               href={item.href}
               onClick={() => onOpen(item)}
               className={cn(
@@ -235,7 +235,7 @@ export function NotificationRows({
                 />
               ) : null}
               {fresh ? <span className="sr-only">Unread</span> : null}
-            </Link>
+            </EarlyLink>
           </li>
         );
       })}
