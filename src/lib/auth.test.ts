@@ -18,6 +18,7 @@ import {
   SESSION_RECHECK_MS,
 } from './auth';
 import { hashPassword } from './auth/password';
+import { forgetAccount } from './server/account-check';
 import { forgetSuspended } from './server/suspended-now';
 import { isNeutralUsername, neutralUsernames } from './neutral-username';
 import { parseUsername } from './username';
@@ -268,6 +269,7 @@ describe('session check', () => {
     signedInAt,
     checkedAt: Date.now() - SESSION_RECHECK_MS - 1,
   });
+  beforeEach(() => forgetAccount('u-1'));
   const account = (sessionsValidFrom: Date | null) =>
     mockedFind.mockResolvedValue({ username: 'new', avatar: null, sessionsValidFrom } as never);
 
@@ -280,8 +282,27 @@ describe('session check', () => {
   it('keeps a valid session and refreshes the name', async () => {
     account(null);
     await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1', username: 'new' });
+    forgetAccount('u-1');
     account(new Date(signedInAt - 1));
     await expect(jwt({ token: stale() })).resolves.toMatchObject({ id: 'u-1' });
+  });
+
+  it('looks once for all the requests of a player who stays on a page', async () => {
+    account(null);
+    const tokens = await Promise.all([1, 2, 3].map(() => jwt({ token: stale() })));
+    await jwt({ token: stale() });
+    expect(mockedFind).toHaveBeenCalledTimes(1);
+    expect(tokens[0]).toMatchObject({ username: 'new' });
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
+    try {
+      await jwt({ token: stale() });
+      expect(mockedFind).toHaveBeenCalledTimes(2);
+      // A player who just changed their name is read again at once.
+      await jwt({ token: stale(), trigger: 'update' });
+      expect(mockedFind).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ends sessions from before a password reset, and those that carry no date', async () => {

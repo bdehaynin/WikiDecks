@@ -8,9 +8,28 @@
  * the caller" question has exactly one answer in the codebase.
  */
 
-import { getServerSession } from 'next-auth';
+import { getServerSession, type Session } from 'next-auth';
+import { headers } from 'next/headers';
 
 import { authOptions, type SessionUser } from '@/lib/auth';
+
+/** Sessions being read right now, by the cookies that carry them. */
+const reading = new Map<string, Promise<Session | null>>();
+
+/**
+ * The caller's session. A grouped request asks up to ten times at once: they
+ * share one reading, which is forgotten as soon as it is done.
+ */
+async function readSession(): Promise<Session | null> {
+  const cookies = (await headers()).get('cookie');
+  if (!cookies) return getServerSession(authOptions);
+  let session = reading.get(cookies);
+  if (!session) {
+    session = getServerSession(authOptions).finally(() => reading.delete(cookies));
+    reading.set(cookies, session);
+  }
+  return session;
+}
 
 /**
  * The signed-in user, or `null`.
@@ -21,7 +40,7 @@ import { authOptions, type SessionUser } from '@/lib/auth';
  */
 export async function getCurrentUser(): Promise<SessionUser | null> {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await readSession();
     return session?.user ?? null;
   } catch (error) {
     // A misconfigured NEXTAUTH_SECRET throws here. Returning null keeps public

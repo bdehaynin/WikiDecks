@@ -42,6 +42,7 @@ import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { neutralUsernames } from '@/lib/neutral-username';
 import { sameUsername } from '@/lib/username';
 import { isSuspended, suspensionCode } from '@/lib/moderation';
+import { lookAtAccount, SESSION_RECHECK_MS } from '@/lib/server/account-check';
 import { claimGuestPackFromCookies } from '@/lib/server/guest-pack-claim';
 import { isSuspendedNow } from '@/lib/server/suspended-now';
 import { googleSignupSource } from '@/lib/server/visits';
@@ -238,8 +239,7 @@ declare module 'next-auth/jwt' {
   }
 }
 
-/** How long a session is trusted before the account is looked at again. */
-export const SESSION_RECHECK_MS = 5 * 60 * 1000;
+export { SESSION_RECHECK_MS };
 
 export const authOptions: NextAuthOptions = {
   // NextAuth v4 derives the expected origin from this. It is required (not
@@ -420,17 +420,15 @@ export const authOptions: NextAuthOptions = {
       if (await isSuspendedNow(token.id)) throw new Error('Session ended: account suspended.');
       const now = Date.now();
       if (trigger !== 'update' && now - (token.checkedAt ?? 0) < SESSION_RECHECK_MS) return token;
-      let row;
+      let look;
       try {
-        row = await prisma.user.findUnique({
-          where: { id: token.id },
-          select: { username: true, avatar: true, sessionsValidFrom: true },
-        });
+        look = await lookAtAccount(token.id, { fresh: trigger === 'update' });
       } catch (error) {
         // A database hiccup must not sign everybody out.
         console.error('[auth] session check failed:', error);
         return token;
       }
+      const { row } = look;
       // Throwing is how NextAuth v4 ends a session: it clears the cookie.
       if (!row) throw new Error('Session ended: the account no longer exists.');
       if (row.sessionsValidFrom && row.sessionsValidFrom.getTime() > (token.signedInAt ?? 0)) {
@@ -438,7 +436,7 @@ export const authOptions: NextAuthOptions = {
       }
       token.username = row.username;
       token.avatar = row.avatar;
-      token.checkedAt = now;
+      token.checkedAt = look.at;
       return token;
     },
 

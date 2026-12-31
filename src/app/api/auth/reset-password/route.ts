@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { hashPassword, PASSWORD_MAX_LENGTH, validatePasswordStrength } from '@/lib/auth/password';
+import { forgetAccount } from '@/lib/server/account-check';
 import { consumeAuthToken, isWellFormedToken } from '@/lib/server/auth-tokens';
 import { authTokenIpLimiter, loginEmailLimiter } from '@/lib/server/shared-rate-limit';
 import { readBody } from '@/lib/server/read-body';
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
     // A signed-out device stops getting the player's alerts too.
     prisma.webPushSubscription.deleteMany({ where: { userId: claim.userId } }),
   ]);
+  forgetAccount(claim.userId);
 
   // Wrong guesses usually come before a reset: the new password works at once.
   await loginEmailLimiter.clear(`email:${claim.email.toLowerCase()}`);

@@ -378,3 +378,6 @@ One line each, newest last.
 - 2027-01-01: an answer kept by Vercel's network carries the date it was made, so the pack timer read it as a wrong device clock and
   ran up to 5 minutes off. Add the `Age` header to that date (`noteServerDate`). A new list that is the same for everyone uses
   `sameForEveryone()`; never put it on an answer that depends on the player.
+- 2027-01-01: a sign-in older than five minutes was checked in the database on every request, up to ten times in a grouped
+  one, because only a page load can rewrite its cookie. Test requests with a cookie checked long ago too, and keep such
+  a check in memory (`account-check.ts`).
