@@ -1,5 +1,6 @@
 import { battleHttp, battleActionSchema } from '@/lib/server/wiki-battle-http';
 import { battleAction } from '@/lib/server/wiki-battles';
+import { battlePushText } from '@/lib/server/battle-push';
 import { sendWebPush } from '@/lib/server/web-push';
 import { isBotUser, runBotTurns } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
@@ -45,19 +46,12 @@ export async function PATCH(request: Request, context: Context) {
       (input.action === 'submit_deck' && view.status === 'active')
     ) {
       await sendWebPush(other.id, {
-        title: view.status === 'completed' ? 'Battle finished' : 'Your battle has updated',
-        body:
-          view.status === 'completed'
-            ? 'Open the battle to see the result and rewards.'
-            : input.action === 'submit_attack'
-              ? 'Your opponent attacked. Answer the quiz to defend.'
-              : view.status === 'deck_selection'
-                ? 'Open the battle to choose your deck.'
-                : view.turnUserId === other.id
-                  ? 'It is your turn to attack.'
-                  : input.action === 'submit_deck'
-                    ? 'Both decks are ready. Your opponent attacks first.'
-                    : 'Your attack was answered. It is their turn now.',
+        ...battlePushText({
+          action: input.action,
+          status: view.status,
+          rival: view.players.find((p) => p.id === userId)!.username,
+          yourTurn: view.turnUserId === other.id,
+        }),
         url: `/battle/${view.id}`,
         tag: `battle:${view.id}:${view.history.length}:${input.action}`,
       });

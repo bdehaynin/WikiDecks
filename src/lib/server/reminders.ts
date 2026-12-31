@@ -101,7 +101,7 @@ function eveningStreakRun(timeZone: string | null | undefined, now: Date): boole
 
 /**
  * When a streak ends, on the player's own clock: "9 AM on Friday". The day has its name, never
- * "tonight" or "in 13 hours": an email may be opened long after it was sent.
+ * "tonight" or "in 13 hours": a reminder may be read long after it was sent.
  */
 function streakDeadline(ends: Date, timeZone: string | null | undefined): string {
   const known = timeZone && localHour(ends, timeZone) !== null ? timeZone : null;
@@ -131,6 +131,18 @@ export function streakEmail(
     body: `Check in before ${streakDeadline(ends, timeZone)} to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.`,
     cta: 'Check in now',
     path: '/pack',
+  };
+}
+
+/** The same reminder for a phone, which shows little text; exported for tests. */
+export function streakPush(
+  days: number,
+  ends: Date,
+  timeZone: string | null | undefined,
+): { title: string; body: string } {
+  return {
+    title: `Keep your ${days}-day streak`,
+    body: `Check in before ${streakDeadline(ends, timeZone)}. It takes one tap.`,
   };
 }
 
@@ -316,9 +328,6 @@ async function remindStreaks(
   );
   const devices = await pushDevices(due.map((user) => user.id));
   const dayKey = today.toISOString().slice(0, 10);
-  // Midnight UTC is the morning in Asia and the afternoon in America: the push says how long is left.
-  const hours = Math.max(1, Math.round((today.getTime() + DAY_MS - now.getTime()) / 3_600_000));
-  const left = hours === 1 ? 'an hour' : `${hours} hours`;
   const ends = new Date(today.getTime() + DAY_MS);
   return remindEach(due, 'STREAK', stopAt, (user) => {
     const days = user.dailyStreak;
@@ -328,11 +337,7 @@ async function remindStreaks(
       dayKey,
       devices.has(user.id),
       streakEmail(days, ends, user.timeZone),
-      {
-        title: `Your ${days}-day streak ends in about ${left}`,
-        body: 'Check in before then to keep it.',
-        tag: `streak:${dayKey}`,
-      },
+      { ...streakPush(days, ends, user.timeZone), tag: `streak:${dayKey}` },
       Math.max(60, Math.floor((today.getTime() + DAY_MS - now.getTime()) / 1000)),
     );
   });
@@ -414,19 +419,15 @@ async function remindFreePacks(
       limitsForUser(user).freePackCooldownMs,
     ).available;
     if (packs < 1) return false;
-    const label = packs === 1 ? '1 free pack is' : `${packs} free packs are`;
+    const content = freePackEmail(packs);
     return remind(
       user,
       'FREE_PACK',
       // One reminder per absence: a new visit moves lastSeenAt.
       user.lastSeenAt.toISOString(),
       devices.has(user.id),
-      freePackEmail(packs),
-      {
-        title: `${label} ready`,
-        body: 'Open them to see which articles you pull next.',
-        tag: 'free-packs',
-      },
+      content,
+      { title: content.heading, body: content.body, tag: 'free-packs' },
     );
   });
 }

@@ -353,6 +353,6 @@ One line each, newest last.
 - 2026-12-31: 1,000 open lot pages asking for the price every 2 s kept two servers so busy that a bid took 4 s. Live data
   many players watch is sent to them by one shared reader per server (`lot-watch.ts`, `useLotStream`), never asked for by
   each page on a short timer. Run `vacuum` between local load tests, and check the build passed before trusting a result.
-- 2026-12-31: the streak email said the streak ends "about 13 hours after this email was sent", which nobody would say.
-  An email may be opened late: name the day and time on the player's clock ("before 9 AM on Friday"), and read
+- 2026-12-31: the streak reminder said the streak ends "about 13 hours after this email was sent", which nobody would say.
+  It may be read late: name the day and time on the player's clock ("before 9 AM on Friday"), and read
   every variant aloud.

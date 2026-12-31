@@ -18,6 +18,7 @@ import {
   reminderDue,
   streakBreaksTonight,
   streakEmail,
+  streakPush,
   streakRun,
 } from './reminders';
 
@@ -197,7 +198,7 @@ describe('sold email', () => {
   });
 });
 
-describe('reminder emails', () => {
+describe('reminder texts', () => {
   const ends = new Date('2027-01-01T00:00:00Z'); // A Friday.
 
   it('names the day and time the streak ends, so an email opened late stays true', () => {
@@ -206,6 +207,13 @@ describe('reminder emails', () => {
     );
     expect(streakEmail(2, ends, 'America/New_York').body).toContain('before 7 PM on Thursday to');
     expect(streakEmail(2, ends, 'Asia/Kolkata').body).toContain('before 5:30 AM on Friday to');
+  });
+
+  it('says it in a few words on a phone', () => {
+    expect(streakPush(2, ends, 'Asia/Tokyo')).toEqual({
+      title: 'Keep your 2-day streak',
+      body: 'Check in before 9 AM on Friday. It takes one tap.',
+    });
   });
 
   it('gives midnight to the evening before it, and says UTC when the zone is unknown', () => {

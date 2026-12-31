@@ -30,8 +30,8 @@ export async function POST(request: Request) {
     // The opponent already heard about a challenge that was still waiting, or sent it.
     if (result.waiting) return { id: result.id };
     await sendWebPush(body.opponentId, {
-      title: 'Battle challenge',
-      body: 'You have a new battle challenge. Accept, then choose your deck.',
+      title: 'Someone challenged you to a battle',
+      body: 'Accept it, then choose your deck.',
       url: `/battle/${result.id}`,
       tag: `battle-invite:${result.id}`,
     });
