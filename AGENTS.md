@@ -350,3 +350,6 @@ One line each, newest last.
   bid at the same moment as 20 rivals froze every page for up to 5 s (deadlock). For a row many players fight over, answer
   the beaten ones before any lock, lock that row first with the value they saw in the `WHERE`, then the players by id
   (`bidOnce`).
+- 2026-12-31: 1,000 open lot pages asking for the price every 2 s kept two servers so busy that a bid took 4 s. Live data
+  many players watch is sent to them by one shared reader per server (`lot-watch.ts`, `useLotStream`), never asked for by
+  each page on a short timer. Run `vacuum` between local load tests, and check the build passed before trusting a result.

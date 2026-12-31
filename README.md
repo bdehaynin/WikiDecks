@@ -363,7 +363,8 @@ wiki-masters-english/
 │   │       ├── stripe/webhook/     Grant coins + PRO (signature-verified)
 │   │       ├── auctions/           GET board; POST: list a copy (tier-capped)
 │   │       ├── auctions/bid/       Escrowed bids + proxy ceilings (anti-sniping)
-│   │       ├── auctions/[id]/live/ Price, leader and clock of one lot (open lot pages)
+│   │       ├── auctions/[id]/live/ Price, leader and clock of one lot (when the stream is off)
+│   │       ├── auctions/stream/    Live prices for the lots on screen (server-sent events)
 │   │       ├── auctions/settle/    Close expired listings, credit sellers
 │   │       ├── auctions/cancel/    Withdraw an unbid listing
 │   │       ├── auctions/create/    Listing alias for trading clients
@@ -860,7 +861,7 @@ meet `startingBid`; later bids must raise by at least +1 and +5%, whichever
 demands more. An optional `maxBid` registers a proxy ceiling that
 auto-defends later bids up to that amount (you only ever pay the minimum to
 lead). The top bidder can raise their own bid and pays only the difference; with
-`amount` at the current price, `maxBid` changes just their ceiling. A bid in the last 10 seconds extends the clock a minute out
+`amount` at the current price, `maxBid` changes just their ceiling. A bid in the last 30 seconds puts the clock back to one minute
 (anti-sniping); the result reports `extended` and `proxyDefended`. `201` on
 success; `402` for insufficient wikicoins, `409` when too low (`minimum` in
 the body), outpaced (`OUTPACED` - the board moved mid-bid), or a malformed

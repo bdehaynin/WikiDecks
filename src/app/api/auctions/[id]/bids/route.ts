@@ -12,8 +12,8 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
 import { prisma } from '@/lib/prisma';
+import { lotBids } from '@/lib/server/lot-bids';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,38 +38,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Auction not found.' }, { status: 404 });
     }
 
-    const bids = await prisma.bid.findMany({
-      where: { auctionId },
-      select: {
-        id: true,
-        amount: true,
-        createdAt: true,
-        bidder: {
-          select: {
-            id: true,
-            username: true,
-            avatarCardId: true,
-            avatarFocalX: true,
-            avatarFocalY: true,
-            avatarFrame: true,
-            avatarCard: { select: avatarCardSelect },
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return NextResponse.json({
-      auctionId,
-      bids: bids.map((bid) => ({
-        id: bid.id,
-        amount: bid.amount,
-        bidder: bid.bidder.username,
-        bidderId: bid.bidder.id,
-        avatarCard: toAvatarCardView(bid.bidder),
-        createdAt: bid.createdAt.toISOString(),
-      })),
-    });
+    return NextResponse.json({ auctionId, bids: await lotBids(auctionId) });
   } catch (error) {
     console.error('[auctions/bids] failed:', error);
     return NextResponse.json({ error: 'Could not load the bids.' }, { status: 500 });

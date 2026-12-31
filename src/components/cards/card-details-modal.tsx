@@ -64,6 +64,7 @@ import {
   type AuctionBidView,
   type PriceHistory,
 } from '@/lib/api-client';
+import { NEWEST_BIDS_SENT } from '@/lib/auctions/live';
 import { getArtworkOverride } from '@/lib/artwork-overrides';
 import { formatBidTime, formatWikicoins } from '@/lib/format';
 import {
@@ -1139,6 +1140,22 @@ export function CardDetailsModal({
 }
 
 /**
+ * The history on screen with the newest bids on top; null when a bid could be
+ * missing between the two, or the one that set this price.
+ */
+function joinBids(
+  shown: AuctionBidView[] | null,
+  newest: AuctionBidView[],
+  price: number | undefined,
+): AuctionBidView[] | null {
+  if (price && !newest.some((bid) => bid.amount === price)) return null;
+  if (newest.length < NEWEST_BIDS_SENT) return newest;
+  const ids = new Set(newest.map((bid) => bid.id));
+  if (!shown?.some((bid) => ids.has(bid.id))) return null;
+  return [...newest, ...shown.filter((bid) => !ids.has(bid.id))];
+}
+
+/**
  * Chronological bid history for one listing, newest first.
  *
  * Bid rows are the escrow audit trail, so the table reads them directly:
@@ -1147,17 +1164,28 @@ export function CardDetailsModal({
 export function AuctionBidHistory({
   auctionId,
   refreshKey,
+  newest,
 }: {
   auctionId: string;
   /** Changes whenever the listing's price moves, so a new bid shows up at once. */
   refreshKey?: number;
+  /** The newest bids, when they came with the new price: no need to ask for them. */
+  newest?: AuctionBidView[];
 }) {
   const [read, setRead] = useState<{ auctionId: string; bids: AuctionBidView[] } | null>(null);
   const [failed, setFailed] = useState(false);
   // A new bid adds a line to the list on screen: it never goes back to "Loading".
   const bids = read?.auctionId === auctionId ? read.bids : null;
 
+  const bidsRef = useRef(bids);
+  bidsRef.current = bids;
+
   useEffect(() => {
+    const whole = newest && joinBids(bidsRef.current, newest, refreshKey);
+    if (whole) {
+      setRead({ auctionId, bids: whole });
+      return;
+    }
     let cancelled = false;
     setFailed(false);
     void getAuctionBids(auctionId).then(
@@ -1171,7 +1199,7 @@ export function AuctionBidHistory({
     return () => {
       cancelled = true;
     };
-  }, [auctionId, refreshKey]);
+  }, [auctionId, refreshKey, newest]);
 
   return (
     <section aria-label="Bid history" className="border-t border-surface-border pt-3">

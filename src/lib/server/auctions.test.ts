@@ -667,6 +667,19 @@ describe('placeBid anti-sniping', () => {
     expect(extended).toBeLessThanOrEqual(Date.now() + 60_000);
   });
 
+  it('counts the last 30 seconds as the end, and nothing before', async () => {
+    for (const [left, extended] of [
+      [29_000, true],
+      [31_000, false],
+    ] as const) {
+      tx.auction.findUnique.mockResolvedValue({
+        ...liveAuction(),
+        expiresAt: new Date(Date.now() + left),
+      });
+      expect(await placeBid('a-1', 'u-me', 150)).toMatchObject({ kind: 'ok', extended });
+    }
+  });
+
   it('leaves the clock alone outside the window', async () => {
     tx.auction.findUnique.mockResolvedValue(liveAuction());
     const result = await placeBid('a-1', 'u-me', 150);

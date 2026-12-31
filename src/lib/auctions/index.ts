@@ -53,9 +53,10 @@ export const AUCTION_MAX_DURATION_HOURS = 168;
 
 /**
  * Anti-sniping: a valid bid landing this close to the clock extends the
- * listing instead of ending it mid-click.
+ * listing instead of ending it mid-click. Owner's rule (2026-12-31): a bid in
+ * the last 30 seconds puts the clock back to one minute.
  */
-export const SNIPE_WINDOW_MS = 10_000;
+export const SNIPE_WINDOW_MS = 30_000;
 
 /** Closing time granted by an anti-sniping extension, from the bid moment. */
 export const SNIPE_EXTENSION_MS = 60_000;
