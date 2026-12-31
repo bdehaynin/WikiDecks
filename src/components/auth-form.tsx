@@ -356,11 +356,21 @@ export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
         {isRegister ? (
           <p className="text-[11px] leading-relaxed text-ink-muted">
             By creating an account you accept the{' '}
-            <Link href="/legal/terms" target="_blank" className="text-ink-accent hover:underline">
+            <Link
+              href="/legal/terms"
+              prefetch={false}
+              target="_blank"
+              className="text-ink-accent hover:underline"
+            >
               Terms
             </Link>{' '}
             and acknowledge the{' '}
-            <Link href="/legal/privacy" target="_blank" className="text-ink-accent hover:underline">
+            <Link
+              href="/legal/privacy"
+              prefetch={false}
+              target="_blank"
+              className="text-ink-accent hover:underline"
+            >
               Privacy Policy
             </Link>
             .

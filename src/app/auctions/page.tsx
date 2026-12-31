@@ -1,6 +1,8 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
-import { MarketplaceView } from '@/components/marketplace-view';
+import { MarketplaceFromAddress } from '@/components/marketplace-view';
+import { MarketplaceOutline } from '@/components/marketplace-outline';
 
 export const metadata: Metadata = {
   title: 'Auction House',
@@ -12,21 +14,16 @@ export const metadata: Metadata = {
  * refreshes after every bid, so - like the collection screen - it renders a
  * client component inside a static shell rather than fetching on the server.
  */
-export default async function AuctionsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const params = await searchParams;
-  const initialSearch = typeof params.q === 'string' ? params.q.trim().slice(0, 512) : '';
-
+export default function AuctionsPage() {
   return (
     <div className="space-y-6 [&:has([data-lot-page])>header]:hidden">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
       </header>
 
-      <MarketplaceView initialSearch={initialSearch} />
+      <Suspense fallback={<MarketplaceOutline />}>
+        <MarketplaceFromAddress />
+      </Suspense>
     </div>
   );
 }

@@ -42,6 +42,7 @@ import { ReportButton } from './report-dialog';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { LoadError } from './load-error';
+import { MessagesOutline } from './messages-outline';
 import { NewMessagesButton } from './new-messages-button';
 import { useToast } from './toast-provider';
 import { useStayAtEnd } from './use-stay-at-end';
@@ -157,14 +158,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     if (window.matchMedia?.('(min-width: 1024px)').matches) setActiveId((now) => now ?? latest);
   }, [latest]);
 
-  if (status === 'loading') {
-    return (
-      <div className="panel flex h-48 items-center justify-center" aria-busy="true">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
-        <span className="sr-only">Checking your session</span>
-      </div>
-    );
-  }
+  if (status === 'loading') return <MessagesOutline />;
 
   if (!session?.user) {
     return (
@@ -598,4 +592,13 @@ function Conversation({
       </form>
     </section>
   );
+}
+
+/**
+ * The view as its address asks (`?with=<userId>`).
+ * Read in the browser, so the page is built once and answered from the network edge near the
+ * player. Needs a <Suspense> above it, whose fallback is this view's own loading outline.
+ */
+export function MessagesFromAddress() {
+  return <MessagesView initialWith={useSearchParams().get('with')?.trim() || null} />;
 }

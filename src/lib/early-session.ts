@@ -1,4 +1,5 @@
 import { jsonLdScript } from './card-seo';
+import { groupPath, type GroupedRead } from './grouped-requests';
 
 /**
  * Runs in the page's head. Every page waits to know who is signed in before it asks for its own
@@ -18,4 +19,9 @@ export const EARLY_SESSION_SCRIPT = `(function(){var f=window.fetch;if(!f)return
  */
 export function askEarlyScript(url: string): string {
   return `window.__askEarly&&__askEarly(${jsonLdScript(url)})`;
+}
+
+/** The same for the small reads the page is about to make together (see `createEarlyGroup`). */
+export function askGroupEarlyScript(names: readonly GroupedRead[]): string {
+  return `if(window.__askEarly){${askEarlyScript(groupPath(names))};window.__earlyGroup=[${jsonLdScript(names)},Date.now()]}`;
 }

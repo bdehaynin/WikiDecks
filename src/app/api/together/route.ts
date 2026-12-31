@@ -9,6 +9,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { GET as achievements } from '@/app/api/achievements/route';
 import { GET as rewards } from '@/app/api/achievements/summary/route';
 import { GET as bids } from '@/app/api/auctions/bids/route';
 import { GET as auctions } from '@/app/api/auctions/route';
@@ -21,6 +22,7 @@ import { GET as friends } from '@/app/api/friends/route';
 import { GET as proGifts } from '@/app/api/gifts/pro/route';
 import { GET as notices } from '@/app/api/notifications/route';
 import { GET as themes } from '@/app/api/packs/rotation/me/route';
+import { GET as quests } from '@/app/api/quests/route';
 import { GET as recap } from '@/app/api/recap/route';
 import { GET as settings } from '@/app/api/user/settings/route';
 import { GROUPED_READS, parseGroupedReads, type GroupedRead } from '@/lib/grouped-requests';
@@ -43,6 +45,8 @@ const ROUTES: Record<GroupedRead, (request: Request) => Promise<Response>> = {
   bids: (request) => bids(request),
   friends: (request) => friends(request),
   feed: () => feed(),
+  achievements: () => achievements(),
+  quests: () => quests(),
 };
 
 export async function GET(request: Request) {

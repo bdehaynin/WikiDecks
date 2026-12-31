@@ -1,6 +1,8 @@
 import { CORE_THEMED_PACKS, CORE_THEMED_PACKS_ON_SALE } from '@/lib/packs/themed';
 import { BOOSTERS_PATH } from '@/lib/api-client';
-import { askEarlyScript } from '@/lib/early-session';
+import { askEarlyScript, askGroupEarlyScript } from '@/lib/early-session';
+import type { GroupedRead } from '@/lib/grouped-requests';
+import { isRecapSeason } from '@/lib/season-recap';
 import { rotatingPacksOnSale } from '@/lib/packs/rotation';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
 
@@ -23,6 +25,19 @@ export const metadata = {
   title: 'Packs',
   description: 'Open packs of cards made from Wikipedia articles.',
 };
+
+/** The small reads the page and its frame make as soon as the player is known. */
+const FIRST_READS: GroupedRead[] = [
+  'balance',
+  'settings',
+  'tags',
+  'gifts',
+  'steps',
+  'notices',
+  'rewards',
+  'daily',
+  'themes',
+];
 
 /** The ladder cards are graded on now; null falls back to the fixed one in `lib/cards/rarity`. */
 async function activeRarityThresholds() {
@@ -53,7 +68,14 @@ export default async function PackPage() {
     // stage's last row, the pack counter: the stage stops above it while it shows.
     <div className="group/packs flex min-h-[calc(100dvh-8.5rem)] flex-col xl:[html[data-season=holidays]_&]:min-h-[calc(100dvh-10.5rem)]">
       {/* The app opens here, and a pack only opens once their number is known: ask for it early. */}
-      <script dangerouslySetInnerHTML={{ __html: askEarlyScript(BOOSTERS_PATH) }} />
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `${askEarlyScript(BOOSTERS_PATH)};${askGroupEarlyScript([
+            ...FIRST_READS,
+            ...(isRecapSeason(new Date()) ? (['recap'] as const) : []),
+          ])}`,
+        }}
+      />
       <FirstSteps page="pack" />
       <PackHelpProvider>
         {/* The panel keeps one size while a pack is picked, opened and revealed. Its rows are the

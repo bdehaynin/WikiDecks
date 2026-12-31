@@ -202,6 +202,17 @@ describe('MarketplaceView tabs', () => {
     );
   });
 
+  it('asks to close lots only when the board says some are due', async () => {
+    const { unmount } = render(<MarketplaceView />);
+    await waitFor(() => expect(mockedList).toHaveBeenCalled());
+    await screen.findByRole('tab', { name: 'Market' });
+    expect(mockedSettle).not.toHaveBeenCalled();
+    unmount();
+    mockedList.mockResolvedValue({ auctions: [], lotsDue: true });
+    render(<MarketplaceView />);
+    await waitFor(() => expect(mockedSettle).toHaveBeenCalledTimes(1));
+  });
+
   it('renders the five section tabs with live counts', async () => {
     render(<MarketplaceView />);
     await screen.findByRole('tab', { name: 'Market' });

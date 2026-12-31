@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Swords } from 'lucide-react';
 
 import { timeAgo } from '@/lib/friends-feed';
+import { request } from '@/lib/api-client';
 import type { RecentBattle } from '@/lib/recent-battles';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
@@ -23,15 +24,12 @@ export function RecentBattlesPanel({ selfId = null }: { selfId?: string | null }
   const [battles, setBattles] = useState<RecentBattle[] | null>(null);
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/api/battles/recent', { cache: 'no-store' });
-      if (!response.ok) return;
-      const body = (await response.json()) as { battles: RecentBattle[] };
-      setBattles(body.battles);
+      setBattles((await request<{ battles: RecentBattle[] }>('/api/battles/recent')).battles);
     } catch {
       // Keep the last list: the feed is a nice-to-have.
     }
   }, []);
-  useVisiblePolling(load, 30_000);
+  useVisiblePolling(load, 60_000);
   // The player's own battles are in the history above.
   const others = battles?.filter((b) => b.winner.id !== selfId && b.loser.id !== selfId);
   if (!others?.length) return null;

@@ -101,6 +101,15 @@ export async function GET(request: Request) {
         );
     if (answers) cardFilter.id = { in: answers };
 
+    // Whether some lots wait to be closed, so the page only asks for that when there are any.
+    const due =
+      lotId || mine || offset > 0
+        ? null
+        : prisma.auction.findFirst({
+            where: { status: 'ACTIVE', expiresAt: { lte: new Date() } },
+            select: { id: true },
+          });
+
     const rows = await prisma.auction.findMany({
       where: lotId
         ? { id: lotId }
@@ -153,7 +162,7 @@ export async function GET(request: Request) {
       : [];
     const byId = new Map(pageRows.map((row) => [row.id, row]));
     const ordered = pageIds.flatMap((id) => byId.get(id) ?? []);
-    const bids = await bidCounts(pageIds);
+    const [bids, lotDue] = await Promise.all([bidCounts(pageIds), due]);
 
     // Lots the caller has bid on, so a tile can say who leads only to players
     // in the race; one indexed read for the page.
@@ -171,6 +180,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       hasMore: ranked.length > offset + limit,
+      ...(lotDue ? { lotsDue: true } : {}),
       auctions: ordered.map((row) => {
         const card = row.card;
         const art = resolveCardImage({

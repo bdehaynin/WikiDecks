@@ -359,3 +359,6 @@ One line each, newest last.
 - 2026-12-31: opening ten pages asked the server 66 times, 26 of them for links nobody opened, reads that could travel
   together, or a bell read twice. Every request is paid for: link with `EarlyLink`, add small reads to `GROUPED_READS`, and
   before a poll under 15 s ask whether a stream or a push already brings the news.
+- 2026-12-31: putting the layout's code in one file (27 files to 13 on Packs) made the pages ready sooner, yet the coin counter
+  came 0.45 s later: the 3D pack then started just before its answer arrived. After a loading change, time when each part
+  appears on a slowed phone (4x CPU, 4 Mbit/s), not only the first paint and the totals.

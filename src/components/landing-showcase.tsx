@@ -29,6 +29,7 @@ import { DISCORD_URL } from '@/lib/community';
 import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import { SELLER } from '@/lib/legal';
 
+import { EarlyLink } from './early-link';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
 import { WikiCard } from './wiki-card';
@@ -83,15 +84,15 @@ export function LandingLegalLinks({ className }: { className?: string }) {
   const link = 'text-ink-secondary hover:text-ink-accent';
   return (
     <nav aria-label="Legal" className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs', className)}>
-      <Link href="/legal/terms" className={link}>
+      <EarlyLink href="/legal/terms" className={link}>
         Terms
-      </Link>
-      <Link href="/legal/privacy" className={link}>
+      </EarlyLink>
+      <EarlyLink href="/legal/privacy" className={link}>
         Privacy
-      </Link>
-      <Link href="/legal/notice" className={link}>
+      </EarlyLink>
+      <EarlyLink href="/legal/notice" className={link}>
         Legal notice
-      </Link>
+      </EarlyLink>
       <a href={`mailto:${SELLER.contactEmail}`} className={link}>
         Contact
       </a>

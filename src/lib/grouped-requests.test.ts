@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createReadGroup, groupedRead, parseGroupedReads } from './grouped-requests';
+import {
+  createEarlyGroup,
+  createReadGroup,
+  groupedRead,
+  parseGroupedReads,
+} from './grouped-requests';
 
 describe('grouped reads', () => {
   it('sends reads asked at the same moment once, and gives each its own answer', async () => {
@@ -30,6 +35,21 @@ describe('grouped reads', () => {
     ]);
     const broken = createReadGroup(async () => Promise.reject(new Error('offline')));
     expect(await Promise.all([broken('balance'), broken('tags')])).toEqual([null, null]);
+  });
+  it('hands out each read that came with the page once, while it is fresh', async () => {
+    const stub = { __earlyGroup: [['balance', 'tags', 'gifts'], Date.now()] };
+    vi.stubGlobal('window', stub);
+    const send = vi.fn(async () => ({ balance: { coins: 5 }, tags: { colors: {} } }));
+    const take = createEarlyGroup(send);
+    expect(await take('settings')).toBeNull();
+    expect(await take('balance')).toEqual({ body: { coins: 5 } });
+    expect(await take('balance')).toBeNull();
+    expect(await take('gifts')).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers({ now: Date.now() + 31_000 });
+    expect(await take('tags')).toBeNull();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
   it('knows its reads by their exact address only', () => {
     expect(groupedRead('/api/collection?limit=0')).toBe('balance');

@@ -106,6 +106,7 @@ import type { CollectionCard } from '@/lib/api-client';
 import { NeedCoinsLink } from './need-coins-link';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
+import { MarketplaceOutline } from './marketplace-outline';
 import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
 import { useKeptPlace } from './use-kept-place';
@@ -490,21 +491,6 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const refresh = useCallback(async () => {
     const request = ++boardRequestRef.current;
     try {
-      // Close the lots that are due, without holding up the board: it leaves
-      // ended lots out anyway, and a busy close can take several seconds.
-      if (Date.now() - lastSettleRef.current > 30_000) {
-        lastSettleRef.current = Date.now();
-        void settleAuctions()
-          .then(async (settled) => {
-            if (settled.count === 0 || !isSignedInRef.current) return;
-            setSettledRound((round) => round + 1);
-            const balance = await getCollection({ limit: 0 });
-            setCoinsRef.current(balance.coins);
-          })
-          .catch(() => {
-            /* offline or anonymous - the board below matters more */
-          });
-      }
       const pages = await Promise.all(
         Array.from({ length: boardPagesRef.current }, (_, page) =>
           listAuctions({
@@ -516,6 +502,21 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           }),
         ),
       );
+      // Close the lots that are due, without holding up the board: it leaves
+      // ended lots out anyway, and a busy close can take several seconds.
+      if (pages[0]?.lotsDue && Date.now() - lastSettleRef.current > 30_000) {
+        lastSettleRef.current = Date.now();
+        void settleAuctions()
+          .then(async (settled) => {
+            if (settled.count === 0 || !isSignedInRef.current) return;
+            setSettledRound((round) => round + 1);
+            const balance = await getCollection({ limit: 0 });
+            setCoinsRef.current(balance.coins);
+          })
+          .catch(() => {
+            /* offline or anonymous - the board matters more */
+          });
+      }
       if (request !== boardRequestRef.current) return;
       // Drawing 60 lots at once held up the letters being typed on slow phones.
       startTransition(() => {
@@ -876,20 +877,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     [refreshListings, notify],
   );
 
-  // The page's own outline, not a spinner: on a slow phone this is on screen for seconds.
-  if (status === 'loading') {
-    return (
-      <div className="space-y-6">
-        <div
-          aria-hidden
-          className="h-11 rounded-xl bg-surface-sunken ring-1 ring-surface-border max-sm:h-[3.625rem]"
-        />
-        <div aria-hidden className="panel h-[2.875rem]" />
-        <div aria-hidden className="panel h-44 sm:h-[7.125rem] lg:h-[7.875rem]" />
-        <CardGridLoading size={gridSize} label="Loading auctions" />
-      </div>
-    );
-  }
+  if (status === 'loading') return <MarketplaceOutline size={gridSize} />;
 
   if (!isSignedIn) {
     return (
@@ -2820,4 +2808,14 @@ function PriceHistoryBlock({
       <MarketInsights history={data} wide />
     </div>
   );
+}
+
+/**
+ * The view as its address asks (`?q=`).
+ * Read in the browser, so the page is built once and answered from the network edge near the
+ * player. Needs a <Suspense> above it, whose fallback is this view's own loading outline.
+ */
+export function MarketplaceFromAddress() {
+  const search = useSearchParams().get('q') ?? '';
+  return <MarketplaceView initialSearch={search.trim().slice(0, 512)} />;
 }

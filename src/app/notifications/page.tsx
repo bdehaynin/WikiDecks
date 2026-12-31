@@ -7,8 +7,6 @@ export const metadata: Metadata = {
   description: 'Everything that happened to your cards, battles, trades and friends.',
 };
 
-export const dynamic = 'force-dynamic';
-
 /** The full list behind the header bell's "See all". */
 export default function NotificationsPage() {
   return (

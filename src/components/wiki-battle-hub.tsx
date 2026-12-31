@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
 import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
@@ -479,4 +479,13 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       </div>
     </BattleGate>
   );
+}
+
+/**
+ * The hub as its address asks (`?friend=<name>`).
+ * Read in the browser, so the page is built once and answered from the network edge near the
+ * player. Needs a <Suspense> above it, whose fallback is this view's own loading outline.
+ */
+export function BattleFromAddress() {
+  return <WikiBattleHub friend={useSearchParams().get('friend') ?? ''} />;
 }
