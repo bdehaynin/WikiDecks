@@ -23,11 +23,7 @@ import 'server-only';
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
-import {
-  EMAIL_PREFERENCE_KEYS,
-  EMAIL_PREFERENCE_LABELS,
-  type EmailNoticeKind,
-} from '@/lib/email-preferences';
+import { EMAIL_PREFERENCE_KEYS, type EmailNoticeKind } from '@/lib/email-preferences';
 import { SELLER_SHARE_PERCENT } from '@/lib/auctions';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
@@ -118,14 +114,14 @@ export interface SoldNotice extends SaleNoticeParties {
 export function soldEmail(notice: SoldNotice): NoticeContent {
   const { buyer, card } = soldNoticeParts(notice);
   const received = notice.price - notice.fee;
-  const added = `${formatWikicoins(received)} ${received === 1 ? 'was' : 'were'} added to your balance`;
   return {
     subject: `${buyer} bought your card on WikiDecks`,
-    heading: 'Your auction sold',
-    body:
+    heading: 'Your card sold',
+    body: `${buyer} bought ${card} for ${formatWikicoins(notice.price)}. ${
       notice.fee > 0
-        ? `${buyer} won your auction for ${card} at ${formatWikicoins(notice.price)}. ${added}, after the ${100 - SELLER_SHARE_PERCENT}% auction fee.`
-        : `${buyer} won your auction for ${card}. ${added}.`,
+        ? `You received ${formatWikicoins(received)} after the ${100 - SELLER_SHARE_PERCENT}% auction fee.`
+        : 'The full amount is in your balance.'
+    }`,
     cta: 'See your sales',
     path: '/auctions?tab=sales',
   };
@@ -211,6 +207,14 @@ export async function releaseNotice(
   await prisma.emailNotice.deleteMany({ where: { userId, kind, refId } });
 }
 
+/** What the footer calls each kind of email. */
+const NOTICE_NAMES: Record<EmailNoticeKind, string> = {
+  OUTBID: 'outbid alerts',
+  SOLD: 'sale alerts',
+  STREAK: 'streak reminders',
+  FREE_PACK: 'free pack reminders',
+};
+
 /** Builds the email; exported for tests. */
 export function renderNoticeEmail(
   user: Pick<NoticeRecipient, 'id' | 'username'>,
@@ -224,8 +228,7 @@ export function renderNoticeEmail(
   const oneClick = token ? `${appUrl}/api/email/unsubscribe?${query}` : null;
   const link = `${appUrl}${content.path}`;
   const settings = `${appUrl}/settings`;
-  const label = EMAIL_PREFERENCE_LABELS[EMAIL_PREFERENCE_KEYS[kind]].label;
-  const why = `You get this email because "${label}" emails are on for your WikiDecks account (${user.username}).`;
+  const why = `You're getting this because ${NOTICE_NAMES[kind]} are on for your WikiDecks account, ${user.username}.`;
 
   const text = [
     content.heading,

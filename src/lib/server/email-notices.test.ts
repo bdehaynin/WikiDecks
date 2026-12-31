@@ -12,7 +12,14 @@ import {
   soldEmail,
   type NoticeRecipient,
 } from './email-notices';
-import { REMINDER_RUN_UTC_HOURS, reminderDue, streakBreaksTonight, streakRun } from './reminders';
+import {
+  freePackEmail,
+  REMINDER_RUN_UTC_HOURS,
+  reminderDue,
+  streakBreaksTonight,
+  streakEmail,
+  streakRun,
+} from './reminders';
 
 const player: NoticeRecipient = {
   id: 'cmplayer123',
@@ -171,14 +178,14 @@ describe('sold email', () => {
     });
     expect(content.subject).toBe('Lumen bought your card on WikiDecks');
     expect(content.body).toBe(
-      'Lumen won your auction for \u201cMount Fuji\u201d at 1,200 WikiCoins. 1,140 WikiCoins were added to your balance, after the 5% auction fee.',
+      'Lumen bought \u201cMount Fuji\u201d for 1,200 WikiCoins. You received 1,140 WikiCoins after the 5% auction fee.',
     );
   });
 
   it('reads naturally when the buyer is unknown', () => {
     const content = soldEmail({ price: 20, fee: 0, buyerName: null, cardTitle: null });
     expect(content.body).toBe(
-      'A player won your auction for your card. 20 WikiCoins were added to your balance.',
+      'A player bought your card for 20 WikiCoins. The full amount is in your balance.',
     );
   });
 
@@ -187,6 +194,40 @@ describe('sold email', () => {
     const email = renderNoticeEmail(player, 'SOLD', content, 'https://wiki-decks.com');
     expect(email.html).toContain('&lt;b&gt;Bold&lt;/b&gt;');
     expect(email.html).not.toContain('<b>Bold</b>');
+  });
+});
+
+describe('reminder emails', () => {
+  const ends = new Date('2027-01-01T00:00:00Z'); // A Friday.
+
+  it('names the day and time the streak ends, so an email opened late stays true', () => {
+    expect(streakEmail(2, ends, 'Asia/Tokyo').body).toBe(
+      'Check in before 9 AM on Friday to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.',
+    );
+    expect(streakEmail(2, ends, 'America/New_York').body).toContain('before 7 PM on Thursday to');
+    expect(streakEmail(2, ends, 'Asia/Kolkata').body).toContain('before 5:30 AM on Friday to');
+  });
+
+  it('gives midnight to the evening before it, and says UTC when the zone is unknown', () => {
+    expect(streakEmail(2, ends, 'Europe/London').body).toContain('before midnight on Thursday to');
+    for (const zone of [null, 'Not/AZone']) {
+      expect(streakEmail(2, ends, zone).body).toContain('before midnight UTC on Thursday to');
+    }
+  });
+
+  it('speaks of one free pack or of several', () => {
+    expect(freePackEmail(1)).toMatchObject({
+      subject: 'A free pack is waiting for you on WikiDecks',
+      heading: 'Your free pack is ready',
+      body: 'Open it to see which Wikipedia articles you pull next.',
+      cta: 'Open my pack',
+    });
+    expect(freePackEmail(3)).toMatchObject({
+      subject: '3 free packs are waiting for you on WikiDecks',
+      heading: 'Your 3 free packs are ready',
+      body: 'Open them to see which Wikipedia articles you pull next.',
+      cta: 'Open my packs',
+    });
   });
 });
 

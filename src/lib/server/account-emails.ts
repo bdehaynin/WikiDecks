@@ -49,11 +49,11 @@ export async function sendPasswordResetEmail(
 ): Promise<SendResult> {
   const token = await issueAuthToken(user.id, user.email, 'RESET_PASSWORD');
   const link = `${getAppUrl(requestUrl)}/reset-password?token=${encodeURIComponent(token)}`;
-  const minutes = Math.round(TOKEN_TTL_MS.RESET_PASSWORD / 60_000);
+  const hours = Math.round(TOKEN_TTL_MS.RESET_PASSWORD / 3_600_000);
   const heading = `Reset your password, ${user.username}`;
   const body =
-    'Someone asked to reset the password of your WikiDecks account. Choose a new one with the button below.';
-  const footer = `This link works once and expires in ${minutes} minutes. If you did not ask for this, ignore this email: your password stays the same.`;
+    'Someone asked to reset the password for your WikiDecks account. If it was you, choose a new one below.';
+  const footer = `This link works once and expires in ${hours === 1 ? 'an hour' : `${hours} hours`}. If it wasn't you, ignore this email and your password stays the same.`;
   return sendEmail({
     to: user.email,
     subject: 'Reset your WikiDecks password',
