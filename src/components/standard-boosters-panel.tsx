@@ -179,7 +179,6 @@ export function StandardBoostersPanel({
         packsToUnlock: result.packsToUnlock,
       });
       onPacksToUnlock?.(result.packsToUnlock ?? null);
-      await refreshPlayer();
     } catch (cause) {
       const message = errorMessage(cause, 'Could not open the pack.');
       setError(message);
@@ -196,7 +195,6 @@ export function StandardBoostersPanel({
     requestTurnstileToken,
     userId,
     setStock,
-    refreshPlayer,
     notify,
     load,
     stock?.cap,

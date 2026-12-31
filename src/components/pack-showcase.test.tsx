@@ -47,6 +47,7 @@ vi.mock('@/lib/api-client', async (original) => ({
 import { keepAnswer } from '@/lib/last-answer';
 import { finishPendingPackOpening } from '@/lib/pack-opening-resume';
 import { getMonthlyEditions } from '@/lib/packs/monthly';
+import { packShop } from '@/lib/packs/shop';
 import { CORE_THEMED_PACKS } from '@/lib/packs/themed';
 import { PackShowcase } from './pack-carousel';
 
@@ -171,5 +172,33 @@ describe('PackShowcase for everyone else', () => {
     mock.boosters.mockRejectedValue(new Error('down'));
     await show();
     expect(packs()).toHaveLength(ALL);
+  });
+});
+
+describe('a page prepared before the packs changed', () => {
+  const names = () => packs().map((pack) => pack.getAttribute('aria-label') ?? '');
+  // Monday: a new theme arrives, and the oldest of the three leaves.
+  const sunday = packShop(new Date('2027-01-03T23:50:00Z'));
+  const monday = packShop(new Date('2027-01-04T00:05:00Z'));
+  const gone = sunday.themes.find((old) => !monday.themes.some((pack) => pack.slug === old.slug))!;
+  const arrived = monday.themes.find(
+    (pack) => !sunday.themes.some((old) => old.slug === pack.slug),
+  )!;
+
+  afterEach(() => vi.useRealTimers());
+
+  it('shows the packs of the day once the server has told the time', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-04T00:05:00Z'), toFake: ['Date'] });
+    render(<PackShowcase {...sunday} />);
+    await act(async () => {});
+    expect(names().some((name) => name.includes(arrived.name))).toBe(true);
+    expect(names().some((name) => name.includes(gone.name))).toBe(false);
+  });
+
+  it('keeps the prepared packs while the day is the same', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-03T23:55:00Z'), toFake: ['Date'] });
+    render(<PackShowcase {...sunday} />);
+    await act(async () => {});
+    expect(names().some((name) => name.includes(gone.name))).toBe(true);
   });
 });

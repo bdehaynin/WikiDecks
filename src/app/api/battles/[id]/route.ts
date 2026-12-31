@@ -17,7 +17,7 @@ export async function GET(_request: Request, context: Context) {
     const view = await battleAction(id, userId, { action: 'read' });
     // Against a player run by the game, its moves are played before the
     // player sees the board, so they never wait on it.
-    if (view.status === 'completed') return view;
+    if (view.status === 'completed' || !view.players.some((p) => p.isBot)) return view;
     const moved = await runBotTurns(id);
     return moved ? battleAction(id, userId, { action: 'read' }) : view;
   });

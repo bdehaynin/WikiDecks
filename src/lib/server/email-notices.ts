@@ -32,7 +32,7 @@ import { sendEmail } from '@/lib/server/email';
 import { auctionSearchPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
 import { brandedEmail, escapeHtml } from '@/lib/email-document';
 
-/** A player counts as away this long after their last heartbeat. */
+/** A player counts as away this long after they were last seen. */
 export const AWAY_AFTER_MS = 10 * 60 * 1000;
 
 /** At most this many auction emails per player per rolling day. */

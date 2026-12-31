@@ -354,7 +354,6 @@ wiki-masters-english/
 │   │       ├── friends/            GET graph; POST request/respond/remove
 │   │       ├── messages/           Friends-only whispers (GET + POST)
 │   │       ├── messages/threads/   Latest conversation per partner
-│   │       ├── presence/heartbeat/ Stamp lastSeenAt (online status)
 │   │       ├── profile/            Caller's showcase (stats, cards, completion)
 │   │       ├── users/profile/      Public showcase for leaderboards/rosters
 │   │       ├── catalog/            Global encyclopedia (public)
@@ -796,7 +795,7 @@ a later scale step.
   revived to `PENDING` after a rejection.
 - `POST /api/friends/respond {"friendshipId","action":"ACCEPT"|"REJECT"}`
   (addressee only) and `POST /api/friends/remove` (either side).
-- `GET /api/friends` — mutual roster with online status (heartbeat within
+- `GET /api/friends` — mutual roster with online status (seen within
   10 min) plus incoming/outgoing pendings.
 - `GET` + `POST /api/users/block` (`{"userId","blocked"}`): while either player
   has blocked the other, no message, challenge or friend request passes between

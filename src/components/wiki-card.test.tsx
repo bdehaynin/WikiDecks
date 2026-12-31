@@ -13,10 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as ApiClient from '@/lib/api-client';
 
-const apiMocks = vi.hoisted(() => ({ getCatalogueArticleExtract: vi.fn() }));
+const apiMocks = vi.hoisted(() => ({ read: vi.fn(), list: vi.fn() }));
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClient>()),
-  getCatalogueArticleExtract: apiMocks.getCatalogueArticleExtract,
+  articleLeads: apiMocks,
 }));
 
 import type { DisplayCard } from '@/lib/card-types';
@@ -54,7 +54,7 @@ function testCard(overrides: Partial<DisplayCard> = {}): DisplayCard {
 }
 
 beforeEach(() => {
-  apiMocks.getCatalogueArticleExtract.mockClear();
+  apiMocks.read.mockClear();
   window.localStorage.clear();
 });
 
@@ -167,16 +167,16 @@ describe('WikiCard body copy', () => {
 
   it('loads article text for visible expanded indexed cards', async () => {
     const lead = 'Ada Lovelace wrote the first published algorithm for a machine.';
-    apiMocks.getCatalogueArticleExtract.mockResolvedValue({ title: 'Ada Lovelace', extract: lead });
+    apiMocks.read.mockResolvedValue(lead);
     vi.stubGlobal('IntersectionObserver', undefined);
     render(<WikiCard card={testCard({ indexedOnly: true })} size="lg" />);
     expect(await screen.findByText(lead)).toBeTruthy();
-    expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
+    expect(apiMocks.read).toHaveBeenCalledWith('Ada Lovelace');
   });
 
   it('loads article text for cards already visible when an observer is available', async () => {
     const lead = 'Ada Lovelace wrote the first published algorithm for a machine.';
-    apiMocks.getCatalogueArticleExtract.mockResolvedValue({ title: 'Ada Lovelace', extract: lead });
+    apiMocks.read.mockResolvedValue(lead);
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -186,24 +186,21 @@ describe('WikiCard body copy', () => {
     );
     render(<WikiCard card={testCard({ indexedOnly: true })} size="lg" />);
     expect(await screen.findByText(lead)).toBeTruthy();
-    expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
+    expect(apiMocks.read).toHaveBeenCalledWith('Ada Lovelace');
   });
 
   it('loads article text for older playable cards missing a saved lead', async () => {
     const lead = 'Ada Lovelace wrote the first published algorithm for a machine.';
-    apiMocks.getCatalogueArticleExtract.mockResolvedValue({ title: 'Ada Lovelace', extract: lead });
+    apiMocks.read.mockResolvedValue(lead);
     vi.stubGlobal('IntersectionObserver', undefined);
     render(<WikiCard card={testCard({ extract: '', indexedOnly: false })} size="lg" />);
     expect(await screen.findByText(lead)).toBeTruthy();
-    expect(apiMocks.getCatalogueArticleExtract).toHaveBeenCalledWith('Ada Lovelace');
+    expect(apiMocks.read).toHaveBeenCalledWith('Ada Lovelace');
   });
 
   it('waits for parent-provided article text without starting a competing fetch', async () => {
     const parentLead = 'Ada Lovelace described an algorithm for the Analytical Engine.';
-    apiMocks.getCatalogueArticleExtract.mockResolvedValue({
-      title: 'Ada Lovelace',
-      extract: 'A competing article response.',
-    });
+    apiMocks.read.mockResolvedValue('A competing article response.');
     const networkFetch = vi.fn();
     vi.stubGlobal('fetch', networkFetch);
     vi.stubGlobal('IntersectionObserver', undefined);
@@ -212,20 +209,20 @@ describe('WikiCard body copy', () => {
     );
     await act(async () => {});
     expect(screen.getByText('Pioneer of computing.')).toBeTruthy();
-    expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
+    expect(apiMocks.read).not.toHaveBeenCalled();
     expect(networkFetch).not.toHaveBeenCalled();
 
     rerender(<WikiCard card={testCard({ extract: parentLead })} size="lg" skipArticleFetch />);
     await act(async () => {});
     expect(screen.getByText(parentLead)).toBeTruthy();
     expect(screen.queryByText('A competing article response.')).toBeNull();
-    expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
+    expect(apiMocks.read).not.toHaveBeenCalled();
     expect(networkFetch).not.toHaveBeenCalled();
   });
 
   it('does not load article text for compact indexed cards', () => {
     render(<WikiCard card={testCard({ indexedOnly: true })} size="md" />);
-    expect(apiMocks.getCatalogueArticleExtract).not.toHaveBeenCalled();
+    expect(apiMocks.read).not.toHaveBeenCalled();
   });
 });
 

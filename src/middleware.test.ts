@@ -8,13 +8,15 @@
  * see the landing/auth pages (they go to `/pack`).
  */
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { getToken } from 'next-auth/jwt';
+import { unstable_doesMiddlewareMatch as runsFor } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  config,
   isOpenPage,
   isSharedCardPath,
   isSharedRecapPath,
@@ -188,5 +190,62 @@ describe('open pages', () => {
     mockedGetToken.mockResolvedValue({ id: 'u-1' } as never);
     const response = await middleware(request(path));
     expect(locationOf(response)).toBe('');
+  });
+});
+
+describe('when it runs', () => {
+  const rsc = { rsc: '1' };
+  const cookies = { '__Secure-next-auth.session-token': 'x' };
+
+  it('leaves moves inside the site alone when the browser holds a sign-in cookie', () => {
+    for (const url of ['/auctions', '/battle/abc', '/profile/ada?tab=wishlist', '/guilds']) {
+      expect(runsFor({ config, url, headers: rsc, cookies }), url).toBe(false);
+      expect(
+        runsFor({ config, url, headers: rsc, cookies: { 'next-auth.session-token': 'x' } }),
+        url,
+      ).toBe(false);
+    }
+  });
+
+  it('checks every page load, and every move without the cookie', () => {
+    for (const url of ['/', '/auctions', '/battle/abc', '/admin', '/login']) {
+      expect(runsFor({ config, url, cookies }), url).toBe(true);
+      expect(runsFor({ config, url, headers: rsc }), url).toBe(true);
+      expect(runsFor({ config, url }), url).toBe(true);
+    }
+  });
+
+  it('always checks the entry pages and the pages that draw their data on the server', () => {
+    for (const url of ['/', '/first-pack', '/login', '/register', '/admin', '/admin/coins']) {
+      expect(runsFor({ config, url, headers: rsc, cookies }), url).toBe(true);
+    }
+  });
+
+  it('never runs for the API, shared cards and files', () => {
+    for (const url of ['/api/auctions', '/card/abc', '/sw.js', '/_next/static/x.js']) {
+      expect(runsFor({ config, url }), url).toBe(false);
+    }
+  });
+
+  // A page skipped above must hold nothing private: a made-up cookie is enough to read it.
+  it('knows every page that reads something on the server', () => {
+    const pages = readdirSync('src/app', { recursive: true })
+      .map(String)
+      .filter((file) => file.endsWith('page.tsx'))
+      .filter((file) =>
+        /@\/lib\/(server|prisma|auth)['/]|getServerSession|next\/headers/.test(
+          readFileSync(`src/app/${file}`, 'utf8'),
+        ),
+      )
+      .filter((file) => !file.startsWith('admin'));
+    expect(pages.sort()).toEqual([
+      'card/[id]/page.tsx', // public
+      'catalog/page.tsx', // public
+      'first-pack/page.tsx', // public
+      'pack/page.tsx', // the packs on sale, the same for everyone
+      'page.tsx', // the landing page
+      'recap/[code]/page.tsx', // public, by signed link
+      'reset-password/page.tsx', // public
+    ]);
   });
 });

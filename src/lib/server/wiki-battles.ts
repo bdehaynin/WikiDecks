@@ -22,7 +22,9 @@ import {
   PARTY_QUESTIONS,
   partyCode,
   partyEligible,
+  forgetArticles,
   publicBattle,
+  publicCard,
   publicParty,
   QUESTION_MS,
   TIMED_OUT,
@@ -41,6 +43,7 @@ import {
   type PartyState,
   type PartyView,
 } from '@/lib/wiki-battle';
+import { readTurnStates } from '@/lib/server/battle-turns';
 import { hasBattleLockedCopy, lockUserCardRows } from '@/lib/server/battle-copy-lock';
 import { collectionLocks } from '@/lib/server/collection-tools';
 import {
@@ -51,6 +54,7 @@ import {
 } from '@/lib/article-questions';
 import { loadTriviaQuizzes, markTriviaSeen, withTrivia } from '@/lib/server/trivia';
 import { relatedDescriptions } from '@/lib/server/related-articles';
+import { cachedBoard } from '@/lib/server/board-cache';
 import { requestTriviaFor, waitForTrivia } from '@/lib/server/trivia-on-demand';
 import {
   TACTICAL_QUESTIONS_PER_RARITY,
@@ -102,6 +106,18 @@ async function currentNames(
     // Players run by the game are told apart by this flag, not by their name.
     player.isBot = row?.isBot === true;
   }
+}
+
+/** How many finished battles between two players each of them won, counted by the database. */
+function winsBetween(tx: Pick<Tx, '$queryRaw'>, [a, b]: BattleState['players']) {
+  return tx.$queryRaw<Array<{ winnerId: string; wins: number }>>`
+    SELECT "state"->>'winnerId' AS "winnerId", COUNT(*)::int AS "wins"
+    FROM "wiki_battles"
+    WHERE "status" = 'completed' AND "state"->>'winnerId' IS NOT NULL
+      AND (("challengerId" = ${a.id} AND "opponentId" = ${b.id})
+        OR ("challengerId" = ${b.id} AND "opponentId" = ${a.id}))
+    GROUP BY 1
+  `;
 }
 
 async function applyContentPreferences(
@@ -350,22 +366,22 @@ export async function battleHub(userId: string) {
     }),
   ]);
   // A battle's full record is about 10 kB and the hub reads this every few seconds, so finished
-  // battles send only their winner.
+  // battles send only their winner and running ones only who has to play.
   const live = battles.filter((b) => liveBattle.includes(b.status)).map((b) => b.id);
   const done = battles.filter((b) => b.status === 'completed').map((b) => b.id);
-  const [states, winners] = await Promise.all([
+  const [states, turns, winners] = await Promise.all([
     live.length
       ? prisma.wikiBattle.findMany({
           where: { id: { in: live } },
           select: {
             id: true,
-            state: true,
             expiresAt: true,
             challenger: { select: photoSelect },
             opponent: { select: photoSelect },
           },
         })
       : [],
+    readTurnStates(live),
     done.length
       ? prisma.$queryRaw<Array<{ id: string; winnerId: string | null; counted: boolean }>>`
           SELECT "id", "state"->>'winnerId' AS "winnerId",
@@ -383,7 +399,7 @@ export async function battleHub(userId: string) {
   return {
     battles: battles.map((b) => {
       const running = liveOf.get(b.id);
-      const state = running?.state as unknown as BattleState | undefined;
+      const state = turns.get(b.id);
       const rival = running?.challenger.id === userId ? running.opponent : running?.challenger;
       return {
         id: b.id,
@@ -728,35 +744,37 @@ const OTHER_ARTICLES_PER_TIER = 15;
 
 /**
  * Random articles whose descriptions and topics serve as wrong options (see
- * `articleQuestions`), read by primary key from the pack slots. Best effort:
- * without them a card is asked fewer kinds of question.
+ * `articleQuestions`), read by primary key from the pack slots. They weigh 100 kB,
+ * so the battles that start within a minute share them. Best effort: without
+ * them a card is asked fewer kinds of question.
  */
 async function otherArticles(): Promise<QuestionArticle[]> {
   try {
-    const counters = await prisma.packDrawCounter.findMany({ where: { nextSlot: { gt: 0 } } });
-    if (!counters.length) return [];
-    const slots = await prisma.packDrawSlot.findMany({
-      where: {
-        OR: counters.map(({ rarity, nextSlot }) => ({
-          rarity,
-          slot: { in: Array.from({ length: OTHER_ARTICLES_PER_TIER }, () => randomInt(nextSlot)) },
-        })),
-        card: { isSensitive: false },
-      },
-      select: {
-        card: { select: { displayTitle: true, snippet: true, extract: true, categories: true } },
-      },
-    });
-    return slots.map(({ card }) => ({
-      title: card.displayTitle,
-      snippet: (card.extract || card.snippet).slice(0, 600),
-      description: card.snippet,
-      categories: card.categories,
-    }));
+    return await cachedBoard('other-articles', Date.now(), 60_000, drawOtherArticles);
   } catch (error) {
     console.error('[wiki-battles] articles for wrong options failed:', error);
     return [];
   }
+}
+
+async function drawOtherArticles(): Promise<QuestionArticle[]> {
+  const counters = await prisma.packDrawCounter.findMany({ where: { nextSlot: { gt: 0 } } });
+  if (!counters.length) return [];
+  const drawn = counters.flatMap(({ rarity, nextSlot }) =>
+    [...new Set(Array.from({ length: OTHER_ARTICLES_PER_TIER }, () => randomInt(nextSlot)))].map(
+      (slot) => ({ rarity, slot }),
+    ),
+  );
+  return prisma.$queryRaw<QuestionArticle[]>`
+      SELECT c."displayTitle" AS title,
+        LEFT(COALESCE(NULLIF(c.extract, ''), c.snippet), 600) AS snippet,
+        c.snippet AS description, c.categories
+      FROM unnest(${drawn.map((one) => one.rarity)}::"Rarity"[], ${drawn.map((one) => one.slot)}::int[])
+        AS drawn(rarity, slot)
+      JOIN pack_draw_slots s ON s.rarity = drawn.rarity AND s.slot = drawn.slot
+      JOIN cards c ON c.id = s."cardId"
+      WHERE NOT c."isSensitive"
+    `;
 }
 
 /** A deck lock never waits longer than this for Wikipedia. The deck picker has usually read it all already. */
@@ -1120,10 +1138,7 @@ export async function battleAction(
                   }
                 }),
               );
-              for (const card of state.players.flatMap((p) => p.deck)) {
-                card.snippet = '';
-                delete card.description;
-              }
+              forgetArticles(state);
               status = 'active';
               state.turnUserId = state.players[randomInt(2)]!.id;
             }
@@ -1259,6 +1274,8 @@ export async function battleAction(
             );
           rating = await applyBattleRating(tx, id, state, endedAt);
         }
+        // A battle given up while decks were being chosen still holds its articles.
+        if (['completed', 'cancelled'].includes(status)) forgetArticles(state);
         if (changed)
           await tx.wikiBattle.update({
             where: { id },
@@ -1274,32 +1291,16 @@ export async function battleAction(
                 : {}),
             },
           });
-        const past =
-          status === 'completed'
-            ? await tx.wikiBattle.findMany({
-                where: {
-                  status: 'completed',
-                  OR: [
-                    { challengerId: battle.challengerId, opponentId: battle.opponentId },
-                    { challengerId: battle.opponentId, opponentId: battle.challengerId },
-                  ],
-                },
-                select: { state: true },
-              })
-            : [];
-        const wins = state.players.map(
-          (p) =>
-            past.filter((row) => (row.state as unknown as BattleState).winnerId === p.id).length,
-        );
+        const past = status === 'completed' ? await winsBetween(tx, state.players) : [];
+        const wins = state.players.map((p) => past.find((row) => row.winnerId === p.id)?.wins ?? 0);
         const publicState = publicBattle(
           state,
           status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
         );
-        await applyContentPreferences(
-          tx,
-          viewerId,
-          publicState.players.flatMap((p) => p.deck),
-        );
+        await applyContentPreferences(tx, viewerId, [
+          ...publicState.players.flatMap((p) => p.deck),
+          ...publicState.history.map((turn) => turn.card),
+        ]);
         return {
           ...publicState,
           id,
@@ -1605,7 +1606,7 @@ export async function partyAction(
                 ? [
                     {
                       ...entry,
-                      card: { ...entry.card, snippet: '', description: undefined },
+                      card: { ...publicCard(entry.card), snippet: '' },
                       quiz: quiz[randomInt(quiz.length)]!,
                     },
                   ]
@@ -1618,6 +1619,9 @@ export async function partyAction(
               tx,
             );
             requireRule(state.questions.length > 0, 'No cards available to generate questions.');
+            // The proposals have done their work, and the whole game is saved at every answer.
+            for (const p of state.players)
+              if (p.card) p.card = { ...publicCard(p.card), snippet: '' };
             state.index = 0;
             hostId = viewerId;
             state.phase = 'question';

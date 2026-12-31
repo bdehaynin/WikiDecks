@@ -11,9 +11,12 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import { createLeadReader, TITLE_SEPARATOR } from '@/lib/article-leads';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
 import { noteServerDate } from '@/lib/server-clock';
+import { AUCTION_ENTERED_EVENT } from '@/lib/notifications';
+import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -260,6 +263,12 @@ const readGroup = (names: GroupedRead[]) => request<GroupedAnswers>(groupPath(na
 const askTogether = createReadGroup(readGroup);
 const takeEarly = createEarlyGroup(readGroup);
 
+/** The bell's read also marks the player as online, and keeps their time zone for reminders. */
+function zoneHeader(path: string): Record<string, string> {
+  const zone = /notifications$|[=,]notices\b/.test(path) ? browserTimeZone() : null;
+  return zone ? { [TIME_ZONE_HEADER]: zone } : {};
+}
+
 /** Said when a failed answer carries no words of its own (a crash, a proxy page). */
 const SERVER_TROUBLE = 'Something went wrong on our side. Try again in a moment.';
 const VERY_BUSY =
@@ -277,7 +286,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
       ...init,
       // Never let a cached response show a stale balance or collection.
       cache: 'no-store',
-      headers: { Accept: 'application/json', ...init?.headers },
+      headers: { Accept: 'application/json', ...zoneHeader(input), ...init?.headers },
     });
   } catch {
     // Status 0 marks "the request never completed" (offline, DNS failure), as
@@ -287,6 +296,7 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
   noteServerDate(
     response.headers?.get('date'),
     (response as Response & { arrivedAt?: number }).arrivedAt,
+    response.headers?.get('age'),
   );
 
   // 204 and empty bodies are valid for some endpoints; fall back to `{}`.
@@ -1155,6 +1165,12 @@ export function getCardTags(userCardId: string): Promise<{ userCardId: string; t
   return request(`/api/collection/tags?userCardId=${encodeURIComponent(userCardId)}`);
 }
 
+/** Tells the bell to watch closely: this player's auctions can now change in seconds. */
+function auctionEntered<T>(result: T): T {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUCTION_ENTERED_EVENT));
+  return result;
+}
+
 /** List an owned copy for auction. */
 export function createAuction(input: {
   userCardId: string;
@@ -1165,7 +1181,7 @@ export function createAuction(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
-  });
+  }).then(auctionEntered);
 }
 
 /** Average realised price from completed market sales for one catalogue card. */
@@ -1225,7 +1241,7 @@ export function placeAuctionBid(
     body: JSON.stringify(
       maxBid === undefined ? { auctionId, amount } : { auctionId, amount, maxBid },
     ),
-  });
+  }).then(auctionEntered);
 }
 
 /** Price, leader and clock of one lot: small enough to ask every few seconds. */
@@ -1937,6 +1953,8 @@ export function getNotifications(): Promise<{
   notifications: FeedNotification[];
   /** Conversations with an unread message, those without a line of their own included. */
   unreadConversations?: number;
+  /** False when the player has no running lot and no bid on one. */
+  atStake?: boolean;
 }> {
   return request('/api/notifications');
 }
@@ -2105,17 +2123,6 @@ export function sendDirectMessage(
 /** Latest conversation per partner, newest first. */
 export function listThreads(): Promise<{ threads: MessageThreadView[] }> {
   return request<{ threads: MessageThreadView[] }>('/api/messages/threads');
-}
-
-/**
- * Stamp presence (drives friend online status), with the browser's time zone so
- * reminders reach the player in their own evening. Fire-and-forget.
- */
-export function sendHeartbeat(timeZone?: string): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>('/api/presence/heartbeat', {
-    method: 'POST',
-    ...(timeZone ? { body: JSON.stringify({ timeZone }) } : {}),
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2394,14 +2401,14 @@ export function getCardSummary(cardId: string): Promise<{ id: string; extract: s
   );
 }
 
-/** Load a public Wikipedia article lead for an unminted indexed catalogue card. */
-export function getCatalogueArticleExtract(
-  title: string,
-): Promise<{ title: string; extract: string }> {
-  return request<{ title: string; extract: string }>(
-    `/api/catalog/article-extract?title=${encodeURIComponent(title)}`,
+/** The article texts on large card faces, 20 per request. */
+export const articleLeads = createLeadReader(async (titles) => {
+  const query = encodeURIComponent(titles.join(TITLE_SEPARATOR));
+  const answer = await request<{ extracts: Record<string, string> }>(
+    `/api/catalog/article-extract?titles=${query}`,
   );
-}
+  return answer.extracts;
+});
 
 /** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
 export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{

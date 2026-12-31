@@ -49,6 +49,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 
 export interface BattleCard {
   isSensitive?: boolean;
+  /** Like `snippet`, they can answer a question (a birth year, a country): never sent. */
   categories?: string[];
   copyId: string;
   id: string;
@@ -254,14 +255,54 @@ export function paidBattleCoins(
  * The player who owes the next move in an active battle: the defender while
  * an attack waits for answers, otherwise the player whose turn it is.
  */
-export function playerToMove(state: Pick<BattleState, 'players' | 'pending' | 'turnUserId'>) {
+export function playerToMove(state: {
+  players: Array<{ id: string }>;
+  pending: { attackerId: string } | null;
+  turnUserId: string | null;
+}) {
   if (state.pending) return state.players.find((p) => p.id !== state.pending!.attackerId)!.id;
   return state.turnUserId;
 }
 
+/** While something moves, a rival's play shows within two seconds. */
+const BATTLE_READ_MS = 2_000;
+/** While it is your move, all that can happen without you is a forfeit. */
+const OWN_MOVE_READ_MS = 10_000;
+const QUIET_READ_MS = 30_000;
+
+/**
+ * How often an open battle page asks for news. `recent`: something changed in the last two
+ * minutes. A player run by the game replies within the player's own request, so on your move
+ * against one there is nothing to ask for; the question's clock is the one thing to double check.
+ */
+export function battleReadMs(
+  view: Pick<BattleView, 'status' | 'players' | 'pending' | 'turnUserId'> | null,
+  userId: string,
+  recent: boolean,
+): number {
+  if (!recent) return QUIET_READ_MS;
+  if (!view) return BATTLE_READ_MS;
+  const me = view.players.find((p) => p.id === userId);
+  const mine =
+    view.status === 'deck_selection'
+      ? me?.deckReady === false
+      : view.status === 'active' && playerToMove(view) === userId;
+  if (!mine) return BATTLE_READ_MS;
+  const againstBot = view.players.some((p) => p.id !== userId && p.isBot);
+  return againstBot && !view.pending?.openedAt ? QUIET_READ_MS : OWN_MOVE_READ_MS;
+}
+
+/** The part of a battle that says who has to play and who won (see `readTurnStates`). */
+export interface TurnState {
+  players: Array<{ id: string; deck: { length: number } }>;
+  pending: { attackerId: string } | null;
+  turnUserId: string | null;
+  winnerId: string | null;
+}
+
 /** Whether a live battle waits for this player: to answer, lock a deck, attack or defend. */
-export function owesMove(status: string, state: BattleState, userId: string): boolean {
-  if (status === 'pending') return state.players[1].id === userId;
+export function owesMove(status: string, state: TurnState, userId: string): boolean {
+  if (status === 'pending') return state.players[1]?.id === userId;
   if (status === 'deck_selection') {
     return state.players.some((player) => player.id === userId && player.deck.length === 0);
   }
@@ -481,8 +522,26 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
   };
 }
 
-export function publicCard({ snippet: _snippet, description: _description, ...card }: BattleCard) {
+/** A card without its article: the text and the categories can answer its questions. */
+export function publicCard({
+  snippet: _snippet,
+  description: _description,
+  categories: _categories,
+  ...card
+}: BattleCard) {
   return card;
+}
+
+/**
+ * Drops the articles from the decks. They only serve to write the questions, and
+ * battles are kept for good: they were close to half of what each one takes.
+ */
+export function forgetArticles(state: BattleState): void {
+  for (const card of state.players.flatMap((player) => player.deck)) {
+    card.snippet = '';
+    delete card.description;
+    delete card.categories;
+  }
 }
 
 /** How often the host's visit to the waiting room is written down. */

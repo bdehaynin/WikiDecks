@@ -6,7 +6,6 @@
  * This week's guild board, listing only guilds that can win the weekly reward.
  */
 
-import Link from 'next/link';
 import { Users } from 'lucide-react';
 
 import type { LeaderboardGuild } from '@/lib/api-client';
@@ -14,6 +13,7 @@ import { formatCount, formatNumber } from '@/lib/format';
 import { BOT_WIN_GUILD_POINTS, GUILD_WIN_POINTS, WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { earnsMedal } from '@/lib/leaderboard-hints';
 
+import { EarlyLink } from './early-link';
 import { BoardRules, RankRow } from './rank-row';
 
 /** How battle wins score this week, for the guilds. */
@@ -45,10 +45,10 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
             Guilds with {formatNumber(WEEKLY_REWARD_MIN_PLAYERS)} or more players pay WikiCoins
             every week to each member who scored.
           </p>
-          <Link href="/guilds" className="btn-primary">
+          <EarlyLink href="/guilds" className="btn-primary">
             <Users className="h-4 w-4" aria-hidden />
             Go to Guilds
-          </Link>
+          </EarlyLink>
         </div>
       ) : scored.length > 0 ? (
         <ol aria-label="Top guilds" className="-mx-2 divide-y divide-surface-border">
@@ -67,10 +67,10 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
         <EmptyBoard label="No guild has scored yet this week." />
       )}
       {guilds !== null && guilds.length > 0 ? (
-        <Link href="/guilds" className="btn-ghost w-full">
+        <EarlyLink href="/guilds" className="btn-ghost w-full">
           <Users className="h-4 w-4" aria-hidden />
           Go to Guilds
-        </Link>
+        </EarlyLink>
       ) : null}
       <BoardRules
         summary={`Guilds with ${formatNumber(WEEKLY_REWARD_MIN_PLAYERS)}+ players score what their members do this week. Resets every Monday at 00:00 UTC.`}

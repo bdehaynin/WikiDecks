@@ -35,7 +35,7 @@ vi.mock('@/lib/api-client', () => ({
   getCatalogue: vi.fn(),
   getCatalogueSourceStats: vi.fn(),
   getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
-  getCatalogueArticleExtract: vi.fn(async () => ({ title: '', extract: '' })),
+  articleLeads: { list: () => () => undefined, read: vi.fn(async () => '') },
   discoverCard: vi.fn(),
   getOwnedTitles: vi.fn(async () => ({ owned: [] })),
   unwantWishlistBulk: vi.fn(),

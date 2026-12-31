@@ -398,9 +398,7 @@ function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'
   const [blur] = useArtworkBlur();
   const [words] = useBlockedWords();
   if (!card.image) return null;
-  const blurred =
-    blur &&
-    (card.isSensitive || matchesBlockedWords(words, card.title, ...(card.categories ?? [])));
+  const blurred = blur && (card.isSensitive || matchesBlockedWords(words, card.title));
   return (
     <div className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-surface-sunken" aria-hidden>
       <div

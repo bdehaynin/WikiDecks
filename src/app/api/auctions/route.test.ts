@@ -6,8 +6,9 @@
  * No database, no network: the session, the engine and Prisma are all mocked.
  * What this pins down is the HTTP contract - auth gating, body validation
  * (including the `startingPrice` alias and the `{ amount }` / `{ buyout }`
- * branches), engine-result → status-code mapping, and the GET filter/sort
- * plumbing (rarity, search, price range, expiration ordering, pagination).
+ * branches), engine-result → status-code mapping, and what the GET asks the
+ * board for (rarity, search, price range, pagination). Its order is tested in
+ * `lib/server/lot-order.integration.test.ts`.
  *
  * Atomicity, escrow math and race safety live one layer down (engine + rules
  * tests) and are deliberately not re-tested here.
@@ -18,6 +19,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { buyoutAuction, cancelAuction, createAuction, placeBid } from '@/lib/auctions/engine';
 import { prisma } from '@/lib/prisma';
+import { lotPage } from '@/lib/server/lot-order';
 import { GET, POST } from './route';
 import { POST as postBid } from './[id]/bid/route';
 import { POST as postCancel } from './[id]/cancel/route';
@@ -26,6 +28,7 @@ vi.mock('@/lib/server/scoped-search', async (original) => ({
   ...(await original<object>()),
   searchWithin: vi.fn(async (q: string | null) => (q ? ['c-2', 'c-1'] : null)),
 }));
+vi.mock('@/lib/server/lot-order', () => ({ lotPage: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/email-notices', () => ({
   emailAuctionNotice: vi.fn(),
@@ -52,6 +55,7 @@ const mockedPlaceBid = vi.mocked(placeBid);
 const mockedBuyout = vi.mocked(buyoutAuction);
 const mockedCancel = vi.mocked(cancelAuction);
 const mockedFindMany = vi.mocked(prisma.auction.findMany);
+const mockedPage = vi.mocked(lotPage);
 
 function postRequest(url: string, body?: unknown): Request {
   return new Request(url, {
@@ -111,6 +115,7 @@ function auctionRow(overrides: RowOverrides = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedUserId.mockResolvedValue(null);
+  mockedPage.mockResolvedValue({ ids: [], hasMore: false });
 });
 
 // ---------------------------------------------------------------------------
@@ -127,19 +132,15 @@ describe('GET /api/auctions', () => {
   it('restricts past sales to the signed-in listing owner and returns recent completions', async () => {
     expect((await GET(new Request('http://localhost/api/auctions?pastSales=1'))).status).toBe(400);
     mockedUserId.mockResolvedValue('seller-1');
+    mockedPage.mockResolvedValue({ ids: ['sold'], hasMore: false });
     mockedFindMany.mockResolvedValue([
       { ...auctionRow({ id: 'sold' }), status: 'COMPLETED', currentBid: 120 },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ] as any);
     const response = await GET(new Request('http://localhost/api/auctions?mine=1&pastSales=1'));
     expect(response.status).toBe(200);
-    expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          sellerId: 'seller-1',
-          status: { in: ['SOLD', 'COMPLETED'] },
-        }),
-      }),
+    expect(mockedPage).toHaveBeenCalledWith(
+      expect.objectContaining({ sellerId: 'seller-1', pastSales: true }),
     );
     expect((await response.json()).auctions[0]).toMatchObject({
       id: 'sold',
@@ -148,7 +149,8 @@ describe('GET /api/auctions', () => {
     });
   });
 
-  it('lists active auctions, soonest-expiring first by default', async () => {
+  it('lists open lots in the order of the board, soonest to end first by default', async () => {
+    mockedPage.mockResolvedValue({ ids: ['soon', 'late'], hasMore: true });
     mockedFindMany.mockResolvedValue([
       auctionRow({ id: 'late', expiresInMs: 9_000_000 }),
       auctionRow({ id: 'soon', expiresInMs: 60_000 }),
@@ -156,26 +158,53 @@ describe('GET /api/auctions', () => {
     ] as any);
     const res = await GET(new Request('http://localhost/api/auctions'));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { auctions: Array<{ id: string }> };
+    const body = (await res.json()) as { auctions: Array<{ id: string }>; hasMore: boolean };
     expect(body.auctions.map((row) => row.id)).toEqual(['soon', 'late']);
-    expect(mockedFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ status: 'ACTIVE' }) }),
-    );
-  });
-
-  it('passes rarity and search into the card filter', async () => {
-    mockedFindMany.mockResolvedValue([]);
-    await GET(new Request('http://localhost/api/auctions?rarity=RARE&q=lovelace'));
-    expect(mockedFindMany.mock.calls[0]?.[0]?.where).toMatchObject({
-      card: { rarity: 'RARE', id: { in: ['c-2', 'c-1'] } },
+    expect(body.hasMore).toBe(true);
+    expect(mockedPage).toHaveBeenCalledWith({
+      sellerId: null,
+      pastSales: false,
+      rarity: null,
+      cardIds: null,
+      bestFirst: false,
+      priceRange: { minPrice: null, maxPrice: null },
+      sort: 'ending',
+      offset: 0,
+      limit: 60,
     });
   });
 
+  it('asks the board for what the address asks for', async () => {
+    await GET(
+      new Request(
+        'http://localhost/api/auctions?rarity=RARE&q=lovelace&sort=best&minPrice=100&limit=2&offset=4',
+      ),
+    );
+    expect(mockedPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rarity: 'RARE',
+        cardIds: ['c-2', 'c-1'],
+        bestFirst: true,
+        priceRange: { minPrice: 100, maxPrice: null },
+        limit: 2,
+        offset: 4,
+      }),
+    );
+  });
+
   it('ignores an unknown rarity instead of filtering everything out', async () => {
-    mockedFindMany.mockResolvedValue([]);
     await GET(new Request('http://localhost/api/auctions?rarity=BOGUS'));
-    const where = mockedFindMany.mock.calls[0]?.[0]?.where as Record<string, unknown>;
-    expect(where).not.toHaveProperty('card');
+    expect(mockedPage).toHaveBeenCalledWith(expect.objectContaining({ rarity: null }));
+  });
+
+  it('reads one lot by id without going through the board', async () => {
+    mockedFindMany.mockResolvedValue([
+      auctionRow({ id: 'one' }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ] as any);
+    const res = await GET(new Request('http://localhost/api/auctions?id=one'));
+    expect((await res.json()).auctions[0]).toMatchObject({ id: 'one' });
+    expect(mockedPage).not.toHaveBeenCalled();
   });
 
   it('says when lots wait to be closed, on the first page of the board only', async () => {
@@ -192,23 +221,8 @@ describe('GET /api/auctions', () => {
     expect(due).not.toHaveBeenCalled();
   });
 
-  it('says when more lots wait, and serves them from an offset', async () => {
-    mockedFindMany.mockResolvedValue([
-      auctionRow({ id: 'a', expiresInMs: 1_000 }),
-      auctionRow({ id: 'b', expiresInMs: 2_000 }),
-      auctionRow({ id: 'c', expiresInMs: 3_000 }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ] as any);
-    const page = async (offset: number) => {
-      const res = await GET(new Request(`http://localhost/api/auctions?limit=2&offset=${offset}`));
-      const body = (await res.json()) as { auctions: Array<{ id: string }>; hasMore: boolean };
-      return { ids: body.auctions.map((row) => row.id), hasMore: body.hasMore };
-    };
-    expect(await page(0)).toEqual({ ids: ['a', 'b'], hasMore: true });
-    expect(await page(2)).toEqual({ ids: ['c'], hasMore: false });
-  });
-
   it('shows an automatic bid limit to its owner only', async () => {
+    mockedPage.mockResolvedValue({ ids: ['a-1'], hasMore: false });
     const row = { ...auctionRow(), proxyBidderId: 'me', proxyCeiling: 300 };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mockedFindMany.mockResolvedValue([row] as any);
@@ -220,19 +234,6 @@ describe('GET /api/auctions', () => {
     };
     expect(await limitFor('me')).toBe(300);
     expect(await limitFor('rival')).toBeNull();
-  });
-
-  it('applies the price range and paginates after sorting', async () => {
-    mockedFindMany.mockResolvedValue([
-      auctionRow({ id: 'cheap', startingBid: 10 }),
-      auctionRow({ id: 'rich', startingBid: 500 }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ] as any);
-    const res = await GET(
-      new Request('http://localhost/api/auctions?minPrice=100&maxPrice=1000&limit=1&offset=0'),
-    );
-    const body = (await res.json()) as { auctions: Array<{ id: string }> };
-    expect(body.auctions.map((row) => row.id)).toEqual(['rich']);
   });
 });
 

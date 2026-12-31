@@ -19,6 +19,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { cachedBoard, sameForEveryone } from '@/lib/server/board-cache';
 import { prisma } from '@/lib/prisma';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 
@@ -34,22 +35,37 @@ function emptyBucket(): Bucket {
   return { count: 0, avgSold: 0, minSold: 0, maxSold: 0 };
 }
 
+/** The figures count the whole market and are the same for everyone. */
+const KEPT_MS = 60_000;
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const wantsDetail = searchParams.get('detail') === '1';
-
   try {
-    // Aggregate in Postgres: returning every listing made this endpoint's
-    // memory and transfer cost grow with the entire market on every visit.
-    const soonCutoff = new Date(Date.now() + 24 * 3_600_000);
-    const active = await prisma.$queryRaw<
-      {
-        rarity: RarityTier;
-        count: number;
-        floor: number;
-        endingSoon: number;
-      }[]
-    >`
+    return NextResponse.json(
+      await cachedBoard(`market-stats:${wantsDetail}`, Date.now(), KEPT_MS, () =>
+        marketStats(wantsDetail),
+      ),
+      sameForEveryone(60),
+    );
+  } catch (error) {
+    console.error('[market/stats] failed:', error);
+    return NextResponse.json({ error: 'Could not load market stats.' }, { status: 500 });
+  }
+}
+
+async function marketStats(wantsDetail: boolean) {
+  // Aggregate in Postgres: returning every listing made this endpoint's
+  // memory and transfer cost grow with the entire market on every visit.
+  const soonCutoff = new Date(Date.now() + 24 * 3_600_000);
+  const active = await prisma.$queryRaw<
+    {
+      rarity: RarityTier;
+      count: number;
+      floor: number;
+      endingSoon: number;
+    }[]
+  >`
       SELECT c.rarity, COUNT(*)::int AS count,
         MIN(a."startingBid")::int AS floor,
         COUNT(*) FILTER (WHERE a."expiresAt" <= ${soonCutoff})::int AS "endingSoon"
@@ -59,62 +75,63 @@ export async function GET(request: Request) {
       GROUP BY c.rarity
     `;
 
-    const floorByRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, null])) as Record<
-      RarityTier,
-      number | null
-    >;
-    const countByRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
-      RarityTier,
-      number
-    >;
-    let endingSoon = 0;
-    let activeListings = 0;
-    for (const bucket of active) {
-      countByRarity[bucket.rarity] = bucket.count;
-      floorByRarity[bucket.rarity] = bucket.floor;
-      endingSoon += bucket.endingSoon;
-      activeListings += bucket.count;
-    }
+  const floorByRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, null])) as Record<
+    RarityTier,
+    number | null
+  >;
+  const countByRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, 0])) as Record<
+    RarityTier,
+    number
+  >;
+  let endingSoon = 0;
+  let activeListings = 0;
+  for (const bucket of active) {
+    countByRarity[bucket.rarity] = bucket.count;
+    floorByRarity[bucket.rarity] = bucket.floor;
+    endingSoon += bucket.endingSoon;
+    activeListings += bucket.count;
+  }
 
-    const summary = {
-      activeListings,
-      endingSoon,
-      countByRarity,
-      floorByRarity,
-    };
+  const summary = {
+    activeListings,
+    endingSoon,
+    countByRarity,
+    floorByRarity,
+  };
 
-    if (!wantsDetail) {
-      return NextResponse.json({ summary });
-    }
+  if (!wantsDetail) {
+    return { summary };
+  }
 
-    const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000);
-    const sold = await prisma.marketSale.findMany({
-      where: {
-        soldAt: { gte: since },
-      },
-      select: {
-        price: true,
-        soldAt: true,
-        card: { select: { wikiTitle: true, displayTitle: true, rarity: true } },
-      },
-      orderBy: { soldAt: 'desc' },
-      take: RECENT_SALES_LIMIT,
-    });
+  const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000);
+  const sold = await prisma.marketSale.findMany({
+    where: {
+      soldAt: { gte: since },
+    },
+    select: {
+      price: true,
+      soldAt: true,
+      card: { select: { wikiTitle: true, displayTitle: true, rarity: true } },
+    },
+    orderBy: { soldAt: 'desc' },
+    take: RECENT_SALES_LIMIT,
+  });
 
-    const byRarity = Object.fromEntries(
-      RARITY_TIERS.map((tier) => [tier, emptyBucket()]),
-    ) as Record<RarityTier, Bucket>;
-    // The recent-sales list is capped for display only. Statistics must cover
-    // every sale in the stated 30-day window, rather than just the latest 20.
-    const aggregates = await prisma.$queryRaw<
-      {
-        rarity: RarityTier;
-        count: number;
-        avgSold: number;
-        minSold: number;
-        maxSold: number;
-      }[]
-    >`
+  const byRarity = Object.fromEntries(RARITY_TIERS.map((tier) => [tier, emptyBucket()])) as Record<
+    RarityTier,
+    Bucket
+  >;
+  // The recent-sales list is capped for display only. Statistics must cover
+  // every sale in the stated 30-day window, rather than just the latest 20.
+  const aggregates = await prisma.$queryRaw<
+    {
+      rarity: RarityTier;
+      count: number;
+      avgSold: number;
+      minSold: number;
+      maxSold: number;
+    }[]
+  >`
       SELECT c.rarity, COUNT(*)::int AS count,
         ROUND(AVG(ms.price))::int AS "avgSold",
         MIN(ms.price)::int AS "minSold",
@@ -124,32 +141,28 @@ export async function GET(request: Request) {
       WHERE ms."soldAt" >= ${since}
       GROUP BY c.rarity
     `;
-    for (const bucket of aggregates) {
-      byRarity[bucket.rarity] = {
-        count: bucket.count,
-        avgSold: bucket.avgSold,
-        minSold: bucket.minSold,
-        maxSold: bucket.maxSold,
-      };
-    }
-
-    return NextResponse.json({
-      summary,
-      detail: {
-        windowDays: HISTORY_DAYS,
-        salesCount: aggregates.reduce((sum, bucket) => sum + bucket.count, 0),
-        byRarity,
-        recentSales: sold.map((sale) => ({
-          title: sale.card.displayTitle,
-          wikiTitle: sale.card.wikiTitle,
-          rarity: sale.card.rarity,
-          price: sale.price,
-          soldAt: sale.soldAt.toISOString(),
-        })),
-      },
-    });
-  } catch (error) {
-    console.error('[market/stats] failed:', error);
-    return NextResponse.json({ error: 'Could not load market stats.' }, { status: 500 });
+  for (const bucket of aggregates) {
+    byRarity[bucket.rarity] = {
+      count: bucket.count,
+      avgSold: bucket.avgSold,
+      minSold: bucket.minSold,
+      maxSold: bucket.maxSold,
+    };
   }
+
+  return {
+    summary,
+    detail: {
+      windowDays: HISTORY_DAYS,
+      salesCount: aggregates.reduce((sum, bucket) => sum + bucket.count, 0),
+      byRarity,
+      recentSales: sold.map((sale) => ({
+        title: sale.card.displayTitle,
+        wikiTitle: sale.card.wikiTitle,
+        rarity: sale.card.rarity,
+        price: sale.price,
+        soldAt: sale.soldAt.toISOString(),
+      })),
+    },
+  };
 }

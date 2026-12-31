@@ -17,11 +17,14 @@ export const NOTIFICATION_SEEN_KEY = 'wikidecks:notifications-seen';
 export const NOTIFICATION_POLL_MS = 45_000;
 
 /**
- * Quicker while watching live auctions: a bid in the last 30 seconds leaves a
+ * Quicker on the auction pages for a player who sells or bids: a bid in the last 30 seconds leaves a
  * minute on the clock, and the notice must come well within it. Lots on screen
  * do not wait for this: see `NOTICES_DUE_EVENT`.
  */
 export const NOTIFICATION_POLL_FAST_MS = 15_000;
+
+/** Sent when the player has just bid or listed a card: from now on they have something at stake. */
+export const AUCTION_ENTERED_EVENT = 'wikidecks:auction-entered';
 
 /** Sent when the page already knows there is news (a rival's bid just landed): read it now. */
 export const NOTICES_DUE_EVENT = 'wikidecks:notices-due';

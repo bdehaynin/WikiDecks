@@ -17,7 +17,8 @@
  * settings (or another tab) takes effect immediately with no subscription.
  * BGM additionally stops the moment a trigger observes the muted state.
  *
- * Original synthesized WAV assets live under `public/audio/`.
+ * Original synthesized sounds: MP3 under `public/audio/`, recordings under
+ * `design/audio/`.
  */
 
 import type { RarityTier } from './scoring';
@@ -54,31 +55,31 @@ export function stopAllSounds(): void {
 /** Pack and battle audio served from `public/audio/`; no navigation/button sounds. */
 export const AUDIO_PATHS = {
   /** Ambient loop behind the opening sequence. */
-  bgm: '/audio/bgm-ambient.wav',
+  bgm: '/audio/bgm-ambient.mp3',
   /** Foil tear, pack holds nothing above Uncommon. */
-  packRipStandard: '/audio/pack-rip-standard.wav',
+  packRipStandard: '/audio/pack-rip-standard.mp3',
   /** Foil tear, best card is Rare or Super Rare. */
-  packRipRare: '/audio/pack-rip-rare.wav',
+  packRipRare: '/audio/pack-rip-rare.mp3',
   /** Foil tear, best card is Ultra Rare or Legendary. */
-  packRipUltra: '/audio/pack-rip-ultra.wav',
+  packRipUltra: '/audio/pack-rip-ultra.mp3',
   /** Flip to Common or Uncommon (PC). */
-  cardFlipCommon: '/audio/card-flip-common.wav',
+  cardFlipCommon: '/audio/card-flip-common.mp3',
   /** Flip to Rare. */
-  cardFlipRare: '/audio/card-flip-rare.wav',
+  cardFlipRare: '/audio/card-flip-rare.mp3',
   /** Flip to Super Rare. */
-  cardFlipSuperRare: '/audio/card-flip-super-rare.wav',
+  cardFlipSuperRare: '/audio/card-flip-super-rare.mp3',
   /** Flip to Ultra Rare. */
-  cardFlipUltraRare: '/audio/card-flip-ultra-rare.wav',
+  cardFlipUltraRare: '/audio/card-flip-ultra-rare.mp3',
   /** Dramatic sting for Legendary reveals. */
-  legendaryReveal: '/audio/legendary-reveal.wav',
+  legendaryReveal: '/audio/legendary-reveal.mp3',
   /** Your answer was right. */
-  battleRight: '/audio/battle-right.wav',
+  battleRight: '/audio/battle-right.mp3',
   /** Your answer was wrong, or the clock ran out. */
-  battleWrong: '/audio/battle-wrong.wav',
+  battleWrong: '/audio/battle-wrong.mp3',
   /** A card took HP from either player. */
-  battleHit: '/audio/battle-hit.wav',
+  battleHit: '/audio/battle-hit.mp3',
   /** You won the battle. */
-  battleWin: '/audio/battle-win.wav',
+  battleWin: '/audio/battle-win.mp3',
 } as const;
 
 export type SoundName = keyof typeof AUDIO_PATHS;
@@ -214,6 +215,18 @@ export function installAudioUnlock(): void {
   }
 }
 
+/**
+ * Seconds of silence a decoded sound opens with. Some browsers (Safari) keep the
+ * 50 ms or so that MP3 adds in front, and a rip that late no longer meets the tear.
+ */
+export function leadingSilence(samples: ArrayLike<number>, sampleRate: number): number {
+  const limit = Math.min(samples.length, Math.round(sampleRate * 0.1));
+  for (let index = 0; index < limit; index += 1) {
+    if (Math.abs(samples[index] ?? 0) > 0.01) return index / sampleRate;
+  }
+  return 0;
+}
+
 function startSource(context: AudioContext, buffer: AudioBuffer, volume: number): boolean {
   try {
     const source = context.createBufferSource();
@@ -226,7 +239,7 @@ function startSource(context: AudioContext, buffer: AudioBuffer, volume: number)
     source.connect(filter).connect(gain).connect(context.destination);
     activeSources.add(source);
     source.addEventListener('ended', () => activeSources.delete(source), { once: true });
-    source.start();
+    source.start(0, leadingSilence(buffer.getChannelData(0), buffer.sampleRate));
     return true;
   } catch {
     return false;
@@ -389,7 +402,7 @@ export function playBattleSound(name: BattleSound): Promise<boolean> {
   return playSound(name, VOLUMES[name]);
 }
 
-/** Fetch and decode the battle sounds (140 KB together) before the first one is due. */
+/** Fetch and decode the battle sounds (18 KB together) before the first one is due. */
 export function warmBattleSounds(): void {
   installAudioUnlock();
   if (!isSoundEnabled()) return;
@@ -397,7 +410,7 @@ export function warmBattleSounds(): void {
 }
 
 /**
- * Start fetching and decoding the three rip sounds (~260KB together) and
+ * Start fetching and decoding the three rip sounds (50 KB together) and
  * arm the tap unlock. Call it where packs are picked (the pack page), so
  * the rip is decoded before the player even taps Open. With `after`, the
  * download waits for that load, which the player needs sooner. SSR-safe.

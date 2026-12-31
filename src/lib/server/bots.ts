@@ -76,6 +76,8 @@ export function botsEnabled(): boolean {
   return botsEnabledFlag(process.env.BOTS_ENABLED);
 }
 
+/** Bots tried for a quick match before saying that none is free. */
+const QUICK_MATCH_TRIES = 50;
 const LIVE_BATTLE = ['pending', 'deck_selection', 'active'];
 
 // ---------------------------------------------------------------------------
@@ -819,11 +821,17 @@ async function botDeckCandidates(botId: string, target?: number): Promise<string
           atk: true,
           def: true,
           rarity: true,
-          _count: { select: { triviaQuestions: true } },
         },
       },
     },
   });
+  // Asked with `_count`, Prisma counts the questions of every card of the game first.
+  const written = await prisma.triviaQuestion.groupBy({
+    by: ['cardId'],
+    where: { cardId: { in: [...new Set(copies.map((copy) => copy.card.id))] } },
+    _count: true,
+  });
+  const questionsOf = new Map(written.map((row) => [row.cardId, row._count]));
   const free: BotCopy[] = copies
     .filter((copy) => !fielded.has(copy.id))
     .map((copy) => ({
@@ -831,7 +839,7 @@ async function botDeckCandidates(botId: string, target?: number): Promise<string
       cardId: copy.card.id,
       power: copy.card.atk + copy.card.def,
       quizReady:
-        copy.card._count.triviaQuestions >=
+        (questionsOf.get(copy.card.id) ?? 0) >=
         tacticalQuestionsForRarity(copy.card.rarity as RarityTier),
     }))
     .sort(() => Math.random() - 0.5);
@@ -884,25 +892,20 @@ async function playerDeckStrength(playerId: string): Promise<number> {
  */
 export async function startQuickMatch(playerId: string): Promise<{ id: string }> {
   if (!botsEnabled()) throw new BattleError('Quick match is not available right now.', 503);
-  const bots = await prisma.user.findMany({
-    where: { isBot: true },
-    select: {
-      id: true,
-      _count: { select: { wikiBattlesAgainst: { where: { status: { in: LIVE_BATTLE } } } } },
-    },
-  });
-  const blocked = new Set(
-    (
-      await prisma.userBlock.findMany({
-        where: { blockerId: playerId },
-        select: { blockedId: true },
-      })
-    ).map((row) => row.blockedId),
-  );
-  const order = bots
-    .filter((bot) => !blocked.has(bot.id))
-    .sort(() => Math.random() - 0.5)
-    .sort((a, b) => a._count.wikiBattlesAgainst - b._count.wikiBattlesAgainst);
+  // The least busy ones first, in random order. Chosen by the database: the whole list of
+  // bots weighed 90 kB, for each quick match.
+  const order = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT u.id FROM users u
+    LEFT JOIN (
+      SELECT "opponentId", COUNT(*) AS live FROM wiki_battles
+      WHERE status = ANY(${LIVE_BATTLE}) GROUP BY "opponentId"
+    ) busy ON busy."opponentId" = u.id
+    WHERE u."isBot" AND NOT EXISTS (
+      SELECT 1 FROM user_blocks b WHERE b."blockerId" = ${playerId} AND b."blockedId" = u.id
+    )
+    ORDER BY COALESCE(busy.live, 0), random()
+    LIMIT ${QUICK_MATCH_TRIES}
+  `;
   // The bot's deck is picked near the player's best deck, so a strong
   // collection meets a real fight and a new player is not crushed.
   const target = Math.round((await playerDeckStrength(playerId)) * BOT_DECK_STRENGTH);
@@ -998,7 +1001,7 @@ export async function isBotUser(userId: string): Promise<boolean> {
  * at a player's move, so in a battle against a player it is called after
  * each of the player's requests and the player never waits on the bot; in a
  * battle between two bots it plays the whole battle. Returns whether the
- * battle has a bot in it.
+ * battle may have changed since the caller read it.
  */
 export async function runBotTurns(
   battleId: string,
@@ -1018,6 +1021,7 @@ export async function runBotTurns(
   );
   if (bots.size === 0) return false;
   if (battle.status === 'completed' || battle.status === 'cancelled') return true;
+  let moved = false;
   // A battle between two bots takes about 30 moves (3 per card's questions).
   for (let step = 0; step < 64; step += 1) {
     const row = await prisma.wikiBattle.findUnique({
@@ -1028,38 +1032,41 @@ export async function runBotTurns(
     const state = row.state as unknown as BattleState;
     try {
       if (row.status === 'pending') {
-        if (!bots.has(row.opponentId)) return true;
+        if (!bots.has(row.opponentId)) return moved;
         await battleAction(battleId, row.opponentId, { action: 'accept' });
+        moved = true;
         continue;
       }
       if (row.status === 'deck_selection') {
         const chooser = state.players.find((p) => bots.has(p.id) && p.deck.length === 0);
-        if (!chooser) return true;
+        if (!chooser) return moved;
         // Lock the first playable trio.
         let locked = false;
         for (const deck of await botDeckCandidates(chooser.id)) {
           try {
             await battleAction(battleId, chooser.id, { action: 'submit_deck', cardIds: deck });
             locked = true;
+            moved = true;
             break;
           } catch (error) {
             if (!(error instanceof BattleError)) throw error;
           }
         }
-        if (!locked) return true;
+        if (!locked) return moved;
         continue;
       }
       if (row.status !== 'active') return true;
       const pending = state.pending;
       if (pending) {
         const defender = state.players.find((p) => p.id !== pending.attackerId);
-        if (!defender || !bots.has(defender.id)) return true;
+        if (!defender || !bots.has(defender.id)) return moved;
         const question = state.quizzes[pending.cardId]?.[pending.answers.length];
-        if (!question) return true;
+        if (!question) return moved;
         await battleAction(battleId, defender.id, {
           action: 'open_question',
           cardId: pending.cardId,
         });
+        moved = true;
         await battleAction(battleId, defender.id, {
           action: 'submit_single_answer',
           cardId: pending.cardId,
@@ -1069,17 +1076,18 @@ export async function runBotTurns(
         continue;
       }
       const attacker = state.players.find((p) => p.id === state.turnUserId);
-      if (!attacker || !bots.has(attacker.id)) return true;
+      if (!attacker || !bots.has(attacker.id)) return moved;
       const cardId = botAttackCard(attacker.deck, attacker.used, random);
-      if (!cardId) return true;
+      if (!cardId) return moved;
       await battleAction(battleId, attacker.id, { action: 'submit_attack', cardId });
+      moved = true;
     } catch (error) {
       // A player moved at the same moment: their next request resumes.
       if (error instanceof BattleError) return true;
       throw error;
     }
   }
-  return true;
+  return moved;
 }
 
 /**

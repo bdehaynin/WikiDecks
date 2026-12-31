@@ -9,11 +9,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { readTurnStates } from '@/lib/server/battle-turns';
+import type { TurnState } from '@/lib/wiki-battle';
 import { GET } from './route';
 
+vi.mock('@/lib/server/presence', () => ({ markSeen: vi.fn(async () => undefined) }));
+vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => new Map()) }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    $queryRaw: vi.fn(async () => [{ atStake: false }]),
     bid: { findMany: vi.fn() },
     friendship: { findMany: vi.fn(), count: vi.fn() },
     trade: { findMany: vi.fn() },
@@ -72,9 +77,11 @@ beforeEach(() => {
   vi.mocked(prisma.directMessage.groupBy).mockResolvedValue([] as never);
 });
 
+const asked = () => new Request('http://localhost/api/notifications');
+
 describe('GET /api/notifications', () => {
   it('returns an empty feed for guests', async () => {
-    const res = await GET();
+    const res = await GET(asked());
     expect(await res.json()).toEqual({ notifications: [] });
     expect(mockedBids).not.toHaveBeenCalled();
   });
@@ -99,7 +106,7 @@ describe('GET /api/notifications', () => {
         offeredCards: [{ side: 'SENDER' }, { side: 'RECEIVER' }],
       },
     ] as never);
-    const res = await GET();
+    const res = await GET(asked());
     const body = (await res.json()) as {
       notifications: Array<{ id: string; kind: string; href: string }>;
     };
@@ -125,7 +132,7 @@ describe('GET /api/notifications', () => {
     );
     vi.mocked(prisma.friendship.count).mockResolvedValue(28);
 
-    const body = (await (await GET()).json()) as {
+    const body = (await (await GET(asked())).json()) as {
       notifications: Array<{ id: string; title: string }>;
     };
     expect(body.notifications.map((item) => item.id)).toEqual(['friends:f-0', 'outbid:a-out']);
@@ -144,7 +151,7 @@ describe('GET /api/notifications', () => {
         offeredCards: [{ side: 'SENDER' }, { side: 'SENDER' }, { side: 'RECEIVER' }],
       },
     ] as never);
-    const res = await GET();
+    const res = await GET(asked());
     const body = (await res.json()) as { notifications: Array<{ id: string; detail: string }> };
     expect(body.notifications[0]?.detail).toBe(
       'They give 2 cards and 50 WikiCoins for 1 card of yours.',
@@ -202,7 +209,7 @@ describe('GET /api/notifications', () => {
         receiver: { username: 'Quick', isBot: false },
       },
     ] as never);
-    const res = await GET();
+    const res = await GET(asked());
     const body = (await res.json()) as {
       notifications: Array<{ id: string; kind: string; title: string }>;
     };
@@ -227,7 +234,7 @@ describe('GET /api/notifications', () => {
         card: { displayTitle: 'Grail Card' },
       },
     ] as never);
-    const res = await GET();
+    const res = await GET(asked());
     const body = (await res.json()) as {
       notifications: Array<{ id: string; kind: string; href: string; detail: string }>;
     };
@@ -249,7 +256,7 @@ describe('GET /api/notifications', () => {
         highestBidder: { username: 'Lumen' },
       },
     ] as never);
-    const response = await GET();
+    const response = await GET(asked());
     const body = (await response.json()) as {
       notifications: Array<{ id: string; title: string; detail: string }>;
     };
@@ -268,7 +275,7 @@ it('links incoming guild invitations to the guild inbox', async () => {
   vi.mocked(prisma.guildInvitation.findMany).mockResolvedValue([
     { id: 'invite', guild: { name: 'Keepers' }, createdAt: new Date() },
   ] as never);
-  const result = await (await GET()).json();
+  const result = await (await GET(asked())).json();
   expect(result.notifications).toContainEqual(
     expect.objectContaining({
       kind: 'guild_invite',
@@ -293,7 +300,7 @@ describe('a card gifted by a guildmate', () => {
     vi.mocked(prisma.user.findMany).mockResolvedValue([
       { id: 'u-giver', username: 'maya' },
     ] as never);
-    const result = await (await GET()).json();
+    const result = await (await GET(asked())).json();
     expect(result.notifications).toContainEqual(
       expect.objectContaining({
         kind: 'guild_gift',
@@ -304,7 +311,7 @@ describe('a card gifted by a guildmate', () => {
   });
 
   it('still tells the player when the giver is not known', async () => {
-    const result = await (await GET()).json();
+    const result = await (await GET(asked())).json();
     expect(result.notifications).toContainEqual(
       expect.objectContaining({ title: 'A guildmate gifted you a card' }),
     );
@@ -321,7 +328,7 @@ it('lists achievements reached but not claimed, and skips retired codes', async 
       achievement: { code: 'HAGGLER_50' },
     },
   ] as never);
-  const result = await (await GET()).json();
+  const result = await (await GET(asked())).json();
   const ready = result.notifications.filter(
     (item: { kind: string }) => item.kind === 'achievement_ready',
   );
@@ -343,7 +350,7 @@ it('sums up several unlocked achievements in one line', async () => {
     { id: 'ua1', unlockedAt: new Date('2026-12-20T01:00:00Z'), achievement: { code: 'WINS_5' } },
     { id: 'ua3', unlockedAt: new Date('2026-12-21T01:00:00Z'), achievement: { code: 'WINS_25' } },
   ] as never);
-  const result = await (await GET()).json();
+  const result = await (await GET(asked())).json();
   const ready = result.notifications.filter(
     (item: { kind: string }) => item.kind === 'achievement_ready',
   );
@@ -363,7 +370,7 @@ it('has one line per player who wrote something still unread', async () => {
     { senderId: 'u-gone', _count: { _all: 1 }, _max: { createdAt: new Date() } },
   ] as never);
   vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: 'u-bob', username: 'bob' }] as never);
-  const result = await (await GET()).json();
+  const result = await (await GET(asked())).json();
   expect(result.notifications).toEqual([
     expect.objectContaining({
       kind: 'message',
@@ -377,9 +384,17 @@ describe('what the player missed', () => {
   it('says whose turn a battle left alone is, and that one was lost on time', async () => {
     mockedUserId.mockResolvedValue('u-me');
     const players = [
-      { id: 'u-rival', username: 'OldName', deck: [{}] },
-      { id: 'u-me', username: 'Me', deck: [{}] },
+      { id: 'u-rival', deck: { length: 3 } },
+      { id: 'u-me', deck: { length: 3 } },
     ];
+    const waits = { players, pending: null, turnUserId: 'u-rival', winnerId: null };
+    vi.mocked(readTurnStates).mockResolvedValueOnce(
+      new Map<string, TurnState>([
+        ['b-mine', { ...waits, pending: { attackerId: 'u-rival' } }],
+        ['b-theirs', waits],
+        ['b-lost', { ...waits, turnUserId: null, winnerId: 'u-rival' }],
+      ]),
+    );
     const at = new Date('2026-10-08T12:00:00Z');
     // The rival changed name since the battle began.
     const names = {
@@ -391,9 +406,7 @@ describe('what the player missed', () => {
     }) => {
       const { status } = args.where;
       if (status === 'completed')
-        return Promise.resolve([
-          { ...names, id: 'b-lost', updatedAt: at, state: { players, winnerId: 'u-rival' } },
-        ]);
+        return Promise.resolve([{ ...names, id: 'b-lost', updatedAt: at }]);
       if (status === 'pending') return Promise.resolve([]);
       return Promise.resolve([
         {
@@ -401,18 +414,16 @@ describe('what the player missed', () => {
           id: 'b-mine',
           status: 'active',
           updatedAt: at,
-          state: { players, turnUserId: 'u-rival', pending: { attackerId: 'u-rival' } },
         },
         {
           ...names,
           id: 'b-theirs',
           status: 'active',
           updatedAt: at,
-          state: { players, turnUserId: 'u-rival', pending: null },
         },
       ]);
     }) as never);
-    const body = (await (await GET()).json()) as {
+    const body = (await (await GET(asked())).json()) as {
       notifications: Array<{ id: string; title: string; detail: string }>;
     };
     expect(body.notifications.map(({ id, title }) => [id, title])).toEqual([
@@ -449,7 +460,7 @@ describe('what the player missed', () => {
       },
     ] as never);
     vi.mocked(prisma.user.findMany).mockResolvedValue([{ id: 'u-pal', username: 'Pal' }] as never);
-    const body = (await (await GET()).json()) as {
+    const body = (await (await GET(asked())).json()) as {
       notifications: Array<{ id: string; title: string }>;
     };
     expect(body.notifications).toHaveLength(30);

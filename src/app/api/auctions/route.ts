@@ -27,16 +27,18 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS } from '@/lib/scoring';
 import { createAuction } from '@/lib/auctions/engine';
 import { AUCTION_MAX_DURATION_HOURS, parseListingInput } from '@/lib/auctions';
-import { parseAuctionSort, parsePriceRange, sortAuctions, withinPriceRange } from '@/lib/market';
+import { parseAuctionSort, parsePriceRange } from '@/lib/market';
 import { TIER_LIMITS } from '@/lib/pro';
 import { scheduleBotTick } from '@/lib/server/bots';
 import { bidCounts } from '@/lib/server/page-counts';
-import { inFoundOrder, searchWithin } from '@/lib/server/scoped-search';
+import { lotPage } from '@/lib/server/lot-order';
+import { searchWithin } from '@/lib/server/scoped-search';
 import { readBody } from '@/lib/server/read-body';
 import { notePlayed } from '@/lib/server/note-played';
 
@@ -48,8 +50,43 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 }
 
 const LIST_LIMIT = 60;
-/** Lots ranked per request: only ids, prices and dates, so the window is wide. */
-const BOARD_FETCH_LIMIT = 2_000;
+
+/** What a tile shows and no more: a whole card row is four times heavier. */
+const TILE_SELECT = {
+  id: true,
+  status: true,
+  userCardId: true,
+  sellerId: true,
+  startingBid: true,
+  buyoutPrice: true,
+  currentBid: true,
+  saleFee: true,
+  highestBidderId: true,
+  proxyBidderId: true,
+  proxyCeiling: true,
+  expiresAt: true,
+  createdAt: true,
+  updatedAt: true,
+  card: {
+    select: {
+      id: true,
+      wikiTitle: true,
+      displayTitle: true,
+      snippet: true,
+      extract: true,
+      imageUrl: true,
+      customImageUrl: true,
+      rarity: true,
+      atk: true,
+      def: true,
+      pageviews: true,
+      isSensitive: true,
+    },
+  },
+  userCard: { select: { isShiny: true } },
+  seller: { select: { id: true, username: true, isHouse: true } },
+  highestBidder: { select: { id: true, username: true } },
+} satisfies Prisma.AuctionSelect;
 
 export async function GET(request: Request) {
   // Players run by the game do their round (daily coins and guild seats, and
@@ -62,9 +99,7 @@ export async function GET(request: Request) {
   const mine = searchParams.get('mine') === '1';
   const pastSales = searchParams.get('pastSales') === '1';
   const rarityParam = searchParams.get('rarity');
-  const rarity = (RARITY_TIERS as readonly string[]).includes(rarityParam ?? '')
-    ? rarityParam
-    : null;
+  const rarity = RARITY_TIERS.find((tier) => tier === rarityParam) ?? null;
   const sort = parseAuctionSort(searchParams.get('sort'));
   // One lot by id, whatever its status: an open lot page polls it so a bid,
   // an anti-snipe extension or the close shows without leaving the page.
@@ -88,18 +123,12 @@ export async function GET(request: Request) {
   if (pastSales && !mine) return fail('Past sales are only available to the listing owner.', 400);
 
   try {
-    const cardFilter: {
-      rarity?: (typeof RARITY_TIERS)[number];
-      id?: { in: string[] };
-    } = {};
-    if (rarity) cardFilter.rarity = rarity as (typeof RARITY_TIERS)[number];
     const answers = lotId
       ? null
       : await searchWithin(
           searchParams.get('q'),
           mine && callerId ? { soldBy: callerId } : { onSale: true },
         );
-    if (answers) cardFilter.id = { in: answers };
 
     // Whether some lots wait to be closed, so the page only asks for that when there are any.
     const due =
@@ -110,76 +139,42 @@ export async function GET(request: Request) {
             select: { id: true },
           });
 
-    const rows = await prisma.auction.findMany({
-      where: lotId
-        ? { id: lotId }
-        : {
-            status: pastSales ? { in: ['SOLD', 'COMPLETED'] } : 'ACTIVE',
-            // A lot past its time is waiting to be settled: nobody can bid on it.
-            ...(mine && callerId ? { sellerId: callerId } : { expiresAt: { gt: new Date() } }),
-            ...(rarity || answers ? { card: cardFilter } : {}),
-          },
-      select: {
-        id: true,
-        cardId: true,
-        startingBid: true,
-        currentBid: true,
-        expiresAt: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-      // Fetch wide, then filter + sort in JS: both the effective-price range
-      // and ordering have no Prisma equivalent (standing bid with reserve
-      // fallback). See lib/market. Boards past the fetch window sort
-      // approximately - fine at game scale. Players' lots come first in the
-      // window, so the many lots of players run by the game never push a
-      // player's lot out of it; past sales take the latest.
-      orderBy: pastSales
-        ? [{ updatedAt: 'desc' }]
-        : [{ seller: { isBot: 'asc' } }, { expiresAt: 'asc' }],
-      take: BOARD_FETCH_LIMIT,
-    });
+    const { ids: pageIds, hasMore } = lotId
+      ? { ids: [lotId], hasMore: false }
+      : await lotPage({
+          sellerId: mine ? callerId : null,
+          pastSales,
+          rarity,
+          cardIds: answers,
+          bestFirst: searchParams.get('sort') === 'best',
+          priceRange,
+          sort,
+          offset,
+          limit,
+        });
 
-    const visibleRows = rows.filter((row) => withinPriceRange(row, priceRange));
-    const ranked = pastSales
-      ? visibleRows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-      : answers && searchParams.get('sort') === 'best'
-        ? inFoundOrder(sortAuctions(visibleRows, 'ending'), answers, (row) => row.cardId)
-        : sortAuctions(visibleRows, sort);
-    const pageIds = ranked.slice(offset, offset + limit).map((row) => row.id);
-
-    // Only the page's lots are read whole.
-    const pageRows = pageIds.length
-      ? await prisma.auction.findMany({
-          where: { id: { in: pageIds } },
-          include: {
-            card: true,
-            userCard: { select: { isShiny: true } },
-            seller: { select: { id: true, username: true, isHouse: true } },
-            highestBidder: { select: { id: true, username: true } },
-          },
-        })
-      : [];
+    const [pageRows, bids, ownBids, lotDue] = await Promise.all([
+      pageIds.length
+        ? prisma.auction.findMany({ where: { id: { in: pageIds } }, select: TILE_SELECT })
+        : [],
+      bidCounts(pageIds),
+      // Lots the caller has bid on, so a tile can say who leads only to players
+      // in the race; one indexed read for the page.
+      callerId && pageIds.length
+        ? prisma.bid.findMany({
+            where: { bidderId: callerId, auctionId: { in: pageIds } },
+            select: { auctionId: true },
+            distinct: ['auctionId'],
+          })
+        : [],
+      due,
+    ]);
     const byId = new Map(pageRows.map((row) => [row.id, row]));
     const ordered = pageIds.flatMap((id) => byId.get(id) ?? []);
-    const [bids, lotDue] = await Promise.all([bidCounts(pageIds), due]);
-
-    // Lots the caller has bid on, so a tile can say who leads only to players
-    // in the race; one indexed read for the page.
-    const bidOn = new Set(
-      callerId && ordered.length
-        ? (
-            await prisma.bid.findMany({
-              where: { bidderId: callerId, auctionId: { in: ordered.map((row) => row.id) } },
-              select: { auctionId: true },
-              distinct: ['auctionId'],
-            })
-          ).map((bid) => bid.auctionId)
-        : [],
-    );
+    const bidOn = new Set(ownBids.map((bid) => bid.auctionId));
 
     return NextResponse.json({
-      hasMore: ranked.length > offset + limit,
+      hasMore,
       ...(lotDue ? { lotsDue: true } : {}),
       auctions: ordered.map((row) => {
         const card = row.card;

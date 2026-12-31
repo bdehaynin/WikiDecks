@@ -22,7 +22,9 @@ import { achievementByCode } from '@/lib/achievements';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
-import { owesMove, type BattleState } from '@/lib/wiki-battle';
+import { readTurnStates } from '@/lib/server/battle-turns';
+import { markSeen } from '@/lib/server/presence';
+import { owesMove } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
@@ -98,13 +100,14 @@ function rivalName(
   return battle.challenger.id === userId ? battle.opponent.username : battle.challenger.username;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
     return NextResponse.json({ notifications: [] });
   }
 
   try {
+    const seen = markSeen(userId, request);
     const [
       myBids,
       friendRequests,
@@ -123,6 +126,7 @@ export async function GET() {
       timedOutBattles,
       unsoldLots,
       acceptedRequests,
+      stake,
     ] = await Promise.all([
       prisma.bid.findMany({
         where: {
@@ -299,7 +303,6 @@ export async function GET() {
         select: {
           id: true,
           status: true,
-          state: true,
           updatedAt: true,
           challenger: { select: { id: true, username: true } },
           opponent: { select: { username: true } },
@@ -318,7 +321,6 @@ export async function GET() {
         },
         select: {
           id: true,
-          state: true,
           updatedAt: true,
           challenger: { select: { id: true, username: true } },
           opponent: { select: { username: true } },
@@ -348,7 +350,20 @@ export async function GET() {
         orderBy: { updatedAt: 'desc' },
         take: 10,
       }),
+      // A lot not closed yet or a bid on one: the bell then asks more often on the auction pages.
+      prisma.$queryRaw<Array<{ atStake: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM "auctions" WHERE "sellerId" = ${userId} AND "status" = 'ACTIVE'
+        ) OR EXISTS (
+          SELECT 1 FROM "bids" b JOIN "auctions" a ON a."id" = b."auctionId"
+          WHERE b."bidderId" = ${userId} AND a."status" = 'ACTIVE'
+        ) AS "atStake"
+      `,
     ]);
+
+    const turns = await readTurnStates(
+      [...liveBattles, ...timedOutBattles].map((battle) => battle.id),
+    );
 
     // Latest bid per auction wins; only auctions I no longer lead qualify.
     const latestByAuction = new Map<string, (typeof myBids)[number]>();
@@ -405,8 +420,8 @@ export async function GET() {
     }
 
     for (const battle of liveBattles) {
-      const state = battle.state as unknown as BattleState;
-      if (!owesMove(battle.status, state, userId)) continue;
+      const state = turns.get(battle.id);
+      if (!state || !owesMove(battle.status, state, userId)) continue;
       const rival = rivalName(battle, userId);
       notifications.push({
         id: `battle_turn:${battle.id}`,
@@ -423,7 +438,8 @@ export async function GET() {
       });
     }
     for (const battle of timedOutBattles) {
-      const state = battle.state as unknown as BattleState;
+      const state = turns.get(battle.id);
+      if (!state) continue;
       const rival = rivalName(battle, userId);
       notifications.push({
         id: `battle_over:${battle.id}`,
@@ -654,9 +670,11 @@ export async function GET() {
       .slice(0, FEED_SIZE)
       .sort(newestFirst);
 
+    await seen;
     return NextResponse.json({
       notifications: feed,
       unreadConversations: unreadMessages.length,
+      atStake: stake[0]?.atStake !== false,
     });
   } catch (error) {
     console.error('[notifications] failed:', error);

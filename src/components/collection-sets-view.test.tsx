@@ -48,7 +48,7 @@ vi.mock('@/lib/api-client', () => ({
   listCollectionSetCards: mocks.listCollectionSetCards,
   listCollectionSets: mocks.listCollectionSets,
   toDisplayCard: mocks.toDisplayCard,
-  getCatalogueArticleExtract: vi.fn().mockResolvedValue({ extract: '' }),
+  articleLeads: { list: () => () => undefined, read: vi.fn().mockResolvedValue('') },
   wantCollectionMissingCards: mocks.wantCollectionMissingCards,
   unwantWishlistBulk: mocks.unwantWishlistBulk,
 }));

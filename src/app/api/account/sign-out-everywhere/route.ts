@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { forgetAccount } from '@/lib/server/account-check';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,5 +25,6 @@ export async function POST() {
     prisma.user.update({ where: { id: userId }, data: { sessionsValidFrom: new Date() } }),
     prisma.webPushSubscription.deleteMany({ where: { userId } }),
   ]);
+  forgetAccount(userId);
   return NextResponse.json({ ok: true });
 }

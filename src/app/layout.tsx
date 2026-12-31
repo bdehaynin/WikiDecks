@@ -4,7 +4,6 @@ import { preload } from 'react-dom';
 import { AuthProvider } from '@/components/auth-provider';
 import { OfflineGuard } from '@/components/offline-guard';
 import { PlayerProvider } from '@/components/player-provider';
-import { PresenceBeacon } from '@/components/presence-beacon';
 import { ServiceWorkerRegister } from '@/components/service-worker-register';
 import { AppShell } from '@/components/app-shell';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -125,7 +124,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <PlayerProvider>
             <ToastProvider>
               <ThemeProvider>
-                <PresenceBeacon />
                 <VisitBeacon />
                 <OfflineGuard />
                 <ServiceWorkerRegister />

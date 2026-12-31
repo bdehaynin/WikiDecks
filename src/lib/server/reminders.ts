@@ -5,7 +5,7 @@
  * evening. The Vercel cron `/api/cron/reminders` runs a few times a day (see
  * `REMINDER_RUN_UTC_HOURS` and `vercel.json`); each run reminds the players
  * whose local time is evening then (`reminderDue`). The browser reports the
- * player's time zone with each heartbeat; without one, the day's last run
+ * player's time zone with the bell's reads; without one, the day's last run
  * (20:00 UTC, as before) covers them.
  *
  * - Streak: on the day a player's daily streak of two or more days would

@@ -103,6 +103,23 @@ function toView(row: {
   };
 }
 
+/** What `toView` shows: a whole card row is three times heavier. */
+const VIEW_SELECT = {
+  id: true,
+  wikiTitle: true,
+  displayTitle: true,
+  snippet: true,
+  extract: true,
+  imageUrl: true,
+  customImageUrl: true,
+  pageUrl: true,
+  rarity: true,
+  atk: true,
+  def: true,
+  pageviews: true,
+  isSensitive: true,
+} as const;
+
 export const WISHLIST_PAGE_SIZE = 60;
 export const WISHLIST_MAX_PAGE_SIZE = 200;
 
@@ -132,7 +149,7 @@ export async function listWishlist(
   const [listed, total] = await Promise.all([
     prisma.profileWishlist.findMany({
       where: { userId, ...(page ? { wikiTitle: { in: page } } : {}) },
-      include: { card: true },
+      include: { card: { select: VIEW_SELECT } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: page ? 0 : offset,
@@ -144,7 +161,10 @@ export async function listWishlist(
   // second write path. Match against the canonical Wikipedia title on read.
   const unresolvedTitles = rows.filter((row) => !row.card).map((row) => row.wikiTitle);
   const materialized = unresolvedTitles.length
-    ? await prisma.card.findMany({ where: { wikiTitle: { in: unresolvedTitles } } })
+    ? await prisma.card.findMany({
+        where: { wikiTitle: { in: unresolvedTitles } },
+        select: VIEW_SELECT,
+      })
     : [];
   const byTitle = new Map(materialized.map((card) => [card.wikiTitle, card]));
   return {
@@ -161,13 +181,16 @@ export async function addWishlist(
   userId: string,
   cardId: string,
 ): Promise<{ ok: true; card: WishlistCardView } | { ok: false; reason: 'UNKNOWN_CARD' }> {
-  const card = await prisma.card.findUnique({ where: { id: cardId } });
+  const card = await prisma.card.findUnique({
+    where: { id: cardId },
+    select: { wikiTitle: true },
+  });
   if (!card) return { ok: false, reason: 'UNKNOWN_CARD' };
   const row = await prisma.profileWishlist.upsert({
     where: { userId_wikiTitle: { userId, wikiTitle: card.wikiTitle } },
     create: { userId, cardId, wikiTitle: card.wikiTitle },
     update: { cardId },
-    include: { card: true },
+    include: { card: { select: VIEW_SELECT } },
   });
   return { ok: true, card: toView(row) };
 }

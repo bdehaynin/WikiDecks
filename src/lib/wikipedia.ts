@@ -681,37 +681,62 @@ export async function getWikipediaArticleCount(): Promise<number> {
   return result.query.statistics.articles;
 }
 
-/**
- * Fetch the plain-text lead for a card whose extract predates article-text
- * storage. This is intentionally a single Action API request: unlike the
- * artwork summary path, it does not fan out into image lookups.
- */
-export async function getArticleExtract(title: string): Promise<string> {
-  const normalized = normalizeTitle(title);
-  if (!normalized) return '';
+const leadsSchema = z.object({
+  query: z.object({
+    normalized: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+    redirects: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+    pages: z.array(
+      z.object({
+        title: z.string(),
+        missing: z.union([z.boolean(), z.literal('')]).optional(),
+        extract: z.string().optional(),
+      }),
+    ),
+  }),
+});
 
-  const result = await fetchMediaWikiJson(
+/**
+ * The plain-text leads of up to 20 articles (Wikipedia's most for one answer), by the title
+ * asked for. This is intentionally a single Action API request: unlike the artwork summary
+ * path, it does not fan out into image lookups. An article that is gone has an empty lead.
+ */
+export async function getArticleExtracts(
+  titles: readonly string[],
+): Promise<Record<string, string>> {
+  const asked = titles.map((title) => [title, normalizeTitle(title)] as const);
+  const wanted = [...new Set(asked.flatMap(([, normalized]) => normalized || []))];
+  if (wanted.length === 0) return {};
+
+  const { query } = await fetchMediaWikiJson(
     {
-      titles: normalized,
+      titles: wanted.join('|'),
       prop: 'extracts',
       exintro: '1',
       explaintext: '1',
       exsentences: '10',
+      exlimit: '20',
       redirects: '1',
     },
-    z.object({
-      query: z.object({
-        pages: z.array(
-          z.object({
-            missing: z.union([z.boolean(), z.literal('')]).optional(),
-            extract: z.string().optional(),
-          }),
-        ),
-      }),
-    }),
+    leadsSchema,
   );
+  const renamed = new Map(
+    [...(query.normalized ?? []), ...(query.redirects ?? [])].map(({ from, to }) => [from, to]),
+  );
+  const pages = new Map(query.pages.map((page) => [page.title, page]));
+  const leads: Record<string, string> = {};
+  for (const [title, normalized] of asked) {
+    let name = normalized;
+    // Normalized, then redirected: a few steps at most, and never round in a circle.
+    for (let step = 0; step < 4 && renamed.has(name); step += 1) name = renamed.get(name)!;
+    const page = pages.get(name);
+    if (page) leads[title] = page.missing === undefined ? (page.extract?.trim() ?? '') : '';
+  }
+  return leads;
+}
 
-  return result.query.pages.find((page) => page.missing === undefined)?.extract?.trim() ?? '';
+/** The lead of one article, empty when there is none. */
+export async function getArticleExtract(title: string): Promise<string> {
+  return (await getArticleExtracts([title]))[title] ?? '';
 }
 
 const summarySchema = z.object({

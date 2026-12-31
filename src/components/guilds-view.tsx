@@ -40,6 +40,8 @@ import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
+import { chatReadMs } from '@/lib/chat-pace';
+import { serverNow } from '@/lib/server-clock';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
@@ -76,13 +78,19 @@ export function GuildsView() {
   const [loaded, setLoaded] = useState(false);
 
   const requestId = useRef(0);
+  const inGuild = useRef(false);
   const refresh = useCallback(async () => {
     const id = ++requestId.current;
     try {
-      const [mine, browsed] = await Promise.all([getMyGuild(), listGuilds(debouncedSearch)]);
+      // A member never sees the list of guilds: ask for it only without a guild, or before knowing.
+      const browsing = inGuild.current ? null : listGuilds(debouncedSearch);
+      browsing?.catch(() => undefined);
+      const mine = await getMyGuild();
+      const browsed = mine.guild ? null : await (browsing ?? listGuilds(debouncedSearch));
       if (id !== requestId.current) return;
+      inGuild.current = mine.guild !== null;
       setMyGuild(mine.guild);
-      setDirectory(browsed.guilds);
+      if (browsed) setDirectory(browsed.guilds);
       setLoaded(true);
       setError(null);
     } catch (cause) {
@@ -628,10 +636,12 @@ function GuildChat({
     if (gap) setHasEarlier(true);
   }, []);
 
+  const [readMs, setReadMs] = useState(CHAT_POLL_MS);
   const load = useCallback(async () => {
     try {
       const result = await getGuildMessages(guildId);
       showLatest(result.messages);
+      setReadMs(chatReadMs(CHAT_POLL_MS, result.messages.at(-1)?.createdAt, serverNow()));
       if (!openedRef.current) {
         openedRef.current = true;
         setOpened('yes');
@@ -643,7 +653,7 @@ function GuildChat({
     }
   }, [guildId, showLatest]);
 
-  useVisiblePolling(load, CHAT_POLL_MS);
+  useVisiblePolling(load, readMs);
 
   async function loadEarlier() {
     const first = messages[0];
@@ -704,6 +714,8 @@ function GuildChat({
       const result = await postGuildMessage(guildId, content);
       // The next message may already be half typed.
       setDraft((now) => (now.trim() === content ? '' : now));
+      // An answer may come soon.
+      setReadMs(CHAT_POLL_MS);
       // Append locally for instant feedback, then reconcile on next poll.
       atEndRef.current = true;
       setMessages((current) =>

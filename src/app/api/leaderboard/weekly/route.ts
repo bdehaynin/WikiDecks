@@ -7,6 +7,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { sameForEveryone } from '@/lib/server/board-cache';
 import { getGuildBoard } from '@/lib/server/guilds';
 
 export const runtime = 'nodejs';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    return NextResponse.json({ guilds: await getGuildBoard(Date.now()) });
+    return NextResponse.json({ guilds: await getGuildBoard(Date.now()) }, sameForEveryone(60));
   } catch (error) {
     console.error('[leaderboard] guild board failed:', error);
     return NextResponse.json({ guilds: null });

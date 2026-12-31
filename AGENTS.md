@@ -362,3 +362,30 @@ One line each, newest last.
 - 2026-12-31: putting the layout's code in one file (27 files to 13 on Packs) made the pages ready sooner, yet the coin counter
   came 0.45 s later: the 3D pack then started just before its answer arrived. After a loading change, time when each part
   appears on a slowed phone (4x CPU, 4 Mbit/s), not only the first paint and the totals.
+- 2026-12-31: a battle page asked the server every 2 s even on the player's own move against a bot, when nothing can
+  change (39 reads in 90 s, now 8). A page that waits on the player asks rarely (`battleReadMs`), and a page nobody
+  has touched for 20 minutes stops asking (`player-away.ts`): one forgotten tab is enough to keep the database awake.
+- 2026-12-31: data leaving the database is billed ($0.09 per GB past 500 GB). The live-price loop fetched every followed
+  lot 7 times a second and the Auction House list fetched up to 2,000 rows to show 60. Let the database compare, sort
+  and cut, and select only the fields shown.
+- 2026-12-31: testing patterns on every category of every owned card cost 100 ms of database time at each site load. Group
+  and sort first, then test from the top until one passes (`collectSnapshot`).
+- 2026-12-31: lists of battles read each battle's whole record (7 to 14 kB) to show one line: 210 kB for "Recent battles",
+  asked once a minute by every open battle page. Take the needed fields out in the database (`battle-turns.ts`), and keep a list
+  that is the same for everyone with `cachedBoard`.
+- 2026-12-31: in the Large card size each card asked for its own text, 60 requests for one page of the Collection. When every
+  card of a list needs something, group the asks: `articleLeads` brings 20 texts per request, those of the next cards included.
+- 2027-01-01: an answer kept by Vercel's network carries the date it was made, so the pack timer read it as a wrong device clock and
+  ran up to 5 minutes off. Add the `Age` header to that date (`noteServerDate`). A new list that is the same for everyone uses
+  `sameForEveryone()`; never put it on an answer that depends on the player.
+- 2027-01-01: a sign-in older than five minutes was checked in the database on every request, up to ten times in a grouped
+  one, because only a page load can rewrite its cookie. Test requests with a cookie checked long ago too, and keep such
+  a check in memory (`account-check.ts`).
+- 2027-01-01: `"categoryKeys" && keys LIMIT 40` with keys from a join read the cards table from its start (41 s live), so
+  each battle spent its 1.5 s limit and got no related wrong answers. PostgreSQL cannot see how common such keys are:
+  turn `enable_seqscan` off for that query, and look for "timeout" among the live errors, even caught ones.
+- 2027-01-01: Prisma's `_count` for a list of rows counts the whole other table first. For one row it is fine; for a list
+  use `groupBy` with the ids (see `botDeckCandidates`).
+- 2027-01-01: every move between pages called the middleware, a paid server call and a wait, for pages that hold nothing private.
+  It is skipped for a move by a browser with a sign-in cookie (`config` in `middleware.ts`), which anyone can make up: a new page
+  that draws a player's data on the server goes in its last entry.
