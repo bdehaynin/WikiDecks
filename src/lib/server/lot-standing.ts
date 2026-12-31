@@ -10,6 +10,7 @@
 
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { lookNow } from '@/lib/server/lot-watch';
 
 export interface LotStanding {
   id: string;
@@ -74,6 +75,8 @@ export async function lotAfterBid(
   auctionId: string,
   viewerId: string,
 ): Promise<{ lot?: LotStanding }> {
+  // The open pages this server feeds hear of the bid now, not at their next look.
+  lookNow();
   try {
     const lot = await lotStanding(auctionId, viewerId);
     return lot ? { lot } : {};

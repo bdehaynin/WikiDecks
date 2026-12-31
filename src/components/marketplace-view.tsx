@@ -62,6 +62,7 @@ import {
   settleAuctions,
   toDisplayCardFromAuctionCard,
   type AuctionListing,
+  type AuctionBidView,
   type LotStanding,
   type MyBid,
   type MyBidsResult,
@@ -96,6 +97,7 @@ import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useLotStream, type LotUpdate } from '@/lib/use-lot-stream';
 import { useSearchSort } from '@/lib/use-search-sort';
 import { AuctionListingModal } from './auction-listing-modal';
 import { OwnedCardPicker } from './owned-card-picker';
@@ -701,6 +703,15 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       .map((lot) => new Date(lot.expiresAt).getTime())
       .filter((close) => close > now - 3_000),
   );
+  // Prices and clocks on the tiles move as bids land, for everyone looking.
+  useLotStream(isSignedIn && !lotOpen && !isLoading ? onScreen.map(lotId) : [], false, (lot) => {
+    if (lot.status !== 'ACTIVE') return;
+    startTransition(() => {
+      setAuctions((current) => followPrice(current, lot));
+      setMyListings((current) => followPrice(current, lot));
+      setBids((current) => followMyBid(current, lot));
+    });
+  });
   const readClosed = () => {
     if (document.hidden) return;
     lastSettleRef.current = 0;
@@ -1892,8 +1903,44 @@ const NO_SPINNER =
 /** How often an open lot is read again: closely while players bid on it, rarely otherwise. */
 const BUSY_LOT_READ_MS = 2_000;
 const QUIET_LOT_READ_MS = 15_000;
+/** While new prices arrive by themselves, reading is only a safety net. */
+const LIVE_LOT_READ_MS = 60_000;
 /** A lot counts as busy for this long after its last bid. */
 const BUSY_LOT_MS = 60_000;
+
+const lotId = (lot: AuctionListing | MyBid) => ('auctionId' in lot ? lot.auctionId : lot.id);
+
+/** The list with this lot's new price and clock; the same list when nothing moved. */
+function followPrice(lots: AuctionListing[], lot: LotUpdate): AuctionListing[] {
+  const shown = lots.find((entry) => entry.id === lot.id);
+  if (!shown || lot.currentBid < shown.currentBid) return lots;
+  const next = { ...lot, hasBid: Boolean(shown.hasBid) || lot.isHighestBidder };
+  if (sameStanding(shown, next)) return lots;
+  return lots.map((entry) => (entry === shown ? { ...shown, ...next } : entry));
+}
+
+function followMyBid(bids: MyBidsResult | null, lot: LotUpdate): MyBidsResult | null {
+  const shown = bids?.active.find((bid) => bid.auctionId === lot.id);
+  if (!bids || !shown || lot.currentBid < shown.currentBid) return bids;
+  if (
+    shown.currentBid === lot.currentBid &&
+    shown.expiresAt === lot.expiresAt &&
+    shown.highestBidderId === lot.highestBidderId &&
+    (shown.myMaxBid ?? null) === lot.myMaxBid
+  )
+    return bids;
+  const next: MyBid = {
+    ...shown,
+    currentBid: lot.currentBid,
+    highestBidderId: lot.highestBidderId,
+    expiresAt: lot.expiresAt,
+    bidsCount: lot.bidsCount,
+    myMaxBid: lot.myMaxBid,
+    winning: lot.isHighestBidder,
+    myBid: lot.isHighestBidder ? lot.currentBid : shown.myBid,
+  };
+  return { ...bids, active: bids.active.map((bid) => (bid === shown ? next : bid)) };
+}
 
 function sameStanding(shown: AuctionListing, lot: LotStanding): boolean {
   return (
@@ -2024,7 +2071,12 @@ function AuctionPage({
           hasBid: true,
         }),
       };
-      onBid(next);
+      // A rival's higher bid can get here before this answer does.
+      onBid(
+        next.currentBid < shownRef.current.currentBid
+          ? { ...shownRef.current, hasBid: true }
+          : next,
+      );
       if (result.proxyDefended) {
         const text =
           'Another player’s automatic bid is higher, so they keep the lead. None of your WikiCoins were taken.';
@@ -2114,6 +2166,29 @@ function AuctionPage({
     }
     wasLeading.current = leading;
   }, [leading]);
+  const readLot = useRef<() => void>(() => undefined);
+  const [newestBids, setNewestBids] = useState<AuctionBidView[]>();
+  // Every bid arrives here as it lands, rivals' included.
+  const isLive = useLotStream(
+    auction.status === 'ACTIVE' ? [auction.id] : [],
+    true,
+    ({ bids, ...lot }) => {
+      const shown = shownRef.current;
+      if (lot.status !== 'ACTIVE') return readLot.current();
+      if (lot.currentBid < shown.currentBid || lot.bidsCount < shown.bidsCount) return;
+      if (bids) setNewestBids(bids);
+      const next = { ...lot, hasBid: Boolean(shown.hasBid) || lot.isHighestBidder };
+      if (sameStanding(shown, next)) return;
+      if (lot.currentBid !== shown.currentBid) {
+        lastMove.current = Date.now();
+        // The answer to this player's own bid brings the balance with it.
+        const answerComing = bidsSent.current % 2 === 1;
+        if ((shown.isHighestBidder || lot.isHighestBidder) && !answerComing)
+          void refreshPlayerRef.current();
+      }
+      onUpdateRef.current({ ...shown, ...next });
+    },
+  );
   useEffect(() => {
     if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
@@ -2127,7 +2202,10 @@ function AuctionPage({
       const quick =
         !failed &&
         (Date.now() - lastMove.current < BUSY_LOT_MS || (left < 60_000 && left > -10_000));
-      timer = window.setTimeout(() => void poll(), quick ? BUSY_LOT_READ_MS : QUIET_LOT_READ_MS);
+      timer = window.setTimeout(
+        () => void poll(),
+        isLive() ? LIVE_LOT_READ_MS : quick ? BUSY_LOT_READ_MS : QUIET_LOT_READ_MS,
+      );
     };
     const poll = async () => {
       if (document.hidden) return plan();
@@ -2139,7 +2217,8 @@ function AuctionPage({
         const { lot } = await getLotStanding(auction.id);
         if (cancelled || bidsSent.current !== sentBefore) return;
         const shown = shownRef.current;
-        if (sameStanding(shown, lot)) return;
+        // The price only goes up: a lower one was read before what is on screen.
+        if (sameStanding(shown, lot) || lot.currentBid < shown.currentBid) return;
         if (lot.currentBid !== shown.currentBid) lastMove.current = Date.now();
         // Once closed, the whole lot is read: the sale's fee is not part of the standing.
         const fresh =
@@ -2162,6 +2241,7 @@ function AuctionPage({
       }
     };
     plan();
+    readLot.current = () => void poll();
     followClosely.current = () => {
       lastMove.current = Date.now();
       plan();
@@ -2185,7 +2265,7 @@ function AuctionPage({
       document.removeEventListener('visibilitychange', resume);
       if (closeTimer !== undefined) window.clearTimeout(closeTimer);
     };
-  }, [auction.id, auction.status, auction.expiresAt]);
+  }, [auction.id, auction.status, auction.expiresAt, isLive]);
   const parsedAmount = Number.parseInt(amount, 10);
   // The top bidder already paid their bid: a raise only costs the difference.
   const missing =
@@ -2442,7 +2522,11 @@ function AuctionPage({
         </div>
       </div>
 
-      <AuctionBidHistory auctionId={auction.id} refreshKey={auction.currentBid} />
+      <AuctionBidHistory
+        auctionId={auction.id}
+        refreshKey={auction.currentBid}
+        newest={newestBids}
+      />
 
       {confirmingCancel ? (
         <ConfirmDialog
