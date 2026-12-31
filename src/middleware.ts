@@ -123,9 +123,32 @@ export async function middleware(request: NextRequest) {
   return NextResponse.redirect(new URL(authLandingUrl(mode, target), request.url));
 }
 
+/*
+ * Everything except API routes (own 401s), public card pages (open to all,
+ * so crawlers cost no middleware call), Next internals and files carrying
+ * an extension (favicon, manifest, icons, card art, sw.js, sitemaps).
+ *
+ * A move inside the site (Next.js asks with the `rsc` header) by a browser that holds a
+ * sign-in cookie passes too: each call here is a paid server call and a wait. Those pages
+ * are the same for everyone and hold nothing private; the API checks every read. The pages
+ * where that is not so are named in the last entry and always checked. Next.js reads this
+ * object without running the file, so it can only hold plain values.
+ */
 export const config = {
-  // Everything except API routes (own 401s), public card pages (open to all,
-  // so crawlers cost no middleware call), Next internals and files carrying
-  // an extension (favicon, manifest, icons, card art, sw.js, sitemaps).
-  matcher: ['/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).*)'],
+  matcher: [
+    {
+      source: '/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).*)',
+      missing: [{ type: 'header', key: 'rsc' }],
+    },
+    {
+      source: '/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).*)',
+      missing: [
+        { type: 'cookie', key: '__Secure-next-auth.session-token' },
+        { type: 'cookie', key: 'next-auth.session-token' },
+      ],
+    },
+    // Signed-in players are sent away from the first four; the others draw their data on the server.
+    '/',
+    '/(first-pack|login|register|admin|dev)/:path*',
+  ],
 };

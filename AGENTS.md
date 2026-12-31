@@ -386,3 +386,6 @@ One line each, newest last.
   turn `enable_seqscan` off for that query, and look for "timeout" among the live errors, even caught ones.
 - 2027-01-01: Prisma's `_count` for a list of rows counts the whole other table first. For one row it is fine; for a list
   use `groupBy` with the ids (see `botDeckCandidates`).
+- 2027-01-01: every move between pages called the middleware, a paid server call and a wait, for pages that hold nothing private.
+  It is skipped for a move by a browser with a sign-in cookie (`config` in `middleware.ts`), which anyone can make up: a new page
+  that draws a player's data on the server goes in its last entry.
