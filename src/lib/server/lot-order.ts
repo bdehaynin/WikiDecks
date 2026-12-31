@@ -4,8 +4,7 @@
  * Which lots one page of a board shows, in order. The database orders the whole
  * board and sends back the ids of that page only: every look at the Auction
  * House used to bring up to 2,000 lots over to be ordered here, and data sent
- * by the database is paid for. The rules are those of `sortAuctions` and
- * `withinPriceRange` in `lib/market.ts`.
+ * by the database is paid for.
  */
 
 import 'server-only';
