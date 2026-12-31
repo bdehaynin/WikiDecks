@@ -16,11 +16,17 @@ type AudioModule = typeof AudioNamespace;
 
 const fetched: string[] = [];
 const started: string[] = [];
+const offsets: (number | undefined)[] = [];
 let resumeWorks = true;
 let resumeDelayMs = 0;
 
 class FakeBuffer {
+  sampleRate = 1000;
   constructor(readonly src: string) {}
+  /** 50 ms of silence, then sound: an MP3 as Safari decodes it. */
+  getChannelData(): number[] {
+    return Array.from({ length: 200 }, (_, index) => (index < 50 ? 0 : 0.5));
+  }
 }
 
 class FakeSource {
@@ -29,8 +35,10 @@ class FakeSource {
     return node;
   }
   addEventListener(): void {}
-  start(): void {
-    if (this.buffer instanceof FakeBuffer) started.push(this.buffer.src);
+  start(_when?: number, offset?: number): void {
+    if (!(this.buffer instanceof FakeBuffer)) return;
+    started.push(this.buffer.src);
+    offsets.push(offset);
   }
   stop(): void {}
 }
@@ -91,6 +99,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fetched.length = 0;
   started.length = 0;
+  offsets.length = 0;
   resumeWorks = true;
   resumeDelayMs = 0;
   context = null;
@@ -164,6 +173,18 @@ describe('pack sound loading order', () => {
 });
 
 describe('rip timing', () => {
+  it('skips the silence some browsers leave at the start of an MP3', async () => {
+    const audio = await load();
+    audio.warmPackRipSounds();
+    await flush();
+    window.dispatchEvent(new Event('pointerdown'));
+    await flush();
+    await audio.playPackOpen('COMMON');
+    expect(offsets.at(-1)).toBeCloseTo(0.05);
+    // A sound that starts quietly keeps its slow start.
+    expect(audio.leadingSilence(new Array(1000).fill(0), 1000)).toBe(0);
+  });
+
   it('plays straight away once a tap has resumed the context', async () => {
     const audio = await load();
     audio.warmPackRipSounds();

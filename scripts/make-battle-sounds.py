@@ -1,6 +1,7 @@
-"""Makes the four battle sounds in public/audio (22,050 Hz, 16 bit, mono WAV).
+"""Makes the four battle sounds in design/audio (22,050 Hz, 16 bit, mono WAV).
 
-Original synthesis, no samples. Run: python3 scripts/make-battle-sounds.py (needs numpy).
+Original synthesis, no samples. Run: python3 scripts/make-battle-sounds.py (needs numpy),
+then make the MP3 files as public/audio/README.md says.
 """
 
 import wave
@@ -9,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 RATE = 22_050
-OUT = Path(__file__).resolve().parent.parent / "public" / "audio"
+OUT = Path(__file__).resolve().parent.parent / "design" / "audio"
 
 
 def tone(freq, start, length, total, level=1.0, partials=(1.0, 0.35, 0.12), decay=5.0):
