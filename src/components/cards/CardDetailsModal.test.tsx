@@ -32,7 +32,7 @@ vi.mock('@/lib/api-client', () => {
   return {
     ApiError,
     dustCard: vi.fn(),
-    getCatalogueArticleExtract: vi.fn(async () => ({ title: '', extract: '' })),
+    articleLeads: { list: () => () => undefined, read: vi.fn(async () => '') },
     getAuctionBids: vi.fn(),
     getCollection: vi.fn(async () => ({
       cards: [],
@@ -94,7 +94,7 @@ import {
   dustCard,
   getAuctionBids,
   getCardSummary,
-  getCatalogueArticleExtract,
+  articleLeads,
   getMarketHistory,
   setCardTags,
   saveTagColor,
@@ -372,7 +372,7 @@ describe('CardDetailsModal lead excerpt', () => {
     );
     expect(mockedSummary).toHaveBeenCalledWith('card-1');
     expect(await screen.findByText('Fetched lead paragraph.')).toBeTruthy();
-    expect(getCatalogueArticleExtract).not.toHaveBeenCalled();
+    expect(articleLeads.read).not.toHaveBeenCalled();
   });
 
   it('retries the lead when the first request fails', async () => {

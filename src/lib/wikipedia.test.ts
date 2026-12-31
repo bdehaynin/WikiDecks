@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fetchRandomTitles,
+  getArticleExtracts,
   getCardProfile,
   getArticleSummary,
   getFileArtworkBatch,
@@ -100,6 +101,32 @@ describe('getWikipediaArticleCount', () => {
       );
       await expect(getWikipediaArticleCount()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
     }
+  });
+});
+
+describe('getArticleExtracts', () => {
+  it('reads many leads in one call and files them under the titles asked for', async () => {
+    const fetch = vi.fn(async (_url: string | URL) =>
+      jsonResponse({
+        query: {
+          normalized: [{ from: 'IPhone', to: 'iPhone lead' }],
+          redirects: [{ from: 'USA lead', to: 'United States lead' }],
+          pages: [
+            { title: 'United States lead', extract: ' A country. ' },
+            { title: 'iPhone lead', extract: 'A phone.' },
+            { title: 'Gone lead', missing: true },
+          ],
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      getArticleExtracts(['USA lead', 'iPhone', 'Gone lead', 'Unanswered lead']),
+    ).resolves.toEqual({ 'USA lead': 'A country.', iPhone: 'A phone.', 'Gone lead': '' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const params = new URL(String(fetch.mock.calls[0]![0])).searchParams;
+    expect(params.get('titles')).toBe('USA lead|IPhone|Gone lead|Unanswered lead');
+    expect(params.get('exlimit')).toBe('20');
   });
 });
 

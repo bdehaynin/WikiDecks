@@ -20,7 +20,7 @@ import { artworkMonogram } from '@/lib/card-monogram';
 import { blockTouchMenu } from '@/lib/touch-menu';
 import { tagColorStyle } from '@/lib/tag-colors';
 import { stripTagHashes } from '@/lib/tags';
-import { getCatalogueArticleExtract } from '@/lib/api-client';
+import { articleLeads } from '@/lib/api-client';
 import { CardFavoriteButton } from './cards/card-favorite-button';
 
 /**
@@ -391,6 +391,12 @@ export function WikiCard({
       ...(card.categories ?? []),
     );
   const blurred = blurArtwork && sensitive && !revealed;
+  // Listed before it is on screen, so that the text comes with that of the cards above.
+  const listsText = !skipArticleFetch && size === 'lg' && !card.extract?.trim();
+  useEffect(
+    () => (listsText ? articleLeads.list(card.wikiTitle) : undefined),
+    [listsText, card.wikiTitle],
+  );
   useEffect(() => {
     if (skipArticleFetch || size !== 'lg' || card.extract?.trim() || loadedArticleText.trim())
       return;
@@ -428,8 +434,9 @@ export function WikiCard({
     if (skipArticleFetch || !shouldLoadArticleText || card.extract?.trim() || loadedArticleText)
       return;
     let cancelled = false;
-    void getCatalogueArticleExtract(card.wikiTitle)
-      .then(({ extract }) => {
+    void articleLeads
+      .read(card.wikiTitle)
+      .then((extract) => {
         if (!cancelled) setLoadedArticleText(extract);
       })
       .catch(() => {

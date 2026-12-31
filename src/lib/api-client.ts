@@ -11,6 +11,7 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import { createLeadReader, TITLE_SEPARATOR } from '@/lib/article-leads';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
 import { noteServerDate } from '@/lib/server-clock';
@@ -2399,14 +2400,14 @@ export function getCardSummary(cardId: string): Promise<{ id: string; extract: s
   );
 }
 
-/** Load a public Wikipedia article lead for an unminted indexed catalogue card. */
-export function getCatalogueArticleExtract(
-  title: string,
-): Promise<{ title: string; extract: string }> {
-  return request<{ title: string; extract: string }>(
-    `/api/catalog/article-extract?title=${encodeURIComponent(title)}`,
+/** The article texts on large card faces, 20 per request. */
+export const articleLeads = createLeadReader(async (titles) => {
+  const query = encodeURIComponent(titles.join(TITLE_SEPARATOR));
+  const answer = await request<{ extracts: Record<string, string> }>(
+    `/api/catalog/article-extract?titles=${query}`,
   );
-}
+  return answer.extracts;
+});
 
 /** Store featured copies and/or the active theme (locked themes auto-buy when affordable). */
 export function updateShowcase(input: { cardIds?: string[]; themeId?: string }): Promise<{

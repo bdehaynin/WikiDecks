@@ -373,3 +373,5 @@ One line each, newest last.
 - 2026-12-31: lists of battles read each battle's whole record (7 to 14 kB) to show one line: 210 kB for "Recent battles",
   asked once a minute by every open battle page. Take the needed fields out in the database (`battle-turns.ts`), and keep a list
   that is the same for everyone with `cachedBoard`.
+- 2026-12-31: in the Large card size each card asked for its own text, 60 requests for one page of the Collection. When every
+  card of a list needs something, group the asks: `articleLeads` brings 20 texts per request, those of the next cards included.

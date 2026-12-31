@@ -80,7 +80,7 @@ vi.mock('@/lib/api-client', () => {
     createAuction: vi.fn(),
     getAverageSalePrice: vi.fn().mockResolvedValue({ cardId: 'card-1', count: 0, average: 0 }),
     getAuctionBids: vi.fn().mockResolvedValue({ auctionId: 'a1', bids: [] }),
-    getCatalogueArticleExtract: vi.fn().mockResolvedValue(''),
+    articleLeads: { list: () => () => undefined, read: vi.fn().mockResolvedValue('') },
     toDisplayCardFromAuctionCard: (card: Record<string, unknown>) => ({
       ...card,
       categories: [],
