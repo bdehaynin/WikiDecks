@@ -36,7 +36,7 @@ const SUSPENDED_FOR: Record<ReportReason, string> = {
   sexual: 'sexual or shocking content',
   name: 'an offensive name or profile',
   cheating: 'cheating',
-  money: 'selling for real money, or a scam',
+  money: 'scamming or selling for real money',
   other: 'breaking the rules in the terms of use',
 };
 
@@ -150,7 +150,10 @@ function until(date: Date): string {
 }
 
 /** The sentence for the player, or null when `code` is something else. */
-export function suspensionMessage(code: string | null | undefined): string | null {
+export function suspensionMessage(
+  code: string | null | undefined,
+  account = 'This account',
+): string | null {
   const [kind, reason, end] = (code ?? '').split('.');
   if (kind !== CODE || !isReportReason(reason)) return null;
   const endsAt = Number(end);
@@ -158,5 +161,5 @@ export function suspensionMessage(code: string | null | undefined): string | nul
     Number.isInteger(endsAt) && endsAt > 0 && endsAt < 8.64e15
       ? ` until ${until(new Date(endsAt))}`
       : '';
-  return `This account is suspended${when} for ${SUSPENDED_FOR[reason]}.`;
+  return `${account} is suspended${when} for ${SUSPENDED_FOR[reason]}.`;
 }

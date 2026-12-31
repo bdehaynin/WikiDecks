@@ -91,13 +91,21 @@ describe('contract email', () => {
       expect(part).toContain('7. Payment and delivery');
       expect(part).toContain(SELLER.contactEmail);
     }
-    expect(email.text).not.toContain('Of which sales tax');
+    expect(email.text).not.toContain('Sales tax included');
   });
 
   it('shows tax when Stripe collected it, and the renewal for PRO', () => {
     const email = buildContractEmail(input({ kind: 'pro', amountTotal: 895, amountTax: 96 }));
-    expect(email.text).toContain('Of which sales tax: $0.96 USD');
+    expect(email.text).toContain('Sales tax included: $0.96 USD');
     expect(email.text).toContain('Renews every month');
+  });
+
+  it('says a gift went to the friend, not to the buyer', () => {
+    const gift = buildContractEmail(input({ kind: 'pro_gift', metadata: { months: '3' } }));
+    expect(gift.text).toContain("Your gift was delivered to your friend's WikiDecks account");
+    expect(buildContractEmail(input()).text).toContain(
+      'Your purchase was delivered to your WikiDecks account',
+    );
   });
 
   it('escapes the username in the HTML', () => {

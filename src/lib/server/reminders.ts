@@ -99,12 +99,63 @@ function eveningStreakRun(timeZone: string | null | undefined, now: Date): boole
   });
 }
 
-/** "9:00 AM", the coming midnight UTC on the player's own clock, or null for an unknown zone. */
-function localTimeOf(at: Date, timeZone: string | null | undefined): string | null {
-  if (!timeZone || localHour(at, timeZone) === null) return null;
-  return new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(
-    at,
+/**
+ * When a streak ends, on the player's own clock: "9 AM on Friday". The day has its name, never
+ * "tonight" or "in 13 hours": a reminder may be read long after it was sent.
+ */
+function streakDeadline(ends: Date, timeZone: string | null | undefined): string {
+  const known = timeZone && localHour(ends, timeZone) !== null ? timeZone : null;
+  const zone = known ?? 'UTC';
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(ends);
+  const midnight = time.startsWith('12:00') && localHour(ends, zone) === 0;
+  // Midnight belongs to the evening before it.
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(
+    midnight ? ends.getTime() - 1 : ends,
   );
+  return `${midnight ? 'midnight' : time.replace(':00', '')}${known ? '' : ' UTC'} on ${day}`;
+}
+
+/** The email for a streak that ends at `ends`; exported for tests. */
+export function streakEmail(
+  days: number,
+  ends: Date,
+  timeZone: string | null | undefined,
+): NoticeContent {
+  return {
+    subject: `Your ${days}-day WikiDecks streak ends soon`,
+    heading: `Keep your ${days}-day streak`,
+    body: `Check in before ${streakDeadline(ends, timeZone)} to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.`,
+    cta: 'Check in now',
+    path: '/pack',
+  };
+}
+
+/** The same reminder for a phone, which shows little text; exported for tests. */
+export function streakPush(
+  days: number,
+  ends: Date,
+  timeZone: string | null | undefined,
+): { title: string; body: string } {
+  return {
+    title: `Keep your ${days}-day streak`,
+    body: `Check in before ${streakDeadline(ends, timeZone)}. It takes one tap.`,
+  };
+}
+
+/** The email for free packs waiting; exported for tests. */
+export function freePackEmail(packs: number): NoticeContent {
+  const one = packs === 1;
+  return {
+    subject: `${one ? 'A free pack is' : `${packs} free packs are`} waiting for you on WikiDecks`,
+    heading: one ? 'Your free pack is ready' : `Your ${packs} free packs are ready`,
+    body: `Open ${one ? 'it' : 'them'} to see which Wikipedia articles you pull next.`,
+    cta: one ? 'Open my pack' : 'Open my packs',
+    path: '/pack',
+  };
 }
 
 /** Free-pack reminders wait until the player has been away this long. */
@@ -277,31 +328,16 @@ async function remindStreaks(
   );
   const devices = await pushDevices(due.map((user) => user.id));
   const dayKey = today.toISOString().slice(0, 10);
-  // Midnight UTC is the morning in Asia and the afternoon in America: say how long is left.
-  const hours = Math.max(1, Math.round((today.getTime() + DAY_MS - now.getTime()) / 3_600_000));
-  const left = hours === 1 ? 'an hour' : `${hours} hours`;
   const ends = new Date(today.getTime() + DAY_MS);
   return remindEach(due, 'STREAK', stopAt, (user) => {
     const days = user.dailyStreak;
-    const yourTime = localTimeOf(ends, user.timeZone);
-    const when = yourTime ? `at ${yourTime} your time (midnight UTC)` : 'at midnight UTC';
     return remind(
       user,
       'STREAK',
       dayKey,
       devices.has(user.id),
-      {
-        subject: `Your ${days}-day WikiDecks streak ends soon`,
-        heading: `Keep your ${days}-day streak`,
-        body: `Your daily streak ends ${when}, about ${left} after this email was sent, unless you check in before then. It takes one tap on the Packs page, and day 7 pays the most.`,
-        cta: 'Check in now',
-        path: '/pack',
-      },
-      {
-        title: `Your ${days}-day streak ends in about ${left}`,
-        body: 'Check in before then to keep it.',
-        tag: `streak:${dayKey}`,
-      },
+      streakEmail(days, ends, user.timeZone),
+      { ...streakPush(days, ends, user.timeZone), tag: `streak:${dayKey}` },
       Math.max(60, Math.floor((today.getTime() + DAY_MS - now.getTime()) / 1000)),
     );
   });
@@ -383,25 +419,15 @@ async function remindFreePacks(
       limitsForUser(user).freePackCooldownMs,
     ).available;
     if (packs < 1) return false;
-    const label = packs === 1 ? '1 free pack is' : `${packs} free packs are`;
+    const content = freePackEmail(packs);
     return remind(
       user,
       'FREE_PACK',
       // One reminder per absence: a new visit moves lastSeenAt.
       user.lastSeenAt.toISOString(),
       devices.has(user.id),
-      {
-        subject: `${label.replace(/ is$| are$/, '')} waiting for you on WikiDecks`,
-        heading: `${label} ready`,
-        body: 'Your free packs kept filling up while you were away. Open them to see which Wikipedia articles you pull next.',
-        cta: 'Open my packs',
-        path: '/pack',
-      },
-      {
-        title: `${label} ready`,
-        body: 'Open them to see which articles you pull next.',
-        tag: 'free-packs',
-      },
+      content,
+      { title: content.heading, body: content.body, tag: 'free-packs' },
     );
   });
 }

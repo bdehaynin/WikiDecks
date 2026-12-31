@@ -115,7 +115,7 @@ export function buildContractEmail(input: ContractEmailInput): ContractEmail {
     ['What you bought', item],
     ['Price paid', price],
     ...(input.amountTax > 0
-      ? ([['Of which sales tax', formatMinor(input.amountTax, input.currency)]] as Array<
+      ? ([['Sales tax included', formatMinor(input.amountTax, input.currency)]] as Array<
           [string, string]
         >)
       : []),
@@ -139,8 +139,12 @@ export function buildContractEmail(input: ContractEmailInput): ContractEmail {
 
   const intro =
     'Thank you for your purchase. This email is your copy of the contract: what you bought, the price, the date and the Terms of Sale that apply. Please keep it.';
-  const delivery =
-    'The content was delivered to your WikiDecks account when the payment was confirmed. If it is missing, or if you have a question about this purchase, write to the contact address below.';
+  // A gift goes to the friend's account, not the buyer's.
+  const delivered =
+    input.kind === 'pro_gift'
+      ? "Your gift was delivered to your friend's WikiDecks account"
+      : 'Your purchase was delivered to your WikiDecks account';
+  const delivery = `${delivered} when the payment was confirmed. If anything is missing, or if you have a question about this purchase, write to the contact address below.`;
 
   const terms = legalBlocks(TermsPage());
 

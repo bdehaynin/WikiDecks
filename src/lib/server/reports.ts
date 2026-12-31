@@ -203,7 +203,8 @@ async function alertModerators(): Promise<void> {
           body,
           cta: 'See the report',
           link,
-          smallPrint: 'You receive this as a moderator of WikiDecks, once an hour at most.',
+          smallPrint:
+            "You're getting this because you're a WikiDecks moderator. We send one an hour at most.",
         }),
       }),
     ]),

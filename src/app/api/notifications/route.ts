@@ -449,8 +449,8 @@ export async function GET() {
       notifications.push({
         id: `outbid:${bid.auction.id}`,
         kind: 'outbid',
-        title: `Outbid on ${bid.auction.card.displayTitle}`,
-        detail: `Current bid: ${formatWikicoins(bid.auction.currentBid)}. Any WikiCoins you had held for this bid were refunded automatically.`,
+        title: `You were outbid on ${bid.auction.card.displayTitle}`,
+        detail: `The bid is now ${formatWikicoins(bid.auction.currentBid)}. Your WikiCoins are back in your balance.`,
         href: auctionSearchPath(bid.auction.card.displayTitle),
         createdAt: bid.auction.updatedAt.toISOString(),
       });
@@ -529,11 +529,11 @@ export async function GET() {
       notifications.push({
         id: `wishlist:${lot.id}`,
         kind: 'wishlist',
-        title: `Wishlist card listed: ${lot.card.displayTitle}`,
+        title: `${lot.card.displayTitle} is up for auction`,
         detail:
           lot.currentBid > 0
-            ? `Current bid: ${formatWikicoins(lot.currentBid)}.`
-            : `Bids start at ${formatWikicoins(lot.startingBid)}.`,
+            ? `It's on your wishlist. The bid is now ${formatWikicoins(lot.currentBid)}.`
+            : `It's on your wishlist. Bids start at ${formatWikicoins(lot.startingBid)}.`,
         href: auctionSearchPath(lot.card.displayTitle),
         createdAt: lot.createdAt.toISOString(),
       });
@@ -581,7 +581,7 @@ export async function GET() {
         id: `won:${win.id}`,
         kind: 'won',
         title: `You won ${win.card.displayTitle}`,
-        detail: `It is in your collection, for ${formatWikicoins(win.currentBid)}.`,
+        detail: `It's in your collection. You paid ${formatWikicoins(win.currentBid)}.`,
         href: '/auctions?tab=won',
         createdAt: win.updatedAt.toISOString(),
       });

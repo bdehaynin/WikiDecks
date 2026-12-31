@@ -207,12 +207,12 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
     take: WISHLIST_ALERT_CAP,
   });
   const title = auction.card.displayTitle;
-  const price = `Bids start at ${formatWikicoins(auction.startingBid)}.`;
+  const price = `It's on your wishlist. Bids start at ${formatWikicoins(auction.startingBid)}.`;
   for (let i = 0; i < wanters.length; i += 20) {
     await Promise.all(
       wanters.slice(i, i + 20).map((wanter) =>
         sendWebPush(wanter.userId, {
-          title: `On your wishlist: ${title} is up for auction`,
+          title: `${title} is up for auction`,
           body: price,
           url: auctionSearchPath(title),
           tag: `wishlist:${auctionId}`,

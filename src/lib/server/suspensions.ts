@@ -154,8 +154,8 @@ async function sendSuspensionEmail(
   suspension: { suspendedUntil: Date | null; suspensionReason: string },
 ): Promise<void> {
   const link = `${getAppUrl()}/legal/terms`;
-  const heading = `Your account is suspended, ${player.username}`;
-  const body = `${suspensionMessage(suspensionCode(suspension))} Your cards and WikiCoins stay on it.`;
+  const heading = 'Your WikiDecks account is suspended';
+  const body = `${suspensionMessage(suspensionCode(suspension), `Your account ${player.username}`)} You keep your cards and WikiCoins.`;
   const answer = `If you think this is a mistake, write to ${SELLER.contactEmail} and we will look at it again.`;
   await sendEmail({
     to: player.email,
@@ -167,7 +167,7 @@ async function sendSuspensionEmail(
       body: `${body} ${answer}`,
       cta: 'Read the rules',
       link,
-      smallPrint: 'You receive this because it concerns your WikiDecks account.',
+      smallPrint: "We're writing because this affects your WikiDecks account.",
     }),
   });
 }
