@@ -346,3 +346,7 @@ One line each, newest last.
   line, up to 20 s at 500 players. Read a shared row first and write it only when it changed (`catalogueRowIds`).
 - 2026-12-30: a load test reported "nothing lost" while 2 of 616 new accounts never got their first pack: the grant hit
   Prisma's 5 s limit and its error is only logged. After a load test, count what each account holds, not only failed requests.
+- 2026-12-31: bids ran as Serializable transactions that locked the players before the lot, so a leader raising their own
+  bid at the same moment as 20 rivals froze every page for up to 5 s (deadlock). For a row many players fight over, answer
+  the beaten ones before any lock, lock that row first with the value they saw in the `WHERE`, then the players by id
+  (`bidOnce`).

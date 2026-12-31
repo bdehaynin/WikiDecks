@@ -63,14 +63,17 @@ vi.mock('./cards/card-details-modal', async (importOriginal) => ({
 
 vi.mock('@/lib/api-client', () => {
   class ApiError extends Error {
-    readonly status: number;
-    constructor(message: string, options: { status: number }) {
+    constructor(
+      readonly status: number,
+      message: string,
+      readonly body: unknown,
+    ) {
       super(message);
-      this.status = options.status;
     }
   }
   return {
     ApiError,
+    answerLost: () => false,
     errorMessage: (cause: unknown, fallback: string) =>
       cause instanceof Error ? cause.message : fallback,
     cancelAuction: vi.fn(),
@@ -90,6 +93,7 @@ vi.mock('@/lib/api-client', () => {
     getMarketHistory: vi.fn(),
     getMarketStats: vi.fn(),
     getMyBids: vi.fn(),
+    getLotStanding: vi.fn(),
     listAuctions: vi.fn(),
     placeAuctionBid: vi.fn(),
     settleAuctions: vi.fn(),
@@ -98,11 +102,14 @@ vi.mock('@/lib/api-client', () => {
 
 import {
   getCollection,
+  ApiError,
   createAuction,
+  getLotStanding,
   getMarketHistory,
   getMarketStats,
   getMyBids,
   listAuctions,
+  placeAuctionBid,
   settleAuctions,
 } from '@/lib/api-client';
 
@@ -569,6 +576,63 @@ describe('Auction tiles and auction page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /view details for albert einstein/i }));
     expect(await screen.findByRole('dialog', { name: 'Details: Albert Einstein' })).toBeTruthy();
+  });
+
+  const standing = {
+    id: 'a1',
+    status: 'ACTIVE',
+    currentBid: 200,
+    highestBidderId: 'u-rival',
+    highestBidder: { id: 'u-rival', username: 'Rival' },
+    expiresAt: auction.expiresAt,
+    bidsCount: 2,
+    isHighestBidder: false,
+    hasBid: true,
+    myMaxBid: null,
+  };
+
+  it('shows the new price from the refusal itself when a rival bid first', async () => {
+    mockedList.mockResolvedValue({ auctions: [auction] } as never);
+    vi.mocked(placeAuctionBid).mockRejectedValue(
+      new ApiError(409, 'That bid is too low.', { error: 'That bid is too low.', lot: standing }),
+    );
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    const reads = mockedList.mock.calls.length;
+    fireEvent.click(await screen.findByRole('button', { name: /place bid/i }));
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/someone bid just before you/i);
+    expect(screen.getByText('Rival')).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByLabelText('Your bid') as HTMLInputElement).value).toBe('210'),
+    );
+    expect(mockedList.mock.calls.length).toBe(reads);
+  });
+
+  it('reads the price every 2 seconds after a bid, and the lists only on leaving', async () => {
+    mockedList.mockResolvedValue({ auctions: [auction] } as never);
+    vi.mocked(placeAuctionBid).mockResolvedValue({
+      auctionId: 'a1',
+      amount: 10,
+      coinsRemaining: 90,
+      outbidBidderId: null,
+      extended: false,
+      proxyDefended: false,
+      leadingBid: 10,
+      expiresAt: auction.expiresAt,
+      lot: { ...standing, currentBid: 10, isHighestBidder: true, bidsCount: 1 },
+    });
+    vi.mocked(getLotStanding).mockResolvedValue({ lot: standing });
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    const reads = mockedList.mock.calls.length;
+    fireEvent.click(await screen.findByRole('button', { name: /place bid/i }));
+    await screen.findByText(/top bidder/i);
+    expect(await screen.findByText('Rival', undefined, { timeout: 3_000 })).toBeTruthy();
+    expect(mockedList.mock.calls.length).toBe(reads);
+
+    fireEvent.click(screen.getByRole('button', { name: /back to the market/i }));
+    await waitFor(() => expect(mockedList.mock.calls.length).toBeGreaterThan(reads));
   });
 
   it('offers WikiCoins in place of the bid form when the player cannot afford the lot', async () => {

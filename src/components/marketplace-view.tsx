@@ -55,12 +55,14 @@ import {
   getCollection,
   getMarketHistory,
   getMarketStats,
+  getLotStanding,
   getMyBids,
   listAuctions,
   placeAuctionBid,
   settleAuctions,
   toDisplayCardFromAuctionCard,
   type AuctionListing,
+  type LotStanding,
   type MyBid,
   type MyBidsResult,
   type PriceHistory,
@@ -398,6 +400,11 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     listScroll.current = window.scrollY;
     setBidTarget(lot);
   }, []);
+  /** The open lot changed: its tile in the list behind it follows at once. */
+  const showLot = useCallback((lot: AuctionListing) => {
+    setBidTarget(lot);
+    setAuctions((current) => current.map((entry) => (entry.id === lot.id ? lot : entry)));
+  }, []);
   const lotWasOpen = useRef(lotOpen);
   useLayoutEffect(() => {
     if (lotOpen === lotWasOpen.current) return;
@@ -712,6 +719,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     return () => window.clearTimeout(timer);
   }, [nextClose, lotOpen]);
 
+  // The lists are read again once the player leaves the lot they bid on. Reading them after every
+  // bid, out of sight, slowed the next bid down.
+  const bidWhileOpen = useRef(false);
+  useEffect(() => {
+    if (lotOpen || !bidWhileOpen.current) return;
+    bidWhileOpen.current = false;
+    void refresh();
+    void refreshBids();
+  }, [lotOpen, refresh, refreshBids]);
+
   const loadMoreHistory = useCallback(async () => {
     if (!bids?.historyCursor || historyLoadingMore) return;
     setHistoryLoadingMore(true);
@@ -922,9 +939,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           balance={coins}
           onBack={() => setBidTarget(null)}
           onBid={(next) => {
-            setBidTarget(next);
-            void refresh();
-            void refreshBids();
+            showLot(next);
+            bidWhileOpen.current = true;
           }}
           onBalance={setCoins}
           onCancel={() => {
@@ -932,7 +948,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
             setBidTarget(null);
           }}
           onUpdate={(next) => {
-            setBidTarget(next);
+            showLot(next);
             // It just closed: the lists behind this page still show it running.
             if (bidTarget.status === 'ACTIVE' && next.status !== 'ACTIVE') {
               void refresh();
@@ -1873,6 +1889,24 @@ function LoadOlderAuctions({
 const NO_SPINNER =
   '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
+/** How often an open lot is read again: closely while players bid on it, rarely otherwise. */
+const BUSY_LOT_READ_MS = 2_000;
+const QUIET_LOT_READ_MS = 15_000;
+/** A lot counts as busy for this long after its last bid. */
+const BUSY_LOT_MS = 60_000;
+
+function sameStanding(shown: AuctionListing, lot: LotStanding): boolean {
+  return (
+    shown.status === lot.status &&
+    shown.currentBid === lot.currentBid &&
+    shown.highestBidderId === lot.highestBidderId &&
+    shown.highestBidder?.username === lot.highestBidder?.username &&
+    shown.expiresAt === lot.expiresAt &&
+    shown.bidsCount === lot.bidsCount &&
+    (shown.myMaxBid ?? null) === lot.myMaxBid
+  );
+}
+
 function AuctionPage({
   auction,
   balance,
@@ -1947,6 +1981,13 @@ function AuctionPage({
     };
   }, [auction.card.id, historyRetry]);
 
+  const shownRef = useRef(auction);
+  shownRef.current = auction;
+  /** Reads the lot every few seconds from now on: this player just bid. */
+  const followClosely = useRef<() => void>(() => undefined);
+  /** When a bid last landed, here or from a rival. */
+  const lastMove = useRef(0);
+
   /** Moves when a bid is sent and when it is answered: a lot read before that is out of date. */
   const bidsSent = useRef(0);
 
@@ -1969,18 +2010,19 @@ function AuctionPage({
     try {
       const result = await placeAuctionBid(auction.id, bid, max);
       onBalance(result.coinsRemaining);
-      const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
-      // If the lot can't be read back, build it from the bid's own answer.
-      // A defended bid leaves the rival in the lead.
-      const next = board.auctions.find((entry) => entry.id === auction.id) ?? {
-        ...auction,
-        currentBid: result.leadingBid,
-        expiresAt: result.expiresAt,
-        highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
-        bidsCount: auction.bidsCount + (onlyMaximum ? 0 : result.proxyDefended ? 2 : 1),
-        ...(onlyMaximum ? { myMaxBid: max !== undefined && max > bid ? max : null } : {}),
-        isHighestBidder: !result.proxyDefended,
-        hasBid: true,
+      // Without the lot in the answer, build it from the bid. A defended bid leaves the rival
+      // in the lead.
+      const next: AuctionListing = {
+        ...shownRef.current,
+        ...(result.lot ?? {
+          currentBid: result.leadingBid,
+          expiresAt: result.expiresAt,
+          highestBidderId: result.proxyDefended ? auction.highestBidderId : 'you',
+          bidsCount: auction.bidsCount + (onlyMaximum ? 0 : result.proxyDefended ? 2 : 1),
+          ...(onlyMaximum ? { myMaxBid: max !== undefined && max > bid ? max : null } : {}),
+          isHighestBidder: !result.proxyDefended,
+          hasBid: true,
+        }),
       };
       onBid(next);
       if (result.proxyDefended) {
@@ -2004,11 +2046,22 @@ function AuctionPage({
       const moved =
         cause instanceof ApiError &&
         (cause.status === 0 || cause.status === 409 || cause.status === 410);
+      let overtaken = false;
       if (moved) {
         void refreshPlayer();
-        const board = await listAuctions({ id: auction.id }).catch(() => ({ auctions: [] }));
-        const fresh = board.auctions.find((entry) => entry.id === auction.id);
+        const standing =
+          cause.body?.lot ??
+          (await getLotStanding(auction.id).then(
+            (answer) => answer.lot,
+            () => undefined,
+          ));
+        const fresh = standing && { ...shownRef.current, ...standing };
         if (fresh) onUpdate(fresh);
+        overtaken =
+          cause.status === 409 &&
+          fresh !== undefined &&
+          !fresh.isHighestBidder &&
+          fresh.currentBid > auction.currentBid;
         if (
           answerLost(cause) &&
           !onlyMaximum &&
@@ -2025,12 +2078,15 @@ function AuctionPage({
           ? 'Not enough WikiCoins for that bid. Lower the amount or buy more WikiCoins.'
           : cause instanceof ApiError && cause.status === 410
             ? 'That auction just ended. Your WikiCoins were not moved.'
-            : errorMessage(cause, 'Could not place the bid.');
+            : overtaken
+              ? 'Someone bid just before you. Check the new price and bid again.'
+              : errorMessage(cause, 'Could not place the bid.');
       setBidError(message);
       notify(message);
     } finally {
       bidsSent.current += 1;
       setIsSubmitting(false);
+      followClosely.current();
     }
   }
 
@@ -2047,8 +2103,6 @@ function AuctionPage({
   // or the close then shows here without leaving the page.
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
-  const shownRef = useRef(auction);
-  shownRef.current = auction;
   const refreshPlayerRef = useRef(refreshPlayer);
   refreshPlayerRef.current = refreshPlayer;
   // Overtaken by a rival: "you are the highest bidder" and the beaten maximum no longer hold.
@@ -2063,31 +2117,61 @@ function AuctionPage({
   useEffect(() => {
     if (auction.status !== 'ACTIVE') return;
     let cancelled = false;
+    let timer: number | undefined;
+    const closesAt = new Date(auction.expiresAt).getTime();
+    // Each read plans the next one, so a slow server is never asked twice at once.
+    const plan = (failed = false) => {
+      window.clearTimeout(timer);
+      if (cancelled) return;
+      const left = closesAt - serverNow();
+      const quick =
+        !failed &&
+        (Date.now() - lastMove.current < BUSY_LOT_MS || (left < 60_000 && left > -10_000));
+      timer = window.setTimeout(() => void poll(), quick ? BUSY_LOT_READ_MS : QUIET_LOT_READ_MS);
+    };
     const poll = async () => {
-      if (document.hidden) return;
+      if (document.hidden) return plan();
       const sentBefore = bidsSent.current;
+      let failed = false;
       try {
         // Past its close, the lot is settled here: nothing else may do it for hours.
-        if (new Date(auction.expiresAt).getTime() <= serverNow())
-          await settleAuctions(auction.id).catch(() => undefined);
-        const { auctions } = await listAuctions({ id: auction.id });
-        const fresh = auctions.find((entry) => entry.id === auction.id);
-        if (cancelled || !fresh || bidsSent.current !== sentBefore) return;
+        if (closesAt <= serverNow()) await settleAuctions(auction.id).catch(() => undefined);
+        const { lot } = await getLotStanding(auction.id);
+        if (cancelled || bidsSent.current !== sentBefore) return;
         const shown = shownRef.current;
+        if (sameStanding(shown, lot)) return;
+        if (lot.currentBid !== shown.currentBid) lastMove.current = Date.now();
+        // Once closed, the whole lot is read: the sale's fee is not part of the standing.
+        const fresh =
+          lot.status === 'ACTIVE'
+            ? { ...shown, ...lot }
+            : ((await listAuctions({ id: auction.id })).auctions.find(
+                (entry) => entry.id === auction.id,
+              ) ?? { ...shown, ...lot });
+        if (cancelled || bidsSent.current !== sentBefore) return;
         const mine = shown.isHighestBidder || fresh.isHighestBidder || fresh.isSeller;
         // An automatic bid moved coins, or the sale just went through.
         if (mine && (fresh.currentBid !== shown.currentBid || fresh.status !== shown.status))
           void refreshPlayerRef.current();
         onUpdateRef.current(fresh);
       } catch {
-        /* offline for a moment: the next tick tries again */
+        /* offline for a moment: the next read tries again */
+        failed = true;
+      } finally {
+        plan(failed);
       }
     };
-    const timer = window.setInterval(() => void poll(), 15_000);
-    const resume = () => void poll();
+    plan();
+    followClosely.current = () => {
+      lastMove.current = Date.now();
+      plan();
+    };
+    const resume = () => {
+      if (!document.hidden) void poll();
+    };
     document.addEventListener('visibilitychange', resume);
     // Right at the advertised close, look again: an extension may have moved it.
-    const untilClose = new Date(auction.expiresAt).getTime() - serverNow();
+    const untilClose = closesAt - serverNow();
     const closeTimer =
       untilClose > 0 && untilClose < 15 * 60_000
         ? window.setTimeout(() => void poll(), untilClose + 1_500)
@@ -2097,7 +2181,7 @@ function AuctionPage({
     if (untilClose <= 0 || leaderUnknown) void poll();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', resume);
       if (closeTimer !== undefined) window.clearTimeout(closeTimer);
     };

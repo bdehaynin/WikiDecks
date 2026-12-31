@@ -295,6 +295,11 @@ beforeEach(() => {
   tx.user.findUnique.mockResolvedValue({ coins: 1000, ...established });
 });
 
+/** The lot's price is still the one the bid saw, so the bid gets hold of its row. */
+function lotHeld() {
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'a-1' }]);
+}
+
 describe('createListing capacity races', () => {
   it('refuses to list a favorite copy even when the client sends its id directly', async () => {
     tx.userCard.findUnique.mockResolvedValue({ id: 'copy-1', userId: 'seller', isFavorite: true });
@@ -345,6 +350,38 @@ describe('createListing capacity races', () => {
 });
 
 describe('placeBid race guard', () => {
+  beforeEach(lotHeld);
+
+  it('answers a beaten bid without waiting in line for the lot', async () => {
+    tx.auction.findUnique.mockResolvedValue(liveAuction());
+    const calls = vi.mocked(prisma.$transaction).mock.calls.length;
+    expect(await placeBid('a-1', 'u-me', 104)).toEqual({ kind: 'too_low', minimum: 105 });
+    expect(vi.mocked(prisma.$transaction).mock.calls.length).toBe(calls);
+  });
+
+  it('looks at the new price when another bid landed while it waited', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([]);
+    tx.auction.findUnique
+      .mockResolvedValueOnce(liveAuction())
+      .mockResolvedValue({ ...liveAuction(), currentBid: 150, highestBidderId: 'u-rival' });
+    expect(await placeBid('a-1', 'u-me', 150)).toEqual({ kind: 'too_low', minimum: 158 });
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('still places a bid that beats the one that landed first', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([]);
+    tx.auction.findUnique
+      .mockResolvedValueOnce(liveAuction())
+      .mockResolvedValue({ ...liveAuction(), currentBid: 150, highestBidderId: 'u-rival' });
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    tx.auction.updateMany.mockResolvedValue({ count: 1 });
+    expect(await placeBid('a-1', 'u-me', 300)).toMatchObject({
+      kind: 'ok',
+      amount: 300,
+      outbidBidderId: 'u-rival',
+    });
+  });
+
   it('claims the standing bid before moving escrow', async () => {
     tx.auction.findUnique.mockResolvedValue(liveAuction());
     tx.user.updateMany.mockResolvedValue({ count: 1 });
@@ -379,6 +416,7 @@ describe('placeBid race guard', () => {
 });
 
 describe('placeBid by a recent account', () => {
+  beforeEach(lotHeld);
   beforeEach(() => {
     tx.user.findUnique.mockResolvedValue({
       coins: 5000,
@@ -405,6 +443,7 @@ describe('placeBid by a recent account', () => {
 });
 
 describe('placeBid proxy defense', () => {
+  beforeEach(lotHeld);
   // The proxy owner leads at 100 with a 300 ceiling (100 already escrowed).
   function proxiedAuction(ceiling = 300) {
     return {
@@ -605,6 +644,7 @@ describe('placeBid proxy defense', () => {
 });
 
 describe('placeBid anti-sniping', () => {
+  beforeEach(lotHeld);
   beforeEach(() => {
     tx.user.updateMany.mockResolvedValue({ count: 1 });
     tx.auction.updateMany.mockResolvedValue({ count: 1 });

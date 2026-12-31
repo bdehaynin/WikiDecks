@@ -1152,16 +1152,17 @@ export function AuctionBidHistory({
   /** Changes whenever the listing's price moves, so a new bid shows up at once. */
   refreshKey?: number;
 }) {
-  const [bids, setBids] = useState<AuctionBidView[] | null>(null);
+  const [read, setRead] = useState<{ auctionId: string; bids: AuctionBidView[] } | null>(null);
   const [failed, setFailed] = useState(false);
+  // A new bid adds a line to the list on screen: it never goes back to "Loading".
+  const bids = read?.auctionId === auctionId ? read.bids : null;
 
   useEffect(() => {
     let cancelled = false;
-    setBids(null);
     setFailed(false);
     void getAuctionBids(auctionId).then(
       (result) => {
-        if (!cancelled) setBids(result.bids);
+        if (!cancelled) setRead({ auctionId, bids: result.bids });
       },
       () => {
         if (!cancelled) setFailed(true);
@@ -1177,7 +1178,7 @@ export function AuctionBidHistory({
       <h3 className="text-xs font-bold uppercase tracking-wider text-ink-body">
         Bid history{bids === null ? '' : ` (${bids.length})`}
       </h3>
-      {failed ? (
+      {failed && bids === null ? (
         <p className="mt-2 text-xs text-ink-muted">Could not load the bid history.</p>
       ) : bids === null ? (
         <p className="mt-2 flex items-center gap-2 text-xs text-ink-muted" aria-busy="true">
