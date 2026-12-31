@@ -49,6 +49,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 
 export interface BattleCard {
   isSensitive?: boolean;
+  /** Like `snippet`, they can answer a question (a birth year, a country): never sent. */
   categories?: string[];
   copyId: string;
   id: string;
@@ -521,8 +522,26 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
   };
 }
 
-export function publicCard({ snippet: _snippet, description: _description, ...card }: BattleCard) {
+/** A card without its article: the text and the categories can answer its questions. */
+export function publicCard({
+  snippet: _snippet,
+  description: _description,
+  categories: _categories,
+  ...card
+}: BattleCard) {
   return card;
+}
+
+/**
+ * Drops the articles from the decks. They only serve to write the questions, and
+ * battles are kept for good: they were close to half of what each one takes.
+ */
+export function forgetArticles(state: BattleState): void {
+  for (const card of state.players.flatMap((player) => player.deck)) {
+    card.snippet = '';
+    delete card.description;
+    delete card.categories;
+  }
 }
 
 /** How often the host's visit to the waiting room is written down. */

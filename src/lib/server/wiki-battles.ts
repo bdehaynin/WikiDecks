@@ -22,7 +22,9 @@ import {
   PARTY_QUESTIONS,
   partyCode,
   partyEligible,
+  forgetArticles,
   publicBattle,
+  publicCard,
   publicParty,
   QUESTION_MS,
   TIMED_OUT,
@@ -103,6 +105,18 @@ async function currentNames(
     // Players run by the game are told apart by this flag, not by their name.
     player.isBot = row?.isBot === true;
   }
+}
+
+/** How many finished battles between two players each of them won, counted by the database. */
+function winsBetween(tx: Pick<Tx, '$queryRaw'>, [a, b]: BattleState['players']) {
+  return tx.$queryRaw<Array<{ winnerId: string; wins: number }>>`
+    SELECT "state"->>'winnerId' AS "winnerId", COUNT(*)::int AS "wins"
+    FROM "wiki_battles"
+    WHERE "status" = 'completed' AND "state"->>'winnerId' IS NOT NULL
+      AND (("challengerId" = ${a.id} AND "opponentId" = ${b.id})
+        OR ("challengerId" = ${b.id} AND "opponentId" = ${a.id}))
+    GROUP BY 1
+  `;
 }
 
 async function applyContentPreferences(
@@ -1121,10 +1135,7 @@ export async function battleAction(
                   }
                 }),
               );
-              for (const card of state.players.flatMap((p) => p.deck)) {
-                card.snippet = '';
-                delete card.description;
-              }
+              forgetArticles(state);
               status = 'active';
               state.turnUserId = state.players[randomInt(2)]!.id;
             }
@@ -1260,6 +1271,8 @@ export async function battleAction(
             );
           rating = await applyBattleRating(tx, id, state, endedAt);
         }
+        // A battle given up while decks were being chosen still holds its articles.
+        if (['completed', 'cancelled'].includes(status)) forgetArticles(state);
         if (changed)
           await tx.wikiBattle.update({
             where: { id },
@@ -1275,32 +1288,16 @@ export async function battleAction(
                 : {}),
             },
           });
-        const past =
-          status === 'completed'
-            ? await tx.wikiBattle.findMany({
-                where: {
-                  status: 'completed',
-                  OR: [
-                    { challengerId: battle.challengerId, opponentId: battle.opponentId },
-                    { challengerId: battle.opponentId, opponentId: battle.challengerId },
-                  ],
-                },
-                select: { state: true },
-              })
-            : [];
-        const wins = state.players.map(
-          (p) =>
-            past.filter((row) => (row.state as unknown as BattleState).winnerId === p.id).length,
-        );
+        const past = status === 'completed' ? await winsBetween(tx, state.players) : [];
+        const wins = state.players.map((p) => past.find((row) => row.winnerId === p.id)?.wins ?? 0);
         const publicState = publicBattle(
           state,
           status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
         );
-        await applyContentPreferences(
-          tx,
-          viewerId,
-          publicState.players.flatMap((p) => p.deck),
-        );
+        await applyContentPreferences(tx, viewerId, [
+          ...publicState.players.flatMap((p) => p.deck),
+          ...publicState.history.map((turn) => turn.card),
+        ]);
         return {
           ...publicState,
           id,
@@ -1606,7 +1603,7 @@ export async function partyAction(
                 ? [
                     {
                       ...entry,
-                      card: { ...entry.card, snippet: '', description: undefined },
+                      card: { ...publicCard(entry.card), snippet: '' },
                       quiz: quiz[randomInt(quiz.length)]!,
                     },
                   ]
@@ -1619,6 +1616,9 @@ export async function partyAction(
               tx,
             );
             requireRule(state.questions.length > 0, 'No cards available to generate questions.');
+            // The proposals have done their work, and the whole game is saved at every answer.
+            for (const p of state.players)
+              if (p.card) p.card = { ...publicCard(p.card), snippet: '' };
             state.index = 0;
             hostId = viewerId;
             state.phase = 'question';

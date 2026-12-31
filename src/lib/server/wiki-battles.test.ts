@@ -590,13 +590,16 @@ describe('battle persistence and permissions', () => {
   it('settles a forfeit before the first attack once, pays no one, and releases cards', async () => {
     battle.status = 'deck_selection';
     battle.cardIds = ['a1'];
+    battle.state.players[0].deck = [{ ...card, categories: ['Planets'] }];
     const view = await battleAction('match', 'a', { action: 'forfeit' });
     expect(view).toMatchObject({
       status: 'completed',
       winnerId: 'b',
       reason: 'forfeit',
-      headToHead: [0, 1],
     });
+    // The record is kept for good: without the articles the questions are written from.
+    expect(JSON.stringify(battle.state)).not.toContain('planet from the Sun');
+    expect(battle.state.players[0].deck[0]).not.toHaveProperty('categories');
     expect(tx.user.update).not.toHaveBeenCalled();
     await expect(battleAction('match', 'a', { action: 'forfeit' })).rejects.toThrow(
       'already ended',

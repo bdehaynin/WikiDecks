@@ -34,6 +34,7 @@ const card: BattleCard = {
   rarity: 'COMMON',
   atk: 4925,
   def: 10000,
+  categories: ['Planets'],
   snippet:
     'Earth is the third planet from the Sun and the only astronomical object known to harbor life. Its surface consists of continents and oceans. The atmosphere protects living organisms from radiation.',
 };
@@ -176,6 +177,8 @@ describe('reference battle rules', () => {
     const view = publicBattle(state);
     expect(JSON.stringify(view)).not.toContain('answerIndex');
     expect(JSON.stringify(view)).not.toContain('snippet');
+    // A category such as "1815 births" is an answer too.
+    expect(JSON.stringify(view)).not.toContain('categories');
     expect(view).not.toHaveProperty('quizzes');
     // Nothing is shown until the defender opens the first question.
     expect(view.pending).toMatchObject({ total: 3, openedAt: null, deadline: null, questions: [] });

@@ -113,9 +113,7 @@ export function BattleCardFace({
 }) {
   const [blur] = useArtworkBlur();
   const [words] = useBlockedWords();
-  const blurred =
-    blur &&
-    (card.isSensitive || matchesBlockedWords(words, card.title, ...(card.categories ?? [])));
+  const blurred = blur && (card.isSensitive || matchesBlockedWords(words, card.title));
   const { failed, picture } = usePictureFailed(card.image);
   return (
     <div
