@@ -35,6 +35,15 @@ import {
 } from './fair-play';
 import { FIRST_STEPS_WINDOW_DAYS, isNewcomer, planFirstStepClaim } from './first-steps';
 import { CHEST_GOALS, CHEST_TIERS, chestCoins } from './guild-chest';
+import {
+  BOT_WIN_GUILD_POINTS,
+  GIFT_POINTS_BY_RARITY,
+  GUILD_CREATE_COST,
+  GUILD_MAX_MEMBERS,
+  GUILD_WIN_POINTS,
+  WEEKLY_GUILD_REWARDS,
+  WEEKLY_REWARD_MIN_PLAYERS,
+} from './guilds';
 import { isProTier, PRO_DAILY_WINDOW_MS, PRO_PRICE_USD_MONTHLY } from './pro';
 import { QUEST_BONUS_COINS, QUEST_BONUS_ID, questCoins, QUESTS } from './weekly-quests';
 import {
@@ -202,5 +211,30 @@ describe('auctions', () => {
     expect(AUCTION_MIN_BID).toBe(1);
     expect(AUCTION_MAX_STARTING_BID).toBe(99_999);
     expect(AUCTION_MAX_PRICE).toBe(2 ** 31 - 1);
+  });
+});
+
+describe('guilds', () => {
+  it('are free to start and hold 20 players', () => {
+    expect(GUILD_CREATE_COST).toBe(0);
+    expect(GUILD_MAX_MEMBERS).toBe(20);
+  });
+
+  it('pay the first three guilds of the week 100, 50 and 25, from three players up', () => {
+    expect(WEEKLY_GUILD_REWARDS).toEqual([100, 50, 25]);
+    expect(WEEKLY_REWARD_MIN_PLAYERS).toBe(3);
+  });
+
+  it('give 500 points for beating a player, 100 for a bot, and more for rarer gifts', () => {
+    expect(GUILD_WIN_POINTS).toBe(500);
+    expect(BOT_WIN_GUILD_POINTS).toBe(100);
+    expect(GIFT_POINTS_BY_RARITY).toEqual({
+      COMMON: 100,
+      PC: 200,
+      RARE: 300,
+      SUPER_RARE: 500,
+      ULTRA_RARE: 1000,
+      LEGENDARY: 2000,
+    });
   });
 });
