@@ -37,7 +37,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import { partyMovesOnIn, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
+import { partyMovesOnIn, PARTY_LENGTHS, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { partyResult } from '@/lib/party-result';
@@ -54,6 +54,7 @@ import {
 import { buildPartyLink } from '@/lib/chat-card';
 import { shareLink } from '@/lib/share';
 import { useBefriend } from '@/components/use-befriend';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 import { useKeepAwake } from '@/components/use-keep-awake';
@@ -86,6 +87,8 @@ export function WikiBattleParty({ code }: { code: string }) {
   const [live, setLive] = useState(true);
   const [picker, setPicker] = useState(false);
   const [inviting, setInviting] = useState(false);
+  /** The host's choice, or null for what the group last played. */
+  const [length, setLength] = useState<number | null>(null);
   const [invited, setInvited] = useState<Record<string, string>>({});
   const [scanning, setScanning] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; username: string } | null>(null);
@@ -284,8 +287,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </span>
                   </div>
                   <p className="text-sm text-ink-muted">
-                    Each player can propose one Rare or higher card. Up to 15 cards are drawn, with
-                    catalog cards filling any gaps.
+                    Each player can propose one Rare or higher card. Catalog cards fill any gaps.
                   </p>
                   {!me ? (
                     <button
@@ -369,11 +371,16 @@ export function WikiBattleParty({ code }: { code: string }) {
                         </p>
                       ) : null}
                       {isHost || view.hostAway ? (
+                        <GameLength length={length ?? view.length} onPick={setLength} />
+                      ) : null}
+                      {isHost || view.hostAway ? (
                         <button
                           type="button"
                           className="btn-primary w-full"
                           disabled={busy || view.players.length < 3}
-                          onClick={() => void mutate({ action: 'start' })}
+                          onClick={() =>
+                            void mutate({ action: 'start', length: length ?? view.length })
+                          }
                         >
                           Start game
                         </button>
@@ -703,6 +710,40 @@ function AddFriendButton({
       )}
       <span className="max-sm:hidden">{label}</span>
     </button>
+  );
+}
+
+/** How long the host wants the game to be. */
+function GameLength({ length, onPick }: { length: number; onPick: (length: number) => void }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Number of questions"
+      onKeyDown={moveWithArrows}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <span className="text-sm text-ink-secondary" aria-hidden>
+        Questions
+      </span>
+      {PARTY_LENGTHS.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          role="radio"
+          aria-checked={choice === length}
+          tabIndex={choice === length ? 0 : -1}
+          onClick={() => onPick(choice)}
+          className={cn(
+            'min-h-10 min-w-12 flex-1 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors',
+            choice === length
+              ? 'border-blue-400 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+              : 'border-surface-border bg-surface-sunken text-ink-secondary hover:border-slate-500',
+          )}
+        >
+          {choice}
+        </button>
+      ))}
+    </div>
   );
 }
 

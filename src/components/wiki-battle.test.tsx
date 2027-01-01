@@ -422,6 +422,25 @@ describe('battle player experience', () => {
     await screen.findByText(/Question 1\/1/);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+  it('lets the host choose how many questions to play, and nobody else', async () => {
+    party.phase = 'lobby';
+    let hostId = 'a';
+    vi.mocked(readParty).mockImplementation(async () => ({ ...partyView(), hostId, length: 10 }));
+    const guest = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('Waiting room');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    guest.unmount();
+
+    hostId = 'b';
+    render(<WikiBattleParty code="ABC234" />);
+    // What the group played last stands until the host picks another.
+    expect(await screen.findByRole('radio', { name: '10', checked: true })).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '5' }));
+    fireEvent.click(screen.getByText('Start game'));
+    await waitFor(() =>
+      expect(updateParty).toHaveBeenCalledWith('ABC234', { action: 'start', length: 5 }),
+    );
+  });
   it('invites friends by message, once each, and lets you try again after a refusal', async () => {
     party.phase = 'lobby';
     vi.mocked(listAllFriends).mockResolvedValue(

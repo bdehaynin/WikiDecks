@@ -9,6 +9,8 @@ import { trendingBonus } from './trending';
 export const PARTY_MIN = 3;
 export const PARTY_MAX = 300;
 export const PARTY_QUESTIONS = 15;
+/** How many questions the host can ask for, the usual number last. */
+export const PARTY_LENGTHS: readonly number[] = [5, 10, PARTY_QUESTIONS];
 /** What players can send each other while an answer is shown: the emoji and its name. */
 export const PARTY_REACTIONS = [
   ['😂', 'Laugh'],
@@ -198,6 +200,8 @@ export interface PartyState {
   hostSeenAt?: number;
   players: PartyPlayer[];
   questions: PartyQuestion[];
+  /** How many questions the host asked for; absent for the usual number. */
+  length?: number;
   /** Well-known cards drawn when the group was made, for the questions its players leave open. */
   filler?: string[];
   index: number;
@@ -724,6 +728,7 @@ export function publicParty(state: PartyState, viewerId: string) {
     phase: state.phase,
     index: state.index,
     total: state.questions.length,
+    length: state.length ?? PARTY_QUESTIONS,
     endsAt: state.endsAt,
     // Other players' cards show in the lobby only: 300 of them made each poll of a game 124 kB.
     players: state.players.map((p) => ({
