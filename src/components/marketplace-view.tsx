@@ -112,6 +112,7 @@ import { MarketplaceOutline } from './marketplace-outline';
 import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
 import { useKeptPlace } from './use-kept-place';
+import { WishFromSearch } from './wish-from-search';
 import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -1121,19 +1122,34 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
               ) : debouncedSearch.trim() || rarity || sort === 'budget' ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
-                  title={sort === 'budget' ? 'Nothing within your budget' : 'No auctions match'}
+                  title={
+                    sort === 'budget'
+                      ? 'Nothing within your budget'
+                      : debouncedSearch.trim()
+                        ? 'Not at auction right now'
+                        : 'No auctions match'
+                  }
                   action={
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      onClick={() => {
-                        setSearch('');
-                        setRarity(null);
-                        if (sort === 'budget') setBoardSort('ending');
-                      }}
-                    >
-                      Clear filters
-                    </button>
+                    <div className="space-y-4">
+                      {debouncedSearch.trim() && sort !== 'budget' && playerId ? (
+                        <WishFromSearch
+                          query={debouncedSearch.trim()}
+                          rarity={rarity}
+                          playerId={playerId}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => {
+                          setSearch('');
+                          setRarity(null);
+                          if (sort === 'budget') setBoardSort('ending');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    </div>
                   }
                 />
               ) : (
