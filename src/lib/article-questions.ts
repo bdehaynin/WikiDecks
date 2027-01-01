@@ -351,7 +351,7 @@ function isEvent(title: string, description: string): boolean {
 const NOT_AN_ORIGIN =
   /^(?:Australian rules|American football|Canadian football|(?:Greek|Russian|Eastern) Orthodox|Roman Catholic|French horn|English horn|Irish danc|Indian classical|English[- ]speaking|Chinese checkers)/i;
 /** Something held in a year: an edition of a contest, an election, a match. */
-const HELD = /\b(?:election|referendum|match|final|competition|tournament|championships?|cup)\b/i;
+const HELD = /\b(?:election|referendum|match|final|competition|tournament|championships?|cup|race|ceremony|festival)\b/i;
 const ROYAL = '(?:Empress|Emperor|Queen|King|Consort|Princess|Prince|Grand Duchess|Duchess|Duke)';
 
 /** Where a person, band, film or company comes from. */

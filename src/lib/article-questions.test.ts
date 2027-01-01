@@ -777,4 +777,13 @@ describe('mistakes found on real cards', () => {
     for (const { prompt } of asked('Madeira wine', 'Fortified wine made in Madeira, Portugal'))
       expect(prompt).toBe('Which country does Madeira wine come from?');
   });
+
+  it('asks where one year of a race was held, not where it comes from', () => {
+    const asked = all({
+      title: '1940 Indianapolis 500',
+      description: 'American motor race',
+      snippet: 'American motor race',
+    });
+    for (const { prompt } of asked) expect(prompt).not.toContain('come from');
+  });
 });
