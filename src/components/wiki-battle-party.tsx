@@ -22,7 +22,6 @@ import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import {
   BattleCardFace,
-  BattleGate,
   LoadingBattle,
   QuizOptions,
   useBattleResource,
@@ -53,6 +52,9 @@ import { useBefriend } from '@/components/use-befriend';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 import { useKeepAwake } from '@/components/use-keep-awake';
+import { PartyGuestForm } from '@/components/party-guest-form';
+import { guestOwnName, isPartyGuestId } from '@/lib/party-guest';
+import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 
 const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
@@ -106,7 +108,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   const { view, busy, error, missing, act, load } = useBattleResource(
     read,
     live,
-    status === 'authenticated',
+    status !== 'loading',
     pace,
     LOBBY_WAIT_MS,
   );
@@ -124,7 +126,9 @@ export function WikiBattleParty({ code }: { code: string }) {
     );
     return () => clearTimeout(timer);
   }, [view, load]);
-  const userId = session?.user?.id ?? '';
+  // Came with the link, without an account.
+  const guest = status === 'unauthenticated';
+  const userId = session?.user?.id ?? view?.you ?? '';
   usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);
   const waiting = view?.phase === 'lobby';
@@ -169,11 +173,13 @@ export function WikiBattleParty({ code }: { code: string }) {
       setOpening(false);
     }
   }
-  /** For who came too late for this game. */
+  /** For who came too late for this game, and for guests, who cannot open one. */
   async function joinNext(next: string) {
     setOpening(true);
     try {
-      await updateParty(next, { action: 'join' });
+      // A guest who did not play this one gives a name over there.
+      if (!guest) await updateParty(next, { action: 'join' });
+      else if (me) await updateParty(next, { action: 'join', name: guestOwnName(me.username) });
       router.push(`/battle/group/${next}`);
     } catch (cause) {
       notify(errorMessage(cause, 'Could not join the next game.'));
@@ -182,7 +188,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   }
   const finished = view?.phase === 'finished';
   // The people you just played with are the easiest friends to make.
-  const friends = useBefriend(finished && Boolean(me));
+  const friends = useBefriend(finished && Boolean(me) && !guest);
   // The last question scrolled the page down, past the top of the result.
   const wasPlaying = useRef(false);
   useEffect(() => {
@@ -190,12 +196,19 @@ export function WikiBattleParty({ code }: { code: string }) {
     wasPlaying.current = view?.phase === 'question' || view?.phase === 'reveal';
   }, [finished, view?.phase]);
   const myPlace = view?.ranking.find((p) => p.id === userId)?.rank;
+  if (status === 'loading') return <LoadingBattle />;
+  // The battle page itself needs an account.
+  const exit = guest
+    ? { href: '/', label: 'Go to the home page' }
+    : { href: '/battle', label: 'Back to battles' };
   return (
-    <BattleGate>
+    <>
       <div className="space-y-5">
-        <Link href="/battle" className="text-sm text-ink-muted hover:text-ink">
-          ← Back to battles
-        </Link>
+        {guest ? null : (
+          <Link href="/battle" className="text-sm text-ink-muted hover:text-ink">
+            ← Back to battles
+          </Link>
+        )}
         <header className="flex flex-wrap items-center gap-3">
           <div className="flex-1">
             <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
@@ -204,7 +217,7 @@ export function WikiBattleParty({ code }: { code: string }) {
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
           {/* Nobody can join once the game has started. */}
-          {view?.phase === 'lobby' ? (
+          {view?.phase === 'lobby' && !view.removed ? (
             <div className="flex gap-2">
               <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
                 <Copy className="h-4 w-4" aria-hidden />
@@ -231,8 +244,8 @@ export function WikiBattleParty({ code }: { code: string }) {
               icon={<Swords className="h-9 w-9 text-ink-muted" aria-hidden />}
               title={error}
               action={
-                <Link href="/battle" className="btn-primary mt-1">
-                  Go to battles
+                <Link href={exit.href} className="btn-primary mt-1">
+                  {guest ? exit.label : 'Go to battles'}
                 </Link>
               }
             />
@@ -259,8 +272,8 @@ export function WikiBattleParty({ code }: { code: string }) {
             <p role="status" className="text-ink-muted">
               The host removed you from this group.
             </p>
-            <Link href="/battle" className="btn-primary">
-              Back to battles
+            <Link href={exit.href} className="btn-primary">
+              {exit.label}
             </Link>
           </section>
         ) : view ? (
@@ -275,10 +288,18 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </span>
                   </div>
                   <p className="text-sm text-ink-muted">
-                    Each player can propose one Rare or higher card. Up to 15 cards are drawn, with
-                    catalog cards filling any gaps.
+                    {guest
+                      ? 'Up to 15 questions about Wikipedia cards, the same for everyone.'
+                      : 'Each player can propose one Rare or higher card. Up to 15 cards are drawn, with catalog cards filling any gaps.'}
                   </p>
-                  {!me ? (
+                  {!me && guest ? (
+                    <PartyGuestForm
+                      code={code}
+                      busy={busy}
+                      full={view.players.length >= 300}
+                      onJoin={(name) => void mutate({ action: 'join', name })}
+                    />
+                  ) : !me ? (
                     <button
                       type="button"
                       className="btn-primary"
@@ -332,7 +353,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                           </li>
                         ))}
                       </ul>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className={cn('grid gap-2', !guest && 'grid-cols-2')}>
                         <button
                           type="button"
                           // The next thing to do until the group is large enough to start.
@@ -345,21 +366,25 @@ export function WikiBattleParty({ code }: { code: string }) {
                           <Share2 className="h-4 w-4" aria-hidden />
                           Share the link
                         </button>
-                        <button
-                          type="button"
-                          className="btn-ghost text-sm"
-                          onClick={() => setInviting(true)}
-                        >
-                          <Users className="h-4 w-4" aria-hidden />
-                          Invite friends
-                        </button>
+                        {guest ? null : (
+                          <button
+                            type="button"
+                            className="btn-ghost text-sm"
+                            onClick={() => setInviting(true)}
+                          >
+                            <Users className="h-4 w-4" aria-hidden />
+                            Invite friends
+                          </button>
+                        )}
                       </div>
                       {!isHost && view.hostAway ? (
                         <p className="text-center text-sm text-ink-muted">
-                          The host has left. Any player can start the game.
+                          {guest
+                            ? 'The host has left. A player with an account can start the game.'
+                            : 'The host has left. Any player can start the game.'}
                         </p>
                       ) : null}
-                      {isHost || view.hostAway ? (
+                      {isHost || (view.hostAway && !guest) ? (
                         <button
                           type="button"
                           className="btn-primary w-full"
@@ -368,7 +393,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                         >
                           Start game
                         </button>
-                      ) : (
+                      ) : view.hostAway ? null : (
                         <p className="text-center text-sm text-ink-muted">Waiting for the host…</p>
                       )}
                       {view.players.length < 3 ? (
@@ -383,7 +408,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                         onClick={() =>
                           void act(async () => {
                             const result = await updateParty(code, { action: 'leave' });
-                            router.push('/battle');
+                            router.push(exit.href);
                             return result;
                           })
                         }
@@ -393,7 +418,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </>
                   )}
                 </section>
-                {me ? (
+                {me && !guest ? (
                   <aside className="panel space-y-4 p-5">
                     <h2 className="font-semibold text-ink">Your card</h2>
                     {me.card ? (
@@ -435,8 +460,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                 <p role="status" className="text-ink-muted">
                   Group closed or expired.
                 </p>
-                <Link href="/battle" className="btn-primary">
-                  Back to battles
+                <Link href={exit.href} className="btn-primary">
+                  {exit.label}
                 </Link>
               </section>
             ) : null}
@@ -489,7 +514,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                         avatarCard={view.photos?.[p.id] ?? null}
                         size={32}
                       />
-                      {finished && p.id !== userId ? (
+                      {finished && p.id !== userId && !guest && !isPartyGuestId(p.id) ? (
                         <Link
                           prefetch={false}
                           href={`/profile?userId=${encodeURIComponent(p.id)}`}
@@ -503,7 +528,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                           {p.username}
                         </span>
                       )}
-                      {finished && me && p.id !== userId ? (
+                      {finished && me && p.id !== userId && !guest && !isPartyGuestId(p.id) ? (
                         <AddFriendButton player={p} friends={friends} />
                       ) : null}
                       <span className="min-w-16 shrink-0 text-right font-mono text-sm">
@@ -512,14 +537,14 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </li>
                   ))}
                 </ol>
-                {finished && !me && !view.next && live ? (
+                {finished && (!me || guest) && !view.next && live ? (
                   <p className="text-sm text-ink-muted">
                     If they play again, you can join them from here.
                   </p>
                 ) : null}
                 {view.phase === 'finished' ? (
                   <div className="flex flex-wrap gap-3">
-                    {me ? (
+                    {me && !guest ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -540,9 +565,21 @@ export function WikiBattleParty({ code }: { code: string }) {
                         Join {view.next.by}&apos;s next game
                       </button>
                     ) : null}
-                    <Link className={me || view.next ? 'btn-ghost' : 'btn-primary'} href="/battle">
-                      Back to battles
-                    </Link>
+                    {guest ? (
+                      <Link
+                        className={view.next ? 'btn-ghost' : 'btn-primary'}
+                        href={GUEST_PACK_PATH}
+                      >
+                        Open a free pack
+                      </Link>
+                    ) : (
+                      <Link
+                        className={me || view.next ? 'btn-ghost' : 'btn-primary'}
+                        href="/battle"
+                      >
+                        Back to battles
+                      </Link>
+                    )}
                   </div>
                 ) : null}
               </section>
@@ -610,7 +647,7 @@ export function WikiBattleParty({ code }: { code: string }) {
           />
         ) : null}
       </div>
-    </BattleGate>
+    </>
   );
 }
 

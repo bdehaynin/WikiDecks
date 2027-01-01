@@ -369,10 +369,10 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
               </Link>
             </div>
           ) : null}
-          {hub?.quickMatch ? (
+          {hub?.quickMatch && hub.challengeQuota.paidQuickMatches ? (
             <p className="mt-3 text-xs text-ink-muted">
-              Play as many quick matches as you like. The first {hub.challengeQuota.limit} each day
-              pay WikiCoins.
+              Play as many quick matches as you like. The first{' '}
+              {hub.challengeQuota.paidQuickMatches} each day pay WikiCoins.
             </p>
           ) : null}
           {hub && hub.challengeQuota.used > 0 ? (
@@ -428,7 +428,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
         ) : null}
         {modal === 'help' ? (
           <ModalShell title="How battles work" onClose={() => setModal(null)}>
-            <BattleRules />
+            <BattleRules quickMatch={quickMatchShown} />
           </ModalShell>
         ) : null}
         {modal === 'friends' ? (

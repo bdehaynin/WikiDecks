@@ -51,6 +51,9 @@ const OPEN = new Set([
   'GET packs/rotation',
   'GET prices',
   'POST visits',
+  // A friend with the link plays a group battle without an account.
+  'GET parties/[code]',
+  'PATCH parties/[code]',
   // A script error in any visitor's browser, written in the server's log.
   'POST page-errors',
   // The public catalog and market.

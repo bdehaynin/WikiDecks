@@ -15,6 +15,7 @@
  *   (`isOpenPage`) -> through for all.
  * - Shared card and season recap pages -> through for all (`/card/*` is
  *   left out of the matcher entirely).
+ * - Group battles -> through for all: friends can play one without an account.
  *
  * Session truth comes from `getToken` (the verified NextAuth JWT), not from
  * cookie presence, so a forged or expired cookie cannot pass. `/api/*` is
@@ -60,6 +61,11 @@ export function isSharedCardPath(pathname: string): boolean {
 /** `/recap/<code>` (a player's shared season recap) and its preview image. */
 export function isSharedRecapPath(pathname: string): boolean {
   return /^\/recap\/[A-Za-z0-9]+-\d{4}-[a-f0-9]{16}(\/opengraph-image[^/]*)?$/.test(pathname);
+}
+
+/** `/battle/group/<code>`: a friend with the link can play without an account. */
+export function isGroupBattlePath(pathname: string): boolean {
+  return /^\/battle\/group\/[A-Za-z0-9]+$/.test(pathname);
 }
 
 /**
@@ -118,6 +124,7 @@ export async function middleware(request: NextRequest) {
   if (isSharedCardPath(pathname)) return NextResponse.next();
   // A shared recap link is meant for friends who may not play yet.
   if (isSharedRecapPath(pathname)) return NextResponse.next();
+  if (isGroupBattlePath(pathname)) return NextResponse.next();
   if (!MEMBER_SECTIONS.has(pathname.split('/')[1] ?? '')) return NextResponse.next();
   // Keep where they were going: a shared profile, battle or trade link
   // opens the sign-in widget and lands back on that page afterwards.

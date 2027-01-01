@@ -170,6 +170,12 @@ export const discoverLimiter = new SharedRateLimiter('discover', 40, 60 * 60 * 1
 export const guestPackLimiter = new SharedRateLimiter('guest-pack', 200, 60 * 60 * 1000);
 
 /**
+ * Joining a group battle without an account, per address. A whole class or a phone network can
+ * share one; answers are not counted here.
+ */
+export const partyGuestLimiter = new SharedRateLimiter('party-guest', 200, 60 * 60 * 1000);
+
+/**
  * Pages that ask Wikimedia on behalf of a visitor, per address. In memory only:
  * a database write for every card opened would cost more than it protects.
  */

@@ -36,7 +36,7 @@ import {
   NOTIFICATION_POLL_MS,
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
-import { showAppBadge } from '@/lib/pwa';
+import { clearSeenNotices, showAppBadge } from '@/lib/pwa';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import {
   NOTICE_OPENED_EVENT,
@@ -115,6 +115,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
           result.notifications.filter((item) => item.kind === 'message').length,
       );
       failingRef.current = false;
+      void clearSeenNotices();
     } catch (cause) {
       if (!failingRef.current) {
         failingRef.current = true;

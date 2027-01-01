@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { keepAnswer } from '@/lib/last-answer';
@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 vi.stubGlobal('fetch', () => new Promise(() => undefined));
 afterEach(cleanup);
 
-const quota = { used: 0, limit: 5 };
+const quota = { used: 0, limit: 5, paidQuickMatches: 3 };
 const group = (code: string, status: string, result: BattleHub['parties'][number]['result']) => ({
   code,
   status,
@@ -58,4 +58,33 @@ it('says how each past group battle ended', () => {
   expect(text.FFFFF2).toMatch(/^Group battle.*Cancelled$/);
   // A group still waiting keeps its code in view: others join with it.
   expect(screen.getByText('AAAAA2')).toBeTruthy();
+});
+
+it('tells a PRO player how many quick matches pay, not how many challenges they may send', () => {
+  const hub = {
+    battles: [],
+    parties: [],
+    quickMatch: true,
+    challengeQuota: { used: 0, limit: 20, paidQuickMatches: 6 },
+    partyQuota: quota,
+    ladder: null,
+  } as unknown as BattleHub;
+  keepAnswer('battles', 'u-1', hub);
+  render(<WikiBattleHub />);
+  expect(screen.getByText(/The first 6 each day pay WikiCoins/)).toBeTruthy();
+});
+it('says nothing of quick matches while there is nobody to play one', () => {
+  const hub = {
+    battles: [],
+    parties: [],
+    quickMatch: false,
+    challengeQuota: quota,
+    partyQuota: quota,
+    ladder: null,
+  } as unknown as BattleHub;
+  keepAnswer('battles', 'u-1', hub);
+  render(<WikiBattleHub />);
+  fireEvent.click(screen.getByRole('button', { name: 'How it works' }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.queryByText(/Quick match/i)).toBeNull();
 });
