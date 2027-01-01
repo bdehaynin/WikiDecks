@@ -1,0 +1,127 @@
+/** Opt-in: point REWARDS_TEST_DATABASE_URL at an isolated disposable database. */
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { chestGoalFor, chestTarget } from '@/lib/guild-chest';
+import { guildWeek } from '@/lib/guilds';
+import { prisma } from '@/lib/prisma';
+import { getProGiftOption } from '@/lib/pro-gifts';
+import { weeklyQuests } from '@/lib/weekly-quests';
+import { claimGuildChest } from './guild-chest';
+import { grantProGift, reverseProGift } from './pro-gifts';
+import { claimWeeklyQuest } from './weekly-quests';
+
+vi.mock('server-only', () => ({}));
+
+/** A double tap, two tabs, a retry or a message delivered twice pays once. */
+describe.skipIf(!process.env.REWARDS_TEST_DATABASE_URL)('rewards asked for several times', () => {
+  const tag = randomUUID().slice(0, 8);
+  const [ann, bob] = [`ann-${tag}`, `bob-${tag}`] as const;
+  const DAY = 86_400_000;
+  const coinsOf = async (id: string) =>
+    (await prisma.user.findUniqueOrThrow({ where: { id }, select: { coins: true } })).coins;
+  /** A moment in the next weeks whose rules ask for `wanted`. */
+  const weekWhere = (wanted: (now: number) => boolean) => {
+    for (let week = 0; week < 60; week += 1) {
+      const now = guildWeek(Date.now() + week * 7 * DAY).start.getTime() + DAY;
+      if (wanted(now)) return now;
+    }
+    throw new Error('No such week.');
+  };
+  const atOnce = async <T>(claim: () => Promise<T>) => {
+    const results = await Promise.allSettled([claim(), claim(), claim(), claim()]);
+    return {
+      paid: results.flatMap((one) => (one.status === 'fulfilled' ? [one.value] : [])),
+      refused: results.flatMap((one) =>
+        one.status === 'rejected' ? [(one.reason as { status?: number }).status] : [],
+      ),
+    };
+  };
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = process.env.REWARDS_TEST_DATABASE_URL;
+    for (const id of [ann, bob])
+      await prisma.user.create({
+        data: { id, username: id, email: `${id}@example.invalid`, coins: 0 },
+      });
+  });
+  afterAll(async () => {
+    await prisma.proGift.deleteMany({ where: { stripeSessionId: { contains: tag } } });
+    await prisma.guild.deleteMany({ where: { leaderId: { in: [ann, bob] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [ann, bob] } } });
+  });
+
+  it('pays a finished quest once', async () => {
+    const now = weekWhere((at) => weeklyQuests(at).some((quest) => quest.id === 'open_boosters'));
+    const quest = weeklyQuests(now).find((one) => one.id === 'open_boosters')!;
+    await expect(claimWeeklyQuest(ann, quest.id, now)).rejects.toMatchObject({ status: 400 });
+    await prisma.playerActivity.createMany({
+      data: Array.from({ length: quest.goal }, (_, i) => ({
+        userId: ann,
+        kind: 'PACK',
+        points: 1,
+        sourceKey: `pack:${tag}:${i}`,
+        createdAt: new Date(now),
+      })),
+    });
+    const { paid, refused } = await atOnce(() => claimWeeklyQuest(ann, quest.id, now));
+    expect(paid).toHaveLength(1);
+    expect(refused).toEqual([409, 409, 409]);
+    expect(await coinsOf(ann)).toBe(quest.coins);
+    // One quest done is not all of them: the bonus stays shut.
+    await expect(claimWeeklyQuest(ann, 'bonus', now)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('opens a guild chest once for each member who helped', async () => {
+    const now = weekWhere((at) => chestGoalFor(at).kind === 'battles');
+    const guild = await prisma.guild.create({
+      data: {
+        name: `Once ${tag}`,
+        tag: tag.slice(0, 5),
+        leaderId: bob,
+        members: { create: { userId: bob } },
+      },
+    });
+    await expect(claimGuildChest(bob, 3, now)).rejects.toMatchObject({ status: 400 });
+    await expect(claimGuildChest(ann, 3, now)).rejects.toMatchObject({ status: 403 });
+    await prisma.guildActivity.createMany({
+      data: Array.from({ length: chestTarget(chestGoalFor(now), 1) }, (_, i) => ({
+        guildId: guild.id,
+        userId: bob,
+        kind: 'BATTLE',
+        points: 100,
+        sourceKey: `duel:${tag}:${i}`,
+        createdAt: new Date(now),
+      })),
+    });
+    const { paid, refused } = await atOnce(() => claimGuildChest(bob, 3, now));
+    expect(paid.map((chest) => chest.coins)).toEqual([100]);
+    expect(refused).toEqual([409, 409, 409]);
+    expect(await coinsOf(bob)).toBe(100);
+  });
+
+  it('gives PRO once for one payment, and takes it back once', async () => {
+    const months = 1;
+    expect(getProGiftOption(months)).not.toBeNull();
+    const session = {
+      id: `cs_test_${tag}`,
+      metadata: { userId: ann, recipientId: bob, months: String(months) },
+      amount_total: 499,
+      currency: 'usd',
+    };
+    const now = new Date();
+    const answers = await Promise.all(
+      Array.from({ length: 4 }, () => grantProGift(session as never, now)),
+    );
+    expect(answers.sort()).toEqual(['duplicate', 'duplicate', 'duplicate', 'granted']);
+    const until = async () =>
+      (await prisma.user.findUniqueOrThrow({ where: { id: bob } })).subscriptionExpiresAt;
+    const days = ((await until())!.getTime() - now.getTime()) / DAY;
+    expect(days).toBeGreaterThan(27);
+    expect(days).toBeLessThan(32);
+
+    const taken = await Promise.all(Array.from({ length: 3 }, () => reverseProGift(session.id)));
+    expect(taken.filter(Boolean)).toEqual([bob]);
+    expect((await until())?.getTime() ?? 0).toBeLessThanOrEqual(Date.now());
+  });
+});
