@@ -1,5 +1,6 @@
 import { preload } from 'react-dom';
 
+import { inviteTitle } from '@/lib/auth-entry';
 import { APP_NAME } from '@/lib/brand';
 import { cardBackgroundUrl } from '@/lib/card-backgrounds';
 import { jsonLdScript, siteStructuredData } from '@/lib/card-seo';
@@ -55,7 +56,10 @@ export async function LandingPage({
         </div>
         <div className="mx-auto max-w-5xl">
           <div className="mt-8 sm:mt-10">
-            <LandingHero callbackUrl={callbackUrl} />
+            <LandingHero
+              callbackUrl={callbackUrl}
+              invitation={inviteTitle(callbackUrl ?? null, inviter)}
+            />
           </div>
           <div className="mt-10 sm:mt-14">
             <LandingFeatures cards={features} />
