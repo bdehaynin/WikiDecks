@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiBattleMatch } from '@/components/wiki-battle-match';
 import { WikiBattleParty } from '@/components/wiki-battle-party';
 import {
+  getMyGuild,
   listAllFriends,
   listFriends,
+  postGuildMessage,
   sendDirectMessage,
   sendFriendRequest,
 } from '@/lib/api-client';
@@ -23,6 +25,7 @@ import {
   type BattleCard,
   type BattleState,
   type PartyState,
+  PARTY_GRACE_MS,
 } from '@/lib/wiki-battle';
 
 const notify = vi.hoisted(() => vi.fn());
@@ -46,6 +49,8 @@ vi.mock('@/lib/api-client', async (original) => ({
     throw new Error('offline');
   }),
   listAllFriends: vi.fn(),
+  getMyGuild: vi.fn(async () => ({ guild: null })),
+  postGuildMessage: vi.fn(),
   sendDirectMessage: vi.fn(),
   sendFriendRequest: vi.fn(),
 }));
@@ -350,6 +355,17 @@ describe('battle player experience', () => {
     await screen.findByText(/Answer saved/);
     expect(updateParty).toHaveBeenCalledTimes(1);
   });
+  it('asks for the result right when the question closes, without waiting for the next poll', async () => {
+    const draw = vi.spyOn(Math, 'random').mockReturnValue(0);
+    // Closes 0.3 s from now, its time for late answers included; the next poll is 2 s away.
+    party.endsAt = Date.now() + 300 - PARTY_GRACE_MS;
+    const asked = Date.now();
+    render(<WikiBattleParty code="ABC234" />);
+    await waitFor(() => expect(readParty).toHaveBeenCalledTimes(2));
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(390);
+    expect(Date.now() - asked).toBeLessThan(1900);
+    draw.mockRestore();
+  });
   it('sends friends a link to the group, and only while they can still join', async () => {
     party.phase = 'lobby';
     const writeText = vi.fn(async () => {});
@@ -366,6 +382,24 @@ describe('battle player experience', () => {
     expect(screen.queryByRole('button', { name: 'Share the link' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy code' })).toBeNull();
+  });
+  it('shows the link as a code to scan, and puts it away when the game starts', async () => {
+    party.phase = 'lobby';
+    const hosting = () => ({ ...partyView(), hostId: 'b' });
+    vi.mocked(readParty).mockImplementation(async () => hosting());
+    vi.mocked(updateParty).mockImplementation(async () => {
+      party.phase = 'question';
+      return hosting();
+    });
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'QR code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Scan to join' });
+    const link = `${window.location.origin}/battle/group/ABC234`;
+    expect(dialog.querySelector(`[aria-label="QR code for ${link}"]`)).not.toBeNull();
+    expect(dialog.textContent).toContain('ABC234');
+    fireEvent.click(screen.getByText('Start game'));
+    await screen.findByText(/Question 1\/1/);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('invites friends by message, once each, and lets you try again after a refusal', async () => {
     party.phase = 'lobby';
@@ -393,6 +427,31 @@ describe('battle player experience', () => {
       `${window.location.origin}/battle/group/ABC234`,
     );
     expect(row(/Echo/).disabled).toBe(false);
+  });
+  it('invites the whole guild in its chat, unless the player is alone in it', async () => {
+    party.phase = 'lobby';
+    vi.mocked(listAllFriends).mockResolvedValue([]);
+    const guildOf = (playerCount: number) =>
+      vi.mocked(getMyGuild).mockResolvedValueOnce({
+        guild: { id: 'g1', name: 'The Foxes', memberCount: 9, playerCount },
+      } as Awaited<ReturnType<typeof getMyGuild>>);
+    guildOf(3);
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    const guild = await screen.findByRole<HTMLButtonElement>('button', { name: /The Foxes/ });
+    fireEvent.click(guild);
+    expect(postGuildMessage).toHaveBeenCalledExactlyOnceWith(
+      'g1',
+      `${window.location.origin}/battle/group/ABC234`,
+    );
+    expect(guild.disabled).toBe(true);
+    expect(guild.textContent).toContain('Invited');
+    // Opened again in a guild of one: nobody would read it.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    guildOf(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Invite friends' }));
+    await screen.findByText('No friends yet.');
+    expect(screen.queryByRole('button', { name: /The Foxes/ })).toBeNull();
   });
   it('ends a group game on your own result', async () => {
     party.phase = 'finished';

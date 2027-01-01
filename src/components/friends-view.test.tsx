@@ -180,6 +180,20 @@ describe('FriendsView invite button', () => {
     vi.unstubAllGlobals();
   });
 
+  it('shows the same link as a code for a friend in the same room', async () => {
+    mockedList.mockResolvedValue({
+      inviteCode: 'g1-ab12',
+      friends: [PAL],
+      incoming: [],
+      outgoing: [],
+    } as never);
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show my QR code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Scan to add me' });
+    const link = 'http://localhost:3000/profile?userId=u-me&invite=g1-ab12';
+    expect(dialog.querySelector(`[aria-label="QR code for ${link}"]`)).not.toBeNull();
+  });
+
   it('asks a player without friends to invite one, once, through the share sheet of a phone', async () => {
     mockedList.mockResolvedValue({ friends: [], incoming: [], outgoing: [] } as never);
     const share = vi.fn(async () => undefined);

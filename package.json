@@ -55,6 +55,7 @@
     "next": "15.5.29",
     "next-auth": "4.24.15",
     "pg": "8.23.1",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",

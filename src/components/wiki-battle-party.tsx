@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Check, Copy, Crown, Share2, Trophy, Swords, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, Crown, QrCode, Share2, Trophy, Swords, UserPlus, Users } from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
@@ -20,19 +21,27 @@ import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import type { PartyView } from '@/lib/wiki-battle';
+import { partyMovesOnIn, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { partyResult } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
-import { errorMessage, sendDirectMessage } from '@/lib/api-client';
+import {
+  errorMessage,
+  getMyGuild,
+  postGuildMessage,
+  sendDirectMessage,
+  type MyGuild,
+} from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
 import { shareLink } from '@/lib/share';
 import { useBefriend } from '@/components/use-befriend';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
+
+const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
 /**
  * Friends wait here for the host without touching the screen: polling slows
@@ -42,6 +51,9 @@ const LOBBY_WAIT_MS = 20 * 60_000;
 
 /** How long a finished game keeps looking for the next one its players open. */
 const NEXT_GAME_WAIT_MS = 3 * 60_000;
+
+/** More players than a circle of friends: a streamer's viewers, say. */
+const CROWD = 30;
 
 /** Gold, silver and bronze. */
 const MEDAL_TEXT: Record<number, string> = {
@@ -58,6 +70,8 @@ export function WikiBattleParty({ code }: { code: string }) {
   const [picker, setPicker] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [invited, setInvited] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState(false);
+  const [guildTold, setGuildTold] = useState(false);
   const [pace, setPace] = useState(2000);
   const [opening, setOpening] = useState(false);
   const endedAt = useRef<number | null>(null);
@@ -66,6 +80,10 @@ export function WikiBattleParty({ code }: { code: string }) {
     if (view.phase === 'finished') {
       endedAt.current ??= Date.now();
       setPace(5000);
+    } else {
+      // Between two moments that matter, a crowd only waits for the count of answers.
+      const playing = view.phase === 'question' || view.phase === 'reveal';
+      setPace(playing && view.players.length > CROWD ? 4000 : 2000);
     }
     const over = endedAt.current !== null && Date.now() - endedAt.current > NEXT_GAME_WAIT_MS;
     if (view.phase === 'cancelled' || view.next || over) setLive(false);
@@ -78,6 +96,20 @@ export function WikiBattleParty({ code }: { code: string }) {
     pace,
     LOBBY_WAIT_MS,
   );
+  // Asks again right when the question closes or the next one opens: everybody sees it at the
+  // same time, with the whole of their time to answer. A crowd spreads over one second.
+  useEffect(() => {
+    const wait = view && partyMovesOnIn(view);
+    if (wait === null) return;
+    const spread = Math.random() * (view!.players.length > CROWD ? 1000 : 200);
+    const timer = setTimeout(
+      () => {
+        if (document.visibilityState !== 'hidden') void load();
+      },
+      wait + 100 + spread,
+    );
+    return () => clearTimeout(timer);
+  }, [view, load]);
   const userId = session?.user?.id ?? '';
   usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);
@@ -145,12 +177,26 @@ export function WikiBattleParty({ code }: { code: string }) {
           </div>
           {/* Nobody can join once the game has started. */}
           {view?.phase === 'lobby' ? (
-            <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
-              <Copy className="h-4 w-4" aria-hidden />
-              Copy code
-            </button>
+            <div className="flex gap-2">
+              <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
+                <Copy className="h-4 w-4" aria-hidden />
+                Copy code
+              </button>
+              <button type="button" className="btn-ghost text-sm" onClick={() => setScanning(true)}>
+                <QrCode className="h-4 w-4" aria-hidden />
+                QR code
+              </button>
+            </div>
           ) : null}
         </header>
+        {scanning && view?.phase === 'lobby' ? (
+          <QrWindow
+            title="Scan to join"
+            url={buildPartyLink(window.location.origin, code)}
+            caption={<span className="font-mono text-2xl tracking-[0.2em]">{code}</span>}
+            onClose={() => setScanning(false)}
+          />
+        ) : null}
         {error && missing ? (
           <div role="alert">
             <EmptyState
@@ -406,7 +452,9 @@ export function WikiBattleParty({ code }: { code: string }) {
                       {finished && me && p.id !== userId ? (
                         <AddFriendButton player={p} friends={friends} />
                       ) : null}
-                      <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
+                      <span className="min-w-16 shrink-0 text-right font-mono text-sm">
+                        {p.score} pts
+                      </span>
                     </li>
                   ))}
                 </ol>
@@ -461,6 +509,7 @@ export function WikiBattleParty({ code }: { code: string }) {
             }}
             onClose={() => setInviting(false)}
             onPick={(friend) => void inviteFriend(friend)}
+            above={<GuildInvite code={code} sent={guildTold} onSent={setGuildTold} />}
           />
         ) : null}
         {/* The host can start while a card is being chosen: the questions are timed. */}
@@ -479,6 +528,55 @@ export function WikiBattleParty({ code }: { code: string }) {
         ) : null}
       </div>
     </BattleGate>
+  );
+}
+
+/** Posts the invitation in the player's guild chat; nothing for a guild of one. */
+function GuildInvite({
+  code,
+  sent,
+  onSent,
+}: {
+  code: string;
+  sent: boolean;
+  onSent: (sent: boolean) => void;
+}) {
+  const { notify } = useToast();
+  const [guild, setGuild] = useState<MyGuild | null>(null);
+  useEffect(() => {
+    let stale = false;
+    getMyGuild()
+      .then(({ guild: mine }) => {
+        if (!stale) setGuild(mine);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, []);
+  if (!guild || (guild.playerCount ?? guild.memberCount) < 2) return null;
+  async function tell(guildId: string) {
+    onSent(true);
+    try {
+      await postGuildMessage(guildId, buildPartyLink(window.location.origin, code));
+    } catch (cause) {
+      onSent(false);
+      notify(errorMessage(cause, 'Could not post in your guild chat.'));
+    }
+  }
+  return (
+    <button
+      type="button"
+      disabled={sent}
+      onClick={() => void tell(guild.id)}
+      className="btn-ghost w-full shrink-0 !justify-start"
+    >
+      <Users className="h-4 w-4 shrink-0" aria-hidden />
+      <span translate="no" className="min-w-0 flex-1 truncate text-left">
+        {guild.name}
+      </span>
+      <span className="shrink-0 text-xs text-ink-muted">{sent ? 'Invited' : 'Guild chat'}</span>
+    </button>
   );
 }
 

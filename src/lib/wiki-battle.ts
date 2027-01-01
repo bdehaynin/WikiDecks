@@ -423,6 +423,15 @@ export function partyDeadline(state: PartyState): number | null {
   return state.phase === 'question' ? state.endsAt + PARTY_GRACE_MS : state.endsAt;
 }
 
+/** How long after this answer the group game moves on by itself, or null when nothing is timed. */
+export function partyMovesOnIn(
+  view: Pick<PartyView, 'phase' | 'endsAt' | 'serverTime'>,
+): number | null {
+  if (view.endsAt === null) return null;
+  const end = view.phase === 'question' ? view.endsAt + PARTY_GRACE_MS : view.endsAt;
+  return Math.max(0, end - view.serverTime);
+}
+
 /** Close the running question: count the answers, pay the points and show the result. */
 function revealAnswer(state: PartyState, now: number): void {
   const question = state.questions[state.index]!;
