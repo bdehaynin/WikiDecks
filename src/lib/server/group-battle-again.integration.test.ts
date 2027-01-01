@@ -54,6 +54,41 @@ describe.skipIf(!process.env.BATTLES_TEST_DATABASE_URL)('another game with the s
     await prisma.user.deleteMany({ where: { id: { in: players } } });
   });
 
+  it('plays as many questions as the host asked for, and offers as many next time', async () => {
+    const cards = Array.from({ length: 12 }, (_, n) => `long-${n}-${tag}`);
+    await prisma.card.createMany({
+      data: cards.map((id) => ({ id, wikiTitle: id, displayTitle: id, snippet: 'x' })),
+    });
+    await prisma.triviaQuestion.createMany({
+      data: cards.map((cardId) => ({
+        cardId,
+        question: `What is ${cardId}?`,
+        options: ['a', 'b', 'c', 'd'],
+        correctIndex: 0,
+        explanation: 'x',
+      })),
+    });
+    try {
+      const { code: first } = await playAgain(code, ann);
+      for (const id of [bob, cat]) await partyAction(first, id, { action: 'join' });
+      expect(await partyAction(first, bob, { action: 'read' })).toMatchObject({ length: 15 });
+      await prisma.$executeRaw`UPDATE "wiki_parties"
+        SET "state" = jsonb_set("state", '{filler}', ${JSON.stringify(cards)}::jsonb)
+        WHERE "code" = ${first}`;
+      await partyAction(first, ann, { action: 'start', length: 5 });
+      expect(await partyAction(first, bob, { action: 'read' })).toMatchObject({
+        phase: 'question',
+        total: 5,
+      });
+
+      await setStatus(first, 'finished');
+      const { code: second } = await playAgain(first, bob);
+      expect(await partyAction(second, bob, { action: 'read' })).toMatchObject({ length: 5 });
+    } finally {
+      await prisma.card.deleteMany({ where: { id: { in: cards } } });
+    }
+  });
+
   it('puts everyone in one waiting room, even when they all press at once', async () => {
     const before = await game(code);
     const opened = await Promise.all([ann, bob, cat, bob].map((id) => playAgain(code, id)));

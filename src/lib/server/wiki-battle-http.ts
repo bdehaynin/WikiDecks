@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { BattleError } from '@/lib/server/wiki-battles';
-import { PARTY_REACTIONS } from '@/lib/wiki-battle';
+import { PARTY_LENGTHS, PARTY_REACTIONS } from '@/lib/wiki-battle';
 
 export const battleActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['accept', 'withdraw_invite', 'decline', 'forfeit']) }),
@@ -26,9 +26,17 @@ export const partyCodeSchema = z
   .regex(/^[A-Z2-9]{6}$/);
 
 export const partyActionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['leave', 'start']) }),
+  z.object({ action: z.literal('leave') }),
   // The name is for a guest: a player joins under their own.
   z.object({ action: z.literal('join'), name: z.string().max(64).optional() }),
+  z.object({
+    action: z.literal('start'),
+    // Absent from a page opened before the host could choose.
+    length: z
+      .number()
+      .refine((length) => PARTY_LENGTHS.includes(length))
+      .optional(),
+  }),
   z.object({ action: z.literal('remove'), playerId: z.string().min(1).max(128) }),
   z.object({ action: z.literal('propose'), cardId: z.string().min(1).max(128) }),
   z.object({

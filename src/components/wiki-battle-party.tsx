@@ -6,16 +6,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
-  Check,
   Copy,
   Crown,
+  Flame,
+  Lightbulb,
+  Mountain,
   QrCode,
   Share2,
   Trophy,
   Swords,
-  UserPlus,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
@@ -32,7 +34,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import { partyMovesOnIn, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
+import { partyMovesOnIn, PARTY_LENGTHS, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { partyResult } from '@/lib/party-result';
@@ -48,7 +50,9 @@ import {
 } from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
 import { shareLink } from '@/lib/share';
+import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
+import { moveWithArrows } from '@/components/keyboard-groups';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 import { useKeepAwake } from '@/components/use-keep-awake';
@@ -84,6 +88,8 @@ export function WikiBattleParty({ code }: { code: string }) {
   const [live, setLive] = useState(true);
   const [picker, setPicker] = useState(false);
   const [inviting, setInviting] = useState(false);
+  /** The host's choice, or null for what the group last played. */
+  const [length, setLength] = useState<number | null>(null);
   const [invited, setInvited] = useState<Record<string, string>>({});
   const [scanning, setScanning] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; username: string } | null>(null);
@@ -294,8 +300,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                   </div>
                   <p className="text-sm text-ink-muted">
                     {guest
-                      ? 'Up to 15 questions about Wikipedia cards, the same for everyone.'
-                      : 'Each player can propose one Rare or higher card. Up to 15 cards are drawn, with catalog cards filling any gaps.'}
+                      ? 'Questions about Wikipedia cards, the same for everyone.'
+                      : 'Each player can propose one Rare or higher card. Catalog cards fill any gaps.'}
                   </p>
                   {!me && guest ? (
                     <PartyGuestForm
@@ -392,11 +398,16 @@ export function WikiBattleParty({ code }: { code: string }) {
                         </p>
                       ) : null}
                       {isHost || (view.hostAway && !guest) ? (
+                        <GameLength length={length ?? view.length} onPick={setLength} />
+                      ) : null}
+                      {isHost || (view.hostAway && !guest) ? (
                         <button
                           type="button"
                           className="btn-primary w-full"
                           disabled={busy || view.players.length < 3}
-                          onClick={() => void mutate({ action: 'start' })}
+                          onClick={() =>
+                            void mutate({ action: 'start', length: length ?? view.length })
+                          }
                         >
                           Start game
                         </button>
@@ -539,7 +550,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       )}
                       <Reaction of={view.reactions?.[p.id]} />
                       {finished && me && p.id !== userId && !guest && !isPartyGuestId(p.id) ? (
-                        <AddFriendButton player={p} friends={friends} />
+                        <AddFriendButton player={p} friends={friends} inList />
                       ) : null}
                       <span className="min-w-16 shrink-0 text-right font-mono text-sm">
                         {p.score} pts
@@ -594,7 +605,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                 ) : null}
               </section>
             ) : null}
-            {finished ? <PartyRecap questions={view.recap} /> : null}
+            {finished ? <Highlights of={view.highlights} /> : null}
+            {finished ? <PartyRecap questions={view.recap} players={view.players.length} /> : null}
             <details className="panel p-4 text-sm text-ink-muted">
               <summary className="cursor-pointer text-ink-body">How to score points</summary>
               <p className="mt-3">
@@ -710,33 +722,37 @@ function GuildInvite({
   );
 }
 
-/** Nothing beside a friend; a request already sent says so. */
-function AddFriendButton({
-  player,
-  friends,
-}: {
-  player: { id: string; username: string };
-  friends: ReturnType<typeof useBefriend>;
-}) {
-  const tie = friends.tieWith(player.id);
-  if (tie === null || tie === 'friend') return null;
-  const asked = tie === 'asked';
-  const label = asked ? 'Request sent' : 'Add friend';
+/** How long the host wants the game to be. */
+function GameLength({ length, onPick }: { length: number; onPick: (length: number) => void }) {
   return (
-    <button
-      type="button"
-      className="btn-ghost shrink-0 text-sm max-sm:px-2.5"
-      disabled={asked || friends.sending !== null}
-      aria-label={`${label}: ${player.username}`}
-      onClick={() => void friends.add(player)}
+    <div
+      role="radiogroup"
+      aria-label="Number of questions"
+      onKeyDown={moveWithArrows}
+      className="flex flex-wrap items-center gap-2"
     >
-      {asked ? (
-        <Check className="h-4 w-4" aria-hidden />
-      ) : (
-        <UserPlus className="h-4 w-4" aria-hidden />
-      )}
-      <span className="max-sm:hidden">{label}</span>
-    </button>
+      <span className="text-sm text-ink-secondary" aria-hidden>
+        Questions
+      </span>
+      {PARTY_LENGTHS.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          role="radio"
+          aria-checked={choice === length}
+          tabIndex={choice === length ? 0 : -1}
+          onClick={() => onPick(choice)}
+          className={cn(
+            'min-h-10 min-w-12 flex-1 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors',
+            choice === length
+              ? 'border-blue-400 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+              : 'border-surface-border bg-surface-sunken text-ink-secondary hover:border-slate-500',
+          )}
+        >
+          {choice}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -753,6 +769,46 @@ function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'
         style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
       />
     </div>
+  );
+}
+
+const HIGHLIGHT = {
+  fastest: { label: 'Fastest', Icon: Zap, tint: 'text-amber-600 dark:text-amber-300' },
+  streak: { label: 'Best streak', Icon: Flame, tint: 'text-orange-700 dark:text-orange-400' },
+  alone: { label: 'Lone expert', Icon: Lightbulb, tint: 'text-emerald-700 dark:text-emerald-300' },
+  toughest: {
+    label: 'Toughest question',
+    Icon: Mountain,
+    tint: 'text-blue-700 dark:text-blue-300',
+  },
+} as const;
+
+/** The moments of the game its players will talk about. */
+function Highlights({ of }: { of: PartyView['highlights'] }) {
+  if (of.length === 0) return null;
+  return (
+    <section className="panel space-y-4 p-5" aria-labelledby="party-highlights">
+      <h2 id="party-highlights" className="font-semibold text-ink">
+        Highlights
+      </h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {of.map(({ kind, who, detail }) => {
+          const { label, Icon, tint } = HIGHLIGHT[kind];
+          return (
+            <li key={kind} className="flex items-center gap-3 rounded-lg bg-surface-sunken p-3">
+              <Icon className={cn('h-6 w-6 shrink-0', tint)} aria-hidden />
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-widest text-ink-muted">{label}</p>
+                <p translate="no" className="font-medium text-ink [overflow-wrap:anywhere]">
+                  {who}
+                </p>
+                <p className="text-sm text-ink-muted">{detail}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

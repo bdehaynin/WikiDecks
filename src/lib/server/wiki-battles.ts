@@ -26,6 +26,7 @@ import {
   publicBattle,
   publicCard,
   publicParty,
+  answerInParty,
   reactInParty,
   QUESTION_MS,
   TIMED_OUT,
@@ -1515,6 +1516,7 @@ async function openParty(hostId: string, after?: string): Promise<{ code: string
       answers: {},
       reveal: null,
       removed: previousState?.removed,
+      length: previousState?.length,
     };
     for (let i = 0; i < 8; i += 1) {
       const code = partyCode(random);
@@ -1551,7 +1553,8 @@ async function openParty(hostId: string, after?: string): Promise<{ code: string
 const REMOVED_FROM_GROUP = 'The host removed you from this group.';
 
 export type PartyAction =
-  | { action: 'read' | 'leave' | 'start' }
+  | { action: 'read' | 'leave' }
+  | { action: 'start'; length?: number }
   /** `name`: what a guest wants to be called. */
   | { action: 'join'; name?: string }
   | { action: 'remove'; playerId: string }
@@ -1714,6 +1717,8 @@ export async function partyAction(
               state.phase === 'lobby' && state.players.length >= PARTY_MIN,
               'At least three players are needed.',
             );
+            const length = input.length ?? PARTY_QUESTIONS;
+            state.length = length;
             const proposals: Array<{ card: BattleCard; proposedBy: string | null }> =
               state.players.flatMap((p) =>
                 p.card ? [{ card: p.card, proposedBy: p.username }] : [],
@@ -1725,7 +1730,7 @@ export async function partyAction(
             // One question per article: the first reveal would answer the next ones.
             const pool = proposals
               .filter((p, i) => proposals.findIndex((q) => q.card.id === p.card.id) === i)
-              .slice(0, PARTY_QUESTIONS);
+              .slice(0, length);
             const proposedArticles = await tx.card.findMany({
               where: { id: { in: pool.map((entry) => entry.card.id) } },
               select: { id: true, snippet: true, extract: true },
@@ -1738,7 +1743,7 @@ export async function partyAction(
                 description: article?.snippet.slice(0, 200),
               };
             }
-            if (pool.length < PARTY_QUESTIONS) {
+            if (pool.length < length) {
               const drawn = state.filler?.length
                 ? await tx.card.findMany({
                     where: { id: { in: state.filler }, isSensitive: false },
@@ -1757,7 +1762,7 @@ export async function partyAction(
               const repeats: typeof plain = [];
               const built = new Map<string, number>();
               const add = (face: (typeof plain)[number]) => {
-                if (pool.length >= PARTY_QUESTIONS || selected.has(face.id)) return;
+                if (pool.length >= length || selected.has(face.id)) return;
                 pool.push({ card: face, proposedBy: null });
                 selected.add(face.id);
               };
@@ -1786,7 +1791,7 @@ export async function partyAction(
                 }
               };
               addAll(drawn);
-              if (pool.length < PARTY_QUESTIONS) addAll(await wellKnownCards(tx));
+              if (pool.length < length) addAll(await wellKnownCards(tx));
               // Then more of the same kinds, and last the cards with only an easy question.
               repeats.forEach(add);
               plain.forEach(add);
@@ -1850,8 +1855,7 @@ export async function partyAction(
               'Invalid answer.',
               400,
             );
-            // First choice is final; a network retry cannot change it.
-            if (!(viewerId in state.answers)) state.answers[viewerId] = input.answer;
+            answerInParty(state, viewerId, input.answer, now);
             revealIfAllAnswered(state, now);
           }
         }
