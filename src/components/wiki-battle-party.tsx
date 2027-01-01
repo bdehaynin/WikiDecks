@@ -38,7 +38,7 @@ import { UserAvatar } from '@/components/user-avatar';
 import { partyMovesOnIn, PARTY_LENGTHS, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
-import { partyResult } from '@/lib/party-result';
+import { partyResult, partyShareText } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
@@ -50,7 +50,7 @@ import {
   type MyGuild,
 } from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
-import { shareLink } from '@/lib/share';
+import { copyTextToClipboard, shareLink, touchShareSheet } from '@/lib/share';
 import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -161,6 +161,21 @@ export function WikiBattleParty({ code }: { code: string }) {
     });
     if (outcome === 'copied') notify('Invite link copied.', 'success');
     if (outcome === 'failed') notify(`Group code: ${code}`);
+  }
+  /** The link opens the front page, where a friend finds a free pack: this game is over. */
+  async function shareResult({ ranking, recap }: PartyView) {
+    const text = partyShareText(
+      ranking,
+      userId,
+      recap.map((question) => question.knew),
+    );
+    const outcome = await shareLink(
+      { title: 'Group battle on WikiDecks', text, url: window.location.origin },
+      touchShareSheet(),
+      (url) => copyTextToClipboard(`${text}\n${url}`),
+    );
+    if (outcome === 'copied') notify('Result copied. Paste it to your friends.', 'success');
+    if (outcome === 'failed') notify('Could not share it from this browser.');
   }
   /** The invitation is a message: it rings their devices and waits in the conversation. */
   async function inviteFriend(friend: { id: string; username: string }) {
@@ -474,6 +489,14 @@ export function WikiBattleParty({ code }: { code: string }) {
                       {partyResult(view.ranking, userId)}
                     </p>
                     <p className="text-ink-muted">{formatCount(me.score, 'point')}</p>
+                    <button
+                      type="button"
+                      className="btn-ghost mt-3"
+                      onClick={() => void shareResult(view)}
+                    >
+                      <Share2 className="h-4 w-4" aria-hidden />
+                      Share my result
+                    </button>
                   </div>
                 ) : null}
                 <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">

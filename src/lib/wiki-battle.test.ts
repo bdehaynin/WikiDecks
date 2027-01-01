@@ -338,6 +338,10 @@ describe('reference group rules', () => {
       { kind: 'toughest', who: 'Paris', detail: 'Only 1 of 3 knew it' },
     ]);
     expect(publicParty(state, 'p0').recap.map((q) => q.right)).toEqual([2, 2, 1, 2]);
+    expect(publicParty(state, 'p0').recap.map((q) => q.knew)).toEqual([true, true, true, false]);
+    // A game that was running when answers began to be noted says nothing rather than half of it.
+    state.tallies!.p0!.marks = 'yn';
+    expect(publicParty(state, 'p0').recap.map((q) => q.knew)).toEqual([null, null, null, null]);
   });
   it('has no highlight to tell when nobody stood out, or the game is an old one', () => {
     const state = party();
