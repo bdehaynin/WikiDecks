@@ -253,7 +253,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                         {timeAgo(thread.lastMessage.createdAt)}
                       </time>
                       {thread.unread > 0 ? (
-                        <span className="shrink-0 rounded-full bg-blue-500 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
+                        <span className="shrink-0 rounded-full bg-blue-700 px-1.5 py-px font-mono text-[10px] font-bold tabular-nums text-white">
                           {thread.unread}
                         </span>
                       ) : null}
