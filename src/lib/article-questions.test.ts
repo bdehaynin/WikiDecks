@@ -157,6 +157,53 @@ describe('questions about an article', () => {
     ).toMatchObject({ 'Where in the world is the Port of Oran?': 'Algeria' });
   });
 
+  it.each([
+    [
+      'Cambridge University Act 1856',
+      'Act of the Parliament of the United Kingdom',
+      'Which country passed Cambridge University Act 1856?',
+    ],
+    [
+      'Lutterworth Athletic F.C.',
+      'Association football club in England',
+      'Which country does Lutterworth Athletic F.C. come from?',
+    ],
+    [
+      'King George V Cup',
+      'Flat horse race in Ireland',
+      'In which country is King George V Cup held?',
+    ],
+    [
+      'Norwood Junction rail accident',
+      '1891 railway accident in England',
+      'In which country did Norwood Junction rail accident take place?',
+    ],
+    [
+      'Waaje Fire Tower',
+      'Historic site in Queensland, Australia',
+      'Where in the world is Waaje Fire Tower?',
+    ],
+    [
+      'Lauda Air Flight 004',
+      '1991 aircraft accident in Thailand',
+      'In which country did the Lauda Air Flight 004 accident take place?',
+    ],
+  ])('asks for the country of %s in words that fit it', (title, description, prompt) => {
+    const snippet = `${title} is well known.`;
+    expect(Object.keys(answers({ title, description, snippet }))).toContain(prompt);
+  });
+
+  it('does not ask where in the world an office is', () => {
+    const asked = Object.keys(
+      answers({
+        title: 'Director of the Intelligence Bureau',
+        description: 'Chief executive of the Intelligence Bureau in India',
+        snippet: 'The director leads the bureau.',
+      }),
+    );
+    expect(asked.some((prompt) => prompt.startsWith('Where in the world'))).toBe(false);
+  });
+
   it('asks which war a battle belonged to', () => {
     expect(
       answers({

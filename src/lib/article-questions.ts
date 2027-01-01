@@ -516,19 +516,55 @@ function regionQuestion(facts: Facts): Draft | null {
 
 /** Things that happened somewhere, rather than stand there. */
 const HAPPENING =
-  /\b(?:attacks?|battle|bombing|collapse|crash|disaster|earthquake|elections?|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
+  /\b(?:accident|attacks?|battle|bombing|clash(?:es)?|collapse|(?:armed|military) conflicts?|crash|derailment|disaster|earthquake|elections?|explosion|festival|fire|flood|incident|massacre|protests?|raid|riots?|shooting|siege|strike|tornado|war)\b/i;
+/** "World War I airfield" names a time, and "Fire Tower" or "War Memorial" a building. */
+const NOT_HAPPENING =
+  /\bWorld War I{1,2}\b|\b(?:fire|war|battle|flood|strike|festival) (?:tower|station|hall|house|department|brigade|lookout|memorial|museum|cemetery|monument|shrine|gate|control|theatre|park|abbey|creek)\b/gi;
 /** With a year in the title: "1884 Melbourne Cup". */
 const ONE_EDITION =
   /\b(?:cup|championships?|race|derby|grand prix|games|tournament|final|open|classic|marathon|tour|ceremony|referendum|census)\b/i;
 /** A violent death is no place to ask about. */
 const VIOLENT_DEATH = /^(?:Killing|Murder|Death|Shooting|Assassination|Disappearance|Lynching)s?\b/;
 
+/** A post or the one who holds it stands nowhere on a map. */
+const OFFICE =
+  /^(?:\w+ )?(?:governor|chief|director|minister|secretary|president|speaker|head|commander|commissioner)\b/i;
+const LAW = /\b(?:act of (?:the )?[\w ]*parliament|statute|legislation|law)\b/i;
+const COURT_CASE = /\b(?:judge?ment|court case|legal case|lawsuit)\b/i;
+/** One goes to a stadium, not to the club that plays in it. */
+const NO_ADDRESS =
+  /\b(?:club|team|party|alliance|league|company|organi[sz]ation|bank|newspaper|magazine|co-operative|folklore|creature)\b/i;
+const CONTEST = /\b(?:race|tournament|competition)$/i;
+
+/** How one asks for the country of something that is not a spot on the map, if it is not one. */
+function countryPrompt({ name, plural, description }: Facts): string | null {
+  // What it is stands before the place: "Historic bank building in Ghana" is a building.
+  const kind = description.split(/\s(?:in|off|on|near)\s/)[0]!;
+  const last = kind.split(/\sof\s/)[0]!;
+  if (LAW.test(kind)) return `Which country passed ${name}?`;
+  if (COURT_CASE.test(kind)) return `In which country ${plural ? 'were' : 'was'} ${name} decided?`;
+  if (CONTEST.test(last)) return `In which country ${plural ? 'are' : 'is'} ${name} held?`;
+  if (new RegExp(`${NO_ADDRESS.source}$`, 'i').test(last)) {
+    return `Which country ${plural ? 'do' : 'does'} ${name} come from?`;
+  }
+  return null;
+}
+
 /** Where on the map it is, from a description that ends in a place. */
 function placeQuestion(facts: Facts): Draft | null {
   if (facts.isPerson || VIOLENT_DEATH.test(facts.article.title)) return null;
+  if (OFFICE.test(facts.description)) return null;
+  const about = `${facts.article.title} ${facts.description}`.replace(NOT_HAPPENING, '');
   const happened =
-    HAPPENING.test(`${facts.article.title} ${facts.description}`) ||
+    HAPPENING.test(about) ||
     (/\b(?:1[5-9]|20)\d\d\b/.test(facts.article.title) && ONE_EDITION.test(facts.article.title));
+  // A flight does not take place somewhere; its crash does.
+  const event = /\bFlight \d/i.test(facts.article.title)
+    ? /\b(?:crash|accident)\b/i.exec(facts.description)?.[0].toLowerCase()
+    : undefined;
+  const took = event
+    ? `did the ${facts.name.replace(/^the /i, '')} ${event} take place?`
+    : `did ${facts.name} take place?`;
   const comesFrom =
     /\b(?:awards?|prizes?|medals?)\b/i.test(facts.article.title) ||
     /\b(?:wine|beer|cheese|bread|dish|sausage|liqueur|breed)\b/i.test(facts.description);
@@ -548,7 +584,7 @@ function placeQuestion(facts: Facts): Draft | null {
     return {
       kind: 'place',
       prompt: happened
-        ? `In which US state did ${facts.name} take place?`
+        ? `In which US state ${took}`
         : `In which US state would you find ${facts.name}?`,
       answer: state,
       wrong: wrong.slice(0, 3),
@@ -564,8 +600,9 @@ function placeQuestion(facts: Facts): Draft | null {
     prompt: comesFrom
       ? `Which country does ${facts.name} come from?`
       : happened
-        ? `In which country did ${facts.name} take place?`
-        : `Where in the world ${facts.plural ? 'are' : 'is'} ${facts.name}${/\b(?:language|dialect)\b/i.test(facts.description) ? ' spoken' : ''}?`,
+        ? `In which country ${took}`
+        : (countryPrompt(facts) ??
+          `Where in the world ${facts.plural ? 'are' : 'is'} ${facts.name}${/\b(?:language|dialect)\b/i.test(facts.description) ? ' spoken' : ''}?`),
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),
@@ -685,6 +722,9 @@ function beginningPrompt(facts: Facts, verb: string): string {
   if (BANDS.test(description)) return passive('formed');
   if (/\b(?:occupation|war|insurgency|conflict|era)\b/i.test(description)) {
     return ask(`did ${name} begin`);
+  }
+  if (/\b(?:charity|non-?profit|(?:railway|rail) company)\b/i.test(description)) {
+    return passive('founded');
   }
   const looks = `${facts.article.title} ${description}`;
   if (/\bspace station\b/i.test(looks)) return passive('launched');

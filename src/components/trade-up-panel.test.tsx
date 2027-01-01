@@ -13,6 +13,7 @@ import type { CollectionCard } from '@/lib/api-client';
 import { TradeUpPanel } from './trade-up-panel';
 
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+vi.mock('./wiki-card', () => ({ WikiCard: () => null }));
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...rest }: { src: string; alt: string; [key: string]: unknown }) => (
@@ -366,6 +367,47 @@ describe('TradeUpPanel non-favorites sweep', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mockedBulkCraft).toHaveBeenCalledWith(['copy-1', 'copy-2', 'copy-3', 'copy-4']);
+  });
+});
+
+describe('TradeUpPanel after a trade-up', () => {
+  const twin = card('z', 'COMMON');
+  const eight = Array.from({ length: 8 }, (_, i) => ({ ...twin, userCardId: `z-${i}` }));
+
+  async function tradeOnce(userCardId?: string) {
+    mockedCollection.mockResolvedValue({
+      cards: eight,
+      totalCount: 8,
+      returnedCount: 8,
+      userTags: [],
+      userCollections: [],
+      coins: 0,
+      username: 'player',
+      subscriptionTier: 'FREE',
+      isPro: false,
+    });
+    vi.mocked(tradeUpCraft).mockResolvedValue({
+      reward: { ...card('won', 'PC'), pageUrl: '', userCardId, newToCollection: true },
+      consumedCount: 4,
+      inheritedTag: null,
+    } as never);
+    render(<TradeUpPanel />);
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up' }));
+    });
+  }
+
+  it('counts the used and the new copies without reading the collection again', async () => {
+    await tradeOnce('won-1');
+    expect(mockedCollection).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /^4 Common .* 4 available/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^6 Uncommon .* 1 available/ })).toBeTruthy();
+  });
+
+  it('reads it again when the answer does not name the new copy', async () => {
+    await tradeOnce();
+    expect(mockedCollection).toHaveBeenCalledTimes(2);
   });
 });
 

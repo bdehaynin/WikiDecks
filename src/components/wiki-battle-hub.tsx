@@ -264,7 +264,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
           </p>
           <h2 className="text-xl font-semibold text-ink">Your cards. Your knowledge. Your move.</h2>
           {/* On phones two share a line, or one each where the player set large text. */}
-          <div className="mt-5 flex flex-wrap gap-3 max-sm:grid max-sm:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] max-sm:gap-2">
+          <div className="mt-5 flex flex-wrap gap-3 max-sm:grid max-sm:grid-cols-[repeat(auto-fit,minmax(max(7rem,calc(50%-0.25rem)),1fr))] max-sm:gap-2">
             {quickMatchShown ? (
               <button
                 type="button"

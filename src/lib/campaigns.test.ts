@@ -46,6 +46,7 @@ describe('campaign popup placement', () => {
     expect(campaignPopupAllowedOn('/battle/abc')).toBe(false);
     expect(campaignPopupAllowedOn('/login')).toBe(false);
     expect(campaignPopupAllowedOn('/pro')).toBe(false);
+    expect(campaignPopupAllowedOn('/recap')).toBe(false);
     expect(campaignPopupAllowedOn('/packages')).toBe(true);
   });
 

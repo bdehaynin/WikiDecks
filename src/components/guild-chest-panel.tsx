@@ -113,8 +113,12 @@ export function GuildChestPanel({ chest, onOpened }: { chest: Chest; onOpened: (
               c.reached ? '' : 'opacity-70'
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <span className="font-semibold">{c.name}</span>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 max-sm:flex-col max-sm:items-start">
+              {/* One word on a phone, so the three boxes stay in line. */}
+              <span className="font-semibold">
+                {c.name.replace(/ chest$/, '')}
+                <span className="max-sm:sr-only"> chest</span>
+              </span>
               <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums">
                 <WikicoinIcon className="h-3.5 w-3.5" />
                 {formatNumber(c.coins)}

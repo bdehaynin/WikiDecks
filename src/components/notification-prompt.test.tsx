@@ -156,6 +156,17 @@ describe('NotificationPrompt', () => {
     expect(screen.getByRole('alert').textContent).toContain('blocked');
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
+  it('waits until the player has finished writing', async () => {
+    const box = document.body.appendChild(document.createElement('textarea'));
+    box.focus();
+    await finishPack();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    box.remove();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
   describe('after a pack', () => {
     it('offers push and opt-in reminder emails on desktop, outside the installed app', async () => {
       Object.assign(mocks, { standalone: false, os: null });
