@@ -6,12 +6,12 @@ const m = vi.hoisted(() => ({
   wishlist: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/server/social', () => ({ contactAllowed: vi.fn(async () => true) }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn(async () => ({ id: 'owner', username: 'Owner' })) },
-    friendship: { findMany: vi.fn(async () => []) },
+    friendship: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
     userBlock: { findMany: vi.fn(async () => []) },
+    directMessage: { findFirst: vi.fn(async () => null) },
   },
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(async () => 'viewer') }));

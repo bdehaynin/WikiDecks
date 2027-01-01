@@ -53,20 +53,8 @@ export type ContactCheck = { ok: true } | { ok: false; status: 403 | 404; messag
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-/**
- * Whether `senderId` may send `receiverId` a direct message or a battle
- * challenge. Friends always can. Anyone else can unless the receiver turned
- * off contact from non-friends in Settings; for messages, a player can always
- * reply to someone who already wrote to them. Game-run accounts (bots, house)
- * never take messages or challenges this way, and a block on either side stops
- * both players.
- */
-export async function contactAllowed(
-  senderId: string,
-  receiverId: string,
-  kind: ContactKind,
-  db: Db = prisma,
-): Promise<ContactCheck> {
+/** What decides whether one player may reach another. */
+async function contactFacts(senderId: string, receiverId: string, db: Db) {
   const receiver = await db.user.findUnique({
     where: { id: receiverId },
     select: {
@@ -78,8 +66,29 @@ export async function contactAllowed(
       suspendedUntil: true,
     },
   });
-  if (!receiver) return { ok: false, status: 404, message: 'Player not found.' };
+  if (!receiver) return { receiver, block: null, friends: false };
   const block = await blockBetween(senderId, receiverId, db);
+  const friendship = await db.friendship.findFirst({
+    where: {
+      status: 'ACCEPTED',
+      OR: [
+        { requesterId: senderId, addresseeId: receiverId },
+        { requesterId: receiverId, addresseeId: senderId },
+      ],
+    },
+    select: { id: true },
+  });
+  return { receiver, block, friends: friendship !== null };
+}
+
+async function contactAnswer(
+  senderId: string,
+  receiverId: string,
+  kind: ContactKind,
+  { receiver, block, friends }: Awaited<ReturnType<typeof contactFacts>>,
+  db: Db,
+): Promise<ContactCheck> {
+  if (!receiver) return { ok: false, status: 404, message: 'Player not found.' };
   if (block === 'mine') return { ok: false, status: 403, message: UNBLOCK_FIRST_MESSAGE };
   // Nobody would answer. Why is between them and us.
   if (isSuspended(receiver)) {
@@ -98,17 +107,7 @@ export async function contactAllowed(
           : 'This player cannot be challenged directly.',
     };
   }
-  const friendship = await db.friendship.findFirst({
-    where: {
-      status: 'ACCEPTED',
-      OR: [
-        { requesterId: senderId, addresseeId: receiverId },
-        { requesterId: receiverId, addresseeId: senderId },
-      ],
-    },
-    select: { id: true },
-  });
-  if (friendship) return { ok: true };
+  if (friends) return { ok: true };
   if (kind === 'message') {
     if (receiver.allowStrangerMessages) return { ok: true };
     const wroteFirst = await db.directMessage.findFirst({
@@ -127,6 +126,34 @@ export async function contactAllowed(
     ok: false,
     status: 403,
     message: 'This player only takes challenges from friends. Send a friend request first.',
+  };
+}
+
+/**
+ * Whether `senderId` may send `receiverId` a direct message or a battle
+ * challenge. Friends always can. Anyone else can unless the receiver turned
+ * off contact from non-friends in Settings; for messages, a player can always
+ * reply to someone who already wrote to them. Game-run accounts (bots, house)
+ * never take messages or challenges this way, and a block on either side stops
+ * both players.
+ */
+export async function contactAllowed(
+  senderId: string,
+  receiverId: string,
+  kind: ContactKind,
+  db: Db = prisma,
+): Promise<ContactCheck> {
+  const facts = await contactFacts(senderId, receiverId, db);
+  return contactAnswer(senderId, receiverId, kind, facts, db);
+}
+
+/** Both answers at once, and whether `senderId` blocked the other, from one look. */
+export async function contactWith(senderId: string, receiverId: string) {
+  const facts = await contactFacts(senderId, receiverId, prisma);
+  return {
+    blocked: facts.block === 'mine',
+    message: await contactAnswer(senderId, receiverId, 'message', facts, prisma),
+    challenge: await contactAnswer(senderId, receiverId, 'challenge', facts, prisma),
   };
 }
 
