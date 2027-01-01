@@ -328,7 +328,9 @@ export function WikiBattleParty({ code }: { code: string }) {
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm text-ink">
-                                <span translate="no">{p.username}</span>
+                                <span translate="no">
+                                  {p.id === userId ? guestOwnName(p.username) : p.username}
+                                </span>
                                 {p.id === userId ? ' (you)' : ''}
                               </p>
                               <p className="truncate text-xs text-ink-muted">
