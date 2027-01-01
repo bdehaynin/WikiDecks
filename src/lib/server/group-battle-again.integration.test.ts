@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { PartyState } from '@/lib/wiki-battle';
-import { partyAction, playAgain } from './wiki-battles';
+import { battleHub, partyAction, playAgain } from './wiki-battles';
 
 vi.mock('server-only', () => ({}));
 
@@ -108,5 +108,23 @@ describe.skipIf(!process.env.BATTLES_TEST_DATABASE_URL)('another game with the s
     await expect(playAgain(code, bob)).rejects.toThrow('Another player can press Play again');
     const next = await playAgain(code, ann);
     expect(await playAgain(code, bob)).toEqual(next);
+  });
+
+  it('says who won in the history, and the place of the player who looks', async () => {
+    const play = (scores: number[]) => prisma.$executeRaw`
+      UPDATE "wiki_parties" SET "state" = jsonb_set("state", '{players}', ${JSON.stringify(
+        [ann, bob, cat].map((id, n) => ({ id, username: id, card: null, score: scores[n] })),
+      )}::jsonb) WHERE "code" = ${code}`;
+    const seen = async (id: string) => (await battleHub(id)).parties[0]!.result;
+    await play([10, 30, 10]);
+    expect(await seen(bob)).toEqual({ rank: 1, winner: bob, winners: 1 });
+    // Same score, same place: the next place down is skipped.
+    expect(await seen(cat)).toEqual({ rank: 2, winner: bob, winners: 1 });
+    await play([30, 10, 30]);
+    expect(await seen(bob)).toEqual({ rank: 3, winner: ann, winners: 2 });
+    await play([0, 0, 0]);
+    expect(await seen(bob)).toEqual({ rank: 1, winner: null, winners: 0 });
+    await setStatus(code, 'cancelled');
+    expect(await seen(bob)).toBeNull();
   });
 });

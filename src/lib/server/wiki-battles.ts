@@ -365,6 +365,30 @@ const photoSelect = {
 /** The newest battles the hub lists. */
 const HUB_BATTLES = 100;
 
+/**
+ * How finished group battles ended for one of their players: their own place, and who came
+ * first. Players on the same score share a place, as in the game's final ranking. Nobody came
+ * first when nobody scored.
+ */
+function groupBattleResults(codes: readonly string[], userId: string) {
+  return prisma.$queryRaw<
+    Array<{ code: string; rank: number | null; winner: string | null; winners: number }>
+  >`
+    WITH places AS (
+      SELECT w."code", p->>'id' AS "playerId", p->>'username' AS "username",
+        (p->>'score')::int AS "score",
+        RANK() OVER (PARTITION BY w."code" ORDER BY (p->>'score')::int DESC)::int AS "rank"
+      FROM "wiki_parties" w CROSS JOIN LATERAL jsonb_array_elements(w."state"->'players') p
+      WHERE w."code" = ANY(${[...codes]})
+    )
+    SELECT "code",
+      MAX("rank") FILTER (WHERE "playerId" = ${userId}) AS "rank",
+      MIN("username") FILTER (WHERE "rank" = 1 AND "score" > 0) AS "winner",
+      (COUNT(*) FILTER (WHERE "rank" = 1 AND "score" > 0))::int AS "winners"
+    FROM places GROUP BY "code"
+  `;
+}
+
 export async function battleHub(userId: string) {
   const now = new Date();
   await Promise.all([settleExpiredBattles({ userId }), settleIdleParties({ userId })]);
@@ -387,7 +411,7 @@ export async function battleHub(userId: string) {
         // Nobody opened it before its time ran out: over, though never marked so.
         OR: [{ expiresAt: { gt: now } }, { status: { in: terminalParty } }],
       },
-      select: { code: true, status: true, memberIds: true },
+      select: { code: true, status: true, memberIds: true, createdAt: true },
       orderBy: { updatedAt: 'desc' },
       take: 20,
     }),
@@ -402,7 +426,8 @@ export async function battleHub(userId: string) {
   // battles send only their winner and running ones only who has to play.
   const live = battles.filter((b) => liveBattle.includes(b.status)).map((b) => b.id);
   const done = battles.filter((b) => b.status === 'completed').map((b) => b.id);
-  const [states, turns, winners] = await Promise.all([
+  const playedOut = parties.filter((p) => p.status === 'finished').map((p) => p.code);
+  const [states, turns, winners, groupResults] = await Promise.all([
     live.length
       ? prisma.wikiBattle.findMany({
           where: { id: { in: live } },
@@ -423,7 +448,9 @@ export async function battleHub(userId: string) {
           WHERE "id" = ANY(${done})
         `
       : [],
+    playedOut.length ? groupBattleResults(playedOut, userId) : [],
   ]);
+  const resultOf = new Map(groupResults.map(({ code, ...result }) => [code, result]));
   const liveOf = new Map(states.map((row) => [row.id, row]));
   const winnerOf = new Map(winners.map((row) => [row.id, row.winnerId]));
   // Same terms as the profile's "Battles played" (`battle-record.ts`): a battle that ended before
@@ -449,7 +476,14 @@ export async function battleHub(userId: string) {
         opponentPhoto: rival ? toAvatarCardView(rival) : null,
       };
     }),
-    parties: parties.map((p) => ({ code: p.code, status: p.status, players: p.memberIds.length })),
+    parties: parties.map((p) => ({
+      code: p.code,
+      status: p.status,
+      players: p.memberIds.length,
+      createdAt: p.createdAt.toISOString(),
+      /** Finished group battles only. */
+      result: resultOf.get(p.code) ?? null,
+    })),
     quickMatch: botsEnabledFlag(process.env.BOTS_ENABLED),
     challengeQuota,
     partyQuota,
