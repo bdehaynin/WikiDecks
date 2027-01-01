@@ -26,6 +26,44 @@ export async function friendIds(userId: string): Promise<string[]> {
   return rows.map((row) => (row.requesterId === userId ? row.addresseeId : row.requesterId));
 }
 
+/** How long after its cards a pack's own row is written, at most: same transaction, next query. */
+const PACK_ROW_DELAY = Prisma.sql`INTERVAL '3 seconds'`;
+
+/**
+ * A copy that came out of a free or daily PRO pack. Those packs leave no purchase, only a
+ * `recordPackOpening` row: a copy received then is one of theirs, while one won at
+ * auction, traded or crafted has no such row beside it.
+ */
+const FROM_A_FREE_PACK = Prisma.sql`EXISTS (
+  SELECT 1 FROM player_activities a
+  WHERE a."userId" = uc."userId" AND a.kind = 'PACK'
+    AND a."createdAt" BETWEEN uc."acquiredAt" AND uc."acquiredAt" + ${PACK_ROW_DELAY}
+)`;
+
+const IN_THE_FEED = Prisma.sql`c.rarity::text IN (${Prisma.join([...FEED_PULL_RARITIES])})
+  AND NOT c."isSensitive"`;
+
+/** The big pulls of free and daily PRO packs, which is most packs. Their feed key names the copy. */
+function freePackPulls(people: readonly string[], since: Date) {
+  return prisma.$queryRaw<
+    Array<{
+      id: string;
+      userId: string;
+      at: Date;
+      cardId: string;
+      displayTitle: string;
+      rarity: string;
+    }>
+  >(Prisma.sql`
+    SELECT uc.id, uc."userId", uc."acquiredAt" AS at, c.id AS "cardId", c."displayTitle",
+      c.rarity::text AS rarity
+    FROM user_cards uc JOIN cards c ON c.id = uc."cardId"
+    WHERE uc."userId" IN (${Prisma.join([...people])}) AND uc."acquiredAt" >= ${since}
+      AND ${IN_THE_FEED} AND ${FROM_A_FREE_PACK}
+    ORDER BY uc."acquiredAt" DESC LIMIT ${PER_SOURCE}
+  `);
+}
+
 export interface FeedItem {
   key: string;
   kind: FeedKind;
@@ -51,7 +89,7 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
   const friends = await friendIds(userId);
   const people = [userId, ...friends];
   const since = new Date(now - FEED_WINDOW_MS);
-  const [pulls, battles, unlocks, users] = await Promise.all([
+  const [bought, free, battles, unlocks, users] = await Promise.all([
     prisma.packPurchaseCard.findMany({
       where: {
         purchase: { userId: { in: people }, createdAt: { gte: since } },
@@ -65,6 +103,7 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
         purchase: { select: { userId: true, createdAt: true } },
       },
     }),
+    freePackPulls(people, since),
     prisma.playerActivity.findMany({
       where: { userId: { in: people }, kind: 'BATTLE', createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
@@ -91,12 +130,19 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
     cheered: false,
   });
   const items: FeedItem[] = [
-    ...pulls.map((p) => ({
+    ...bought.map((p) => ({
       ...base('pull', p.id, p.purchase.userId, p.purchase.createdAt),
       verb: 'pulled',
       subject: p.card.displayTitle,
       rarity: p.card.rarity,
       cardId: p.card.id,
+    })),
+    ...free.map((p) => ({
+      ...base('pull', p.id, p.userId, p.at),
+      verb: 'pulled',
+      subject: p.displayTitle,
+      rarity: p.rarity,
+      cardId: p.cardId,
     })),
     ...battles.flatMap((b) => {
       const verb = battleLabel(b.sourceKey, b.points, BATTLE_VICTORY_POINTS);
@@ -159,8 +205,15 @@ async function momentOf(kind: FeedKind, id: string) {
         purchase: { select: { userId: true, createdAt: true } },
       },
     });
+    if (!row) {
+      const [copy] = await prisma.$queryRaw<Array<{ ownerId: string; at: Date }>>(Prisma.sql`
+        SELECT uc."userId" AS "ownerId", uc."acquiredAt" AS at
+        FROM user_cards uc JOIN cards c ON c.id = uc."cardId"
+        WHERE uc.id = ${id} AND ${IN_THE_FEED} AND ${FROM_A_FREE_PACK}
+      `);
+      return copy ?? null;
+    }
     if (
-      !row ||
       row.card.isSensitive ||
       !(FEED_PULL_RARITIES as readonly string[]).includes(row.card.rarity)
     )
