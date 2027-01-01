@@ -329,7 +329,8 @@ function SlideBody({
     case 'stat':
       return <StatSlide slide={slide} />;
     case 'title':
-      return <TitleSlide slide={slide} />;
+      // By name, not by "The …": a favorite corner can be "The Beatles songs".
+      return <TitleSlide slide={slide} persona={slide.value === recap.persona.title} />;
     case 'card':
       return <CardSlide slide={slide} />;
     case 'summary':
@@ -445,8 +446,13 @@ function StatSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'stat' }> }) 
   );
 }
 
-function TitleSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'title' }> }) {
-  const persona = slide.value.startsWith('The ');
+function TitleSlide({
+  slide,
+  persona,
+}: {
+  slide: Extract<RecapSlide, { kind: 'title' }>;
+  persona: boolean;
+}) {
   return (
     <div className="relative w-full space-y-4">
       <div {...rise(0)}>

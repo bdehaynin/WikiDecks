@@ -48,6 +48,32 @@ describe('RecapSlides', () => {
   });
 });
 
+describe('favorite corner', () => {
+  it('stays a favorite corner when its name starts with "The"', () => {
+    const fan = buildSeasonRecap({
+      year: 2026,
+      username: 'ada',
+      cardsCollected: 42,
+      uniqueOwned: 30,
+      battlesWon: 0,
+      tradesCompleted: 0,
+      auctionsSold: 0,
+      worldFirsts: 0,
+      categories: ['The Beatles songs', 'The Beatles songs', 'The Beatles songs'],
+      firstCard: null,
+      bestCard: null,
+      joinedAt: '2026-11-02T10:00:00.000Z',
+    });
+    render(<RecapSlides recap={fan} />);
+    const next = screen.getByRole('button', { name: 'Next slide' });
+    while (!screen.queryByText('The Beatles songs')) fireEvent.click(next);
+    expect(screen.getByText('Favorite corner')).toBeTruthy();
+    expect(screen.queryByText('This season you were')).toBeNull();
+    while (!screen.queryByText('The Collector')) fireEvent.click(next);
+    expect(screen.getByText('This season you were')).toBeTruthy();
+  });
+});
+
 describe('tap zones', () => {
   it('lets a tap on the slide through to the zones, and gives the last slide its buttons', () => {
     const { container } = render(<RecapSlides recap={recap} />);
