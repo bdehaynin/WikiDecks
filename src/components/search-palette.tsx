@@ -127,17 +127,24 @@ export function SearchPalette() {
       listCollectionSets(),
     ]).then(([players, catalogue, sets]) => {
       if (cancelled) return;
-      if (players.status === 'fulfilled')
-        setPeople(players.value.players.slice(0, MAX_PER_SECTION));
-      if (catalogue.status === 'fulfilled')
-        setCards(catalogue.value.cards.slice(0, MAX_PER_SECTION));
-      if (sets.status === 'fulfilled') {
-        setCollections(
-          matchNames(sets.value.sets, debounced, (entry) => entry.category)
-            .slice(0, MAX_PER_SECTION)
-            .map((entry) => ({ category: entry.category, owned: entry.owned, total: entry.total })),
-        );
-      }
+      // A part that failed shows nothing: Enter would open an answer to the previous search.
+      setPeople(
+        players.status === 'fulfilled' ? players.value.players.slice(0, MAX_PER_SECTION) : [],
+      );
+      setCards(
+        catalogue.status === 'fulfilled' ? catalogue.value.cards.slice(0, MAX_PER_SECTION) : [],
+      );
+      setCollections(
+        sets.status === 'fulfilled'
+          ? matchNames(sets.value.sets, debounced, (entry) => entry.category)
+              .slice(0, MAX_PER_SECTION)
+              .map((entry) => ({
+                category: entry.category,
+                owned: entry.owned,
+                total: entry.total,
+              }))
+          : [],
+      );
       setAnswered(debounced);
       setIsSearching(false);
     });

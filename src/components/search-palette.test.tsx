@@ -176,4 +176,30 @@ describe('SearchPalette', () => {
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('drops the answers to the previous search when the next one fails', async () => {
+    mockedPlayers.mockResolvedValueOnce({
+      players: [
+        {
+          id: 'u-alice',
+          username: 'Alice',
+          avatar: null,
+          avatarCard: null,
+          cards: 41,
+          relationship: 'none',
+        },
+      ],
+    });
+    openPalette();
+    const field = screen.getByRole('combobox');
+    fireEvent.change(field, { target: { value: 'ali' } });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+
+    mockedPlayers.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.change(field, { target: { value: 'volcano' } });
+    expect(await screen.findByText(/no matches for/i)).toBeTruthy();
+    // Enter opens what was typed, not the player found before.
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(pushed).toEqual(['/catalog?q=volcano']);
+  });
 });
