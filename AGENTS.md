@@ -147,9 +147,7 @@ Do not change these without the owner's say-so.
      the guild that week, even if they left.
   5. Leave guild sits in the guild menu at the top, with a WikiDecks dialog
      (no `window.confirm`).
-  6. Linked cards give no bonus in battle (owner's decision, 2027-01-01): a
-     card attacks with the ATK printed on it. They are only listed on the card.
-  7. No Buy now (owner's decision, 2026-12-18): every lot is sold by
+  6. No Buy now (owner's decision, 2026-12-18): every lot is sold by
      auction, to players and bots alike. A Buy now request is refused with
      410 `BUY_NOW_RETIRED` (PR #172).
 
@@ -413,6 +411,5 @@ One line each, newest last.
 - 2027-01-01: the home page was drawn by a server for every visitor, 1 to 2 s when none was awake. It is ready-made now (`/`), and
   `/welcome` draws it only for an address with sign-in parameters. `useSearchParams` leaves a ready-made page's content out of the
   HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
-- 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages for the bot's linked cards (a bonus since removed). Work
-  the answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request
+- 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request
   (`cardWindowPart`), and reads a list only when its field is used.
