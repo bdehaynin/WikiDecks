@@ -133,6 +133,22 @@ export const SPORTS: ReadonlyArray<readonly [string, RegExp]> = [
   ['Football (soccer)', /\b(?:association football|soccer|footballer|FIFA|UEFA|football club)\b/i],
 ];
 
+/** Played by clubs: golf is no wrong answer to believe for a league. */
+export const TEAM_SPORTS: ReadonlySet<string> = new Set([
+  'American football',
+  'Australian rules football',
+  'Gaelic games',
+  'Rugby',
+  'Ice hockey',
+  'Field hockey',
+  'Basketball',
+  'Volleyball',
+  'Handball',
+  'Baseball',
+  'Cricket',
+  'Football (soccer)',
+]);
+
 /** Kinds of works and of places, for "What is it?" questions. */
 export const WORKS: ReadonlyArray<readonly [string, RegExp]> = [
   [
@@ -140,8 +156,9 @@ export const WORKS: ReadonlyArray<readonly [string, RegExp]> = [
     /\b(?:television|TV) (?:\w+ ){0,2}(?:series|program|programme|show|sitcom|drama)\b/i,
   ],
   ['A film', /\bfilm$|\bfilm (?:by|directed)\b/i],
-  ['A studio album', /\balbum\b/i],
-  ['A song', /\b(?:song|single)\b/i],
+  ['An album', /\balbum\b/i],
+  // "Single-species genus" and "single-seat fighter" are no records.
+  ['A song', /\bsong\b|\bsingle$/i],
   ['A novel', /\bnovel\b/i],
   ['A video game', /\bvideo game\b/i],
   ['A painting', /\bpainting\b/i],
@@ -386,9 +403,25 @@ export const CATEGORY_PLACES: ReadonlyArray<{
 export const FOODS =
   /^(\p{Lu}[\p{L} ]+?) (?:cuisine|dishes|desserts|cheeses|breads|sauces|soups|stews|drinks|cakes|pastries|sausages|snack foods|confectionery|inventions)$/u;
 
-export const CITIES: readonly string[] = list(
-  'London|Paris|New York City|Los Angeles|Chicago|San Francisco|Tokyo|Berlin|Rome|Madrid|Barcelona|Vienna|Prague|Amsterdam|Moscow|Istanbul|Dublin|Edinburgh|Sydney|Melbourne|Toronto|Mumbai|Delhi|Shanghai|Hong Kong|Boston|Philadelphia|Miami|Seattle|New Orleans|Las Vegas|Washington, D.C.|Detroit|Venice|Lisbon|Stockholm|Copenhagen|Budapest|Athens|Cairo',
-);
+/** Cities by part of the world: Delhi and Rome make no contest beside an American's Chicago. */
+export const CITY_GROUPS: ReadonlyArray<readonly string[]> = [
+  'New York City|Los Angeles|Chicago|San Francisco|Boston|Philadelphia|Miami|Seattle|New Orleans|Las Vegas|Washington, D.C.|Detroit|Houston|Atlanta|Dallas',
+  'Toronto|Montreal|Vancouver|Ottawa|Calgary',
+  'London|Edinburgh|Glasgow|Manchester|Liverpool|Birmingham|Dublin|Belfast|Cardiff',
+  'Paris|Marseille|Lyon|Bordeaux|Toulouse',
+  'Rome|Milan|Naples|Venice|Turin|Florence',
+  'Madrid|Barcelona|Seville|Bilbao|Lisbon|Porto',
+  'Berlin|Munich|Hamburg|Vienna|Cologne|Zürich',
+  'Amsterdam|Rotterdam|Brussels|Antwerp',
+  'Stockholm|Copenhagen|Oslo|Helsinki|Gothenburg',
+  'Prague|Budapest|Warsaw|Bucharest|Belgrade',
+  'Moscow|Saint Petersburg|Kyiv|Minsk|Odesa',
+  'Istanbul|Ankara|Athens|Thessaloniki|Cairo|Beirut',
+  'Tokyo|Osaka|Kyoto|Yokohama|Nagoya',
+  'Mumbai|Delhi|Kolkata|Chennai|Hyderabad',
+  'Shanghai|Beijing|Hong Kong|Guangzhou|Taipei',
+  'Sydney|Melbourne|Brisbane|Perth|Adelaide',
+].map(list);
 
 /**
  * Wikipedia's descriptions of well-known subjects by field: believable wrong answers for a

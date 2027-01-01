@@ -522,3 +522,107 @@ describe('wrong options from related articles', () => {
     }
   });
 });
+
+describe('mistakes found on real cards', () => {
+  const ask = (title: string, description: string, snippet = '', categories: string[] = []) =>
+    answers({ title, description, snippet, categories });
+
+  it('does not take a word for the thing it usually names', () => {
+    const lichen = ask(
+      'Winfrenatia',
+      'Single-species fossil lichen genus',
+      'Winfrenatia is a genus that contains the oldest-known terrestrial lichen.',
+    );
+    expect(Object.values(lichen)).not.toContain('A song');
+    expect(lichen).toEqual({ 'What kind of living thing is Winfrenatia?': 'A lichen' });
+    expect(
+      Object.values(ask('Archdeacon of Cambridge', 'Church of England ecclesiastical office')),
+    ).not.toContain('A church');
+    expect(Object.values(ask('Scheherazade', 'Symphonic poem by Rimsky-Korsakov'))).not.toContain(
+      'A poem',
+    );
+  });
+
+  it('does not make a soldier of a Secretary-General, or a person of an album', () => {
+    const born = ['1922 births', '2016 deaths'];
+    expect(
+      Object.values(ask('Boutros Boutros-Ghali', 'UN Secretary-General, 1992–1996', '', born)),
+    ).not.toContain('General');
+    expect(Object.values(ask('Hank DeVito', 'Musical artist', '', born))).not.toContain('Artist');
+    const album = ask(
+      'Compton (album)',
+      '2015 studio album by Dr. Dre',
+      'Compton is the third studio album by American rapper and producer Dr. Dre.',
+      ['2015 albums'],
+    );
+    expect(album).toEqual({ 'In which decade did Compton first come out?': 'The 2010s' });
+  });
+
+  it('asks about events, awards and names in good English', () => {
+    expect(
+      Object.keys(ask('1884 Melbourne Cup', 'Annual horse race in Victoria, Australia')),
+    ).toEqual(['In which country did 1884 Melbourne Cup take place?']);
+    expect(Object.keys(ask('Silver Lotus Award', 'Annual film awards in India'))).toEqual([
+      'Which country does Silver Lotus Award come from?',
+    ]);
+    const [prince] = Object.keys(
+      ask(
+        'Qizbech the Great',
+        '18th-century Circassian prince',
+        'The Qizbech the Great was a prince.',
+      ),
+    );
+    expect(prince).toBe('Which of these best describes Qizbech the Great?');
+    expect(
+      Object.keys(ask('Black kite', 'Species of bird', 'The black kite is a bird of prey.')),
+    ).toEqual(['What kind of living thing is the black kite?']);
+  });
+
+  it('puts an Indian city beside other Indian cities', () => {
+    const actor = all({
+      title: 'Aabhaas Example',
+      description: 'Indian film and television actor',
+      snippet: '',
+      categories: ['Living people', 'Male actors from Mumbai'],
+    }).find((q) => q.prompt === 'Where is Aabhaas Example from?');
+    expect(['Mumbai', 'Delhi', 'Kolkata', 'Chennai', 'Hyderabad']).toEqual(
+      expect.arrayContaining([...actor!.options]),
+    );
+  });
+
+  it('hides the years in every option, not only in the answer', () => {
+    const king = all({
+      title: 'Charles Example',
+      description: 'King of the United Kingdom (1900–1950)',
+      snippet: '',
+      categories: ['1900 births', '1950 deaths'].slice(1),
+      related: [
+        'British socialite (1863–1942)',
+        'Duke of York (born 1960)',
+        'Prime Minister of Canada (1857–1941)',
+      ],
+    }).filter((q) => q.id === 'article-what');
+    expect(king.length).toBeGreaterThan(0);
+    for (const { options } of king) expect(options.join()).not.toMatch(/\d{4}/);
+  });
+
+  it('finds a question for a list, by its subject', () => {
+    const pool = ['Hungarian folk dances', 'Baroque gardens', 'Chess openings', 'Arctic rivers'];
+    const [question] = articleQuestions(
+      {
+        title: 'List of geodesists',
+        description: 'This is a list of geodesists. They measure the Earth.',
+        snippet: 'This is a list of geodesists. They measure the Earth.',
+        categories: ['Lists of scientists by field'],
+      },
+      seeded(1),
+      3,
+      pool.map((name) => ({ title: name, snippet: `${name}.`, categories: [name] })),
+    );
+    expect(question).toMatchObject({
+      id: 'article-topic',
+      prompt: 'Which of these subjects does List of geodesists belong to?',
+    });
+    expect(question!.options[question!.answerIndex]).toBe('Lists of scientists by field');
+  });
+});

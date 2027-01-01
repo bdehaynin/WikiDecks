@@ -163,6 +163,15 @@
     overflow-x: clip;
     /* Tabbing to a control never leaves it behind the phone's bottom bar. */
     scroll-padding-bottom: 5.5rem;
+    /* The scroll bar keeps its room on short pages and behind windows, or the whole
+       page would move sideways each time it comes and goes. */
+    scrollbar-gutter: stable;
+  }
+
+  /* `overflow-x` above takes the page's scrolling away from <body>, so a window that
+     locks <body> would still let the mouse wheel move the page behind it. */
+  html:has(> body[style*='overflow: hidden']) {
+    overflow: hidden;
   }
 
   /* The page canvas: a soft diagonal wash plus a top-left glow, per theme. */
