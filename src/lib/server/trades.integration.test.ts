@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { prisma } from '@/lib/prisma';
 import { CARD_MOVED_NOTE } from '@/lib/trades';
-import { counterTrade, createTrade, respondTrade } from './trades';
+import { counterTrade, createTrade, getPublicInventory, respondTrade } from './trades';
 
 vi.mock('server-only', () => ({}));
 
@@ -263,5 +263,31 @@ describe.skipIf(!process.env.TRADES_TEST_DATABASE_URL)('trades with real Postgre
     expect(await statusOf(trade)).toBe('PENDING');
     expect((await ask(25)).kind).toBe('ok');
     expect(await statusOf(trade)).toBe('REJECTED');
+  });
+
+  it('lists only the cards of a friend the reader has no copy of', async () => {
+    const title = `Only ben ${tag}`;
+    const own = await prisma.card.create({
+      data: { wikiTitle: title, displayTitle: title, snippet: 'x', rarity: 'RARE' },
+      select: { id: true },
+    });
+    try {
+      // Two copies: one tile on his profile, two to pick from in the trade window.
+      await prisma.userCard.createMany({
+        data: [own.id, own.id].map((one) => ({ userId: id('ben'), cardId: one })),
+      });
+      const listed = async (query: Parameters<typeof getPublicInventory>[1]) => {
+        const seen = await getPublicInventory(id('ben'), query);
+        return [seen.cards.length, seen.pileTotal ?? seen.totalCount];
+      };
+      expect(await listed({})).toEqual([3, 3]);
+      expect(await listed({ missingFrom: id('ann') })).toEqual([2, 2]);
+      expect(await listed({ missingFrom: id('ann'), piles: true })).toEqual([1, 1]);
+      expect(await listed({ missingFrom: id('ann'), rarity: 'LEGENDARY' })).toEqual([0, 0]);
+      await prisma.userCard.create({ data: { userId: id('ann'), cardId: own.id } });
+      expect(await listed({ missingFrom: id('ann') })).toEqual([0, 0]);
+    } finally {
+      await prisma.card.delete({ where: { id: own.id } });
+    }
   });
 });

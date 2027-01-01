@@ -177,6 +177,29 @@ describe('ProfileCollectionTab', () => {
     );
   });
 
+  it('leaves out the cards the player already has, on a friend’s collection only', async () => {
+    mockedInventory.mockResolvedValue({
+      ...BOARD,
+      cards: [inventoryCard('c-1', 'Ada Lovelace')],
+      totalCount: 1,
+      returnedCount: 1,
+    });
+    const { unmount } = render(<ProfileCollectionTab userId="u-pal" />);
+    await screen.findByText('Ada Lovelace');
+    expect(screen.queryByRole('button', { name: "Cards you don't have" })).toBeNull();
+    unmount();
+
+    render(<ProfileCollectionTab userId="u-pal" tradeWith="Pal" />);
+    await screen.findByText('Ada Lovelace');
+    mockedInventory.mockResolvedValue({ ...BOARD, cards: [] });
+    fireEvent.click(screen.getByRole('button', { name: "Cards you don't have" }));
+    expect(await screen.findByText('No cards match those filters.')).toBeTruthy();
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ missing: true }),
+    );
+  });
+
   it('appends further pages while cards remain', async () => {
     mockedInventory
       .mockResolvedValueOnce({

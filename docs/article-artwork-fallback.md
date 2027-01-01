@@ -11,9 +11,11 @@ Artwork selection runs during article/profile resolution, not card rendering:
 
 All three paths share `src/lib/article-images.ts`. It rejects known UI/maintenance
 graphics and non-image extensions, while allowing SVG diagrams, maps and flags.
-The third path prefers photos/illustrations over maps and flags, looks at no more
-than 50 file names and requests image information for at most 12 candidates in
-one batch. Missing/failed lookups return no artwork rather than failing the card.
+The third path prefers photos/illustrations over maps and flags, then the picture
+the article shows first (Wikipedia lists the files alphabetically, which until
+2027-01-02 decided: Minecraft got a YouTuber, Mona Lisa another Raphael portrait).
+It requests image information for at most 12 candidates in one batch.
+`scripts/repick-card-pictures.ts` repairs cards imported before that date. Missing/failed lookups return no artwork rather than failing the card.
 Candidate thumbnails request width 1000; Wikimedia may round to a supported
 thumbnail bucket. The pipeline does not fabricate thumbnail URLs.
 

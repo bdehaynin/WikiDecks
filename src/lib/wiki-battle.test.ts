@@ -292,6 +292,35 @@ describe('reference group rules', () => {
 });
 
 describe('group recap', () => {
+  it('ranks by score, and players level on points share a place', () => {
+    const state = party();
+    state.players = (
+      [
+        ['d', 10],
+        ['c', 30],
+        ['b', 50],
+        ['a', 30],
+      ] as const
+    ).map(([id, score]) => ({ id, username: id, card, score }));
+    expect(publicParty(state, 'a').ranking.map((one) => [one.id, one.rank])).toEqual([
+      ['b', 1],
+      ['a', 2],
+      ['c', 2],
+      ['d', 4],
+    ]);
+  });
+  it('shows everyone’s card in the waiting room, then only your own', () => {
+    const state = party();
+    const seen = () =>
+      publicParty(state, 'p0')
+        .players.filter((one) => one.card)
+        .map((one) => one.id);
+    state.players.forEach((one) => (one.card = card));
+    expect(seen()).toEqual(['p0']);
+    state.phase = 'lobby';
+    expect(seen()).toEqual(state.players.filter((one) => one.card).map((one) => one.id));
+    expect(seen().length).toBeGreaterThan(1);
+  });
   it('gives the answers only once the game is over, and only to who played', () => {
     const state = party();
     state.phase = 'reveal';

@@ -599,6 +599,35 @@ describe('TradeProposalModal', () => {
     );
   });
 
+  it('filters to duplicates on one side, to cards the player does not have on the other', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
+    expect(screen.queryByRole('option', { name: "Cards you don't have" })).toBeNull();
+    // Their own side offers what they can give without losing a card.
+    fireEvent.click(screen.getByRole('option', { name: 'Duplicates' }));
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ duplicatesOnly: true, tag: null }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    await act(async () => {});
+    pickMenuOption('Filter cards', "Cards you don't have");
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ missing: true, tag: null }),
+    );
+  });
+
   it('greys out copies that cannot be traded on both sides', async () => {
     mockedCollection.mockResolvedValue({
       cards: [

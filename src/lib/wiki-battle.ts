@@ -182,6 +182,8 @@ export interface PartyState {
   answers: Record<string, number>;
   /** Its host deleted their account: it does not count as a group its new owner created. */
   inherited?: boolean;
+  /** The group its players made with "Play again", and who pressed it first. */
+  next?: { code: string; by: string };
   reveal: {
     correctOption: number;
     counts: number[];
@@ -624,6 +626,8 @@ export type PartyView = ReturnType<typeof publicParty> & {
   hostAway: boolean;
   /** Player id to photo; empty in a large group. */
   photos?: Record<string, AvatarCardView | null>;
+  /** The same players are gathering for another game. */
+  next?: { code: string; by: string } | null;
   serverTime: number;
 };
 

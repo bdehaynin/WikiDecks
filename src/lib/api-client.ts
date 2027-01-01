@@ -2772,6 +2772,8 @@ export interface PublicInventoryQuery {
   categoryText?: string | null;
   /** Exact rarity tier (e.g. `RARE`), applied to the whole inventory. */
   rarity?: RarityTier | null;
+  /** Only the cards the signed-in player has no copy of. */
+  missing?: boolean;
   sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2879,6 +2881,7 @@ export function getPublicInventory(
   if (query.category?.trim()) params.set('category', query.category.trim());
   if (query.categoryText?.trim()) params.set('categoryText', query.categoryText.trim());
   if (query.rarity) params.set('rarity', query.rarity);
+  if (query.missing) params.set('missing', '1');
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));

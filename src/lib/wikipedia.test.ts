@@ -205,7 +205,7 @@ describe('getArticleSummary', () => {
       if (params.get('prop') === 'pageimages')
         return jsonResponse(pageImagesBody('https://upload.wikimedia.org/Disambig_gray.svg'));
       if (params.get('prop') === 'images|revisions') {
-        expect(params.get('imlimit')).toBe('50');
+        expect(params.get('imlimit')).toBe('max');
         return jsonResponse(
           articleFilesBody(
             [
@@ -986,6 +986,47 @@ describe('getFileArtworkBatch', () => {
     });
     expect(found.get('Batch article B')?.fileName).toBe('B_photo.jpg');
     expect(found.get('Batch article C')).toBeNull();
+  });
+
+  it('takes the first picture the article shows, past 50 alphabetically earlier files', async () => {
+    const early = Array.from({ length: 60 }, (_, index) => `File:A${index} later scene.jpg`);
+    const fetch = vi.fn(async (url: string | URL) => {
+      const params = new URL(String(url)).searchParams;
+      if (params.get('prop') === 'images')
+        return jsonResponse({
+          query: {
+            pages: [
+              {
+                title: 'Reading order article',
+                images: [...early, 'File:Zebra lead.jpg'].map((title) => ({ title })),
+              },
+            ],
+          },
+        });
+      return jsonResponse({
+        query: {
+          pages: params
+            .get('titles')!
+            .split('|')
+            .map((title) => ({
+              title,
+              imageinfo: [
+                { mime: 'image/jpeg', thumburl: 'https://upload.wikimedia.org/x.jpg', width: 900 },
+              ],
+            })),
+        },
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    const found = await getFileArtworkBatch([
+      {
+        title: 'Reading order article',
+        wikitext: `{{Infobox|image=Zebra lead.jpg}} ${early.map((file) => `[[${file}]]`).join(' ')}`,
+      },
+    ]);
+
+    expect(found.get('Reading order article')?.fileName).toBe('Zebra lead.jpg');
   });
 
   it('leaves every article to the single search when a request fails', async () => {
