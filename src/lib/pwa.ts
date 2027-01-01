@@ -106,6 +106,12 @@ export function snoozeInstallPrompt(now: number = Date.now()): void {
  */
 export const PACK_FINISHED_EVENT = 'wikidecks:pack-finished';
 
+/**
+ * Fired when a battle ends in front of the player. Someone who signed up to
+ * keep the cards of a first pack may not open another one for a while.
+ */
+export const BATTLE_FINISHED_EVENT = 'wikidecks:battle-finished';
+
 /** Set once the player declines the notifications prompt; it never returns. */
 export const NOTIFY_DECLINED_KEY = 'wikidecks:pwa-notify-declined';
 

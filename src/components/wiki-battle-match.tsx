@@ -38,6 +38,7 @@ import { flyCoins } from '@/components/coin-flight';
 import { cn } from '@/lib/cn';
 import { PAID_BATTLES_PER_PAIR, REDUCED_BATTLES_PER_PAIR } from '@/lib/fair-play';
 import { formatCount } from '@/lib/format';
+import { BATTLE_FINISHED_EVENT } from '@/lib/pwa';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
 import { useQuestionInView } from '@/components/use-question-in-view';
@@ -150,6 +151,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
     const ended = lastStatus.current === 'active' && view?.status === 'completed';
     lastStatus.current = view?.status;
     if (!ended) return;
+    window.dispatchEvent(new Event(BATTLE_FINISHED_EVENT));
     // After the browser has kept its own place in the page.
     const frame = requestAnimationFrame(() => result.current?.scrollIntoView?.({ block: 'start' }));
     // The coins leave once the trophy has landed. Only a win that paid has them to send.

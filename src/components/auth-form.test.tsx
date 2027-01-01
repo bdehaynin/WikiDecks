@@ -71,7 +71,7 @@ describe('an account request that got no answer', () => {
     fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);
   }
   function fill() {
-    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } });
     fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'ada' } });
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
   }
@@ -80,8 +80,14 @@ describe('an account request that got no answer', () => {
     const send = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('cut'));
     render(<AuthForm mode="register" guestCards={5} />);
     fill();
+    const reminders = screen.getByRole<HTMLInputElement>('checkbox', { name: /email me/i });
+    expect(reminders.checked).toBe(false);
+    fireEvent.click(reminders);
     submit();
     expect((await screen.findByRole('alert')).textContent).toMatch(/try again/);
+    expect(JSON.parse(String(send.mock.calls[0]![1]!.body))).toMatchObject({
+      packReminders: true,
+    });
     expect(signIn).not.toHaveBeenCalled();
 
     signIn.mockResolvedValue({ error: undefined });
@@ -131,7 +137,7 @@ describe('an email that already has an account', () => {
     );
     const change = vi.fn();
     render(<AuthForm mode="register" onModeChange={change} />);
-    const email = screen.getByLabelText(/email/i);
+    const email = screen.getByLabelText('Email');
     fireEvent.change(email, { target: { value: 'a@b.co' } });
     fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'ada' } });
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
@@ -157,7 +163,7 @@ describe('the username while it is typed', () => {
         Response.json({ state: states[String(url).split('u=')[1] ?? ''] }),
       );
     render(<AuthForm mode="register" />);
-    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } });
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
     await type('ada');
     expect(screen.getByRole('alert').textContent).toBe('That username is already taken.');
@@ -190,7 +196,7 @@ describe('a suspended account', () => {
   it('reads why and until when after the right password, and how to answer', async () => {
     signIn.mockResolvedValue({ error: `SUSPENDED.cheating.${Date.UTC(2027, 0, 5, 12)}` });
     render(<AuthForm mode="login" />);
-    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } });
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
     fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);
     const said = (await screen.findByRole('alert')).textContent;

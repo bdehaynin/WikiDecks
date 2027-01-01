@@ -7,11 +7,13 @@
  * this device and, for players who have not turned them on, the streak and
  * free-pack reminder emails.
  *
- * It appears at one of two moments, never on a cold page load:
+ * It appears at one of three moments, never on a cold page load:
  * - Right after the player finishes a pack (`PACK_FINISHED_EVENT`), on any
  *   device: for a new player that is their first pack, the moment the game
  *   has just paid off. It shows on the Packs page only, and leaves players who
  *   still follow the first-visit guide alone until a later pack.
+ * - After a battle that ended in front of the player (`BATTLE_FINISHED_EVENT`),
+ *   once they have left its page.
  * - Once WikiDecks runs from the home screen on a phone (standalone
  *   display). iOS only allows web push for installed apps, so this is the
  *   follow-up to `MobileInstallBanner`.
@@ -29,6 +31,7 @@ import { Bell, X } from 'lucide-react';
 
 import { getUserSettings, setUserSettings } from '@/lib/api-client';
 import {
+  BATTLE_FINISHED_EVENT,
   declineNotifyPrompt,
   hasDeclinedNotifyPrompt,
   isStandaloneDisplay,
@@ -38,6 +41,9 @@ import { getMobileOs, isCapacitorNative } from '@/lib/platform';
 import { enableWebPush, getWebPushState, supportsWebPush } from '@/lib/web-push';
 
 import { useDialogControls } from './use-dialog-controls';
+
+/** What has just happened when the offer is made. */
+type Moment = 'pack' | 'battle' | 'installed';
 
 interface Offer {
   push: boolean;
@@ -67,11 +73,11 @@ async function emailOffered(): Promise<boolean> {
  * battle. The offer that follows a pack waits for the Packs page, so it doesn't
  * land on whatever the player went on to.
  */
-function playerIsBusy(afterPack: boolean): boolean {
+function playerIsBusy(moment: Moment): boolean {
   const path = window.location.pathname;
   return (
     path.startsWith('/battle/') ||
-    (afterPack && path !== '/pack') ||
+    (moment === 'pack' && path !== '/pack') ||
     document.querySelector(
       '[role="dialog"], [data-first-visit-guide], [data-packs-unlocked], [data-pack-reveal]',
     ) !== null
@@ -86,19 +92,19 @@ export function NotificationPrompt() {
   const [error, setError] = useState<string | null>(null);
   const checking = useRef(false);
 
-  const check = useCallback(async (afterPack: boolean) => {
+  const check = useCallback(async (moment: Moment) => {
     if (checking.current || hasDeclinedNotifyPrompt()) return;
     checking.current = true;
     try {
       const [push, email] = await Promise.all([pushOffered(), emailOffered()]);
-      // The installed-app moment is about push; email alone waits for a pack.
-      if (!push && !(afterPack && email)) return;
+      // The installed-app moment is about push; email alone waits for a pack or a battle.
+      if (!push && !(email && moment !== 'installed')) return;
       // One window at a time: wait for the install banner, the guide or a card to close.
-      while (playerIsBusy(afterPack)) {
+      while (playerIsBusy(moment)) {
         // A newcomer has a guide to follow: the next finished pack is soon enough.
         // So is it for a player whose new packs are just appearing.
         if (
-          afterPack &&
+          moment === 'pack' &&
           document.querySelector('[data-first-visit-guide], [data-packs-unlocked]')
         ) {
           return;
@@ -120,21 +126,25 @@ export function NotificationPrompt() {
     }
     if (!supportsWebPush() || Notification.permission !== 'default') return;
     if (hasDeclinedNotifyPrompt()) return;
-    const timer = window.setTimeout(() => void check(false), 1500);
+    const timer = window.setTimeout(() => void check('installed'), 1500);
     return () => window.clearTimeout(timer);
   }, [status, check]);
 
-  // Any device: offer after the player finishes a pack.
+  // Any device: offer after the player finishes a pack or a battle.
   useEffect(() => {
     if (status !== 'authenticated' || isCapacitorNative()) return;
     let timer: number | undefined;
-    const onPackFinished = () => {
+    const offerAfter = (moment: Moment) => () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void check(true), 1200);
+      timer = window.setTimeout(() => void check(moment), 1200);
     };
+    const onPackFinished = offerAfter('pack');
+    const onBattleFinished = offerAfter('battle');
     window.addEventListener(PACK_FINISHED_EVENT, onPackFinished);
+    window.addEventListener(BATTLE_FINISHED_EVENT, onBattleFinished);
     return () => {
       window.removeEventListener(PACK_FINISHED_EVENT, onPackFinished);
+      window.removeEventListener(BATTLE_FINISHED_EVENT, onBattleFinished);
       window.clearTimeout(timer);
     };
   }, [status, check]);

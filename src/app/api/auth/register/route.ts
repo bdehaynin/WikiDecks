@@ -51,6 +51,8 @@ interface RegisterBody {
   turnstileToken?: unknown;
   /** Where the visit came from, as a label from `lib/visit-source.ts`. */
   source?: unknown;
+  /** True when the player ticked the free-pack reminder emails. */
+  packReminders?: unknown;
 }
 
 function fail(message: string, status: number, field?: string) {
@@ -144,6 +146,8 @@ export async function POST(request: Request) {
         // first refill period (mirrors the `freeBoosters` column default).
         freeBoosters: BOOSTER_CAP,
         signupSource: validSource(body.source) ?? DIRECT,
+        // Opt-in: off unless they ticked it themselves.
+        emailFreePack: body.packReminders === true,
       },
       select: { id: true, username: true, email: true, coins: true },
     });

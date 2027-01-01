@@ -137,6 +137,7 @@ export function AuthFormFor({
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [packReminders, setPackReminders] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const ready = useEarlyTyping(formRef, {
     email: setEmail,
@@ -274,6 +275,7 @@ export function AuthFormFor({
             password,
             turnstileToken,
             source: currentSource(),
+            packReminders,
           }),
         });
 
@@ -420,6 +422,18 @@ export function AuthFormFor({
             </Link>
           </p>
         )}
+
+        {isRegister ? (
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink-secondary">
+            <input
+              type="checkbox"
+              checked={packReminders}
+              onChange={(event) => setPackReminders(event.target.checked)}
+              className="h-4 w-4 shrink-0 accent-blue-600"
+            />
+            Email me when free packs are waiting
+          </label>
+        ) : null}
 
         {isRegister && isTurnstileConfigured ? (
           <TurnstileWidget onVerify={setTurnstileToken} resetSignal={turnstileSignal} />
