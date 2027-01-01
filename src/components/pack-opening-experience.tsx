@@ -38,7 +38,7 @@ import {
 import { Check, ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
 
 import type { PackOpening } from '@/lib/packs';
-import { packArtFor, type PackArt } from '@/lib/packs/pack-art';
+import { PACK_STILL_SIZES, packArtFor, packStill, type PackArt } from '@/lib/packs/pack-art';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { rarityRank } from '@/lib/scoring';
@@ -302,7 +302,7 @@ export function PackOpeningExperience({
   }
   function handle3DFail() {
     // WebGL unavailable or the context died mid-session: fall back to the
-    // flat CSS pack, which then resumes the normal auto-cut timer chain.
+    // pack's picture, which then resumes the normal auto-cut timer chain.
     setWebglFailed(true);
   }
 
@@ -408,7 +408,17 @@ export function PackOpeningExperience({
           />
         ) : null
       ) : phase === 'sealed' || phase === 'tearing' ? (
-        <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
+        art ? (
+          <PicturePack
+            art={art}
+            name={opening.pack.name}
+            total={total}
+            tearing={phase === 'tearing'}
+            belowPx={opening.pack.cost === 0 ? 0 : PACK_3D_HINT_PX}
+          />
+        ) : (
+          <AutoCutPack name={opening.pack.name} total={total} tearing={phase === 'tearing'} />
+        )
       ) : null}
 
       {phase === 'browser' && imagesPending ? <PackCardsWait /> : null}
@@ -872,7 +882,7 @@ const PACK_SOUND_WAIT_MS = 800;
 /**
  * The interactive 3D pack: tap/click anywhere, or swipe across the top, to
  * tear it open (see `PackOpener3D` — no drag-to-rotate here, just the tear). Packs with
- * art of their own use this; any other pack still gets `AutoCutPack`.
+ * art of their own use this, or `PicturePack` without 3D; any other pack gets `AutoCutPack`.
  *
  * `autoOpen` (true for free packs) skips the tap gesture entirely: the
  * player already chose to open this pack from the selection carousel, so
@@ -1014,6 +1024,68 @@ function usePack3DHeight(
     return () => window.removeEventListener('resize', measure);
   }, [packRef, belowPx]);
   return height;
+}
+
+/** Where a picture of a pack tears: just under the crimped top, above its name. */
+const PICTURE_TEAR = '8%';
+
+/**
+ * A pack with its own art when 3D is slow, missing or not wanted (less motion): the picture of
+ * the 3D pack, in the same place and size, whose top tears off. The pack the player chose stays
+ * on screen from the tap to the cards.
+ */
+function PicturePack({
+  art,
+  name,
+  total,
+  tearing,
+  belowPx,
+}: {
+  art: PackArt;
+  name: string;
+  total: number;
+  tearing: boolean;
+  /** Room the 3D pack keeps under it, so that both have the same size. */
+  belowPx: number;
+}) {
+  const packRef = useRef<HTMLDivElement>(null);
+  const packHeight = usePack3DHeight(packRef, belowPx);
+  const picture = (clipPath: string, torn: string) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      {...(packStill(art.front) ?? { src: art.front })}
+      sizes={PACK_STILL_SIZES}
+      alt=""
+      decoding="sync"
+      draggable={false}
+      style={{ clipPath }}
+      className={cn(
+        'absolute inset-0 h-full w-full object-contain transition-all duration-500 ease-in motion-reduce:transition-none',
+        tearing && torn,
+      )}
+    />
+  );
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-6" aria-live="polite">
+      <div
+        ref={packRef}
+        role="img"
+        aria-label={`Opening ${name}, ${total} cards inside`}
+        className={cn('relative', packHeight === null && 'h-[360px] w-56')}
+        style={
+          packHeight === null
+            ? undefined
+            : { height: packHeight, width: Math.round(packHeight * PACK_3D_ASPECT) }
+        }
+      >
+        {picture(`inset(${PICTURE_TEAR} 0 0 0)`, 'translate-y-10 opacity-0')}
+        {picture(
+          `inset(0 0 calc(100% - ${PICTURE_TEAR}) 0)`,
+          '-translate-y-8 translate-x-1/2 rotate-12 opacity-0',
+        )}
+      </div>
+    </div>
+  );
 }
 
 function AutoCutPack({ name, total, tearing }: { name: string; total: number; tearing: boolean }) {
