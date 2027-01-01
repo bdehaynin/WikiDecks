@@ -66,6 +66,28 @@ describe('cards waiting from a first pack', () => {
   });
 });
 
+describe('a mistyped email', () => {
+  it('offers the likely address once the field is left, and takes it in one tap', () => {
+    render(<AuthForm mode="register" />);
+    const email = screen.getByLabelText<HTMLInputElement>('Email');
+    fireEvent.change(email, { target: { value: 'ada@gmial.com' } });
+    expect(screen.queryByText(/did you mean/i)).toBeNull();
+    fireEvent.blur(email);
+    fireEvent.click(screen.getByRole('button', { name: 'Did you mean ada@gmail.com?' }));
+    expect(email.value).toBe('ada@gmail.com');
+    fireEvent.blur(email);
+    expect(screen.queryByText(/did you mean/i)).toBeNull();
+  });
+
+  it('says nothing on the sign-in form', () => {
+    render(<AuthForm mode="login" />);
+    const email = screen.getByLabelText('Email');
+    fireEvent.change(email, { target: { value: 'ada@gmial.com' } });
+    fireEvent.blur(email);
+    expect(screen.queryByText(/did you mean/i)).toBeNull();
+  });
+});
+
 describe('an account request that got no answer', () => {
   function submit() {
     fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);

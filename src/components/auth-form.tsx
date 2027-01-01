@@ -22,6 +22,7 @@ import { getProviders, signIn } from 'next-auth/react';
 import { BOOSTER_CAP } from '@/lib/boosters';
 import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
 import { SELLER } from '@/lib/legal';
+import { likelyEmail } from '@/lib/email-typo';
 import { suspensionMessage } from '@/lib/moderation';
 import { isInAppBrowser } from '@/lib/platform';
 import { markFreshLogin } from '@/lib/pwa';
@@ -152,6 +153,8 @@ export function AuthFormFor({
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
   // Their email has an account: signing in is one tap away.
   const [emailTaken, setEmailTaken] = useState(false);
+  // Looked at once they leave the field: half an address always looks wrong.
+  const [meantEmail, setMeantEmail] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // The email of an account request whose answer never came, or whose sign-in failed: the
   // account may exist, so the next try signs in first instead of saying the email is taken.
@@ -187,6 +190,7 @@ export function AuthFormFor({
     setError(null);
     setFieldErrors({});
     setEmailTaken(false);
+    setMeantEmail(null);
     setTurnstileToken(null);
   }
 
@@ -199,7 +203,10 @@ export function AuthFormFor({
   function edit(field: RegisterField, value: string) {
     ({ email: setEmail, username: setUsername, password: setPassword })[field](value);
     setFieldErrors(({ [field]: _gone, ...others }) => others);
-    if (field === 'email') setEmailTaken(false);
+    if (field === 'email') {
+      setEmailTaken(false);
+      setMeantEmail(null);
+    }
   }
   const botCheckPassed = !isRegister || !isTurnstileConfigured || turnstileToken !== null;
 
@@ -366,8 +373,18 @@ export function AuthFormFor({
           required
           value={email}
           onChange={(value) => edit('email', value)}
+          onBlur={() => setMeantEmail(isRegister ? likelyEmail(email) : null)}
           error={fieldErrors.email}
         />
+        {meantEmail && !emailTaken ? (
+          <button
+            type="button"
+            onClick={() => edit('email', meantEmail)}
+            className="!mt-1 text-left text-xs font-semibold text-ink-accent hover:underline"
+          >
+            Did you mean {meantEmail}?
+          </button>
+        ) : null}
         {emailTaken && onModeChange ? (
           <button
             type="button"
@@ -563,6 +580,7 @@ interface FieldProps {
   type: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   autoComplete: string;
   required?: boolean;
   hint?: string;
@@ -575,6 +593,7 @@ function Field({
   type,
   value,
   onChange,
+  onBlur,
   autoComplete,
   required,
   hint,
@@ -596,6 +615,7 @@ function Field({
         required={required}
         autoComplete={autoComplete}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"

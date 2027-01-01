@@ -761,6 +761,18 @@ export function resendVerificationEmail(): Promise<{
   );
 }
 
+/** Correct an unconfirmed address; the new one gets a confirmation link. */
+export function changeEmail(
+  email: string,
+  password: string,
+): Promise<{ ok: boolean; email: string; sent: boolean }> {
+  return request<{ ok: boolean; email: string; sent: boolean }>('/api/account/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
 export interface TradeUpReward {
   id: string;
   wikiTitle: string;

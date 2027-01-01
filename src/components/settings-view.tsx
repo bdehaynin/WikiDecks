@@ -226,6 +226,7 @@ export function SettingsView() {
   // The account's own name: the session keeps an old one for minutes after a
   // rename on another device, and deleting asks for the exact name.
   const username = account?.username ?? session.user.username;
+  const email = account?.email ?? session.user.email;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -252,7 +253,7 @@ export function SettingsView() {
           Account info
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <ProfileTile label="Email" value={session.user.email} wide />
+          <ProfileTile label="Email" value={email} wide />
           <ProfileTile
             label="Member since"
             value={
@@ -263,7 +264,11 @@ export function SettingsView() {
           />
           <ProfileTile label="Account" value={coins === null ? '-' : isPro ? 'PRO' : 'Free'} />
         </dl>
-        <EmailVerificationNotice verified={account?.emailVerified} />
+        <EmailVerificationNotice
+          verified={account?.emailVerified}
+          email={email}
+          onChanged={() => void getAccount().then(setAccount)}
+        />
         <UsernameEditor
           current={username}
           changedAt={account?.usernameChangedAt}
@@ -272,7 +277,7 @@ export function SettingsView() {
             void getAccount().then(setAccount);
           }}
         />
-        <ChangePassword email={session.user.email} />
+        <ChangePassword key={email} email={email} />
       </section>
 
       <section className="panel grid gap-3 p-5 sm:grid-cols-2 sm:p-6" aria-label="Session">

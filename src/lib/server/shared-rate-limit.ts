@@ -147,6 +147,8 @@ export const passwordResetEmailLimiter = new SharedRateLimiter(
 export const authTokenIpLimiter = new SharedRateLimiter('auth-token-ip', 100, 15 * 60 * 1000);
 /** "Send the verification email again", per account. */
 export const verificationResendLimiter = new SharedRateLimiter('verify-resend', 3, 15 * 60 * 1000);
+/** Correcting a mistyped address, per account: each try checks a password and may send an email. */
+export const emailChangeLimiter = new SharedRateLimiter('email-change', 5, 60 * 60 * 1000);
 
 /** Private messages: roomy for a real conversation, not for flooding someone. */
 export const messageLimiter = new SharedRateLimiter('direct-message', 20, 60 * 1000);
