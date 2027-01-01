@@ -166,6 +166,7 @@ describe('shared recap', () => {
         (slide) => slide.kind === 'stat' && slide.icon === 'deals',
       );
     expect(line({ tradesCompleted: 1 })).toMatchObject({ line: '1 trade.' });
+    expect(line({ tradesCompleted: 1800 })).toMatchObject({ line: '1,800 trades.' });
     expect(line({ auctionsSold: 2 })).toMatchObject({ line: '2 auctions sold.' });
     expect(line({ tradesCompleted: 3, auctionsSold: 1 })).toMatchObject({
       line: '3 trades and 1 auction sold.',

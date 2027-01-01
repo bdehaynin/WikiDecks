@@ -82,6 +82,7 @@ export function OwnedCardPicker({
   forSale = false,
   excludedIds = EMPTY_IDS,
   battle = false,
+  byArticle = false,
   rareOrHigher = false,
   title = 'Choose a card',
   selectedIds,
@@ -98,6 +99,8 @@ export function OwnedCardPicker({
   forSale?: boolean;
   excludedIds?: ReadonlySet<string>;
   battle?: boolean;
+  /** For a photo or a cover any copy will do: one tile an article, without a count. */
+  byArticle?: boolean;
   rareOrHigher?: boolean;
   title?: string;
   /** Copies ticked in a several-card pick. */
@@ -124,7 +127,7 @@ export function OwnedCardPicker({
   const [error, setError] = useState<string | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
   const generation = useRef(0);
-  const stacked = forSale || battle;
+  const stacked = forSale || battle || byArticle;
   const pageSize = stacked ? STACKED_PAGE_SIZE : PAGE_SIZE;
   const [retry, setRetry] = useState(0);
 
@@ -344,7 +347,7 @@ export function OwnedCardPicker({
                     {reason}
                   </span>
                 ) : null}
-                {count > 1 ? (
+                {count > 1 && !byArticle ? (
                   <span
                     data-testid="copy-count"
                     title={`You own ${count} copies`}

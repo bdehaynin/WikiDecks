@@ -180,7 +180,7 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
     label: plural(counts.cardsCollected, 'card collected', 'cards collected'),
     line:
       counts.uniqueOwned > 0
-        ? `${counts.uniqueOwned} different ${plural(counts.uniqueOwned, 'article', 'articles')} in your collection today.`
+        ? `${formatCount(counts.uniqueOwned, 'different article')} in your collection today.`
         : 'Every collection starts with one pack.',
   });
   if (category) {
@@ -220,10 +220,8 @@ export function buildSeasonRecap(counts: RecapCounts): SeasonRecap {
   if (deals > 0) {
     // A kind the player never used is left out, like every other zero in the recap.
     const kinds = [
-      counts.tradesCompleted &&
-        `${counts.tradesCompleted} ${plural(counts.tradesCompleted, 'trade', 'trades')}`,
-      counts.auctionsSold &&
-        `${counts.auctionsSold} ${plural(counts.auctionsSold, 'auction', 'auctions')} sold`,
+      counts.tradesCompleted && formatCount(counts.tradesCompleted, 'trade'),
+      counts.auctionsSold && `${formatCount(counts.auctionsSold, 'auction')} sold`,
     ].filter(Boolean);
     slides.push({
       kind: 'stat',

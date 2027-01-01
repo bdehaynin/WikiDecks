@@ -641,6 +641,7 @@ export function ProfileView({
       {/* ----------------------------------------------------- Photo modals */}
       {isSelf && photoView === 'picker' ? (
         <OwnedCardPicker
+          byArticle
           clearLabel="Remove profile photo"
           onClose={() => setPhotoView(null)}
           busy={isRemoving}

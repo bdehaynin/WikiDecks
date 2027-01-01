@@ -146,6 +146,19 @@ describe('shared owned-card picker', () => {
     expect(select).toHaveBeenCalledWith(expect.objectContaining({ userCardId: 'copy-1' }));
   });
 
+  it('shows one tile an article, without a count, for a photo or a cover', async () => {
+    collection.mockResolvedValue(
+      result([
+        card('a', { id: 'x', displayTitle: 'Same' }),
+        card('b', { id: 'x', displayTitle: 'Same' }),
+      ]),
+    );
+    render(<OwnedCardPicker byArticle onClose={() => {}} onSelect={() => {}} />);
+    await screen.findByRole('button', { name: 'Same' });
+    expect(screen.getAllByRole('button', { name: 'Same' })).toHaveLength(1);
+    expect(screen.queryByTestId('copy-count')).toBeNull();
+  });
+
   it('keeps every copy separate outside of selling and offers card sizes', async () => {
     collection.mockResolvedValue(
       result([

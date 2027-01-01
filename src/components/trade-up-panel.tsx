@@ -404,7 +404,7 @@ export function TradeUpPanel() {
                   type="button"
                   onClick={() => setTier(entry)}
                   aria-pressed={active}
-                  aria-label={`${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} for 1 ${RARITY_LABELS[next]}, ${count} available`}
+                  aria-label={`${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} for 1 ${RARITY_LABELS[next]}, ${formatNumber(count)} available`}
                   className={cn(
                     'flex min-h-11 w-full flex-wrap items-center gap-2 rounded-xl px-3 text-left text-sm ring-1 ring-inset transition-colors',
                     active
