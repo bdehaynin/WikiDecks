@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 
 import { PanelLoading } from '@/components/page-loading';
 import { TradesView } from '@/components/trades-view';
+import { TRADES_PATH } from '@/lib/api-client';
+import { askWithFrameScript } from '@/lib/early-session';
 
 export const metadata: Metadata = {
   title: 'Trades',
@@ -21,6 +23,8 @@ export default function TradesPage() {
         <h1 className="text-2xl font-bold tracking-tight text-ink">Trades</h1>
       </header>
 
+      {/* The trades are on the way while the page's code still loads. */}
+      <script dangerouslySetInnerHTML={{ __html: askWithFrameScript(TRADES_PATH) }} />
       {/* The view reads the address (`?tab=history`), which a static page only has in the browser. */}
       <Suspense fallback={<PanelLoading />}>
         <TradesView />

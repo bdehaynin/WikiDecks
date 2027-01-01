@@ -19,6 +19,7 @@
  */
 
 import { wikipediaArticleUrl } from '@/lib/card-details';
+import { useFirstFew } from '@/lib/first-few';
 import {
   memo,
   startTransition,
@@ -352,6 +353,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
 
   const [gridSize, setGridSize] = useCardGridSize();
   const [auctions, setAuctions] = useState<AuctionListing[]>(kept?.auctions ?? []);
+  const drawnLots = useFirstFew(auctions);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(serverNow);
@@ -1081,7 +1083,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 <CardGridLoading size={gridSize} label="Loading auctions" />
               ) : auctions.length > 0 ? (
                 <ul className={cardGridClassName(gridSize)}>
-                  {auctions.map((auction) => (
+                  {drawnLots.map((auction) => (
                     <li key={auction.id} className={LISTING_TILE} data-lot={auction.id}>
                       <LotFace auction={auction} gridSize={gridSize} onOpen={openLot} />
                       <AuctionMeta auction={auction} now={now} />

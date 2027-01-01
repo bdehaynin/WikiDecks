@@ -23,7 +23,15 @@ function mulberry32(seed: number) {
   };
 }
 
-export function createDefaultCrinkleTexture(size = 512, seed = 1337): THREE.Texture {
+let drawn: HTMLCanvasElement | null = null;
+
+/** The heightmap's picture, the same for every pack: thousands of soft blobs, so it is drawn once. */
+export function crinkleCanvas(): HTMLCanvasElement {
+  drawn ??= drawCrinkle();
+  return drawn;
+}
+
+function drawCrinkle(size = 512, seed = 1337): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -66,7 +74,11 @@ export function createDefaultCrinkleTexture(size = 512, seed = 1337): THREE.Text
     }
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  return canvas;
+}
+
+export function createDefaultCrinkleTexture(): THREE.Texture {
+  const texture = new THREE.CanvasTexture(crinkleCanvas());
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.needsUpdate = true;

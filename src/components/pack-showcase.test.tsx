@@ -26,8 +26,7 @@ vi.mock('./turnstile-widget', () => ({
   useTurnstileChallenge: () => ({ requestTurnstileToken: vi.fn() }),
 }));
 vi.mock('./pack-opener-3d', () => ({
-  loadPackEngine: () => Promise.resolve(),
-  PackOpener3D: () => null,
+  preparePackOpening: () => Promise.resolve(),
 }));
 vi.mock('./booster-reveal', () => ({
   BoosterReveal: ({ onDone }: { onDone: () => void }) => (

@@ -1,6 +1,6 @@
 import { BOOSTERS_PATH } from '@/lib/api-client';
 import { askEarlyScript, askGroupEarlyScript } from '@/lib/early-session';
-import type { GroupedRead } from '@/lib/grouped-requests';
+import { FRAME_READS, type GroupedRead } from '@/lib/grouped-requests';
 import { isRecapSeason } from '@/lib/season-recap';
 import { packShop } from '@/lib/packs/shop';
 
@@ -29,17 +29,7 @@ export const metadata = {
 };
 
 /** The small reads the page and its frame make as soon as the player is known. */
-const FIRST_READS: GroupedRead[] = [
-  'balance',
-  'settings',
-  'tags',
-  'gifts',
-  'steps',
-  'notices',
-  'rewards',
-  'daily',
-  'themes',
-];
+const FIRST_READS: GroupedRead[] = [...FRAME_READS, 'steps', 'daily', 'themes'];
 
 /** The ladder cards are graded on now; null falls back to the fixed one in `lib/cards/rarity`. */
 async function activeRarityThresholds() {

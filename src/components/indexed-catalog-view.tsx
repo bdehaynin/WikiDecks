@@ -1,6 +1,7 @@
 'use client';
 
 import { wikipediaArticleUrl } from '@/lib/card-details';
+import { useFirstFew } from '@/lib/first-few';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, BookOpen, Loader2, Search } from 'lucide-react';
@@ -303,6 +304,7 @@ export function IndexedCatalogView({
   const visibleArticles = hideOwned
     ? articles.filter((article) => !owned.has(article.wikiTitle))
     : articles;
+  const drawnArticles = useFirstFew(visibleArticles);
   const visibleTitles = useMemo(
     () => visibleArticles.map((article) => article.wikiTitle),
     [visibleArticles],
@@ -480,7 +482,7 @@ export function IndexedCatalogView({
         />
       ) : null}
       <ul className={cardGridClassName(gridSize)}>
-        {visibleArticles.map((article) => (
+        {drawnArticles.map((article) => (
           <ArticleTile
             key={article.card?.id ?? article.pageId}
             article={article}

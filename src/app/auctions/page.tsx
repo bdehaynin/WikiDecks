@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 
 import { MarketplaceFromAddress } from '@/components/marketplace-view';
 import { MarketplaceOutline } from '@/components/marketplace-outline';
+import { auctionsPath, FIRST_BOARD_QUERY } from '@/lib/api-client';
+import { askEarlyAtPlainAddressScript } from '@/lib/early-session';
 
 export const metadata: Metadata = {
   title: 'Auction House',
@@ -21,6 +23,12 @@ export default function AuctionsPage() {
         <h1 className="text-2xl font-bold tracking-tight text-ink">Auction House</h1>
       </header>
 
+      {/* The first lots are on the way while the page's code still loads. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: askEarlyAtPlainAddressScript(auctionsPath(FIRST_BOARD_QUERY)),
+        }}
+      />
       <Suspense fallback={<MarketplaceOutline />}>
         <MarketplaceFromAddress />
       </Suspense>

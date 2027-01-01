@@ -22,12 +22,12 @@ import { BOOSTER_REFILL_MS } from '@/lib/boosters';
 import { cn } from '@/lib/cn';
 import { GUEST_PACK_DAYS, type GuestPackState } from '@/lib/guest-pack';
 import type { PackOpening } from '@/lib/packs';
-import { STANDARD_PACK_ART } from '@/lib/packs/pack-art';
+import { packStill, STANDARD_PACK_ART } from '@/lib/packs/pack-art';
 import { countVisit, currentSource } from '@/lib/visit-memory';
 
 import { AuthForm, type AuthMode } from './auth-form';
 import { BoosterReveal } from './booster-reveal';
-import { loadPackEngine } from './pack-opener-3d';
+import { preparePackOpening } from './pack-opener-3d';
 import { PackOpeningStatus } from './pack-opening-status';
 import { WikiCard } from './wiki-card';
 
@@ -90,7 +90,7 @@ function SealedPack({
 
   // The 3D pack is a large download: it starts while the visitor reads.
   useEffect(() => {
-    void loadPackEngine().catch(() => undefined);
+    void preparePackOpening(STANDARD_PACK_ART.front, 5).catch(() => undefined);
   }, []);
 
   async function open() {
@@ -143,7 +143,8 @@ function SealedPack({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={STANDARD_PACK_ART.front}
+          {...packStill(STANDARD_PACK_ART.front)}
+          sizes="225px"
           alt=""
           width={600}
           height={1026}

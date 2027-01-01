@@ -31,6 +31,16 @@ export const GROUPED_READS = {
 
 export type GroupedRead = keyof typeof GROUPED_READS;
 
+/** What the frame around every page reads as soon as the player is known. */
+export const FRAME_READS = [
+  'balance',
+  'settings',
+  'tags',
+  'gifts',
+  'notices',
+  'rewards',
+] as const satisfies readonly GroupedRead[];
+
 const NAMES = Object.keys(GROUPED_READS) as GroupedRead[];
 
 export const groupPath = (names: readonly GroupedRead[]) => `/api/together?read=${names.join(',')}`;

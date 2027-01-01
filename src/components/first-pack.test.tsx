@@ -18,7 +18,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClient>()),
   request,
 }));
-vi.mock('./pack-opener-3d', () => ({ loadPackEngine: () => Promise.resolve() }));
+vi.mock('./pack-opener-3d', () => ({ preparePackOpening: () => Promise.resolve() }));
 vi.mock('./booster-reveal', () => ({
   BoosterReveal: ({ onDone }: { onDone: () => void }) => (
     <button type="button" onClick={onDone}>

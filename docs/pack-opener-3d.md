@@ -113,11 +113,13 @@ and its auto-timer chain automatically, so this never hard-blocks opening a
 pack. To put another pack on the 3D opener too, extend the `is3DEligible`
 check in `PackOpeningExperience` and give `Pack3DStage` that pack's own art.
 
-The pack-selection carousel (`pack-carousel.tsx`'s `PackCover`) also special-cases
-the Standard Booster: instead of the procedural CSS cover every other pack gets,
-it renders the same `<PackOpener3D>` with `interactive={false}` as a static
-thumbnail, so the selection screen shows the identical puffy, crimped, holographic
-render the player is about to open — not a flat crop of the front art.
+The pack-selection carousel (`pack-carousel.tsx`'s `PackPicture`) shows pictures of
+the 3D pack, not live scenes: they never move there, and three WebGL scenes took
+seconds to appear on a phone. `node scripts/pack-art/stills.mjs` draws them with the
+real engine, in the pose a 3D pack starts in, so the 3D pack takes the picture's place
+unnoticed when it is opened. Run it again after changing a pack front, a shader or the
+mesh: a test fails until then. Once the page is idle, `preparePackOpening` fetches
+three.js and the centered pack's art, so the opening starts at the tap.
 
 ## Card artwork loading
 
