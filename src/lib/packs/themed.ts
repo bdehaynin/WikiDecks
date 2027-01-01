@@ -3,13 +3,14 @@
  * ---------------------------------------------------------------------------
  * Collection-themed booster packs.
  *
- * Membership is derived from a versioned Wikipedia category graph lookup.
- * `categories` are the family roots shown for explanation; pack opening
- * draws each card only from its primary pack (`primaryThemedPackKey`), so a
- * card tied between several themes lands in one of them.
+ * The eight broad themes below are retired: the Standard Booster is the only
+ * permanent pack, next to the weekly themes of `rotation.ts`. Cards still
+ * carry their memberships (`themedPackKeys`, `primaryThemedPackKey`), derived
+ * from a versioned Wikipedia category graph lookup; `categories` are the
+ * family roots shown for explanation.
  */
 
-import { rarityRank, type RarityTier } from '../scoring';
+import type { RarityTier } from '../scoring';
 
 export interface ThemedPack {
   /** Stable slug used in `POST /api/packs/open-themed` and PackPurchase rows. */
@@ -59,8 +60,8 @@ function theme(slug: string, name: string, categories: string[], blurb: string):
 }
 
 /**
- * Permanent theme catalogue. Pool sizes are measured from taxonomy v1's
- * category graph assignment and memberships overlap where themes tie.
+ * The eight broad themes, no longer on sale. Memberships come from taxonomy
+ * v1's category graph assignment and overlap where themes tie.
  */
 export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   theme(
@@ -144,13 +145,6 @@ export const CORE_THEMED_PACKS: readonly ThemedPack[] = [
   ),
 ];
 
-/**
- * The broad permanent themes are retired from the shop: the Standard Booster
- * is the only permanent pack, next to the weekly rotating themes
- * (`rotation.ts`). Kept as a switch so the old opening path stays tested.
- */
-export const CORE_THEMED_PACKS_ON_SALE = false;
-
 /** Compatibility export; the rotating themes live in `rotation.ts`. */
 export const FEATURED_THEMED_PACKS: readonly ThemedPack[] = [];
 
@@ -184,37 +178,4 @@ export function filterThemePool<T extends { categories: readonly string[] }>(
   themePack: Pick<ThemedPack, 'categories'>,
 ): T[] {
   return pool.filter((card) => matchesTheme(card.categories, themePack));
-}
-
-/**
- * Deal `count` distinct pool cards in ascending rarity order.
- *
- * Uniform within the theme (no rarity weights - the theme *is* the loot
- * table), drawn without replacement while the pool lasts, then recycling
- * rather than failing: small collections still open full packs. Returns
- * card indexes into the pool, so callers keep their own card type.
- */
-export function dealThemeIndexes(
-  poolSize: number,
-  count: number,
-  getTier: (index: number) => RarityTier,
-  random: () => number,
-): number[] {
-  const take = Math.max(0, Math.floor(count));
-  if (poolSize <= 0 || take === 0) return [];
-  const indexes: number[] = [];
-  const used = new Set<number>();
-  while (indexes.length < take) {
-    const spare = poolSize - used.size;
-    let next: number;
-    if (spare > 0) {
-      const open = Array.from({ length: poolSize }, (_, i) => i).filter((i) => !used.has(i));
-      next = open[Math.min(Math.floor(random() * open.length), open.length - 1)] as number;
-    } else {
-      next = Math.min(Math.floor(random() * poolSize), poolSize - 1);
-    }
-    used.add(next);
-    indexes.push(next);
-  }
-  return indexes.sort((a, b) => rarityRank(getTier(a)) - rarityRank(getTier(b)));
 }

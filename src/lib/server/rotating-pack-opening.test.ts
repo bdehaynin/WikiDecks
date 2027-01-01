@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   pulledCards: vi.fn(),
   transaction: vi.fn(),
   draw: vi.fn(),
+  played: vi.fn(),
+  debited: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => ({
@@ -15,6 +17,7 @@ vi.mock('@/lib/prisma', () => ({
     card: { findMany: mocks.pulledCards },
   },
 }));
+vi.mock('./note-played', () => ({ notePlayed: mocks.played }));
 vi.mock('./rotating-themes', () => ({
   drawRotatingThemeCards: mocks.draw,
   hasOpenedTheme: async () => true,
@@ -60,11 +63,12 @@ beforeEach(() => {
       categories: [],
     })),
   );
+  mocks.debited.mockResolvedValue({ count: 1 });
   mocks.transaction.mockImplementation(async (operation: (tx: unknown) => unknown) =>
     operation({
       $queryRaw: async () => [],
       user: {
-        updateMany: async () => ({ count: 1 }),
+        updateMany: mocks.debited,
         findUnique: async () => ({ coins: 800 }),
       },
       card: { updateMany: async () => ({ count: 5 }) },
@@ -101,5 +105,18 @@ describe('openRotatingPack', () => {
     expect(mocks.pulledCards.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.transaction.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it('counts as having played once the pack is paid for, and not before', async () => {
+    mocks.ownedCopies.mockResolvedValue([]);
+    mocks.pulledCards.mockResolvedValue([]);
+
+    mocks.debited.mockResolvedValue({ count: 0 });
+    expect((await openRotatingPack('player', pack, null)).status).toBe(402);
+    expect(mocks.played).not.toHaveBeenCalled();
+
+    mocks.debited.mockResolvedValue({ count: 1 });
+    expect((await openRotatingPack('player', pack, null)).status).toBe(201);
+    expect(mocks.played).toHaveBeenCalledExactlyOnceWith('player');
   });
 });
