@@ -98,6 +98,8 @@ function normalise(pathname: string): string {
 export async function middleware(request: NextRequest) {
   const pathname = normalise(request.nextUrl.pathname);
   if (isOpenPage(pathname)) return NextResponse.next();
+  // Look-only branch: pages are empty shells, and every answer is made up (`look-script.ts`).
+  if (process.env.VERCEL_ENV !== 'production') return NextResponse.next();
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
 
   if (token !== null) {

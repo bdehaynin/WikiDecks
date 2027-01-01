@@ -12,8 +12,8 @@ import { TranslationGuard } from '@/components/translation-guard';
 
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { EARLY_SESSION_SCRIPT } from '@/lib/early-session';
-import { PAGE_ERRORS_SCRIPT } from '@/lib/page-errors';
 import { siteOrigin } from '@/lib/site';
+import { LOOK_SCRIPT } from '@/lib/look-script';
 import { THEME_SCRIPT } from '@/lib/theme-script';
 
 import { PriceProvider } from '@/components/price-provider';
@@ -107,7 +107,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `${PAGE_ERRORS_SCRIPT};${THEME_SCRIPT};${EARLY_SESSION_SCRIPT}`,
+            __html: `${THEME_SCRIPT};${LOOK_SCRIPT};${EARLY_SESSION_SCRIPT}`,
           }}
         />
       </head>
