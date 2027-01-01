@@ -156,12 +156,20 @@ describe('FriendsView profile links', () => {
 
 describe('FriendsView invite button', () => {
   it('copies the invite link on a computer', async () => {
+    mockedList.mockResolvedValue({
+      inviteCode: 'g1-ab12',
+      friends: [PAL],
+      incoming: [],
+      outgoing: [],
+    } as never);
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     render(<FriendsView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Invite a friend' }));
     await vi.waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
+      expect(writeText).toHaveBeenCalledWith(
+        'http://localhost:3000/profile?userId=u-me&invite=g1-ab12',
+      );
     });
     await vi.waitFor(() => {
       expect(mockedNotify).toHaveBeenCalledWith(

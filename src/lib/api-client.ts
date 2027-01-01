@@ -2067,6 +2067,8 @@ export function cheerFriendMoment(
 }
 
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
+  /** For the player's own invite link. */
+  inviteCode?: string | null;
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
@@ -2078,6 +2080,7 @@ export function listFriends(cursors: FriendListCursors = {}): Promise<{
   }
   const query = params.toString();
   return request<{
+    inviteCode?: string | null;
     friends: FriendView[];
     incoming: FriendRequestView[];
     outgoing: FriendRequestView[];
@@ -2104,13 +2107,14 @@ export async function listAllFriends(): Promise<FriendView[]> {
 /** Ask another player to be friends (reverse pending auto-accepts). */
 export function sendFriendRequest(
   userId: string,
+  invite: string | null = null,
 ): Promise<{ friendshipId: string; status: string; autoAccepted?: boolean }> {
   return request<{ friendshipId: string; status: string; autoAccepted?: boolean }>(
     '/api/friends/request',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId }),
+      body: JSON.stringify(invite ? { userId, invite } : { userId }),
     },
   );
 }

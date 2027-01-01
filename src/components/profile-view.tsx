@@ -82,10 +82,13 @@ export function notifyAvatarChanged(): void {
 export function ProfileView({
   userId,
   initialTab = 'showcase',
+  invite = null,
 }: {
   userId: string | null;
   /** Tab named in the address (`?tab=`). */
   initialTab?: ProfileTab;
+  /** The code of that player's own invite link (`&invite=`). */
+  invite?: string | null;
 }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
@@ -308,6 +311,7 @@ export function ProfileView({
         player={locked.player}
         relationship={locked.relationship}
         signedIn={Boolean(session?.user)}
+        invite={invite}
         onChanged={() => void load()}
       />
     );
@@ -491,6 +495,7 @@ export function ProfileView({
           userId={userId}
           username={profile.user.username}
           isBot={profile.user.isBot === true}
+          invite={invite}
           relationship={relationship}
           contact={contact}
           onBlockedChange={() => void load()}

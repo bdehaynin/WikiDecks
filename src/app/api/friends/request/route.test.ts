@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   blocks: vi.fn(),
   update: vi.fn(),
   create: vi.fn(),
+  move: vi.fn(),
+  count: vi.fn(),
   lock: vi.fn(),
   transaction: vi.fn(),
   attempt: vi.fn(),
@@ -16,7 +18,11 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => mocks.self }));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findUnique: mocks.user }, $transaction: mocks.transaction },
+  prisma: {
+    user: { findUnique: mocks.user },
+    friendship: { count: mocks.count },
+    $transaction: mocks.transaction,
+  },
 }));
 vi.mock('@/lib/server/shared-rate-limit', () => ({
   SharedRateLimiter: class {
@@ -29,13 +35,14 @@ vi.mock('@/lib/server/friend-push', () => ({
   pushFriendAccepted: mocks.accepted,
 }));
 
+import { friendInviteCode } from '@/lib/server/friend-invite';
 import { POST } from './route';
 
-function request(otherId: string) {
+function request(otherId: string, invite?: string | null) {
   return new Request('https://wiki-decks.com/api/friends/request', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ userId: otherId }),
+    body: JSON.stringify({ userId: otherId, invite }),
   });
 }
 
@@ -47,12 +54,20 @@ beforeEach(() => {
   mocks.rows.mockResolvedValue([]);
   mocks.blocks.mockResolvedValue([]);
   mocks.create.mockResolvedValue({ id: 'friendship' });
+  mocks.move.mockResolvedValue({ id: 'mine' });
+  mocks.count.mockResolvedValue(0);
+  vi.stubEnv('NEXTAUTH_SECRET', 'test-secret');
   mocks.update.mockResolvedValue({ count: 1 });
   mocks.transaction.mockImplementation((run) =>
     run({
       $executeRaw: mocks.lock,
       userBlock: { findMany: mocks.blocks },
-      friendship: { findMany: mocks.rows, create: mocks.create, updateMany: mocks.update },
+      friendship: {
+        findMany: mocks.rows,
+        create: mocks.create,
+        update: mocks.move,
+        updateMany: mocks.update,
+      },
     }),
   );
 });
@@ -123,6 +138,55 @@ describe('friend request consent and pair serialization', () => {
     ]);
     expect((await POST(request('b'))).status).toBe(409);
     expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('a friend who comes from an invite link', () => {
+  const byInviter = { requesterId: 'b', addresseeId: 'a', status: 'ACCEPTED' };
+
+  it('becomes a friend at once, and the player who sent the link is told', async () => {
+    const response = await POST(request('b', friendInviteCode('b')));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ status: 'ACCEPTED' });
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: byInviter }));
+    expect(mocks.accepted).toHaveBeenCalledWith('a', 'b');
+    expect(mocks.asked).not.toHaveBeenCalled();
+  });
+
+  it('no longer waits when they had already asked', async () => {
+    mocks.rows.mockResolvedValue([
+      { id: 'mine', requesterId: 'a', addresseeId: 'b', status: 'PENDING' },
+    ]);
+    expect((await POST(request('b', friendInviteCode('b')))).status).toBe(201);
+    expect(mocks.move).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'mine' }, data: expect.objectContaining(byInviter) }),
+    );
+  });
+
+  it('only asks with a code of their own, a used-up day or after a refusal', async () => {
+    const pending = expect.objectContaining({
+      data: { requesterId: 'a', addresseeId: 'b', status: 'PENDING' },
+    });
+    await POST(request('b', friendInviteCode('a')));
+    expect(mocks.create).toHaveBeenLastCalledWith(pending);
+    mocks.count.mockResolvedValue(10);
+    await POST(request('b', friendInviteCode('b')));
+    expect(mocks.create).toHaveBeenLastCalledWith(pending);
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+
+    mocks.count.mockResolvedValue(0);
+    mocks.rows.mockResolvedValue([
+      { id: 'old', requesterId: 'a', addresseeId: 'b', status: 'REJECTED' },
+    ]);
+    const again = await POST(request('b', friendInviteCode('b')));
+    expect(await again.json()).toMatchObject({ status: 'PENDING' });
+    expect(mocks.accepted).not.toHaveBeenCalled();
+  });
+
+  it('stays out while one of them has blocked the other', async () => {
+    mocks.blocks.mockResolvedValue([{ blockerId: 'b' }]);
+    expect((await POST(request('b', friendInviteCode('b')))).status).toBe(403);
     expect(mocks.create).not.toHaveBeenCalled();
   });
 });

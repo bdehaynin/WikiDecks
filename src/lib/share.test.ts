@@ -30,6 +30,12 @@ describe('buildProfileShareUrl', () => {
     );
   });
 
+  it('carries the code of an invitation', () => {
+    expect(buildProfileShareUrl('https://wikidecks.com', 'u-1', 'g1-ab12')).toBe(
+      'https://wikidecks.com/profile?userId=u-1&invite=g1-ab12',
+    );
+  });
+
   it('returns null for unusable inputs', () => {
     expect(buildProfileShareUrl('', 'u-1')).toBeNull();
     expect(buildProfileShareUrl('https://wikidecks.com', '   ')).toBeNull();

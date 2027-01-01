@@ -4,6 +4,7 @@ const tx = vi.hoisted(() => ({
   friendship: {
     findFirst: vi.fn(),
     deleteMany: vi.fn(async () => ({ count: 1 })),
+    updateMany: vi.fn(async () => ({ count: 1 })),
   },
   trade: { updateMany: vi.fn(async () => ({ count: 1 })) },
 }));
@@ -53,5 +54,20 @@ it('never ends a friendship when a request accepted meanwhile is withdrawn', asy
   });
   expect((await remove({ pendingOnly: true })).status).toBe(409);
   expect(tx.friendship.deleteMany).not.toHaveBeenCalled();
+  expect(tx.friendship.updateMany).not.toHaveBeenCalled();
+});
+
+it('keeps an ended friendship as a refused request, so an old invite link does not undo it', async () => {
+  tx.friendship.deleteMany.mockClear();
+  tx.friendship.findFirst.mockResolvedValue({
+    requesterId: 'a',
+    addresseeId: 'b',
+    status: 'ACCEPTED',
+  });
   expect((await remove()).status).toBe(200);
+  expect(tx.friendship.updateMany).toHaveBeenCalledWith({
+    where: { id: 'f', status: 'ACCEPTED' },
+    data: { status: 'REJECTED' },
+  });
+  expect(tx.friendship.deleteMany).not.toHaveBeenCalled();
 });

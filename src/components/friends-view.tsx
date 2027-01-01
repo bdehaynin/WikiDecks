@@ -76,6 +76,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const [incoming, setIncoming] = useState<FriendRequestView[]>(seen?.incoming ?? []);
   const [outgoing, setOutgoing] = useState<FriendRequestView[]>(seen?.outgoing ?? []);
   const [nextCursors, setNextCursors] = useState(seen?.nextCursors ?? EMPTY_NEXT_CURSORS);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState<FriendListKind | null>(null);
   const [isLoading, setIsLoading] = useState(!seen);
   const [query, setQuery] = useState('');
@@ -122,6 +123,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       setFriends(rows.friends);
       setIncoming(rows.incoming);
       setOutgoing(rows.outgoing);
+      setInviteCode(result.inviteCode ?? null);
       setNextCursors(cursors);
       loadedRef.current = true;
       setLoadError(null);
@@ -478,7 +480,9 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                   ? ` (${friends.length}${nextCursors.friends ? '+' : ''})`
                   : null}
               </h2>
-              {friends.length > 0 ? <InviteFriendButton userId={session.user.id} /> : null}
+              {friends.length > 0 ? (
+                <InviteFriendButton userId={session.user.id} code={inviteCode} />
+              ) : null}
             </div>
             {friends.length > 0 ? (
               <ul className="divide-y divide-surface-border last:-mb-2">
@@ -554,7 +558,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 <p className="max-w-xs text-sm text-ink-muted">
                   Trade cards, battle each other and cheer their best pulls.
                 </p>
-                <InviteFriendButton userId={session.user.id} primary />
+                <InviteFriendButton userId={session.user.id} code={inviteCode} primary />
               </div>
             )}
             {nextCursors.friends ? (
@@ -674,15 +678,24 @@ function LoadMoreButton({
 /**
  * Sends the caller's profile link (`/profile?userId=…`): the share sheet on
  * phones, a copied link elsewhere. Someone new gets a free pack from it, then
- * lands on the profile, where Add friend is one tap.
+ * lands on the profile, where Add friend makes them friends at once: the sender
+ * of the link has already said yes.
  */
-function InviteFriendButton({ userId, primary = false }: { userId: string; primary?: boolean }) {
+function InviteFriendButton({
+  userId,
+  code,
+  primary = false,
+}: {
+  userId: string;
+  code: string | null;
+  primary?: boolean;
+}) {
   const { notify } = useToast();
   const [isSharing, setIsSharing] = useState(false);
 
   async function share() {
     if (isSharing) return;
-    const url = buildProfileShareUrl(window.location.origin, userId);
+    const url = buildProfileShareUrl(window.location.origin, userId, code);
     if (!url) {
       notify('Could not build your invite link.');
       return;
