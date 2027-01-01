@@ -47,6 +47,7 @@ import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
+import { ChatCardTile, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
@@ -605,13 +606,20 @@ const GuildMessages = memo(function GuildMessages({
           <span className="text-[11px] tabular-nums text-ink-muted">
             {formatClock(message.createdAt)}
           </span>
-          <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
+          {messageText(message) ? (
+            <p className="whitespace-pre-wrap break-words text-ink-body">{messageText(message)}</p>
+          ) : null}
+          {message.card ? (
+            <div className="mt-1">
+              <ChatCardTile card={message.card} />
+            </div>
+          ) : null}
         </div>
         {message.author.runByGame || !myId || message.author.id === myId ? null : (
           <ReportButton
             title={`Report the message from ${message.author.username}`}
             target={{ context: 'guild_message', messageId: message.id }}
-            quote={message.content}
+            quote={[messageText(message), message.card?.displayTitle].filter(Boolean).join(' ')}
             className={REPORT_ICON}
             iconOnly
           />
@@ -719,9 +727,12 @@ function GuildChat({
     if (atEndRef.current) setUnseen(false);
   }
 
-  async function send(event: React.FormEvent) {
+  function send(event: React.FormEvent) {
     event.preventDefault();
-    const content = draft.trim();
+    void post(draft.trim());
+  }
+
+  async function post(content: string) {
     if (!content || isSending) return;
     setIsSending(true);
     setFeedback(null);
@@ -809,6 +820,11 @@ function GuildChat({
       ) : null}
 
       <form onSubmit={send} className="flex gap-2">
+        <ShowCardButton
+          disabled={isSending}
+          onShow={(content) => void post(content)}
+          className="self-end"
+        />
         <textarea
           rows={1}
           onKeyDown={(event) => {

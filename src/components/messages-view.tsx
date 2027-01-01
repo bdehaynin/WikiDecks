@@ -33,6 +33,7 @@ import {
 } from '@/lib/api-client';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { timeAgo } from '@/lib/friends-feed';
+import { chatPreview } from '@/lib/chat-card';
 import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { announceUnreadMessages } from '@/lib/unread-messages-event';
@@ -42,6 +43,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
 import { ReportButton } from './report-dialog';
+import { ChatCardTile, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { EarlyLink } from './early-link';
@@ -260,7 +262,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-ink-muted">
                       {thread.lastMessage.isMine ? 'You: ' : ''}
-                      {thread.lastMessage.content}
+                      {chatPreview(thread.lastMessage.content, window.location.host)}
                     </span>
                   </span>
                 </button>
@@ -328,16 +330,20 @@ const ThreadMessages = memo(function ThreadMessages({
     <Fragment key={message.id}>
       <ChatDay value={message.createdAt} previous={messages[index - 1]?.createdAt} />
       <div className={cn('max-w-[85%] text-sm', message.isMine ? 'self-end' : 'self-start')}>
-        <p
-          className={cn(
-            'break-words rounded-xl px-3 py-1.5',
-            message.isMine
-              ? 'bg-blue-700 text-white dark:bg-blue-600/80'
-              : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
-          )}
-        >
-          {message.content}
-        </p>
+        {messageText(message) ? (
+          <p
+            className={cn(
+              'break-words rounded-xl px-3 py-1.5',
+              message.card && 'mb-1',
+              message.isMine
+                ? 'bg-blue-700 text-white dark:bg-blue-600/80'
+                : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
+            )}
+          >
+            {messageText(message)}
+          </p>
+        ) : null}
+        {message.card ? <ChatCardTile card={message.card} /> : null}
         <p
           className={cn(
             'mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted',
@@ -466,9 +472,12 @@ function Conversation({
     if (atEndRef.current) setUnseen(false);
   }
 
-  async function send(event: React.FormEvent) {
+  function send(event: React.FormEvent) {
     event.preventDefault();
-    const content = draft.trim();
+    void post(draft.trim());
+  }
+
+  async function post(content: string) {
     if (!content || isSending) return;
     setIsSending(true);
     try {
@@ -586,6 +595,10 @@ function Conversation({
         </p>
       ) : null}
       <form onSubmit={send} className="flex gap-2">
+        <ShowCardButton
+          disabled={isSending || closedReason !== null}
+          onShow={(content) => void post(content)}
+        />
         <input
           type="text"
           value={draft}

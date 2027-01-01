@@ -18,6 +18,7 @@ import { noteServerDate } from '@/lib/server-clock';
 import { AUCTION_ENTERED_EVENT } from '@/lib/notifications';
 import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
+import type { ChatCard } from './chat-card';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
@@ -1581,6 +1582,8 @@ export interface MyGuild {
 export interface GuildChatMessage {
   id: string;
   content: string;
+  /** The card its link shows, when there is one. */
+  card?: ChatCard;
   createdAt: string;
   author: { id: string; username: string; runByGame?: boolean };
 }
@@ -2033,6 +2036,8 @@ export interface FriendRequestView {
 export interface DirectMessageView {
   id: string;
   content: string;
+  /** The card its link shows, when there is one. */
+  card?: ChatCard;
   createdAt: string;
   senderId: string;
   isMine: boolean;

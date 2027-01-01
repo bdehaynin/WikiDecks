@@ -16,7 +16,17 @@ vi.mock('@/lib/api-client', () => ({
   sendDirectMessage: vi.fn(),
 }));
 
-import { getPublicProfile, getThread, listThreads } from '@/lib/api-client';
+vi.mock('next/dynamic', () => ({
+  default:
+    () =>
+    ({ onSelect }: { onSelect: (card: { id: string }) => void }) => (
+      <button type="button" onClick={() => onSelect({ id: 'cmabcdefghijklmnopqrstuvw' })}>
+        Pick the cat
+      </button>
+    ),
+}));
+
+import { getPublicProfile, getThread, listThreads, sendDirectMessage } from '@/lib/api-client';
 import { MessagesView } from './messages-view';
 
 const message = (n: number) => ({
@@ -77,5 +87,31 @@ describe('MessagesView', () => {
     const list = await screen.findByRole('region', { name: 'Conversations' });
     await act(async () => {});
     expect(list.className).toContain('max-lg:hidden');
+  });
+
+  it('shows a card picked from the collection, and keeps the words being typed', async () => {
+    const card = {
+      id: 'cmabcdefghijklmnopqrstuvw',
+      displayTitle: 'Cat',
+      rarity: 'RARE' as const,
+      imageUrl: null,
+      isSensitive: false,
+    };
+    const content = `${window.location.origin}/card/${card.id}`;
+    vi.mocked(sendDirectMessage).mockResolvedValue({
+      message: { ...message(61), content, isMine: true, card },
+    });
+    render(<MessagesView initialWith="ada" />);
+    await act(async () => {});
+    const box = screen.getByLabelText('Message text');
+    fireEvent.change(box, { target: { value: 'Want it?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show a card' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pick the cat' }));
+    await act(async () => {});
+    expect(vi.mocked(sendDirectMessage).mock.calls).toEqual([['ada', content]]);
+    const tile = screen.getByRole('link', { name: /Cat/ });
+    expect(tile.getAttribute('href')).toBe(`/catalog?q=Cat&card=${card.id}`);
+    expect(screen.queryByText(content)).toBeNull();
+    expect((box as HTMLInputElement).value).toBe('Want it?');
   });
 });
