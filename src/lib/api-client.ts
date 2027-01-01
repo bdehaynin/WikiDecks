@@ -1235,7 +1235,7 @@ export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'best';
+  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'budget' | 'best';
   q?: string;
   limit?: number;
   offset?: number;

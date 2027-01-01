@@ -336,7 +336,7 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
-type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest';
+type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest' | 'budget';
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
 /** What Back brings back (see `useKeptPlace`). */
@@ -1072,6 +1072,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       { value: 'recent', label: 'Recently listed', shortLabel: 'Recent' },
                       { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
                       { value: 'highest', label: 'Highest bid', shortLabel: 'Highest' },
+                      { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
                     ]}
                   />
                 </div>
@@ -1117,10 +1118,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </ul>
               ) : error ? (
                 <LoadError message={error} onRetry={refresh} />
-              ) : debouncedSearch.trim() || rarity ? (
+              ) : debouncedSearch.trim() || rarity || sort === 'budget' ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
-                  title="No auctions match"
+                  title={sort === 'budget' ? 'Nothing within your budget' : 'No auctions match'}
                   action={
                     <button
                       type="button"
@@ -1128,6 +1129,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       onClick={() => {
                         setSearch('');
                         setRarity(null);
+                        if (sort === 'budget') setBoardSort('ending');
                       }}
                     >
                       Clear filters
