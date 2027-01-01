@@ -277,6 +277,30 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
   });
 
+  it('searches only the side on screen, and shows the other one whole', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenCalledTimes(1);
+    expect(mockedInventory).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ada' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(mockedCollection).toHaveBeenCalledTimes(2);
+    expect(mockedInventory).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    expect(screen.getByRole('button', { name: 'Grace Hopper' })).toBeTruthy();
+  });
+
   it('sends the picked sides with coin stakes', async () => {
     mockedCreate.mockResolvedValue({ trade: { id: 't-1' } });
     const onCreated = vi.fn();
@@ -504,18 +528,21 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
-    // The partner's side is filtered on the server too, past the first page.
-    expect(mockedInventory).toHaveBeenLastCalledWith(
-      'u-pal',
-      expect.objectContaining({ rarity: 'RARE' }),
-    );
-    expect(rarityChip('Rare').getAttribute('aria-pressed')).toBe('true');
-
     fireEvent.click(rarityChip('All'));
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ rarity: 'RARE' }),
     );
+
+    // The partner's side is filtered on the server too, past the first page.
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    fireEvent.click(rarityChip('Rare'));
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ rarity: 'RARE' }),
+    );
+    expect(rarityChip('Rare').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('filters player tags from the Filter menu, with no Favorites option', async () => {

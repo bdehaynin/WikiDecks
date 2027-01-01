@@ -219,58 +219,79 @@ export function TradeProposalModal({
   // Counts the lists asked for: an older "Load more" must not add to a newer search.
   const listVersion = useRef(0);
 
+  // Filters are emptied when the side changes, so a filtered list only matters on its own side.
+  const shownSide = useRef(tab);
+  shownSide.current = tab;
+
   useEffect(() => {
     let cancelled = false;
     listVersion.current += 1;
-    void Promise.all([
-      getCollection({
+    const tag = filter.startsWith('tag:') ? filter.slice(4) : null;
+    const filtered = debouncedSearch.trim() !== '' || rarity !== null || tag !== null;
+    const reads = (side: 'mine' | 'theirs') => !filtered || shownSide.current === side;
+    const sort = debouncedSearch.trim() ? 'best' : 'date-added';
+
+    async function loadMine() {
+      const collection = await getCollection({
         q: debouncedSearch,
         rarity: rarity ?? undefined,
-        tag: filter.startsWith('tag:') ? filter.slice(4) : null,
-        sort: debouncedSearch.trim() ? 'best' : 'date-added',
+        tag,
+        sort,
         limit: 200,
-      }),
-      getPublicInventory(receiverId, {
+      });
+      if (cancelled) return;
+      const tags = copyTags(
+        collection.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
+      );
+      const entries = collection.cards.map((card) =>
+        toEntry(card, tags.get(card.userCardId) ?? null),
+      );
+      setMine(entries);
+      // A counter-offer starts from the old offer: leave out what can no longer be traded.
+      setSelectedMine((current) => withoutLocked(current, entries));
+      setMineTagOptions(collection.userTags ?? []);
+      setMineTotal(collection.filteredCount ?? collection.totalCount);
+    }
+
+    async function loadTheirs() {
+      const inventory = await getPublicInventory(receiverId, {
         q: debouncedSearch,
         rarity,
-        tag: filter.startsWith('tag:') ? filter.slice(4) : null,
-        sort: debouncedSearch.trim() ? 'best' : 'date-added',
+        tag,
+        sort,
         limit: 200,
-      }),
-    ])
-      .then(([collection, inventory]) => {
-        if (cancelled) return;
-        const mineTags = copyTags(
-          collection.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
-        );
-        const theirsTags = copyTags(
-          inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
-        );
-        const mineEntries = collection.cards.map((card) =>
-          toEntry(card, mineTags.get(card.userCardId) ?? null),
-        );
-        const theirEntries = inventory.cards.map((card) =>
-          toEntry(card, theirsTags.get(card.userCardId) ?? null),
-        );
-        setMine(mineEntries);
-        setTheirs(theirEntries);
-        // A search that fails once must not leave its error over the next one's cards.
-        setFeedback((current) => (current === LOAD_FAILED ? null : current));
-        // A counter-offer starts from the old offer: leave out what can no longer be traded.
-        setSelectedMine((current) => withoutLocked(current, mineEntries));
-        setSelectedTheirs((current) => withoutLocked(current, theirEntries));
-        setMineTagOptions(collection.userTags ?? []);
-        setTheirTagOptions(inventory.userTags ?? []);
-        setMineTotal(collection.filteredCount ?? collection.totalCount);
-        setTheirsTotal(inventory.totalCount);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setMine([]);
-          setTheirs([]);
-          setFeedback(LOAD_FAILED);
-        }
       });
+      if (cancelled) return;
+      const tags = copyTags(
+        inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
+      );
+      const entries = inventory.cards.map((card) =>
+        toEntry(card, tags.get(card.userCardId) ?? null),
+      );
+      setTheirs(entries);
+      setSelectedTheirs((current) => withoutLocked(current, entries));
+      setTheirTagOptions(inventory.userTags ?? []);
+      setTheirsTotal(inventory.totalCount);
+    }
+
+    const attempt = (load: () => Promise<void>, clear: () => void) =>
+      load().then(
+        () => true,
+        () => {
+          if (cancelled) return true;
+          clear();
+          setFeedback(LOAD_FAILED);
+          return false;
+        },
+      );
+    void Promise.all([
+      reads('mine') ? attempt(loadMine, () => setMine([])) : true,
+      reads('theirs') ? attempt(loadTheirs, () => setTheirs([])) : true,
+    ]).then((loaded) => {
+      // A search that fails once must not leave its error over the next one's cards.
+      if (!cancelled && loaded.every(Boolean))
+        setFeedback((current) => (current === LOAD_FAILED ? null : current));
+    });
     return () => {
       cancelled = true;
     };
