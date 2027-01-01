@@ -24,6 +24,7 @@ import {
   Swords,
   Trophy,
   UserRound,
+  UsersRound,
 } from 'lucide-react';
 
 import {
@@ -48,7 +49,7 @@ import { cn } from '@/lib/cn';
 import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
 import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
 import { serverNow } from '@/lib/server-clock';
-import { ONLINE_WINDOW_MS } from '@/lib/social';
+import { friendRecordPhrases, ONLINE_WINDOW_MS, type FriendRecord } from '@/lib/social';
 import { tagTint } from '@/lib/tag-colors';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -133,6 +134,7 @@ export function ProfileView({
   const ownerId = userId ?? session?.user?.id ?? null;
   const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
   const [contact, setContact] = useState<ProfileContact | null>(null);
+  const [record, setRecord] = useState<FriendRecord | null>(null);
   // A profile limited to friends: who it belongs to, for the Add friend card.
   const [locked, setLocked] = useState<{
     player: PrivateProfilePlayer;
@@ -148,6 +150,7 @@ export function ProfileView({
     setProfileTab(parseProfileTab(new URLSearchParams(window.location.search).get('tab')));
     setRelationship(null);
     setContact(null);
+    setRecord(null);
     setLocked(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, initialTab]);
@@ -185,6 +188,7 @@ export function ProfileView({
         setProfile(result.profile);
         setRelationship(result.relationship ?? null);
         setContact(result.contact ?? null);
+        setRecord(result.record ?? null);
       } else {
         const result = await getMyProfile();
         if (id !== loadId.current) return;
@@ -467,6 +471,14 @@ export function ProfileView({
                 </span>
               ))}
           </div>
+        ) : null}
+        {record && relationship === 'friends' ? (
+          <p className="mx-4 flex gap-2 border-t border-surface-border pb-4 pt-3 text-sm text-ink-body sm:mx-5">
+            <UsersRound className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" aria-hidden />
+            <span className="min-w-0 break-words">
+              {friendRecordPhrases(record, profile.user.username).join(' · ')}
+            </span>
+          </p>
         ) : null}
         {visibilityFeedback ? (
           <div

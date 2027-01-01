@@ -15,7 +15,7 @@ import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { mostRead, type ReaderRound } from '@/lib/reader-rounds';
 
-import { StartPlayingLink } from './card-page-actions';
+import { StartPlayingLink } from './start-playing-link';
 import { WikiCard } from './wiki-card';
 
 export function ReaderDuel({ rounds }: { rounds: readonly ReaderRound[] }) {

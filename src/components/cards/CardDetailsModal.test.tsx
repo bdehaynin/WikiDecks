@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_OVERRIDES } from '@/lib/artwork-overrides';
+import { ARTWORK_BLUR_KEY } from '@/lib/settings';
 import { WikiCard } from '@/components/wiki-card';
 import { ShinyCard } from './card-variants';
 import { CardDetailsModal } from './card-details-modal';
@@ -63,8 +64,9 @@ vi.mock('@/lib/api-client', () => {
   };
 });
 
+const auth = vi.hoisted(() => ({ data: null, status: 'unauthenticated' }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: null, status: 'unauthenticated' }),
+  useSession: () => auth,
 }));
 
 vi.mock('next/image', () => ({
@@ -233,6 +235,21 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/SpiritedMichelle/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
   });
+  it('offers a visitor a first pack, never a player or a pack being opened', () => {
+    const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
+    const view = render(<CardDetailsModal card={testCard()} {...props} />);
+    const offer = () => screen.queryByRole('link', { name: 'Open your first pack' });
+    expect(offer()?.getAttribute('href')).toBe('/first-pack');
+    view.rerender(<CardDetailsModal card={testCard()} {...props} packOpening />);
+    expect(offer()).toBeNull();
+    for (const status of ['loading', 'authenticated']) {
+      auth.status = status;
+      view.rerender(<CardDetailsModal card={testCard()} {...props} />);
+      expect(offer()).toBeNull();
+    }
+    auth.status = 'unauthenticated';
+  });
+
   it('leaves the article quality score out: it meant nothing to players', () => {
     render(
       <CardDetailsModal
@@ -461,6 +478,37 @@ describe('CardDetailsModal lead excerpt', () => {
     // Cleared synchronously: card A's text is gone before card B resolves.
     expect(screen.queryByText('Augusta Ada King led early computing work.')).toBeNull();
     expect(await screen.findByText('Grace Hopper lead paragraph.')).toBeTruthy();
+  });
+
+  it('shows another random card covered again, and keeps the place on its button', async () => {
+    window.localStorage.setItem(ARTWORK_BLUR_KEY, 'on');
+    const onAnother = vi.fn();
+    const shown = (id: string) => (
+      <CardDetailsModal
+        card={testCard({
+          id,
+          displayTitle: id,
+          isSensitive: true,
+          imageUrl: 'https://x.test/a.jpg',
+        })}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+        onAnother={onAnother}
+      />
+    );
+    const { rerender } = render(shown('First'));
+    fireEvent.click(await screen.findByTitle(/reveal this artwork/i));
+    expect(await screen.findByTitle(/blur this artwork again/i)).toBeTruthy();
+    const another = screen.getByRole('button', { name: 'Another one' });
+    another.focus();
+    fireEvent.click(another);
+    expect(onAnother).toHaveBeenCalledTimes(1);
+    rerender(shown('Second'));
+    expect(screen.queryByTitle(/blur this artwork again/i)).toBeNull();
+    expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
+    expect(document.activeElement).toBe(another);
   });
 });
 

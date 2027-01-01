@@ -42,6 +42,8 @@ interface AuthFormProps {
   onModeChange?: (mode: AuthMode) => void;
   /** Cards from a first pack opened without an account, waiting for a new one. */
   guestCards?: number;
+  /** The player whose link brought them here. */
+  inviter?: string | null;
 }
 
 /**
@@ -123,6 +125,7 @@ export function AuthFormFor({
   mode,
   onModeChange,
   guestCards,
+  inviter,
   address: searchParams,
 }: AuthFormProps & { address: Pick<URLSearchParams, 'get'> }) {
   const wanted = safeCallbackUrl(searchParams.get('callbackUrl'));
@@ -352,7 +355,7 @@ export function AuthFormFor({
         <p className="mt-1 text-sm text-ink-muted">
           {guestCards
             ? `Your ${guestCards} cards go to this account, and ${BOOSTER_CAP - 1} more packs are ready to open.`
-            : (inviteLine(callbackUrl) ??
+            : (inviteLine(callbackUrl, inviter) ??
               'New accounts start with 10 packs. Earn WikiCoins through play.')}
         </p>
       ) : reason ? (
