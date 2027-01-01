@@ -813,20 +813,20 @@ export function CollectionView() {
       {/* ------------------------------------------------------------ Summary */}
       <div
         className={cn(
-          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:flex-nowrap',
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 lg:flex-nowrap',
           ownsNothing && 'hidden',
         )}
       >
         {data === null ? (
           // As tall as the statistics that take its place, so nothing below moves.
-          <p className="text-sm text-ink-muted max-sm:w-full max-sm:text-xs sm:max-lg:min-h-[3.75rem] lg:min-h-10">
+          <p className="text-sm text-ink-muted max-lg:w-full max-sm:text-xs sm:min-h-10">
             {error ? null : 'Loading your collection…'}
           </p>
         ) : ownsNothing ? null : (
           <CollectionOrganizer stats={data.stats} onChanged={() => void reload()} />
         )}
 
-        <div className="flex shrink-0 items-center gap-2 text-sm max-sm:w-full max-sm:flex-wrap">
+        <div className="flex shrink-0 items-center gap-2 text-sm max-lg:w-full max-lg:flex-wrap">
           <div className="relative" ref={cleanupRef}>
             <button
               type="button"
@@ -893,7 +893,7 @@ export function CollectionView() {
             {multiSelect ? 'Exit selection' : 'Select multiple'}
           </button>
           {/* Card size stays in reach beside the actions, outside the filters. */}
-          <div className="ml-auto sm:ml-1">
+          <div className="ml-auto lg:ml-1">
             <CardGridSizeControl size={gridSize} onChange={setGridSize} />
           </div>
         </div>
