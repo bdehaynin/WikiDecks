@@ -72,7 +72,6 @@ function pendingTrade() {
           userId: 'u-sender',
           cardId: 'card-a',
           isFavorite: false,
-          card: { id: 'card-a', rarity: 'RARE' },
         },
       },
       {
@@ -83,9 +82,12 @@ function pendingTrade() {
           userId: 'u-me',
           cardId: 'card-b',
           isFavorite: false,
-          card: { id: 'card-b', rarity: 'RARE' },
         },
       },
+    ],
+    articles: [
+      { side: 'SENDER', card: { id: 'card-a', rarity: 'RARE' } },
+      { side: 'RECEIVER', card: { id: 'card-b', rarity: 'RARE' } },
     ],
   } as never;
 }
@@ -439,13 +441,13 @@ describe('pending offer limits', () => {
 
 describe('daily gift limit', () => {
   const coins = (senderCoins: number) =>
-    ({ ...(pendingTrade() as object), senderCoins, offeredCards: [] }) as never;
+    ({ ...(pendingTrade() as object), senderCoins, offeredCards: [], articles: [] }) as never;
   const given = (senderCoins: number) => ({
     senderId: 'u-sender',
     receiverId: 'someone',
     senderCoins,
     receiverCoins: 0,
-    offeredCards: [],
+    articles: [],
   });
 
   beforeEach(() => {
@@ -528,9 +530,9 @@ describe('listTrades', () => {
       receiverCoins: 0,
       createdAt: new Date('2026-12-18T00:00:00Z'),
       resolvedAt: null,
-      offeredCards: [
-        { userCardId: `${id}-s`, side: 'SENDER', userCard: { card: card(`${id}-card-s`) } },
-        { userCardId: `${id}-r`, side: 'RECEIVER', userCard: { card: card(`${id}-card-r`) } },
+      articles: [
+        { userCardId: `${id}-s`, side: 'SENDER', isShiny: true, card: card(`${id}-card-s`) },
+        { userCardId: `${id}-r`, side: 'RECEIVER', isShiny: false, card: card(`${id}-card-r`) },
       ],
     };
   }
@@ -562,21 +564,5 @@ describe('listTrades', () => {
       onWishlist: true,
     });
     expect(outgoing.find((slot) => slot.side === 'SENDER')?.forYou).toBeUndefined();
-  });
-
-  it('still lists an offer when one of its cards was discarded during the read', async () => {
-    mockedStamp.mockResolvedValue({ count: 0 });
-    const offer = row('in', 'u-pal', 'u-me');
-    offer.offeredCards[1] = { ...offer.offeredCards[1]!, userCard: null as never };
-    vi.mocked(prisma.trade.findMany)
-      .mockResolvedValueOnce([offer] as never)
-      .mockResolvedValueOnce([] as never)
-      .mockResolvedValueOnce([] as never);
-    vi.mocked(prisma.userCard.groupBy).mockResolvedValue([] as never);
-    vi.mocked(prisma.profileWishlist.findMany).mockResolvedValue([] as never);
-
-    const result = await listTrades('u-me');
-
-    expect(result.incoming[0]!.offeredCards.map((slot) => slot.userCardId)).toEqual(['in-s']);
   });
 });
