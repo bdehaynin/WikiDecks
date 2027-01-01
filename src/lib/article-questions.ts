@@ -31,6 +31,7 @@ import {
   SPORTS,
   SWAPPED_SPORTS,
   TEAM_SPORTS,
+  US_NETWORKS,
   US_STATES,
   WARS,
   WORKS,
@@ -897,6 +898,42 @@ function warQuestion(facts: Facts): Draft | null {
 const COLLEGE_SEASON =
   /^(\d{4})(?:–\d+)? (.+?) (?:men's |women's )?(?:football|basketball|baseball|ice hockey|soccer|lacrosse|softball|volleyball) season$/;
 
+/** "CBS" but not "CBS Studios", "FX" but not "FXX", and never the word "max". */
+const networkName = (names: readonly string[]) =>
+  `(?<name>${names.map(escapeRegExp).join('|')})(?![\\p{L}\\d+]| (?:All Access|Max|Family|Studios|Television|Productions|Entertainment|News|Signature))`;
+
+/** "Friends season 4": its title tells all but who showed it. Asked when the text names only one. */
+function seasonNetworkQuestion(facts: Facts): Draft | null {
+  const { article, everything, random } = facts;
+  if (!/ season \d+$/.test(article.title)) return null;
+  const american = (article.categories ?? []).some((name) =>
+    /^\d{4} American (?:\w+ )?television seasons$/.test(name),
+  );
+  // A Japanese series was first shown in Japan, whoever brought it to America.
+  if (!american || mentions(everything, 'Japanese')) return null;
+  const named = US_NETWORKS.filter((names) =>
+    new RegExp(`(?:^|[^\\p{L}\\d])${networkName(names)}`, 'u').test(everything),
+  );
+  if (named.length !== 1) return null;
+  const answer = named[0]![0];
+  // In the sentence that says this season was shown, not in one about an older one.
+  const shown = new RegExp(
+    `\\b(?:aired|airs|airing|premiered|debuted|broadcast|began|commenced|shown)\\b[^.]{0,120}\\bon (?:the )?(?:[\\w-]+ ){0,3}${networkName(named[0]!)}`,
+    'u',
+  );
+  if (!shown.test(everything) || mentions(article.title, answer)) return null;
+  return {
+    kind: 'network',
+    prompt: `Which channel or service first showed ${article.title}?`,
+    answer,
+    wrong: shuffled(US_NETWORKS, random)
+      .map(([name]) => name)
+      .filter((name) => name !== answer)
+      .slice(0, 3),
+    reveals: [answer],
+  };
+}
+
 /** "2012 TCU Horned Frogs football team": its title tells all but the conference it played in. */
 function conferenceQuestion(facts: Facts): Draft | null {
   const { article, random } = facts;
@@ -1371,6 +1408,7 @@ const LIVES = /\b(?:people|births|deaths|alumni|burials|emigrants|descent)\b/i;
 const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   warQuestion,
   conferenceQuestion,
+  seasonNetworkQuestion,
   natureQuestion,
   originQuestion,
   regionQuestion,

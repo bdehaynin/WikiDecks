@@ -711,4 +711,33 @@ describe('mistakes found on real cards', () => {
     });
     expect(alone.map((q) => q.id)).not.toContain('article-conference');
   });
+
+  it('asks a TV season who first showed it, when the text names one channel only', () => {
+    const asked = (title: string, snippet: string) =>
+      all({
+        title,
+        snippet,
+        description: 'Season of television series',
+        categories: ['2004 American television seasons'],
+      }).filter((q) => q.id === 'article-network');
+    const friends = asked(
+      'Friends season 10',
+      'The tenth and final season of the American television sitcom Friends aired on NBC from September 25, 2003 to May 6, 2004.',
+    );
+    expect(friends.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of friends) {
+      expect(prompt).toBe('Which channel or service first showed Friends season 10?');
+      expect(options[answerIndex]).toBe('NBC');
+    }
+    // It moved from one channel to the other: the older one is no answer.
+    expect(
+      asked(
+        'One Tree Hill season 9',
+        'The ninth season premiered on January 11, 2012. The series aired on The WB before it moved to the CW.',
+      ),
+    ).toEqual([]);
+    expect(
+      asked('Picard season 2', 'The second season was produced by CBS Studios and aired in 2022.'),
+    ).toEqual([]);
+  });
 });
