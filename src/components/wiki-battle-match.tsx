@@ -923,6 +923,8 @@ function DefenseQuiz({
             {question.prompt}
           </p>
           <QuizOptions
+            // New buttons for each question, or the last right answer's green fades out on this one.
+            key={question.id}
             options={question.options}
             chosen={answered && answered.submitted >= 0 ? answered.submitted : null}
             correct={answered?.correctOption}
