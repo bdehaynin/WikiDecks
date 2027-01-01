@@ -13,6 +13,9 @@ import {
   partyCode,
   partyEligible,
   partyPoints,
+  PARTY_REACTIONS,
+  PARTY_REACTIONS_MAX_PLAYERS,
+  reactInParty,
   playerToMove,
   publicBattle,
   publicParty,
@@ -285,6 +288,29 @@ describe('reference group rules', () => {
     expect(state.phase).toBe('finished');
     expect(state.endsAt).toBeNull();
     expect(state.players[0]!.score).toBe(20);
+  });
+  it('takes one reaction a player to the answer on screen, and forgets them at the next question', () => {
+    const state = party();
+    expect(reactInParty(state, 'p0', 0, 1)).toBe(false); // the question is still open
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS);
+    expect(publicParty(state, 'p0').reactions).toEqual({});
+    expect(reactInParty(state, 'p0', 0, 1)).toBe(true);
+    expect(reactInParty(state, 'p0', 0, 2)).toBe(true);
+    expect(reactInParty(state, 'p1', 0, 2)).toBe(true);
+    expect(reactInParty(state, 'p1', 0, PARTY_REACTIONS.length)).toBe(false);
+    expect(reactInParty(state, 'p1', 1, 0)).toBe(false);
+    expect(publicParty(state, 'p1').reactions).toEqual({ p0: 2, p1: 2 });
+    expect(publicParty(state, 'outsider').reactions).toBeNull();
+    advanceParty(state, state.endsAt!);
+    expect(state.reactions).toBeUndefined();
+    expect(publicParty(state, 'p0').reactions).toBeNull();
+  });
+  it('has no reactions in a crowd', () => {
+    const state = party(PARTY_REACTIONS_MAX_PLAYERS + 1);
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS);
+    expect(state.phase).toBe('reveal');
+    expect(publicParty(state, 'p0').reactions).toBeNull();
+    expect(reactInParty(state, 'p0', 0, 0)).toBe(false);
   });
   it('catches up overdue games without giving new time to disconnected clients', () => {
     const state = party();

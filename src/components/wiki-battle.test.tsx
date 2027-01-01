@@ -355,6 +355,27 @@ describe('battle player experience', () => {
     await screen.findByText(/Answer saved/);
     expect(updateParty).toHaveBeenCalledTimes(1);
   });
+  it('lets players react to the answer, each one beside their name', async () => {
+    party.phase = 'reveal';
+    party.endsAt = Date.now() + 5000;
+    party.reveal = { correctOption: 0, counts: [0, 0, 0, 0], answeredTotal: 0, points: 0 };
+    party.reactions = { [party.players[0]!.id]: 0 };
+    vi.mocked(updateParty).mockImplementation(async (_code, action) => {
+      if (action.action === 'react') party.reactions = { ...party.reactions, b: action.reaction };
+      return partyView();
+    });
+    render(<WikiBattleParty code="ABC234" />);
+    const laugh = await screen.findByRole('button', { name: 'Laugh, 1' });
+    expect(screen.getAllByRole('img', { name: 'Laugh' })).toHaveLength(1);
+    fireEvent.click(laugh);
+    expect(updateParty).toHaveBeenCalledWith('ABC234', { action: 'react', index: 0, reaction: 0 });
+    // Shown as sent at once, then beside your own name too.
+    const pressed = screen.getByRole('button', { name: 'Laugh, 2' });
+    expect(pressed.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(pressed);
+    await waitFor(() => expect(screen.getAllByRole('img', { name: 'Laugh' })).toHaveLength(2));
+    expect(updateParty).toHaveBeenCalledTimes(1);
+  });
   it('asks for the result right when the question closes, without waiting for the next poll', async () => {
     const draw = vi.spyOn(Math, 'random').mockReturnValue(0);
     // Closes 0.3 s from now, its time for late answers included; the next poll is 2 s away.
