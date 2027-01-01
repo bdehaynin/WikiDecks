@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import {
   recapStats,
   sharedRecapHeading,
@@ -202,13 +203,14 @@ function AboutWikiDecks() {
         ))}
       </ul>
       <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-        <Link href="/register" className="btn-primary flex-1 justify-center">
-          Start your own collection
+        <Link href={GUEST_PACK_PATH} prefetch={false} className="btn-primary flex-1 justify-center">
+          Open your first pack
         </Link>
         <Link href="/catalog" className="btn-ghost flex-1 justify-center">
           Browse the cards
         </Link>
       </div>
+      <p className="text-center text-sm text-ink-muted sm:text-left">No account needed.</p>
     </section>
   );
 }

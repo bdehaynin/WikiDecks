@@ -117,7 +117,7 @@ export function ReaderDuel({ rounds }: { rounds: readonly ReaderRound[] }) {
       </div>
 
       {/* Keeps its height, so nothing moves under the finger after a tap. */}
-      <div className="mt-5 flex min-h-[3.25rem] items-center justify-center">
+      <div className="mt-5 flex min-h-[4.75rem] items-center justify-center">
         {!answered ? (
           <div className="flex gap-1.5" aria-hidden>
             {rounds.map((_, dot) => (

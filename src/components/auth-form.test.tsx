@@ -109,6 +109,27 @@ describe('an account request that got no answer', () => {
   });
 });
 
+describe('an email that already has an account', () => {
+  it('leads to signing in with it', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json(
+        { error: 'An account with that email already exists.', field: 'email' },
+        { status: 409 },
+      ),
+    );
+    const change = vi.fn();
+    render(<AuthForm mode="register" onModeChange={change} />);
+    const email = screen.getByLabelText(/email/i);
+    fireEvent.change(email, { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'ada' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
+    fireEvent.submit(email.closest('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with this email' }));
+    expect(change).toHaveBeenCalledWith('login');
+    expect(document.activeElement).toBe(email);
+  });
+});
+
 describe('a suspended account', () => {
   it('reads why and until when after the right password, and how to answer', async () => {
     signIn.mockResolvedValue({ error: `SUSPENDED.cheating.${Date.UTC(2027, 0, 5, 12)}` });

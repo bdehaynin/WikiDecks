@@ -109,6 +109,8 @@ export function AuthFormFor({
       : suspendedLine(searchParams.get('error')),
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<RegisterField, string>>>({});
+  // Their email has an account: signing in is one tap away.
+  const [emailTaken, setEmailTaken] = useState(false);
   const [pending, setPending] = useState(false);
   // The email of an account request whose answer never came, or whose sign-in failed: the
   // account may exist, so the next try signs in first instead of saying the email is taken.
@@ -143,6 +145,7 @@ export function AuthFormFor({
     setShownMode(mode);
     setError(null);
     setFieldErrors({});
+    setEmailTaken(false);
     setTurnstileToken(null);
   }
 
@@ -182,6 +185,7 @@ export function AuthFormFor({
     // A typo is caught here, before the single-use security check is spent.
     const wrong = isRegister ? registerErrors({ email, username, password }) : {};
     setFieldErrors(wrong);
+    setEmailTaken(false);
     const firstWrong = Object.keys(wrong)[0];
     if (firstWrong) {
       document.getElementById(firstWrong)?.focus();
@@ -230,6 +234,8 @@ export function AuthFormFor({
           const message = data.error ?? 'Could not create your account.';
           if (data.field === 'email' || data.field === 'username' || data.field === 'password') {
             setFieldErrors({ [data.field]: message });
+            setEmailTaken(data.field === 'email' && response.status === 409);
+            document.getElementById(data.field)?.focus();
           } else {
             setError(message);
           }
@@ -306,6 +312,15 @@ export function AuthFormFor({
           onChange={setEmail}
           error={fieldErrors.email}
         />
+        {emailTaken && onModeChange ? (
+          <button
+            type="button"
+            onClick={() => onModeChange('login')}
+            className="!mt-1 text-xs font-semibold text-ink-accent hover:underline"
+          >
+            Sign in with this email
+          </button>
+        ) : null}
 
         {isRegister ? (
           <Field
@@ -510,7 +525,7 @@ function Field({
         autoComplete={autoComplete}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className="w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 aria-[invalid=true]:border-red-500"
       />
       {error ? (
@@ -518,7 +533,9 @@ function Field({
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>
+        <p id={`${id}-hint`} className="mt-1 text-xs text-ink-muted">
+          {hint}
+        </p>
       ) : null}
     </div>
   );
