@@ -169,6 +169,33 @@ describe('SearchPalette', () => {
     expect(pushed).toEqual([`/catalog?q=${encodeURIComponent('東京')}`]);
   });
 
+  it('reads the sets once while it is open, and again the next time', async () => {
+    openPalette();
+    for (const word of ['zzz-one', 'zzz-two']) {
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: word } });
+      expect(await screen.findByText(`No matches for “${word}”.`)).toBeTruthy();
+    }
+    expect(mockedCatalogue).toHaveBeenCalledTimes(2);
+    expect(mockedSets).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    act(() => {
+      window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT));
+    });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-three' } });
+    expect(await screen.findByText('No matches for “zzz-three”.')).toBeTruthy();
+    expect(mockedSets).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for the sets again after a read that failed', async () => {
+    mockedSets.mockRejectedValueOnce(new Error('offline'));
+    openPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-one' } });
+    expect(await screen.findByText('No matches for “zzz-one”.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-two' } });
+    expect(await screen.findByText('No matches for “zzz-two”.')).toBeTruthy();
+    expect(mockedSets).toHaveBeenCalledTimes(2);
+  });
+
   it('reports empty results and closes on Escape', async () => {
     openPalette();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-no-match' } });

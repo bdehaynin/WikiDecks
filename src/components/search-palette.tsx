@@ -62,6 +62,8 @@ export function SearchPalette() {
   /** The text the suggestions on screen answer. */
   const [answered, setAnswered] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  /** Every set at once, whatever is typed: read once each time the search opens. */
+  const allSets = useRef<ReturnType<typeof listCollectionSets> | null>(null);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -100,6 +102,7 @@ export function SearchPalette() {
     if (!open) {
       setQuery('');
       setActive(0);
+      allSets.current = null;
       return;
     }
     const opener = document.activeElement;
@@ -121,10 +124,15 @@ export function SearchPalette() {
     let cancelled = false;
     setIsSearching(true);
     setActive(0);
+    const reading = (allSets.current ??= listCollectionSets());
+    reading.catch(() => {
+      // The next word typed asks again.
+      if (allSets.current === reading) allSets.current = null;
+    });
     void Promise.allSettled([
       searchPlayers(debounced),
       getCatalogue({ q: debounced, sort: 'best', limit: MAX_PER_SECTION, suggest: false }),
-      listCollectionSets(),
+      reading,
     ]).then(([players, catalogue, sets]) => {
       if (cancelled) return;
       // A part that failed shows nothing: Enter would open an answer to the previous search.
