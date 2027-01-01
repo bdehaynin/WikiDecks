@@ -54,6 +54,17 @@ describe('SettingsView', () => {
     expect(screen.queryByRole('link', { name: /full shop/i })).toBeNull();
   });
 
+  it('hides the email in streaming mode', () => {
+    render(<SettingsView />);
+    expect(screen.getByText('g@example.com')).toBeTruthy();
+    cleanup();
+    window.localStorage.setItem('wikidecks:streaming', 'on');
+    render(<SettingsView />);
+    expect(screen.queryByText(/g@example/)).toBeNull();
+    expect(screen.getByText('Hidden')).toBeTruthy();
+    window.localStorage.clear();
+  });
+
   it('opens the WikiCoins history from the store', async () => {
     render(<SettingsView />);
     fireEvent.click(screen.getByRole('button', { name: 'Your history' }));

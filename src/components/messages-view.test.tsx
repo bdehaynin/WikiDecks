@@ -86,6 +86,19 @@ describe('MessagesView', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps every message off the screen in streaming mode until one is opened', async () => {
+    window.localStorage.setItem('wikidecks:streaming', 'on');
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    render(<MessagesView initialWith={null} />);
+    expect(await screen.findByText('Message hidden')).toBeTruthy();
+    expect(screen.queryByText(/Message 60/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Conversation with Ada' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Ada/ }));
+    expect(await screen.findByText('Message 60')).toBeTruthy();
+    window.localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
   it('loads earlier messages until there are none left', async () => {
     render(<MessagesView initialWith="ada" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Load earlier' }));

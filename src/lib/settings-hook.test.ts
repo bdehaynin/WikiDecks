@@ -10,7 +10,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ARTWORK_BLUR_KEY, SOUND_KEY, useArtworkBlur, useSoundEnabled } from './settings';
+import {
+  ARTWORK_BLUR_KEY,
+  SOUND_KEY,
+  useArtworkBlur,
+  useSoundEnabled,
+  useStreamingMode,
+} from './settings';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -31,6 +37,16 @@ it('synchronizes sound settings across mounted consumers and other tabs', () => 
   });
   expect(first.result.current[0]).toBe(true);
   expect(second.result.current[0]).toBe(true);
+});
+
+it('keeps streaming mode off until the player turns it on, everywhere at once', () => {
+  const settings = renderHook(() => useStreamingMode());
+  const auctions = renderHook(() => useStreamingMode());
+  expect(auctions.result.current[0]).toBe(false);
+  act(() => settings.result.current[1](true));
+  expect(auctions.result.current[0]).toBe(true);
+  act(() => settings.result.current[1](false));
+  expect(auctions.result.current[0]).toBe(false);
 });
 
 describe('useArtworkBlur', () => {

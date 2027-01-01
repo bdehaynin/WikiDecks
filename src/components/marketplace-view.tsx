@@ -99,6 +99,7 @@ import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { NOTICES_DUE_EVENT } from '@/lib/notifications';
+import { useStreamingMode } from '@/lib/settings';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useLotStream, type LotUpdate } from '@/lib/use-lot-stream';
 import { useSearchSort } from '@/lib/use-search-sort';
@@ -1369,6 +1370,12 @@ const LotFace = memo(function LotFace({
 const LISTING_TILE =
   'flex flex-col gap-2 rounded-2xl border border-surface-border bg-[var(--panel)] p-2 shadow-sm';
 
+/** The bidder's own limit, which viewers of a stream must not read: they could bid right up to it. */
+function AutomaticBid({ max }: { max: number }) {
+  const [streaming] = useStreamingMode();
+  return <>{streaming ? 'Automatic bid on' : `Automatic bid up to ${formatNumber(max)}`}</>;
+}
+
 /**
  * Where the viewer stands on a lot they bid on: in the lead, or who leads
  * instead. Nothing for lots they never bid on.
@@ -1742,7 +1749,9 @@ function LiveBidsSection({
                   </p>
                 )}
                 {bid.myMaxBid ? (
-                  <p className="text-ink-muted">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
+                  <p className="text-ink-muted">
+                    <AutomaticBid max={bid.myMaxBid} />
+                  </p>
                 ) : null}
               </div>
             </li>
@@ -2015,6 +2024,7 @@ function AuctionPage({
   const minimum = minNextBid({ startingBid: auction.startingBid, currentBid: auction.currentBid });
   const [amount, setAmount] = useState(String(minimum));
   const [maxBid, setMaxBid] = useState('');
+  const [streaming] = useStreamingMode();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -2401,7 +2411,7 @@ function AuctionPage({
             {!isClosed ? <BidStanding auction={auction} className="text-sm" /> : null}
             {!isClosed && auction.myMaxBid ? (
               <p className="text-sm text-ink-muted">
-                Automatic bid up to {formatNumber(auction.myMaxBid)}
+                <AutomaticBid max={auction.myMaxBid} />
               </p>
             ) : null}
           </div>
@@ -2530,6 +2540,8 @@ function AuctionPage({
                       className={cn(
                         'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
                         NO_SPINNER,
+                        // Dots instead of digits, for viewers of a stream.
+                        streaming && '[-webkit-text-security:disc]',
                       )}
                     />
                     {auction.isHighestBidder ? (

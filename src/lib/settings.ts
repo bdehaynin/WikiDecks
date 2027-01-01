@@ -1,8 +1,8 @@
 /**
  * lib/settings.ts
  * ---------------------------------------------------------------------------
- * Player preferences mirrored in localStorage: pack sounds, artwork blur and
- * seasonal decorations.
+ * Player preferences mirrored in localStorage: pack sounds, artwork blur,
+ * streaming mode and seasonal decorations.
  *
  * Sound is account-backed for signed-in users; localStorage keeps the
  * immediate UI/audio state and signed-out default. The parse helpers degrade
@@ -10,7 +10,7 @@
  * mismatches.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { SEASONAL_THEME_KEY } from './seasons';
 
@@ -18,6 +18,8 @@ export const SOUND_KEY = 'wikidecks:sound';
 export const SOUND_CHANGED_EVENT = 'wikidecks:sound-changed';
 export const ARTWORK_BLUR_KEY = 'wikidecks:artwork-blur';
 export const BLOCKED_WORDS_KEY = 'wikidecks:blocked-words';
+export const STREAMING_KEY = 'wikidecks:streaming';
+const STREAMING_CHANGED_EVENT = 'wikidecks:streaming-changed';
 const CONTENT_CHANGED_EVENT = 'wikidecks:content-changed';
 let soundPreferenceVersion = 0;
 
@@ -83,6 +85,33 @@ export function useSoundEnabled(): [boolean, (next: boolean) => void] {
     window.dispatchEvent(new Event(SOUND_CHANGED_EVENT));
   }, []);
   return [enabled, set];
+}
+
+function subscribeStreaming(onChange: () => void): () => void {
+  window.addEventListener('storage', onChange);
+  window.addEventListener(STREAMING_CHANGED_EVENT, onChange);
+  return () => {
+    window.removeEventListener('storage', onChange);
+    window.removeEventListener(STREAMING_CHANGED_EVENT, onChange);
+  };
+}
+
+/**
+ * Streaming mode, off by default and kept on this device: it hides what viewers should not read
+ * (email, maximum bids, first lines of messages). On while the page starts up, so that nothing
+ * private shows even for a moment.
+ */
+export function useStreamingMode(): [boolean, (next: boolean) => void] {
+  const on = useSyncExternalStore(
+    subscribeStreaming,
+    () => readKey(STREAMING_KEY) === 'on',
+    () => true,
+  );
+  const set = useCallback((next: boolean) => {
+    writeKey(STREAMING_KEY, next ? 'on' : 'off');
+    window.dispatchEvent(new Event(STREAMING_CHANGED_EVENT));
+  }, []);
+  return [on, set];
 }
 
 /** Blur card artwork (photosensitivity / moderation comfort). On by default. */
