@@ -2,10 +2,12 @@ import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
+import { botsEnabledFlag } from '@/lib/bots';
 import { BATTLE_VICTORY_POINTS, guildWeek } from '@/lib/guilds';
 import {
   QUEST_BONUS_COINS,
   QUEST_BONUS_ID,
+  WIN_BATTLES_WITHOUT_QUICK_MATCH,
   canClaimQuest,
   questCoins,
   weeklyQuests,
@@ -97,11 +99,13 @@ export interface WeeklyQuestView extends QuestDefinition {
 /** This week's quests with the player's progress, for the page. */
 export async function weeklyQuestBoard(userId: string, now = Date.now()) {
   const state = await questState(prisma, userId, now);
+  const quickMatch = botsEnabledFlag(process.env.BOTS_ENABLED);
   const quests: WeeklyQuestView[] = state.quests.map((q) => {
     const claimed = state.claimed.includes(q.id);
     // A paid quest stays done, even if the new friend leaves the next day.
     const progress = claimed ? q.goal : Math.min(q.goal, state.progress[q.id] ?? 0);
-    return { ...q, progress, done: progress >= q.goal, claimed };
+    const hint = q.id === 'win_battles' && !quickMatch ? WIN_BATTLES_WITHOUT_QUICK_MATCH : q.hint;
+    return { ...q, hint, progress, done: progress >= q.goal, claimed };
   });
   return {
     weekKey: state.week.key,
