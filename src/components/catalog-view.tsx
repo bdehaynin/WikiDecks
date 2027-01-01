@@ -406,7 +406,7 @@ export function CatalogView({
           </ul>
           <p className="text-center text-xs text-ink-muted">
             Showing {formatNumber(visibleCards.length)} of {formatNumber(totalCount)}
-            {totalCapped ? '+' : ''} matching cards
+            {totalCapped ? '+' : ''} matching {totalCount === 1 ? 'card' : 'cards'}
             {hideOwned && visibleCards.length < cards.length
               ? ` (${formatNumber(cards.length - visibleCards.length)} owned hidden)`
               : ''}

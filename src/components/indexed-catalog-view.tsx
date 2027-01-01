@@ -494,10 +494,10 @@ export function IndexedCatalogView({
           />
         ))}
       </ul>
-      {page ? (
+      {page && page.totalCount > 0 ? (
         <p className="text-center text-sm text-ink-muted">
           Showing {formatNumber(visibleArticles.length)} of {formatNumber(page.totalCount)}
-          {page.totalCountCapped ? '+' : ''} articles
+          {page.totalCountCapped ? '+' : ''} {page.totalCount === 1 ? 'article' : 'articles'}
           {hideOwned && visibleArticles.length < articles.length
             ? ` (${formatNumber(articles.length - visibleArticles.length)} owned hidden)`
             : ''}

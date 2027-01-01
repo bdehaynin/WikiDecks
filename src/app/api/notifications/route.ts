@@ -26,7 +26,7 @@ import { readTurnStates } from '@/lib/server/battle-turns';
 import { markSeen } from '@/lib/server/presence';
 import { withRelated } from '@/lib/server/with-related';
 import { owesMove } from '@/lib/wiki-battle';
-import { COUNTER_NOTE, offerContents, tradeBrought, tradeOutcome } from '@/lib/trades';
+import { COUNTER_NOTE, offerContents, offerLine, tradeBrought, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -509,7 +509,10 @@ export async function GET(request: Request) {
         id: `trade:${trade.id}`,
         kind: 'trade_offer',
         title: `Trade offer from ${trade.sender.username}`,
-        detail: `They give ${offerContents(theirCards, trade.senderCoins)} for ${offerContents(myCards, trade.receiverCoins)} of yours.`,
+        detail: offerLine(
+          offerContents(theirCards, trade.senderCoins),
+          offerContents(myCards, trade.receiverCoins),
+        ),
         href: '/trades',
         createdAt: trade.createdAt.toISOString(),
       });

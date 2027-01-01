@@ -17,6 +17,21 @@ it('reads phone quotes and spaces as Wikipedia writes them', () => {
   expect(typedText(null)).toBe('');
 });
 
+it.each([
+  ['https://en.wikipedia.org/wiki/New_York_City', 'New York City'],
+  ['https://en.m.wikipedia.org/wiki/Beyonc%C3%A9#Career', 'Beyonc\u00E9'],
+  ['en.wikipedia.org/wiki/AC/DC?action=raw', 'AC/DC'],
+  ['https://en.wikipedia.org/w/index.php?title=Mount_Fuji&oldid=1', 'Mount Fuji'],
+  ['https://en.wikipedia.org/wiki/100%', '100%'],
+  ['wikipedia.org', 'wikipedia.org'],
+])('reads the address %s as its article', (address, title) => {
+  expect(typedText(address)).toBe(title);
+});
+
+it('drops letters nobody sees from copied text', () => {
+  expect(typedText('\u200Bja\u00ADpan\uFEFF')).toBe('japan');
+});
+
 it('lets a dash of any length match', () => {
   expect(cardSearch('Spider-Man')).toBe('Spider_Man');
   expect(cardSearch('Games \u2013 Men\u2019s')).toBe("Games _ Men's");

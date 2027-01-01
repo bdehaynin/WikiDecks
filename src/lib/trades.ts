@@ -325,6 +325,13 @@ export function offerContents(cardCount: number, coins: number): string {
   return parts.length > 0 ? parts.join(' and ') : 'nothing';
 }
 
+/** An offer on one line, for the player who got it. */
+export function offerLine(give: string, ask: string): string {
+  if (ask === 'nothing') return `A gift for you: ${give}.`;
+  if (give === 'nothing') return `They ask for ${ask} and give nothing back.`;
+  return `They give ${give} for ${ask} of yours.`;
+}
+
 /** What an accepted offer brought its sender, by name while the names fit on a line. */
 export function tradeBrought(titles: string[], coins: number): string {
   if (titles.length === 0 && coins === 0) return 'See it in your trade history.';
