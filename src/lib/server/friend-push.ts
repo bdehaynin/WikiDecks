@@ -16,6 +16,8 @@ import { prisma } from '@/lib/prisma';
 import { offerContents, TRADE_ACCEPTED, TRADE_PENDING, TRADE_REJECTED } from '@/lib/trades';
 
 import { afterResponse } from './after-response';
+import { challengeAlertLimiter } from './shared-rate-limit';
+import { areFriends } from './social';
 import { sendWebPush } from './web-push';
 
 async function usernameOf(userId: string): Promise<string | null> {
@@ -168,6 +170,21 @@ export async function pushTradeAnswer(tradeId: string): Promise<void> {
   });
 }
 
+/** A friend waits in a group battle: told even while older messages are unread. */
+async function rangForParty(fromId: string, toId: string, code: string): Promise<boolean> {
+  if (!(await areFriends(fromId, toId))) return false;
+  if (!(await challengeAlertLimiter.attempt(`party:${fromId}:${toId}`)).allowed) return false;
+  const name = await usernameOf(fromId);
+  if (!name) return false;
+  await sendWebPush(toId, {
+    title: `${name} invites you to a group battle`,
+    body: 'Join before the game starts.',
+    url: `/battle/group/${code}`,
+    tag: `party-invite:${fromId}`,
+  });
+  return true;
+}
+
 /** Somebody who read or wrote here this lately is still in the conversation. */
 const CHATTING_MS = 5 * 60_000;
 
@@ -180,9 +197,12 @@ export async function pushMessage(message: {
   id: string;
   senderId: string;
   receiverId: string;
+  /** The group battle it invites to. */
+  partyCode?: string;
 }): Promise<void> {
   await afterResponse('friend-push/message', async () => {
-    const { id, senderId, receiverId } = message;
+    const { id, senderId, receiverId, partyCode } = message;
+    if (partyCode && (await rangForParty(senderId, receiverId, partyCode))) return;
     const latest = {
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true, readAt: true },

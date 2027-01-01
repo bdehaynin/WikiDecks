@@ -47,7 +47,7 @@ import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
-import { ChatCardTile, messageText, ShowCardButton } from './chat-card';
+import { messageShows, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
@@ -609,11 +609,7 @@ const GuildMessages = memo(function GuildMessages({
           {messageText(message) ? (
             <p className="whitespace-pre-wrap break-words text-ink-body">{messageText(message)}</p>
           ) : null}
-          {message.card ? (
-            <div className="mt-1">
-              <ChatCardTile card={message.card} />
-            </div>
-          ) : null}
+          {messageShows(message) ? <div className="mt-1">{messageShows(message)}</div> : null}
         </div>
         {message.author.runByGame || !myId || message.author.id === myId ? null : (
           <ReportButton

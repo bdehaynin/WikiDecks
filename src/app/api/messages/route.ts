@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { messageLimiter } from '@/lib/server/shared-rate-limit';
 import { prisma } from '@/lib/prisma';
+import { partyInviteIn } from '@/lib/chat-card';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
 import { withChatCards } from '@/lib/server/chat-cards';
 import { pushMessage } from '@/lib/server/friend-push';
@@ -147,7 +148,13 @@ export async function POST(request: Request) {
       data: { senderId: userId, receiverId, content: parsed.content },
       select: { id: true, content: true, createdAt: true, senderId: true },
     });
-    await pushMessage({ id: message.id, senderId: userId, receiverId });
+    const host = new URL(request.url).host;
+    await pushMessage({
+      id: message.id,
+      senderId: userId,
+      receiverId,
+      partyCode: partyInviteIn(message.content, host)?.code,
+    });
     const [shown] = await withChatCards(
       [
         {
@@ -158,7 +165,7 @@ export async function POST(request: Request) {
           isMine: true,
         },
       ],
-      new URL(request.url).host,
+      host,
     );
     return NextResponse.json({ message: shown }, { status: 201 });
   } catch (error) {

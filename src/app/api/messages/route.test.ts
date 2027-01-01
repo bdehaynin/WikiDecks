@@ -125,6 +125,11 @@ describe('POST /api/messages', () => {
     expect(pushMessage).toHaveBeenCalledWith({ id: 'm-new', senderId: 'me', receiverId: 'pal' });
   });
 
+  it('says which group battle a message invites to', async () => {
+    await send('http://localhost/battle/group/ABC234');
+    expect(pushMessage).toHaveBeenCalledWith(expect.objectContaining({ partyCode: 'ABC234' }));
+  });
+
   it('keeps nothing from a player who sends too fast', async () => {
     vi.mocked(messageLimiter.attempt).mockResolvedValue({ allowed: false } as never);
     expect((await send('Hi')).status).toBe(429);
