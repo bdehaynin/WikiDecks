@@ -37,6 +37,20 @@ describe('SeasonalDecorations', () => {
     expect(screen.queryByTestId('holiday-decorations')).toBeNull();
   });
 
+  it.each([
+    ['valentine', new Date(2027, 1, 12, 12), '.season-heart'],
+    ['blossom', new Date(2027, 2, 28, 12), '.season-flower'],
+  ])('dresses the page for %s, without the snow and its lights', async (id, date, ornament) => {
+    vi.setSystemTime(date);
+    let container!: HTMLElement;
+    await act(async () => {
+      container = render(<SeasonalDecorations />).container;
+    });
+    expect(screen.getByTestId(`${id}-decorations`).className).toContain('pointer-events-none');
+    expect(container.querySelector(ornament)).not.toBeNull();
+    expect(container.querySelector('.holiday-bulb, .holiday-snowbank')).toBeNull();
+  });
+
   it('shows nothing when turned off on this device', async () => {
     vi.setSystemTime(new Date(2026, 11, 16, 12));
     window.localStorage.setItem(SEASONAL_THEME_KEY, 'off');
@@ -66,6 +80,15 @@ describe('SeasonalThemeSwitch', () => {
     expect(screen.queryByTestId('holiday-decorations')).toBeNull();
     await act(async () => toggle.click());
     expect(screen.getByTestId('holiday-decorations')).toBeTruthy();
+  });
+
+  it('takes the name of the season that runs', async () => {
+    vi.setSystemTime(new Date(2027, 2, 28, 12));
+    const { SeasonalThemeSwitch } = await import('./settings-account-controls');
+    await act(async () => {
+      render(<SeasonalThemeSwitch />);
+    });
+    expect(screen.getByRole('switch', { name: 'Cherry blossom theme' })).toBeTruthy();
   });
 
   it('is hidden outside the season', async () => {

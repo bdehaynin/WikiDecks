@@ -34,6 +34,28 @@ describe('activeSeason', () => {
     expect(activeSeason(day(2026, 7, 1))).toBeNull();
   });
 
+  it('runs hearts up to Valentine’s Day and petals in early spring', () => {
+    expect(activeSeason(day(2027, 2, 7))).toBeNull();
+    expect(activeSeason(day(2027, 2, 14))?.id).toBe('valentine');
+    expect(activeSeason(day(2027, 2, 15))).toBeNull();
+    expect(activeSeason(day(2027, 3, 20))?.id).toBe('blossom');
+    expect(activeSeason(day(2027, 4, 10))?.id).toBe('blossom');
+    expect(activeSeason(day(2027, 4, 11))).toBeNull();
+  });
+
+  it('never runs two seasons on one day, and each text names its last day', () => {
+    for (let n = 0; n < 366; n += 1) {
+      const date = new Date(2028, 0, 1 + n, 12);
+      const running = SEASONS.filter((season) => isWithinDateWindow(date, season.window));
+      expect(running.length, date.toDateString()).toBeLessThanOrEqual(1);
+    }
+    for (const { description, window } of SEASONS) {
+      const last = new Date(2028, window.end.month - 1, window.end.day, 12);
+      const words = last.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+      expect(description).toContain(`until ${words}.`);
+    }
+  });
+
   it('every season has a valid window', () => {
     for (const season of SEASONS) {
       for (const md of [season.window.start, season.window.end]) {

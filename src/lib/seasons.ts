@@ -31,7 +31,7 @@ export interface Season {
   window: DateWindow;
 }
 
-export type SeasonId = 'holidays';
+export type SeasonId = 'holidays' | 'valentine' | 'blossom';
 
 /**
  * Seasons with their own decorations, first match wins. To add one, add an
@@ -45,6 +45,18 @@ export const SEASONS: readonly Season[] = [
     label: 'Holiday theme',
     description: 'Snow and lights until January 6.',
     window: { start: { month: 12, day: 1 }, end: { month: 1, day: 6 } },
+  },
+  {
+    id: 'valentine',
+    label: 'Valentine’s theme',
+    description: 'Hearts until February 14.',
+    window: { start: { month: 2, day: 8 }, end: { month: 2, day: 14 } },
+  },
+  {
+    id: 'blossom',
+    label: 'Cherry blossom theme',
+    description: 'Petals until April 10.',
+    window: { start: { month: 3, day: 20 }, end: { month: 4, day: 10 } },
   },
 ];
 

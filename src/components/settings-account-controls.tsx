@@ -1,7 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Download, EyeOff, Loader2, Lock, Mail, Moon, Snowflake, Sun, X } from 'lucide-react';
+import {
+  Bell,
+  Download,
+  EyeOff,
+  Flower2,
+  Heart,
+  Loader2,
+  Lock,
+  Mail,
+  Moon,
+  Snowflake,
+  Sun,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   ApiError,
   errorMessage,
@@ -20,6 +34,7 @@ import {
   type EmailPreferenceKey,
   type EmailPreferences,
 } from '@/lib/email-preferences';
+import type { SeasonId } from '@/lib/seasons';
 import { useArtworkBlur, useBlockedWords, useSeasonalThemeEnabled } from '@/lib/settings';
 import { disableWebPush, enableWebPush, getWebPushState, type WebPushState } from '@/lib/web-push';
 import { isStandaloneDisplay, OPEN_INSTALL_PROMPT_EVENT } from '@/lib/pwa';
@@ -627,6 +642,12 @@ export function AppearanceSwitch() {
   );
 }
 
+const SEASON_ICONS: Record<SeasonId, { Icon: LucideIcon; tint: string }> = {
+  holidays: { Icon: Snowflake, tint: 'text-sky-400' },
+  valentine: { Icon: Heart, tint: 'text-rose-400' },
+  blossom: { Icon: Flower2, tint: 'text-pink-400' },
+};
+
 /**
  * Seasonal decorations switch, shown only while a season runs (outside one
  * there is nothing to turn off). Device-only, like dark mode.
@@ -635,10 +656,11 @@ export function SeasonalThemeSwitch() {
   const season = useActiveSeason();
   const [enabled, setEnabled] = useSeasonalThemeEnabled();
   if (!season) return null;
+  const { Icon, tint } = SEASON_ICONS[season.id];
   return (
     <div className="flex items-center justify-between gap-3 text-sm text-ink-body">
       <span className="inline-flex flex-wrap items-center gap-x-2">
-        <Snowflake className="h-4 w-4 text-sky-400" aria-hidden />
+        <Icon className={`h-4 w-4 ${tint}`} aria-hidden />
         {season.label}
         <span className="block w-full pl-6 text-xs text-ink-muted">
           {season.description} Saved on this device.

@@ -15,7 +15,7 @@ import { Check, Gift, Loader2, Search } from 'lucide-react';
 
 import { errorMessage, listAllFriends, startCheckout, type FriendView } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
-import { activeSeason } from '@/lib/seasons';
+import { activeSeason, type SeasonId } from '@/lib/seasons';
 import {
   getProGiftOption,
   giftDiscountPercent,
@@ -29,6 +29,18 @@ import { PRO_CTA, PRO_PILL } from './gift-art';
 import { ModalShell } from './modal-shell';
 import { usePrices, usePurchaseLock } from './price-provider';
 import { UserAvatar } from './user-avatar';
+
+const GIFT_NOTE_IDEAS: Record<SeasonId, string> = {
+  holidays: 'Happy holidays!',
+  valentine: 'Happy Valentine’s Day!',
+  blossom: 'Happy spring!',
+};
+
+/** The example in the empty note field, in the season's words while one runs. */
+export function giftNoteIdea(date: Date): string {
+  const season = activeSeason(date);
+  return season ? GIFT_NOTE_IDEAS[season.id] : 'Enjoy!';
+}
 
 export function GiftProModal({
   onClose,
@@ -235,7 +247,7 @@ export function GiftProModal({
           onChange={(event) =>
             setNote(Array.from(event.target.value).slice(0, PRO_GIFT_NOTE_MAX).join(''))
           }
-          placeholder={activeSeason(new Date()) ? 'Happy holidays!' : 'Enjoy!'}
+          placeholder={giftNoteIdea(new Date())}
           className="w-full rounded-xl border border-[var(--border)] bg-[var(--well)] px-3 py-2 text-sm text-ink outline-none [box-shadow:var(--shadow-well)] placeholder:text-ink-muted focus:border-amber-500/60"
         />
       </label>
