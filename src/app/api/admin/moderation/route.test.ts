@@ -6,12 +6,14 @@ const mocks = vi.hoisted(() => ({
   lift: vi.fn(),
   dismiss: vi.fn(),
   remove: vi.fn(),
+  feedback: vi.fn(),
 }));
 vi.mock('@/lib/server/moderators', () => ({ currentModerator: mocks.moderator }));
 vi.mock('@/lib/server/reports', () => ({
   dismissReport: mocks.dismiss,
   removeReported: mocks.remove,
 }));
+vi.mock('@/lib/server/feedback', () => ({ closeFeedback: mocks.feedback }));
 vi.mock('@/lib/server/suspensions', () => ({
   suspendPlayer: mocks.suspend,
   liftSuspension: mocks.lift,
@@ -37,6 +39,7 @@ beforeEach(() => {
   mocks.lift.mockResolvedValue('ok');
   mocks.dismiss.mockResolvedValue(true);
   mocks.remove.mockResolvedValue('ok');
+  mocks.feedback.mockResolvedValue(true);
 });
 
 it('does not exist for anyone but a moderator', async () => {
@@ -46,10 +49,11 @@ it('does not exist for anyone but a moderator', async () => {
     { action: 'lift', userId: 'u2' },
     { action: 'remove', reportId: 'r1' },
     { action: 'dismiss', reportId: 'r1' },
+    { action: 'close_feedback', feedbackId: 'f1' },
   ]) {
     expect(await send(body)).toBe(404);
   }
-  for (const act of [mocks.suspend, mocks.lift, mocks.remove, mocks.dismiss]) {
+  for (const act of [mocks.suspend, mocks.lift, mocks.remove, mocks.dismiss, mocks.feedback]) {
     expect(act).not.toHaveBeenCalled();
   }
 });
@@ -80,4 +84,11 @@ it('lifts, removes and dismisses, and says when there is nothing left to do', as
   expect(await send({ action: 'remove', reportId: 'r1' })).toBe(409);
   expect(await send({ action: 'dismiss', reportId: 'r1' })).toBe(409);
   expect(await send({ action: 'explode' })).toBe(400);
+});
+
+it('marks feedback as done, once', async () => {
+  expect(await send({ action: 'close_feedback', feedbackId: 'f1' })).toBe(200);
+  expect(mocks.feedback).toHaveBeenCalledExactlyOnceWith('f1');
+  mocks.feedback.mockResolvedValue(false);
+  expect(await send({ action: 'close_feedback', feedbackId: 'f1' })).toBe(409);
 });
