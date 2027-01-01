@@ -36,6 +36,7 @@ import { registerAttemptLimiter, registerLimiter } from '@/lib/server/shared-rat
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { hashPassword } from '@/lib/auth/password';
 import { sendVerificationEmail } from '@/lib/server/account-emails';
+import { afterResponse } from '@/lib/server/after-response';
 import { claimGuestPack } from '@/lib/server/guest-pack-claim';
 import { registerErrors } from '@/lib/register-input';
 import { DIRECT, validSource } from '@/lib/visit-source';
@@ -155,16 +156,9 @@ export async function POST(request: Request) {
     // The pack they opened before signing up, if there was one. Never fails the signup.
     await claimGuestPack(user.id, guestPackTokenFromHeader(request.headers.get('cookie')));
 
-    // Confirmation email: a failure here never fails the signup; the player
-    // can send another link from Settings.
-    try {
-      await sendVerificationEmail(user, request.url);
-    } catch (error) {
-      console.error(
-        '[auth/register] verification email failed:',
-        error instanceof Error ? error.message : error,
-      );
-    }
+    // Confirmation email: the player does not wait for it, and a failure never
+    // fails the signup. They can send another link from Settings.
+    await afterResponse('auth/register/email', () => sendVerificationEmail(user, request.url));
 
     return NextResponse.json({ user }, { status: 201 });
   } catch (error) {
