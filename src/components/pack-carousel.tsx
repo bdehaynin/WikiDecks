@@ -705,7 +705,7 @@ export function PackShowcase(prepared: {
     const look = async () => {
       // Another pack was opened since: its cards would be taken for the lost one's.
       if (found || openingsStarted.current !== openingsBefore) return;
-      const { cards } = await getCollection({ sort: 'date-added', limit: 1 });
+      const { cards } = await getCollection({ sort: 'date-added', limit: 1, facets: false });
       // A few seconds of slack, since the two clocks can differ.
       if (
         found ||
