@@ -599,7 +599,7 @@ describe('TradeProposalModal', () => {
     );
   });
 
-  it('shows only the cards the player does not have, on the partner side', async () => {
+  it('filters to duplicates on one side, to cards the player does not have on the other', async () => {
     render(
       <TradeProposalModal
         receiverId="u-pal"
@@ -611,7 +611,12 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
     fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
     expect(screen.queryByRole('option', { name: "Cards you don't have" })).toBeNull();
-    fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
+    // Their own side offers what they can give without losing a card.
+    fireEvent.click(screen.getByRole('option', { name: 'Duplicates' }));
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ duplicatesOnly: true, tag: null }),
+    );
 
     fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
     await act(async () => {});

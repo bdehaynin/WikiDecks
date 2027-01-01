@@ -233,7 +233,9 @@ export function TradeProposalModal({
     listVersion.current += 1;
     const tag = filter.startsWith('tag:') ? filter.slice(4) : null;
     const missing = filter === 'missing';
-    const filtered = debouncedSearch.trim() !== '' || rarity !== null || tag !== null || missing;
+    const duplicatesOnly = filter === 'duplicates';
+    const filtered =
+      debouncedSearch.trim() !== '' || rarity !== null || tag !== null || missing || duplicatesOnly;
     const reads = (side: 'mine' | 'theirs') => !filtered || shownSide.current === side;
     const sort = debouncedSearch.trim() ? 'best' : 'date-added';
 
@@ -242,6 +244,7 @@ export function TradeProposalModal({
         q: debouncedSearch,
         rarity: rarity ?? undefined,
         tag,
+        duplicatesOnly,
         sort,
         limit: 200,
       });
@@ -325,6 +328,7 @@ export function TradeProposalModal({
           q: debouncedSearch,
           rarity: rarity ?? undefined,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+          duplicatesOnly: filter === 'duplicates',
           sort: debouncedSearch.trim() ? 'best' : 'date-added',
           limit: 200,
           offset: current.length,
@@ -694,9 +698,9 @@ export function TradeProposalModal({
                   className="min-w-28 max-w-[11rem]"
                   options={[
                     { value: '', label: 'All cards' },
-                    ...(tab === 'theirs'
-                      ? [{ value: 'missing', label: "Cards you don't have" }]
-                      : []),
+                    tab === 'mine'
+                      ? { value: 'duplicates', label: 'Duplicates' }
+                      : { value: 'missing', label: "Cards you don't have" },
                     ...(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => ({
                       value: `tag:${tag}`,
                       label: tag,
