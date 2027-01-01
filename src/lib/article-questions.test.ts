@@ -688,4 +688,27 @@ describe('mistakes found on real cards', () => {
     expect(compound.length).toBeGreaterThan(0);
     for (const { options } of compound) expect(options).not.toContain('Human hormone');
   });
+
+  it('asks a college season for its conference, among those of its time', () => {
+    const asked = all({
+      title: '2012 TCU Horned Frogs football team',
+      description: 'American college football season',
+      snippet: 'The 2012 TCU Horned Frogs football team represented Texas Christian University.',
+      categories: ['2012 Big 12 Conference football season', 'TCU Horned Frogs football seasons'],
+    }).filter((q) => q.id === 'article-conference');
+    expect(asked.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of asked) {
+      expect(prompt).toBe('Which conference did the 2012 TCU Horned Frogs football team play in?');
+      expect(options[answerIndex]).toBe('Big 12 Conference');
+      expect(options).not.toContain('Big Eight Conference');
+    }
+    // Independent teams played in none.
+    const alone = all({
+      title: '1917 Army Cadets football team',
+      description: 'American college football season',
+      snippet: 'The 1917 Army Cadets football team represented the United States Military Academy.',
+      categories: ['1917 college football season'],
+    });
+    expect(alone.map((q) => q.id)).not.toContain('article-conference');
+  });
 });

@@ -19,6 +19,7 @@ import {
   CATEGORY_FACTS,
   CATEGORY_PLACES,
   CITY_GROUPS,
+  COLLEGE_CONFERENCES,
   COUNTRIES,
   COUNTRY_ALIASES,
   FEATURES,
@@ -847,7 +848,7 @@ function warQuestion(facts: Facts): Draft | null {
     return null;
   if (
     !mentions(
-      facts.firstSentence
+      `${facts.firstSentence} ${facts.description}`
         .replace(/First World War/g, 'World War I')
         .replace(/Second World War/g, 'World War II'),
       war[0],
@@ -892,6 +893,38 @@ function warQuestion(facts: Facts): Draft | null {
 // ---------------------------------------------------------------------------
 // What the categories state
 // ---------------------------------------------------------------------------
+
+const COLLEGE_SEASON =
+  /^(\d{4})(?:–\d+)? (.+?) (?:men's |women's )?(?:football|basketball|baseball|ice hockey|soccer|lacrosse|softball|volleyball) season$/;
+
+/** "2012 TCU Horned Frogs football team": its title tells all but the conference it played in. */
+function conferenceQuestion(facts: Facts): Draft | null {
+  const { article, random } = facts;
+  if (!/^\d{4}(?:–\d+)? (?!All-).+ team$/.test(article.title)) return null;
+  const played = (article.categories ?? [])
+    .map((name) => COLLEGE_SEASON.exec(name))
+    .filter((match) => match !== null)
+    .filter(([, , name]) => COLLEGE_CONFERENCES.some(([known]) => known === name));
+  if (played.length !== 1) return null;
+  const year = Number(played[0]![1]);
+  const answer = played[0]![2]!;
+  if (sharesWord(article.title, answer.replace(/ (?:Athletic )?(?:Conference|League)$/, '')))
+    return null;
+  const wrong = COLLEGE_CONFERENCES.filter(
+    ([name, first, last]) =>
+      name !== answer &&
+      first <= year &&
+      year <= last &&
+      !mentions(facts.everything, name.replace(/ (?:Conference|League)$/, '')),
+  ).map(([name]) => name);
+  return {
+    kind: 'conference',
+    prompt: `Which conference did the ${article.title} play in?`,
+    answer,
+    wrong: shuffled(wrong, random).slice(0, 3),
+    reveals: [answer],
+  };
+}
 
 const withoutBrackets = (text: string) => text.replace(/\s*\([^)]*\)/g, '').trim();
 
@@ -1337,6 +1370,7 @@ const LIVES = /\b(?:people|births|deaths|alumni|burials|emigrants|descent)\b/i;
 
 const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   warQuestion,
+  conferenceQuestion,
   natureQuestion,
   originQuestion,
   regionQuestion,
