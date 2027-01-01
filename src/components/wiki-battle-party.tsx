@@ -20,7 +20,7 @@ import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import type { PartyView } from '@/lib/wiki-battle';
+import { partyMovesOnIn, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { partyResult } from '@/lib/party-result';
@@ -49,6 +49,9 @@ const LOBBY_WAIT_MS = 20 * 60_000;
 /** How long a finished game keeps looking for the next one its players open. */
 const NEXT_GAME_WAIT_MS = 3 * 60_000;
 
+/** More players than a circle of friends: a streamer's viewers, say. */
+const CROWD = 30;
+
 /** Gold, silver and bronze. */
 const MEDAL_TEXT: Record<number, string> = {
   1: 'text-amber-600 dark:text-amber-300',
@@ -73,6 +76,10 @@ export function WikiBattleParty({ code }: { code: string }) {
     if (view.phase === 'finished') {
       endedAt.current ??= Date.now();
       setPace(5000);
+    } else {
+      // Between two moments that matter, a crowd only waits for the count of answers.
+      const playing = view.phase === 'question' || view.phase === 'reveal';
+      setPace(playing && view.players.length > CROWD ? 4000 : 2000);
     }
     const over = endedAt.current !== null && Date.now() - endedAt.current > NEXT_GAME_WAIT_MS;
     if (view.phase === 'cancelled' || view.next || over) setLive(false);
@@ -85,6 +92,20 @@ export function WikiBattleParty({ code }: { code: string }) {
     pace,
     LOBBY_WAIT_MS,
   );
+  // Asks again right when the question closes or the next one opens: everybody sees it at the
+  // same time, with the whole of their time to answer. A crowd spreads over one second.
+  useEffect(() => {
+    const wait = view && partyMovesOnIn(view);
+    if (wait === null) return;
+    const spread = Math.random() * (view!.players.length > CROWD ? 1000 : 200);
+    const timer = setTimeout(
+      () => {
+        if (document.visibilityState !== 'hidden') void load();
+      },
+      wait + 100 + spread,
+    );
+    return () => clearTimeout(timer);
+  }, [view, load]);
   const userId = session?.user?.id ?? '';
   usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);

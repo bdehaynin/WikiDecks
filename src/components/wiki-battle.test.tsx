@@ -25,6 +25,7 @@ import {
   type BattleCard,
   type BattleState,
   type PartyState,
+  PARTY_GRACE_MS,
 } from '@/lib/wiki-battle';
 
 const notify = vi.hoisted(() => vi.fn());
@@ -353,6 +354,17 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByText(/Answer saved/);
     expect(updateParty).toHaveBeenCalledTimes(1);
+  });
+  it('asks for the result right when the question closes, without waiting for the next poll', async () => {
+    const draw = vi.spyOn(Math, 'random').mockReturnValue(0);
+    // Closes 0.3 s from now, its time for late answers included; the next poll is 2 s away.
+    party.endsAt = Date.now() + 300 - PARTY_GRACE_MS;
+    const asked = Date.now();
+    render(<WikiBattleParty code="ABC234" />);
+    await waitFor(() => expect(readParty).toHaveBeenCalledTimes(2));
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(390);
+    expect(Date.now() - asked).toBeLessThan(1900);
+    draw.mockRestore();
   });
   it('sends friends a link to the group, and only while they can still join', async () => {
     party.phase = 'lobby';
