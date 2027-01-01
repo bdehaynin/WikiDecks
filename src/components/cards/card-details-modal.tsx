@@ -611,6 +611,27 @@ export function CardDetailsModal({
     }
   }
 
+  const onSale = historyState?.cardId === card.id ? historyState.history?.onSale : null;
+  const auctionNow =
+    onSale && !auctionId && session?.user ? (
+      <Link
+        href={`/auctions?${new URLSearchParams({ q: card.displayTitle })}`}
+        prefetch={false}
+        target={packOpening ? '_blank' : undefined}
+        className="flex items-center gap-2 rounded-xl bg-blue-500/10 px-4 py-3 text-sm font-medium text-ink ring-1 ring-inset ring-blue-500/30 hover:bg-blue-500/15"
+      >
+        <Gavel className="h-4 w-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden />
+        <span className="flex flex-1 flex-wrap items-center gap-x-1.5">
+          On auction now from
+          <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+            <WikicoinIcon className="h-3.5 w-3.5 text-[9px]" />
+            {formatNumber(onSale)}
+          </span>
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+      </Link>
+    ) : null;
+
   const findOnMarket =
     marketSearchHref && !owner ? (
       <Link
@@ -759,7 +780,7 @@ export function CardDetailsModal({
               <p className="text-base leading-relaxed text-ink-body">
                 {cardSummary(card.snippet, card.extract)}
               </p>
-              {tab === 'market' ? findOnMarket : null}
+              {tab === 'market' ? (auctionNow ?? findOnMarket) : null}
               {tab === 'details' ? (
                 <>
                   {/* Each box is as wide as its content, so the value sits by its label. */}
