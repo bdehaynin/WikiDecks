@@ -56,6 +56,8 @@ export function withoutEmptyBrackets(text: string): string {
     .replace(/\s+\([\s;,]*\)/g, '')
     .replace(/\(\s*[;,]\s*/g, '(')
     .replace(/([\p{L}\d)"”]) +([,.])(?=\s(?!\s*\.)|$)/gu, '$1$2')
+    // "Kufr Khall,, is a town": nothing is left of what stood between the commas.
+    .replace(/^([^,\n]{1,80}),\s*,\s+(?=(?:is|was|are|were)\s)/, '$1 ')
     .replace(/,(?:\s*,)+/g, ',')
     .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
     .replace(/(^|[^\p{L}\d'])('{2,3})(?=[^\s'])(.*?\S)\2/gu, '$1$3')
