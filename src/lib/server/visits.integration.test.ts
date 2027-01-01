@@ -47,7 +47,7 @@ describe.skipIf(!process.env.VISITS_TEST_DATABASE_URL)('visit numbers with real 
   beforeAll(async () => {
     process.env.DATABASE_URL = process.env.VISITS_TEST_DATABASE_URL;
     const card = await prisma.card.create({
-      data: { wikiTitle: `Visits ${tag}`, displayTitle: tag, snippet: 'x' },
+      data: { wikiTitle: tag, displayTitle: tag, snippet: 'x' },
       select: { id: true },
     });
     cardId = card.id;
