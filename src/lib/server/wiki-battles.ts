@@ -262,6 +262,8 @@ async function quota(tx: Tx, id: string, kind: 'battle' | 'party', now = new Dat
   return {
     used,
     limit: kind === 'battle' ? limits.dailyDuels : limits.dailyGroupBattles,
+    /** Quick matches that pay coins each day: fewer than the challenges a PRO player may send. */
+    paidQuickMatches: limits.dailyPaidBotBattles,
     resetsAt,
   };
 }

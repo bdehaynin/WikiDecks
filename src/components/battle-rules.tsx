@@ -24,7 +24,8 @@ function Points({ children }: { children: ReactNode }) {
 }
 
 /** What a player needs for a first battle, short; the finer rules stay folded below. */
-export function BattleRules() {
+/** `quickMatch`: false while no player run by the game is there to play one. */
+export function BattleRules({ quickMatch = true }: { quickMatch?: boolean }) {
   return (
     <div className="space-y-5 text-sm text-ink-secondary">
       <Section title="The battle">
@@ -68,18 +69,20 @@ export function BattleRules() {
           </li>
         </Points>
       </Section>
-      <Section title="Quick match">
-        <Points>
-          <li>You play at once against a player run by the game.</li>
-          <li>It never uses up a daily challenge.</li>
-          <li>
-            Your first {TIER_LIMITS.FREE.dailyPaidBotBattles} each day pay WikiCoins (
-            {TIER_LIMITS.PRO.dailyPaidBotBattles} with PRO), and a win scores 100 points for your
-            guild instead of 500. With PRO, wins keep scoring up to {TIER_LIMITS.PRO.dailyDuels}{' '}
-            battles a day. The rest are practice.
-          </li>
-        </Points>
-      </Section>
+      {quickMatch ? (
+        <Section title="Quick match">
+          <Points>
+            <li>You play at once against a player run by the game.</li>
+            <li>It never uses up a daily challenge.</li>
+            <li>
+              Your first {TIER_LIMITS.FREE.dailyPaidBotBattles} each day pay WikiCoins (
+              {TIER_LIMITS.PRO.dailyPaidBotBattles} with PRO), and a win scores 100 points for your
+              guild instead of 500. With PRO, wins keep scoring up to {TIER_LIMITS.PRO.dailyDuels}{' '}
+              battles a day. The rest are practice.
+            </li>
+          </Points>
+        </Section>
+      ) : null}
       <Section title="Group battle">
         <Points>
           <li>3 to 300 players answer up to 15 shared questions, 15 seconds each.</li>
