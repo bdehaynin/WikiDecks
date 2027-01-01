@@ -1,16 +1,14 @@
 /**
  * lib/packs/themed.test.ts
  * ---------------------------------------------------------------------------
- * Unit tests for themed loot tables: category matching, pool
- * filtering, and ascending distinct dealing.
+ * Unit tests for themed loot tables: category matching and
+ * pool filtering.
  */
 
 import { describe, expect, it } from 'vitest';
 
-import { createRandom, hashSeed } from './index';
 import {
   CORE_THEMED_PACKS,
-  dealThemeIndexes,
   FEATURED_THEMED_PACKS,
   filterThemePool,
   getThemedPack,
@@ -74,30 +72,5 @@ describe('filterThemePool', () => {
       'a',
       'c',
     ]);
-  });
-});
-
-describe('dealThemeIndexes', () => {
-  const tiers = ['COMMON', 'LEGENDARY', 'RARE', 'PC', 'ULTRA_RARE'] as const;
-
-  it('deals distinct ascending indexes', () => {
-    const random = createRandom(hashSeed('theme-seed'));
-    const dealt = dealThemeIndexes(5, 5, (i) => tiers[i]!, random);
-    expect([...new Set(dealt)]).toHaveLength(5);
-    const ranks = dealt.map((i) =>
-      ['COMMON', 'PC', 'RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'].indexOf(tiers[i]!),
-    );
-    expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
-  });
-
-  it('recycles rather than failing on tiny pools', () => {
-    const random = createRandom(hashSeed('tiny'));
-    expect(dealThemeIndexes(2, 5, () => 'COMMON', random)).toHaveLength(5);
-  });
-
-  it('deals nothing for empty pools or zero counts', () => {
-    const random = createRandom(hashSeed('empty'));
-    expect(dealThemeIndexes(0, 5, () => 'COMMON', random)).toEqual([]);
-    expect(dealThemeIndexes(9, 0, () => 'COMMON', random)).toEqual([]);
   });
 });

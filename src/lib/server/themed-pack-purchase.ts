@@ -1,9 +1,8 @@
 /**
  * lib/server/themed-pack-purchase.ts
  * ---------------------------------------------------------------------------
- * The paid half of a themed pack, shared by the one-shot and the streamed
- * opening: the atomic debit-and-grant transaction and the slot shape sent to
- * the client. Both openings must charge and grant identically.
+ * The paid half of a themed pack: the atomic debit-and-grant transaction and
+ * the slot shape sent to the client.
  */
 
 import { coinReason } from '@/lib/coin-ledger';
