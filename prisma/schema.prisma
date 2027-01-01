@@ -406,8 +406,6 @@ model Card {
   /// Trigram indexes make the catalogue's case-insensitive "contains" search
   /// an index lookup instead of a scan of every card (needs pg_trgm).
   @@index([displayTitle(ops: raw("gin_trgm_ops"))], type: Gin, map: "cards_displayTitle_trgm_idx")
-  @@index([wikiTitle(ops: raw("gin_trgm_ops"))], type: Gin, map: "cards_wikiTitle_trgm_idx")
-  @@index([snippet(ops: raw("gin_trgm_ops"))], type: Gin, map: "cards_snippet_trgm_idx")
   @@index([categoryKeys], type: Gin, map: "cards_categoryKeys_gin_idx")
   @@index([themedPackKeys], type: Gin, map: "cards_themedPackKeys_gin_idx")
   @@index([primaryThemedPackKey])

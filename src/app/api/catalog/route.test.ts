@@ -214,6 +214,18 @@ describe('GET /api/catalog paging', () => {
     });
   });
 
+  it('looks inside titles only, the one text with an index for it', async () => {
+    await GET(new Request('http://localhost/api/catalog?q=harbour&sort=name-asc'));
+    expect(mockedFind.mock.calls[0]?.[0]?.where).toEqual({
+      OR: [{ displayTitle: { contains: 'harbour', mode: 'insensitive' } }],
+    });
+    const count = mockedRaw.mock.calls
+      .map(([query]) => (query as unknown as { sql?: string }).sql ?? '')
+      .find((sql) => sql.includes('ILIKE'));
+    expect(count).toContain('"displayTitle" ILIKE');
+    expect(count).not.toMatch(/"wikiTitle" ILIKE|snippet ILIKE/);
+  });
+
   it('walks the sorted cards when small words keep the text index busy', async () => {
     const tooLong = Object.assign(new Error('canceling statement due to statement timeout'), {
       code: 'P2010',
