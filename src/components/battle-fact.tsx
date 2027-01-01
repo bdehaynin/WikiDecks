@@ -103,10 +103,18 @@ export function BattleRecap({
 /** The questions of a finished group game, each with its answer. */
 export function PartyRecap({
   questions,
+  players,
 }: {
   questions: ReadonlyArray<
-    LinkCard & { prompt: string; answer: string; explanation: string | null }
+    LinkCard & {
+      prompt: string;
+      answer: string;
+      explanation: string | null;
+      /** How many players got it right; null for a game played before it was noted. */
+      right?: number | null;
+    }
   >;
+  players: number;
 }) {
   if (questions.length === 0) return null;
   return (
@@ -121,7 +129,12 @@ export function PartyRecap({
             <p className="mt-1 text-sm text-ink">{q.prompt}</p>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-300">
               <Check className="h-4 w-4 shrink-0" aria-label="Answer" />
-              {q.answer}
+              <span className="min-w-0 flex-1">{q.answer}</span>
+              {q.right == null ? null : (
+                <span className="shrink-0 text-xs text-ink-muted">
+                  {q.right} of {players} knew it
+                </span>
+              )}
             </p>
             {q.explanation ? <p className="mt-1 text-sm text-ink-muted">{q.explanation}</p> : null}
             <div className="mt-1">

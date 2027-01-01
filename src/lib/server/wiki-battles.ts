@@ -26,6 +26,7 @@ import {
   publicBattle,
   publicCard,
   publicParty,
+  answerInParty,
   reactInParty,
   QUESTION_MS,
   TIMED_OUT,
@@ -1850,8 +1851,7 @@ export async function partyAction(
               'Invalid answer.',
               400,
             );
-            // First choice is final; a network retry cannot change it.
-            if (!(viewerId in state.answers)) state.answers[viewerId] = input.answer;
+            answerInParty(state, viewerId, input.answer, now);
             revealIfAllAnswered(state, now);
           }
         }
