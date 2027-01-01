@@ -9,6 +9,7 @@ import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
+import { groupCodeTyped } from '@/lib/chat-card';
 import { BATTLES_PATH, battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
@@ -528,9 +529,9 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
             >
               <input
                 aria-label="Group code"
-                maxLength={6}
+                // No maximum length: it would cut a pasted invitation before it is read.
                 value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))}
+                onChange={(e) => setCode(groupCodeTyped(e.target.value))}
                 placeholder="ABC234"
                 className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface-sunken p-3 font-mono tracking-[0.3em] text-ink"
               />

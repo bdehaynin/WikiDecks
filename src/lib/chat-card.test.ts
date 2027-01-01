@@ -4,6 +4,7 @@ import {
   buildPartyLink,
   cardLinkIn,
   chatPreview,
+  groupCodeTyped,
   partyInviteIn,
   textBesideCard,
 } from './chat-card';
@@ -89,5 +90,21 @@ describe('partyInviteIn', () => {
     ]) {
       expect(partyInviteIn(text, HOST), text).toBeNull();
     }
+  });
+});
+
+describe('groupCodeTyped', () => {
+  it('reads a code however it was typed, and out of a pasted invitation', () => {
+    for (const text of [
+      'RHP2PY',
+      'rhp2py',
+      ' RHP 2PY ',
+      'rhp2py99',
+      'https://wiki-decks.com/battle/group/RHP2PY',
+      'Join my group battle on WikiDecks\nhttps://wiki-decks.com/battle/group/rhp2py',
+      'Group code: RHP2PY',
+    ])
+      expect(groupCodeTyped(text), text).toBe('RHP2PY');
+    expect(groupCodeTyped('rh-p')).toBe('RHP');
   });
 });
