@@ -629,13 +629,17 @@ function SetCardsPopup({
           setError(errorMessage(cause, 'Could not load these cards. Please try again.'));
       } finally {
         if (requestVersion.current === version) {
-          if (!preserveCards) setIsLoading(false);
+          // Also after a quiet refresh: it may have taken over from a read that was showing.
+          setIsLoading(false);
           setIsLoadingMore(false);
         }
       }
     },
     [set.category, search, rarity],
   );
+  // Fetching a card takes seconds: by then the player may have changed the filters.
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
 
   useEffect(() => {
     void load(null, false);
@@ -666,7 +670,7 @@ function SetCardsPopup({
       if (!card.playable) {
         // Refresh discovered state in the background so other cards remain
         // usable while the collection is being updated.
-        void load(null, false, AUTO_LOAD_PAGES, true);
+        void latestLoad.current(null, false, AUTO_LOAD_PAGES, true);
         onDiscovered();
       }
     } catch (cause) {
