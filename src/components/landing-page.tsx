@@ -21,9 +21,16 @@ import { Logo } from './logo';
  * Signed-out marketing page: card carousel, hero and feature rows on the
  * left, a sticky signup form on the right. Signed-in visitors never see it
  * (the middleware sends them to the pack stage). `address` is the query the
- * form is drawn for: empty on the ready-made page (`app/page.tsx`).
+ * form is drawn for: empty on the ready-made page (`app/page.tsx`). `inviter`: the player whose
+ * link brought the visitor here.
  */
-export async function LandingPage({ address = '' }: { address?: string }) {
+export async function LandingPage({
+  address = '',
+  inviter = null,
+}: {
+  address?: string;
+  inviter?: string | null;
+}) {
   const callbackUrl = new URLSearchParams(address).get('callbackUrl') ?? undefined;
   const { carousel, features } = await getLandingCards();
   // The first cards on a phone's screen: their backgrounds go ahead of the page's code.
@@ -83,7 +90,7 @@ export async function LandingPage({ address = '' }: { address?: string }) {
           <div className="mb-6 flex justify-center lg:hidden">
             <Logo size={36} />
           </div>
-          <LandingAuthPanel address={address} />
+          <LandingAuthPanel address={address} inviter={inviter} />
         </div>
       </aside>
     </main>
