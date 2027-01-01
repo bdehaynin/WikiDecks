@@ -77,7 +77,7 @@ export async function POST(request: Request) {
         // Unreachable: the shared parser above already accepted this body.
         return fail('Invalid listing parameters.', 400);
       case 'not_found':
-        return fail('Card copy not found.', 404);
+        return fail('You no longer have this card.', 404);
       case 'not_owned':
         return fail('You can only auction cards you own.', 403);
       case 'favorite_locked':
