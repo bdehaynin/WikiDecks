@@ -521,6 +521,55 @@ describe('wrong options from related articles', () => {
       ]);
     }
   });
+
+  const wrongFor = (article: Parameters<typeof articleQuestions>[0]) =>
+    Array.from({ length: 20 }, (_, seed) => articleQuestions(article, seeded(seed + 1), 3, others))
+      .flat()
+      .filter(({ id }) => id === 'article-what')
+      .flatMap(({ options, answerIndex }) => options.filter((_, index) => index !== answerIndex));
+
+  it('keeps one or two close neighbours rather than three strangers', () => {
+    const wrong = wrongFor({ ...seamount, related: ['Guyot in the Marshall Islands'] });
+    expect(wrong).toContain('Guyot in the Marshall Islands');
+  });
+
+  it('takes the neighbours that stand closest first', () => {
+    const wrong = wrongFor({
+      title: 'Ottawa Rough Riders',
+      snippet: 'The Ottawa Rough Riders were a football team based in Ottawa.',
+      description: 'Former Canadian Football League franchise',
+      related: [
+        'Cemetery in Ontario',
+        'Public high school in Arnprior',
+        'Football team in Toronto',
+        'Ice hockey and football club in Winnipeg',
+        'Football club of Carleton University',
+      ],
+    });
+    expect(wrong.length).toBeGreaterThan(0);
+    expect(wrong.join()).not.toMatch(/Cemetery|school/);
+  });
+
+  it('never offers a neighbour that is true as well, or the start of a list', () => {
+    const wrong = wrongFor({
+      title: 'Levodopa',
+      snippet: 'Levodopa is a dopaminergic medication.',
+      description: 'Dopaminergic medication',
+      related: [
+        'Amino acid',
+        'Pharmaceutical compound',
+        'This is a list of enzymes.',
+        'Potent sweetener',
+        'Opioid analgesic',
+        'Tricyclic antidepressant',
+      ],
+    });
+    expect([...new Set(wrong)].sort()).toEqual([
+      'Opioid analgesic',
+      'Potent sweetener',
+      'Tricyclic antidepressant',
+    ]);
+  });
 });
 
 describe('mistakes found on real cards', () => {

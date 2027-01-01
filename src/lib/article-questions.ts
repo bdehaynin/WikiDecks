@@ -1248,7 +1248,8 @@ function distance(answer: string, other: string): number {
 }
 
 /** Never beside someone's name, right or wrong. */
-const ADULT = /\b(?:porn\w*|softcore|hardcore film|erotic\w*|sex\w*|adult (?:film|model))\b/i;
+const ADULT =
+  /\b(?:porn\w*|softcore|hardcore film|erotic\w*|sex\w*|ejaculat\w*|adult (?:film|model))\b/i;
 
 /** Three known subjects of the same field: "Particle of light" beside "Attraction of masses". */
 function kindredOptions({ article, description, random }: Facts): string[] {
@@ -1284,7 +1285,10 @@ const UNITED_STATES = /\b(?:United States|American|U\.?S\.?A?)(?![\p{L}])/u;
  * "Seamount in the Pacific Ocean": telling them apart takes knowing the subject. Each must
  * name something this article never mentions, so that it cannot be a second right answer.
  */
-function relatedOptions({ article, description, everything }: Facts, random: Random): string[] {
+function relatedOptions(
+  { article, description, everything, isPerson }: Facts,
+  random: Random,
+): string[] {
   const named = details(description).length > 0;
   // An article about a town in Ohio need not say that Ohio is in the United States.
   const american = US_STATES.some((state) => mentions(everything, state));
@@ -1294,24 +1298,54 @@ function relatedOptions({ article, description, everything }: Facts, random: Ran
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word && !mentions(description, word))
     .join(' ');
-  const picked: string[] = [];
+  const kind = descriptionKind(description, isPerson);
+  const close: { text: string; rank: number }[] = [];
   for (const raw of shuffled(article.related ?? [], random)) {
-    if (picked.length === 3) break;
     // The answer is shown without its dates: options that kept theirs gave it away.
     const text = withoutBrackets(raw);
     const words = text.split(' ').length;
     if (words < 2 || words > LONGEST_DESCRIPTION_WORDS || ADULT.test(text)) continue;
+    if (NO_LABEL.test(text) || (words < 4 && BROAD.test(text))) continue;
     if (american && UNITED_STATES.test(text)) continue;
-    // A long definition beside a short label is dismissed at once.
-    if (DEFINES.test(text) !== DEFINES.test(description)) continue;
-    if (Math.abs(text.length - description.length) > 45 || sharesWord(text, unsaid)) continue;
+    if (sharesWord(text, unsaid)) continue;
     // A description that names nothing has only its words to differ by.
-    if (!named && (namesSomething(text) || sharesWord(text, description))) continue;
-    if (named && !details(text).some((detail) => !mentions(everything, detail))) continue;
-    if (picked.every((other) => other.toLowerCase() !== text.toLowerCase())) picked.push(text);
+    if (!named && sharesWord(text, description)) continue;
+    // "Australians" says nothing new beside "Australian".
+    if (
+      named &&
+      !details(text).some(
+        (detail) =>
+          !mentions(everything, detail) &&
+          !sharesWord(detail, description) &&
+          // Years alone do not make "British battlecruiser, 1916-1939" another ship.
+          (/\D/.test(detail) || /\d{4}/.test(description)) &&
+          !(detail === 'British' && /\bRoyal (?:Navy|Air Force)\b/.test(everything)),
+      )
+    )
+      continue;
+    if (close.some((other) => other.text.toLowerCase() === text.toLowerCase())) continue;
+    // A long definition beside a short label is dismissed sooner, yet it beats a random article.
+    const unlike =
+      DEFINES.test(text) !== DEFINES.test(description) ||
+      Math.abs(text.length - description.length) > 45 ||
+      (!named && namesSomething(text));
+    const sameKind = descriptionKind(text, personLike(text)) === kind;
+    // "Ice hockey team in Ontario" stands closer to a football team than a rock band does.
+    const akin = named && sharesWord(text, description);
+    close.push({ text, rank: 2 * Number(unlike) + Number(!sameKind) + Number(named && !akin) });
   }
-  return picked.length === 3 ? picked : [];
+  return close
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 3)
+    .map(({ text }) => text);
 }
+
+/** "This is a list of subcultures", "Films made in 1966 include:": the start of a list, no label. */
+const NO_LABEL = /^(?:this|these|the following)\b|\blists? of\b|:$|[()]/i;
+
+/** So wide that it is often true as well: "Motor vehicle" for a car, "Amino acid" for levodopa. */
+const BROAD =
+  /\b(?:acid|chemical|compound|concept|condition|device|disease|disorder|drug|instrument|material|medication|object|organism|product|structure|substance|system|technology|term|vehicle)$/i;
 
 /** "Basketball league season" beside "Football league season": the same label of its siblings. */
 function twinOptions({ article, description, everything, random }: Facts): string[] {
@@ -1352,16 +1386,18 @@ function descriptionQuestion(facts: Facts): Draft | null {
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.
-  const twins = related.length ? [] : twinOptions(facts);
-  const kindred = related.length
-    ? related
-    : twins.length
-      ? twins
-      : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
-        ? kindredOptions(facts)
-        : [];
+  const twins = related.length === 3 ? [] : twinOptions(facts);
+  const kindred =
+    related.length === 3
+      ? related
+      : twins.length
+        ? twins
+        : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
+          ? kindredOptions(facts)
+          : [];
   if (!facts.lax && kind === 'thing' && !kindred.length) return null;
-  const picked = [...kindred];
+  // One or two neighbours still beat three strangers.
+  const picked = kindred.length ? [...kindred] : related;
   const pool = shuffled(facts.others, facts.random)
     .map(outline)
     .filter(
@@ -1369,6 +1405,7 @@ function descriptionQuestion(facts: Facts): Draft | null {
         (facts.lax || other.kind === kind) &&
         other.title !== article.title &&
         !ADULT.test(other.text) &&
+        !NO_LABEL.test(other.text) &&
         // Nobody takes a person for a film.
         (other.kind === 'person') === facts.isPerson &&
         other.text.split(' ').length >= 2 &&

@@ -26,7 +26,7 @@ export async function relatedDescriptions(
   try {
     const cards = await prisma.card.findMany({
       where: { id: { in: [...cardIds] } },
-      select: { id: true, categoryKeys: true },
+      select: { id: true, displayTitle: true, categoryKeys: true },
     });
     const asked = cards
       .map(({ id, categoryKeys }) => ({
@@ -43,17 +43,19 @@ export async function relatedDescriptions(
       prisma.$executeRaw`
         SELECT set_config('statement_timeout', ${String(RELATED_TIMEOUT_MS)}, true),
           set_config('enable_seqscan', 'off', true), set_config('enable_indexscan', 'off', true)`,
-      prisma.$queryRaw<{ id: string; description: string }[]>`
-        SELECT asked."id", near."snippet" AS "description"
+      prisma.$queryRaw<{ id: string; title: string; description: string }[]>`
+        SELECT asked."id", near."displayTitle" AS "title", near."snippet" AS "description"
         FROM jsonb_to_recordset(${JSON.stringify(asked)}::jsonb) AS asked("id" text, "keys" text[])
         CROSS JOIN LATERAL (
-          SELECT c."snippet" FROM "cards" c
+          SELECT c."displayTitle", c."snippet" FROM "cards" c
           WHERE c."categoryKeys" && asked."keys" AND c."id" <> asked."id"
             AND c."snippet" <> '' AND NOT c."isSensitive"
           LIMIT ${ARTICLES_PER_CARD}
         ) AS near`,
     ]);
-    for (const { id, description } of rows) {
+    const titles = new Map(cards.map(({ id, displayTitle }) => [id, displayTitle]));
+    for (const { id, title, description } of rows) {
+      if (sameSubject(titles.get(id) ?? '', title)) continue;
       const list = related.get(id);
       if (list) list.push(description);
       else related.set(id, [description]);
@@ -62,4 +64,11 @@ export async function relatedDescriptions(
     console.error('[wiki-battles] related articles failed:', error);
   }
   return related;
+}
+
+/** A bayonet's description is also true of the "Knife bayonet": never a wrong option there. */
+function sameSubject(one: string, other: string): boolean {
+  const words = (title: string): string[] => title.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  const [fewer, more] = [words(one), words(other)].sort((a, b) => a.length - b.length);
+  return fewer!.length > 0 && fewer!.every((word) => more!.includes(word));
 }
