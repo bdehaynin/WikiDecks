@@ -474,7 +474,7 @@ function regionQuestion(facts: Facts): Draft | null {
 
 /** Things that happened somewhere, rather than stand there. */
 const HAPPENING =
-  /\b(?:attacks?|battle|bombing|crash|disaster|earthquake|elections?|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
+  /\b(?:attacks?|battle|bombing|collapse|crash|disaster|earthquake|elections?|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
 /** With a year in the title: "1884 Melbourne Cup". */
 const ONE_EDITION =
   /\b(?:cup|championships?|race|derby|grand prix|games|tournament|final|open|classic|marathon|tour|ceremony|referendum|census)\b/i;
@@ -487,7 +487,9 @@ function placeQuestion(facts: Facts): Draft | null {
   const happened =
     HAPPENING.test(`${facts.article.title} ${facts.description}`) ||
     (/\b(?:1[5-9]|20)\d\d\b/.test(facts.article.title) && ONE_EDITION.test(facts.article.title));
-  const award = /\b(?:awards?|prizes?|medals?)\b/i.test(facts.article.title);
+  const comesFrom =
+    /\b(?:awards?|prizes?|medals?)\b/i.test(facts.article.title) ||
+    /\b(?:wine|beer|cheese|bread|dish|sausage|liqueur|breed)\b/i.test(facts.description);
   const tail = /(?:^|\s)(?:in|of|on|off|near)\s(?:the\s)?([^,]+(?:,\s[^,]+)*)$/u.exec(
     facts.description,
   )?.[1];
@@ -511,13 +513,13 @@ function placeQuestion(facts: Facts): Draft | null {
       reveals: [state],
     };
   }
-  // A state in the title makes the country a gift.
-  if (name === 'United States' || sharesWord(title, state)) return null;
+  // A state in the title makes the country a gift, yet less of one than a town beside three films.
+  if (name === 'United States' || (!facts.lax && sharesWord(title, state))) return null;
   const country = COUNTRIES.find((entry) => entry.name === name);
   if (!country || countryTerms(country).some((term) => sharesWord(title, term))) return null;
   return {
     kind: 'place',
-    prompt: award
+    prompt: comesFrom
       ? `Which country does ${facts.name} come from?`
       : happened
         ? `In which country did ${facts.name} take place?`
@@ -1516,6 +1518,7 @@ export function articleQuestions(
     countyQuestion(facts) ??
     kindQuestion(facts) ??
     descriptionQuestion(facts) ??
+    placeQuestion({ ...facts, lax: true }) ??
     descriptionQuestion({ ...facts, lax: true }) ??
     topicQuestion(facts);
   const rank = (draft: Draft) =>

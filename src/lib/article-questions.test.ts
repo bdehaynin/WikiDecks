@@ -764,4 +764,17 @@ describe('mistakes found on real cards', () => {
       ),
     ).toEqual([]);
   });
+
+  it('asks for the country before it sets a town beside films', () => {
+    const asked = (title: string, description: string) =>
+      all({ title, description, snippet: `${title} is a place.`, categories: [] });
+    const town = asked('Mendes, Rio de Janeiro', 'Municipality in Rio de Janeiro, Brazil');
+    expect(town.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of town) {
+      expect(prompt).toBe('Where in the world is Mendes, Rio de Janeiro?');
+      expect(options[answerIndex]).toBe('Brazil');
+    }
+    for (const { prompt } of asked('Madeira wine', 'Fortified wine made in Madeira, Portugal'))
+      expect(prompt).toBe('Which country does Madeira wine come from?');
+  });
 });
