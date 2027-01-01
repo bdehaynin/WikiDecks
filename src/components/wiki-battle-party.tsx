@@ -9,6 +9,9 @@ import {
   Check,
   Copy,
   Crown,
+  Flame,
+  Lightbulb,
+  Mountain,
   QrCode,
   Share2,
   Trophy,
@@ -16,6 +19,7 @@ import {
   UserPlus,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
@@ -555,7 +559,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                 ) : null}
               </section>
             ) : null}
-            {finished ? <PartyRecap questions={view.recap} /> : null}
+            {finished ? <Highlights of={view.highlights} /> : null}
+            {finished ? <PartyRecap questions={view.recap} players={view.players.length} /> : null}
             <details className="panel p-4 text-sm text-ink-muted">
               <summary className="cursor-pointer text-ink-body">How to score points</summary>
               <p className="mt-3">
@@ -714,6 +719,46 @@ function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'
         style={{ backgroundImage: `url(${JSON.stringify(card.image)})` }}
       />
     </div>
+  );
+}
+
+const HIGHLIGHT = {
+  fastest: { label: 'Fastest', Icon: Zap, tint: 'text-amber-600 dark:text-amber-300' },
+  streak: { label: 'Best streak', Icon: Flame, tint: 'text-orange-700 dark:text-orange-400' },
+  alone: { label: 'Lone expert', Icon: Lightbulb, tint: 'text-emerald-700 dark:text-emerald-300' },
+  toughest: {
+    label: 'Toughest question',
+    Icon: Mountain,
+    tint: 'text-blue-700 dark:text-blue-300',
+  },
+} as const;
+
+/** The moments of the game its players will talk about. */
+function Highlights({ of }: { of: PartyView['highlights'] }) {
+  if (of.length === 0) return null;
+  return (
+    <section className="panel space-y-4 p-5" aria-labelledby="party-highlights">
+      <h2 id="party-highlights" className="font-semibold text-ink">
+        Highlights
+      </h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {of.map(({ kind, who, detail }) => {
+          const { label, Icon, tint } = HIGHLIGHT[kind];
+          return (
+            <li key={kind} className="flex items-center gap-3 rounded-lg bg-surface-sunken p-3">
+              <Icon className={cn('h-6 w-6 shrink-0', tint)} aria-hidden />
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-widest text-ink-muted">{label}</p>
+                <p translate="no" className="font-medium text-ink [overflow-wrap:anywhere]">
+                  {who}
+                </p>
+                <p className="text-sm text-ink-muted">{detail}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

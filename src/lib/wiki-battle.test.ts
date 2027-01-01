@@ -15,6 +15,8 @@ import {
   partyPoints,
   PARTY_REACTIONS,
   PARTY_REACTIONS_MAX_PLAYERS,
+  answerInParty,
+  partyHighlights,
   reactInParty,
   playerToMove,
   publicBattle,
@@ -304,6 +306,48 @@ describe('reference group rules', () => {
     advanceParty(state, state.endsAt!);
     expect(state.reactions).toBeUndefined();
     expect(publicParty(state, 'p0').reactions).toBeNull();
+  });
+  it('tells the moments of the game once it has ended', () => {
+    const state = party();
+    const titles = ['Octopus', 'Moon', 'Paris', 'Chess'];
+    state.questions = titles.map((title) => ({
+      ...state.questions[0]!,
+      card: { ...state.questions[0]!.card, title },
+    }));
+    // Each player's answer (0 is right) and the seconds taken over it, question by question.
+    const game: Array<Array<[answer: number, seconds: number]>> = [
+      [[0, 4], [0, 2], [1, 1]],
+      [[0, 6], [0, 3], [1, 1]],
+      [[0, 5], [1, 1], [1, 1]],
+      [[1, 1], [0, 1], [0, 9]],
+    ]; // prettier-ignore
+    for (const answers of game) {
+      expect(publicParty(state, 'p0').highlights).toEqual([]);
+      const opened = state.endsAt! - QUESTION_MS;
+      answers.forEach(([answer, s], i) => answerInParty(state, `p${i}`, answer, opened + s * 1000));
+      // Sent twice: the first choice stands.
+      answerInParty(state, 'p0', 3, opened + 14_000);
+      revealIfAllAnswered(state, opened + 14_000);
+      advanceParty(state, state.endsAt!);
+    }
+    expect(state.phase).toBe('finished');
+    expect(publicParty(state, 'outsider').highlights).toEqual([
+      { kind: 'fastest', who: 'P1', detail: '2.0 s per right answer' },
+      { kind: 'streak', who: 'P0', detail: '3 right in a row' },
+      { kind: 'alone', who: 'P0', detail: 'The only one to know an answer' },
+      { kind: 'toughest', who: 'Paris', detail: 'Only 1 of 3 knew it' },
+    ]);
+    expect(publicParty(state, 'p0').recap.map((q) => q.right)).toEqual([2, 2, 1, 2]);
+  });
+  it('has no highlight to tell when nobody stood out, or the game is an old one', () => {
+    const state = party();
+    advanceParty(state, 10 * QUESTION_MS);
+    expect(state.phase).toBe('finished');
+    expect(partyHighlights(state)).toEqual([
+      { kind: 'toughest', who: state.questions[0]!.card.title, detail: 'Nobody knew it' },
+    ]);
+    delete state.tallies;
+    expect(partyHighlights(state)).toEqual([]);
   });
   it('has no reactions in a crowd', () => {
     const state = party(PARTY_REACTIONS_MAX_PLAYERS + 1);

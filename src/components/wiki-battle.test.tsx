@@ -479,6 +479,28 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByText(/^(You won!|You tied|Nobody scored|You finished \d)/);
     expect(screen.queryByText(/Your place: #/)).toBeNull();
+    // An old game has none to tell.
+    expect(screen.queryByText('Highlights')).toBeNull();
+  });
+  it('tells the highlights of a group game, and how many knew each answer', async () => {
+    party.phase = 'finished';
+    party.questions[0]!.right = 1;
+    party.tallies = {
+      a: { right: 1, run: 1, best: 4, alone: 1, ms: 3000 },
+      b: { right: 0, run: 0, best: 0, alone: 0, ms: 0 },
+    };
+    render(<WikiBattleParty code="ABC234" />);
+    const list = (await screen.findByText('Highlights')).parentElement!;
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Best streakAlpha4 right in a row',
+      'Lone expertAlphaThe only one to know an answer',
+      `Toughest question${card.title}Only 1 of 3 knew it`,
+    ]);
+    expect(screen.getByText('1 of 3 knew it')).toBeTruthy();
   });
   it('offers to befriend the players you do not know yet, once the game is over', async () => {
     vi.mocked(listFriends).mockResolvedValue({
