@@ -406,7 +406,9 @@ export function WikiBattleParty({ code }: { code: string }) {
                       {finished && me && p.id !== userId ? (
                         <AddFriendButton player={p} friends={friends} />
                       ) : null}
-                      <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
+                      <span className="min-w-16 shrink-0 text-right font-mono text-sm">
+                        {p.score} pts
+                      </span>
                     </li>
                   ))}
                 </ol>
