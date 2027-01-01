@@ -356,6 +356,32 @@ describe('TradeProposalModal', () => {
     expect(onCreated).toHaveBeenCalledWith('PENDING');
   });
 
+  it('compares the worth of both sides once each holds something', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    // One side alone is a gift, or an offer still being written.
+    expect(screen.queryByTestId('trade-value-check')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    fireEvent.click(screen.getByRole('button', { name: /grace hopper/i }));
+    const check = screen.getByTestId('trade-value-check');
+    expect(check.textContent).toContain('You get more');
+
+    fireEvent.click(screen.getByRole('tab', { name: /my cards/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add WikiCoins' }));
+    fireEvent.change(screen.getByLabelText('WikiCoins to add'), { target: { value: '500' } });
+    expect(check.textContent).toContain('You give more');
+    fireEvent.change(screen.getByLabelText('WikiCoins to add'), { target: { value: '-5' } });
+    expect(screen.queryByTestId('trade-value-check')).toBeNull();
+  });
+
   it('passes on an instant answer from the partner', async () => {
     mockedCreate.mockResolvedValue({ trade: { id: 't-2', status: 'ACCEPTED' } });
     const onCreated = vi.fn();
