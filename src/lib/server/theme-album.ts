@@ -26,16 +26,29 @@ export type ThemeAlbumClaimResult =
   | { kind: 'already_claimed' }
   | { kind: 'ok'; reward: number; coins: number; title: string | null };
 
-/** Album steps (by card count) the player already claimed for a theme. */
-export async function claimedThemeAlbumSteps(userId: string, slug: string): Promise<number[]> {
+/** Album steps (by card count) the player already claimed, for each theme asked about. */
+export async function claimedThemeAlbumSteps(
+  userId: string,
+  slugs: readonly string[],
+): Promise<Map<string, number[]>> {
+  const keys = new Map(
+    slugs.flatMap((slug) =>
+      THEME_ALBUM_MILESTONES.map(
+        (step) => [themeAlbumClaimKey(slug, step.cards), { slug, cards: step.cards }] as const,
+      ),
+    ),
+  );
+  const claimed = new Map<string, number[]>(slugs.map((slug) => [slug, []]));
   const rows = await prisma.categoryRewardClaim.findMany({
-    where: { userId, category: { startsWith: `theme-album:${slug}:` } },
+    where: { userId, category: { in: [...keys.keys()] } },
     select: { category: true },
   });
-  return rows
-    .map((row) => Number(row.category.slice(`theme-album:${slug}:`.length)))
-    .filter((cards) => THEME_ALBUM_MILESTONES.some((step) => step.cards === cards))
-    .sort((a, b) => a - b);
+  for (const row of rows) {
+    const key = keys.get(row.category);
+    if (key) claimed.get(key.slug)?.push(key.cards);
+  }
+  for (const steps of claimed.values()) steps.sort((a, b) => a - b);
+  return claimed;
 }
 
 /** Pay one album step. Ownership is checked again inside the transaction. */
