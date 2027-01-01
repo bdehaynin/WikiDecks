@@ -740,4 +740,28 @@ describe('mistakes found on real cards', () => {
       asked('Picard season 2', 'The second season was produced by CBS Studios and aired in 2022.'),
     ).toEqual([]);
   });
+
+  it('asks for the county when the title already tells the state', () => {
+    const asked = (title: string, snippet: string) =>
+      all({ title, snippet, description: 'Census-designated place', categories: [] }).filter(
+        (q) => q.id === 'article-county',
+      );
+    const town = asked(
+      'Grasonville, Maryland',
+      "Grasonville is a census-designated place in Queen Anne's County, Maryland, United States.",
+    );
+    expect(town.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of town) {
+      expect(prompt).toBe('Which county is Grasonville, Maryland in?');
+      expect(options[answerIndex]).toBe("Queen Anne's County");
+      for (const option of options) expect(option).toMatch(/ County$/);
+    }
+    // A road through two counties has no single answer.
+    expect(
+      asked(
+        'Oregon Route 7',
+        'Oregon Route 7 is a state highway in Baker County, Oregon that ends in Grant County.',
+      ),
+    ).toEqual([]);
+  });
 });

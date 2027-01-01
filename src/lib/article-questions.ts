@@ -31,6 +31,7 @@ import {
   SPORTS,
   SWAPPED_SPORTS,
   TEAM_SPORTS,
+  US_COUNTIES,
   US_NETWORKS,
   US_STATES,
   WARS,
@@ -898,6 +899,45 @@ function warQuestion(facts: Facts): Draft | null {
 const COLLEGE_SEASON =
   /^(\d{4})(?:–\d+)? (.+?) (?:men's |women's )?(?:football|basketball|baseball|ice hockey|soccer|lacrosse|softball|volleyball) season$/;
 
+const COUNTY =
+  /(?:\b(?:in|of|within|from|through|to) (?:\p{Ll}+ )?|^)((?:St\. )?\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+){0,2}) County, (\p{Lu}[a-z]+(?: \p{Lu}[a-z]+)?)/u;
+
+/**
+ * "Jermyn, Texas" or "Oregon Route 260": a title that tells the state leaves the county to ask.
+ * Only when the text names one county, and the title none.
+ */
+function countyQuestion(facts: Facts): Draft | null {
+  const { article, name, firstSentence, description, everything, random } = facts;
+  if (facts.isPerson || LISTING.test(article.title) || /\bCounty\b/.test(article.title))
+    return null;
+  const found = COUNTY.exec(description) ?? COUNTY.exec(firstSentence);
+  const county = found?.[1];
+  const state = found && Object.keys(US_COUNTIES).find((known) => found[2] === known);
+  if (!county || !state) return null;
+  const counties = new Set(
+    [
+      ...everything.matchAll(
+        /((?:St\. )?\p{Lu}[\p{L}'’-]+) (?:County\b|(?:and|or) [^.]{0,40}\b[Cc]ounties\b)/gu,
+      ),
+    ].map((match) => match[1]),
+  );
+  if (counties.size !== 1 || /\bcounties\b/i.test(everything) || sharesWord(article.title, county))
+    return null;
+  const wrong = US_COUNTIES[state]!.filter(
+    (other) => other !== county && !mentions(everything, other),
+  );
+  const plain = mentions(name, state) ? name : `${name} (${state})`;
+  return {
+    kind: 'county',
+    prompt: `Which county is ${plain} in?`,
+    answer: `${county} County`,
+    wrong: shuffled(wrong, random)
+      .slice(0, 3)
+      .map((other) => `${other} County`),
+    reveals: [county],
+  };
+}
+
 /** "CBS" but not "CBS Studios", "FX" but not "FXX", and never the word "max". */
 const networkName = (names: readonly string[]) =>
   `(?<name>${names.map(escapeRegExp).join('|')})(?![\\p{L}\\d+]| (?:All Access|Max|Family|Studios|Television|Productions|Entertainment|News|Signature))`;
@@ -1473,6 +1513,7 @@ export function articleQuestions(
   // battle is never stuck while the model that writes the real questions is down.
   const lastResort = () =>
     bornQuestion(facts) ??
+    countyQuestion(facts) ??
     kindQuestion(facts) ??
     descriptionQuestion(facts) ??
     descriptionQuestion({ ...facts, lax: true }) ??
