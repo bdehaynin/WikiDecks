@@ -184,6 +184,8 @@
       radial-gradient(900px 600px at 10% -5%, rgba(255, 255, 255, 0.8), transparent 60%),
       linear-gradient(155deg, #e8e6fb 0%, #e2e8fb 40%, #d9eaf8 100%);
     background-attachment: fixed;
+    /* What shows behind the scroll bar: without a colour it is a black or white strip. */
+    background-color: #dfe9f9;
   }
 
   /* While a page loads its spinner is short: the footer would show, then jump
@@ -196,6 +198,16 @@
     background:
       radial-gradient(900px 600px at 10% -5%, rgba(125, 160, 200, 0.14), transparent 60%),
       linear-gradient(155deg, #2c3238, #2a3036 45%, #272e35);
+    background-color: #282f36;
+  }
+
+  /* Behind a window the strip is as dark as the rest of the page. */
+  body[style*='overflow: hidden'] {
+    background-color: #43464b;
+  }
+
+  html.dark body[style*='overflow: hidden'] {
+    background-color: #0c0e10;
   }
 
   h1,
