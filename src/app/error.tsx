@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react';
 
-import { reportPageError } from '@/lib/page-errors';
 import { claimChunkReload } from '@/lib/stale-chunk';
 
 /** Shown inside the site's shell when a page crashes, instead of a blank screen. */
@@ -17,7 +16,8 @@ export default function PageError({
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
     else {
       console.error(error);
-      reportPageError(error);
+      // React caught it, so the browser does not announce it (see `page-errors.ts`).
+      window.__pageError?.(error);
     }
   }, [error]);
 

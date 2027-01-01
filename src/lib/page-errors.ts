@@ -19,13 +19,9 @@ export const PAGE_ERRORS_SCRIPT = `(function(){var n=0,s={};function t(e,p){try{
 
 declare global {
   interface Window {
+    /** For an error that React caught: the browser does not announce those by itself. */
     __pageError?: (error: unknown) => void;
   }
-}
-
-/** For an error that React caught: the browser does not announce those by itself. */
-export function reportPageError(error: unknown): void {
-  window.__pageError?.(error);
 }
 
 /** Nobody can fix these: a lost connection, a page left early, an old tab after a release. */

@@ -35,7 +35,6 @@ import {
   PACK_FINISHED_EVENT,
 } from '@/lib/pwa';
 import { getMobileOs, isCapacitorNative } from '@/lib/platform';
-import { playerIsBusy } from '@/lib/player-busy';
 import { enableWebPush, getWebPushState, supportsWebPush } from '@/lib/web-push';
 
 import { useDialogControls } from './use-dialog-controls';
@@ -61,6 +60,22 @@ async function emailOffered(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Never over another window, the first-visit guide, a pack being revealed or a
+ * battle. The offer that follows a pack waits for the Packs page, so it doesn't
+ * land on whatever the player went on to.
+ */
+function playerIsBusy(afterPack: boolean): boolean {
+  const path = window.location.pathname;
+  return (
+    path.startsWith('/battle/') ||
+    (afterPack && path !== '/pack') ||
+    document.querySelector(
+      '[role="dialog"], [data-first-visit-guide], [data-packs-unlocked], [data-pack-reveal]',
+    ) !== null
+  );
 }
 
 export function NotificationPrompt() {

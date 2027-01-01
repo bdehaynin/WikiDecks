@@ -43,7 +43,6 @@ import {
 } from '@/lib/platform';
 
 import { cn } from '@/lib/cn';
-import { playerIsBusy } from '@/lib/player-busy';
 import { useDialogControls } from './use-dialog-controls';
 
 /** Minimal shape of the one-shot install event. */
@@ -269,6 +268,16 @@ export function InstallGuideModal({
 }
 
 /** Post-login mobile bottom sheet (English copy). */
+/** Same rule as `playerIsBusy` in `notification-prompt.tsx`: change both together. */
+function busyAfterPack(): boolean {
+  return (
+    window.location.pathname !== '/pack' ||
+    document.querySelector(
+      '[role="dialog"], [data-first-visit-guide], [data-packs-unlocked], [data-pack-reveal]',
+    ) !== null
+  );
+}
+
 export function MobileInstallBanner() {
   const { status } = useSession();
   const { deferred, spendDeferred, installed, os, inApp, safariVersion } = useInstallPrompt();
@@ -298,7 +307,7 @@ export function MobileInstallBanner() {
       if (!hasDeclinedNotifyPrompt() || hasAnsweredInstallPrompt()) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (installed || isStandaloneDisplay() || os === null || playerIsBusy(true)) return;
+        if (installed || isStandaloneDisplay() || os === null || busyAfterPack()) return;
         setVisible(true);
       }, 1200);
     };

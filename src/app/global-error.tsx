@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react';
 
-import { reportPageError } from '@/lib/page-errors';
 import { claimChunkReload } from '@/lib/stale-chunk';
 
 /**
@@ -14,7 +13,8 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
     else {
       console.error(error);
-      reportPageError(error);
+      // React caught it, so the browser does not announce it (see `page-errors.ts`).
+      window.__pageError?.(error);
     }
   }, [error]);
 
