@@ -29,6 +29,7 @@ import {
   campaignSeenKey,
   type SeasonalCampaign,
 } from '@/lib/campaigns';
+import { playerIsWriting } from '@/lib/writing';
 import { getFirstSteps } from '@/lib/api-client';
 import { isSettlingIn } from '@/lib/first-steps';
 import { formatCents } from '@/lib/products';
@@ -83,6 +84,14 @@ function markSeen(key: string): void {
   }
 }
 
+/** Another window is open, or the player is writing something. */
+function playerIsOccupied(): boolean {
+  return Boolean(
+    document.querySelector('[role="dialog"], [data-first-visit-guide], [data-packs-unlocked]') ||
+    playerIsWriting(),
+  );
+}
+
 export function SeasonalCampaignPopup() {
   const { status } = useSession();
   const pathname = usePathname();
@@ -108,15 +117,9 @@ export function SeasonalCampaignPopup() {
     const timer = window.setTimeout(async () => {
       // Never stack over another dialog (a gift surprise, a store, a trade):
       // try again on the next page instead.
-      if (
-        document.querySelector('[role="dialog"], [data-first-visit-guide], [data-packs-unlocked]')
-      )
-        return;
+      if (playerIsOccupied()) return;
       if (!(await hasSettledIn()) || cancelled) return;
-      if (
-        document.querySelector('[role="dialog"], [data-first-visit-guide], [data-packs-unlocked]')
-      )
-        return;
+      if (playerIsOccupied()) return;
       setShown({ campaign: active.campaign, key });
     }, SHOW_DELAY_MS);
     return () => {

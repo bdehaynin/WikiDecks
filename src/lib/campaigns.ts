@@ -94,6 +94,7 @@ export function campaignPopupAllowedOn(pathname: string | null | undefined): boo
     '/verify-email',
     '/legal',
     '/pro',
+    '/recap',
   ];
   return !blocked.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
