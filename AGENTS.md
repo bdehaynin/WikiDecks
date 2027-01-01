@@ -413,3 +413,5 @@ One line each, newest last.
   HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
 - 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
   answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
+- 2027-01-02: the first time a window loaded with `next/dynamic` opened, the whole page behind it blinked to its skeleton. Without
+  `loading` or `ssr: false`, the page's own boundary waits for the code: always give one (`{ loading: () => null }` for a window).

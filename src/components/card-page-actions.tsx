@@ -16,8 +16,9 @@ import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 
 /** Loaded on demand: most people who open a shared link have no account. */
-const CardDetailsModal = dynamic(() =>
-  import('./cards/card-details-modal').then((mod) => mod.CardDetailsModal),
+const CardDetailsModal = dynamic(
+  () => import('./cards/card-details-modal').then((mod) => mod.CardDetailsModal),
+  { loading: () => null },
 );
 
 /** Straight to a pack, before any account: a form is a lot to ask of someone who only saw a card. */

@@ -144,7 +144,7 @@ export function ProfileCollectionTab({
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search cards…"
             aria-label="Search this collection"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="h-full w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <SelectMenu<typeof sort>

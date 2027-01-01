@@ -56,30 +56,32 @@ export function EmailVerificationNotice({
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-      <MailWarning className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span className="min-w-[12rem] flex-1">
+      <p className="flex min-w-0 flex-1 basis-60 items-start gap-2 max-sm:basis-full">
+        <MailWarning className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         Confirm your email so you can recover your account if you lose your password.
-      </span>
-      <button
-        type="button"
-        onClick={() => void resend()}
-        disabled={pending}
-        className="btn-ghost px-2 py-1 text-xs"
-      >
-        {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-        Send confirmation link
-      </button>
+      </p>
       {changing ? null : (
-        <button
-          type="button"
-          onClick={() => {
-            setMessage(null);
-            setChanging(true);
-          }}
-          className="btn-ghost px-2 py-1 text-xs"
-        >
-          Wrong address?
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void resend()}
+            disabled={pending}
+            className="btn-ghost px-2 py-1 text-xs"
+          >
+            {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+            Send confirmation link
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMessage(null);
+              setChanging(true);
+            }}
+            className="btn-ghost px-2 py-1 text-xs"
+          >
+            Wrong address?
+          </button>
+        </div>
       )}
       {changing ? (
         <ChangeEmailForm

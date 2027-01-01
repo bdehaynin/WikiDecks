@@ -57,8 +57,9 @@ import { useToast } from './toast-provider';
 import { useStayAtEnd } from './use-stay-at-end';
 import { UserAvatar } from './user-avatar';
 
-const TradeProposalModal = dynamic(() =>
-  import('./trade-proposal-modal').then((module) => module.TradeProposalModal),
+const TradeProposalModal = dynamic(
+  () => import('./trade-proposal-modal').then((module) => module.TradeProposalModal),
+  { loading: () => null },
 );
 
 const THREAD_POLL_MS = 20_000;

@@ -22,8 +22,9 @@ import { RarityLabel } from './rarity-badge';
 import { useToast } from './toast-provider';
 import { usePictureFailed } from './use-picture-failed';
 
-const OwnedCardPicker = dynamic(() =>
-  import('./owned-card-picker').then((module) => module.OwnedCardPicker),
+const OwnedCardPicker = dynamic(
+  () => import('./owned-card-picker').then((module) => module.OwnedCardPicker),
+  { loading: () => null },
 );
 
 /** The card a message shows; its details open in the catalog. */
