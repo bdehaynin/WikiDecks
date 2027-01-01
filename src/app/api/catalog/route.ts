@@ -4,9 +4,10 @@
  * `GET /api/catalog` - the global encyclopedia: every discoverable card.
  *
  * Public (no session): the catalogue is the game's shop window. Filters
- * mirror the collection semantics - rarity exact-match, `q` across title,
- * wiki title and snippet, or the best matches first with `sort=best` - with per-rarity counts so the UI can render the
- * ladder at a glance.
+ * mirror the collection semantics - rarity exact-match, `q` inside titles, or
+ * the best matches first with `sort=best` - with per-rarity counts so the UI
+ * can render the ladder at a glance. Descriptions are not searched, as on the
+ * Catalog page: that took an index of 800 MB, read 24 times in all.
  */
 
 import { withDeadline } from '@/lib/with-deadline';
@@ -102,10 +103,10 @@ async function countMatches(
     };
   }
   // Prisma puts every limited read in id order, and then a common word is looked for card by card
-  // instead of in the text indexes. The order does not matter for a count.
+  // instead of in the text index. The order does not matter for a count.
   const inside = Prisma.sql`ILIKE ${`%${filter.search}%`}`;
   const matching = searchesInside(filter.search)
-    ? Prisma.sql`"displayTitle" ${inside} OR "wikiTitle" ${inside} OR snippet ${inside}`
+    ? Prisma.sql`"displayTitle" ${inside}`
     : filter.titleStart;
   const sample = await withinTime(() =>
     prisma.$queryRaw<Array<{ rarity: string }>>(Prisma.sql`
@@ -221,7 +222,7 @@ export async function GET(request: Request) {
         console.warn('[catalog] wishlist linking failed:', error);
       }
     }
-    // The cards that answer the search, best first. With none, the descriptions are searched below.
+    // The cards that answer the search, best first. With none, any title with its letters is below.
     const ranked =
       search && sort === 'best' && !wishlistOnly
         ? await rankedSearch(typed, rarities, null)
@@ -239,8 +240,6 @@ export async function GET(request: Request) {
               ? [...titleStart, ...(plain.length ? [{ id: { in: plain } }] : [])]
               : [
                   { displayTitle: { contains: search, mode: 'insensitive' as const } },
-                  { wikiTitle: { contains: search, mode: 'insensitive' as const } },
-                  { snippet: { contains: search, mode: 'insensitive' as const } },
                   ...(plain.length ? [{ id: { in: plain } }] : []),
                 ],
           }

@@ -404,3 +404,6 @@ One line each, newest last.
   with the HTML (`askWithFrameScript`), with the client's exact address, and count requests: a mismatch asks twice.
 - 2027-01-01: a tap timed from the tap alone looked slower after a speed-up, because the new page took taps 2.7 s sooner. Measure
   from the page's opening too.
+- 2027-01-01: three text indexes over 5 million cards (titles twice, descriptions) took 1.7 GB, and two of them were read 24 times in
+  all. Only `displayTitle` has one now: never search `wikiTitle` or `snippet` inside the whole `cards` table, and check
+  `pg_stat_user_indexes` (size and `idx_scan`) before adding an index to it.
