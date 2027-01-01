@@ -180,6 +180,31 @@ describe('TradeProposalModal', () => {
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Ada' }));
   });
 
+  it('drops the loading error once a later search works', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    const type = (value: string) =>
+      act(async () => {
+        fireEvent.change(screen.getByRole('searchbox', { name: /search my cards/i }), {
+          target: { value },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+
+    mockedCollection.mockRejectedValueOnce(new Error('offline'));
+    await type('Ad');
+    expect(screen.getByText(/could not load inventories/i)).toBeTruthy();
+    await type('Ada');
+    expect(screen.queryByText(/could not load inventories/i)).toBeNull();
+  });
+
   it('does not send the offer when Enter is pressed in the search', async () => {
     render(
       <TradeProposalModal

@@ -79,6 +79,8 @@ interface Entry {
   lockLabel: string | null;
 }
 
+const LOAD_FAILED = 'Could not load inventories. Close and try again.';
+
 /** Locks that make a copy impossible to trade. A pending trade is not one of them. */
 const TRADE_LOCK_LABELS: Record<string, string> = {
   Favorite: 'Favorite',
@@ -252,6 +254,8 @@ export function TradeProposalModal({
         );
         setMine(mineEntries);
         setTheirs(theirEntries);
+        // A search that fails once must not leave its error over the next one's cards.
+        setFeedback((current) => (current === LOAD_FAILED ? null : current));
         // A counter-offer starts from the old offer: leave out what can no longer be traded.
         setSelectedMine((current) => withoutLocked(current, mineEntries));
         setSelectedTheirs((current) => withoutLocked(current, theirEntries));
@@ -264,7 +268,7 @@ export function TradeProposalModal({
         if (!cancelled) {
           setMine([]);
           setTheirs([]);
-          setFeedback('Could not load inventories. Close and try again.');
+          setFeedback(LOAD_FAILED);
         }
       });
     return () => {
