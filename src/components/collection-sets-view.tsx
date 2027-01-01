@@ -550,7 +550,7 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
       {confirmWishlist ? (
         <ConfirmDialog
           title={`Add “${confirmWishlist.category}” to your wishlist?`}
-          confirmLabel={`Add ${formatNumber(confirmWishlist.missing)} cards`}
+          confirmLabel={`Add ${formatNumber(confirmWishlist.missing)} card${confirmWishlist.missing === 1 ? '' : 's'}`}
           onConfirm={() =>
             void addMissingToWishlist(confirmWishlist.category, confirmWishlist.missing, true)
           }
