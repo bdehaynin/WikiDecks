@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Link2, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { getDeckLinks, type CollectionCard } from '@/lib/api-client';
+import type { CollectionCard } from '@/lib/api-client';
 import { BATTLE_DECK_CARDS, BATTLE_UNAVAILABLE_LOCKS } from '@/lib/wiki-battle';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
-import { battleAttack } from '@/lib/linked-cards';
 import { RARITY_LABELS } from '@/lib/scoring';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
@@ -16,30 +14,6 @@ import { artworkMonogram } from '@/lib/card-monogram';
 import { TrendingFlame } from '@/components/wiki-battle-shared';
 import { usePictureFailed } from '@/components/use-picture-failed';
 import type { DeckCard } from '@/components/saved-decks';
-
-/** Catalogue ids of the chosen cards linked to another chosen card. */
-export function useDeckLinks(cardIds: string[]): Set<string> {
-  const key = [...cardIds].sort().join(',');
-  const [linked, setLinked] = useState<{ key: string; ids: Set<string> }>({
-    key: '',
-    ids: new Set(),
-  });
-  useEffect(() => {
-    if (key.split(',').filter(Boolean).length < 2) return;
-    let cancelled = false;
-    getDeckLinks(key.split(','))
-      .then(({ linkedIds }) => {
-        if (!cancelled) setLinked({ key, ids: new Set(linkedIds) });
-      })
-      .catch(() => {
-        if (!cancelled) setLinked({ key, ids: new Set() });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  return linked.key === key ? linked.ids : new Set();
-}
 
 /**
  * Why a copy cannot join this deck right now, or null. A copy in an auction
@@ -69,29 +43,23 @@ export function strongestDeck(cards: readonly CollectionCard[]): CollectionCard[
   return deck;
 }
 
-/** Starting HP, total attack (linked bonus included) and linked count. */
-export function deckTotals(deck: readonly DeckCard[], linkedIds: ReadonlySet<string>) {
+/** Starting HP and total attack. */
+export function deckTotals(deck: readonly DeckCard[]) {
   return {
     hp: deck.reduce((sum, card) => sum + card.def, 0),
-    atk: deck.reduce(
-      (sum, card) => sum + battleAttack({ atk: card.atk, linked: linkedIds.has(card.id) }),
-      0,
-    ),
-    linked: deck.filter((card) => linkedIds.has(card.id)).length,
+    atk: deck.reduce((sum, card) => sum + card.atk, 0),
   };
 }
 
-/** "Starting HP 15,431 · Total ATK 24,200 · 2 linked +10%". */
+/** "Starting HP 15,431 · Total ATK 24,200". */
 export function DeckSummary({
   deck,
-  linkedIds,
   className,
 }: {
   deck: readonly DeckCard[];
-  linkedIds: ReadonlySet<string>;
   className?: string;
 }) {
-  const totals = deckTotals(deck, linkedIds);
+  const totals = deckTotals(deck);
   return (
     <p className={cn('flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-secondary', className)}>
       <span>
@@ -105,17 +73,6 @@ export function DeckSummary({
         Total ATK{' '}
         <strong className="font-mono text-ink">{totals.atk.toLocaleString('en-US')}</strong>
       </span>
-      {totals.linked ? (
-        <>
-          <span aria-hidden className="max-sm:hidden">
-            ·
-          </span>
-          <span className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-300">
-            <Link2 className="h-3.5 w-3.5" aria-hidden />
-            {totals.linked} linked +10%
-          </span>
-        </>
-      ) : null}
     </p>
   );
 }
@@ -158,13 +115,11 @@ function SlotArt({ card, className }: { card: DeckCard; className?: string }) {
  */
 export function DeckSlots({
   deck,
-  linkedIds,
   trendingKeys,
   onRemove,
   onAdd,
 }: {
   deck: readonly DeckCard[];
-  linkedIds: ReadonlySet<string>;
   trendingKeys?: (title: string) => boolean;
   onRemove: (card: DeckCard) => void;
   onAdd: () => void;
@@ -187,7 +142,6 @@ export function DeckSlots({
             </li>
           );
         }
-        const linked = linkedIds.has(card.id);
         const questions = tacticalQuestionsForRarity(card.rarity);
         return (
           <li key={card.userCardId} className="min-w-0">
@@ -207,15 +161,6 @@ export function DeckSlots({
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>
-                {linked ? (
-                  <span
-                    title="Linked on Wikipedia to another card in this deck: +10% attack"
-                    className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-violet-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow"
-                  >
-                    <Link2 className="h-3 w-3" aria-hidden />
-                    +10%
-                  </span>
-                ) : null}
                 <div className="flex flex-1 flex-col gap-0.5 p-1.5 sm:p-2.5">
                   <p className="flex items-start gap-1 text-xs font-semibold leading-tight text-ink sm:text-sm">
                     <span className="line-clamp-2 break-words">{card.displayTitle}</span>
@@ -231,7 +176,7 @@ export function DeckSlots({
                   </p>
                   <div className="mt-auto space-y-0.5 font-mono text-[10px] sm:text-xs">
                     <p className="truncate text-red-700 dark:text-red-300">
-                      {battleAttack({ atk: card.atk, linked }).toLocaleString('en-US')} ATK
+                      {card.atk.toLocaleString('en-US')} ATK
                     </p>
                     <p className="truncate text-blue-700 dark:text-blue-300">
                       {card.def.toLocaleString('en-US')} DEF
@@ -265,7 +210,6 @@ export function DeckPickerFooter({
   onConfirm: () => void;
   onUntick: (card: DeckCard) => void;
 }) {
-  const linkedIds = useDeckLinks(draft.map((card) => card.id));
   return (
     <div className="-mx-1 space-y-2 border-t border-surface-border pt-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -296,9 +240,7 @@ export function DeckPickerFooter({
           })}
         </ul>
         <div className="min-w-0 flex-1">
-          {draft.length ? (
-            <DeckSummary deck={draft} linkedIds={linkedIds} className="text-xs sm:text-sm" />
-          ) : null}
+          {draft.length ? <DeckSummary deck={draft} className="text-xs sm:text-sm" /> : null}
         </div>
         <button
           type="button"

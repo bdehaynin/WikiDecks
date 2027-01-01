@@ -9,7 +9,7 @@ vi.mock('@/lib/wikipedia', () => ({ fetchMediaWikiJson: vi.fn() }));
 
 import { prisma } from '@/lib/prisma';
 import { fetchMediaWikiJson } from '@/lib/wikipedia';
-import { linkedCards, linkedDeckCardIds, linkedTitles } from './linked-cards';
+import { linkedCards } from './linked-cards';
 
 const streamers = ['French Twitch (service) streamers'];
 
@@ -105,37 +105,5 @@ describe('linked cards of a card', () => {
     const result = await linkedCards('a', null);
     error.mockRestore();
     expect(result!.cards.map((c) => c.id).sort()).toEqual(['t', 'z']);
-  });
-});
-
-describe('links inside a battle deck', () => {
-  it('links two cards when either article is closely tied to the other', async () => {
-    wikipedia({ 'Albert Einstein': "'''Einstein''' wrote the [[Theory of relativity]]." });
-    const linked = await linkedTitles([
-      row('1', 'Albert_Einstein'),
-      row('2', 'Theory of relativity'),
-      row('3', 'Banana'),
-    ]);
-    expect([...linked].sort()).toEqual(['Albert Einstein', 'Theory of relativity']);
-  });
-
-  it('gives nothing for a passing mention', async () => {
-    wikipedia({ Antoine: 'A streamer.\n== Shows ==\nOne on [[India]].' });
-    expect((await linkedTitles([row('a', 'Antoine'), row('i', 'India')])).size).toBe(0);
-  });
-
-  it('needs at least two articles', async () => {
-    expect((await linkedTitles([row('b', 'Banana')])).size).toBe(0);
-    expect(fetchMediaWikiJson).not.toHaveBeenCalled();
-  });
-
-  it('maps linked articles back to catalogue card ids', async () => {
-    vi.mocked(prisma.card.findMany).mockResolvedValue([
-      row('c1', 'Albert_Einstein'),
-      row('c2', 'Theory_of_relativity'),
-      row('c3', 'Banana'),
-    ] as never);
-    wikipedia({ 'Theory of relativity': 'By [[Albert Einstein]].' });
-    expect(await linkedDeckCardIds(['c1', 'c2', 'c3'])).toEqual(['c1', 'c2']);
   });
 });

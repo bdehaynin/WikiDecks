@@ -5,10 +5,9 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
-import { Link2, Loader2, Shield, Sparkles, Trophy, Swords } from 'lucide-react';
+import { Loader2, Shield, Sparkles, Trophy, Swords } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
 import { getCollection, errorMessage } from '@/lib/api-client';
-import { battleAttack } from '@/lib/linked-cards';
 import {
   BATTLE_DECK_CARDS,
   battleCoins,
@@ -49,7 +48,6 @@ import {
   DeckSummary,
   deckUnavailableReason,
   strongestDeck,
-  useDeckLinks,
 } from '@/components/battle-deck';
 import {
   BattleMenu,
@@ -116,7 +114,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
   } = useBattleResource(read, live, status === 'authenticated', pollMs);
   const [deck, setDeck] = useState<DeckCard[]>([]);
   const trending = useTrendingToday();
-  const linkedIds = useDeckLinks(deck.map((c) => c.id));
   const [deckNote, setDeckNote] = useState<string | null>(null);
   // The cards ticked in the open picker; null while it is closed.
   const [draft, setDraft] = useState<DeckCard[] | null>(null);
@@ -352,7 +349,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   <>
                     <DeckSlots
                       deck={deck}
-                      linkedIds={linkedIds}
                       trendingKeys={(title) => trending?.keys.has(trendingKey(title)) ?? false}
                       onAdd={openPicker}
                       onRemove={(card) => {
@@ -363,9 +359,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                       }}
                     />
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      {deck.length ? (
-                        <DeckSummary deck={deck} linkedIds={linkedIds} className="flex-1" />
-                      ) : null}
+                      {deck.length ? <DeckSummary deck={deck} className="flex-1" /> : null}
                       <button
                         type="button"
                         className={cn('btn-ghost ml-auto text-sm', !deck.length && 'hidden')}
@@ -380,15 +374,6 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         Suggest a deck
                       </button>
                     </div>
-                    {linkedIds.size ? null : (
-                      <p className="flex items-start gap-1.5 text-sm text-ink-secondary">
-                        <Link2
-                          className="mt-0.5 h-4 w-4 shrink-0 text-violet-700 dark:text-violet-300"
-                          aria-hidden
-                        />
-                        Cards linked on Wikipedia to another card in your deck attack with +10%.
-                      </p>
-                    )}
                     {deckNote ? (
                       <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
                         {deckNote}
@@ -902,8 +887,7 @@ function DefenseQuiz({
           </p>
           <h2 className="mt-2 text-xl font-semibold text-ink">{card.title}</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Up to {battleAttack(card).toLocaleString('en-US')} damage
-            {card.linked ? ' (linked +10%)' : ''}
+            Up to {card.atk.toLocaleString('en-US')} damage
             {question
               ? null
               : pending.total === 1

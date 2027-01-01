@@ -122,8 +122,7 @@ const reading = new Map<string, Promise<ReadonlyMap<string, RelatedArticle>>>();
 
 /**
  * Every article this one may be linked to, before the catalogue is asked. Two who ask at once
- * share one read: a deck locked while its picker still waits for the same articles joined the
- * back of the queue to Wikipedia.
+ * share one read.
  */
 function relatedArticles(wikiTitle: string): Promise<ReadonlyMap<string, RelatedArticle>> {
   const title = spaced(wikiTitle);
@@ -231,38 +230,6 @@ export async function linkedCards(cardId: string, viewerId: string | null) {
     owned: views.filter((v) => v.owned).length,
     cards: ownedFirst(views),
   };
-}
-
-/**
- * Which cards of a short list (a battle deck) are linked to another one in it.
- * The same rule as the list on a card, read from either side, so every card
- * that list shows earns the bonus. Titles come back with spaces.
- */
-export async function linkedTitles(cards: LinkableCard[]): Promise<Set<string>> {
-  const linked = new Set<string>();
-  const deck = [...new Map(cards.map((card) => [spaced(card.wikiTitle), card])).values()];
-  if (deck.length < 2) return linked;
-  await Promise.all(
-    deck.map(async (card) => {
-      const related = await relatedArticles(card.wikiTitle);
-      for (const other of deck) {
-        if (other === card || scoreFor(card, other, related) < LINKED_MIN_SCORE) continue;
-        linked.add(spaced(card.wikiTitle));
-        linked.add(spaced(other.wikiTitle));
-      }
-    }),
-  );
-  return linked;
-}
-
-/** Catalogue card ids (at most three) linked to another card in the list. */
-export async function linkedDeckCardIds(cardIds: string[]): Promise<string[]> {
-  const cards = await prisma.card.findMany({
-    where: { id: { in: cardIds } },
-    select: { id: true, wikiTitle: true, categories: true },
-  });
-  const linked = await linkedTitles(cards);
-  return cards.filter((card) => linked.has(spaced(card.wikiTitle))).map((card) => card.id);
 }
 
 export type LinkedCards = NonNullable<Awaited<ReturnType<typeof linkedCards>>>;
