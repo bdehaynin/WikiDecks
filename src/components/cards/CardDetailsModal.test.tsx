@@ -64,8 +64,9 @@ vi.mock('@/lib/api-client', () => {
   };
 });
 
+const auth = vi.hoisted(() => ({ data: null, status: 'unauthenticated' }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: null, status: 'unauthenticated' }),
+  useSession: () => auth,
 }));
 
 vi.mock('next/image', () => ({
@@ -234,6 +235,21 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/SpiritedMichelle/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
   });
+  it('offers a visitor a first pack, never a player or a pack being opened', () => {
+    const props = { owner: null, onClose: vi.fn(), onChanged: vi.fn() };
+    const view = render(<CardDetailsModal card={testCard()} {...props} />);
+    const offer = () => screen.queryByRole('link', { name: 'Open your first pack' });
+    expect(offer()?.getAttribute('href')).toBe('/first-pack');
+    view.rerender(<CardDetailsModal card={testCard()} {...props} packOpening />);
+    expect(offer()).toBeNull();
+    for (const status of ['loading', 'authenticated']) {
+      auth.status = status;
+      view.rerender(<CardDetailsModal card={testCard()} {...props} />);
+      expect(offer()).toBeNull();
+    }
+    auth.status = 'unauthenticated';
+  });
+
   it('leaves the article quality score out: it meant nothing to players', () => {
     render(
       <CardDetailsModal

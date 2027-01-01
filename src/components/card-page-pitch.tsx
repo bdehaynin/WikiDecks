@@ -14,7 +14,7 @@ import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
 import { STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
 
-import { StartPlayingLink } from './card-page-actions';
+import { StartPlayingLink } from './start-playing-link';
 import { WikiCard } from './wiki-card';
 
 const PLAY: ReadonlyArray<{ icon: LucideIcon; title: string; text: string }> = [

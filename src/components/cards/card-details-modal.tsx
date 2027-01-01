@@ -96,6 +96,7 @@ import { reportCardHref } from '@/lib/report-card';
 import { TIER_LIMITS } from '@/lib/pro';
 import { MAX_TAGS_PER_CARD, TAG_MAX_LENGTH, parseTagList } from '@/lib/tags';
 
+import { StartPlayingLink } from '../start-playing-link';
 import { WikiCard } from '../wiki-card';
 import { CardTilt } from './card-tilt';
 import { CardFavoriteButton } from './card-favorite-button';
@@ -991,6 +992,13 @@ export function CardDetailsModal({
                         Notify me about this card
                       </span>
                     </label>
+                  ) : null}
+
+                  {/* A visitor who likes this card has somewhere to go from here. */}
+                  {!packOpening && sessionStatus === 'unauthenticated' ? (
+                    <div className="flex justify-center">
+                      <StartPlayingLink />
+                    </div>
                   ) : null}
 
                   {/* Attribution + external link */}
