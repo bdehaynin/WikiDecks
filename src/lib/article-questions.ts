@@ -206,6 +206,13 @@ function spokenName(title: string, firstSentence: string): string {
     return `the ${title}`;
   if (/^(?:assassination|killing|kidnapping|murder|suicide|trial) of \p{Lu}/iu.test(title))
     return `the ${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+  // "Battle of San Juan Hill" and "Archdiocese of Cáceres" are spoken with "the".
+  if (
+    /^(?:(?:first|second|third) )?(?:battle|siege|treaty|university|(?:arch)?diocese|(?:london |metropolitan )?borough|republic|kingdom|duchy) of \p{Lu}/iu.test(
+      title,
+    )
+  )
+    return `the ${title}`;
   // "Alice Cooper, also known as the Alice Cooper Group": the opening words settle it.
   if (firstSentence.startsWith(title)) return title;
   const at = firstSentence.toLowerCase().indexOf(`the ${title.toLowerCase()} `);
