@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'me' } }, status: 'authenticated' }),
 }));
-vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify }) }));
+vi.mock('./player-provider', () => ({ usePlayer: () => ({ refresh: vi.fn() }) }));
 vi.mock('./user-avatar', () => ({ UserAvatar: () => null }));
 vi.mock('@/lib/api-client', () => ({
   ApiError: class extends Error {},
@@ -19,11 +21,24 @@ vi.mock('@/lib/api-client', () => ({
 vi.mock('next/dynamic', () => ({
   default:
     () =>
-    ({ onSelect }: { onSelect: (card: { id: string }) => void }) => (
-      <button type="button" onClick={() => onSelect({ id: 'cmabcdefghijklmnopqrstuvw' })}>
-        Pick the cat
-      </button>
-    ),
+    ({
+      onSelect,
+      receiverUsername,
+      onCreated,
+    }: {
+      onSelect: (card: { id: string }) => void;
+      receiverUsername?: string;
+      onCreated: (outcome: string) => void;
+    }) =>
+      receiverUsername ? (
+        <button type="button" onClick={() => onCreated('PENDING')}>
+          Send the offer to {receiverUsername}
+        </button>
+      ) : (
+        <button type="button" onClick={() => onSelect({ id: 'cmabcdefghijklmnopqrstuvw' })}>
+          Pick the cat
+        </button>
+      ),
 }));
 
 import { getPublicProfile, getThread, listThreads, sendDirectMessage } from '@/lib/api-client';
@@ -113,5 +128,22 @@ describe('MessagesView', () => {
     expect(tile.getAttribute('href')).toBe(`/catalog?q=Cat&card=${card.id}`);
     expect(screen.queryByText(content)).toBeNull();
     expect((box as HTMLInputElement).value).toBe('Want it?');
+  });
+
+  it('offers a trade in a friend’s conversation, and only there', async () => {
+    render(<MessagesView initialWith="ada" />);
+    await screen.findByText('Message 60');
+    expect(screen.queryByRole('button', { name: /Propose a trade/ })).toBeNull();
+    cleanup();
+
+    vi.mocked(getThread).mockResolvedValue({ messages: [], canSend: true, canTrade: true });
+    render(<MessagesView initialWith="ada" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose a trade to Ada' }));
+    const offer = await screen.findByRole('button', { name: 'Send the offer to Ada' });
+    // Outside the panel, whose blur would hold a fixed window inside it.
+    expect(offer.closest('.panel')).toBeNull();
+    fireEvent.click(offer);
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining('Ada'), expect.anything());
+    expect(screen.queryByRole('button', { name: 'Send the offer to Ada' })).toBeNull();
   });
 });

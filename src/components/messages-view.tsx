@@ -14,11 +14,12 @@
  */
 
 import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowLeft, Loader2, LogIn, MessageCircle, Send } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Loader2, LogIn, MessageCircle, Send } from 'lucide-react';
 
 import {
   ApiError,
@@ -38,6 +39,7 @@ import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
 import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { chatReadMs } from '@/lib/chat-pace';
+import { sentOfferNotice } from '@/lib/trades';
 import { serverNow } from '@/lib/server-clock';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
@@ -50,9 +52,14 @@ import { EarlyLink } from './early-link';
 import { LoadError } from './load-error';
 import { MessagesOutline } from './messages-outline';
 import { NewMessagesButton } from './new-messages-button';
+import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { useStayAtEnd } from './use-stay-at-end';
 import { UserAvatar } from './user-avatar';
+
+const TradeProposalModal = dynamic(() =>
+  import('./trade-proposal-modal').then((module) => module.TradeProposalModal),
+);
 
 const THREAD_POLL_MS = 20_000;
 const OPEN_POLL_MS = 4_000;
@@ -373,12 +380,15 @@ function Conversation({
   onSent: () => void;
 }) {
   const { notify } = useToast();
+  const { refresh: refreshPlayer } = usePlayer();
   const [messages, setMessages] = useState<DirectMessageView[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   // Set when the server says you cannot send here (privacy setting): the
   // panel says why instead of showing an empty thread with a dead composer.
   const [blocked, setBlocked] = useState(false);
+  const [canTrade, setCanTrade] = useState(false);
+  const [trading, setTrading] = useState(false);
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [opened, setOpened] = useState<'loading' | 'failed' | 'yes'>('loading');
   const [hasEarlier, setHasEarlier] = useState(false);
@@ -411,6 +421,7 @@ function Conversation({
         onReadRef.current();
       }
       setBlocked(thread.blocked === true);
+      setCanTrade(thread.canTrade === true);
       setClosedReason(
         thread.canSend === false ? (thread.closedReason ?? 'You cannot reply here.') : null,
       );
@@ -540,18 +551,30 @@ function Conversation({
             </span>
           </Link>
         </h2>
+        {canTrade ? (
+          <button
+            type="button"
+            onClick={() => setTrading(true)}
+            aria-label={`Propose a trade to ${username}`}
+            title="Propose a trade"
+            className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs"
+          >
+            <ArrowLeftRight className="h-4 w-4" aria-hidden />
+            <span className="max-sm:hidden">Trade</span>
+          </button>
+        ) : null}
         <BlockPlayerButton
           userId={userId}
           username={username}
           blocked={blocked}
           context="message"
           onChange={() => void load()}
-          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+          className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs max-sm:[&>span]:hidden"
         />
         <ReportButton
           title={`Report ${username}`}
           target={{ context: 'message', userId }}
-          className="btn-ghost shrink-0 !px-2.5 !py-1 text-xs"
+          className="btn-ghost tap-area relative shrink-0 !px-2.5 !py-1 text-xs max-sm:[&>span]:hidden"
         />
       </div>
       <div className="relative -mx-4 mb-3 flex min-h-0 flex-1 flex-col">
@@ -618,6 +641,23 @@ function Conversation({
           <Send className="h-4 w-4" aria-hidden />
         </button>
       </form>
+      {/* The panel's blur would hold a fixed window inside it. */}
+      {trading
+        ? createPortal(
+            <TradeProposalModal
+              receiverId={userId}
+              receiverUsername={username}
+              onClose={() => setTrading(false)}
+              onCreated={(outcome) => {
+                setTrading(false);
+                const notice = sentOfferNotice(outcome, username);
+                notify(notice.message, notice.kind);
+                if (outcome === 'ACCEPTED') void refreshPlayer();
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

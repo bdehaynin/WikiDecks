@@ -147,12 +147,14 @@ export async function contactAllowed(
   return contactAnswer(senderId, receiverId, kind, facts, db);
 }
 
-/** Both answers at once, and whether `senderId` blocked the other, from one look. */
+/** Both answers at once, whether `senderId` blocked the other, and whether they can trade. */
 export async function contactWith(senderId: string, receiverId: string) {
   const facts = await contactFacts(senderId, receiverId, prisma);
+  const message = await contactAnswer(senderId, receiverId, 'message', facts, prisma);
   return {
     blocked: facts.block === 'mine',
-    message: await contactAnswer(senderId, receiverId, 'message', facts, prisma),
+    trade: facts.friends && message.ok,
+    message,
     challenge: await contactAnswer(senderId, receiverId, 'challenge', facts, prisma),
   };
 }

@@ -90,6 +90,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       canSend: sendable.ok,
+      canTrade: contact.trade,
       blocked: contact.blocked,
       closedReason: sendable.ok ? null : sendable.message,
       messages: await withChatCards(

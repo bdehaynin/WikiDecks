@@ -63,7 +63,11 @@ describe('GET /api/messages', () => {
 
   it('writes nothing for an open chat where nothing is new', async () => {
     messages.mockResolvedValue([message('me', null), message('pal', newest)] as never);
-    expect(await (await read()).json()).toMatchObject({ canSend: true, blocked: false });
+    expect(await (await read()).json()).toMatchObject({
+      canSend: true,
+      canTrade: true,
+      blocked: false,
+    });
     expect(markRead).not.toHaveBeenCalled();
     expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
     expect(prisma.userBlock.findMany).toHaveBeenCalledTimes(1);
@@ -74,6 +78,14 @@ describe('GET /api/messages', () => {
     expect(await (await read()).json()).toMatchObject({ canSend: false, blocked: true });
     vi.mocked(prisma.userBlock.findMany).mockResolvedValue([{ blockerId: 'pal' }] as never);
     expect(await (await read()).json()).toMatchObject({ canSend: false, blocked: false });
+  });
+
+  it('offers a trade only between friends who can still reach each other', async () => {
+    vi.mocked(prisma.friendship.findFirst).mockResolvedValue(null);
+    expect(await (await read()).json()).toMatchObject({ canSend: true, canTrade: false });
+    vi.mocked(prisma.friendship.findFirst).mockResolvedValue({ id: 'f' } as never);
+    vi.mocked(prisma.userBlock.findMany).mockResolvedValue([{ blockerId: 'me' }] as never);
+    expect(await (await read()).json()).toMatchObject({ canSend: false, canTrade: false });
   });
 
   it('answers 404 for a player that does not exist', async () => {

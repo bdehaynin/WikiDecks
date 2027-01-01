@@ -937,7 +937,8 @@ describe('CardDetailsModal bid history', () => {
           amount: 150,
           bidder: 'Rival',
           bidderId: 'u-2',
-          createdAt: '2026-10-09T21:31:00.000Z',
+          // No zone: the player's own clock, wherever the tests run.
+          createdAt: '2026-10-09T21:31:00',
         },
         {
           id: 'b-1',

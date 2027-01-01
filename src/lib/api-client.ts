@@ -2152,6 +2152,8 @@ export interface ThreadView {
   messages: DirectMessageView[];
   canSend?: boolean;
   closedReason?: string | null;
+  /** Friends can trade: the conversation then offers it. */
+  canTrade?: boolean;
   /** The viewer blocked the other player. */
   blocked?: boolean;
 }
