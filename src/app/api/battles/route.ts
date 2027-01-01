@@ -4,6 +4,7 @@ import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
 import { pushChallenge } from '@/lib/server/friend-push';
 import { isBotUser, runBotTurns, scheduleBotTick } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
+import { challengeAlertLimiter } from '@/lib/server/shared-rate-limit';
 import { notePlayed } from '@/lib/server/note-played';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +30,9 @@ export async function POST(request: Request) {
     }
     // The opponent already heard about a challenge that was still waiting, or sent it.
     if (result.waiting) return { id: result.id };
-    await pushChallenge(userId, body.opponentId, result.id);
+    if ((await challengeAlertLimiter.attempt(`${userId}:${body.opponentId}`)).allowed) {
+      await pushChallenge(userId, body.opponentId, result.id);
+    }
     return result;
   }, 201);
 }

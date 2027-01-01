@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   lock: vi.fn(),
   transaction: vi.fn(),
   attempt: vi.fn(),
+  ring: vi.fn(),
   asked: vi.fn(),
   accepted: vi.fn(),
 }));
@@ -28,6 +29,7 @@ vi.mock('@/lib/server/shared-rate-limit', () => ({
   SharedRateLimiter: class {
     attempt = mocks.attempt;
   },
+  friendAlertLimiter: { attempt: mocks.ring },
 }));
 
 vi.mock('@/lib/server/friend-push', () => ({
@@ -50,6 +52,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.self = 'a';
   mocks.attempt.mockResolvedValue({ allowed: true });
+  mocks.ring.mockResolvedValue({ allowed: true });
   mocks.user.mockResolvedValue({ id: 'b', username: 'Other' });
   mocks.rows.mockResolvedValue([]);
   mocks.blocks.mockResolvedValue([]);
@@ -96,6 +99,13 @@ describe('friend request consent and pair serialization', () => {
     expect((await POST(request('b'))).status).toBe(200);
     expect(mocks.accepted).toHaveBeenCalledWith('a', 'b');
     expect(mocks.asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ring again for a request cancelled and sent a second time', async () => {
+    mocks.ring.mockResolvedValue({ allowed: false });
+    expect((await POST(request('b'))).status).toBe(201);
+    expect(mocks.ring).toHaveBeenCalledWith('a:b');
+    expect(mocks.asked).not.toHaveBeenCalled();
   });
 
   it('stops a flood of requests before it reaches anyone', async () => {

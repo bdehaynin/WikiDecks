@@ -154,6 +154,10 @@ export const emailChangeLimiter = new SharedRateLimiter('email-change', 5, 60 * 
 export const messageLimiter = new SharedRateLimiter('direct-message', 20, 60 * 1000);
 /** At most one alert an hour for the same guild invitation. */
 export const inviteAlertLimiter = new SharedRateLimiter('invite-alert', 1, 60 * 60 * 1000);
+/** One ring an hour per pair: a friend request can be cancelled and sent again. */
+export const friendAlertLimiter = new SharedRateLimiter('friend-alert', 1, 60 * 60 * 1000);
+/** Rematches ring too, but not a challenge sent and cancelled over and over. */
+export const challengeAlertLimiter = new SharedRateLimiter('challenge-alert', 6, 60 * 60 * 1000);
 /** At most one wishlist alert an hour per seller and card, however often it is relisted. */
 export const wishlistAlertLimiter = new SharedRateLimiter('wishlist-alert', 1, 60 * 60 * 1000);
 /** New cards made from an article on request; each one costs several Wikimedia calls. */
