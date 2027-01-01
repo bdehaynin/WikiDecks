@@ -236,6 +236,16 @@ describe('Rewards boards', () => {
     expect(guilds.textContent).toContain('4 players');
   });
 
+  it("names last week's winners and what each player got", async () => {
+    mocks.getWeeklyLeaderboard.mockResolvedValue(
+      weekly({ guilds: [], lastWeek: [{ guildId: 'g2', name: 'Foxes', place: 1, coins: 100 }] }),
+    );
+    renderRankings();
+    const winners = await screen.findByRole('list', { name: "Last week's winners" });
+    expect(winners.textContent).toContain('Foxes');
+    expect(winners.textContent).toContain('100 WikiCoins each');
+  });
+
   it('narrows the boards to friends, keeping global ranks', async () => {
     mocks.getHallOfFame.mockResolvedValue({
       ...fame('season', [famePlayer(1, 'Ada', 2000), famePlayer(2, 'Bo', 1500)]),

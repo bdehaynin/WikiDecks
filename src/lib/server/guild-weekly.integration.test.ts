@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { guildWeek } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
-import { settleGuildWeek } from './guild-weekly';
+import { lastWeekWinners, settleGuildWeek } from './guild-weekly';
 
 vi.mock('server-only', () => ({}));
 
@@ -95,6 +95,12 @@ describe.skipIf(!process.env.GUILD_WEEKLY_TEST_DATABASE_URL)(
         { guildId: guilds.get('alpha'), place: 1, coins: 100, members: 3 },
         { guildId: guilds.get('bravo'), place: 2, coins: 50, members: 2 },
       ]);
+      expect(await lastWeekWinners(monday)).toEqual([
+        { guildId: guilds.get('alpha'), name: `alpha${tag}`, place: 1, coins: 100 },
+        { guildId: guilds.get('bravo'), name: `bravo${tag}`, place: 2, coins: 50 },
+      ]);
+      // Before that week is settled, nobody is named.
+      expect(await lastWeekWinners(week.start.getTime())).toEqual([]);
       const nothing = { a3: 0, b3: 0, c1: 0, c2: 0, bot: 0, off: 0, d1: 0, d2: 0, d3: 0 };
       const paid = { a1: 100, a2: 100, left: 100, b1: 50, b2: 50 };
       expect(await coins()).toEqual({ ...paid, ...nothing });

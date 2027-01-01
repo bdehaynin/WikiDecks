@@ -1753,6 +1753,8 @@ export function postGuildMessage(
 export interface WeeklyLeaderboard {
   /** Guilds with enough real players to win the weekly reward. */
   guilds: LeaderboardGuild[] | null;
+  /** The guilds paid for the week before, best first. */
+  lastWeek?: { guildId: string; name: string; place: number; coins: number }[];
 }
 
 export function getWeeklyLeaderboard(): Promise<WeeklyLeaderboard> {
