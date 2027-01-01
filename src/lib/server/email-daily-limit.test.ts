@@ -18,6 +18,7 @@ const player = {
   emailSold: true,
   emailStreak: false,
   emailFreePack: false,
+  emailFriends: true,
 };
 const send = () =>
   sendNoticeEmail(player, 'OUTBID', outbidEmail({ cardTitle: 'Mount Fuji', amount: 120 }));

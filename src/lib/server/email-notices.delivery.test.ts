@@ -30,6 +30,7 @@ const player: NoticeRecipient = {
   emailSold: true,
   emailStreak: true,
   emailFreePack: true,
+  emailFriends: true,
 };
 const content = soldEmail({ price: 10, fee: 0, buyerName: 'Lumen', cardTitle: 'Mount Fuji' });
 

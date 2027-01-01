@@ -42,3 +42,23 @@ export function localHour(now: Date, timeZone: string | null | undefined): numbe
     return null;
   }
 }
+
+/**
+ * A moment on the player's own clock: "9 AM on Friday". The day has its name, never
+ * "tonight" or "in 13 hours": an email may be read long after it was sent.
+ */
+export function deadlineOnClock(ends: Date, timeZone: string | null | undefined): string {
+  const known = timeZone && localHour(ends, timeZone) !== null ? timeZone : null;
+  const zone = known ?? 'UTC';
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(ends);
+  const midnight = time.startsWith('12:00') && localHour(ends, zone) === 0;
+  // Midnight belongs to the evening before it.
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(
+    midnight ? ends.getTime() - 1 : ends,
+  );
+  return `${midnight ? 'midnight' : time.replace(':00', '')}${known ? '' : ' UTC'} on ${day}`;
+}

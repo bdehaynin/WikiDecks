@@ -1,7 +1,7 @@
 /**
  * lib/server/email-notices.ts
  * ---------------------------------------------------------------------------
- * Notification emails: "you were outbid", "your card sold" and the two
+ * Notification emails: "you were outbid", "your card sold" and the
  * reminders sent by `lib/server/reminders.ts`.
  *
  * Rules every email follows:
@@ -78,6 +78,7 @@ export interface NoticeRecipient {
   emailSold: boolean;
   emailStreak: boolean;
   emailFreePack: boolean;
+  emailFriends: boolean;
 }
 
 export const NOTICE_RECIPIENT_SELECT = {
@@ -91,6 +92,7 @@ export const NOTICE_RECIPIENT_SELECT = {
   emailSold: true,
   emailStreak: true,
   emailFreePack: true,
+  emailFriends: true,
 } as const;
 
 export function outbidEmail(lot: { cardTitle: string | null; amount: number }): NoticeContent {
@@ -213,6 +215,7 @@ const NOTICE_NAMES: Record<EmailNoticeKind, string> = {
   SOLD: 'sale alerts',
   STREAK: 'streak reminders',
   FREE_PACK: 'free pack reminders',
+  FRIENDS: 'emails about friends waiting for you',
 };
 
 /** Builds the email; exported for tests. */
@@ -270,6 +273,7 @@ async function withinDailyLimit(kind: EmailNoticeKind, now: Date): Promise<boole
   const reminders = [
     { kind: 'STREAK' as const, user: { emailStreak: true } },
     { kind: 'FREE_PACK' as const, user: { emailFreePack: true } },
+    { kind: 'FRIENDS' as const },
   ];
   // The notice being sent is already recorded, so it counts itself.
   const [news, reminded] = await Promise.all([
@@ -277,7 +281,7 @@ async function withinDailyLimit(kind: EmailNoticeKind, now: Date): Promise<boole
     prisma.emailNotice.count({ where: { createdAt, OR: reminders } }),
   ]);
   const share = Math.floor(limit * REMINDER_SHARE);
-  const isReminder = kind === 'STREAK' || kind === 'FREE_PACK';
+  const isReminder = reminders.some((reminder) => reminder.kind === kind);
   return news + Math.min(reminded, share) <= limit && (!isReminder || reminded <= share);
 }
 

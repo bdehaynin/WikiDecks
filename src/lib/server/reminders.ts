@@ -12,14 +12,18 @@
  *   break at midnight UTC, once per day, and only from the 10:00 UTC run on
  *   (`STREAK_FROM_UTC_HOUR`), so one player's evening never spans two streak
  *   days and no one is told of a deadline a whole day away.
+ * - Friends: when other players wait for an absent player's answer (a battle
+ *   turn, a challenge, a trade offer, a friend request), one email that sums
+ *   up what is new. Email only: push tells each of these at once, so players
+ *   with a device that gets them are left out.
  * - Free packs: once per absence, when a player has been away for a day
  *   (and at most 30 days) and free packs are waiting.
  *
  * Each reminder goes by push to the player's devices and by email when the
  * player turned that email on. A player with neither gets nothing. Every
  * reminder is recorded in `email_notices`, so a retried tick never repeats
- * one. A player gets one reminder an evening: the streak goes first, and the
- * free packs wait for the next day. Bots and house accounts are never reminded.
+ * one. Free packs wait for the next day when the evening already brought
+ * another reminder. Bots and house accounts are never reminded.
  */
 
 import 'server-only';
@@ -29,7 +33,7 @@ import { dailyStreakStatus, utcDayStart } from '@/lib/daily-streak';
 import type { EmailNoticeKind } from '@/lib/email-preferences';
 import { prisma } from '@/lib/prisma';
 import { limitsForUser } from '@/lib/pro';
-import { localHour } from '@/lib/time-zone';
+import { deadlineOnClock, localHour } from '@/lib/time-zone';
 import {
   claimNotice,
   NOTICE_RECIPIENT_SELECT,
@@ -39,6 +43,8 @@ import {
   sendNoticeEmail,
   wantsEmail,
 } from '@/lib/server/email-notices';
+import { friendsWaitingEmail } from '@/lib/friends-waiting';
+import { waitingFor } from '@/lib/server/friends-waiting';
 import { suspendedWhere } from '@/lib/server/suspended-now';
 import { PUSH_KEEP_SECONDS, pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 
@@ -99,26 +105,6 @@ function eveningStreakRun(timeZone: string | null | undefined, now: Date): boole
   });
 }
 
-/**
- * When a streak ends, on the player's own clock: "9 AM on Friday". The day has its name, never
- * "tonight" or "in 13 hours": a reminder may be read long after it was sent.
- */
-function streakDeadline(ends: Date, timeZone: string | null | undefined): string {
-  const known = timeZone && localHour(ends, timeZone) !== null ? timeZone : null;
-  const zone = known ?? 'UTC';
-  const time = new Intl.DateTimeFormat('en-US', {
-    timeZone: zone,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(ends);
-  const midnight = time.startsWith('12:00') && localHour(ends, zone) === 0;
-  // Midnight belongs to the evening before it.
-  const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(
-    midnight ? ends.getTime() - 1 : ends,
-  );
-  return `${midnight ? 'midnight' : time.replace(':00', '')}${known ? '' : ' UTC'} on ${day}`;
-}
-
 /** The email for a streak that ends at `ends`; exported for tests. */
 export function streakEmail(
   days: number,
@@ -128,7 +114,7 @@ export function streakEmail(
   return {
     subject: `Your ${days}-day WikiDecks streak ends soon`,
     heading: `Keep your ${days}-day streak`,
-    body: `Check in before ${streakDeadline(ends, timeZone)} to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.`,
+    body: `Check in before ${deadlineOnClock(ends, timeZone)} to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.`,
     cta: 'Check in now',
     path: '/pack',
   };
@@ -142,7 +128,7 @@ export function streakPush(
 ): { title: string; body: string } {
   return {
     title: `Keep your ${days}-day streak`,
-    body: `Check in before ${streakDeadline(ends, timeZone)}. It takes one tap.`,
+    body: `Check in before ${deadlineOnClock(ends, timeZone)}. It takes one tap.`,
   };
 }
 
@@ -173,6 +159,7 @@ const RUN_BUDGET_MS = 270_000;
 
 export interface ReminderRun {
   streak: number;
+  friends: number;
   freePack: number;
 }
 
@@ -353,7 +340,7 @@ export async function sendFreePackReminders(
   let after: string | undefined;
   for (;;) {
     const candidates = await awayPlayers(now, after);
-    const reminded = await remindedOfStreak(candidates, now);
+    const reminded = await remindedThisEvening(candidates, now, ['STREAK', 'FRIENDS']);
     sent += await remindFreePacks(
       candidates.filter((user) => !reminded.has(user.id)),
       now,
@@ -364,17 +351,81 @@ export async function sendFreePackReminders(
   }
 }
 
+/** Away this long, a player does not see the bell, and may not be back this evening. */
+export const FRIENDS_AWAY_MS = 2 * HOUR_MS;
+
+/** Emails players whom other players are waiting for, when something is new since they left. */
+export async function sendFriendReminders(
+  now: Date = new Date(),
+  stopAt = Date.now() + RUN_BUDGET_MS,
+): Promise<number> {
+  let sent = 0;
+  let after: string | undefined;
+  for (;;) {
+    const candidates = await absentPlayers(now, after);
+    const due = candidates.filter((user) => reminderDue(user.timeZone, now));
+    const reminded = await remindedThisEvening(due, now, ['FRIENDS']);
+    sent += await remindFriends(
+      due.filter((user) => !reminded.has(user.id)),
+      now,
+      stopAt,
+    );
+    if (candidates.length < BATCH || Date.now() >= stopAt) return sent;
+    after = candidates.at(-1)!.id;
+  }
+}
+
+/** Players away for a while that only an email can reach, in id order, one batch after `after`. */
+function absentPlayers(now: Date, after?: string) {
+  return prisma.user.findMany({
+    where: {
+      isBot: false,
+      isHouse: false,
+      NOT: suspendedWhere(new Date()),
+      emailFriends: true,
+      webPushSubscriptions: { none: {} },
+      lastSeenAt: {
+        lte: new Date(now.getTime() - FRIENDS_AWAY_MS),
+        gte: new Date(now.getTime() - FREE_PACK_MAX_AWAY_MS),
+      },
+    },
+    select: { ...NOTICE_RECIPIENT_SELECT, timeZone: true },
+    orderBy: { id: 'asc' },
+    ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    take: BATCH,
+  });
+}
+
+async function remindFriends(
+  due: Awaited<ReturnType<typeof absentPlayers>>,
+  now: Date,
+  stopAt: number,
+): Promise<number> {
+  const waiting = await waitingFor(due, now);
+  const dayKey = utcDayStart(now).toISOString().slice(0, 10);
+  const users = due.filter((user) => waiting.has(user.id));
+  return remindEach(users, 'FRIENDS', stopAt, async (user) => {
+    const content = friendsWaitingEmail(waiting.get(user.id) ?? [], user.timeZone);
+    if (!content) return false;
+    return remind(user, 'FRIENDS', dayKey, false, content, { title: '', body: '', tag: '' });
+  });
+}
+
 /**
- * Those among these players who already got a streak reminder this evening. By the hours since, not
+ * Those among these players who already got one of these reminders this evening. By the hours since, not
  * by the UTC day: an evening in the Americas goes on past midnight UTC, so the 20:00 run's streak
  * reminder was followed by the 01:00 run's free packs.
  */
-async function remindedOfStreak(players: { id: string }[], now: Date): Promise<Set<string>> {
+async function remindedThisEvening(
+  players: { id: string }[],
+  now: Date,
+  kinds: EmailNoticeKind[],
+): Promise<Set<string>> {
   if (players.length === 0) return new Set();
   const rows = await prisma.emailNotice.findMany({
     where: {
       userId: { in: players.map((user) => user.id) },
-      kind: 'STREAK',
+      kind: { in: kinds },
       createdAt: { gt: new Date(now.getTime() - SAME_EVENING_MS) },
     },
     select: { userId: true },
@@ -440,11 +491,13 @@ async function remindFreePacks(
 
 export async function runReminders(now: Date = new Date()): Promise<ReminderRun> {
   const stopAt = Date.now() + RUN_BUDGET_MS;
-  // Streaks first, as they end tonight. Free packs still go out when the
-  // streaks fail, then the run reports it.
+  // Streaks first, as they end tonight. The others still go out when one
+  // kind fails, then the run reports it.
   const [streak] = await Promise.allSettled([sendStreakReminders(now, stopAt)]);
+  const [friends] = await Promise.allSettled([sendFriendReminders(now, stopAt)]);
   const [freePack] = await Promise.allSettled([sendFreePackReminders(now, stopAt)]);
   if (streak.status === 'rejected') throw streak.reason;
+  if (friends.status === 'rejected') throw friends.reason;
   if (freePack.status === 'rejected') throw freePack.reason;
-  return { streak: streak.value, freePack: freePack.value };
+  return { streak: streak.value, friends: friends.value, freePack: freePack.value };
 }

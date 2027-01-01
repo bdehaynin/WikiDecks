@@ -80,6 +80,7 @@ describe('POST /api/user/settings', () => {
         emailSold: true,
         emailStreak: true,
         emailFreePack: true,
+        emailFriends: true,
       },
     });
   });
@@ -105,6 +106,7 @@ describe('POST /api/user/settings', () => {
         emailSold: true,
         emailStreak: true,
         emailFreePack: true,
+        emailFriends: true,
       },
     });
   });

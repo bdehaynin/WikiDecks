@@ -33,6 +33,7 @@ const player: NoticeRecipient = {
   emailSold: true,
   emailStreak: false,
   emailFreePack: false,
+  emailFriends: true,
 };
 
 beforeEach(() => {

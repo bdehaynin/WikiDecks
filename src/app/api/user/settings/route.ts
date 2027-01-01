@@ -33,6 +33,7 @@ const SETTINGS_SELECT = {
   emailSold: true,
   emailStreak: true,
   emailFreePack: true,
+  emailFriends: true,
 } as const;
 
 /** Boolean settings a player can change here, beyond the blocked-word list. */
@@ -71,6 +72,7 @@ export async function GET() {
         emailSold: user.emailSold,
         emailStreak: user.emailStreak,
         emailFreePack: user.emailFreePack,
+        emailFriends: user.emailFriends,
       },
     });
   } catch (error) {
@@ -127,6 +129,7 @@ export async function POST(request: Request) {
         emailSold: user.emailSold,
         emailStreak: user.emailStreak,
         emailFreePack: user.emailFreePack,
+        emailFriends: user.emailFriends,
       },
     });
   } catch (error) {

@@ -228,12 +228,13 @@ model User {
   lastDailyClaimDate    DateTime?
   dailyStreakGraceUsed  Boolean             @default(false)
   /// Email notifications (see `lib/server/email-notices.ts`). Every email
-  /// carries an unsubscribe link that clears its switch. Auction emails are
-  /// on by default; the reminder emails are opt-in.
+  /// carries an unsubscribe link that clears its switch. Auction emails and
+  /// "a friend is waiting" are on by default; the other reminders are opt-in.
   emailOutbid           Boolean             @default(true)
   emailSold             Boolean             @default(true)
   emailStreak           Boolean             @default(false)
   emailFreePack         Boolean             @default(false)
+  emailFriends          Boolean             @default(true)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
 

@@ -2559,6 +2559,7 @@ export interface UserSettings {
   emailSold?: boolean;
   emailStreak?: boolean;
   emailFreePack?: boolean;
+  emailFriends?: boolean;
 }
 
 let settingsRead: Promise<{ settings: UserSettings }> | null = null;
@@ -2585,6 +2586,7 @@ export function setUserSettings(input: {
   emailSold?: boolean;
   emailStreak?: boolean;
   emailFreePack?: boolean;
+  emailFriends?: boolean;
 }): Promise<{
   settings: UserSettings;
 }> {

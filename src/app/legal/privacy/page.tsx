@@ -81,8 +81,9 @@ export default function PrivacyPage() {
               <strong>Emails:</strong> we email you to confirm your address, to reset your password
               and to tell you if your account is suspended. We also send game notifications you can
               switch off in Settings or with the unsubscribe link in each one: when you are outbid
-              or sell a card (on unless you turn them off), and streak and free-pack reminders (only
-              if you turn them on). We do not send marketing emails.
+              or sell a card, or when a player waits for your answer while you are away (on unless
+              you turn them off), and streak and free-pack reminders (only if you turn them on). We
+              do not send marketing emails.
             </>,
           ]}
         />
