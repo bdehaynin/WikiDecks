@@ -2449,6 +2449,11 @@ export function getCard(cardId: string): Promise<{ card: DisplayCard }> {
   return request<{ card: DisplayCard }>(`/api/cards/${encodeURIComponent(cardId)}`);
 }
 
+/** Any card of the catalog, for "Surprise me". */
+export function getRandomCard(): Promise<{ card: DisplayCard }> {
+  return request<{ card: DisplayCard }>('/api/cards/random');
+}
+
 /**
  * Fetch one card's article lead by catalogue id.
  *

@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_OVERRIDES } from '@/lib/artwork-overrides';
+import { ARTWORK_BLUR_KEY } from '@/lib/settings';
 import { WikiCard } from '@/components/wiki-card';
 import { ShinyCard } from './card-variants';
 import { CardDetailsModal } from './card-details-modal';
@@ -461,6 +462,37 @@ describe('CardDetailsModal lead excerpt', () => {
     // Cleared synchronously: card A's text is gone before card B resolves.
     expect(screen.queryByText('Augusta Ada King led early computing work.')).toBeNull();
     expect(await screen.findByText('Grace Hopper lead paragraph.')).toBeTruthy();
+  });
+
+  it('shows another random card covered again, and keeps the place on its button', async () => {
+    window.localStorage.setItem(ARTWORK_BLUR_KEY, 'on');
+    const onAnother = vi.fn();
+    const shown = (id: string) => (
+      <CardDetailsModal
+        card={testCard({
+          id,
+          displayTitle: id,
+          isSensitive: true,
+          imageUrl: 'https://x.test/a.jpg',
+        })}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+        onAnother={onAnother}
+      />
+    );
+    const { rerender } = render(shown('First'));
+    fireEvent.click(await screen.findByTitle(/reveal this artwork/i));
+    expect(await screen.findByTitle(/blur this artwork again/i)).toBeTruthy();
+    const another = screen.getByRole('button', { name: 'Another one' });
+    another.focus();
+    fireEvent.click(another);
+    expect(onAnother).toHaveBeenCalledTimes(1);
+    rerender(shown('Second'));
+    expect(screen.queryByTitle(/blur this artwork again/i)).toBeNull();
+    expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
+    expect(document.activeElement).toBe(another);
   });
 });
 

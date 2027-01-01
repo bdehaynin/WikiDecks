@@ -40,6 +40,7 @@ import {
   Loader2,
   Recycle,
   Share2,
+  Shuffle,
   Shield,
   Swords,
   Store,
@@ -160,6 +161,8 @@ export function CardDetailsModal({
   portal = false,
   marketSearchHref,
   onTrade,
+  onAnother,
+  loadingAnother = false,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -186,6 +189,9 @@ export function CardDetailsModal({
   marketSearchHref?: string | null;
   /** A friend's card: starts a trade offer for it. */
   onTrade?: () => void;
+  /** A random card: shows another one in this same window. */
+  onAnother?: () => void;
+  loadingAnother?: boolean;
 }) {
   const { data: session, status: sessionStatus } = useSession();
   // A copy sold since (a past sale opens this window too) has no star, tags or actions left.
@@ -428,6 +434,15 @@ export function CardDetailsModal({
   const marketShown =
     tab === 'market' && historyState?.cardId === card.id && historyState.status === 'loaded';
   const detailsColumn = useRef<HTMLDivElement>(null);
+  // Another card in the same window starts at its top, without the last one's message.
+  const shownCard = useRef(card.id);
+  useEffect(() => {
+    if (shownCard.current === card.id) return;
+    shownCard.current = card.id;
+    setFeedback(null);
+    for (const box of [panel.current, detailsColumn.current?.firstElementChild])
+      box?.scrollTo?.({ top: 0 });
+  }, [card.id]);
   useEffect(() => {
     const scroller = panel.current;
     const column = detailsColumn.current;
@@ -643,7 +658,8 @@ export function CardDetailsModal({
               starts below the X, and is capped so the title shows under it. */}
           <div className="col-start-1 row-start-1 flex min-w-0 items-center justify-center max-md:pb-1 max-md:pt-9 md:min-h-0">
             <div className="w-full max-w-[min(20rem,calc(65dvh*5/7))] md:max-w-[min(100%,calc((92dvh-2.5rem-4px)*5/7))]">
-              <CardTilt>
+              {/* A new card never inherits that the last picture was uncovered. */}
+              <CardTilt key={card.id}>
                 <WikiCard
                   card={{
                     ...card,
@@ -1125,6 +1141,22 @@ export function CardDetailsModal({
                 <button type="button" onClick={onTrade} className="btn-primary flex-1">
                   <ArrowLeftRight className="h-4 w-4" aria-hidden />
                   Offer a trade for it
+                </button>
+              </div>
+            ) : onAnother ? (
+              <div className={ACTION_BAR}>
+                {/* Never disabled: a keyboard would lose its place on the button. */}
+                <button
+                  type="button"
+                  onClick={onAnother}
+                  aria-disabled={loadingAnother || undefined}
+                  className="btn-primary flex-1"
+                >
+                  <Shuffle
+                    className={cn('h-4 w-4', loadingAnother && 'animate-pulse')}
+                    aria-hidden
+                  />
+                  Another one
                 </button>
               </div>
             ) : null}
