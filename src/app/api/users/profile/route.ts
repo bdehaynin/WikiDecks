@@ -15,17 +15,27 @@ import { NextResponse } from 'next/server';
 import { getPlayerProfile } from '@/lib/server/profile';
 import { prisma } from '@/lib/prisma';
 import { tieShown } from '@/lib/social';
+import { friendRecord } from '@/lib/server/friend-record';
 import { contactWith, relationshipRows } from '@/lib/server/social';
 
 /** The signed-in viewer's tie to this player and how they may reach them, for the action buttons. */
 async function viewerTie(viewerId: string | null, userId: string) {
-  if (!viewerId || viewerId === userId) return { relationship: null, contact: null };
+  if (!viewerId || viewerId === userId) {
+    return { relationship: null, contact: null, record: null };
+  }
   const [{ blocked, message, challenge }, rows] = await Promise.all([
     contactWith(viewerId, userId),
     relationshipRows(viewerId, userId),
   ]);
+  const relationship = blocked ? 'blocked' : tieShown(viewerId, userId, rows);
+  const friends = rows.find((row) => row.status === 'ACCEPTED');
   return {
-    relationship: blocked ? 'blocked' : tieShown(viewerId, userId, rows),
+    relationship,
+    // The row last changed when the request was accepted.
+    record:
+      relationship === 'friends' && friends
+        ? await friendRecord(viewerId, userId, friends.updatedAt)
+        : null,
     contact: { message: message.ok, challenge: challenge.ok },
   };
 }
@@ -59,14 +69,14 @@ export async function GET(request: Request) {
         { status: 403 },
       );
     }
-    const { profile } = await getPlayerProfile(userId);
+    const [{ profile }, tie] = await Promise.all([
+      getPlayerProfile(userId),
+      viewerTie(viewerId, userId),
+    ]);
     if (!profile) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
     }
-    return NextResponse.json({
-      profile,
-      ...(await viewerTie(viewerId, userId)),
-    });
+    return NextResponse.json({ profile, ...tie });
   } catch (error) {
     console.error('[users/profile] failed:', error);
     return NextResponse.json({ error: 'Could not load that profile.' }, { status: 500 });

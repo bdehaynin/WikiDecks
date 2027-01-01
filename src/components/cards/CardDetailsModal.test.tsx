@@ -236,7 +236,7 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
   });
   it('offers a visitor a first pack, never a player or a pack being opened', () => {
-    const props = { owner: null, onClose: vi.fn(), onChanged: vi.fn() };
+    const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
     const view = render(<CardDetailsModal card={testCard()} {...props} />);
     const offer = () => screen.queryByRole('link', { name: 'Open your first pack' });
     expect(offer()?.getAttribute('href')).toBe('/first-pack');

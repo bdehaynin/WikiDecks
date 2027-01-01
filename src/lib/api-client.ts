@@ -32,6 +32,7 @@ import type { ShowcaseLayoutId } from './showcase-layouts';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
+import type { FriendRecord } from './social';
 import {
   createEarlyGroup,
   createReadGroup,
@@ -2342,11 +2343,13 @@ export function getPublicProfile(userId: string): Promise<{
   profile: PlayerProfileView;
   relationship?: ProfileRelationship | null;
   contact?: ProfileContact | null;
+  record?: FriendRecord | null;
 }> {
   return request<{
     profile: PlayerProfileView;
     relationship?: ProfileRelationship | null;
     contact?: ProfileContact | null;
+    record?: FriendRecord | null;
   }>(`/api/users/profile?userId=${encodeURIComponent(userId)}`);
 }
 
