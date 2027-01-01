@@ -17,6 +17,7 @@ import { prisma } from '@/lib/prisma';
 import { isSuspended } from '@/lib/moderation';
 import { relationshipWith, validateFriendRequest } from '@/lib/social';
 import { blockBetween, lockPlayerPair, UNBLOCK_FIRST_MESSAGE } from '@/lib/server/blocks';
+import { pushFriendAccepted, pushFriendRequest } from '@/lib/server/friend-push';
 import { readBody } from '@/lib/server/read-body';
 import { SharedRateLimiter } from '@/lib/server/shared-rate-limit';
 
@@ -28,6 +29,12 @@ const requestLimiter = new SharedRateLimiter('friend-request', 30, 60 * 60 * 100
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
+}
+
+/** Called once the friendship is saved, never from inside the transaction. */
+async function tellOther(news: 'request' | 'accepted' | null, userId: string, otherId: string) {
+  if (news === 'request') await pushFriendRequest(userId, otherId);
+  if (news === 'accepted') await pushFriendAccepted(userId, otherId);
 }
 
 export async function POST(request: Request) {
@@ -72,7 +79,9 @@ export async function POST(request: Request) {
     // A player run by the game accepts a friend request at once.
     const acceptsAtOnce = other.isBot;
 
-    return await prisma.$transaction(async (tx) => {
+    let news: 'request' | 'accepted' | null = null;
+    const response = await prisma.$transaction(async (tx) => {
+      news = null;
       // Both request directions share a transaction-scoped lock. The database
       // unique key covers ordered pairs only, so it cannot prevent A→B and
       // B→A inserting mirror rows when both initially see no relationship.
@@ -127,6 +136,7 @@ export async function POST(request: Request) {
           data: { status: 'ACCEPTED' },
         });
         if (accepted.count === 0) return fail('That request is already settled.', 410);
+        news = 'accepted';
         return NextResponse.json(
           { friendshipId: relationship.friendshipId, status: 'ACCEPTED', autoAccepted: true },
           { status: 200 },
@@ -138,8 +148,12 @@ export async function POST(request: Request) {
         data: { requesterId: userId, addresseeId: otherId, status },
         select: { id: true },
       });
+      // A request sent again after a no stays in the bell, without a push.
+      if (!acceptsAtOnce) news = 'request';
       return NextResponse.json({ friendshipId: created.id, status }, { status: 201 });
     });
+    await tellOther(news, userId, otherId);
+    return response;
   } catch (error) {
     // Unique-constraint race: a mirror request landed between the check and
     // the insert. Report it as a normal conflict rather than a 500.

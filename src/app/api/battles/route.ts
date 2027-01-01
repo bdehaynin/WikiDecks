@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { battleHttp } from '@/lib/server/wiki-battle-http';
 import { battleHub, challengeFriend } from '@/lib/server/wiki-battles';
-import { sendWebPush } from '@/lib/server/web-push';
+import { pushChallenge } from '@/lib/server/friend-push';
 import { isBotUser, runBotTurns, scheduleBotTick } from '@/lib/server/bots';
 import { readBody } from '@/lib/server/read-body';
 import { notePlayed } from '@/lib/server/note-played';
@@ -29,12 +29,7 @@ export async function POST(request: Request) {
     }
     // The opponent already heard about a challenge that was still waiting, or sent it.
     if (result.waiting) return { id: result.id };
-    await sendWebPush(body.opponentId, {
-      title: 'Someone challenged you to a battle',
-      body: 'Accept it, then choose your deck.',
-      url: `/battle/${result.id}`,
-      tag: `battle-invite:${result.id}`,
-    });
+    await pushChallenge(userId, body.opponentId, result.id);
     return result;
   }, 201);
 }

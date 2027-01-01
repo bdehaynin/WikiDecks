@@ -201,7 +201,7 @@ export function NotificationPrompt() {
       </div>
       <p className="mt-3 text-sm leading-relaxed text-ink-muted">
         {offer.push
-          ? 'Get notified when someone outbids you, buys your card or challenges you, and when your free packs are ready.'
+          ? 'Get notified when a friend sends you a trade or a challenge, when someone outbids you or buys your card, and when your free packs are ready.'
           : 'Get an email when your daily streak is about to break, or when free packs are waiting after a day away.'}
       </p>
       {offer.push && offer.email ? (

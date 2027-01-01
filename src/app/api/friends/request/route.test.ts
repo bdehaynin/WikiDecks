@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   lock: vi.fn(),
   transaction: vi.fn(),
   attempt: vi.fn(),
+  asked: vi.fn(),
+  accepted: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => mocks.self }));
 vi.mock('@/lib/prisma', () => ({
@@ -20,6 +22,11 @@ vi.mock('@/lib/server/shared-rate-limit', () => ({
   SharedRateLimiter: class {
     attempt = mocks.attempt;
   },
+}));
+
+vi.mock('@/lib/server/friend-push', () => ({
+  pushFriendRequest: mocks.asked,
+  pushFriendAccepted: mocks.accepted,
 }));
 
 import { POST } from './route';
@@ -61,6 +68,19 @@ describe('friend request consent and pair serialization', () => {
       data: { status: 'PENDING', requesterId: 'a', addresseeId: 'b', createdAt: expect.any(Date) },
     });
     expect(mocks.create).not.toHaveBeenCalled();
+    // Somebody who said no once is not rung again.
+    expect(mocks.asked).not.toHaveBeenCalled();
+  });
+
+  it('tells the other player about a new request, or that theirs was accepted', async () => {
+    expect((await POST(request('b'))).status).toBe(201);
+    expect(mocks.asked).toHaveBeenCalledWith('a', 'b');
+    mocks.rows.mockResolvedValue([
+      { id: 'theirs', requesterId: 'b', addresseeId: 'a', status: 'PENDING' },
+    ]);
+    expect((await POST(request('b'))).status).toBe(200);
+    expect(mocks.accepted).toHaveBeenCalledWith('a', 'b');
+    expect(mocks.asked).toHaveBeenCalledTimes(1);
   });
 
   it('stops a flood of requests before it reaches anyone', async () => {
