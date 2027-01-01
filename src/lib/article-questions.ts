@@ -24,9 +24,11 @@ import {
   FEATURES,
   FOODS,
   KINDRED,
+  LABEL_TWINS,
   LIVING_THINGS,
   OCCUPATIONS,
   SPORTS,
+  SWAPPED_SPORTS,
   TEAM_SPORTS,
   US_STATES,
   WARS,
@@ -1198,6 +1200,26 @@ function relatedOptions({ article, description, everything }: Facts, random: Ran
   return picked.length === 3 ? picked : [];
 }
 
+/** "Basketball league season" beside "Football league season": the same label of its siblings. */
+function twinOptions({ article, description, everything, random }: Facts): string[] {
+  const twins = LABEL_TWINS.find(([label]) => label.test(description))?.[1];
+  // "Human hormone" is no wrong answer for a compound whose article calls it a hormone.
+  let options = twins?.filter((text) => !mentions(everything, text.split(' ').at(-1)!));
+  if (!options && /\b(?:season|competition|match|tournament)$/i.test(description)) {
+    for (const [pattern, sports] of SWAPPED_SPORTS) {
+      const sport = pattern.exec(description)?.[0];
+      // "1961 Detroit Titans football team" tells its sport.
+      if (!sport || mentions(article.title, sport)) continue;
+      options = sports
+        .filter((other) => !mentions(everything, other) && !sport.toLowerCase().includes(other))
+        .map((other) => description.replace(pattern, other))
+        .map((text) => text[0]!.toUpperCase() + text.slice(1));
+      break;
+    }
+  }
+  return options && options.length >= 3 ? shuffled(options, random).slice(0, 3) : [];
+}
+
 /** "What is it?" with three other articles' own descriptions as the wrong options. */
 function descriptionQuestion(facts: Facts): Draft | null {
   const { description, article } = facts;
@@ -1217,11 +1239,14 @@ function descriptionQuestion(facts: Facts): Draft | null {
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.
+  const twins = related.length ? [] : twinOptions(facts);
   const kindred = related.length
     ? related
-    : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
-      ? kindredOptions(facts)
-      : [];
+    : twins.length
+      ? twins
+      : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
+        ? kindredOptions(facts)
+        : [];
   if (!facts.lax && kind === 'thing' && !kindred.length) return null;
   const picked = [...kindred];
   const pool = shuffled(facts.others, facts.random)

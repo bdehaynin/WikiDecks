@@ -481,3 +481,71 @@ export const KINDRED: ReadonlyArray<{
     return { name, description };
   }),
 }));
+
+/**
+ * Labels that hundreds of articles share, with other labels of the same family: three random
+ * articles beside "Football league season" are a donkey, a mascot and a rugby player.
+ */
+export const LABEL_TWINS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [
+    /^season of (?:a |the )?(?:\w+ )?television series$/i,
+    [
+      'Novel in a fantasy series',
+      'Feature-length documentary',
+      'Comic book series',
+      'Touring stage show',
+      'Radio drama in several parts',
+      'Soundtrack album',
+    ],
+  ],
+  [
+    /^(?:sporting event|olympic|paralympic) delegation$/i,
+    [
+      'Olympic opening ceremony',
+      'Table of medals won',
+      'Bid to host the Games',
+      'National sports federation',
+      'Torch relay route',
+      'Olympic training centre',
+    ],
+  ],
+  [
+    /^(?:chemical|organic|inorganic|pharmaceutical) compound$/i,
+    ['Rare mineral', 'Metal alloy', 'Human hormone', 'Soil bacterium', 'Flowering plant'],
+  ],
+  [
+    /^(?:medical condition|human disease|rare disease|genetic disorder)$/i,
+    [
+      'Surgical procedure',
+      'Childhood vaccine',
+      'Medical scanner',
+      'Antibiotic medicine',
+      'Hormone made by the body',
+      'Muscle of the lower leg',
+    ],
+  ],
+  [
+    /^military unit$/i,
+    ['Military base', 'Medal for bravery', 'Class of warships', 'Army training exercise'],
+  ],
+  [
+    /^species of (?:legume|plant|flowering plant|orchid|grass|fern|moss|palm|cactus)s?$/i,
+    ['Species of beetle', 'Species of freshwater fish', 'Species of fungus', 'Species of spider'],
+  ],
+  [
+    /^genus of (?:fish|fishes|ray-finned fishes)$/i,
+    ['Genus of moths', 'Genus of spiders', 'Genus of lizards', 'Genus of flowering plants'],
+  ],
+];
+
+/** The sport in "Football league season", swapped for these to make the wrong answers. */
+export const SWAPPED_SPORTS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [
+    /\b(?:association football|football|soccer|basketball|volleyball|handball|ice hockey|rugby|cricket|baseball)\b/i,
+    ['football', 'basketball', 'volleyball', 'handball', 'ice hockey', 'cricket', 'baseball'],
+  ],
+  [
+    /\b(?:tennis|badminton|cycling|swimming|athletics|boxing|wrestling|golf|judo|taekwondo|fencing|rowing)\b/i,
+    ['tennis', 'badminton', 'swimming', 'athletics', 'boxing', 'golf', 'judo', 'fencing', 'rowing'],
+  ],
+];

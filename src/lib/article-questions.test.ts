@@ -667,4 +667,25 @@ describe('mistakes found on real cards', () => {
     });
     expect(question!.options[question!.answerIndex]).toBe('Lists of scientists by field');
   });
+
+  it('sets a label many articles share beside labels of the same family', () => {
+    const what = (article: QuestionArticle) => all(article).filter((q) => q.id === 'article-what');
+    const season = what({
+      title: '1998 Armenian Premier League',
+      description: 'Football league season',
+      snippet: '',
+    });
+    expect(season.length).toBeGreaterThan(0);
+    for (const { options } of season)
+      for (const option of options) expect(option).toMatch(/^\p{Lu}.* league season$/u);
+
+    // Calling it a hormone would be right too.
+    const compound = what({
+      title: 'Estradiol',
+      description: 'Chemical compound',
+      snippet: 'Estradiol is an estrogen steroid hormone.',
+    });
+    expect(compound.length).toBeGreaterThan(0);
+    for (const { options } of compound) expect(options).not.toContain('Human hormone');
+  });
 });
