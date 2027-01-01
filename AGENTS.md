@@ -339,7 +339,7 @@ One line each, newest last.
 - 2026-12-29: each list had its own copy of the card search, so a fix to one missed the others. A new search over all cards
   uses `rankedSearch()`, one over a player's cards, lots, wishes or a set uses `searchWithin()`, and names use `matchNames()`.
 - 2026-12-29: the notification offer opens 1.2 s after any finished pack, and covered the "New packs unlocked" moment.
-  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).
+  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`) and `busyAfterPack()` (`mobile-install-banner.tsx`).
 - 2026-12-30: rewriting a row all players share (an achievement's text) inside each player's transaction made them wait in
   line, up to 20 s at 500 players. Read a shared row first and write it only when it changed (`catalogueRowIds`).
 - 2026-12-30: a load test reported "nothing lost" while 2 of 616 new accounts never got their first pack: the grant hit
@@ -413,3 +413,11 @@ One line each, newest last.
   HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
 - 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
   answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
+- 2027-01-02: a battle question rule that reads well on ten cards gave wrong answers on others ("Australian rules football" made a
+  club's country Australia). After a change to `article-questions.ts`, run it on some thousand live cards and read what changed.
+- 2027-01-02: buttons reused from one question to the next kept the last right answer's green while the colour faded: a false hint.
+  Give what is drawn again for a new question its own `key`.
+- 2027-01-02: nobody saw script errors in players' browsers. They are now in the server log as `[page] ...` (`page-errors.ts`): read
+  them after each release with the other runtime errors.
+- 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
+  check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.

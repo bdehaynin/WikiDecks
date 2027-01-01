@@ -133,6 +133,22 @@ export const SPORTS: ReadonlyArray<readonly [string, RegExp]> = [
   ['Football (soccer)', /\b(?:association football|soccer|footballer|FIFA|UEFA|football club)\b/i],
 ];
 
+/** Played by clubs: golf is no wrong answer to believe for a league. */
+export const TEAM_SPORTS: ReadonlySet<string> = new Set([
+  'American football',
+  'Australian rules football',
+  'Gaelic games',
+  'Rugby',
+  'Ice hockey',
+  'Field hockey',
+  'Basketball',
+  'Volleyball',
+  'Handball',
+  'Baseball',
+  'Cricket',
+  'Football (soccer)',
+]);
+
 /** Kinds of works and of places, for "What is it?" questions. */
 export const WORKS: ReadonlyArray<readonly [string, RegExp]> = [
   [
@@ -140,8 +156,9 @@ export const WORKS: ReadonlyArray<readonly [string, RegExp]> = [
     /\b(?:television|TV) (?:\w+ ){0,2}(?:series|program|programme|show|sitcom|drama)\b/i,
   ],
   ['A film', /\bfilm$|\bfilm (?:by|directed)\b/i],
-  ['A studio album', /\balbum\b/i],
-  ['A song', /\b(?:song|single)\b/i],
+  ['An album', /\balbum\b/i],
+  // "Single-species genus" and "single-seat fighter" are no records.
+  ['A song', /\bsong\b|\bsingle$/i],
   ['A novel', /\bnovel\b/i],
   ['A video game', /\bvideo game\b/i],
   ['A painting', /\bpainting\b/i],
@@ -386,9 +403,25 @@ export const CATEGORY_PLACES: ReadonlyArray<{
 export const FOODS =
   /^(\p{Lu}[\p{L} ]+?) (?:cuisine|dishes|desserts|cheeses|breads|sauces|soups|stews|drinks|cakes|pastries|sausages|snack foods|confectionery|inventions)$/u;
 
-export const CITIES: readonly string[] = list(
-  'London|Paris|New York City|Los Angeles|Chicago|San Francisco|Tokyo|Berlin|Rome|Madrid|Barcelona|Vienna|Prague|Amsterdam|Moscow|Istanbul|Dublin|Edinburgh|Sydney|Melbourne|Toronto|Mumbai|Delhi|Shanghai|Hong Kong|Boston|Philadelphia|Miami|Seattle|New Orleans|Las Vegas|Washington, D.C.|Detroit|Venice|Lisbon|Stockholm|Copenhagen|Budapest|Athens|Cairo',
-);
+/** Cities by part of the world: Delhi and Rome make no contest beside an American's Chicago. */
+export const CITY_GROUPS: ReadonlyArray<readonly string[]> = [
+  'New York City|Los Angeles|Chicago|San Francisco|Boston|Philadelphia|Miami|Seattle|New Orleans|Las Vegas|Washington, D.C.|Detroit|Houston|Atlanta|Dallas',
+  'Toronto|Montreal|Vancouver|Ottawa|Calgary',
+  'London|Edinburgh|Glasgow|Manchester|Liverpool|Birmingham|Dublin|Belfast|Cardiff',
+  'Paris|Marseille|Lyon|Bordeaux|Toulouse',
+  'Rome|Milan|Naples|Venice|Turin|Florence',
+  'Madrid|Barcelona|Seville|Bilbao|Lisbon|Porto',
+  'Berlin|Munich|Hamburg|Vienna|Cologne|Zürich',
+  'Amsterdam|Rotterdam|Brussels|Antwerp',
+  'Stockholm|Copenhagen|Oslo|Helsinki|Gothenburg',
+  'Prague|Budapest|Warsaw|Bucharest|Belgrade',
+  'Moscow|Saint Petersburg|Kyiv|Minsk|Odesa',
+  'Istanbul|Ankara|Athens|Thessaloniki|Cairo|Beirut',
+  'Tokyo|Osaka|Kyoto|Yokohama|Nagoya',
+  'Mumbai|Delhi|Kolkata|Chennai|Hyderabad',
+  'Shanghai|Beijing|Hong Kong|Guangzhou|Taipei',
+  'Sydney|Melbourne|Brisbane|Perth|Adelaide',
+].map(list);
 
 /**
  * Wikipedia's descriptions of well-known subjects by field: believable wrong answers for a
@@ -448,3 +481,71 @@ export const KINDRED: ReadonlyArray<{
     return { name, description };
   }),
 }));
+
+/**
+ * Labels that hundreds of articles share, with other labels of the same family: three random
+ * articles beside "Football league season" are a donkey, a mascot and a rugby player.
+ */
+export const LABEL_TWINS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [
+    /^season of (?:a |the )?(?:\w+ )?television series$/i,
+    [
+      'Novel in a fantasy series',
+      'Feature-length documentary',
+      'Comic book series',
+      'Touring stage show',
+      'Radio drama in several parts',
+      'Soundtrack album',
+    ],
+  ],
+  [
+    /^(?:sporting event|olympic|paralympic) delegation$/i,
+    [
+      'Olympic opening ceremony',
+      'Table of medals won',
+      'Bid to host the Games',
+      'National sports federation',
+      'Torch relay route',
+      'Olympic training centre',
+    ],
+  ],
+  [
+    /^(?:chemical|organic|inorganic|pharmaceutical) compound$/i,
+    ['Rare mineral', 'Metal alloy', 'Human hormone', 'Soil bacterium', 'Flowering plant'],
+  ],
+  [
+    /^(?:medical condition|human disease|rare disease|genetic disorder)$/i,
+    [
+      'Surgical procedure',
+      'Childhood vaccine',
+      'Medical scanner',
+      'Antibiotic medicine',
+      'Hormone made by the body',
+      'Muscle of the lower leg',
+    ],
+  ],
+  [
+    /^military unit$/i,
+    ['Military base', 'Medal for bravery', 'Class of warships', 'Army training exercise'],
+  ],
+  [
+    /^species of (?:legume|plant|flowering plant|orchid|grass|fern|moss|palm|cactus)s?$/i,
+    ['Species of beetle', 'Species of freshwater fish', 'Species of fungus', 'Species of spider'],
+  ],
+  [
+    /^genus of (?:fish|fishes|ray-finned fishes)$/i,
+    ['Genus of moths', 'Genus of spiders', 'Genus of lizards', 'Genus of flowering plants'],
+  ],
+];
+
+/** The sport in "Football league season", swapped for these to make the wrong answers. */
+export const SWAPPED_SPORTS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [
+    /\b(?:association football|football|soccer|basketball|volleyball|handball|ice hockey|rugby|cricket|baseball)\b/i,
+    ['football', 'basketball', 'volleyball', 'handball', 'ice hockey', 'cricket', 'baseball'],
+  ],
+  [
+    /\b(?:tennis|badminton|cycling|swimming|athletics|boxing|wrestling|golf|judo|taekwondo|fencing|rowing)\b/i,
+    ['tennis', 'badminton', 'swimming', 'athletics', 'boxing', 'golf', 'judo', 'fencing', 'rowing'],
+  ],
+];

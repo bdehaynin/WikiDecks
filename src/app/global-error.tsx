@@ -11,7 +11,11 @@ import { claimChunkReload } from '@/lib/stale-chunk';
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
-    else console.error(error);
+    else {
+      console.error(error);
+      // React caught it, so the browser does not announce it (see `page-errors.ts`).
+      window.__pageError?.(error);
+    }
   }, [error]);
 
   return (

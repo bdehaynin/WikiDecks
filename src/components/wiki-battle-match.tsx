@@ -925,6 +925,8 @@ function DefenseQuiz({
             {question.prompt}
           </p>
           <QuizOptions
+            // New buttons for each question, or the last right answer's green fades out on this one.
+            key={question.id}
             options={question.options}
             chosen={answered && answered.submitted >= 0 ? answered.submitted : null}
             correct={answered?.correctOption}
@@ -1000,7 +1002,7 @@ function LastTurnSummary({ view, userId }: { view: BattleView; userId: string })
   const last = view.history.at(-1);
   if (!last) return null;
   const name = (id: string) => view.players.find((p) => p.id === id)?.username ?? 'Your opponent';
-  const attacker = last.attackerId === userId ? 'You' : name(last.attackerId);
+  const attacker = last.attackerId === userId ? 'you' : name(last.attackerId);
   const defender = last.defenderId === userId ? 'You' : name(last.defenderId);
   const outcome = last.damage > 0 ? `${last.damage.toLocaleString('en-US')} HP lost` : 'no damage';
   return (

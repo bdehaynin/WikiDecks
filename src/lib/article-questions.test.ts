@@ -522,3 +522,170 @@ describe('wrong options from related articles', () => {
     }
   });
 });
+
+describe('mistakes found on real cards', () => {
+  const ask = (title: string, description: string, snippet = '', categories: string[] = []) =>
+    answers({ title, description, snippet, categories });
+
+  it('does not take a word for the thing it usually names', () => {
+    const lichen = ask(
+      'Winfrenatia',
+      'Single-species fossil lichen genus',
+      'Winfrenatia is a genus that contains the oldest-known terrestrial lichen.',
+    );
+    expect(Object.values(lichen)).not.toContain('A song');
+    expect(lichen).toEqual({ 'What kind of living thing is Winfrenatia?': 'A lichen' });
+    expect(
+      Object.values(ask('Archdeacon of Cambridge', 'Church of England ecclesiastical office')),
+    ).not.toContain('A church');
+    expect(Object.values(ask('Scheherazade', 'Symphonic poem by Rimsky-Korsakov'))).not.toContain(
+      'A poem',
+    );
+  });
+
+  it('does not make a soldier of a Secretary-General, or a person of an album', () => {
+    const born = ['1922 births', '2016 deaths'];
+    expect(
+      Object.values(ask('Boutros Boutros-Ghali', 'UN Secretary-General, 1992–1996', '', born)),
+    ).not.toContain('General');
+    expect(Object.values(ask('Hank DeVito', 'Musical artist', '', born))).not.toContain('Artist');
+    const album = ask(
+      'Compton (album)',
+      '2015 studio album by Dr. Dre',
+      'Compton is the third studio album by American rapper and producer Dr. Dre.',
+      ['2015 albums'],
+    );
+    expect(album).toEqual({ 'In which decade did Compton first come out?': 'The 2010s' });
+  });
+
+  it('does not take the name of a sport, or a title, for where somebody is from', () => {
+    const everything = (title: string, description: string, snippet = '', born = false) =>
+      JSON.stringify(ask(title, description, snippet, born ? ['1990 births'] : []));
+    expect(everything('Cincinnati Dockers', 'Australian rules football team')).not.toContain(
+      'Which country',
+    );
+    expect(everything('Sam Doe', 'American football player (born 1990)', '', true)).not.toContain(
+      'Which country',
+    );
+    expect(
+      everything('Anthony Bacon (British Army officer)', 'Portuguese Army general', '', true),
+    ).not.toContain('Which country');
+    expect(
+      everything('1940 Rhode Island gubernatorial election', 'American election'),
+    ).not.toContain('which country');
+  });
+
+  it('asks where a thing was invented, held or stands, not where it "comes from"', () => {
+    expect(
+      Object.keys(
+        ask(
+          'Telescope',
+          'Instrument that makes distant objects appear magnified',
+          'A telescope is a device used to observe distant objects. The first telescope was made of glass.',
+          ['Dutch inventions'],
+        ),
+      ),
+    ).toContain('In which country was the telescope invented?');
+    expect(Object.keys(ask('1970 Croke Cup', 'Irish hurling competition'))).toContain(
+      'In which country did the 1970 Croke Cup take place?',
+    );
+    expect(
+      Object.keys(
+        ask(
+          'Alice Cooper (band)',
+          'American rock band',
+          'Alice Cooper, also known as the Alice Cooper Group, is an American rock band.',
+        ),
+      ),
+    ).toContain('Which country does Alice Cooper come from?');
+  });
+
+  it('asks about events, awards and names in good English', () => {
+    expect(
+      Object.keys(ask('1884 Melbourne Cup', 'Annual horse race in Victoria, Australia')),
+    ).toEqual(['In which country did the 1884 Melbourne Cup take place?']);
+    expect(Object.keys(ask('Silver Lotus Award', 'Annual film awards in India'))).toEqual([
+      'Which country does Silver Lotus Award come from?',
+    ]);
+    const [prince] = Object.keys(
+      ask(
+        'Qizbech the Great',
+        '18th-century Circassian prince',
+        'The Qizbech the Great was a prince.',
+      ),
+    );
+    expect(prince).toBe('Which of these best describes Qizbech the Great?');
+    expect(
+      Object.keys(ask('Black kite', 'Species of bird', 'The black kite is a bird of prey.')),
+    ).toEqual(['What kind of living thing is the black kite?']);
+  });
+
+  it('puts an Indian city beside other Indian cities', () => {
+    const actor = all({
+      title: 'Aabhaas Example',
+      description: 'Indian film and television actor',
+      snippet: '',
+      categories: ['Living people', 'Male actors from Mumbai'],
+    }).find((q) => q.prompt === 'Where is Aabhaas Example from?');
+    expect(['Mumbai', 'Delhi', 'Kolkata', 'Chennai', 'Hyderabad']).toEqual(
+      expect.arrayContaining([...actor!.options]),
+    );
+  });
+
+  it('hides the years in every option, not only in the answer', () => {
+    const king = all({
+      title: 'Charles Example',
+      description: 'King of the United Kingdom (1900–1950)',
+      snippet: '',
+      categories: ['1900 births', '1950 deaths'].slice(1),
+      related: [
+        'British socialite (1863–1942)',
+        'Duke of York (born 1960)',
+        'Prime Minister of Canada (1857–1941)',
+      ],
+    }).filter((q) => q.id === 'article-what');
+    expect(king.length).toBeGreaterThan(0);
+    for (const { options } of king) expect(options.join()).not.toMatch(/\d{4}/);
+  });
+
+  it('finds a question for a list, by its subject', () => {
+    const pool = ['Hungarian folk dances', 'Baroque gardens', 'Chess openings', 'Arctic rivers'];
+    const [question] = articleQuestions(
+      {
+        title: 'List of geodesists',
+        description: 'This is a list of geodesists. They measure the Earth.',
+        snippet: 'This is a list of geodesists. They measure the Earth.',
+        categories: ['Lists of scientists by field'],
+      },
+      seeded(1),
+      3,
+      pool.map((name) => ({ title: name, snippet: `${name}.`, categories: [name] })),
+    );
+    expect(question).toMatchObject({
+      id: 'article-topic',
+      prompt: 'Which of these subjects does List of geodesists belong to?',
+    });
+    expect(question!.options[question!.answerIndex]).toBe('Lists of scientists by field');
+  });
+
+  it('sets a label many articles share beside labels of the same family', () => {
+    const what = (article: QuestionArticle) => all(article).filter((q) => q.id === 'article-what');
+    const season = what({
+      title: '1998 Armenian Premier League',
+      description: 'Football league season',
+      snippet: '',
+    });
+    expect(season.length).toBeGreaterThan(0);
+    for (const { options } of season)
+      for (const option of options) expect(option).toMatch(/^\p{Lu}.* league season$/u);
+
+    // Calling it a hormone would be right too.
+    const compound = what({
+      title: 'Estradiol',
+      description: 'Chemical compound',
+      snippet: 'Estradiol is an estrogen steroid hormone.',
+    });
+    expect(compound.length).toBeGreaterThan(0);
+    for (const { options } of compound) expect(options).not.toContain('Human hormone');
+  });
+});

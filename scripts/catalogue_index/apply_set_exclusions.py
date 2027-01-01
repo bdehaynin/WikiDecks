@@ -4,7 +4,10 @@ The full generator needs the Wikipedia category dump. This applies the same
 editorial exclusions to the snapshot already in ``data/`` and bumps its
 curation version, so a reviewed fix can ship without that dump:
 
-    python -m scripts.catalogue_index.apply_set_exclusions --curation-version 7
+    python -m scripts.catalogue_index.apply_set_exclusions --curation-version 9 --allow-applied
+
+``--allow-applied`` accepts the entries earlier versions already removed, and
+lists them, so a misspelled new title still shows.
 """
 import argparse
 import json
@@ -13,7 +16,7 @@ from pathlib import Path
 from .curate_generated_sets import apply_article_exclusions, load_article_exclusions
 
 
-def run(manifest_path, members_path, exclusions_path, version):
+def run(manifest_path, members_path, exclusions_path, version, allow_applied=False):
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if version <= manifest["curationVersion"]:
         raise ValueError("The curation version must increase so the snapshot gets a new ID")
@@ -29,7 +32,9 @@ def run(manifest_path, members_path, exclusions_path, version):
         for title in titles
         if (set_title, title) not in present
     )
-    if stale:
+    if stale and allow_applied:
+        print(json.dumps({"notInSnapshot": stale}, ensure_ascii=False))
+    elif stale:
         raise ValueError(f"Exclusions not found in the snapshot: {stale!r}")
     manifest, kept = apply_article_exclusions(manifest, rows, exclusions, version)
     manifest_path.write_text(
@@ -47,8 +52,11 @@ def main():
     parser.add_argument("--members", type=Path, default=Path("data/collection-set-members.en.jsonl"))
     parser.add_argument("--article-exclusions", type=Path, default=Path("data/collection-set-article-exclusions.en.json"))
     parser.add_argument("--curation-version", type=int, required=True)
+    parser.add_argument("--allow-applied", action="store_true")
     args = parser.parse_args()
-    removed = run(args.manifest, args.members, args.article_exclusions, args.curation_version)
+    removed = run(
+        args.manifest, args.members, args.article_exclusions, args.curation_version, args.allow_applied
+    )
     print(json.dumps({"removed": removed, "curationVersion": args.curation_version}))
 
 

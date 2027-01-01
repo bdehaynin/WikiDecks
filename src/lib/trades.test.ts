@@ -23,6 +23,7 @@ import {
   tradeSideTitles,
   validateAccept,
   tradeNotePresets,
+  tradeBrought,
 } from './trades';
 
 const SENDER = 'sender-id';
@@ -345,5 +346,17 @@ describe('tradeNotePresets', () => {
     expect(tradeNotePresets(new Date(2026, 11, 28))[0]).toBe('Happy New Year!');
     expect(tradeNotePresets(new Date(2027, 0, 2))[0]).toBe('Happy New Year!');
     expect(tradeNotePresets(new Date(2027, 0, 7))).not.toContain('Happy New Year!');
+  });
+});
+
+describe('tradeBrought', () => {
+  it('names what an accepted offer brought, and only that', () => {
+    expect(tradeBrought(['Chiron'], 0)).toBe('You received Chiron.');
+    expect(tradeBrought(['Chiron', 'Blois'], 50)).toBe(
+      'You received Chiron, Blois and 50 WikiCoins.',
+    );
+    expect(tradeBrought(['A', 'B', 'C', 'D'], 0)).toBe('You received 4 cards.');
+    expect(tradeBrought([], 50)).toBe('You received 50 WikiCoins.');
+    expect(tradeBrought([], 0)).toBe('See it in your trade history.');
   });
 });

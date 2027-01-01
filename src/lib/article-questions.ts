@@ -14,18 +14,22 @@
 import type { BattleQuizQuestion } from '@/lib/battles';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
 import { isPersonByCategories } from '@/lib/categories/person';
+import { isTopicalCategory } from '@/lib/categories/popular';
 import {
   CATEGORY_FACTS,
   CATEGORY_PLACES,
-  CITIES,
+  CITY_GROUPS,
   COUNTRIES,
   COUNTRY_ALIASES,
   FEATURES,
   FOODS,
   KINDRED,
+  LABEL_TWINS,
   LIVING_THINGS,
   OCCUPATIONS,
   SPORTS,
+  SWAPPED_SPORTS,
+  TEAM_SPORTS,
   US_STATES,
   WARS,
   WORKS,
@@ -162,7 +166,7 @@ function definition(sentence: string): string {
 
 /** "First oversize racquet to be [manufactured]": what is left hanging where the sentence was cut. */
 const DANGLING =
-  /(?:\s(?:to be|having been|having|being|be|to|first|originally|and|or|as|by|of|in|for|with|now))+$/i;
+  /(?:\s(?:to be|having been|having|being|be|to|first|originally|and|or|as|by|of|in|for|with|now|over|under|from|at|on|between|into))+$/i;
 
 function definitionPart(cut: string): string {
   const phrase = cut.replace(DANGLING, '');
@@ -173,8 +177,11 @@ function definitionPart(cut: string): string {
 /** The short description without its bracketed dates; else what the first sentence says it is. */
 function describe(article: QuestionArticle, firstSentence: string): string {
   const own = article.description?.trim() ?? '';
-  // Some cards hold their opening text there instead.
-  const usable = own && !/[.!?]\s|\.$/.test(own) && own.split(' ').length <= 14;
+  // Some cards hold their opening text there instead. "Album by Dr. Dre" and "City in Ohio,
+  // U.S." are short descriptions all the same.
+  const sentence =
+    articleSentences(own).length > 1 || (/\.$/.test(own) && !/\.\p{L}\.$/u.test(own));
+  const usable = own && !sentence && own.split(' ').length <= 14;
   const text = usable ? own : definition(firstSentence);
   return text.replace(/\s*\([^)]*\)/g, '').trim();
 }
@@ -187,10 +194,20 @@ function spokenName(title: string, firstSentence: string): string {
   if (article && firstSentence.startsWith(`${article} ${noun} `)) {
     return `${article.toLowerCase()} ${noun}`;
   }
+  // "Known as the Qizbech the Great": a name with its own "the" takes no second one.
+  if (/\p{Lu}\S* the \p{Lu}[\p{L}]+$/u.test(title)) return title;
+  // "The 1884 Melbourne Cup", also when the article's opening words are not at hand.
+  if (
+    /^(?:1[5-9]|20)\d\d .*\b(?:cup|championships?|elections?|season|open|games|final)$/i.test(title)
+  )
+    return `the ${title}`;
+  // "Alice Cooper, also known as the Alice Cooper Group": the opening words settle it.
+  if (firstSentence.startsWith(title)) return title;
   const at = firstSentence.toLowerCase().indexOf(`the ${title.toLowerCase()} `);
   const starts = at === 0 || (at > 0 && firstSentence[at - 1] === ' ');
   // "On the Lake Baikal shore" is about something else: only the opening words count.
-  return starts && at < 40 ? `the ${title}` : title;
+  // In the article's own capitals: "the black kite".
+  return starts && at < 40 ? `the ${firstSentence.slice(at + 4, at + 4 + title.length)}` : title;
 }
 
 /** Whether the article speaks of its subject as "are": its opening words must be the title itself. */
@@ -327,14 +344,32 @@ function isEvent(title: string, description: string): boolean {
   // "Steve Case" is a businessman.
   return EVENT_TITLE.test(title) && !personLike(description);
 }
+/** Words that start with a nationality and say nothing about where the subject is from. */
+const NOT_AN_ORIGIN =
+  /^(?:Australian rules|American football|Canadian football|(?:Greek|Russian|Eastern) Orthodox|Roman Catholic|French horn|English horn|Irish danc|Indian classical|English[- ]speaking|Chinese checkers)/i;
+/** Something held in a year: an edition of a contest, an election, a match. */
+const HELD = /\b(?:election|referendum|match|final|competition|tournament|championships?|cup)\b/i;
 const ROYAL = '(?:Empress|Emperor|Queen|King|Consort|Princess|Prince|Grand Duchess|Duchess|Duke)';
 
 /** Where a person, band, film or company comes from. */
 function originQuestion(facts: Facts): Draft | null {
   const opening = `${facts.description} ${facts.firstSentence}`;
   if (FORMER_STATE.test(opening) || LISTING.test(facts.article.title)) return null;
+  if (/\bseasons?$/i.test(facts.description)) return null;
   // A trial or an attack does not "come from" anywhere.
   if (isEvent(facts.article.title, facts.description)) return null;
+  // An American football player may be Canadian, unless the article itself says "is an American".
+  const sport = NOT_AN_ORIGIN.exec(facts.description)?.[0];
+  if (
+    sport &&
+    !(
+      facts.isPerson &&
+      new RegExp(`\\b(?:is|was) an? ${sport.split(' ')[0]}\\s(?!football|rules)`).test(
+        facts.firstSentence,
+      )
+    )
+  )
+    return null;
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
@@ -359,17 +394,33 @@ function originQuestion(facts: Facts): Draft | null {
   )
     return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
+  // "Anthony Bacon (British Army officer)", a general of Portugal.
+  const aside = /\(([^)]*)\)$/.exec(facts.article.title)?.[1] ?? '';
+  if (nationalities(aside).some((other) => other !== country)) return null;
+  // "1940 Rhode Island gubernatorial election" answers itself.
+  if (
+    !facts.isPerson &&
+    country.name === 'United States' &&
+    US_STATES.some((state) => mentions(facts.article.title, state))
+  )
+    return null;
   // "German Empress" is a title somebody can marry into, not where they were from.
   if (country.demonyms.some((demonym) => new RegExp(`\\b${demonym} ${ROYAL}\\b`).test(opening)))
     return null;
   const place =
     descriptionKind(facts.description, facts.isPerson) === 'place' ||
-    /\b(?:archipelago|territory|province|dependency)\b/i.test(facts.description);
+    /\b(?:archipelago|territory|province|dependency|installation|spaceport|pipeline)\b/i.test(
+      facts.description,
+    );
+  const held =
+    !facts.isPerson && /\b(?:1[5-9]|20)\d\d\b/.test(facts.article.title) && HELD.test(opening);
   const did = facts.be === 'was' ? 'did' : facts.plural ? 'do' : 'does';
   // Most famous people and works are American: that answer is the first one anybody tries.
   return {
     kind: country.name === 'United States' ? 'origin-us' : 'origin',
-    prompt: `Which country ${did} ${facts.name} ${place ? 'belong to' : 'come from'}?`,
+    prompt: held
+      ? `In which country did ${facts.name} take place?`
+      : `Which country ${did} ${facts.name} ${place ? 'belong to' : 'come from'}?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),
@@ -420,14 +471,20 @@ function regionQuestion(facts: Facts): Draft | null {
 
 /** Things that happened somewhere, rather than stand there. */
 const HAPPENING =
-  /\b(?:attacks?|battle|bombing|crash|disaster|earthquake|election|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
+  /\b(?:attacks?|battle|bombing|crash|disaster|earthquake|elections?|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
+/** With a year in the title: "1884 Melbourne Cup". */
+const ONE_EDITION =
+  /\b(?:cup|championships?|race|derby|grand prix|games|tournament|final|open|classic|marathon|tour|ceremony|referendum|census)\b/i;
 /** A violent death is no place to ask about. */
 const VIOLENT_DEATH = /^(?:Killing|Murder|Death|Shooting|Assassination|Disappearance|Lynching)s?\b/;
 
 /** Where on the map it is, from a description that ends in a place. */
 function placeQuestion(facts: Facts): Draft | null {
   if (facts.isPerson || VIOLENT_DEATH.test(facts.article.title)) return null;
-  const happened = HAPPENING.test(`${facts.article.title} ${facts.description}`);
+  const happened =
+    HAPPENING.test(`${facts.article.title} ${facts.description}`) ||
+    (/\b(?:1[5-9]|20)\d\d\b/.test(facts.article.title) && ONE_EDITION.test(facts.article.title));
+  const award = /\b(?:awards?|prizes?|medals?)\b/i.test(facts.article.title);
   const tail = /(?:^|\s)(?:in|of|on|off|near)\s(?:the\s)?([^,]+(?:,\s[^,]+)*)$/u.exec(
     facts.description,
   )?.[1];
@@ -457,9 +514,11 @@ function placeQuestion(facts: Facts): Draft | null {
   if (!country || countryTerms(country).some((term) => sharesWord(title, term))) return null;
   return {
     kind: 'place',
-    prompt: happened
-      ? `In which country did ${facts.name} take place?`
-      : `Where in the world ${facts.plural ? 'are' : 'is'} ${facts.name}${/\b(?:language|dialect)\b/i.test(facts.description) ? ' spoken' : ''}?`,
+    prompt: award
+      ? `Which country does ${facts.name} come from?`
+      : happened
+        ? `In which country did ${facts.name} take place?`
+        : `Where in the world ${facts.plural ? 'are' : 'is'} ${facts.name}${/\b(?:language|dialect)\b/i.test(facts.description) ? ' spoken' : ''}?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),
@@ -481,7 +540,7 @@ function jobIn(text: string) {
 /** The first job a description names: "Polish actress and singer" gives "actress". */
 function firstJob(description: string) {
   const head = description
-    .split(/,|\sand\s|\sfrom\s|\sof\s|\swho\s|\sat\s|\/|\sfor\s|\sin\s/)[0]!
+    .split(/,|\sand\s|\sby\s|\sfrom\s|\sof\s|\swho\s|\sat\s|\/|\sfor\s|\sin\s/)[0]!
     .trim();
   const job = jobIn(head);
   return job ? { job, head } : null;
@@ -492,16 +551,17 @@ function personLike(description: string): boolean {
   return job !== null && nationalities(job.head).length > 0;
 }
 
-const OTHER_ARTISTS =
-  /\b(?:martial|make-?up|tattoo|con|escape|voice|recording|drag|trapeze|circus|scam|hip[- ]hop|rap)[- ]artist$/i;
+/** Another job than the one its last word names: the one in `OCCUPATIONS` would be a wrong answer. */
+const OTHER_JOB =
+  /\b(?:(?:martial|make-?up|tattoo|con|escape|voice|recording|drag|trapeze|circus|scam|hip[- ]hop|rap|musical)[- ]artist|(?:secretary|attorney|solicitor|governor|director|inspector|surgeon|postmaster|consul|comptroller|auditor)[- ]general|(?:art|creative|casting|music|musical|artistic|managing|athletic|sporting|technical|funeral|executive|museum)[- ]director|ice[- ]dancer)$/i;
 
 function jobQuestion(facts: Facts): Draft | null {
   if (!facts.isPerson) return null;
   const found = firstJob(facts.description);
   if (!found) return null;
   const { job } = found;
-  // A martial or make-up artist is not the painter kind.
-  if (job.name === 'artist' && OTHER_ARTISTS.test(found.head)) return null;
+  // A martial artist is not the painter kind, nor a Secretary-General a soldier.
+  if (OTHER_JOB.test(found.head)) return null;
   if (sharesWord(facts.article.title, job.names.join(' '))) return null;
   // Someone can be a poet and a translator: nothing the article mentions may be a wrong answer.
   const wrong = shuffled(job.field, facts.random).filter(
@@ -562,7 +622,7 @@ const OLDER =
   /\b(?:ancient|archaeolog\w+|prehistor\w+|medieval|cuisine|(?:1[0-7]|[1-9])(?:st|nd|rd|th)[- ]century|(?:1[0-7]\d\d|\d{3})s? (?:establishments|introductions)|(?:established|founded) in the (?:1[0-7]|\d{1,2}(?:st|nd|rd|th)))\b/i;
 
 const OPENS =
-  /\b(?:tower|museum|stadium|arena|airport|station|bridge|building|skyscraper|canal|park|school|cemetery|theat(?:re|er)|(?:opera|concert) (?:house|hall)|cent(?:re|er)|hotel|zoo|restaurant|railway|resort)\b/i;
+  /\b(?:tower|museum|stadium|arena|airport|station|bridge|building|skyscraper|canal|park|school|cemetery|theat(?:re|er)|(?:opera|concert|city|town) (?:house|hall)|cent(?:re|er)|hotel|zoo|restaurant|railway|resort)\b/i;
 const BANDS = /\b(?:band|duo|trio|quartet|girl group|boy band|supergroup|music group)\b/i;
 const FOUNDED =
   /\b(?:company|corporation|airline|manufacturer|retailer|bank|brand|club|newspaper)\b/i;
@@ -576,6 +636,9 @@ function beginningPrompt(facts: Facts, verb: string): string {
   if (verb === 'introduced' && FICTION.test(description)) return ask(`did ${name} first appear`);
   if (verb !== 'established') return passive(verb);
   if (BANDS.test(description)) return passive('formed');
+  if (/\b(?:occupation|war|insurgency|conflict|era)\b/i.test(description)) {
+    return ask(`did ${name} begin`);
+  }
   const looks = `${facts.article.title} ${description}`;
   if (/\bspace station\b/i.test(looks)) return passive('launched');
   if (/\b(?:statue|sculpture|monument|memorial)\b/i.test(looks)) return passive('completed');
@@ -667,7 +730,9 @@ function natureQuestion(facts: Facts): Draft | null {
   const rank =
     /^(?:Extinct |Fossil )?(?:species|genus|subspecies|family|subfamily|superfamily|tribe|order) of (.+)$/i.exec(
       facts.description,
-    )?.[1];
+    )?.[1] ??
+    // "Single-species fossil lichen genus".
+    /^(?:[\p{L}-]+ )+(?=(?:genus|species|family)$)/iu.exec(facts.description)?.[0].trim();
   if (!rank) return null;
   // "Plant in the grass family", "flowering plant", "sea snail, a marine gastropod".
   const noun = rank.split(/\s(?:in|from|of|native|found|endemic|with|that)\s|,/)[0]!.trim();
@@ -693,7 +758,7 @@ function natureQuestion(facts: Facts): Draft | null {
 function sportQuestion(facts: Facts): Draft | null {
   const text = `${facts.description} ${facts.firstSentence}`;
   const sport = SPORTS.find(([, pattern]) => pattern.test(text));
-  if (!sport || facts.isPerson) return null;
+  if (!sport || facts.isPerson || LISTING.test(facts.article.title)) return null;
   if (sport[1].test(facts.article.title) || sharesWord(facts.article.title, sport[0])) return null;
   if (
     !/\b(?:team|club|season|league|tournament|championship|cup|competition|event|games?|match|division|round|stadium|results?|award|trophy)\b/i.test(
@@ -702,7 +767,10 @@ function sportQuestion(facts: Facts): Draft | null {
   )
     return null;
   const wrong = shuffled(SPORTS, facts.random).filter(
-    (other) => other !== sport && !other[1].test(facts.everything),
+    (other) =>
+      other !== sport &&
+      TEAM_SPORTS.has(other[0]) === TEAM_SPORTS.has(sport[0]) &&
+      !other[1].test(facts.everything),
   );
   return {
     kind: 'sport',
@@ -713,8 +781,13 @@ function sportQuestion(facts: Facts): Draft | null {
   };
 }
 
+/** "Soap opera", "symphonic poem" and an office in the "Church of England" are none of these. */
+const NOT_THAT_KIND =
+  /\b(?:soap|space|rock) opera\b|\b(?:symphonic|tone) poem\b|^church of\b|\b(?:economic|diplomatic|political) summit\b/i;
+
 function kindQuestion(facts: Facts): Draft | null {
-  if (facts.isPerson) return null;
+  if (facts.isPerson || LISTING.test(facts.article.title)) return null;
+  if (NOT_THAT_KIND.test(facts.description)) return null;
   // Only the thing itself: "novel by X", not "character in a novel".
   const head = facts.description.split(/\s(?:in|by|of|on|for|from|at|about|based|near)\s/)[0]!;
   for (const list of [WORKS, FEATURES]) {
@@ -879,7 +952,7 @@ function otherPlaces(facts: Facts, answer: string): string[] | null {
   const country = COUNTRIES.find((entry) => entry.name === answer);
   if (country) return otherCountries(facts, country);
   const absent = (place: string) => place !== answer && !mentions(facts.everything, place);
-  for (const bank of [US_STATES, CITIES]) {
+  for (const bank of [US_STATES, ...CITY_GROUPS]) {
     if (bank.includes(answer)) return shuffled(bank, facts.random).filter(absent).slice(0, 3);
   }
   return null;
@@ -912,6 +985,13 @@ function categoryPlaceQuestion(facts: Facts): Draft | null {
   return null;
 }
 
+/** An invention in the middle of a sentence: "the telescope", "smokeless powder". */
+function inventionName(facts: Facts): string {
+  const noun = facts.name.charAt(0).toLowerCase() + facts.name.slice(1);
+  const common = new RegExp(`\\p{L},? ${escapeRegExp(noun)}\\b`, 'u').test(facts.article.snippet);
+  return (common ? noun : facts.name).replace(/^an? /, 'the ');
+}
+
 /** "Italian desserts", "Scottish inventions": one country only, or it is a quarrel. */
 function madeInQuestion(facts: Facts): Draft | null {
   if (facts.isPerson) return null;
@@ -924,10 +1004,21 @@ function madeInQuestion(facts: Facts): Draft | null {
   );
   const [country] = countries;
   if (!country || countries.size > 1) return null;
+  const invented = made.some((name) => name.endsWith(' inventions'));
+  // "Dutch inventions" also holds ideas nobody sat down to invent: the dividend, an effect.
+  if (
+    invented &&
+    /\b(?:effect|law|principle|payment|company|group)\b/i.test(
+      `${facts.article.title} ${facts.description}`,
+    )
+  )
+    return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
   return {
     kind: 'origin',
-    prompt: `Which country ${facts.plural ? 'do' : 'does'} ${facts.name} come from?`,
+    prompt: invented
+      ? `In which country ${facts.plural ? 'were' : 'was'} ${inventionName(facts)} invented?`
+      : `Which country ${facts.plural ? 'do' : 'does'} ${facts.name} come from?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),
@@ -1081,7 +1172,7 @@ const UNITED_STATES = /\b(?:United States|American|U\.?S\.?A?)(?![\p{L}])/u;
  * name something this article never mentions, so that it cannot be a second right answer.
  */
 function relatedOptions({ article, description, everything }: Facts, random: Random): string[] {
-  if (!details(description).length) return [];
+  const named = details(description).length > 0;
   // An article about a town in Ohio need not say that Ohio is in the United States.
   const american = US_STATES.some((state) => mentions(everything, state));
   // "Opera by Benjamin Britten" may sit beside another opera: only a word the answer lacks
@@ -1091,18 +1182,42 @@ function relatedOptions({ article, description, everything }: Facts, random: Ran
     .filter((word) => word && !mentions(description, word))
     .join(' ');
   const picked: string[] = [];
-  for (const text of shuffled(article.related ?? [], random)) {
+  for (const raw of shuffled(article.related ?? [], random)) {
     if (picked.length === 3) break;
+    // The answer is shown without its dates: options that kept theirs gave it away.
+    const text = withoutBrackets(raw);
     const words = text.split(' ').length;
     if (words < 2 || words > LONGEST_DESCRIPTION_WORDS || ADULT.test(text)) continue;
     if (american && UNITED_STATES.test(text)) continue;
     // A long definition beside a short label is dismissed at once.
     if (DEFINES.test(text) !== DEFINES.test(description)) continue;
     if (Math.abs(text.length - description.length) > 45 || sharesWord(text, unsaid)) continue;
-    if (!details(text).some((detail) => !mentions(everything, detail))) continue;
+    // A description that names nothing has only its words to differ by.
+    if (!named && (namesSomething(text) || sharesWord(text, description))) continue;
+    if (named && !details(text).some((detail) => !mentions(everything, detail))) continue;
     if (picked.every((other) => other.toLowerCase() !== text.toLowerCase())) picked.push(text);
   }
   return picked.length === 3 ? picked : [];
+}
+
+/** "Basketball league season" beside "Football league season": the same label of its siblings. */
+function twinOptions({ article, description, everything, random }: Facts): string[] {
+  const twins = LABEL_TWINS.find(([label]) => label.test(description))?.[1];
+  // "Human hormone" is no wrong answer for a compound whose article calls it a hormone.
+  let options = twins?.filter((text) => !mentions(everything, text.split(' ').at(-1)!));
+  if (!options && /\b(?:season|competition|match|tournament)$/i.test(description)) {
+    for (const [pattern, sports] of SWAPPED_SPORTS) {
+      const sport = pattern.exec(description)?.[0];
+      // "1961 Detroit Titans football team" tells its sport.
+      if (!sport || mentions(article.title, sport)) continue;
+      options = sports
+        .filter((other) => !mentions(everything, other) && !sport.toLowerCase().includes(other))
+        .map((other) => description.replace(pattern, other))
+        .map((text) => text[0]!.toUpperCase() + text.slice(1));
+      break;
+    }
+  }
+  return options && options.length >= 3 ? shuffled(options, random).slice(0, 3) : [];
 }
 
 /** "What is it?" with three other articles' own descriptions as the wrong options. */
@@ -1124,11 +1239,14 @@ function descriptionQuestion(facts: Facts): Draft | null {
   // "Village in Poland" beside "Town in Spain" is the place question asked worse.
   const kind = descriptionKind(description, facts.isPerson);
   // A leftover kind holds anything from a sport to a sauce: no contest.
+  const twins = related.length ? [] : twinOptions(facts);
   const kindred = related.length
     ? related
-    : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
-      ? kindredOptions(facts)
-      : [];
+    : twins.length
+      ? twins
+      : kind === 'thing' || /\b(?:water waves|corals)\b/i.test(description)
+        ? kindredOptions(facts)
+        : [];
   if (!facts.lax && kind === 'thing' && !kindred.length) return null;
   const picked = [...kindred];
   const pool = shuffled(facts.others, facts.random)
@@ -1172,6 +1290,51 @@ function descriptionQuestion(facts: Facts): Draft | null {
   };
 }
 
+/** Subjects of an article that its title does not already tell. */
+function topics(title: string, categories: readonly string[]): string[] {
+  return categories.filter(
+    (name) =>
+      isTopicalCategory(name) &&
+      name.length <= 60 &&
+      name.includes(' ') &&
+      !/\d/.test(name) &&
+      !ADULT.test(name) &&
+      !sharesWord(name, title),
+  );
+}
+
+/**
+ * What the article is filed under, for a list or an event nothing else can be asked about: a
+ * card without a question cannot be played at all.
+ */
+function topicQuestion(facts: Facts): Draft | null {
+  const { article, random, others } = facts;
+  const own = topics(article.title, article.categories ?? []);
+  const answer = own[0];
+  if (!answer || facts.isPerson) return null;
+  const pool = shuffled(
+    others.flatMap((other) => topics(article.title, other.categories ?? []).slice(0, 2)),
+    random,
+  )
+    .filter((name) => !own.some((mine) => sharesWord(mine, name)) && !LIVES.test(name))
+    .sort((a, b) => distance(answer, a) - distance(answer, b));
+  const wrong: string[] = [];
+  for (const name of pool) {
+    if (wrong.length === 3) break;
+    if (!wrong.some((other) => sharesWord(other, name))) wrong.push(name);
+  }
+  if (wrong.length < 3) return null;
+  return {
+    kind: 'topic',
+    prompt: `Which of these subjects does ${facts.name} belong to?`,
+    answer,
+    wrong,
+    reveals: bigWords(answer),
+  };
+}
+/** Nobody takes an election for a group of people. */
+const LIVES = /\b(?:people|births|deaths|alumni|burials|emigrants|descent)\b/i;
+
 const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   warQuestion,
   natureQuestion,
@@ -1210,6 +1373,7 @@ export const LAST_RESORT_IDS: ReadonlySet<string> = new Set([
   'article-born',
   'article-job',
   'article-sport',
+  'article-topic',
 ]);
 
 /** Longest explanation shown under an answered question. */
@@ -1239,7 +1403,8 @@ export function articleQuestions(
     bornQuestion(facts) ??
     kindQuestion(facts) ??
     descriptionQuestion(facts) ??
-    descriptionQuestion({ ...facts, lax: true });
+    descriptionQuestion({ ...facts, lax: true }) ??
+    topicQuestion(facts);
   const rank = (draft: Draft) =>
     (EASE[draft.kind] ?? 0) * 1000 + (used.get(questionKind(`article-${draft.kind}`)) ?? 0);
   const drafts = (usable.length ? usable : [lastResort()])

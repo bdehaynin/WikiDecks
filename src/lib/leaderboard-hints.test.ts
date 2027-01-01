@@ -25,6 +25,8 @@ describe('formatTimeLeft', () => {
     expect(formatTimeLeft(((3 * 24 + 4) * 60 + 5) * 60_000)).toBe('3d 4h');
     expect(formatTimeLeft((5 * 60 + 20) * 60_000)).toBe('5h 20m');
     expect(formatTimeLeft(12 * 60_000)).toBe('12m');
+    expect(formatTimeLeft(24 * 60 * 60_000)).toBe('24h');
+    expect(formatTimeLeft(3 * 24 * 60 * 60_000)).toBe('3d');
     expect(formatTimeLeft(-5)).toBe('0m');
   });
 });

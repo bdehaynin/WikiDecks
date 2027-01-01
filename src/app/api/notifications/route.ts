@@ -26,7 +26,7 @@ import { readTurnStates } from '@/lib/server/battle-turns';
 import { markSeen } from '@/lib/server/presence';
 import { withRelated } from '@/lib/server/with-related';
 import { owesMove } from '@/lib/wiki-battle';
-import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
+import { COUNTER_NOTE, offerContents, tradeBrought, tradeOutcome } from '@/lib/trades';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -192,6 +192,7 @@ export async function GET(request: Request) {
           createdAt: true,
           resolvedAt: true,
           updatedAt: true,
+          receiverCoins: true,
           receiver: { select: { username: true, isBot: true } },
         },
         orderBy: { resolvedAt: 'desc' },
@@ -514,6 +515,18 @@ export async function GET(request: Request) {
       });
     }
 
+    const completedTrades = tradeAnswers
+      .filter((trade) => tradeOutcome(trade.status, trade.receiverNote).label === 'Completed')
+      .map((trade) => trade.id);
+    const cardsBrought = completedTrades.length
+      ? await prisma.tradeCard.findMany({
+          where: { tradeId: { in: completedTrades }, side: 'RECEIVER' },
+          select: {
+            tradeId: true,
+            userCard: { select: { card: { select: { displayTitle: true } } } },
+          },
+        })
+      : [];
     for (const trade of withRelated(tradeAnswers, 'receiver')) {
       const outcome = tradeOutcome(trade.status, trade.receiverNote);
       // Offers I withdrew myself need no news.
@@ -537,7 +550,13 @@ export async function GET(request: Request) {
         title,
         detail:
           outcome.label === 'Completed'
-            ? 'The cards and WikiCoins have moved. See them in your collection.'
+            ? tradeBrought(
+                cardsBrought.flatMap((slot) =>
+                  // A copy discarded since then may be gone.
+                  slot.tradeId === trade.id ? (slot.userCard?.card?.displayTitle ?? []) : [],
+                ),
+                trade.receiverCoins,
+              )
             : (outcome.reason ?? 'See it in your trade history.'),
         href: '/trades?tab=history',
         createdAt: answeredAt.toISOString(),

@@ -17,7 +17,11 @@ export default function PageError({
   const { status } = useSession();
   useEffect(() => {
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
-    else console.error(error);
+    else {
+      console.error(error);
+      // React caught it, so the browser does not announce it (see `page-errors.ts`).
+      window.__pageError?.(error);
+    }
   }, [error]);
 
   return (

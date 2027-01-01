@@ -673,6 +673,9 @@ export function WikiCard({
               className={cn(
                 'mt-1 line-clamp-1 min-h-0 flex-1 overflow-hidden px-0.5 text-left text-slate-800',
                 CARD_TYPE[gridDensity].excerpt,
+                // Safari draws lines a whole number of pixels high. With 21.75 px lines the
+                // box below was a few pixels too tall and the top of one more line showed.
+                'supports-[line-height:round(1em,1px)]:leading-[round(1.45em,1px)]',
               )}
               // maxHeight in line units guarantees whole lines even where the
               // line-clamp box is not applied to a flex item.

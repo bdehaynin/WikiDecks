@@ -74,6 +74,11 @@ export default function PrivacyPage() {
               check from Cloudflare runs on signup and sign-in (legitimate interest).
             </>,
             <>
+              <strong>Errors:</strong> when a page breaks, your browser sends us the error message,
+              the page and which browser it is, without your account. It goes in our host’s
+              technical log for a short time, so that we can fix it (legitimate interest).
+            </>,
+            <>
               <strong>Visits:</strong> to know which sites, links and ads bring players, we count
               the visits and first packs that come from each one per day. These are totals and do
               not say who visited. A pack opened before you have an account keeps where you came
