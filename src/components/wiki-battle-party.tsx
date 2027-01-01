@@ -32,7 +32,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import { partyMovesOnIn, type PartyView } from '@/lib/wiki-battle';
+import { partyMovesOnIn, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { partyResult } from '@/lib/party-result';
@@ -136,6 +136,11 @@ export function WikiBattleParty({ code }: { code: string }) {
   useKeepAwake(me && waiting ? 'lobby' : playing ? 'game' : null, LOBBY_WAIT_MS);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
+  /** Just for fun: one that gets lost says nothing, and nothing waits for it. */
+  async function react(index: number, reaction: number) {
+    await updateParty(code, { action: 'react', index, reaction }).catch(() => undefined);
+    await load();
+  }
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(code);
@@ -453,6 +458,8 @@ export function WikiBattleParty({ code }: { code: string }) {
                 view={view}
                 busy={busy}
                 onAnswer={(answer) => void mutate({ action: 'answer', index: view.index, answer })}
+                userId={userId}
+                onReact={(reaction) => void react(view.index, reaction)}
               />
             ) : null}
             {view.phase === 'cancelled' ? (
@@ -528,6 +535,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                           {p.username}
                         </span>
                       )}
+                      <Reaction of={view.reactions?.[p.id]} />
                       {finished && me && p.id !== userId && !guest && !isPartyGuestId(p.id) ? (
                         <AddFriendButton player={p} friends={friends} />
                       ) : null}
@@ -746,14 +754,77 @@ function CardPicture({ card }: { card: NonNullable<PartyView['question']>['card'
   );
 }
 
+/** What a player thinks of the answer, beside their name. */
+function Reaction({ of }: { of: number | undefined }) {
+  const reaction = of === undefined ? undefined : PARTY_REACTIONS[of];
+  if (!reaction) return null;
+  return (
+    <span role="img" aria-label={reaction[1]} className="animate-fade-in shrink-0 text-xl">
+      {reaction[0]}
+    </span>
+  );
+}
+
+/** One tap to laugh or sigh together while the answer is shown. */
+function Reactions({
+  sent,
+  userId,
+  onReact,
+}: {
+  sent: Record<string, number>;
+  userId: string;
+  onReact: (reaction: number) => void;
+}) {
+  const [tapped, setTapped] = useState<number | null>(null);
+  const mine = tapped ?? sent[userId];
+  const everyone = Object.values(mine === undefined ? sent : { ...sent, [userId]: mine });
+  return (
+    <div role="group" aria-label="React" className="flex flex-wrap gap-2">
+      {PARTY_REACTIONS.map(([emoji, name], i) => {
+        const count = everyone.filter((one) => one === i).length;
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={mine === i}
+            aria-label={count > 0 ? `${name}, ${count}` : name}
+            className={cn(
+              'flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xl ring-1 transition-colors',
+              mine === i
+                ? 'bg-blue-500/15 ring-blue-500/50'
+                : 'bg-surface-sunken ring-surface-border hover:bg-surface-raised',
+            )}
+            onClick={() => {
+              if (mine === i) return;
+              setTapped(i);
+              onReact(i);
+            }}
+          >
+            <span aria-hidden>{emoji}</span>
+            {count > 0 ? (
+              <span aria-hidden className="font-mono text-sm text-ink-body">
+                {count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function PartyQuiz({
   view,
   busy,
+  userId,
   onAnswer,
+  onReact,
 }: {
   view: PartyView;
   busy: boolean;
+  userId: string;
   onAnswer: (answer: number) => void;
+  onReact: (reaction: number) => void;
 }) {
   const [seconds, setSeconds] = useState(0);
   // Shown as chosen at once: on a slow phone the server's word takes seconds.
@@ -836,6 +907,9 @@ function PartyQuiz({
           </span>{' '}
           · {view.index + 1 === view.total ? 'Final ranking' : 'Next question'} in {seconds}s
         </p>
+      ) : null}
+      {view.reactions ? (
+        <Reactions key={view.index} sent={view.reactions} userId={userId} onReact={onReact} />
       ) : null}
       {reveal && correct !== undefined ? (
         <FactExplanation
