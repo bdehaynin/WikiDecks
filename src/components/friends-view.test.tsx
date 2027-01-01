@@ -154,18 +154,38 @@ describe('FriendsView profile links', () => {
   });
 });
 
-describe('FriendsView share button', () => {
-  it('copies the public profile link and toasts confirmation', async () => {
+describe('FriendsView invite button', () => {
+  it('copies the invite link on a computer', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     render(<FriendsView />);
-    fireEvent.click(await screen.findByRole('button', { name: /^copy profile link$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite a friend' }));
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
     });
     await vi.waitFor(() => {
-      expect(mockedNotify).toHaveBeenCalledWith('Profile link copied.', 'success');
+      expect(mockedNotify).toHaveBeenCalledWith(
+        'Invite link copied. Send it to a friend.',
+        'success',
+      );
     });
+    vi.unstubAllGlobals();
+  });
+
+  it('asks a player without friends to invite one, once, through the share sheet of a phone', async () => {
+    mockedList.mockResolvedValue({ friends: [], incoming: [], outgoing: [] } as never);
+    const share = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { share });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    render(<FriendsView />);
+    await screen.findByText('Cards are better with friends');
+    fireEvent.click(screen.getByRole('button', { name: 'Invite a friend' }));
+    await vi.waitFor(() => {
+      expect(share).toHaveBeenCalledWith(
+        expect.objectContaining({ url: 'http://localhost:3000/profile?userId=u-me' }),
+      );
+    });
+    expect(mockedNotify).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });

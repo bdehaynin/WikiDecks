@@ -44,7 +44,7 @@ import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
-import { buildProfileShareUrl, copyTextToClipboard } from '@/lib/share';
+import { buildProfileShareUrl, shareLink } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { LoadError } from './load-error';
@@ -478,7 +478,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                   ? ` (${friends.length}${nextCursors.friends ? '+' : ''})`
                   : null}
               </h2>
-              {session?.user ? <ShareProfileButton userId={session.user.id} /> : null}
+              {friends.length > 0 ? <InviteFriendButton userId={session.user.id} /> : null}
             </div>
             {friends.length > 0 ? (
               <ul className="divide-y divide-surface-border last:-mb-2">
@@ -554,6 +554,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 <p className="max-w-xs text-sm text-ink-muted">
                   Trade cards, battle each other and cheer their best pulls.
                 </p>
+                <InviteFriendButton userId={session.user.id} primary />
               </div>
             )}
             {nextCursors.friends ? (
@@ -671,10 +672,11 @@ function LoadMoreButton({
 }
 
 /**
- * Copy the caller's public profile link (`/profile?userId=…`) to the
- * clipboard, for a friend to open and send a request from.
+ * Sends the caller's profile link (`/profile?userId=…`): the share sheet on
+ * phones, a copied link elsewhere. Someone new gets a free pack from it, then
+ * lands on the profile, where Add friend is one tap.
  */
-function ShareProfileButton({ userId }: { userId: string }) {
+function InviteFriendButton({ userId, primary = false }: { userId: string; primary?: boolean }) {
   const { notify } = useToast();
   const [isSharing, setIsSharing] = useState(false);
 
@@ -682,16 +684,18 @@ function ShareProfileButton({ userId }: { userId: string }) {
     if (isSharing) return;
     const url = buildProfileShareUrl(window.location.origin, userId);
     if (!url) {
-      notify('Could not build your profile link.');
+      notify('Could not build your invite link.');
       return;
     }
     setIsSharing(true);
     try {
-      const copied = await copyTextToClipboard(url);
-      notify(
-        copied ? 'Profile link copied.' : `Could not copy it. Your profile link: ${url}`,
-        copied ? 'success' : undefined,
-      );
+      const outcome = await shareLink({
+        title: 'WikiDecks',
+        text: 'Collect Wikipedia cards with me on WikiDecks',
+        url,
+      });
+      if (outcome === 'copied') notify('Invite link copied. Send it to a friend.', 'success');
+      if (outcome === 'failed') notify(`Could not copy it. Your invite link: ${url}`);
     } finally {
       setIsSharing(false);
     }
@@ -702,10 +706,10 @@ function ShareProfileButton({ userId }: { userId: string }) {
       type="button"
       onClick={() => void share()}
       disabled={isSharing}
-      className="btn-ghost !px-3 !py-1.5 text-xs"
+      className={primary ? 'btn-primary mt-1' : 'btn-ghost !px-3 !py-1.5 text-xs'}
     >
-      <Share2 className="h-3.5 w-3.5" aria-hidden />
-      Copy profile link
+      <Share2 className={primary ? 'h-4 w-4' : 'h-3.5 w-3.5'} aria-hidden />
+      Invite a friend
     </button>
   );
 }
