@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   try {
     const updated = await favoriteCollectionCopy(userId, userCardId, body.isFavorite);
-    if (updated.kind === 'not_found') return fail('Card copy not found.', 404);
+    if (updated.kind === 'not_found') return fail('You no longer have this card.', 404);
     if (updated.kind === 'locked') {
       return NextResponse.json(
         {

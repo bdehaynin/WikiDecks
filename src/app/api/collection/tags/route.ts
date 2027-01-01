@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       where: { id: userCardId, userId },
       select: { id: true, tags: true },
     });
-    if (!copy) return fail('Card copy not found.', 404);
+    if (!copy) return fail('You no longer have this card.', 404);
     return NextResponse.json({ userCardId: copy.id, tags: copy.tags });
   } catch (error) {
     console.error('[collection/tags] read failed:', error);
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       where: { id: userCardId, userId },
       data: { tags: parsed.tags },
     });
-    if (updated.count === 0) return fail('Card copy not found.', 404);
+    if (updated.count === 0) return fail('You no longer have this card.', 404);
     return NextResponse.json({ userCardId, tags: parsed.tags });
   } catch (error) {
     console.error('[collection/tags] failed:', error);

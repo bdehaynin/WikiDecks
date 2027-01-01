@@ -521,6 +521,55 @@ describe('wrong options from related articles', () => {
       ]);
     }
   });
+
+  const wrongFor = (article: Parameters<typeof articleQuestions>[0]) =>
+    Array.from({ length: 20 }, (_, seed) => articleQuestions(article, seeded(seed + 1), 3, others))
+      .flat()
+      .filter(({ id }) => id === 'article-what')
+      .flatMap(({ options, answerIndex }) => options.filter((_, index) => index !== answerIndex));
+
+  it('keeps one or two close neighbours rather than three strangers', () => {
+    const wrong = wrongFor({ ...seamount, related: ['Guyot in the Marshall Islands'] });
+    expect(wrong).toContain('Guyot in the Marshall Islands');
+  });
+
+  it('takes the neighbours that stand closest first', () => {
+    const wrong = wrongFor({
+      title: 'Ottawa Rough Riders',
+      snippet: 'The Ottawa Rough Riders were a football team based in Ottawa.',
+      description: 'Former Canadian Football League franchise',
+      related: [
+        'Cemetery in Ontario',
+        'Public high school in Arnprior',
+        'Football team in Toronto',
+        'Ice hockey and football club in Winnipeg',
+        'Football club of Carleton University',
+      ],
+    });
+    expect(wrong.length).toBeGreaterThan(0);
+    expect(wrong.join()).not.toMatch(/Cemetery|school/);
+  });
+
+  it('never offers a neighbour that is true as well, or the start of a list', () => {
+    const wrong = wrongFor({
+      title: 'Levodopa',
+      snippet: 'Levodopa is a dopaminergic medication.',
+      description: 'Dopaminergic medication',
+      related: [
+        'Amino acid',
+        'Pharmaceutical compound',
+        'This is a list of enzymes.',
+        'Potent sweetener',
+        'Opioid analgesic',
+        'Tricyclic antidepressant',
+      ],
+    });
+    expect([...new Set(wrong)].sort()).toEqual([
+      'Opioid analgesic',
+      'Potent sweetener',
+      'Tricyclic antidepressant',
+    ]);
+  });
 });
 
 describe('mistakes found on real cards', () => {
@@ -688,4 +737,151 @@ describe('mistakes found on real cards', () => {
     expect(compound.length).toBeGreaterThan(0);
     for (const { options } of compound) expect(options).not.toContain('Human hormone');
   });
+
+  it('asks a college season for its conference, among those of its time', () => {
+    const asked = all({
+      title: '2012 TCU Horned Frogs football team',
+      description: 'American college football season',
+      snippet: 'The 2012 TCU Horned Frogs football team represented Texas Christian University.',
+      categories: ['2012 Big 12 Conference football season', 'TCU Horned Frogs football seasons'],
+    }).filter((q) => q.id === 'article-conference');
+    expect(asked.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of asked) {
+      expect(prompt).toBe('Which conference did the 2012 TCU Horned Frogs football team play in?');
+      expect(options[answerIndex]).toBe('Big 12 Conference');
+      expect(options).not.toContain('Big Eight Conference');
+    }
+    // Independent teams played in none.
+    const alone = all({
+      title: '1917 Army Cadets football team',
+      description: 'American college football season',
+      snippet: 'The 1917 Army Cadets football team represented the United States Military Academy.',
+      categories: ['1917 college football season'],
+    });
+    expect(alone.map((q) => q.id)).not.toContain('article-conference');
+  });
+
+  it('asks a TV season who first showed it, when the text names one channel only', () => {
+    const asked = (title: string, snippet: string) =>
+      all({
+        title,
+        snippet,
+        description: 'Season of television series',
+        categories: ['2004 American television seasons'],
+      }).filter((q) => q.id === 'article-network');
+    const friends = asked(
+      'Friends season 10',
+      'The tenth and final season of the American television sitcom Friends aired on NBC from September 25, 2003 to May 6, 2004.',
+    );
+    expect(friends.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of friends) {
+      expect(prompt).toBe('Which channel or service first showed Friends season 10?');
+      expect(options[answerIndex]).toBe('NBC');
+    }
+    // It moved from one channel to the other: the older one is no answer.
+    expect(
+      asked(
+        'One Tree Hill season 9',
+        'The ninth season premiered on January 11, 2012. The series aired on The WB before it moved to the CW.',
+      ),
+    ).toEqual([]);
+    expect(
+      asked('Picard season 2', 'The second season was produced by CBS Studios and aired in 2022.'),
+    ).toEqual([]);
+  });
+
+  it('asks for the county when the title already tells the state', () => {
+    const asked = (title: string, snippet: string) =>
+      all({ title, snippet, description: 'Census-designated place', categories: [] }).filter(
+        (q) => q.id === 'article-county',
+      );
+    const town = asked(
+      'Grasonville, Maryland',
+      "Grasonville is a census-designated place in Queen Anne's County, Maryland, United States.",
+    );
+    expect(town.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of town) {
+      expect(prompt).toBe('Which county is Grasonville, Maryland in?');
+      expect(options[answerIndex]).toBe("Queen Anne's County");
+      for (const option of options) expect(option).toMatch(/ County$/);
+    }
+    // A road through two counties has no single answer.
+    expect(
+      asked(
+        'Oregon Route 7',
+        'Oregon Route 7 is a state highway in Baker County, Oregon that ends in Grant County.',
+      ),
+    ).toEqual([]);
+  });
+
+  it('asks for the country before it sets a town beside films', () => {
+    const asked = (title: string, description: string) =>
+      all({ title, description, snippet: `${title} is a place.`, categories: [] });
+    const town = asked('Mendes, Rio de Janeiro', 'Municipality in Rio de Janeiro, Brazil');
+    expect(town.length).toBeGreaterThan(0);
+    for (const { prompt, options, answerIndex } of town) {
+      expect(prompt).toBe('Where in the world is Mendes, Rio de Janeiro?');
+      expect(options[answerIndex]).toBe('Brazil');
+    }
+    for (const { prompt } of asked('Madeira wine', 'Fortified wine made in Madeira, Portugal'))
+      expect(prompt).toBe('Which country does Madeira wine come from?');
+  });
+
+  it('asks where one year of a race was held, not where it comes from', () => {
+    const asked = all({
+      title: '1940 Indianapolis 500',
+      description: 'American motor race',
+      snippet: 'American motor race',
+    });
+    for (const { prompt } of asked) expect(prompt).not.toContain('come from');
+  });
+});
+
+describe('a page about what someone made', () => {
+  const actress = 'Rekha is an Indian actress. She first appeared as a child artist.';
+
+  it.each(['Rekha filmography', 'List of Rekha performances', 'Rekha on screen and stage'])(
+    'asks about the person, not about "%s"',
+    (title) => {
+      const questions = articleQuestions(
+        { title, snippet: actress, description: actress, categories: ['Indian filmographies'] },
+        seeded(3),
+        3,
+      );
+      expect(questions.map(({ prompt }) => prompt).sort()).toEqual([
+        'What is Rekha best known as?',
+        'Which country does Rekha come from?',
+      ]);
+    },
+  );
+
+  it('asks no decade or country of a list', () => {
+    const questions = articleQuestions(
+      {
+        title: 'List of Indian video games',
+        snippet: 'This is a list of Indian video games.',
+        categories: ['1989 video games', 'Lists of video games by country'],
+      },
+      seeded(3),
+      3,
+    );
+    expect(questions.map(({ id }) => id)).not.toContain('article-decade');
+    expect(questions.map(({ id }) => id)).not.toContain('article-origin');
+  });
+});
+
+it('does not name a second city for a story whose title names the first', () => {
+  for (let seed = 1; seed < 10; seed += 1) {
+    const questions = articleQuestions(
+      {
+        title: 'Toast of London',
+        snippet: 'Toast of London is a British sitcom.',
+        description: 'British TV sitcom',
+        categories: ['Television shows set in London', 'Television shows set in Los Angeles'],
+      },
+      seeded(seed),
+      3,
+    );
+    expect(questions.map(({ id }) => id)).not.toContain('article-setting');
+  }
 });

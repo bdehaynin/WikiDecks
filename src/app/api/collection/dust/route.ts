@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     const result = await dustUserCard(userId, userCardId);
     switch (result.kind) {
       case 'not_found':
-        return fail('Card copy not found.', 404);
+        return fail('You no longer have this card.', 404);
       case 'locked':
         if (result.reason === 'FAVORITE') {
           return fail('Remove this card from favorites before discarding it.', 409, {
