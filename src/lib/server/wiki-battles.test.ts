@@ -150,7 +150,12 @@ let tx: ReturnType<typeof fakeTx>;
 
 function fakeTx() {
   return {
-    $queryRaw: vi.fn(async () => []),
+    $queryRaw: vi.fn(async (sql: unknown): Promise<unknown[]> =>
+      // One free copy of each article, to see whether a deck can be built.
+      String(sql).includes('DISTINCT ON ("cardId")')
+        ? ['a1', 'a2', 'a3'].map((id) => ({ id, cardId: id }))
+        : [],
+    ),
     $executeRaw: vi.fn(async () => 1),
     friendship: { findFirst: vi.fn(async () => ({ id: 'friend' })) },
     userBlock: { findMany: vi.fn(async () => []) },

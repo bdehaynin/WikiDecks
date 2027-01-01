@@ -480,12 +480,13 @@ const DECK_CHECK_SAMPLE = 40;
  * would wait in deck selection until its clock ran out.
  */
 export async function canBuildBattleDeck(tx: Tx, userId: string): Promise<boolean> {
-  const copies = await tx.userCard.findMany({
-    where: { userId, inAuction: false },
-    distinct: ['cardId'],
-    take: DECK_CHECK_SAMPLE,
-    select: { id: true, cardId: true },
-  });
+  // Prisma's own `distinct` reads every copy and sorts them out afterwards, here in memory.
+  const copies = await tx.$queryRaw<Array<{ id: string; cardId: string }>>`
+    SELECT DISTINCT ON ("cardId") id, "cardId" FROM user_cards
+    WHERE "userId" = ${userId} AND NOT "inAuction"
+    ORDER BY "cardId", id
+    LIMIT ${DECK_CHECK_SAMPLE}
+  `;
   if (copies.length < BATTLE_DECK_CARDS) return false;
   const locked = new Set(
     (
