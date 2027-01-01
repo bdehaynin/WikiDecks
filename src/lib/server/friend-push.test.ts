@@ -6,11 +6,13 @@ const mocks = vi.hoisted(() => ({
   trade: vi.fn(),
   push: vi.fn(),
   message: vi.fn(),
+  member: vi.fn(),
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: mocks.user },
     trade: { findUnique: mocks.trade },
+    guildMember: { findUnique: mocks.member },
     directMessage: { findFirst: mocks.message },
   },
 }));
@@ -20,6 +22,9 @@ import {
   pushChallenge,
   pushFriendAccepted,
   pushFriendRequest,
+  pushGuildGift,
+  pushGuildInvite,
+  pushGuildLead,
   pushMessage,
   pushTradeAnswer,
   pushTradeOffer,
@@ -52,6 +57,25 @@ describe('what a friend does reaches the other player', () => {
       ['ben', 'Anna accepted your friend request', '/friends'],
       ['ben', 'Anna challenged you to a battle', '/battle/battle-1'],
     ]);
+  });
+
+  it('names the player and the guild behind an invitation, a new leader and a gift', async () => {
+    mocks.member.mockResolvedValue({ guild: { name: 'Night Owls' } });
+    await pushGuildInvite('anna', 'ben');
+    await pushGuildLead('anna', 'ben');
+    await pushGuildGift('anna', 'ben', 'Ada Lovelace');
+    expect(mocks.push.mock.calls.map(([to, message]) => [to, message.title, message.url])).toEqual([
+      ['ben', 'Anna invited you to a guild', '/guilds'],
+      ['ben', 'You now lead Night Owls', '/guilds'],
+      ['ben', 'Anna gave you Ada Lovelace', '/collection'],
+    ]);
+  });
+
+  it('says nothing about a guild the player has left since', async () => {
+    mocks.member.mockResolvedValue(null);
+    await pushGuildInvite('anna', 'ben');
+    await pushGuildLead('anna', 'ben');
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 
   it('tells the receiver what an offer holds, and calls a gift a gift', async () => {
