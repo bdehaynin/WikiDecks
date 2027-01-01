@@ -33,6 +33,7 @@ import {
   type GuildInput,
 } from '@/lib/guilds';
 import { Prisma } from '@/generated/prisma/client';
+import { likeLiteral } from '@/lib/search-text';
 import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { ownedCardCounts } from './page-counts';
@@ -358,7 +359,7 @@ async function queryRankedGuilds(
     ), top AS (
       SELECT g.id, COALESCE(w.score, 0)::bigint AS score
       FROM guilds g LEFT JOIN weekly w ON w."guildId" = g.id
-      WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
+      WHERE (${search} = '' OR g.name ILIKE ${`%${likeLiteral(search)}%`})
         AND (${includeStarter} OR NOT g."isHouse")
       ORDER BY (g."isHouse" AND ${search} = '') DESC, score DESC, g.id ASC LIMIT ${take}
     )

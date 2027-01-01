@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import {
+  getGuild,
   getGuildHome,
   giftWishlistCard,
   manageGuild,
@@ -14,6 +15,9 @@ import {
 
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { id: 'self' } } }) }));
 vi.mock('@/lib/api-client', () => ({
+  ApiError: class extends Error {
+    status = 0;
+  },
   getGuildHome: vi.fn(),
   getGuild: vi.fn(async (id: string) => ({ guild: { id, name: 'Linked Guild' } })),
   manageGuild: vi.fn(async () => ({ ok: true })),
@@ -146,6 +150,34 @@ describe('guild dashboard flows', () => {
     fireEvent(window, new Event('online'));
     await waitFor(() => expect(screen.queryByText('Temporary connection failure')).toBeNull());
     expect(screen.getByRole('button', { name: 'Gift this card' })).toBeTruthy();
+  });
+
+  it('says an invite link is dead, and keeps saying it once the invitations are read', async () => {
+    window.history.replaceState(null, '', '/guilds?invite=gone');
+    vi.mocked(getGuild).mockRejectedValueOnce(new Error('Guild not found.'));
+    let read: (value: never) => void = () => undefined;
+    vi.mocked(getGuildHome).mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+    render(<GuildInvitations onChanged={vi.fn()} />);
+    await screen.findByText(/That invite link didn’t open/);
+    await act(async () => read({ home: null, invitations: [] } as never));
+    expect(screen.getByText(/That invite link didn’t open/)).toBeTruthy();
+    window.history.replaceState(null, '', '/guilds');
+  });
+
+  it('keeps a refused change on screen when the page reloads itself', async () => {
+    vi.mocked(getGuildHome).mockResolvedValue(home as never);
+    vi.mocked(manageGuild).mockRejectedValueOnce(new Error('That name is taken.'));
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    await screen.findByRole('button', { name: 'Gift this card' });
+    fireEvent.click(screen.getByRole('button', { name: 'Guild menu' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Edit guild/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await screen.findAllByText('That name is taken.');
+    const reads = vi.mocked(getGuildHome).mock.calls.length;
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(vi.mocked(getGuildHome).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => undefined);
+    expect(screen.getAllByText('That name is taken.').length).toBeGreaterThan(0);
   });
 
   it('shows what members did for the guild in the activity feed', async () => {

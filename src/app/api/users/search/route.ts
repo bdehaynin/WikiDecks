@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { avatarCardSelect, toAvatarCardView, type AvatarCardView } from '@/lib/avatar';
+import { likeLiteral } from '@/lib/search-text';
 import { tieShown } from '@/lib/social';
 import { ownedCardCounts } from '@/lib/server/page-counts';
 
@@ -63,17 +64,19 @@ export async function GET(request: Request) {
       avatarFrame: true,
       avatarCard: { select: avatarCardSelect },
     } as const;
+    // `_` is common in names and means "any letter" in a LIKE search, which is what Prisma runs.
+    const text = likeLiteral(q);
     // Names that start with the text come first, the shortest (an exact match) at the top;
     // then names that only contain it. Game-run accounts (house and bots) never show.
     const [starting, containing] = await Promise.all([
       prisma.user.findMany({
-        where: { username: { startsWith: q, mode: 'insensitive' }, isHouse: false },
+        where: { username: { startsWith: text, mode: 'insensitive' }, isHouse: false },
         select,
         orderBy: { username: 'asc' },
         take: MAX_RESULTS,
       }),
       prisma.user.findMany({
-        where: { username: { contains: q, mode: 'insensitive' }, isHouse: false },
+        where: { username: { contains: text, mode: 'insensitive' }, isHouse: false },
         select,
         orderBy: { username: 'asc' },
         take: MAX_RESULTS,

@@ -54,6 +54,16 @@ describe('GET /api/users/search', () => {
     expect(mockedUsers).not.toHaveBeenCalled();
   });
 
+  it('takes an underscore as a letter of the name, not as "any letter"', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedUsers.mockResolvedValue([]);
+    await GET(new Request('http://localhost/api/users/search?q=a_b'));
+    expect(mockedUsers.mock.calls.map(([query]) => query?.where?.username)).toEqual([
+      { startsWith: 'a\\_b', mode: 'insensitive' },
+      { contains: 'a\\_b', mode: 'insensitive' },
+    ]);
+  });
+
   it('maps relationships per match', async () => {
     mockedUserId.mockResolvedValue('u-me');
     mockedUsers.mockResolvedValue([
