@@ -33,6 +33,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { explicitPostgresTls } from '@/lib/postgres-connection';
 
 import { PrismaClient } from '@/generated/prisma/client';
+import { skipEmptyReads } from '@/lib/server/skip-empty-reads';
 import {
   assertPreviewSourceIndexTarget,
   assertProductionSourceIndexTarget,
@@ -116,7 +117,7 @@ function resolveClient(): PrismaClient {
   });
 
   const client = new PrismaClient({
-    adapter,
+    adapter: skipEmptyReads(adapter),
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
     // How long an interactive transaction may wait to start: get a pool
     // connection and send BEGIN. Prisma's 2 s default is shorter than

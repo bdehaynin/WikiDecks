@@ -10,6 +10,7 @@ import {
 } from '@/lib/category-search';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
+import { isComposing } from '@/lib/typing';
 
 /**
  * Type-to-find category filter (ARIA editable combobox). The first suggestion
@@ -80,6 +81,7 @@ export function CategoryFilter({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (isComposing(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!open) setOpen(true);

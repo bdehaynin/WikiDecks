@@ -128,7 +128,8 @@ export const triviaQuestionSchema = z
   );
 
 export const triviaGenerationResponseSchema = z.object({
-  questions: z.array(triviaQuestionSchema),
+  /** Read one by one afterwards: one bad question must not lose the others. */
+  questions: z.array(z.unknown()),
 });
 
 export type ValidatedTriviaQuestion = z.infer<typeof triviaQuestionSchema>;
@@ -144,14 +145,14 @@ export class TriviaValidationError extends Error {
 }
 
 /**
- * Parse and validate a raw LLM response, then enforce the count the caller
- * actually asked for - a model that returns too few (or pads with extras)
- * fails loudly instead of silently under/over-filling the cache.
+ * Parse a raw LLM response and keep the questions in it that are well formed.
+ *
+ * A model sometimes sends three questions when two were asked, or one good one beside a broken
+ * one. Those replies are already paid for, so their good questions are kept: throwing the whole
+ * reply away left the card without questions of its own for a day. Too few is no harm either, the
+ * next run asks for the missing ones. Only a reply with nothing usable in it fails.
  */
-export function validateTriviaGeneration(
-  raw: unknown,
-  expectedCount: number,
-): ValidatedTriviaQuestion[] {
+export function validateTriviaGeneration(raw: unknown): ValidatedTriviaQuestion[] {
   const parsed = triviaGenerationResponseSchema.safeParse(raw);
   if (!parsed.success) {
     throw new TriviaValidationError(
@@ -159,12 +160,20 @@ export function validateTriviaGeneration(
       parsed.error,
     );
   }
-  if (parsed.data.questions.length !== expectedCount) {
+  const usable: ValidatedTriviaQuestion[] = [];
+  let firstError: z.ZodError | undefined;
+  for (const candidate of parsed.data.questions) {
+    const question = triviaQuestionSchema.safeParse(candidate);
+    if (question.success) usable.push(question.data);
+    else firstError ??= question.error;
+  }
+  if (!usable.length) {
     throw new TriviaValidationError(
-      `Expected ${expectedCount} questions, got ${parsed.data.questions.length}`,
+      `Trivia generation response held no usable question: ${firstError?.message ?? 'it was empty'}`,
+      firstError,
     );
   }
-  return parsed.data.questions;
+  return usable;
 }
 
 const TITLE_STOPWORDS = new Set([
@@ -1006,7 +1015,9 @@ export async function generateTriviaForCard(options: {
       );
       const raw = await withRetries(() => client.generate(prompt, count), retry);
       const accepted: ValidatedTriviaQuestion[] = [];
-      for (const question of validateTriviaGeneration(raw, count)) {
+      for (const question of validateTriviaGeneration(raw)) {
+        // A reply can hold more than was asked: the spare ones stand in for any turned down here.
+        if (accepted.length === count) break;
         const reason =
           tooSpecificReason(question) ??
           obviousQuestionReason(question, card.displayTitle) ??

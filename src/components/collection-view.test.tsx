@@ -99,6 +99,51 @@ it('keeps collection actions together and offers tags as tick boxes that combine
     ),
   );
 });
+it('reads the totals, tags and sets once, not at every filter', async () => {
+  const answer = {
+    cards: [],
+    totalCount: 100,
+    filteredCount: 0,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  };
+  mocks.load.mockResolvedValue(answer);
+  mocks.load.mockResolvedValueOnce({
+    ...answer,
+    userTags: ['Animals'],
+    stats: {
+      total: 100,
+      totalUnique: 90,
+      rarityCounts: {},
+      tagOptions: [{ name: 'Animals', color: '#f59e0b', cardCount: 12 }],
+    },
+  });
+  render(<CollectionView />);
+  await screen.findByText(/100 copies · 90 unique/);
+  expect(mocks.load).toHaveBeenLastCalledWith(
+    expect.objectContaining({ stats: true, facets: true }),
+  );
+
+  const rarities = screen.getByRole('group', { name: 'Rarity filter' });
+  // One more card than before: a sale ended meanwhile.
+  mocks.load.mockResolvedValueOnce({ ...answer, totalCount: 101 });
+  fireEvent.click(within(rarities).getByRole('button', { name: 'Rare' }));
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ stats: false, facets: false }),
+    ),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Tags: All tags' }));
+  expect(screen.getByRole('checkbox', { name: '#Animals (12)' })).toBeTruthy();
+
+  fireEvent.click(within(rarities).getByRole('button', { name: 'Legendary' }));
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ stats: true, facets: true }),
+    ),
+  );
+});
 it('puts the card size beside Select multiple and opens Clean up toward the screen', async () => {
   render(<CollectionView />);
   const select = await screen.findByRole('button', { name: 'Select multiple' });

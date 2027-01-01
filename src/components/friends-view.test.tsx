@@ -48,7 +48,7 @@ vi.mock('@/lib/api-client', () => ({
   sendFriendRequest: vi.fn(),
 }));
 
-import { listFriends, removeFriend } from '@/lib/api-client';
+import { listFriends, removeFriend, searchPlayers } from '@/lib/api-client';
 
 const mockedList = vi.mocked(listFriends);
 const mockedRemoveFriend = vi.mocked(removeFriend);
@@ -187,5 +187,33 @@ describe('FriendsView outgoing requests', () => {
       expect(mockedNotify).toHaveBeenCalledWith('Friend request withdrawn.', 'success');
     });
     expect(mockedNotify).not.toHaveBeenCalledWith('Unfriended Away.', 'success');
+  });
+
+  it('offers Add Friend again in the search results once the friend is removed', async () => {
+    vi.mocked(searchPlayers).mockResolvedValue({
+      players: [
+        {
+          id: 'u-pal',
+          username: 'Pal',
+          avatar: null,
+          avatarCard: null,
+          cards: 3,
+          relationship: 'friends',
+        },
+      ],
+    } as never);
+    mockedRemoveFriend.mockResolvedValue({ removed: true } as never);
+    render(<FriendsView />);
+    await screen.findByLabelText('Unfriend Pal');
+    fireEvent.change(screen.getByLabelText('Search players'), { target: { value: 'pal' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByText('3 cards');
+    expect(screen.queryByRole('button', { name: 'Add Friend' })).toBeNull();
+
+    mockedList.mockResolvedValue({ friends: [], incoming: [], outgoing: [] } as never);
+    fireEvent.click(screen.getByLabelText('Unfriend Pal'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('button', { name: 'Add Friend' })).toBeTruthy();
   });
 });

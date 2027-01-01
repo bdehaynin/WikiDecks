@@ -27,7 +27,7 @@ import { EMAIL_PREFERENCE_KEYS, type EmailNoticeKind } from '@/lib/email-prefere
 import { SELLER_SHARE_PERCENT } from '@/lib/auctions';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
-import { getAppUrl } from '@/lib/stripe';
+import { getAppUrl } from '@/lib/app-url';
 import { sendEmail } from '@/lib/server/email';
 import { auctionSearchPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
 import { brandedEmail, escapeHtml } from '@/lib/email-document';

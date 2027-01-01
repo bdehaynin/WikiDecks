@@ -563,4 +563,20 @@ describe('listTrades', () => {
     });
     expect(outgoing.find((slot) => slot.side === 'SENDER')?.forYou).toBeUndefined();
   });
+
+  it('still lists an offer when one of its cards was discarded during the read', async () => {
+    mockedStamp.mockResolvedValue({ count: 0 });
+    const offer = row('in', 'u-pal', 'u-me');
+    offer.offeredCards[1] = { ...offer.offeredCards[1]!, userCard: null as never };
+    vi.mocked(prisma.trade.findMany)
+      .mockResolvedValueOnce([offer] as never)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.mocked(prisma.userCard.groupBy).mockResolvedValue([] as never);
+    vi.mocked(prisma.profileWishlist.findMany).mockResolvedValue([] as never);
+
+    const result = await listTrades('u-me');
+
+    expect(result.incoming[0]!.offeredCards.map((slot) => slot.userCardId)).toEqual(['in-s']);
+  });
 });

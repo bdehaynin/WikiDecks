@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { friendsOf, friendUserSelect, FRIEND_LIST_PAGE_SIZE } from '@/lib/server/social';
+import { withRelated } from '@/lib/server/with-related';
 import { toAvatarCardView } from '@/lib/avatar';
 
 export const runtime = 'nodejs';
@@ -67,7 +68,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       friends: friendsPage.friends,
-      incoming: incoming.map((row) => ({
+      incoming: withRelated(incoming, 'requester').map((row) => ({
         friendshipId: row.id,
         userId: row.requester.id,
         username: row.requester.username,
@@ -75,7 +76,7 @@ export async function GET(request: Request) {
         avatarCard: toAvatarCardView(row.requester),
         createdAt: row.createdAt.toISOString(),
       })),
-      outgoing: outgoing.map((row) => ({
+      outgoing: withRelated(outgoing, 'addressee').map((row) => ({
         friendshipId: row.id,
         userId: row.addressee.id,
         username: row.addressee.username,

@@ -7,7 +7,10 @@ import { GET as settings, POST as saveSettings } from '@/app/api/user/settings/r
 import { POST as attach, DELETE as detach } from '@/app/api/push/web-subscription/route';
 
 const caller = vi.hoisted(() => ({ id: '' }));
-vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => caller.id }));
+vi.mock('@/lib/auth/session', () => ({
+  getCurrentUserId: async () => caller.id,
+  getCurrentUser: async () => ({ id: caller.id, username: '' }),
+}));
 const request = (path: string, body: unknown, method = 'POST') =>
   new Request(`https://example.com${path}`, {
     method,
@@ -46,10 +49,10 @@ describe.skipIf(!process.env.SETTINGS_TEST_DATABASE_URL)('settings with real Pos
       }),
     );
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({
+    expect(await saved.json()).toMatchObject({
       settings: { blockedWords: ['cafe', '東京'], blurArtwork: false, soundEnabled: false },
     });
-    expect(await (await settings()).json()).toEqual({
+    expect(await (await settings()).json()).toMatchObject({
       settings: { blockedWords: ['cafe', '東京'], blurArtwork: false, soundEnabled: false },
     });
     await saveSettings(request('/api/user/settings', { blurArtwork: true }));

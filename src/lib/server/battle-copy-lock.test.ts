@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { battleLockedCopies, hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 
 function makeTx() {
   return {
@@ -41,5 +41,18 @@ describe('battle copy locks', () => {
     expect(query.text).toContain('wiki_parties');
     expect(query.text).toContain('CURRENT_TIMESTAMP');
     expect(query.values).toContain('my-match');
+  });
+
+  it('names the fielded copies among those asked, in one question', async () => {
+    const tx = makeTx();
+    // A fielded deck comes back whole: cards of it that were not asked about stay out.
+    tx.$queryRaw.mockResolvedValueOnce([{ id: 'copy-b' }, { id: 'someone-else' }]);
+
+    const fielded = await battleLockedCopies(tx, ['copy-a', 'copy-b', 'copy-b']);
+
+    expect([...fielded]).toEqual(['copy-b']);
+    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    await expect(battleLockedCopies(tx, [])).resolves.toEqual(new Set());
+    expect(tx.$queryRaw).toHaveBeenCalledOnce();
   });
 });

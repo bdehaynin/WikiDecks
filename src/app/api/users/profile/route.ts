@@ -14,35 +14,20 @@ import { NextResponse } from 'next/server';
 
 import { getPlayerProfile } from '@/lib/server/profile';
 import { prisma } from '@/lib/prisma';
-import { relationshipWith } from '@/lib/social';
-import { blockBetween } from '@/lib/server/blocks';
-import { contactAllowed } from '@/lib/server/social';
+import { tieShown } from '@/lib/social';
+import { contactWith, relationshipRows } from '@/lib/server/social';
 
-/** The signed-in viewer's tie to this player, for the profile's action buttons. */
-async function viewerRelationship(viewerId: string | null, userId: string) {
-  if (!viewerId || viewerId === userId) return null;
-  if ((await blockBetween(viewerId, userId)) === 'mine') return 'blocked';
-  const rows = await prisma.friendship.findMany({
-    where: {
-      OR: [
-        { requesterId: viewerId, addresseeId: userId },
-        { requesterId: userId, addresseeId: viewerId },
-      ],
-    },
-  });
-  const { kind } = relationshipWith(viewerId, userId, rows);
-  // A rejected request can be sent again, so it reads as no tie at all.
-  return kind === 'rejected' ? 'none' : kind;
-}
-
-/** Whether the viewer may message or challenge this player (privacy settings). */
-async function viewerContact(viewerId: string | null, userId: string) {
-  if (!viewerId || viewerId === userId) return null;
-  const [message, challenge] = await Promise.all([
-    contactAllowed(viewerId, userId, 'message'),
-    contactAllowed(viewerId, userId, 'challenge'),
+/** The signed-in viewer's tie to this player and how they may reach them, for the action buttons. */
+async function viewerTie(viewerId: string | null, userId: string) {
+  if (!viewerId || viewerId === userId) return { relationship: null, contact: null };
+  const [{ blocked, message, challenge }, rows] = await Promise.all([
+    contactWith(viewerId, userId),
+    relationshipRows(viewerId, userId),
   ]);
-  return { message: message.ok, challenge: challenge.ok };
+  return {
+    relationship: blocked ? 'blocked' : tieShown(viewerId, userId, rows),
+    contact: { message: message.ok, challenge: challenge.ok },
+  };
 }
 
 export const runtime = 'nodejs';
@@ -69,7 +54,7 @@ export async function GET(request: Request) {
           error: 'This profile is private.',
           code: 'PROFILE_PRIVATE',
           player: owner,
-          relationship: await viewerRelationship(viewerId, userId),
+          relationship: (await viewerTie(viewerId, userId)).relationship,
         },
         { status: 403 },
       );
@@ -80,8 +65,7 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({
       profile,
-      relationship: await viewerRelationship(viewerId, userId),
-      contact: await viewerContact(viewerId, userId),
+      ...(await viewerTie(viewerId, userId)),
     });
   } catch (error) {
     console.error('[users/profile] failed:', error);

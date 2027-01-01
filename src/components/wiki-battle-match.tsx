@@ -207,7 +207,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
     setSuggesting(true);
     setDeckNote(null);
     try {
-      const { cards } = await getCollection({ sort: 'rarity', limit: 60 });
+      const { cards } = await getCollection({ sort: 'rarity', limit: 60, facets: false });
       const picked = strongestDeck(cards);
       setDeck(picked);
       setDeckNote(

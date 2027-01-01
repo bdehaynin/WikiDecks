@@ -132,7 +132,10 @@ export function CollectionWishlistView() {
     setBusy(true);
     try {
       const { removed } = await unwantWishlistBulk({ all: true });
-      notify(`Wishlist cleared: ${formatNumber(removed)} cards removed.`, 'success');
+      notify(
+        `Wishlist cleared: ${formatNumber(removed)} card${removed === 1 ? '' : 's'} removed.`,
+        'success',
+      );
       setConfirmClear(false);
       setSelecting(false);
       await load(0);
@@ -402,7 +405,9 @@ export function CollectionWishlistView() {
       {confirmClear ? (
         <ConfirmDialog
           title="Clear your wishlist?"
-          confirmLabel={busy ? 'Clearing…' : `Remove ${formatNumber(total)} cards`}
+          confirmLabel={
+            busy ? 'Clearing…' : `Remove ${formatNumber(total)} card${total === 1 ? '' : 's'}`
+          }
           danger
           busy={busy}
           onConfirm={() => void clearAll()}

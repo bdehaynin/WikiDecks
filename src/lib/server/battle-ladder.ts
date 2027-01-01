@@ -24,6 +24,7 @@ import {
   type BattleRatingResult,
 } from '@/lib/battle-rating';
 import { prisma } from '@/lib/prisma';
+import { withRelated } from '@/lib/server/with-related';
 
 type Tx = Prisma.TransactionClient;
 type Db = Pick<Tx, 'battleRating'>;
@@ -230,7 +231,7 @@ export async function getBattleLadder(
       : [],
   ]);
   const entries: LadderEntry[] = [];
-  for (const [index, row] of rows.entries()) {
+  for (const [index, row] of withRelated(rows, 'user').entries()) {
     const previous = entries[index - 1];
     entries.push(
       toEntry(row, previous && previous.rating === row.rating ? previous.rank : index + 1),
@@ -245,7 +246,7 @@ export async function getBattleLadder(
       : null;
   const listedIds = new Set(entries.map((entry) => entry.userId));
   const friends = await Promise.all(
-    friendRows
+    withRelated(friendRows, 'user')
       .filter((row) => !listedIds.has(row.userId) && row.userId !== viewerId)
       .map(async (row) => toEntry(row, await rankOf(season, row.rating))),
   );
@@ -260,7 +261,10 @@ export async function getBattleLadder(
     myStartRating,
     previous: {
       label: seasonLabel(last),
-      champions: champions.map((row) => ({ username: row.user.username, rating: row.rating })),
+      champions: withRelated(champions, 'user').map((row) => ({
+        username: row.user.username,
+        rating: row.rating,
+      })),
     },
   };
 }

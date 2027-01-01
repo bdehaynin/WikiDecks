@@ -11,7 +11,7 @@
  * can leak through the shared payload).
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -157,20 +157,28 @@ export function ProfileView({
     return () => window.clearTimeout(timeout);
   }, [visibilityFeedback]);
 
+  const loadId = useRef(0);
   const load = useCallback(async () => {
+    // Moving on to another profile leaves the first answer without a page: it
+    // would show one player's cards, and your own buttons, under another's address.
+    const id = ++loadId.current;
     setError(null);
     setMissing(false);
     try {
       if (userId) {
         const result = await getPublicProfile(userId);
+        if (id !== loadId.current) return;
         setProfile(result.profile);
         setRelationship(result.relationship ?? null);
         setContact(result.contact ?? null);
       } else {
-        setProfile((await getMyProfile()).profile);
+        const result = await getMyProfile();
+        if (id !== loadId.current) return;
+        setProfile(result.profile);
       }
       setLocked(null);
     } catch (cause) {
+      if (id !== loadId.current) return;
       const privateProfile = privateProfileFrom(cause);
       if (privateProfile) setLocked(privateProfile);
       else {
@@ -178,7 +186,7 @@ export function ProfileView({
         setError(errorMessage(cause, 'Could not load the profile.'));
       }
     } finally {
-      setIsLoading(false);
+      if (id === loadId.current) setIsLoading(false);
     }
   }, [userId]);
 

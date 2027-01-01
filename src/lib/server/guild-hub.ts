@@ -1,4 +1,5 @@
 import 'server-only';
+import { withRelated } from './with-related';
 import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
@@ -10,7 +11,7 @@ import {
   guildNameReserved,
 } from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
-import { hasBattleLockedCopy } from './battle-copy-lock';
+import { battleLockedCopies } from './battle-copy-lock';
 import { retryOnConflict } from './transaction-errors';
 import { guildChest, keepReachedChests } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
@@ -182,7 +183,7 @@ export async function guildHub(userId: string) {
       ...copy,
       taken: tradeCards.length > 0 || (owner?.showcaseCards ?? []).includes(copy.id),
     })),
-    (id) => hasBattleLockedCopy(prisma, [id]),
+    (ids) => battleLockedCopies(prisma, ids),
   );
   return {
     invitations,
@@ -199,7 +200,7 @@ export async function guildHub(userId: string) {
           username: members.find((m) => m.userId === w.userId)?.user.username ?? 'Former member',
           points: w._sum.points ?? 0,
         })),
-      friends: friends.map((f) => {
+      friends: withRelated(friends, 'requester', 'addressee').map((f) => {
         const friend = f.requesterId === userId ? f.addressee : f.requester;
         return {
           ...friend,
@@ -208,7 +209,7 @@ export async function guildHub(userId: string) {
         };
       }),
       activity,
-      wishlist: wishes.map((w) => {
+      wishlist: withRelated(wishes, 'user').map((w) => {
         const receiver = members.find((m) => m.userId === w.userId);
         const receivedToday =
           receipts.some((r) => r.userId === w.userId) ||

@@ -84,6 +84,8 @@ export default async function CardSharePage({ params }: Props) {
       others.find((other) => other.rarity === rarity && !played.has(other.wikiTitle)) ?? [],
   );
   const colors = RARITY_COLORS[card.rarity];
+  // A few cards have no short description, only the article's first lines.
+  const about = summarize(card.snippet, 400) || summarize(card.extract ?? '', 400);
 
   return (
     <div className="space-y-14 md:space-y-20">
@@ -131,7 +133,7 @@ export default async function CardSharePage({ params }: Props) {
           >
             {card.displayTitle}
           </h1>
-          <p className="text-base leading-relaxed text-ink-body">{summarize(card.snippet, 400)}</p>
+          {about ? <p className="text-base leading-relaxed text-ink-body">{about}</p> : null}
           <NewcomerOnly>
             <p className="text-base leading-relaxed text-ink-secondary">
               {APP_NAME} turns Wikipedia into trading cards. Can you pull this one?

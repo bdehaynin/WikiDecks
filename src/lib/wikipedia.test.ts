@@ -20,9 +20,11 @@ import {
   getFilePageCategories,
   getImageFileCategories,
   getPageImageFallback,
+  getPageviewSummary,
   searchWikipediaTitles,
   getWikipediaArticleCount,
   getWikidataArtwork,
+  WikipediaNotFoundError,
 } from './wikipedia';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -995,5 +997,32 @@ describe('getFileArtworkBatch', () => {
       { title: 'Batch failure article', wikitext: '[[File:X.jpg]]' },
     ]);
     expect(found.size).toBe(0);
+  });
+});
+
+describe('a remembered 404', () => {
+  it('is answered like the first one, without a second request', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ title: 'Not found.' }, 404));
+    vi.stubGlobal('fetch', fetchMock);
+    const window = { days: 7, endDate: new Date('2026-12-20T00:00:00Z') };
+
+    const first = await getPageviewSummary('Nobody Reads This Article', window);
+    const second = await getPageviewSummary('Nobody Reads This Article', window);
+
+    expect(first.totalViews).toBe(0);
+    expect(second).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('still says that the article does not exist', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ title: 'Not found.' }, 404)),
+    );
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(getArticleSummary('No Such Article Remembered')).rejects.toBeInstanceOf(
+        WikipediaNotFoundError,
+      );
+    }
   });
 });

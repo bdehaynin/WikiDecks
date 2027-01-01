@@ -28,7 +28,7 @@ import type Stripe from 'stripe';
 import { buildContractEmail, type PurchaseKind } from '@/lib/contract-email';
 import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/server/email';
-import { getAppUrl } from '@/lib/stripe';
+import { getAppUrl } from '@/lib/app-url';
 
 /** How long one delivery may hold the right to send before another may retry. */
 export const RECEIPT_LEASE_MS = 2 * 60_000;

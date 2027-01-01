@@ -151,10 +151,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
   }));
 
   if (fullCatalogue.length === 0) {
-    return fail(
-      'The card catalogue is empty. Run `npm run db:seed` to generate cards before selling packs.',
-      503,
-    );
+    return fail('No cards are available right now. Nothing was spent. Try again in a moment.', 503);
   }
 
   try {

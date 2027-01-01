@@ -33,6 +33,7 @@ import {
   type GuildInput,
 } from '@/lib/guilds';
 import { Prisma } from '@/generated/prisma/client';
+import { likeLiteral } from '@/lib/search-text';
 import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { ownedCardCounts } from './page-counts';
@@ -46,6 +47,7 @@ import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { cachedBoard } from './board-cache';
 import { keepReachedChests } from './guild-chest';
+import { withRelated } from './with-related';
 
 /** Retry database-only critical sections after conflicts, including insert races. */
 async function guildTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -72,8 +74,20 @@ export async function awardAchievements(userIds: readonly string[], codes: reado
 
   await prisma.$transaction(async (tx) => {
     const ids = await catalogueRowIds(tx, defs);
+    // A whole guild can be rewarded at once, just after the join that earned it. A member who
+    // deletes their account at that moment must not take everyone else's achievement, or the join
+    // itself, down with them: keep the accounts that are there, and hold them until the end.
+    const present =
+      userIds.length === 1
+        ? [...userIds]
+        : (
+            await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM users WHERE id = ANY(${[...userIds]}::text[])
+              ORDER BY id FOR KEY SHARE
+            `
+          ).map((row) => row.id);
     await tx.userAchievement.createMany({
-      data: userIds.flatMap((userId) => ids.map((achievementId) => ({ userId, achievementId }))),
+      data: present.flatMap((userId) => ids.map((achievementId) => ({ userId, achievementId }))),
       skipDuplicates: true,
     });
   });
@@ -345,7 +359,7 @@ async function queryRankedGuilds(
     ), top AS (
       SELECT g.id, COALESCE(w.score, 0)::bigint AS score
       FROM guilds g LEFT JOIN weekly w ON w."guildId" = g.id
-      WHERE (${search} = '' OR g.name ILIKE '%' || ${search} || '%')
+      WHERE (${search} = '' OR g.name ILIKE ${`%${likeLiteral(search)}%`})
         AND (${includeStarter} OR NOT g."isHouse")
       ORDER BY (g."isHouse" AND ${search} = '') DESC, score DESC, g.id ASC LIMIT ${take}
     )
@@ -476,13 +490,14 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
   });
   if (!guild) return { guild: null };
 
-  const memberIds = guild.members.map((entry) => entry.user.id);
+  const members = withRelated(guild.members, 'user');
+  const memberIds = members.map((entry) => entry.user.id);
   const [weekly, wins, cardCounts] = await Promise.all([
     weeklyGuildContributions(guild.id),
     duelWins(memberIds),
     ownedCardCounts(memberIds),
   ]);
-  const roster: GuildRosterEntry[] = guild.members.map((entry) => ({
+  const roster: GuildRosterEntry[] = members.map((entry) => ({
     userId: entry.user.id,
     username: entry.user.username,
     role: entry.role,
@@ -507,7 +522,7 @@ export async function getMyGuild(userId: string): Promise<{ guild: MyGuild | nul
       leaderId: guild.leaderId,
       role: membership.role,
       memberCount: roster.length,
-      playerCount: guild.members.filter((entry) => entry.user.isBot !== true).length,
+      playerCount: members.filter((entry) => entry.user.isBot !== true).length,
       cardCount: roster.reduce((sum, entry) => sum + entry.cardCount, 0),
       score: weekly.reduce((total, w) => total + w._sum.points, 0),
       roster,
@@ -797,7 +812,10 @@ export async function getGuildDetail(
     ? (guild.members.find((entry) => entry.userId === viewerId)?.role ?? null)
     : null;
   // Outside the guild, a private player's wanted card stays as private as their wishlist.
-  const wishes = guild.wishlist.filter((entry) => myRole !== null || entry.user.profilePublic);
+  const wishes = withRelated(guild.wishlist, 'user').filter(
+    (entry) => myRole !== null || entry.user.profilePublic,
+  );
+  const members = withRelated(guild.members, 'user');
 
   return {
     guild: {
@@ -809,13 +827,13 @@ export async function getGuildDetail(
       emblemConfig: (guild.emblemConfig as Record<string, unknown> | null) ?? null,
       accessType: guild.accessType,
       maxMembers: guild.maxMembers,
-      memberCount: guild.members.length,
+      memberCount: members.length,
       monthlyPoints: guild.monthlyPoints,
       coinsVault: guild.coinsVault,
       leaderId: guild.leaderId,
       isHouse: guild.isHouse === true,
       myRole,
-      roster: guild.members.map((entry) => ({
+      roster: members.map((entry) => ({
         userId: entry.userId,
         username: entry.user.username,
         role: entry.role,
@@ -890,12 +908,14 @@ export async function getGuildMessages(
     take: MESSAGE_LIMIT,
   });
   return {
-    messages: [...rows].reverse().map((row) => ({
-      id: row.id,
-      content: row.content,
-      createdAt: row.createdAt.toISOString(),
-      author: chatAuthor(row.author),
-    })),
+    messages: withRelated(rows, 'author')
+      .reverse()
+      .map((row) => ({
+        id: row.id,
+        content: row.content,
+        createdAt: row.createdAt.toISOString(),
+        author: chatAuthor(row.author),
+      })),
   };
 }
 

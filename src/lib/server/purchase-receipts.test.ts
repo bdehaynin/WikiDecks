@@ -25,7 +25,7 @@ vi.mock('@/lib/prisma', () => ({
   },
 }));
 vi.mock('@/lib/server/email', () => ({ sendEmail: mocks.send }));
-vi.mock('@/lib/stripe', () => ({ getAppUrl: () => 'https://wiki-decks.com' }));
+vi.mock('@/lib/app-url', () => ({ getAppUrl: () => 'https://wiki-decks.com' }));
 
 import { ReceiptNotSentError, sendPurchaseReceipt } from './purchase-receipts';
 

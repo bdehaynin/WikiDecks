@@ -106,6 +106,23 @@ describe('notification service worker', () => {
     expect(self.clients.openWindow).not.toHaveBeenCalled();
   });
 
+  it('opens a new window when the open one refuses to be moved', async () => {
+    const { self, dispatch } = worker();
+    self.clients.matchAll.mockResolvedValue([
+      {
+        url: `${origin}/collection`,
+        navigate: vi.fn(async () => {
+          throw new TypeError('This service worker is not the client’s active service worker.');
+        }),
+        focus: vi.fn(async () => {}),
+      },
+    ]);
+    await dispatch('notificationclick', {
+      notification: { data: { url: '/messages' }, close: vi.fn() },
+    });
+    expect(self.clients.openWindow).toHaveBeenCalledWith(`${origin}/messages`);
+  });
+
   it('opens a new app window when none is available and refuses external click targets', async () => {
     const { self, dispatch } = worker();
     await dispatch('notificationclick', {

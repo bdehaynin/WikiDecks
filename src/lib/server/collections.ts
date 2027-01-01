@@ -281,7 +281,9 @@ export async function getCollectionSets(
   return { sets };
 }
 
-const SET_CARD_PAGE_SIZE = 60;
+// The window sorts owned cards first, so it needs most of a set at once: one
+// page covers nearly every set, where pages of 60 took up to eight round trips.
+export const SET_CARD_PAGE_SIZE = 480;
 
 function decodeSetCursor(raw: string | null): { pageviews: number; id: number } | null {
   if (!raw || raw.length > 256) return null;

@@ -46,7 +46,8 @@ const LONGEST_WAIT_MS = 400;
  * instant, collide again and be told that their bid or trade failed.
  *
  * `uniqueRace` also restarts after a unique-key error, for transactions where
- * a rival insert turns into an ordinary answer on the second read.
+ * a rival insert turns into an ordinary answer on the second read, and when the
+ * row an upsert was about to update has just been deleted (P2025).
  */
 export async function retryOnConflict<T>(
   run: () => Promise<T>,
@@ -61,7 +62,7 @@ export async function retryOnConflict<T>(
         options.uniqueRace === true &&
         typeof error === 'object' &&
         error !== null &&
-        (error as { code?: unknown }).code === 'P2002';
+        ['P2002', 'P2025'].includes(String((error as { code?: unknown }).code));
       if (!conflict && !uniqueRace) throw error;
       if (attempt >= (conflict ? CONFLICT_ATTEMPTS : UNIQUE_ATTEMPTS)) throw error;
       const ceiling = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** attempt);

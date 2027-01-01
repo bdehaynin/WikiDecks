@@ -60,6 +60,10 @@ import { PACK_ACTIONS_MIN_HEIGHT } from './pack-stage-size';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { beginPendingPackOpening, trackPackRequest } from '@/lib/pack-opening-resume';
 
+/** How often a passed refill is asked about: answers can lag the clock, and a phone can be offline. */
+const REFILL_LOOK_MS = 3_000;
+const REFILL_RETRY_MS = 15_000;
+
 /** Past this wait, a card is almost certainly being freshly minted from a
  * live Wikipedia article rather than served from the local cache. */
 const SLOW_OPEN_MS = 1800;
@@ -97,17 +101,27 @@ export function StandardBoostersPanel({
   const [error, setError] = useState<string | null>(null);
   const [isRecharging, setIsRecharging] = useState(false);
   const [now, setNow] = useState(serverNow);
-  const lastLoadRef = useRef(0);
+  const nextLookRef = useRef(0);
+  /** The count on screen was read during this visit, not kept from the last one. */
+  const readNow = useRef(false);
   const handledOpenRequest = useRef(openRequest ?? 0);
 
   const load = useCallback(async () => {
-    lastLoadRef.current = Date.now();
+    nextLookRef.current = Date.now() + REFILL_LOOK_MS;
     setLoadFailed(false);
     try {
       const next = await getBoosters();
+      readNow.current = true;
       setStock(next);
       onPacksToUnlock?.(next.packsToUnlock ?? null);
-    } catch {
+    } catch (cause) {
+      // A refill read that fails, as on a phone just unlocked, takes nothing away from a player
+      // who has packs to open: the count stays, and the read is tried again.
+      if (readNow.current && !(cause instanceof ApiError && cause.status === 401)) {
+        nextLookRef.current = Date.now() + REFILL_RETRY_MS;
+        return;
+      }
+      readNow.current = false;
       // Offline or signed out: the paid panels below still work, and the
       // panel offers a retry instead of "Checking…" forever.
       setStock(null);
@@ -143,7 +157,7 @@ export function StandardBoostersPanel({
   useEffect(() => {
     if (!stock || stock.boosters >= stock.cap) return;
     if (new Date(stock.nextRefillAt).getTime() > now) return;
-    if (Date.now() - lastLoadRef.current < 3000) return;
+    if (Date.now() < nextLookRef.current) return;
     void load();
   }, [now, stock, load]);
 

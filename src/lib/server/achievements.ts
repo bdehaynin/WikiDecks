@@ -272,14 +272,17 @@ export async function collectSnapshot(
   const [cardTotals, topCategory, tradesAccepted, battleRecord, auctionTotals] = await Promise.all([
     prisma.$queryRaw<CardTotalsRow[]>(Prisma.sql`
       SELECT c."rarity"::text AS "rarity",
-        count(*)::int AS "total",
-        count(*) FILTER (WHERE uc."isFavorite")::int AS "favorites",
+        sum(owned."copies")::int AS "total",
+        sum(owned."favorites")::int AS "favorites",
         coalesce(max(c."atk"), 0)::int AS "maxAtk",
         coalesce(max(c."def"), 0)::int AS "maxDef",
-        (count(*) > count(DISTINCT uc."cardId")) AS "hasDuplicate"
-      FROM "user_cards" uc
-      JOIN "cards" c ON c."id" = uc."cardId"
-      WHERE uc."userId" = ${userId}
+        (max(owned."copies") > 1) AS "hasDuplicate"
+      FROM (
+        SELECT "cardId", count(*) AS "copies",
+          count(*) FILTER (WHERE "isFavorite") AS "favorites"
+        FROM "user_cards" WHERE "userId" = ${userId} GROUP BY "cardId"
+      ) owned
+      JOIN "cards" c ON c."id" = owned."cardId"
       GROUP BY c."rarity"`),
     // Grouped the way categoryKeys fold them, keeping one written name to show.
     // Housekeeping and stub categories are not subjects, so they don't count. They are

@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-const adapter = vi.hoisted(() => vi.fn(function () {}));
+// Only its `connect` is touched while the client is being built (see skip-empty-reads).
+const adapter = vi.hoisted(() =>
+  vi.fn(function (this: { connect: () => void }) {
+    this.connect = () => {};
+  }),
+);
 vi.mock('@prisma/adapter-pg', () => ({ PrismaPg: adapter }));
 vi.mock('@/generated/prisma/client', () => ({
   PrismaClient: class {
