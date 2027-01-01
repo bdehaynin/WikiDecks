@@ -9,6 +9,7 @@ import {
 } from '@/lib/fair-play';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
+import { WIKI_BATTLE_LOSS_COINS, WIKI_BATTLE_WIN_COINS } from '@/lib/wiki-battle';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -61,7 +62,10 @@ export function BattleRules({ quickMatch = true }: { quickMatch?: boolean }) {
       <Section title="Time and rewards">
         <Points>
           <li>You have 24 hours for each move. Run out of time and you lose.</li>
-          <li>The winner earns 50 WikiCoins, the loser 10. A player who forfeits earns nothing.</li>
+          <li>
+            The winner earns {WIKI_BATTLE_WIN_COINS} WikiCoins, the loser {WIKI_BATTLE_LOSS_COINS}.
+            A player who forfeits or runs out of time earns nothing.
+          </li>
           <li>
             Your first {PAID_BATTLES_PER_PAIR} battles a day against the same player pay in full and
             score. The next {REDUCED_BATTLES_PER_PAIR} pay a quarter of the coins, and later ones
