@@ -211,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // small header instead.
   const sharedRecap = pathname.startsWith('/recap/');
   if (
-    (['/', GUEST_PACK_PATH, '/login', '/register'].includes(pathname) || sharedRecap) &&
+    (['/', '/welcome', GUEST_PACK_PATH, '/login', '/register'].includes(pathname) || sharedRecap) &&
     status !== 'authenticated'
   ) {
     return (

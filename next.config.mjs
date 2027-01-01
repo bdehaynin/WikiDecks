@@ -119,6 +119,20 @@ const nextConfig = {
     return config;
   },
 
+  /**
+   * The home page is ready-made, for everyone. Only an address that says something about the
+   * sign-in form (`authLandingUrl`) is drawn by the server.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: ['auth', 'callbackUrl', 'error'].map((key) => ({
+        source: '/',
+        has: [{ type: 'query', key }],
+        destination: '/welcome',
+      })),
+    };
+  },
+
   async redirects() {
     return Object.entries(GUESSED_ADDRESSES).map(([guess, destination]) => ({
       source: `/${guess}`,

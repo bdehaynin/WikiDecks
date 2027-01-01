@@ -23,12 +23,12 @@ import {
 } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
-import { authLandingUrl } from '@/lib/auth-entry';
 import { cn } from '@/lib/cn';
 import { DISCORD_URL } from '@/lib/community';
 import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import { SELLER } from '@/lib/legal';
 
+import { LandingAuthLink } from './landing-auth-link';
 import { EarlyLink } from './early-link';
 import { Logo } from './logo';
 import { ThemeIconButton } from './theme-provider';
@@ -130,15 +130,20 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
       )}
       {/* Wide screens show the form beside the headline. */}
       <div className={cn('flex gap-3 lg:hidden', callbackUrl ? 'mt-5' : 'mt-4')}>
-        <Link
-          href={authLandingUrl('register', callbackUrl)}
+        <LandingAuthLink
+          mode="register"
+          callbackUrl={callbackUrl}
           className={cn(callbackUrl ? 'btn-primary' : 'btn-ghost', 'flex-1 sm:flex-none')}
         >
           Create account
-        </Link>
-        <Link href={authLandingUrl('login', callbackUrl)} className="btn-ghost flex-1 sm:flex-none">
+        </LandingAuthLink>
+        <LandingAuthLink
+          mode="login"
+          callbackUrl={callbackUrl}
+          className="btn-ghost flex-1 sm:flex-none"
+        >
           Sign in
-        </Link>
+        </LandingAuthLink>
       </div>
       <p className="mt-4 text-xs text-ink-muted">
         Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
