@@ -85,6 +85,14 @@ export function isLegendaryReveal(rarity: RarityTier | undefined): boolean {
   return rarity === 'LEGENDARY';
 }
 
+/** A short buzz in the hand for the two rarest pulls, on phones that can. */
+function buzzForTopPull(rarity: RarityTier | undefined) {
+  if (!rarity || rarityRank(rarity) < rarityRank('ULTRA_RARE')) return;
+  if (prefersReducedMotion()) return;
+  // iPhones and most computers do not have it.
+  navigator.vibrate?.(isLegendaryReveal(rarity) ? [40, 60, 40, 60, 120] : 50);
+}
+
 /** True when the focused control left the page, so focus fell back to the document. */
 function focusIsLost(): boolean {
   return document.activeElement === null || document.activeElement === document.body;
@@ -337,6 +345,7 @@ export function PackOpeningExperience({
   function stepSound(target: number) {
     const rarity = deliveredRarities[target];
     void (isLegendaryReveal(rarity) ? playLegendaryReveal() : playCardFlip(rarity ?? 'COMMON'));
+    if (soundEnabled) buzzForTopPull(rarity);
   }
 
   function showCard(position: number) {
