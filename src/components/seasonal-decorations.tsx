@@ -205,7 +205,7 @@ function Ornament({ kind, index, twinkle }: { kind: SeasonId; index: number; twi
       viewBox="-12 -12 24 24"
       className="season-flower"
       style={{
-        left: index * BULB_SPACING - 8,
+        left: index * BULB_SPACING - 7,
         transform: `rotate(${(index * 47) % 72}deg) scale(${index % 3 === 1 ? 0.75 : 1})`,
       }}
     >
