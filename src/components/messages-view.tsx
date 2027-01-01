@@ -41,6 +41,7 @@ import { announceUnreadMessages } from '@/lib/unread-messages-event';
 import { chatReadMs } from '@/lib/chat-pace';
 import { sentOfferNotice } from '@/lib/trades';
 import { serverNow } from '@/lib/server-clock';
+import { useStreamingMode } from '@/lib/settings';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
@@ -71,6 +72,7 @@ const THREAD_PAGE = 50;
 const THREADS_WITHOUT_SEARCH = 10;
 
 export function MessagesView({ initialWith }: { initialWith: string | null }) {
+  const [streaming] = useStreamingMode();
   const { data: session, status } = useSession();
   const { notify } = useToast();
 
@@ -175,8 +177,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   useEffect(() => {
     if (startedRef.current || !latest) return;
     startedRef.current = true;
+    // Viewers of a stream read a conversation only if the player opens it.
+    if (streaming) return;
     if (window.matchMedia?.('(min-width: 1024px)').matches) setActiveId((now) => now ?? latest);
-  }, [latest]);
+  }, [latest, streaming]);
 
   if (status === 'loading') return <MessagesOutline />;
 
@@ -269,8 +273,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
                       ) : null}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                      {thread.lastMessage.isMine ? 'You: ' : ''}
-                      {chatPreview(thread.lastMessage.content, window.location.host)}
+                      {streaming
+                        ? 'Message hidden'
+                        : `${thread.lastMessage.isMine ? 'You: ' : ''}${chatPreview(thread.lastMessage.content, window.location.host)}`}
                     </span>
                   </span>
                 </button>

@@ -641,6 +641,23 @@ describe('Auction tiles and auction page', () => {
     myMaxBid: null,
   };
 
+  it("keeps the player's maximum bid to themselves in streaming mode", async () => {
+    mockedList.mockResolvedValue({
+      auctions: [{ ...auction, hasBid: true, isHighestBidder: true, myMaxBid: 777 }],
+    } as never);
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    expect(await screen.findByText('Automatic bid up to 777')).toBeTruthy();
+    act(() => {
+      window.localStorage.setItem('wikidecks:streaming', 'on');
+      window.dispatchEvent(new StorageEvent('storage'));
+    });
+    expect(screen.queryByText(/777/)).toBeNull();
+    expect(screen.getByText('Automatic bid on')).toBeTruthy();
+    expect(screen.getByLabelText(/Maximum bid/).className).toContain('text-security');
+    window.localStorage.removeItem('wikidecks:streaming');
+  });
+
   it('shows the new price from the refusal itself when a rival bid first', async () => {
     mockedList.mockResolvedValue({ auctions: [auction] } as never);
     vi.mocked(placeAuctionBid).mockRejectedValue(

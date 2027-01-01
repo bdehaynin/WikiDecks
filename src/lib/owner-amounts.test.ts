@@ -6,6 +6,17 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import {
+  AUCTION_DEFAULT_DURATION_HOURS,
+  AUCTION_MAX_DURATION_HOURS,
+  AUCTION_MAX_PRICE,
+  AUCTION_MAX_STARTING_BID,
+  AUCTION_MIN_BID,
+  AUCTION_MIN_RAISE_BPS,
+  MARKETPLACE_FEE_BPS,
+  SNIPE_EXTENSION_MS,
+  SNIPE_WINDOW_MS,
+} from './auctions';
 import { COLLECTION_SET_REWARDS } from './collection-set-rewards';
 import {
   dailyStreakStatus,
@@ -24,8 +35,27 @@ import {
 } from './fair-play';
 import { FIRST_STEPS_WINDOW_DAYS, isNewcomer, planFirstStepClaim } from './first-steps';
 import { CHEST_GOALS, CHEST_TIERS, chestCoins } from './guild-chest';
+import {
+  BOT_WIN_GUILD_POINTS,
+  GIFT_POINTS_BY_RARITY,
+  GUILD_CREATE_COST,
+  GUILD_MAX_MEMBERS,
+  GUILD_WIN_POINTS,
+  WEEKLY_GUILD_REWARDS,
+  WEEKLY_REWARD_MIN_PLAYERS,
+} from './guilds';
 import { isProTier, PRO_DAILY_WINDOW_MS, PRO_PRICE_USD_MONTHLY } from './pro';
 import { QUEST_BONUS_COINS, QUEST_BONUS_ID, questCoins, QUESTS } from './weekly-quests';
+import {
+  BATTLE_EXPIRY_MS,
+  DEFENSE_QUESTION_MS,
+  PARTY_MIN,
+  PARTY_QUESTIONS,
+  QUESTION_MS,
+  TURN_MS,
+  WIKI_BATTLE_LOSS_COINS,
+  WIKI_BATTLE_WIN_COINS,
+} from './wiki-battle';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -105,6 +135,21 @@ describe('collection sets', () => {
   });
 });
 
+describe('battles', () => {
+  it('pays 50 to the winner and 10 to the loser', () => {
+    expect([WIKI_BATTLE_WIN_COINS, WIKI_BATTLE_LOSS_COINS]).toEqual([50, 10]);
+  });
+
+  it('leaves a full day to answer a challenge and to play a turn', () => {
+    expect([BATTLE_EXPIRY_MS, TURN_MS]).toEqual([DAY, DAY]);
+  });
+
+  it('gives 20 seconds to a question in a battle, 15 in a group game of 15 questions', () => {
+    expect([DEFENSE_QUESTION_MS, QUESTION_MS]).toEqual([20_000, 15_000]);
+    expect([PARTY_MIN, PARTY_QUESTIONS]).toEqual([3, 15]);
+  });
+});
+
 describe('fair play', () => {
   it('keeps the agreed limits', () => {
     expect([PAID_BATTLES_PER_PAIR, REDUCED_BATTLES_PER_PAIR, PAID_BATTLES_PER_DAY]).toEqual([
@@ -146,5 +191,50 @@ describe('PRO', () => {
     expect(isProTier('PRO', new Date(Date.now() + HOUR))).toBe(true);
     expect(isProTier('PRO', new Date(Date.now() - 1))).toBe(false);
     expect(isProTier('PRO', 'not a date')).toBe(false);
+  });
+});
+
+describe('auctions', () => {
+  it('keeps 5% of a sale, asks 5% more per bid and adds a minute to a last-second one', () => {
+    expect(MARKETPLACE_FEE_BPS).toBe(500);
+    expect(AUCTION_MIN_RAISE_BPS).toBe(500);
+    expect(SNIPE_WINDOW_MS).toBe(30_000);
+    expect(SNIPE_EXTENSION_MS).toBe(60_000);
+  });
+
+  it('lasts three days by default and a week at most', () => {
+    expect(AUCTION_DEFAULT_DURATION_HOURS).toBe(72);
+    expect(AUCTION_MAX_DURATION_HOURS).toBe(168);
+  });
+
+  it('starts between 1 and 99,999 WikiCoins, and no price outgrows the database', () => {
+    expect(AUCTION_MIN_BID).toBe(1);
+    expect(AUCTION_MAX_STARTING_BID).toBe(99_999);
+    expect(AUCTION_MAX_PRICE).toBe(2 ** 31 - 1);
+  });
+});
+
+describe('guilds', () => {
+  it('are free to start and hold 20 players', () => {
+    expect(GUILD_CREATE_COST).toBe(0);
+    expect(GUILD_MAX_MEMBERS).toBe(20);
+  });
+
+  it('pay the first three guilds of the week 100, 50 and 25, from three players up', () => {
+    expect(WEEKLY_GUILD_REWARDS).toEqual([100, 50, 25]);
+    expect(WEEKLY_REWARD_MIN_PLAYERS).toBe(3);
+  });
+
+  it('give 500 points for beating a player, 100 for a bot, and more for rarer gifts', () => {
+    expect(GUILD_WIN_POINTS).toBe(500);
+    expect(BOT_WIN_GUILD_POINTS).toBe(100);
+    expect(GIFT_POINTS_BY_RARITY).toEqual({
+      COMMON: 100,
+      PC: 200,
+      RARE: 300,
+      SUPER_RARE: 500,
+      ULTRA_RARE: 1000,
+      LEGENDARY: 2000,
+    });
   });
 });

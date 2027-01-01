@@ -12,12 +12,11 @@
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { History } from 'lucide-react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
 import { COIN_BUNDLES } from '@/lib/products';
 
-import { CoinHistory } from './coin-history';
+import { CoinHistoryButton, CoinHistoryModal } from './coin-history';
 import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
@@ -57,13 +56,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const bundles = COIN_BUNDLES;
 
   if (gifting) return <GiftProModal onClose={onClose} />;
-  if (history) {
-    return (
-      <ModalShell title="WikiCoins history" onClose={onClose}>
-        <CoinHistory />
-      </ModalShell>
-    );
-  }
+  if (history) return <CoinHistoryModal onClose={onClose} />;
 
   return (
     <ModalShell title="Store" onClose={onClose}>
@@ -73,16 +66,7 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
             <WikicoinIcon />
             Buy WikiCoins
           </h3>
-          {status === 'authenticated' && (
-            <button
-              type="button"
-              onClick={() => setHistory(true)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-accent transition-colors hover:bg-surface-raised"
-            >
-              <History className="h-4 w-4" aria-hidden />
-              Your history
-            </button>
-          )}
+          {status === 'authenticated' && <CoinHistoryButton onClick={() => setHistory(true)} />}
         </div>
         <p className="text-sm leading-relaxed text-ink-secondary">
           {purchaseLock ? (
