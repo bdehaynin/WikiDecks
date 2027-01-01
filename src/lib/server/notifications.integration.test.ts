@@ -134,7 +134,7 @@ describe.skipIf(!process.env.NOTIFICATIONS_TEST_DATABASE_URL)(
           .findMany({ where: { userId: ids.both }, orderBy: { createdAt: 'asc' } })
           .then((rows) => rows.map((row) => row.kind));
       expect(await kinds()).toEqual(['STREAK']);
-      // The database stamps the notice with the real time, and this test lives on another day.
+      // The database dated it by the real clock, not by this test's evening.
       await prisma.emailNotice.updateMany({
         where: { userId: ids.both },
         data: { createdAt: now },
