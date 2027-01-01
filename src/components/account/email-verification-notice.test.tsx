@@ -8,6 +8,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { STREAMING_KEY } from '@/lib/settings';
+
 import { EmailVerificationNotice } from './email-verification-notice';
 
 const answer = vi.fn();
@@ -16,6 +18,7 @@ afterEach(() => {
   cleanup();
   answer.mockReset();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 function fill(email: string) {
@@ -54,4 +57,17 @@ it('marks the field that was refused and keeps what was typed', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('That is not your password.');
   expect(screen.getByLabelText('Your password').getAttribute('aria-invalid')).toBe('true');
   expect(screen.getByLabelText<HTMLInputElement>('Your email').value).toBe('ada@gmail.com');
+});
+
+it('keeps the address off a stream', async () => {
+  localStorage.setItem(STREAMING_KEY, 'on');
+  answer.mockResolvedValue(Response.json({ ok: true, email: 'ada@gmail.com', sent: true }));
+  render(<EmailVerificationNotice verified={false} email="ada@gmial.com" onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Wrong address?' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Your email').value).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fill('ada@gmail.com');
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'We sent a confirmation link to your new address.',
+  );
 });

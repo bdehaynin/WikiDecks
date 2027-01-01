@@ -11,6 +11,7 @@ import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Loader2, MailWarning } from 'lucide-react';
 
 import { ApiError, changeEmail, errorMessage, resendVerificationEmail } from '@/lib/api-client';
+import { useStreamingMode } from '@/lib/settings';
 
 export function EmailVerificationNotice({
   verified,
@@ -116,7 +117,9 @@ function ChangeEmailForm({
   onCancel: () => void;
   onDone: (message: string) => void;
 }) {
-  const [value, setValue] = useState(email);
+  const [streaming] = useStreamingMode();
+  // Streaming mode hides the address everywhere else on the page too.
+  const [value, setValue] = useState(streaming ? '' : email);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
@@ -127,10 +130,11 @@ function ChangeEmailForm({
     setError(null);
     try {
       const saved = await changeEmail(value.trim(), password);
+      const shown = streaming ? 'your new address' : saved.email;
       onDone(
         saved.sent
-          ? `We sent a confirmation link to ${saved.email}.`
-          : `Your email is now ${saved.email}. We could not send the link yet, so ask for it again later.`,
+          ? `We sent a confirmation link to ${shown}.`
+          : `${streaming ? 'Your email is changed' : `Your email is now ${saved.email}`}. We could not send the link yet, so ask for it again later.`,
       );
     } catch (cause) {
       setError({
