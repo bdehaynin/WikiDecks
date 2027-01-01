@@ -27,7 +27,13 @@ import { partyResult } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
-import { errorMessage, sendDirectMessage } from '@/lib/api-client';
+import {
+  errorMessage,
+  getMyGuild,
+  postGuildMessage,
+  sendDirectMessage,
+  type MyGuild,
+} from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
 import { shareLink } from '@/lib/share';
 import { useBefriend } from '@/components/use-befriend';
@@ -58,6 +64,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   const [picker, setPicker] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [invited, setInvited] = useState<Record<string, string>>({});
+  const [guildTold, setGuildTold] = useState(false);
   const [pace, setPace] = useState(2000);
   const [opening, setOpening] = useState(false);
   const endedAt = useRef<number | null>(null);
@@ -463,6 +470,7 @@ export function WikiBattleParty({ code }: { code: string }) {
             }}
             onClose={() => setInviting(false)}
             onPick={(friend) => void inviteFriend(friend)}
+            above={<GuildInvite code={code} sent={guildTold} onSent={setGuildTold} />}
           />
         ) : null}
         {/* The host can start while a card is being chosen: the questions are timed. */}
@@ -481,6 +489,55 @@ export function WikiBattleParty({ code }: { code: string }) {
         ) : null}
       </div>
     </BattleGate>
+  );
+}
+
+/** Posts the invitation in the player's guild chat; nothing for a guild of one. */
+function GuildInvite({
+  code,
+  sent,
+  onSent,
+}: {
+  code: string;
+  sent: boolean;
+  onSent: (sent: boolean) => void;
+}) {
+  const { notify } = useToast();
+  const [guild, setGuild] = useState<MyGuild | null>(null);
+  useEffect(() => {
+    let stale = false;
+    getMyGuild()
+      .then(({ guild: mine }) => {
+        if (!stale) setGuild(mine);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, []);
+  if (!guild || (guild.playerCount ?? guild.memberCount) < 2) return null;
+  async function tell(guildId: string) {
+    onSent(true);
+    try {
+      await postGuildMessage(guildId, buildPartyLink(window.location.origin, code));
+    } catch (cause) {
+      onSent(false);
+      notify(errorMessage(cause, 'Could not post in your guild chat.'));
+    }
+  }
+  return (
+    <button
+      type="button"
+      disabled={sent}
+      onClick={() => void tell(guild.id)}
+      className="btn-ghost w-full shrink-0 !justify-start"
+    >
+      <Users className="h-4 w-4 shrink-0" aria-hidden />
+      <span translate="no" className="min-w-0 flex-1 truncate text-left">
+        {guild.name}
+      </span>
+      <span className="shrink-0 text-xs text-ink-muted">{sent ? 'Invited' : 'Guild chat'}</span>
+    </button>
   );
 }
 

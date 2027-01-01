@@ -11,7 +11,7 @@
  * A player with no friends yet gets a link to the Friends page instead.
  */
 
-import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 
@@ -59,6 +59,7 @@ export function PlayerPickerModal({
   label = 'Choose a friend to trade with',
   title = 'Choose a friend',
   settled = {},
+  above,
 }: {
   onClose: () => void;
   onPick: (player: { id: string; username: string }) => void;
@@ -66,6 +67,8 @@ export function PlayerPickerModal({
   title?: string;
   /** Friends who can't be picked (again), with the word that says why, like "Invited". */
   settled?: Record<string, string>;
+  /** Another way to do the same thing, over the friends. */
+  above?: ReactNode;
 }) {
   const { notify } = useToast();
   const panel = useRef<HTMLDivElement>(null);
@@ -136,6 +139,8 @@ export function PlayerPickerModal({
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
+
+        {above}
 
         {friends === null ? (
           <div className="flex justify-center py-6">

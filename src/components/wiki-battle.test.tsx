@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiBattleMatch } from '@/components/wiki-battle-match';
 import { WikiBattleParty } from '@/components/wiki-battle-party';
 import {
+  getMyGuild,
   listAllFriends,
   listFriends,
+  postGuildMessage,
   sendDirectMessage,
   sendFriendRequest,
 } from '@/lib/api-client';
@@ -46,6 +48,8 @@ vi.mock('@/lib/api-client', async (original) => ({
     throw new Error('offline');
   }),
   listAllFriends: vi.fn(),
+  getMyGuild: vi.fn(async () => ({ guild: null })),
+  postGuildMessage: vi.fn(),
   sendDirectMessage: vi.fn(),
   sendFriendRequest: vi.fn(),
 }));
@@ -393,6 +397,31 @@ describe('battle player experience', () => {
       `${window.location.origin}/battle/group/ABC234`,
     );
     expect(row(/Echo/).disabled).toBe(false);
+  });
+  it('invites the whole guild in its chat, unless the player is alone in it', async () => {
+    party.phase = 'lobby';
+    vi.mocked(listAllFriends).mockResolvedValue([]);
+    const guildOf = (playerCount: number) =>
+      vi.mocked(getMyGuild).mockResolvedValueOnce({
+        guild: { id: 'g1', name: 'The Foxes', memberCount: 9, playerCount },
+      } as Awaited<ReturnType<typeof getMyGuild>>);
+    guildOf(3);
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    const guild = await screen.findByRole<HTMLButtonElement>('button', { name: /The Foxes/ });
+    fireEvent.click(guild);
+    expect(postGuildMessage).toHaveBeenCalledExactlyOnceWith(
+      'g1',
+      `${window.location.origin}/battle/group/ABC234`,
+    );
+    expect(guild.disabled).toBe(true);
+    expect(guild.textContent).toContain('Invited');
+    // Opened again in a guild of one: nobody would read it.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    guildOf(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Invite friends' }));
+    await screen.findByText('No friends yet.');
+    expect(screen.queryByRole('button', { name: /The Foxes/ })).toBeNull();
   });
   it('ends a group game on your own result', async () => {
     party.phase = 'finished';
