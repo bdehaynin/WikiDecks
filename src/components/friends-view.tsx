@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Check,
@@ -46,7 +47,7 @@ import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
-import { buildProfileShareUrl, shareLink } from '@/lib/share';
+import { buildProfileShareUrl, profilePathIn, shareLink } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { LoadError } from './load-error';
@@ -75,6 +76,7 @@ interface SeenFriends {
 export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
+  const router = useRouter();
 
   // The lists as last seen, while they are read again.
   const playerId = session?.user?.id;
@@ -192,6 +194,12 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
     event?.preventDefault();
     const q = query.trim();
     if (q.length < 2 || isSearching) return;
+    // An invite link opens in the phone's browser, so players of the installed app paste it here.
+    const invitedTo = profilePathIn(q);
+    if (invitedTo) {
+      router.push(invitedTo);
+      return;
+    }
     setIsSearching(true);
     try {
       const found = await searchPlayers(q);

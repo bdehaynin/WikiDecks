@@ -29,6 +29,17 @@ export function buildProfileShareUrl(
   return `${base}/profile?userId=${encodeURIComponent(id)}${code}`;
 }
 
+/** The page of the player whose link was pasted, invitation code included, or null. */
+export function profilePathIn(text: string): string | null {
+  const pasted = new URLSearchParams(/\/profile\?(\S+)/.exec(text)?.[1]);
+  const userId = pasted.get('userId');
+  if (!userId) return null;
+  const params = new URLSearchParams({ userId });
+  const invite = pasted.get('invite');
+  if (invite) params.set('invite', invite);
+  return `/profile?${params}`;
+}
+
 /** Copy text, reporting success so the UI can toast honestly. */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {

@@ -22,6 +22,8 @@ vi.mock('next-auth/react', () => ({
 const mockedNotify = vi.fn();
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('next/link', () => ({
   default: ({
     href,
@@ -229,6 +231,17 @@ describe('FriendsView outgoing requests', () => {
       expect(mockedNotify).toHaveBeenCalledWith('Friend request withdrawn.', 'success');
     });
     expect(mockedNotify).not.toHaveBeenCalledWith('Unfriended Away.', 'success');
+  });
+
+  it('opens the invite link pasted in the search', async () => {
+    render(<FriendsView />);
+    await screen.findByLabelText('Unfriend Pal');
+    fireEvent.change(screen.getByLabelText('Search players'), {
+      target: { value: 'Join me: https://wiki-decks.com/profile?userId=u-2&invite=g1-ab12' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(push).toHaveBeenCalledExactlyOnceWith('/profile?userId=u-2&invite=g1-ab12');
+    expect(searchPlayers).not.toHaveBeenCalled();
   });
 
   it('offers Add Friend again in the search results once the friend is removed', async () => {

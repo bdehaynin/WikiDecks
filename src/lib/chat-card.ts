@@ -53,6 +53,14 @@ export function partyInviteIn(
   return { code: found.id.toUpperCase(), text: content.replace(found.link, () => '').trim() };
 }
 
+/** The group code in what a player typed or pasted: the code, or the whole invitation. */
+export function groupCodeTyped(text: string): string {
+  const upper = text.toUpperCase();
+  const pasted =
+    /\/BATTLE\/GROUP\/([A-Z2-9]{6})\b/.exec(upper) ?? /\bCODE:? ([A-Z2-9]{6})\b/.exec(upper);
+  return pasted ? pasted[1]! : upper.replace(/[^A-Z2-9]/g, '').slice(0, 6);
+}
+
 /** What a message says beside the card it shows: its text without the card's address. */
 export function textBesideCard(content: string, cardId: string): string {
   for (const [link, , id] of content.matchAll(CARD_LINK)) {

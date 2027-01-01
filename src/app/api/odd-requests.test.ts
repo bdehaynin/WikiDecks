@@ -60,11 +60,13 @@ const files = readdirSync(__dirname, { recursive: true, encoding: 'utf8' })
   .map((file) => ({ file, source: readFileSync(path.join(__dirname, file), 'utf8') }));
 
 const BROKEN = ['{"broken"', 'null', '7', '[]', '{}', '[{"id":"x"}]', '{"id":"\\u0000"}'];
+/** Kept to the tenth, a measured time in a log can never be this number. */
+const FRACTION = 1.2345;
 const ODD = [
   null,
   true,
   -1,
-  1.5,
+  FRACTION,
   1e21,
   '',
   ' ',
@@ -79,7 +81,9 @@ const ODD = [
 /** Something the database refuses, or that a request must never decide. */
 function unfit(value: unknown): boolean {
   if (typeof value === 'number')
-    return !Number.isFinite(value) || value === 1.5 || Math.abs(value) > Number.MAX_SAFE_INTEGER;
+    return (
+      !Number.isFinite(value) || value === FRACTION || Math.abs(value) > Number.MAX_SAFE_INTEGER
+    );
   if (typeof value === 'string') return value.includes('\0');
   if (value instanceof Date) return Number.isNaN(value.getTime());
   if (typeof value !== 'object' || value === null) return false;
@@ -96,7 +100,17 @@ function oddBodies(source: string): string[] {
   return ODD.map((value) => JSON.stringify(Object.fromEntries([...fields].map((f) => [f, value]))));
 }
 
-const ODD_TEXTS = ['', ' ', '-1', '0', '1.5', '1e21', 'NaN', 'x'.repeat(5000), '__proto__'];
+const ODD_TEXTS = [
+  '',
+  ' ',
+  '-1',
+  '0',
+  String(FRACTION),
+  '1e21',
+  'NaN',
+  'x'.repeat(5000),
+  '__proto__',
+];
 
 describe('API routes sent what no page of ours sends', () => {
   const wrong = new Set<string>();

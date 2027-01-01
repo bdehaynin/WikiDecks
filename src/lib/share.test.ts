@@ -13,6 +13,7 @@ import {
   buildRecapShareUrl,
   copyTextToClipboard,
   isShareableCardId,
+  profilePathIn,
   shareLink,
   touchShareSheet,
 } from './share';
@@ -39,6 +40,22 @@ describe('buildProfileShareUrl', () => {
   it('returns null for unusable inputs', () => {
     expect(buildProfileShareUrl('', 'u-1')).toBeNull();
     expect(buildProfileShareUrl('https://wikidecks.com', '   ')).toBeNull();
+  });
+});
+
+describe('profilePathIn', () => {
+  it('finds the page a pasted invitation leads to', () => {
+    const link = buildProfileShareUrl('https://wikidecks.com', 'u-1', 'g1-ab12')!;
+    for (const text of [link, `Collect Wikipedia cards with me on WikiDecks\n${link}`])
+      expect(profilePathIn(text)).toBe('/profile?userId=u-1&invite=g1-ab12');
+    expect(profilePathIn('https://elsewhere.example/profile?userId=u-1&x=1')).toBe(
+      '/profile?userId=u-1',
+    );
+  });
+
+  it('leaves names and other links alone', () => {
+    for (const text of ['Ada', '', 'https://wikidecks.com/card/c1', '/profile?userId='])
+      expect(profilePathIn(text)).toBeNull();
   });
 });
 
