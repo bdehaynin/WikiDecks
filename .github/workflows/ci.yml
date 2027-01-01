@@ -29,6 +29,8 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_PASSWORD: throwaway
+          # One migration names the database it grants access to.
+          POSTGRES_DB: neondb
         ports:
           - 5432:5432
         options: >-
@@ -70,12 +72,12 @@ jobs:
         id: migrate
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         env:
-          DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/postgres
+          DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/neondb
         run: npx --no-install prisma migrate deploy
       - name: Tests on a real database
         if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
         env:
-          DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/postgres
+          DATABASE_URL: postgresql://postgres:throwaway@localhost:5432/neondb
         run: |
           for name in $(grep -rhoE '[A-Z_]+_TEST_DATABASE_URL' src --include='*.integration.test.ts' | sort -u); do
             export "$name=$DATABASE_URL"
