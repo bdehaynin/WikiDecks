@@ -550,6 +550,13 @@ function countryPrompt({ name, plural, description }: Facts): string | null {
   return null;
 }
 
+const LIST_OF = /^(?:Lists?|History|Timeline|Influence) of /;
+
+/** "the list of octagon houses": nobody finds a list somewhere in the world. */
+function listName({ name }: Facts): string {
+  return LIST_OF.test(name) ? `the ${name.charAt(0).toLowerCase()}${name.slice(1)}` : name;
+}
+
 /** Where on the map it is, from a description that ends in a place. */
 function placeQuestion(facts: Facts): Draft | null {
   if (facts.isPerson || VIOLENT_DEATH.test(facts.article.title)) return null;
@@ -583,9 +590,11 @@ function placeQuestion(facts: Facts): Draft | null {
     );
     return {
       kind: 'place',
-      prompt: happened
-        ? `In which US state ${took}`
-        : `In which US state would you find ${facts.name}?`,
+      prompt: LIST_OF.test(title)
+        ? `Which US state is ${listName(facts)} about?`
+        : happened
+          ? `In which US state ${took}`
+          : `In which US state would you find ${facts.name}?`,
       answer: state,
       wrong: wrong.slice(0, 3),
       reveals: [state],
@@ -597,12 +606,14 @@ function placeQuestion(facts: Facts): Draft | null {
   if (!country || countryTerms(country).some((term) => sharesWord(title, term))) return null;
   return {
     kind: 'place',
-    prompt: comesFrom
-      ? `Which country does ${facts.name} come from?`
-      : happened
-        ? `In which country ${took}`
-        : (countryPrompt(facts) ??
-          `Where in the world ${facts.plural ? 'are' : 'is'} ${facts.name}${/\b(?:language|dialect)\b/i.test(facts.description) ? ' spoken' : ''}?`),
+    prompt: LIST_OF.test(title)
+      ? `Which country is ${listName(facts)} about?`
+      : comesFrom
+        ? `Which country does ${facts.name} come from?`
+        : happened
+          ? `In which country ${took}`
+          : (countryPrompt(facts) ??
+            `Where in the world ${facts.plural ? 'are' : 'is'} ${facts.name}${/\b(?:language|dialect)\b/i.test(facts.description) ? ' spoken' : ''}?`),
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),
@@ -1467,6 +1478,8 @@ function descriptionQuestion(facts: Facts): Draft | null {
   if (!facts.lax && sharesWord(article.title, description)) return null;
   // A discography keeps this one: a card without a question cannot be played at all.
   if (LIST_TITLE.test(article.title)) return null;
+  // Wikidata's stopgaps say nothing about the thing.
+  if (/^(?:(?:general|generic|technical) term|name list)$/i.test(description)) return null;
   // "Telephone numbers in Lesotho" and "From 1870 to World War II" say what nothing is.
   if (description.toLowerCase().startsWith(facts.name.toLowerCase())) return null;
   if (
@@ -1554,15 +1567,16 @@ function topicQuestion(facts: Facts): Draft | null {
   const { article, random, others } = facts;
   const own = topics(article.title, article.categories ?? []);
   // "Cryptographic primitives" is a subject to belong to, "H. H. Asquith" is not.
-  const answer = own.find((name) => /\s\p{Ll}{4,}/u.test(name)) ?? own[0];
+  const subject = own.find((name) => /\s\p{Ll}{4,}/u.test(name));
+  const answer = subject ?? own[0];
   if (!answer || facts.isPerson) return null;
   const pool = shuffled(
     others.flatMap((other) => topics(article.title, other.categories ?? []).slice(0, 2)),
     random,
   )
     .filter((name) => !own.some((mine) => sharesWord(mine, name)) && !LIVES.test(name))
-    .sort((a, b) => distance(answer, a) - distance(answer, b));
-  const wrong: string[] = [];
+    .sort((a, b) => strange(answer, a) - strange(answer, b));
+  const wrong = listSubjects(facts, answer);
   for (const name of pool) {
     if (wrong.length === 3) break;
     if (!wrong.some((other) => sharesWord(other, name))) wrong.push(name);
@@ -1570,14 +1584,65 @@ function topicQuestion(facts: Facts): Draft | null {
   if (wrong.length < 3) return null;
   return {
     kind: 'topic',
-    prompt: `Which of these subjects does ${facts.name} belong to?`,
+    prompt: subject
+      ? `Which of these subjects does ${listName(facts)} belong to?`
+      : `Which of these is linked to ${listName(facts)}?`,
     answer,
     wrong,
     reveals: bigWords(answer),
   };
 }
+
+const LIST_WORDS = /^Lists of |[- ]related lists$/;
+/** What other lists are filed under, by the two shapes such a subject has. */
+const LIST_SUBJECTS = [
+  'Lists of animal species',
+  'Lists of buildings and structures',
+  'Lists of motorsport venues',
+  'Lists of writers by religion',
+  'Lists of plant diseases',
+  'Lists of television episodes',
+  'Lists of ships by country',
+  'Lists of fictional characters',
+  'Lists of astronomical objects',
+  'Lists of political offices',
+  'Canadian sports-related lists',
+  'Japanese railway-related lists',
+  'Texas history-related lists',
+  'Australian music-related lists',
+  'Florida politics-related lists',
+  'Indian film-related lists',
+  'Scottish geography-related lists',
+  'New York City crime-related lists',
+];
+
+/** Beside "Lists of animal species" only other lists: a tennis player would give it away. */
+function listSubjects({ article, everything, random }: Facts, answer: string): string[] {
+  if (!LIST_WORDS.test(answer)) return [];
+  const bare = (name: string) => name.replace(LIST_WORDS, '');
+  const own = [article.title, everything, ...(article.categories ?? [])].join(' ');
+  return shuffled(LIST_SUBJECTS, random)
+    .filter(
+      (name) =>
+        name.startsWith('Lists of') === answer.startsWith('Lists of') &&
+        !sharesAnyWord(own, bare(name)),
+    )
+    .slice(0, 3);
+}
+
 /** Nobody takes an election for a group of people. */
 const LIVES = /\b(?:people|births|deaths|alumni|burials|emigrants|descent)\b/i;
+/** "Moroccan male tennis players", "Academic staff of ...": people by what they do. */
+const PROFESSION =
+  /\p{Ll}(?:ers|ors|ists|ians|actresses)\b|\b(?:men|women|staff|personnel|academics)\b/u;
+
+const NO_PROFESSION = /\b(?:predators|towers|rivers|flowers|papers|computers|numbers|letters)\b/i;
+const ofPeople = (name: string) => PROFESSION.test(name) && !NO_PROFESSION.test(name);
+
+/** `distance` for subjects: a list of houses is filed under no group of people. */
+function strange(answer: string, other: string): number {
+  return distance(answer, other) + 3 * Number(ofPeople(answer) !== ofPeople(other));
+}
 
 const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   warQuestion,

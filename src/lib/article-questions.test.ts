@@ -759,7 +759,7 @@ describe('mistakes found on real cards', () => {
     );
     expect(question).toMatchObject({
       id: 'article-topic',
-      prompt: 'Which of these subjects does List of geodesists belong to?',
+      prompt: 'Which of these subjects does the list of geodesists belong to?',
     });
     expect(question!.options[question!.answerIndex]).toBe('Lists of scientists by field');
   });
@@ -901,6 +901,42 @@ describe('a page about what someone made', () => {
       ]);
     },
   );
+
+  it('sets the subject of a list beside the subjects of other lists', () => {
+    const [question] = articleQuestions(
+      {
+        title: 'List of octagon houses',
+        snippet: 'This is a list of octagon houses.',
+        categories: ['Lists of buildings and structures'],
+      },
+      seeded(4),
+      3,
+      ['Tennis players', 'Goalball teams', 'Film actors', 'River boats'].map((name) => ({
+        title: name,
+        snippet: `${name}.`,
+        categories: [name],
+      })),
+    );
+    expect(question!.prompt).toBe(
+      'Which of these subjects does the list of octagon houses belong to?',
+    );
+    expect(question!.options.every((option) => option.startsWith('Lists of '))).toBe(true);
+  });
+
+  it('asks which country a list is about, not where it is', () => {
+    const [question] = articleQuestions(
+      {
+        title: 'List of marae in the Wellington Region',
+        snippet: 'This is a list of marae in the Wellington Region of New Zealand.',
+        description: 'Meeting grounds in New Zealand',
+        categories: [],
+      },
+      seeded(4),
+    );
+    expect(question!.prompt).toBe(
+      'Which country is the list of marae in the Wellington Region about?',
+    );
+  });
 
   it('asks no decade or country of a list', () => {
     const questions = articleQuestions(
