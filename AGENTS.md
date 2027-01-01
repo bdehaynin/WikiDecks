@@ -411,9 +411,9 @@ One line each, newest last.
 - 2027-01-01: the home page was drawn by a server for every visitor, 1 to 2 s when none was awake. It is ready-made now (`/`), and
   `/welcome` draws it only for an address with sign-in parameters. `useSearchParams` leaves a ready-made page's content out of the
   HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
+- 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
+  answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
 - 2027-01-02: the first time a window loaded with `next/dynamic` opened, the whole page behind it blinked to its skeleton. Without
   `loading` or `ssr: false`, the page's own boundary waits for the code: always give one (`{ loading: () => null }` for a window).
 - 2027-01-02: one page asking to follow a lot with a null character in its id (`?lots=a%00b`) stopped live prices for everybody on that
   server, because all pages share one query. Input that joins a query shared between players must match a strict pattern first.
-- 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
-  answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
