@@ -96,6 +96,107 @@ export const ARTWORK_OVERRIDES: Readonly<Record<string, ArtworkOverride>> = {
     licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
     credit: 'Gandalf cosplay photograph by Eden, Janine and Jim (CC BY 2.0, via Wikimedia Commons)',
   },
+  // The importer falls back to an article's first picture when it has no lead
+  // image, which gave the cards below a logo, an actor or a presenter.
+  'Eiffel Tower': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Tour_eiffel_at_sunrise_from_the_trocadero.jpg/960px-Tour_eiffel_at_sunrise_from_the_trocadero.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:Tour_eiffel_at_sunrise_from_the_trocadero.jpg',
+    license: 'CC BY-SA 3.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+    credit: 'Eiffel Tower photograph by Tristan Nitot (CC BY-SA 3.0, via Wikimedia Commons)',
+  },
+  'One World Trade Center': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/One_World_Trade_Center_%28completed_2014%2C_aka_%27Freedom_Tower%27%29.jpg/960px-One_World_Trade_Center_%28completed_2014%2C_aka_%27Freedom_Tower%27%29.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:One_World_Trade_Center_(completed_2014,_aka_%27Freedom_Tower%27).jpg',
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    credit: 'One World Trade Center photograph by Roy Luck (CC BY 4.0, via Wikimedia Commons)',
+  },
+  'World Trade Center (2001–present)': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Blue_one_world_trade_tower_.jpg/960px-Blue_one_world_trade_tower_.jpg',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Blue_one_world_trade_tower_.jpg',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    credit:
+      'World Trade Center at night photograph by Kozak4512 (CC BY-SA 4.0, via Wikimedia Commons)',
+  },
+  Minecraft: {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Minecraft_Beta_1.8.1_Gameplay_Screenshot.png/960px-Minecraft_Beta_1.8.1_Gameplay_Screenshot.png',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:Minecraft_Beta_1.8.1_Gameplay_Screenshot.png',
+    license: 'CC BY 3.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/3.0/',
+    credit: 'Minecraft Beta 1.8.1 screenshot by Xbox México (CC BY 3.0, via Wikimedia Commons)',
+  },
+  'FIFA World Cup': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/FIFA_World_Cup_Trophy_photo_by_Djuradj_Vujcic.jpg/500px-FIFA_World_Cup_Trophy_photo_by_Djuradj_Vujcic.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:FIFA_World_Cup_Trophy_photo_by_Djuradj_Vujcic.jpg',
+    license: 'CC BY 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+    credit: 'World Cup trophy photograph by Djuradj Vujcic (CC BY 2.0, via Wikimedia Commons)',
+  },
+  'Pirates of the Caribbean (film series)': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Cosplay_of_Jack_Sparrow_at_GalaxyCon_Richmond_2020_%2849667549757%29.jpg/960px-Cosplay_of_Jack_Sparrow_at_GalaxyCon_Richmond_2020_%2849667549757%29.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:Cosplay_of_Jack_Sparrow_at_GalaxyCon_Richmond_2020_(49667549757).jpg',
+    license: 'CC BY 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+    credit: 'Jack Sparrow cosplay photograph by Super Festivals (CC BY 2.0, via Wikimedia Commons)',
+  },
+  'Fast & Furious': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Rodz_%26_Bodz_Movie_Car_Museum_auction%2C_Fast_%26_Furious_Dominic_Toretto%27s_Screen_Used_1970_Dodge_Charger_RT_2025-08-22.jpg/960px-Rodz_%26_Bodz_Movie_Car_Museum_auction%2C_Fast_%26_Furious_Dominic_Toretto%27s_Screen_Used_1970_Dodge_Charger_RT_2025-08-22.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:Rodz_%26_Bodz_Movie_Car_Museum_auction,_Fast_%26_Furious_Dominic_Toretto%27s_Screen_Used_1970_Dodge_Charger_RT_2025-08-22.jpg',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    credit:
+      'Photograph of a 1970 Dodge Charger used on screen by Xnatedawgx (CC BY-SA 4.0, via Wikimedia Commons)',
+  },
+  'X-Men (film series)': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/WonderCon_2019_-_X-23%2C_Wolverine%2C_Magneto%2C_Cyclops%2C_Jean_Grey_and_Psylocke_%2847451007822%29.jpg/960px-WonderCon_2019_-_X-23%2C_Wolverine%2C_Magneto%2C_Cyclops%2C_Jean_Grey_and_Psylocke_%2847451007822%29.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:WonderCon_2019_-_X-23,_Wolverine,_Magneto,_Cyclops,_Jean_Grey_and_Psylocke_(47451007822).jpg',
+    license: 'CC BY-SA 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/',
+    credit:
+      'X-Men cosplay photograph by Flickr user 28277470@N05 (CC BY-SA 2.0, via Wikimedia Commons)',
+  },
+  'The Hunger Games': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Montreal_Comiccon_2015_-_Katniss_Everdeen_%2819462705781%29.jpg/960px-Montreal_Comiccon_2015_-_Katniss_Everdeen_%2819462705781%29.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:Montreal_Comiccon_2015_-_Katniss_Everdeen_(19462705781).jpg',
+    license: 'CC BY-SA 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/',
+    credit: 'Katniss Everdeen cosplay photograph by Pikawil (CC BY-SA 2.0, via Wikimedia Commons)',
+  },
+  'The Lord of the Rings (film series)': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Bag_End%2C_Bilbo_Baggins_House%2C_Hobbiton_Movie_Set%2C_Matamata%2C_New_Zealand_2016_%2850797408707%29.jpg/960px-Bag_End%2C_Bilbo_Baggins_House%2C_Hobbiton_Movie_Set%2C_Matamata%2C_New_Zealand_2016_%2850797408707%29.jpg',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:Bag_End,_Bilbo_Baggins_House,_Hobbiton_Movie_Set,_Matamata,_New_Zealand_2016_(50797408707).jpg',
+    license: 'CC BY-SA 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/',
+    credit: 'Photograph of the Hobbiton film set by Joe Ross (CC BY-SA 2.0, via Wikimedia Commons)',
+  },
+  'Rick and Morty': {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/NYCC_2016_Cosplay_of_Rick_and_Morty.jpg/960px-NYCC_2016_Cosplay_of_Rick_and_Morty.jpg',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:NYCC_2016_Cosplay_of_Rick_and_Morty.jpg',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    credit:
+      'Rick and Morty cosplay photograph by LostplanetKD73 (CC BY-SA 4.0, via Wikimedia Commons)',
+  },
+  Tardigrade: {
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/SEM_image_of_Milnesium_tardigradum_in_active_state_-_journal.pone.0045682.g001-2.png/960px-SEM_image_of_Milnesium_tardigradum_in_active_state_-_journal.pone.0045682.g001-2.png',
+    sourceUrl:
+      'https://commons.wikimedia.org/wiki/File:SEM_image_of_Milnesium_tardigradum_in_active_state_-_journal.pone.0045682.g001-2.png',
+    license: 'CC BY 2.5',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.5/',
+    credit:
+      'Electron microscope image by Schokraie E, Warnken U, Hotz-Wagenblatt A, Grohme MA, Hengherr S, et al. (CC BY 2.5, via Wikimedia Commons)',
+  },
 };
 
 /** Number of overridden titles. */
