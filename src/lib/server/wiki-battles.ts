@@ -359,8 +359,8 @@ export async function battleHub(userId: string) {
       orderBy: { updatedAt: 'desc' },
       take: 20,
     }),
-    prisma.$transaction((tx) => quota(tx, userId, 'battle')),
-    prisma.$transaction((tx) => quota(tx, userId, 'party')),
+    quota(prisma, userId, 'battle'),
+    quota(prisma, userId, 'party'),
     ladderStanding(userId, now).catch((error: unknown) => {
       console.error('[battles] ladder standing failed:', error);
       return null;
@@ -959,11 +959,87 @@ export type BattleAction =
   | { action: 'submit_attack' | 'open_question'; cardId: string }
   | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number };
 
+/** What one of its two players is sent of a battle. */
+async function battleView(
+  tx: Pick<Tx, '$queryRaw' | 'user' | 'card'>,
+  id: string,
+  viewerId: string,
+  battle: {
+    status: string;
+    state: BattleState;
+    deadline: Date;
+    rating: BattleRatingResult | null;
+    now: number;
+  },
+): Promise<BattleView> {
+  const { status, state, deadline, rating, now } = battle;
+  const past = status === 'completed' ? await winsBetween(tx, state.players) : [];
+  const wins = state.players.map((p) => past.find((row) => row.winnerId === p.id)?.wins ?? 0);
+  const publicState = publicBattle(
+    state,
+    status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
+  );
+  await applyContentPreferences(tx, viewerId, [
+    ...publicState.players.flatMap((p) => p.deck),
+    ...publicState.history.map((turn) => turn.card),
+  ]);
+  return {
+    ...publicState,
+    id,
+    status,
+    expiresAt: deadline.toISOString(),
+    headToHead: wins as [number, number],
+    serverTime: now,
+    rating,
+  };
+}
+
+/**
+ * The battle as it stands, or null when its clock has something to settle. A battle left open
+ * asks every two seconds, and nearly always nothing moved: that needs neither a transaction
+ * nor the lock a player's answer would then wait for.
+ */
+async function battleAtRest(id: string, viewerId: string): Promise<BattleView | null> {
+  const battle = await prisma.wikiBattle.findUnique({
+    where: { id },
+    select: {
+      challengerId: true,
+      opponentId: true,
+      status: true,
+      state: true,
+      rating: true,
+      expiresAt: true,
+    },
+  });
+  requireRule(battle, 'Battle not found.', 404);
+  requireRule(
+    [battle.challengerId, battle.opponentId].includes(viewerId),
+    'This battle is private.',
+    403,
+  );
+  const state = battle.state as unknown as BattleState;
+  const now = Date.now();
+  if (battle.expiresAt.getTime() <= now && liveBattle.includes(battle.status)) return null;
+  if (battle.status === 'active' && expireDefense(state, now).changed) return null;
+  await currentNames(prisma, state.players);
+  return battleView(prisma, id, viewerId, {
+    status: battle.status,
+    state,
+    deadline: battle.expiresAt,
+    rating: (battle.rating ?? null) as BattleRatingResult | null,
+    now,
+  });
+}
+
 export async function battleAction(
   id: string,
   viewerId: string,
   input: BattleAction,
 ): Promise<BattleView> {
+  if (input.action === 'read') {
+    const view = await battleAtRest(id, viewerId);
+    if (view) return view;
+  }
   if (input.action === 'open_question') await waitForDefenseQuiz(id, viewerId, input.cardId);
   // Read before the transaction: the trending list and the links between the
   // deck's articles may need network calls.
@@ -1292,25 +1368,7 @@ export async function battleAction(
                 : {}),
             },
           });
-        const past = status === 'completed' ? await winsBetween(tx, state.players) : [];
-        const wins = state.players.map((p) => past.find((row) => row.winnerId === p.id)?.wins ?? 0);
-        const publicState = publicBattle(
-          state,
-          status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
-        );
-        await applyContentPreferences(tx, viewerId, [
-          ...publicState.players.flatMap((p) => p.deck),
-          ...publicState.history.map((turn) => turn.card),
-        ]);
-        return {
-          ...publicState,
-          id,
-          status,
-          expiresAt: deadline.toISOString(),
-          headToHead: wins as [number, number],
-          serverTime: now,
-          rating,
-        };
+        return battleView(tx, id, viewerId, { status, state, deadline, rating, now });
       },
       { timeout: 15_000 },
     ),

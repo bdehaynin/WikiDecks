@@ -112,7 +112,9 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     worldFirsts,
   ] = await Promise.all([
     prisma.userCard.count({ where: { userId, acquiredAt: inYear, ...heldThen } }),
-    prisma.userCard.groupBy({ by: ['cardId'], where: { userId } }),
+    prisma.$queryRaw<Array<{ count: number }>>`
+      SELECT COUNT(DISTINCT "cardId")::int AS "count" FROM "user_cards" WHERE "userId" = ${userId}
+    `,
     prisma.userCard.findMany({
       where: { userId, acquiredAt: inYear, ...heldThen },
       orderBy: { acquiredAt: 'desc' },
@@ -156,7 +158,7 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     username: user.username,
     joinedAt: user.createdAt.toISOString(),
     cardsCollected,
-    uniqueOwned: owned.length,
+    uniqueOwned: owned[0]?.count ?? 0,
     battlesWon,
     tradesCompleted,
     auctionsSold,

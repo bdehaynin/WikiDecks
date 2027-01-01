@@ -11,7 +11,7 @@ import {
   guildNameReserved,
 } from '@/lib/guilds';
 import { weeklyGuildBoard, weeklyGuildContributions } from './guild-weekly';
-import { hasBattleLockedCopy } from './battle-copy-lock';
+import { battleLockedCopies } from './battle-copy-lock';
 import { retryOnConflict } from './transaction-errors';
 import { guildChest, keepReachedChests } from './guild-chest';
 import { CHEST_TIERS } from '@/lib/guild-chest';
@@ -183,7 +183,7 @@ export async function guildHub(userId: string) {
       ...copy,
       taken: tradeCards.length > 0 || (owner?.showcaseCards ?? []).includes(copy.id),
     })),
-    (id) => hasBattleLockedCopy(prisma, [id]),
+    (ids) => battleLockedCopies(prisma, ids),
   );
   return {
     invitations,

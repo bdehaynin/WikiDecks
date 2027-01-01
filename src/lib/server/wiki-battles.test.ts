@@ -844,6 +844,35 @@ describe('battle persistence and permissions', () => {
   });
 });
 
+describe('reading a battle left open', () => {
+  it('needs no transaction or write lock while nothing has to be settled', async () => {
+    battle.status = 'active';
+    battle.state.players[0].deck = [card];
+    battle.state.turnUserId = 'a';
+    const view = await battleAction('match', 'b', { action: 'read' });
+    expect(view).toMatchObject({ id: 'match', status: 'active', turnUserId: 'a' });
+    expect(view.expiresAt).toBe(battle.expiresAt.toISOString());
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps a rival’s deck hidden while decks are being chosen', async () => {
+    battle.status = 'deck_selection';
+    battle.state.players[0].deck = [card];
+    const rival = await battleAction('match', 'b', { action: 'read' });
+    expect(rival.players[0]).toMatchObject({ deck: [], deckReady: true });
+    const own = await battleAction('match', 'a', { action: 'read' });
+    expect(own.players[0]?.deck).toHaveLength(1);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('stays private', async () => {
+    await expect(battleAction('match', 'stranger', { action: 'read' })).rejects.toThrow(
+      'This battle is private.',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
 describe('group persistence and permissions', () => {
   it('charges only group creation, never joining', async () => {
     await createParty('a');

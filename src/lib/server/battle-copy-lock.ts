@@ -45,3 +45,23 @@ export async function hasBattleLockedCopy(
   `);
   return reference.length > 0;
 }
+
+/** Of these copies, the ones fielded in a match that has not ended. One question for them all. */
+export async function battleLockedCopies(
+  tx: BattleCopyLockTx,
+  userCardIds: readonly string[],
+): Promise<Set<string>> {
+  const ids = [...new Set(userCardIds)];
+  if (ids.length === 0) return new Set();
+  const fielded = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT UNNEST("cardIds") AS "id" FROM "wiki_battles"
+    WHERE "cardIds" && ${ids}::text[]
+      AND "status" IN ('deck_selection', 'active') AND "expiresAt" > CURRENT_TIMESTAMP
+    UNION ALL
+    SELECT UNNEST("cardIds") AS "id" FROM "wiki_parties"
+    WHERE "cardIds" && ${ids}::text[]
+      AND "status" IN ('lobby', 'question', 'reveal') AND "expiresAt" > CURRENT_TIMESTAMP
+  `);
+  const asked = new Set(ids);
+  return new Set(fielded.map((row) => row.id).filter((id) => asked.has(id)));
+}
