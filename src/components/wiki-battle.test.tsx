@@ -560,6 +560,7 @@ describe('battle player experience', () => {
     await screen.findByText('The host removed you from this group.');
     expect(screen.queryByRole('button', { name: 'Join group' })).toBeNull();
     expect(screen.queryByText('Waiting room')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy code' })).toBeNull();
   });
   it('closes the card chooser when the group game starts, so the timed question is in view', async () => {
     party.phase = 'lobby';

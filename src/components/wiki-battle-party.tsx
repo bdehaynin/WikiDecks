@@ -204,7 +204,7 @@ export function WikiBattleParty({ code }: { code: string }) {
             <h1 className="mt-1 font-mono text-3xl font-bold tracking-[0.2em] text-ink">{code}</h1>
           </div>
           {/* Nobody can join once the game has started. */}
-          {view?.phase === 'lobby' ? (
+          {view?.phase === 'lobby' && !view.removed ? (
             <div className="flex gap-2">
               <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
                 <Copy className="h-4 w-4" aria-hidden />
