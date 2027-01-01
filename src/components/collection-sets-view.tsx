@@ -78,6 +78,7 @@ import {
   type SetSort,
 } from '@/lib/collection-set-filters';
 import { formatNumber, formatProgressPercent, formatWikicoins } from '@/lib/format';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import type { DisplayCard } from '@/lib/card-types';
@@ -120,11 +121,6 @@ function sortSetCards(cards: SetCardView[]): SetCardView[] {
     return a.displayTitle.localeCompare(b.displayTitle);
   });
 }
-
-// A handful of pages is enough to fully load the vast majority of
-// categories so the owned-first sort above reflects the whole set, not
-// just whatever page loaded first. Search/rarity filters narrow the rest.
-const AUTO_LOAD_PAGES = 8;
 
 /** Above this many cards, "Wishlist N missing" asks before adding them all. */
 const WISHLIST_CONFIRM_ABOVE = 50;
@@ -563,8 +559,8 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
 
 /**
  * Checklist popup for one category: every card, owned ones in colour, the
- * rest silhouetted. Auto-loads several pages up front so the owned-first
- * sort reflects the whole set rather than just the first page.
+ * rest silhouetted. One answer holds nearly every set whole, so the
+ * owned-first sort is not limited to the best known cards.
  */
 function SetCardsPopup({
   set,
@@ -586,7 +582,8 @@ function SetCardsPopup({
   const [cards, setCards] = useState<SetCardView[]>([]);
   const [gridSize, setGridSize] = useCardGridSize();
   const [cursor, setCursor] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [searchText, setSearchText] = useState('');
+  const search = useDebouncedValue(searchText);
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [slotFilter, setSlotFilter] = useState<AlbumFilter>('all');
   const [isLoading, setIsLoading] = useState(true);
@@ -600,12 +597,7 @@ function SetCardsPopup({
   const requestVersion = useRef(0);
 
   const load = useCallback(
-    async (
-      nextCursor: string | null,
-      append: boolean,
-      pagesLeft = AUTO_LOAD_PAGES,
-      preserveCards = false,
-    ) => {
+    async (nextCursor: string | null, append: boolean, preserveCards = false) => {
       const version = ++requestVersion.current;
       if (append) setIsLoadingMore(true);
       else if (!preserveCards) setIsLoading(true);
@@ -620,10 +612,6 @@ function SetCardsPopup({
         if (requestVersion.current !== version) return;
         setCards((current) => (append ? [...current, ...page.cards] : page.cards));
         setCursor(page.nextCursor);
-        if (page.nextCursor && pagesLeft > 1) {
-          void load(page.nextCursor, true, pagesLeft - 1);
-          return;
-        }
       } catch (cause) {
         if (requestVersion.current === version)
           setError(errorMessage(cause, 'Could not load these cards. Please try again.'));
@@ -670,7 +658,7 @@ function SetCardsPopup({
       if (!card.playable) {
         // Refresh discovered state in the background so other cards remain
         // usable while the collection is being updated.
-        void latestLoad.current(null, false, AUTO_LOAD_PAGES, true);
+        void latestLoad.current(null, false, true);
         onDiscovered();
       }
     } catch (cause) {
@@ -730,8 +718,8 @@ function SetCardsPopup({
             />
             <input
               type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
               placeholder="Find a card…"
               aria-label="Search this set"
               className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -802,7 +790,7 @@ function SetCardsPopup({
         {cursor ? (
           <button
             type="button"
-            onClick={() => void load(cursor, true, 1)}
+            onClick={() => void load(cursor, true)}
             disabled={isLoadingMore}
             className="btn-ghost !px-3 !py-1.5 text-xs"
           >

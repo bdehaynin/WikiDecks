@@ -575,6 +575,22 @@ describe('CollectionSetsView popup checklist', () => {
     });
   });
 
+  it('searches a set once per pause, not once per letter', async () => {
+    render(<CollectionSetsView />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Pantheons of the World: view 1 of 25 cards/ }),
+    );
+    await waitFor(() => expect(mocks.listCollectionSetCards).toHaveBeenCalledOnce());
+    const field = screen.getByRole('searchbox', { name: 'Search this set' });
+    for (const typed of ['a', 'at', 'ato', 'atom']) {
+      fireEvent.change(field, { target: { value: typed } });
+    }
+    await waitFor(() => expect(mocks.listCollectionSetCards).toHaveBeenCalledTimes(2));
+    expect(mocks.listCollectionSetCards).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'atom' }),
+    );
+  });
+
   it('folds the set menus behind a Filters button on phones', async () => {
     render(<CollectionSetsView />);
     await screen.findByText('Pantheons of the World');
