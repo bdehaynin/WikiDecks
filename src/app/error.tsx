@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 
+import { reportPageError } from '@/lib/page-errors';
 import { claimChunkReload } from '@/lib/stale-chunk';
 
 /** Shown inside the site's shell when a page crashes, instead of a blank screen. */
@@ -14,7 +15,10 @@ export default function PageError({
 }) {
   useEffect(() => {
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
-    else console.error(error);
+    else {
+      console.error(error);
+      reportPageError(error);
+    }
   }, [error]);
 
   return (

@@ -12,6 +12,7 @@ import { TranslationGuard } from '@/components/translation-guard';
 
 import { APP_NAME, APP_TAGLINE } from '@/lib/brand';
 import { EARLY_SESSION_SCRIPT } from '@/lib/early-session';
+import { PAGE_ERRORS_SCRIPT } from '@/lib/page-errors';
 import { siteOrigin } from '@/lib/site';
 import { THEME_SCRIPT } from '@/lib/theme-script';
 
@@ -104,7 +105,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // The script below sets the theme on <html> before React runs.
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `${THEME_SCRIPT};${EARLY_SESSION_SCRIPT}` }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `${PAGE_ERRORS_SCRIPT};${THEME_SCRIPT};${EARLY_SESSION_SCRIPT}`,
+          }}
+        />
       </head>
       <body className="min-h-screen font-sans">
         {/*

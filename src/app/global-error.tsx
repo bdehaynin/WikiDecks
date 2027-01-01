@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 
+import { reportPageError } from '@/lib/page-errors';
 import { claimChunkReload } from '@/lib/stale-chunk';
 
 /**
@@ -11,7 +12,10 @@ import { claimChunkReload } from '@/lib/stale-chunk';
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
-    else console.error(error);
+    else {
+      console.error(error);
+      reportPageError(error);
+    }
   }, [error]);
 
   return (
