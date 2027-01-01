@@ -104,6 +104,7 @@ export function SearchPalette() {
   useEffect(() => {
     if (!open) {
       setQuery('');
+      setAnswered('');
       setActive(0);
       allSets.current = null;
       return;
@@ -370,7 +371,7 @@ export function SearchPalette() {
                 </li>
               ))}
             </ul>
-          ) : !isSearching ? (
+          ) : !isSearching && answered === debounced ? (
             <p className="px-4 py-6 text-center text-sm text-ink-muted">
               No matches for “{debounced}”.
             </p>

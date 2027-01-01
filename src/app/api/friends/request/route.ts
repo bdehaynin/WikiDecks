@@ -18,9 +18,13 @@ import { isSuspended } from '@/lib/moderation';
 import { relationshipWith, validateFriendRequest } from '@/lib/social';
 import { blockBetween, lockPlayerPair, UNBLOCK_FIRST_MESSAGE } from '@/lib/server/blocks';
 import { readBody } from '@/lib/server/read-body';
+import { SharedRateLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Far more than anyone adds by hand, far less than a script sends to every player. */
+const requestLimiter = new SharedRateLimiter('friend-request', 30, 60 * 60 * 1000);
 
 function fail(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...extra }, { status });
@@ -44,6 +48,9 @@ export async function POST(request: Request) {
   if (otherId === userId) return fail('You cannot befriend yourself.', 400);
 
   try {
+    if (!(await requestLimiter.attempt(userId)).allowed) {
+      return fail('That is a lot of friend requests. Try again in an hour.', 429);
+    }
     const other = await prisma.user.findUnique({
       where: { id: otherId },
       select: {

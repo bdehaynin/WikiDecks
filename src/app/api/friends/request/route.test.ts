@@ -10,10 +10,16 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   lock: vi.fn(),
   transaction: vi.fn(),
+  attempt: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: async () => mocks.self }));
 vi.mock('@/lib/prisma', () => ({
   prisma: { user: { findUnique: mocks.user }, $transaction: mocks.transaction },
+}));
+vi.mock('@/lib/server/shared-rate-limit', () => ({
+  SharedRateLimiter: class {
+    attempt = mocks.attempt;
+  },
 }));
 
 import { POST } from './route';
@@ -29,6 +35,7 @@ function request(otherId: string) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.self = 'a';
+  mocks.attempt.mockResolvedValue({ allowed: true });
   mocks.user.mockResolvedValue({ id: 'b', username: 'Other' });
   mocks.rows.mockResolvedValue([]);
   mocks.blocks.mockResolvedValue([]);
@@ -53,6 +60,13 @@ describe('friend request consent and pair serialization', () => {
       where: { id: 'old', status: 'REJECTED' },
       data: { status: 'PENDING', requesterId: 'a', addresseeId: 'b', createdAt: expect.any(Date) },
     });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('stops a flood of requests before it reaches anyone', async () => {
+    mocks.attempt.mockResolvedValue({ allowed: false });
+    expect((await POST(request('b'))).status).toBe(429);
+    expect(mocks.user).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
