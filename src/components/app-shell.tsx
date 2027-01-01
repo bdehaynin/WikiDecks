@@ -40,6 +40,7 @@ import {
   Crown,
   Loader2,
   MessageCircle,
+  MessageSquarePlus,
   MoreHorizontal,
   PackageOpen,
   Search,
@@ -73,6 +74,7 @@ import { WikicoinIcon } from './wikicoin-icon';
 import { WikicoinStoreModal } from './wikicoin-store-modal';
 import { SearchPalette, openSearchPalette } from './search-palette';
 import { SalesTermsConsentHost } from './sales-terms-consent-host';
+import { FeedbackHost, openFeedback } from './feedback-dialog';
 import { SeasonalDecorations, SeasonalGarland } from './seasonal-decorations';
 import { useUnreadMessages } from './use-unread-messages';
 import { useBackToClose } from './use-back-to-close';
@@ -393,6 +395,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SearchPalette />
       {/* Terms of Sale consent before a first real-money checkout. */}
       <SalesTermsConsentHost />
+      <FeedbackHost />
       {/* Thumb travel for signed-in mobile players (desktop has the sidebar). */}
       {status === 'authenticated' ? (
         <BottomNav
@@ -646,6 +649,23 @@ function SidebarBody({
       <span className="relative">{sellsPro ? 'Go Pro' : 'Pro'}</span>
     </Link>
   );
+  const feedbackButton = (
+    <button
+      type="button"
+      onClick={() => {
+        onNavigate();
+        openFeedback();
+      }}
+      // A short laptop window keeps its height for the links above.
+      className={cn(
+        'flex w-full items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-[var(--text2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]',
+        mobileMore ? 'min-h-11' : 'py-1.5 [@media(max-height:620px)]:hidden',
+      )}
+    >
+      <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden />
+      Send feedback
+    </button>
+  );
   return (
     <>
       {showBrand ? (
@@ -759,6 +779,7 @@ function SidebarBody({
           sheet ? (
             <>
               {proLink}
+              {feedbackButton}
               {!mobileMore ? (
                 <p className="pt-1 text-[11.5px] leading-relaxed text-[var(--muted)]">
                   Card data derived from{' '}
@@ -776,7 +797,10 @@ function SidebarBody({
               ) : null}
             </>
           ) : (
-            <>{proLink}</>
+            <>
+              {proLink}
+              {feedbackButton}
+            </>
           )
         ) : (
           <>
