@@ -89,6 +89,7 @@ describe('POST /api/crafting/trade-up', () => {
         categories: ['Physics'],
         variant: { isFullArt: false, isShiny: false },
         newToCollection: true,
+        userCardId: 'copy-new',
       },
       consumedCount: 5,
       inheritedTag: 'Physics',

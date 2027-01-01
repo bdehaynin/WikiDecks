@@ -781,6 +781,8 @@ export interface TradeUpReward {
   variant: CardVariant;
   /** The player owned no copy of this card before the trade. */
   newToCollection?: boolean;
+  /** The new copy; absent in an answer from the release before this field. */
+  userCardId?: string;
 }
 
 export interface TradeUpResult {
