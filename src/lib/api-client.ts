@@ -41,6 +41,7 @@ import {
   type GroupedRead,
 } from './grouped-requests';
 import type { ReportInput, ReportReason, SuspensionLength } from './moderation';
+import type { CoinHistoryPage } from '@/lib/server/coin-history';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
@@ -3044,6 +3045,11 @@ export function getDailyCheckIn(): Promise<DailyCheckInView> {
 /** Check in for today and collect the streak reward. */
 export function claimDailyCheckIn(): Promise<Extract<DailyClaimResult, { ok: true }>> {
   return request<Extract<DailyClaimResult, { ok: true }>>('/api/daily/claim', { method: 'POST' });
+}
+
+/** The player's own WikiCoins movements, newest first. `before` comes from the page after. */
+export function getCoinHistory(before?: string | null): Promise<CoinHistoryPage> {
+  return request<CoinHistoryPage>(`/api/account/coins${before ? `?before=${before}` : ''}`);
 }
 
 /** Today's trending articles that are cards, with whether the player owns each. */

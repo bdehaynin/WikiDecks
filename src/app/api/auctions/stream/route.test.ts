@@ -47,6 +47,13 @@ describe('GET /api/auctions/stream', () => {
     expect((await get('lots=lot-1')).status).toBe(401);
   });
 
+  it('never lets an unreadable id into the query all pages share', async () => {
+    for (const id of ['a%00b', 'lot-1,a%00b', 'x'.repeat(41), '%20']) {
+      expect((await get(`lots=${id}`)).status).toBe(404);
+    }
+    expect(watchLots).not.toHaveBeenCalled();
+  });
+
   it('never sends a rival’s automatic bid limit, and stops with the page', async () => {
     const sent = await firstLot(await get('lots=lot-1'));
     expect(sent).toMatchObject({ currentBid: 100, isHighestBidder: false, myMaxBid: null });

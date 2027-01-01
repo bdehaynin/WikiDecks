@@ -50,6 +50,14 @@ describe('SlidingWindowLimiter', () => {
     const rejected = limiter.attempt('k', 999);
     expect(rejected.retryAfterSeconds).toBeGreaterThanOrEqual(1);
   });
+
+  it('forgets only the oldest visitor once it holds too many', () => {
+    const limiter = new SlidingWindowLimiter(1, 60_000);
+    for (let i = 0; i < 5_001; i += 1) limiter.attempt(`ip-${i}`, 0);
+    expect(limiter.attempt('ip-1', 1).allowed).toBe(false);
+    expect(limiter.attempt('ip-5000', 1).allowed).toBe(false);
+    expect(limiter.attempt('ip-0', 1).allowed).toBe(true);
+  });
 });
 
 describe('clientIpFromHeaders', () => {

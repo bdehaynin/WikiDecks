@@ -9,12 +9,15 @@
  * Checkout exactly like the settings page does.
  */
 
+import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { History } from 'lucide-react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
 import { COIN_BUNDLES } from '@/lib/products';
 
+import { CoinHistory } from './coin-history';
 import { GiftProModal } from './gift-pro-modal';
 import { ModalShell } from './modal-shell';
 import { usePlayer } from './player-provider';
@@ -27,11 +30,13 @@ import { WikicoinIcon } from './wikicoin-icon';
 export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const { chargeFor } = usePrices();
   const { isPro } = usePlayer();
+  const { status } = useSession();
   const { notify } = useToast();
   const purchaseLock = usePurchaseLock();
   const firstPurchase = useFirstPurchase();
   const [pending, setPending] = useState<string | null>(null);
   const [gifting, setGifting] = useState(false);
+  const [history, setHistory] = useState(false);
 
   async function buy(bundleId: string, priceCents: number) {
     if (pending) return;
@@ -52,14 +57,33 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
   const bundles = COIN_BUNDLES;
 
   if (gifting) return <GiftProModal onClose={onClose} />;
+  if (history) {
+    return (
+      <ModalShell title="WikiCoins history" onClose={onClose}>
+        <CoinHistory />
+      </ModalShell>
+    );
+  }
 
   return (
     <ModalShell title="Store" onClose={onClose}>
       <section aria-label="Buy WikiCoins" className="space-y-3">
-        <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--pro-text)]">
-          <WikicoinIcon />
-          Buy WikiCoins
-        </h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--pro-text)]">
+            <WikicoinIcon />
+            Buy WikiCoins
+          </h3>
+          {status === 'authenticated' && (
+            <button
+              type="button"
+              onClick={() => setHistory(true)}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-accent transition-colors hover:bg-surface-raised"
+            >
+              <History className="h-4 w-4" aria-hidden />
+              Your history
+            </button>
+          )}
+        </div>
         <p className="text-sm leading-relaxed text-ink-secondary">
           {purchaseLock ? (
             <>

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   startCheckout: vi.fn(),
   notify: vi.fn(),
   getAccount: vi.fn(),
+  getCoinHistory: vi.fn(),
 }));
 
 vi.mock('@/lib/api-client', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/lib/api-client', () => ({
     cause instanceof Error ? cause.message : fallback,
   startCheckout: mocks.startCheckout,
   getAccount: mocks.getAccount,
+  getCoinHistory: mocks.getCoinHistory,
 }));
 vi.mock('next-auth/react', () => ({ useSession: () => ({ status: 'authenticated' }) }));
 vi.mock('./player-provider', () => ({ usePlayer: () => ({ isPro: mocks.isPro }) }));
@@ -97,5 +99,55 @@ describe('WikicoinStoreModal', () => {
         expectedMinor: 799,
       }),
     );
+  });
+
+  describe('the WikiCoins history', () => {
+    const line = (id: string, label: string, delta: number, createdAt: string) => ({
+      id,
+      label,
+      detail: id === '3' ? 'Tokyo' : null,
+      delta,
+      balance: 1250,
+      createdAt,
+    });
+    const open = () => {
+      render(<WikicoinStoreModal onClose={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Your history' }));
+    };
+
+    it('lists what came in and went out, by day, and older ones on demand', async () => {
+      mocks.getCoinHistory
+        .mockResolvedValueOnce({
+          lines: [
+            line('3', 'Auction bid', -1200, '2027-01-02T12:00:00Z'),
+            line('2', 'Daily reward', 25, '2027-01-02T12:00:00Z'),
+          ],
+          before: '2',
+        })
+        .mockResolvedValueOnce({
+          lines: [line('1', 'Starting balance', 500, '2026-12-30T12:00:00Z')],
+          before: null,
+        });
+      open();
+      expect(await screen.findByRole('dialog', { name: 'WikiCoins history' })).toBeTruthy();
+      expect(await screen.findByText('-1,200')).toBeTruthy();
+      expect(screen.getByText(/Tokyo/)).toBeTruthy();
+      expect(screen.getByText('+25')).toBeTruthy();
+      expect(screen.getAllByText('Jan 2, 2027')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
+      expect(await screen.findByText('Starting balance')).toBeTruthy();
+      expect(mocks.getCoinHistory).toHaveBeenLastCalledWith('2');
+      expect(screen.getByText('Auction bid')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+    });
+
+    it('can be asked again after a failure', async () => {
+      mocks.getCoinHistory.mockRejectedValueOnce(new Error('No connection'));
+      mocks.getCoinHistory.mockResolvedValueOnce({ lines: [], before: null });
+      open();
+      expect(await screen.findByText('No connection')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText(/nothing yet/i)).toBeTruthy();
+    });
   });
 });
