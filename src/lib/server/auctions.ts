@@ -748,6 +748,38 @@ export async function settleDueAuctions(
 }
 
 /**
+ * Closes this player's lots and bids whose time is up. The midnight job or a visit to the Auction
+ * House closes the others; without this, a card won overnight, or the coins of a sale, stayed away
+ * from a player who opened any other page. Returns how many lots closed.
+ */
+export async function settleOwnDueAuctions(userId: string): Promise<number> {
+  return settleDueWhere({ OR: [{ sellerId: userId }, { highestBidderId: userId }] });
+}
+
+/**
+ * Closes the ended lots a real player sold or leads, so that their notice does not wait for a visit
+ * to the Auction House or for midnight. Lots between bots are left to those.
+ */
+export async function settlePlayersDueAuctions(): Promise<number> {
+  return settleDueWhere({
+    OR: [{ seller: { isBot: false } }, { highestBidder: { isBot: false } }],
+  });
+}
+
+async function settleDueWhere(where: Prisma.AuctionWhereInput): Promise<number> {
+  const now = new Date();
+  const due = await prisma.auction.findMany({
+    where: { status: 'ACTIVE', expiresAt: { lte: now }, ...where },
+    select: { id: true },
+    orderBy: { expiresAt: 'asc' },
+    take: 50,
+  });
+  let closed = 0;
+  for (const { id } of due) closed += (await settleDueAuctions(now, id)).settled.length;
+  return closed;
+}
+
+/**
  * Settle a single auction. Returns null when another worker got there first
  * (status left ACTIVE), which makes settlement safe to retry and to run from
  * a cron tick as well as from the marketplace page load.

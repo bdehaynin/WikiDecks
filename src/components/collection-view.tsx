@@ -82,7 +82,7 @@ import { dustValue } from '@/lib/card-details';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 
-import { usePlayer } from './player-provider';
+import { PLAYER_AUCTION_SALE_EVENT, usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -354,6 +354,13 @@ export function CollectionView() {
   useEffect(() => {
     latestReload.current = reload;
   }, [reload]);
+
+  // A lot of the player's just closed: a card was won, sold or came back.
+  useEffect(() => {
+    const again = () => void latestReload.current();
+    window.addEventListener(PLAYER_AUCTION_SALE_EVENT, again);
+    return () => window.removeEventListener(PLAYER_AUCTION_SALE_EVENT, again);
+  }, []);
 
   const gridTop = useRef<HTMLDivElement>(null);
   function goToPage(page: number) {

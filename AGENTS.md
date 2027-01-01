@@ -417,6 +417,8 @@ One line each, newest last.
   Give what is drawn again for a new question its own `key`.
 - 2027-01-02: nobody saw script errors in players' browsers. They are now in the server log as `[page] ...` (`page-errors.ts`): read
   them after each release with the other runtime errors.
+- 2027-01-02: an ended lot or battle stays open until somebody closes it, and only the Auction House page and the midnight job did: a card won
+  overnight was missing for a player who opened any other page. The bell closes the player's own (`readFeed`, `due`): do the same for any new timed thing.
 - 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
   check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
 - 2027-01-02: Trade up read the whole collection again after every trade: 20 MB at 20,000 cards, and every test account was

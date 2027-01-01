@@ -1991,6 +1991,8 @@ export function getNotifications(): Promise<{
   unreadConversations?: number;
   /** False when the player has no running lot and no bid on one. */
   atStake?: boolean;
+  /** Lots or battles of the player ended with this read: their coins or cards just moved. */
+  closed?: boolean;
 }> {
   return request('/api/notifications');
 }

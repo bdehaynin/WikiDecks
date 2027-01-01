@@ -32,8 +32,8 @@ const battles = vi.hoisted(() => ({
 vi.mock('@/lib/server/wiki-battles', () => battles);
 const keepReachedChests = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/server/guild-chest', () => ({ keepReachedChests }));
-const settleDueAuctions = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/server/auctions', () => ({ settleDueAuctions }));
+const settleOwnDueAuctions = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/server/auctions', () => ({ settleOwnDueAuctions }));
 const push = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/server/web-push', () => ({ sendWebPush: push }));
 vi.mock('@/lib/prisma', () => {
@@ -243,10 +243,9 @@ describe('DELETE /api/account', () => {
   });
 
   it('closes the lots and bids whose time is up before it checks them', async () => {
-    vi.mocked(prisma.auction.findMany).mockResolvedValueOnce([{ id: 'over' }] as never);
     expect((await DELETE(req({ confirm: 'tester' }))).status).toBe(200);
-    expect(settleDueAuctions).toHaveBeenCalledWith(expect.any(Date), 'over');
-    expect(settleDueAuctions.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(settleOwnDueAuctions).toHaveBeenCalledWith('u-1');
+    expect(settleOwnDueAuctions.mock.invocationCallOrder[0]).toBeLessThan(
       mockedAuction.mock.invocationCallOrder[0]!,
     );
   });

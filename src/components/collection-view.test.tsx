@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'player' } }, status: 'authenticated' }),
 }));
-vi.mock('./player-provider', () => ({ usePlayer: () => ({ coins: 10, setCoins: mocks.coins }) }));
+vi.mock('./player-provider', () => ({
+  usePlayer: () => ({ coins: 10, setCoins: mocks.coins }),
+  PLAYER_AUCTION_SALE_EVENT: 'sale',
+}));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./tag-color-provider', () => ({ useTagColors: () => ({ colors: {} }) }));
 vi.mock('./wiki-card', () => ({
