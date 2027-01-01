@@ -155,3 +155,15 @@ export function shouldShowInstallSheet(input: {
   if (input.snoozed) return false;
   return true;
 }
+
+/** The count on the installed app's icon. Browsers without one, or a plain tab, ignore it. */
+export function showAppBadge(count: number): void {
+  const device = navigator as Navigator & {
+    setAppBadge?: (count?: number) => Promise<void>;
+    clearAppBadge?: () => Promise<void>;
+  };
+  // Refused while notifications are off on some phones: the bell still counts.
+  const ignore = () => {};
+  if (count > 0) device.setAppBadge?.(count).catch(ignore);
+  else device.clearAppBadge?.().catch(ignore);
+}
