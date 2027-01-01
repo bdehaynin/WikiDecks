@@ -11,6 +11,9 @@
 //     TypeScript into `src/generated/prisma`. Run `npm run db:generate` after
 //     changing this file; the output directory is git-ignored.
 //
+// `compilerBuild = "small"`: the larger build loads 0.1 s slower each time a
+// server wakes up, and was no faster once awake (measured 2027-01-01).
+//
 // Why PostgreSQL: this schema relies on native enums and scalar lists
 // (`Card.categories String[]`). Prisma supports neither on SQLite, and only
 // inconsistently on MySQL. `docker compose up -d db` gives you a matching
@@ -21,6 +24,7 @@ generator client {
   provider               = "prisma-client"
   output                 = "../src/generated/prisma"
   runtime                = "nodejs"
+  compilerBuild          = "small"
   moduleFormat           = "esm"
   generatedFileExtension = "ts"
   importFileExtension    = ""

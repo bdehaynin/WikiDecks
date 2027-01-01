@@ -39,6 +39,7 @@ import {
   type AchievementEntry,
   type WeeklyQuestBoard,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { summarize, type BoardSummary } from '@/lib/achievement-board';
 import { formatNumber, formatWikicoins } from '@/lib/format';
 import { announceRewardsChanged } from '@/lib/rewards-events';
@@ -129,9 +130,17 @@ export function RewardsShell({ children }: { children: ReactNode }) {
   const { setCoins, refresh: refreshPlayer } = usePlayer();
   const { notify } = useToast();
 
-  const [entries, setEntries] = useState<AchievementEntry[] | null>(null);
-  const [board, setBoard] = useState<WeeklyQuestBoard | null>(null);
-  const [questsRead, setQuestsRead] = useState(false);
+  // As last seen while they are read again: a page the player comes back to does not start empty.
+  const playerId = session?.user?.id;
+  const [entries, setEntries] = useState<AchievementEntry[] | null>(() =>
+    lastAnswer('achievements', playerId),
+  );
+  const [board, setBoard] = useState<WeeklyQuestBoard | null>(() => lastAnswer('quests', playerId));
+  const [questsRead, setQuestsRead] = useState(board !== null);
+  useEffect(() => {
+    if (entries) keepAnswer('achievements', playerId, entries);
+    if (board) keepAnswer('quests', playerId, board);
+  }, [entries, board, playerId]);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [questClaiming, setQuestClaiming] = useState<string | null>(null);
   const [isClaimingAll, setIsClaimingAll] = useState(false);

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createEarlyGroup,
   createReadGroup,
+  type GroupedRead,
   groupedRead,
   parseGroupedReads,
 } from './grouped-requests';
@@ -10,7 +11,7 @@ import {
 describe('grouped reads', () => {
   it('sends reads asked at the same moment once, and gives each its own answer', async () => {
     const send = vi.fn(async () => ({ balance: { coins: 5 }, tags: { colors: {} } }));
-    const ask = createReadGroup(send);
+    const ask = createReadGroup<GroupedRead>(send);
     const answers = await Promise.all([ask('balance'), ask('tags'), ask('balance')]);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(['balance', 'tags']);
@@ -22,18 +23,18 @@ describe('grouped reads', () => {
   });
   it('leaves a read alone when nothing else is asked, and starts afresh afterwards', async () => {
     const send = vi.fn(async () => ({}));
-    const ask = createReadGroup(send);
+    const ask = createReadGroup<GroupedRead>(send);
     expect(await ask('balance')).toBeNull();
     expect(await ask('settings')).toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
   it('hands back the reads that failed, or all of them when the group did', async () => {
-    const partly = createReadGroup(async () => ({ tags: { colors: {} } }));
+    const partly = createReadGroup<GroupedRead>(async () => ({ tags: { colors: {} } }));
     expect(await Promise.all([partly('balance'), partly('tags')])).toEqual([
       null,
       { body: { colors: {} } },
     ]);
-    const broken = createReadGroup(async () => Promise.reject(new Error('offline')));
+    const broken = createReadGroup<GroupedRead>(async () => Promise.reject(new Error('offline')));
     expect(await Promise.all([broken('balance'), broken('tags')])).toEqual([null, null]);
   });
   it('hands out each read that came with the page once, while it is fresh', async () => {

@@ -266,16 +266,18 @@ export function CardDetailsModal({
       cancelled = true;
     };
   }, [tagCopyId, owner?.tags, tagReadAttempt]);
-  // The player's whole tag vocabulary, fetched once per session so the "Add
+  // The player's whole tag vocabulary, fetched when the field is first used, so the "Add
   // a tag" field can suggest tags already used elsewhere in the collection
   // instead of only ever offering to create a brand new one.
   const [existingTags, setExistingTags] = useState<string[]>([]);
   const [tagSuggestOpen, setTagSuggestOpen] = useState(false);
+  const [tagFieldUsed, setTagFieldUsed] = useState(false);
+  if (tagSuggestOpen && !tagFieldUsed) setTagFieldUsed(true);
   useEffect(() => {
     // Gated the same way as the tag section itself: a copy to tag always
     // belongs to the signed-in viewer, so no separate session check is
     // needed here (an unauthenticated fetch simply fails and is ignored).
-    if (!tagCopyId) return;
+    if (!tagCopyId || !tagFieldUsed) return;
     let cancelled = false;
     void getCollection({ limit: 1 })
       .then((result) => {
@@ -287,7 +289,7 @@ export function CardDetailsModal({
     return () => {
       cancelled = true;
     };
-  }, [tagCopyId]);
+  }, [tagCopyId, tagFieldUsed]);
   const tagSuggestions = useMemo(() => {
     const query = newTag.trim().toLowerCase();
     const used = new Set(tags.map((tag) => tag.toLowerCase()));

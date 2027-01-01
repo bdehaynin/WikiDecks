@@ -31,6 +31,7 @@ import {
   type DirectMessageView,
   type MessageThreadView,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { timeAgo } from '@/lib/friends-feed';
 import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
@@ -64,7 +65,10 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
   const { notify } = useToast();
 
   const [nameFilter, setNameFilter] = useState('');
-  const [threads, setThreads] = useState<MessageThreadView[]>([]);
+  // The conversations as last seen, while they are read again.
+  const playerId = session?.user?.id;
+  const [seen] = useState(() => lastAnswer<MessageThreadView[]>('threads', playerId));
+  const [threads, setThreads] = useState<MessageThreadView[]>(seen ?? []);
   const [activeId, setActiveId] = useState<string | null>(initialWith);
   // The address always names the open conversation: a link to another one (the
   // bell, a profile) opens it, and Back returns to the list.
@@ -82,10 +86,13 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     else window.history.replaceState(null, '', address);
   }
   const [activeName, setActiveName] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!seen);
+  useEffect(() => {
+    if (!isLoading && loadedRef.current) keepAnswer('threads', playerId, threads);
+  }, [isLoading, threads, playerId]);
   // One toast per outage, not one per poll tick.
   const failingRef = useRef(false);
-  const loadedRef = useRef(false);
+  const loadedRef = useRef(seen !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadThreads = useCallback(async () => {

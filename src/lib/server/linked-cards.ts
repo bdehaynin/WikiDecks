@@ -118,9 +118,23 @@ async function readSimilar(title: string): Promise<string[]> {
 /** Kept a month for every player: articles change slowly. A failure is never kept. */
 const MONTH = { revalidate: 30 * 24 * 60 * 60 };
 
-/** Every article this one may be linked to, before the catalogue is asked. */
-async function relatedArticles(wikiTitle: string): Promise<Map<string, RelatedArticle>> {
+const reading = new Map<string, Promise<ReadonlyMap<string, RelatedArticle>>>();
+
+/**
+ * Every article this one may be linked to, before the catalogue is asked. Two who ask at once
+ * share one read: a deck locked while its picker still waits for the same articles joined the
+ * back of the queue to Wikipedia.
+ */
+function relatedArticles(wikiTitle: string): Promise<ReadonlyMap<string, RelatedArticle>> {
   const title = spaced(wikiTitle);
+  const known = reading.get(title);
+  if (known) return known;
+  const read = readRelatedArticles(title).finally(() => reading.delete(title));
+  reading.set(title, read);
+  return read;
+}
+
+async function readRelatedArticles(title: string): Promise<Map<string, RelatedArticle>> {
   const [links, similar] = await Promise.all([
     unstable_cache(() => readLinks(title), ['article-links-v2', title], MONTH)(),
     // The search is sometimes too busy to answer: ask once more, then the article's own links do.

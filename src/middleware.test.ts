@@ -208,10 +208,18 @@ describe('when it runs', () => {
   });
 
   it('checks every page load, and every move without the cookie', () => {
-    for (const url of ['/', '/auctions', '/battle/abc', '/admin', '/login']) {
+    for (const url of ['/welcome', '/auctions', '/battle/abc', '/admin', '/login']) {
       expect(runsFor({ config, url, cookies }), url).toBe(true);
       expect(runsFor({ config, url, headers: rsc }), url).toBe(true);
       expect(runsFor({ config, url }), url).toBe(true);
+    }
+  });
+
+  it('leaves the home page to the network, unless the browser may be signed in', () => {
+    for (const url of ['/', '/?ref=abc', '/?auth=login']) {
+      expect(runsFor({ config, url }), url).toBe(false);
+      expect(runsFor({ config, url, headers: rsc }), url).toBe(false);
+      expect(runsFor({ config, url, cookies }), url).toBe(true);
     }
   });
 
@@ -233,7 +241,7 @@ describe('when it runs', () => {
       .map(String)
       .filter((file) => file.endsWith('page.tsx'))
       .filter((file) =>
-        /@\/lib\/(server|prisma|auth)['/]|getServerSession|next\/headers/.test(
+        /@\/lib\/(server|prisma|auth)['/]|getServerSession|next\/headers|landing-page/.test(
           readFileSync(`src/app/${file}`, 'utf8'),
         ),
       )
@@ -246,6 +254,7 @@ describe('when it runs', () => {
       'page.tsx', // the landing page
       'recap/[code]/page.tsx', // public, by signed link
       'reset-password/page.tsx', // public
+      'welcome/page.tsx', // the landing page
     ]);
   });
 });

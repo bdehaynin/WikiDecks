@@ -32,7 +32,8 @@ import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 export const SIGNED_IN_ENTRY = '/pack';
 
 /** Pages a signed-out visitor may open. Everything else needs a session. */
-export const PUBLIC_PAGES = new Set(['/', GUEST_PACK_PATH, '/login', '/register']);
+/** `/welcome` is `/` for an address with sign-in parameters (`next.config.mjs`). */
+export const PUBLIC_PAGES = new Set(['/', '/welcome', GUEST_PACK_PATH, '/login', '/register']);
 
 /**
  * Pages anyone may open, signed in or not: legal pages (linked from every
@@ -137,18 +138,21 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: '/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).*)',
+      source: '/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).+)',
       missing: [{ type: 'header', key: 'rsc' }],
     },
     {
-      source: '/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).*)',
+      source: '/((?!api|card/|_next/static|_next/image|favicon.ico|.*\\..*).+)',
       missing: [
         { type: 'cookie', key: '__Secure-next-auth.session-token' },
         { type: 'cookie', key: 'next-auth.session-token' },
       ],
     },
+    // The home page is only checked for a browser that may be signed in: a new visitor gets it
+    // straight from Vercel's network, without a server call.
+    { source: '/', has: [{ type: 'cookie', key: '__Secure-next-auth.session-token' }] },
+    { source: '/', has: [{ type: 'cookie', key: 'next-auth.session-token' }] },
     // Signed-in players are sent away from the first four; the others draw their data on the server.
-    '/',
-    '/(first-pack|login|register|admin|dev)/:path*',
+    '/(welcome|first-pack|login|register|admin|dev)/:path*',
   ],
 };

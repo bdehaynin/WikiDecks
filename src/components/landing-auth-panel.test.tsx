@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { signIn } from 'next-auth/react';
 import { LandingAuthPanel } from './landing-auth-panel';
@@ -70,4 +71,17 @@ it('signs in with the preserved callback after changing widgets', async () => {
     'credentials',
     expect.objectContaining({ callbackUrl: '/trades', redirect: false }),
   );
+});
+
+it('draws the form the address asks for at once, and follows the address after', () => {
+  const html = renderToString(<LandingAuthPanel address="auth=login" />);
+  expect(html).toContain('Sign in');
+  expect(html).not.toContain('Username');
+  navigation.params = new URLSearchParams({ auth: 'login' });
+  const { rerender } = render(<LandingAuthPanel address="auth=login" />);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'player@example.com' } });
+  navigation.params = new URLSearchParams({ auth: 'register' });
+  rerender(<LandingAuthPanel address="auth=login" />);
+  expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('player@example.com');
 });

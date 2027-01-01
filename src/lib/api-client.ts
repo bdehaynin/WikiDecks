@@ -263,6 +263,27 @@ const readGroup = (names: GroupedRead[]) => request<GroupedAnswers>(groupPath(na
 const askTogether = createReadGroup(readGroup);
 const takeEarly = createEarlyGroup(readGroup);
 
+/** What a card's window reads when it opens, answered together by `/api/cards/window`. */
+export type CardWindowPart = 'owned' | 'wish' | 'text';
+export type CardWindowAnswer = GroupedAnswers<CardWindowPart>;
+
+const cardWindows = new Map<string, ReturnType<typeof createReadGroup<CardWindowPart>>>();
+
+/** One part of a card's window; asks its own route when it was alone or its part is missing. */
+async function cardWindowPart<T>(cardId: string, part: CardWindowPart, own: string): Promise<T> {
+  let group = cardWindows.get(cardId);
+  if (!group) {
+    group = createReadGroup<CardWindowPart>(async () => {
+      cardWindows.delete(cardId);
+      return request<CardWindowAnswer>(`/api/cards/window?id=${encodeURIComponent(cardId)}`);
+    });
+    cardWindows.set(cardId, group);
+  }
+  const answer = await group(part);
+  cardWindows.delete(cardId);
+  return answer ? (answer.body as T) : request<T>(own);
+}
+
 /** The bell's read also marks the player as online, and keeps their time zone for reminders. */
 function zoneHeader(path: string): Record<string, string> {
   const zone = /notifications$|[=,]notices\b/.test(path) ? browserTimeZone() : null;
@@ -2380,7 +2401,9 @@ export function unwantWishlistCard(
 }
 
 export function getWishlistStatus(cardId: string) {
-  return request<{ cardId: string; wished: boolean; notify: boolean }>(
+  return cardWindowPart<{ cardId: string; wished: boolean; notify: boolean }>(
+    cardId,
+    'wish',
     `/api/wishlist/status?cardId=${encodeURIComponent(cardId)}`,
   );
 }
@@ -2409,7 +2432,9 @@ export function getCard(cardId: string): Promise<{ card: DisplayCard }> {
  * single render authority, so late text can never flip the blur decision.
  */
 export function getCardSummary(cardId: string): Promise<{ id: string; extract: string }> {
-  return request<{ id: string; extract: string }>(
+  return cardWindowPart<{ id: string; extract: string }>(
+    cardId,
+    'text',
     `/api/cards/summary?id=${encodeURIComponent(cardId)}`,
   );
 }
@@ -2846,7 +2871,7 @@ export function saveTagColor(
   });
 }
 export function getOwnedCardCount(cardId: string): Promise<{ count: number }> {
-  return request('/api/cards/owned-count?id=' + encodeURIComponent(cardId));
+  return cardWindowPart(cardId, 'owned', '/api/cards/owned-count?id=' + encodeURIComponent(cardId));
 }
 
 export interface CommonDiscardPreview {
