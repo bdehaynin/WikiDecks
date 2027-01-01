@@ -96,11 +96,10 @@ beforeEach(() => {
 });
 
 describe('validateTriviaGeneration', () => {
-  it('accepts a well-formed response with the expected count', () => {
-    const result = validateTriviaGeneration(
-      { questions: [question(), question({ question: 'Where is Mount Everest located?' })] },
-      2,
-    );
+  it('accepts a well-formed response', () => {
+    const result = validateTriviaGeneration({
+      questions: [question(), question({ question: 'Where is Mount Everest located?' })],
+    });
     expect(result).toHaveLength(2);
     expect(result[0]?.correctIndex).toBe(0);
   });
@@ -117,40 +116,45 @@ describe('validateTriviaGeneration', () => {
     ['missing explanation', question({ explanation: '' })],
     ['too-short question', question({ question: 'Where?' })],
   ])('rejects %s', (_label, bad) => {
-    expect(() => validateTriviaGeneration({ questions: [bad] }, 1)).toThrow(TriviaValidationError);
+    expect(() => validateTriviaGeneration({ questions: [bad] })).toThrow(TriviaValidationError);
   });
 
   it('swaps the em dash for a plain hyphen in text the model wrote', () => {
-    const [result] = validateTriviaGeneration(
-      {
-        questions: [
-          question({
-            question: 'Which range \u2014 the tallest on Earth \u2014 holds Everest?',
-            options: ['Himalayas', 'Alps\u2014Jura', 'Andes', 'Rockies'],
-            explanation: 'Everest sits in the Himalayas \u2014 on the Nepal-China border.',
-          }),
-        ],
-      },
-      1,
-    );
+    const [result] = validateTriviaGeneration({
+      questions: [
+        question({
+          question: 'Which range \u2014 the tallest on Earth \u2014 holds Everest?',
+          options: ['Himalayas', 'Alps\u2014Jura', 'Andes', 'Rockies'],
+          explanation: 'Everest sits in the Himalayas \u2014 on the Nepal-China border.',
+        }),
+      ],
+    });
     expect(result?.question).toBe('Which range - the tallest on Earth - holds Everest?');
     expect(result?.options[1]).toBe('Alps - Jura');
     expect(result?.explanation).toBe('Everest sits in the Himalayas - on the Nepal-China border.');
   });
 
   it('rejects a non-object response', () => {
-    expect(() => validateTriviaGeneration('not json', 1)).toThrow(TriviaValidationError);
-    expect(() => validateTriviaGeneration(null, 1)).toThrow(TriviaValidationError);
+    expect(() => validateTriviaGeneration('not json')).toThrow(TriviaValidationError);
+    expect(() => validateTriviaGeneration(null)).toThrow(TriviaValidationError);
   });
 
-  it('rejects a response with the wrong number of questions', () => {
-    expect(() => validateTriviaGeneration({ questions: [question()] }, 2)).toThrow(/Expected 2/);
-    expect(() =>
-      validateTriviaGeneration(
-        { questions: [question(), question({ question: 'A second valid question?' })] },
-        1,
-      ),
-    ).toThrow(/Expected 1/);
+  it('rejects a response with no question at all', () => {
+    expect(() => validateTriviaGeneration({ questions: [] })).toThrow(TriviaValidationError);
+  });
+
+  it('keeps the good questions of a reply that also holds a broken one', () => {
+    const good = question({ question: 'Where is Mount Everest located?' });
+    const result = validateTriviaGeneration({
+      questions: [question({ options: ['a', 'b', 'c'] }), good],
+    });
+    expect(result.map((kept) => kept.question)).toEqual([good.question]);
+  });
+
+  it('keeps them too when the model sent more or fewer than asked', () => {
+    expect(validateTriviaGeneration({ questions: [question()] })).toHaveLength(1);
+    const three = [question(), question({ question: 'A second valid question?' }), question()];
+    expect(validateTriviaGeneration({ questions: three })).toHaveLength(3);
   });
 });
 
@@ -459,6 +463,23 @@ describe('generateTriviaForCard', () => {
     };
     expect(data).toHaveLength(2);
     expect(data.every((row) => row.cardId === 'card-1')).toBe(true);
+  });
+
+  it('stores no more than it asked for when the model sends spare questions', async () => {
+    mock.triviaQuestion.findMany.mockResolvedValue(stored(4));
+    mock.triviaQuestion.createMany.mockResolvedValue({ count: 1 });
+    const spare = question({
+      question: 'Which sub-range holds the summit?',
+      options: ['Mahalangur Himal', 'Karakoram', 'Hindu Kush', 'Pamir'],
+      explanation: 'It is one of several sub-ranges along the border.',
+    });
+    const llm = client({ questions: [question({ options: ['a', 'b'] }), spare, question()] });
+    const outcome = await generateTriviaForCard({ card, perCard: 5, client: llm, retry: noSleep });
+    expect(outcome).toEqual({ status: 'generated', inserted: 1, rejected: [] });
+    const { data } = mock.triviaQuestion.createMany.mock.calls[0]![0] as {
+      data: Array<{ question: string }>;
+    };
+    expect(data.map((row) => row.question)).toEqual([spare.question]);
   });
 
   it('is idempotent across re-runs', async () => {
