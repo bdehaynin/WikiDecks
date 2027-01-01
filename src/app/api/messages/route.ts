@@ -19,6 +19,7 @@ import { messageLimiter } from '@/lib/server/shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
 import { withChatCards } from '@/lib/server/chat-cards';
+import { pushMessage } from '@/lib/server/friend-push';
 import { contactAllowed, contactWith } from '@/lib/server/social';
 import { readBody } from '@/lib/server/read-body';
 
@@ -145,6 +146,7 @@ export async function POST(request: Request) {
       data: { senderId: userId, receiverId, content: parsed.content },
       select: { id: true, content: true, createdAt: true, senderId: true },
     });
+    await pushMessage({ id: message.id, senderId: userId, receiverId });
     const [shown] = await withChatCards(
       [
         {

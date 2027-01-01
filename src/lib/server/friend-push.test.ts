@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-const mocks = vi.hoisted(() => ({ user: vi.fn(), trade: vi.fn(), push: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  user: vi.fn(),
+  trade: vi.fn(),
+  push: vi.fn(),
+  message: vi.fn(),
+}));
 vi.mock('@/lib/prisma', () => ({
-  prisma: { user: { findUnique: mocks.user }, trade: { findUnique: mocks.trade } },
+  prisma: {
+    user: { findUnique: mocks.user },
+    trade: { findUnique: mocks.trade },
+    directMessage: { findFirst: mocks.message },
+  },
 }));
 vi.mock('./web-push', () => ({ sendWebPush: mocks.push }));
 
@@ -11,6 +20,7 @@ import {
   pushChallenge,
   pushFriendAccepted,
   pushFriendRequest,
+  pushMessage,
   pushTradeAnswer,
   pushTradeOffer,
 } from './friend-push';
@@ -88,5 +98,38 @@ describe('what a friend does reaches the other player', () => {
     await expect(pushFriendRequest('anna', 'ben')).resolves.toBeUndefined();
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  describe('a message', () => {
+    const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
+    /** The sender's message before this one, then the receiver's latest answer. */
+    const ring = async (before: object | null, answer: object | null) => {
+      mocks.message.mockImplementation(async ({ where }) =>
+        where.senderId === 'anna' ? before : answer,
+      );
+      await pushMessage({ id: 'm-2', senderId: 'anna', receiverId: 'ben' });
+      return mocks.push.mock.calls.length;
+    };
+
+    it('rings for the first one, without its words', async () => {
+      expect(await ring(null, null)).toBe(1);
+      expect(mocks.push).toHaveBeenCalledWith('ben', {
+        title: 'New message from Anna',
+        body: 'Open it to read and reply.',
+        url: '/messages?with=anna',
+        tag: 'message:anna',
+      });
+    });
+
+    it('rings again once an old conversation starts anew', async () => {
+      const old = { createdAt: minutesAgo(90), readAt: minutesAgo(80) };
+      expect(await ring(old, old)).toBe(1);
+    });
+
+    it('stays quiet while earlier ones wait, and while both are talking', async () => {
+      expect(await ring({ createdAt: minutesAgo(90), readAt: null }, null)).toBe(0);
+      expect(await ring({ createdAt: minutesAgo(90), readAt: minutesAgo(1) }, null)).toBe(0);
+      expect(await ring(null, { createdAt: minutesAgo(2), readAt: null })).toBe(0);
+    });
   });
 });

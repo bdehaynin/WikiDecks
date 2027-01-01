@@ -2,7 +2,8 @@
  * lib/server/friend-push.ts
  * ---------------------------------------------------------------------------
  * What a friend does, told on the player's own devices: a friend request and its yes,
- * a trade offer and its answer, a battle challenge. The bell shows the same news, but only to somebody who has the site open.
+ * a trade offer and its answer, a battle challenge, a message. The bell shows the same news, but only
+ * to somebody who has the site open.
  *
  * Each one goes out after the response, so nobody waits for a push service,
  * and only to real players: bots answer on the spot and have no device.
@@ -109,6 +110,48 @@ export async function pushTradeAnswer(tradeId: string): Promise<void> {
       body: accepted ? 'The swap is done.' : 'You can always send another offer.',
       url: '/trades?tab=history',
       tag: `trade-answer:${tradeId}`,
+    });
+  });
+}
+
+/** Somebody who read or wrote here this lately is still in the conversation. */
+const CHATTING_MS = 5 * 60_000;
+
+/**
+ * The first message of a conversation, to a player who is not in it: one ring for ten messages in a
+ * row, and none while both are talking. Their words stay out: a stranger may write too, and the
+ * phone may be locked.
+ */
+export async function pushMessage(message: {
+  id: string;
+  senderId: string;
+  receiverId: string;
+}): Promise<void> {
+  await afterResponse('friend-push/message', async () => {
+    const { id, senderId, receiverId } = message;
+    const latest = {
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true, readAt: true },
+    } as const;
+    const [before, answer, name] = await Promise.all([
+      prisma.directMessage.findFirst({
+        where: { senderId, receiverId, id: { not: id } },
+        ...latest,
+      }),
+      prisma.directMessage.findFirst({
+        where: { senderId: receiverId, receiverId: senderId },
+        ...latest,
+      }),
+      usernameOf(senderId),
+    ]);
+    const since = Date.now() - CHATTING_MS;
+    if (!name || (before && (!before.readAt || before.readAt.getTime() > since))) return;
+    if (answer && answer.createdAt.getTime() > since) return;
+    await sendWebPush(receiverId, {
+      title: `New message from ${name}`,
+      body: 'Open it to read and reply.',
+      url: `/messages?with=${senderId}`,
+      tag: `message:${senderId}`,
     });
   });
 }
