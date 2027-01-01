@@ -853,7 +853,7 @@ export function CardDetailsModal({
                               className="absolute inset-x-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-surface-border bg-surface-raised p-1 shadow-lg"
                             >
                               {tagSuggestions.map((tag) => (
-                                <li key={tag}>
+                                <li key={tag} role="presentation">
                                   <button
                                     type="button"
                                     role="option"

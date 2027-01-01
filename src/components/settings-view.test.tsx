@@ -56,7 +56,7 @@ describe('SettingsView', () => {
   it('puts the player settings before the shop', () => {
     render(<SettingsView />);
     const names = screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
-    expect(names.indexOf('Appearance and sound')).toBeLessThan(names.indexOf('WikiDecks PRO'));
+    expect(names.indexOf('Appearance and sound')).toBeLessThan(names.indexOf('Your PRO plan'));
   });
 
   it('keeps the danger zone heading on its own line above the delete button', () => {

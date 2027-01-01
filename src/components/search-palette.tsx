@@ -42,6 +42,9 @@ export function openSearchPalette(): void {
 
 const MAX_PER_SECTION = 5;
 
+/** The names of cards and sets hold spaces, which an id cannot. */
+const optionId = (index: number) => `search-palette-option-${index}`;
+
 type Suggestion =
   | { kind: 'player'; id: string; label: string; detail: string; match: PlayerSearchMatch }
   | { kind: 'card'; id: string; label: string; detail: string; card: PurchasedCard }
@@ -161,6 +164,11 @@ export function SearchPalette() {
     };
   }, [open, debounced]);
 
+  function moveTo(index: number) {
+    setActive(index);
+    document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   const suggestions: Suggestion[] = useMemo(() => {
     const players = people.map((match): Suggestion => ({
       kind: 'player',
@@ -215,16 +223,19 @@ export function SearchPalette() {
       setOpen(false);
       return;
     }
+    if (event.key === 'Tab') {
+      // The field is the window's only stop: Tab would reach the page behind.
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActive((index) => (suggestions.length === 0 ? 0 : (index + 1) % suggestions.length));
+      if (suggestions.length > 0) moveTo((active + 1) % suggestions.length);
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActive((index) =>
-        suggestions.length === 0 ? 0 : (index - 1 + suggestions.length) % suggestions.length,
-      );
+      if (suggestions.length > 0) moveTo((active - 1 + suggestions.length) % suggestions.length);
       return;
     }
     if (event.key === 'Enter') {
@@ -243,6 +254,7 @@ export function SearchPalette() {
   if (!open) return null;
 
   const showResults = debounced.length >= 2;
+  const listed = showResults && suggestions.length > 0;
 
   return (
     <div
@@ -266,9 +278,9 @@ export function SearchPalette() {
             onKeyDown={onInputKey}
             placeholder="Search cards, players, sets…"
             aria-label="Search cards, players and sets"
-            aria-expanded={showResults}
-            aria-controls="search-palette-list"
-            aria-activedescendant={suggestions[active] ? suggestions[active].id : undefined}
+            aria-expanded={listed}
+            aria-controls={listed ? 'search-palette-list' : undefined}
+            aria-activedescendant={listed && suggestions[active] ? optionId(active) : undefined}
             role="combobox"
             aria-autocomplete="list"
             className="w-full bg-transparent py-3.5 text-sm text-ink placeholder:text-ink-muted focus-visible:outline-none"
@@ -279,7 +291,7 @@ export function SearchPalette() {
         </div>
 
         {showResults ? (
-          suggestions.length > 0 ? (
+          listed ? (
             <ul
               id="search-palette-list"
               role="listbox"
@@ -289,74 +301,72 @@ export function SearchPalette() {
               {suggestions.map((suggestion, index) => (
                 <li
                   key={suggestion.id}
-                  id={suggestion.id}
+                  id={optionId(index)}
                   role="option"
                   aria-selected={index === active}
+                  // Keeps the focus in the field.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseMove={() => setActive(index)}
+                  onClick={() => go(suggestion)}
+                  className={cn(
+                    'flex cursor-pointer select-none items-center gap-3 rounded-xl px-3 py-2 transition-colors',
+                    index === active ? 'bg-black/5 dark:bg-white/10' : 'bg-transparent',
+                  )}
                 >
-                  <button
-                    type="button"
-                    onMouseEnter={() => setActive(index)}
-                    onClick={() => go(suggestion)}
-                    className={cn(
-                      'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors',
-                      index === active ? 'bg-black/5 dark:bg-white/10' : 'bg-transparent',
-                    )}
-                  >
-                    <span aria-hidden className="shrink-0">
-                      {suggestion.kind === 'player' ? (
+                  <span aria-hidden className="shrink-0">
+                    {suggestion.kind === 'player' ? (
+                      <UserAvatar
+                        username={suggestion.match.username}
+                        src={suggestion.match.avatar}
+                        avatarCard={suggestion.match.avatarCard}
+                        size={36}
+                        textClassName="text-sm"
+                      />
+                    ) : suggestion.kind === 'card' ? (
+                      <span
+                        className="block rounded-lg border-2"
+                        style={{ borderColor: RARITY_COLORS[suggestion.card.rarity].base }}
+                      >
                         <UserAvatar
-                          username={suggestion.match.username}
-                          src={suggestion.match.avatar}
-                          avatarCard={suggestion.match.avatarCard}
-                          size={36}
+                          username={suggestion.card.displayTitle}
+                          avatarCard={
+                            suggestion.card.imageUrl
+                              ? {
+                                  ...suggestion.card,
+                                  imageUrl: suggestion.card.imageUrl,
+                                  cardId: suggestion.card.id,
+                                  focalX: 50,
+                                  focalY: 30,
+                                }
+                              : null
+                          }
+                          size={32}
+                          roundedClass="rounded-md"
                           textClassName="text-sm"
                         />
-                      ) : suggestion.kind === 'card' ? (
-                        <span
-                          className="block rounded-lg border-2"
-                          style={{ borderColor: RARITY_COLORS[suggestion.card.rarity].base }}
-                        >
-                          <UserAvatar
-                            username={suggestion.card.displayTitle}
-                            avatarCard={
-                              suggestion.card.imageUrl
-                                ? {
-                                    ...suggestion.card,
-                                    imageUrl: suggestion.card.imageUrl,
-                                    cardId: suggestion.card.id,
-                                    focalX: 50,
-                                    focalY: 30,
-                                  }
-                                : null
-                            }
-                            size={32}
-                            roundedClass="rounded-md"
-                            textClassName="text-sm"
-                          />
-                        </span>
-                      ) : (
-                        <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface-sunken text-ink-muted">
-                          <BookOpen className="h-4 w-4" />
-                        </span>
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-ink">{suggestion.label}</span>
-                      <span
-                        className={cn(
-                          'block truncate text-xs',
-                          suggestion.kind === 'card'
-                            ? RARITY_TEXT[suggestion.card.rarity]
-                            : 'text-ink-muted',
-                        )}
-                      >
-                        {suggestion.detail}
                       </span>
+                    ) : (
+                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface-sunken text-ink-muted">
+                        <BookOpen className="h-4 w-4" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-ink">{suggestion.label}</span>
+                    <span
+                      className={cn(
+                        'block truncate text-xs',
+                        suggestion.kind === 'card'
+                          ? RARITY_TEXT[suggestion.card.rarity]
+                          : 'text-ink-muted',
+                      )}
+                    >
+                      {suggestion.detail}
                     </span>
-                    <span className="shrink-0 text-xs capitalize text-ink-muted">
-                      {suggestion.kind}
-                    </span>
-                  </button>
+                  </span>
+                  <span className="shrink-0 text-xs capitalize text-ink-muted">
+                    {suggestion.kind}
+                  </span>
                 </li>
               ))}
             </ul>

@@ -592,7 +592,7 @@ export function ProfileView({
 
           {/* --------------------------------------------------------- Completion */}
           <section className="panel space-y-2 p-4" aria-label="Collection completion">
-            <h3 className="text-sm font-semibold text-ink">Collection completion</h3>
+            <h2 className="text-sm font-semibold text-ink">Collection completion</h2>
             <div
               className="h-3 overflow-hidden rounded-full bg-surface-sunken"
               role="img"

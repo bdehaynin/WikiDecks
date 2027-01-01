@@ -407,7 +407,7 @@ function CardOfTheDay({
         ) : !failed ? (
           <div
             className="aspect-[5/7] w-full animate-pulse rounded-2xl border border-surface-border bg-surface-sunken"
-            aria-busy="true"
+            role="status"
             aria-label="Loading the card of the day"
           />
         ) : (

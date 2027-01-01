@@ -313,7 +313,7 @@ export function SettingsView() {
 
       <GroupHeading>PRO and WikiCoins</GroupHeading>
       {/* ------------------------------------------------------------ PRO hub */}
-      <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiDecks PRO">
+      <section className="panel space-y-4 p-5 sm:p-6" aria-label="Your PRO plan">
         {/* The card below carries the same title. */}
         {isPro || coins === null ? (
           <h2 className="flex items-center gap-2 font-semibold text-ink">

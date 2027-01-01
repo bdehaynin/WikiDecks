@@ -2735,7 +2735,7 @@ function MarketAnalyticsBody({
 
       {detail.recentSales.length ? (
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-ink">Recent sales</h3>
+          <h2 className="mb-2 text-sm font-semibold text-ink">Recent sales</h2>
           <ul className="grid border-t border-surface-border sm:grid-cols-2 sm:gap-x-8">
             {detail.recentSales.slice(0, 6).map((sale, index) => (
               <li
@@ -2820,7 +2820,7 @@ function PriceHistoryBlock({
   }
   return (
     <div className="panel p-4">
-      <h3 className="mb-3 text-sm font-semibold text-ink">Market data</h3>
+      <h2 className="mb-3 text-sm font-semibold text-ink">Market data</h2>
       <MarketInsights history={data} wide />
     </div>
   );
