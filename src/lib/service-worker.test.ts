@@ -13,6 +13,8 @@ function worker() {
       handlers.set(type, handler),
     skipWaiting: vi.fn(async () => {}),
     location: { origin },
+    // Not every browser can mark the app's icon.
+    navigator: {} as { setAppBadge?: () => Promise<void> },
     registration: { showNotification: vi.fn(async () => {}) },
     clients: {
       claim: vi.fn(async () => {}),
@@ -68,6 +70,15 @@ describe('notification service worker', () => {
       badge: '/icons/badge-96.png',
       data: { url: '/trades' },
     });
+  });
+
+  it('marks the icon of the installed app, and still shows the message when it cannot', async () => {
+    const { self, dispatch } = worker();
+    const setAppBadge = vi.fn(async () => Promise.reject(new Error('not allowed')));
+    self.navigator.setAppBadge = setAppBadge;
+    await dispatch('push', { data: { json: () => ({ title: 'Your turn' }) } });
+    expect(setAppBadge).toHaveBeenCalledOnce();
+    expect(self.registration.showNotification).toHaveBeenCalledOnce();
   });
 
   it('ignores malformed push payloads and replaces external destinations', async () => {

@@ -139,6 +139,10 @@ export async function GET(request: Request) {
             select: { id: true },
           });
 
+    const wallet =
+      sort === 'budget' && callerId && !mine && !lotId
+        ? await prisma.user.findUnique({ where: { id: callerId }, select: { coins: true } })
+        : null;
     const { ids: pageIds, hasMore } = lotId
       ? { ids: [lotId], hasMore: false }
       : await lotPage({
@@ -148,6 +152,7 @@ export async function GET(request: Request) {
           cardIds: answers,
           bestFirst: searchParams.get('sort') === 'best',
           priceRange,
+          ...(callerId && wallet ? { within: { playerId: callerId, coins: wallet.coins } } : {}),
           sort,
           offset,
           limit,

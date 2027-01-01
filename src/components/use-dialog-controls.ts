@@ -29,7 +29,7 @@ export function useDialogControls(panel: RefObject<HTMLElement | null>, onClose:
     const focusable = () =>
       Array.from(
         panel.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
         ) ?? [],
       );
     // A field that took the focus by itself (autoFocus) keeps it.

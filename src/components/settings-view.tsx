@@ -71,8 +71,9 @@ import { CoinBundleRows } from './store-offers';
 import { WikicoinIcon } from './wikicoin-icon';
 
 /** Loaded only for players with a PRO pack to open: it brings the whole pack opening with it. */
-const ProDailyPackPanel = dynamic(() =>
-  import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
+const ProDailyPackPanel = dynamic(
+  () => import('@/components/pro-daily-pack-panel').then((mod) => mod.ProDailyPackPanel),
+  { loading: () => null },
 );
 
 export function SettingsView() {

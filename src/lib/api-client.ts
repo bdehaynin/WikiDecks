@@ -1235,7 +1235,7 @@ export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'best';
+  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'budget' | 'best';
   q?: string;
   limit?: number;
   offset?: number;
@@ -1838,6 +1838,8 @@ export interface SetCardView {
   def: number;
   power: number;
   owned: boolean;
+  /** Missing, and another player is auctioning a copy right now. */
+  atAuction?: true;
   playable: boolean;
   /** With a search: its place among the answers, 0 for the best. */
   matchRank?: number;

@@ -28,6 +28,7 @@ import {
   ArrowUpDown,
   Award,
   Check,
+  Gavel,
   Heart,
   HeartOff,
   Layers,
@@ -110,11 +111,12 @@ function wikipediaUrl(wikiTitle: string): string {
   return wikipediaArticleUrl(wikiTitle);
 }
 
-/** The best answers to a search; otherwise owned first, then rarest to commonest, then by title. */
+/** The best answers to a search; otherwise owned first, then what is at auction, then rarest to commonest, then by title. */
 function sortSetCards(cards: SetCardView[]): SetCardView[] {
   return [...cards].sort((a, b) => {
     if (a.matchRank !== undefined && b.matchRank !== undefined) return a.matchRank - b.matchRank;
     if (a.owned !== b.owned) return a.owned ? -1 : 1;
+    if (a.atAuction !== b.atAuction) return a.atAuction ? -1 : 1;
     const rarityDelta =
       (b.rarity ? rarityRank(b.rarity) : -1) - (a.rarity ? rarityRank(a.rarity) : -1);
     if (rarityDelta !== 0) return rarityDelta;
@@ -892,6 +894,11 @@ export function CollectionSetCard({
               guest ? undefined : card.owned ? (
                 // Full colour already says it.
                 <span className="sr-only">Owned</span>
+              ) : card.atAuction ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
+                  <Gavel className="h-3 w-3" aria-hidden />
+                  At auction
+                </span>
               ) : (
                 <span className="rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-slate-100">
                   Missing

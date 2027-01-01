@@ -112,6 +112,7 @@ import { MarketplaceOutline } from './marketplace-outline';
 import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
 import { useKeptPlace } from './use-kept-place';
+import { WishFromSearch } from './wish-from-search';
 import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -338,7 +339,7 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
-type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest';
+type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest' | 'budget';
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
 /** What Back brings back (see `useKeptPlace`). */
@@ -1074,6 +1075,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       { value: 'recent', label: 'Recently listed', shortLabel: 'Recent' },
                       { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
                       { value: 'highest', label: 'Highest bid', shortLabel: 'Highest' },
+                      { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
                     ]}
                   />
                 </div>
@@ -1119,21 +1121,37 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </ul>
               ) : error ? (
                 <LoadError message={error} onRetry={refresh} />
-              ) : debouncedSearch.trim() || rarity ? (
+              ) : debouncedSearch.trim() || rarity || sort === 'budget' ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
-                  title="No auctions match"
+                  title={
+                    sort === 'budget'
+                      ? 'Nothing within your budget'
+                      : debouncedSearch.trim()
+                        ? 'Not at auction right now'
+                        : 'No auctions match'
+                  }
                   action={
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      onClick={() => {
-                        setSearch('');
-                        setRarity(null);
-                      }}
-                    >
-                      Clear filters
-                    </button>
+                    <div className="space-y-4">
+                      {debouncedSearch.trim() && sort !== 'budget' && playerId ? (
+                        <WishFromSearch
+                          query={debouncedSearch.trim()}
+                          rarity={rarity}
+                          playerId={playerId}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => {
+                          setSearch('');
+                          setRarity(null);
+                          if (sort === 'budget') setBoardSort('ending');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    </div>
                   }
                 />
               ) : (

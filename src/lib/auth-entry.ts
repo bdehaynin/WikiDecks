@@ -36,26 +36,28 @@ export const SIGN_IN_UNAVAILABLE = 'SIGN_IN_UNAVAILABLE';
 const INVITE_LINES = {
   guild: 'You are invited to a guild on WikiDecks',
   battle: 'You are invited to a group battle on WikiDecks',
+  friend: 'A friend invited you to WikiDecks',
   profile: 'A player shared their profile on WikiDecks',
 };
+
+/** What a link another player sent is for, or null. Also its title where it is pasted in a chat. */
+export function inviteTitle(callbackUrl: string | null): string | null {
+  if (!callbackUrl) return null;
+  const [path = '', query = ''] = callbackUrl.split('?');
+  const asked = new URLSearchParams(query);
+  if (path === '/guilds' && asked.has('invite')) return INVITE_LINES.guild;
+  if (/^\/battle\/group\/\w+$/.test(path)) return INVITE_LINES.battle;
+  if (path !== '/profile' || !asked.has('userId')) return null;
+  return asked.has('invite') ? INVITE_LINES.friend : INVITE_LINES.profile;
+}
 
 /**
  * What to tell someone who arrives from a link another player sent, or null.
  * They are often new, and on a phone they see the form before the headline.
  */
 export function inviteLine(callbackUrl: string | null): string | null {
-  if (!callbackUrl) return null;
-  const [path = '', query = ''] = callbackUrl.split('?');
-  const asked = new URLSearchParams(query);
-  const kind =
-    path === '/guilds' && asked.has('invite')
-      ? 'guild'
-      : /^\/battle\/group\/\w+$/.test(path)
-        ? 'battle'
-        : path === '/profile' && asked.has('userId')
-          ? 'profile'
-          : null;
-  return kind && `${INVITE_LINES[kind]}, the card game made from Wikipedia. Start with 10 packs.`;
+  const title = inviteTitle(callbackUrl);
+  return title && `${title}, the card game made from Wikipedia. Start with 10 packs.`;
 }
 
 const PAGE_LINES: Record<string, string> = {

@@ -52,6 +52,9 @@ import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 
+/** A long list would push the week's news far down a phone. Who is online comes first. */
+const FRIENDS_SHOWN_FIRST = 10;
+
 const EMPTY_NEXT_CURSORS: Record<FriendListKind, string | null> = {
   friends: null,
   incoming: null,
@@ -72,6 +75,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   // The lists as last seen, while they are read again.
   const playerId = session?.user?.id;
   const [seen] = useState(() => lastAnswer<SeenFriends>('friends', playerId));
+  const [showAllFriends, setShowAllFriends] = useState(false);
   const [friends, setFriends] = useState<FriendView[]>(seen?.friends ?? []);
   const [incoming, setIncoming] = useState<FriendRequestView[]>(seen?.incoming ?? []);
   const [outgoing, setOutgoing] = useState<FriendRequestView[]>(seen?.outgoing ?? []);
@@ -486,68 +490,76 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
             </div>
             {friends.length > 0 ? (
               <ul className="divide-y divide-surface-border last:-mb-2">
-                {friends.map((friend) => (
-                  <li key={friend.friendshipId} className="flex items-center gap-2 py-2.5 sm:gap-3">
-                    <Link
-                      prefetch={false}
-                      href={`/profile?userId=${friend.userId}`}
-                      title={`View ${friend.username}'s profile`}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                {(showAllFriends ? friends : friends.slice(0, FRIENDS_SHOWN_FIRST)).map(
+                  (friend) => (
+                    <li
+                      key={friend.friendshipId}
+                      className="flex items-center gap-2 py-2.5 sm:gap-3"
                     >
-                      <span className="relative shrink-0">
-                        <UserAvatar
-                          username={friend.username}
-                          src={friend.avatar}
-                          avatarCard={friend.avatarCard}
-                        />
+                      <Link
+                        prefetch={false}
+                        href={`/profile?userId=${friend.userId}`}
+                        title={`View ${friend.username}'s profile`}
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                      >
+                        <span className="relative shrink-0">
+                          <UserAvatar
+                            username={friend.username}
+                            src={friend.avatar}
+                            avatarCard={friend.avatarCard}
+                          />
+                          <span
+                            aria-label={friend.online ? 'Online' : 'Offline'}
+                            title={friend.online ? 'Online' : 'Offline'}
+                            className={cn(
+                              'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-raised',
+                              friend.online ? 'bg-green-500' : 'bg-slate-400 dark:bg-slate-600',
+                            )}
+                          />
+                        </span>
                         <span
-                          aria-label={friend.online ? 'Online' : 'Offline'}
-                          title={friend.online ? 'Online' : 'Offline'}
-                          className={cn(
-                            'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface-raised',
-                            friend.online ? 'bg-green-500' : 'bg-slate-400 dark:bg-slate-600',
-                          )}
-                        />
-                      </span>
-                      <span
-                        translate="no"
-                        className="line-clamp-2 min-w-0 flex-1 break-all text-sm text-ink-body hover:text-ink"
-                      >
-                        {friend.username}
-                      </span>
-                    </Link>
-                    {/* Icons alone on phones, so a friend takes one line. */}
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Link
-                        prefetch={false}
-                        href={`/battle?friend=${encodeURIComponent(friend.username)}`}
-                        aria-label={`Battle ${friend.username}`}
-                        className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
-                      >
-                        <Swords className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
-                        <span className="max-sm:hidden">Battle</span>
+                          translate="no"
+                          className="line-clamp-2 min-w-0 flex-1 break-all text-sm text-ink-body hover:text-ink"
+                        >
+                          {friend.username}
+                        </span>
                       </Link>
-                      <Link
-                        prefetch={false}
-                        href={`/messages?with=${friend.userId}`}
-                        aria-label={`Message ${friend.username}`}
-                        className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
-                        <span className="max-sm:hidden">Message</span>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => setUnfriending(friend)}
-                        className="tap-area relative shrink-0 rounded-lg p-1.5 text-ink-muted transition-colors hover:text-red-300"
-                        title={`Unfriend ${friend.username}`}
-                        aria-label={`Unfriend ${friend.username}`}
-                      >
-                        <X className="h-4 w-4" aria-hidden />
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                      {/* Icons alone on phones, so a friend takes one line. */}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Link
+                          prefetch={false}
+                          href={`/battle?friend=${encodeURIComponent(friend.username)}`}
+                          aria-label={`Battle ${friend.username}`}
+                          className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
+                        >
+                          <Swords className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
+                          <span className="max-sm:hidden">Battle</span>
+                        </Link>
+                        <Link
+                          prefetch={false}
+                          href={`/messages?with=${friend.userId}`}
+                          aria-label={`Message ${friend.username}`}
+                          className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5"
+                        >
+                          <MessageCircle
+                            className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4"
+                            aria-hidden
+                          />
+                          <span className="max-sm:hidden">Message</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setUnfriending(friend)}
+                          className="tap-area relative shrink-0 rounded-lg p-1.5 text-ink-muted transition-colors hover:text-red-300"
+                          title={`Unfriend ${friend.username}`}
+                          aria-label={`Unfriend ${friend.username}`}
+                        >
+                          <X className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             ) : (
               <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
@@ -561,7 +573,16 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                 <InviteFriendButton userId={session.user.id} code={inviteCode} primary />
               </div>
             )}
-            {nextCursors.friends ? (
+            {!showAllFriends && friends.length > FRIENDS_SHOWN_FIRST ? (
+              <button
+                type="button"
+                onClick={() => setShowAllFriends(true)}
+                className="btn-ghost w-full text-sm"
+              >
+                Show {friends.length - FRIENDS_SHOWN_FIRST}
+                {nextCursors.friends ? '+' : ''} more
+              </button>
+            ) : nextCursors.friends ? (
               <LoadMoreButton
                 loading={loadingMore === 'friends'}
                 onClick={() => void loadMore('friends')}

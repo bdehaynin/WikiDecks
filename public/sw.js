@@ -29,6 +29,8 @@ self.addEventListener('push', (event) => {
     return;
   }
   if (!message || typeof message.title !== 'string') return;
+  // A mark on the installed app's icon; the bell puts the exact number there once it opens.
+  if (self.navigator.setAppBadge) event.waitUntil(self.navigator.setAppBadge().catch(() => {}));
   event.waitUntil(
     self.registration.showNotification(message.title, {
       body: message.body,

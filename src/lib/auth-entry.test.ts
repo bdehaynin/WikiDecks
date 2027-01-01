@@ -19,6 +19,7 @@ it('recognises the links players send to friends', () => {
   expect(inviteLine('/guilds?invite=abc')).toContain('invited to a guild');
   expect(inviteLine('/battle/group/P7APGC')).toContain('invited to a group battle');
   expect(inviteLine('/profile?userId=abc')).toContain('shared their profile');
+  expect(inviteLine('/profile?userId=abc&invite=x1')).toContain('A friend invited you');
   for (const path of [null, '/', '/guilds', '/battle', '/battle/abc', '/profile', '/trades?a=b']) {
     expect(inviteLine(path)).toBeNull();
   }

@@ -22,12 +22,13 @@ import { RarityLabel } from './rarity-badge';
 import { useToast } from './toast-provider';
 import { usePictureFailed } from './use-picture-failed';
 
-const OwnedCardPicker = dynamic(() =>
-  import('./owned-card-picker').then((module) => module.OwnedCardPicker),
+const OwnedCardPicker = dynamic(
+  () => import('./owned-card-picker').then((module) => module.OwnedCardPicker),
+  { loading: () => null },
 );
 
 /** The card a message shows; its details open in the catalog. */
-export function ChatCardTile({ card }: { card: ChatCard }) {
+export function ChatCardTile({ card, className }: { card: ChatCard; className?: string }) {
   const [blur] = useArtworkBlur();
   const [words] = useBlockedWords();
   const blurred = blur && (card.isSensitive || matchesBlockedWords(words, card.displayTitle));
@@ -36,7 +37,10 @@ export function ChatCardTile({ card }: { card: ChatCard }) {
     <Link
       prefetch={false}
       href={catalogCardHref(card)}
-      className="block w-44 max-w-full overflow-hidden rounded-xl border border-surface-border bg-surface-raised text-left transition-colors hover:border-blue-500"
+      className={cn(
+        'block w-44 max-w-full overflow-hidden rounded-xl border border-surface-border bg-surface-raised text-left transition-colors hover:border-blue-500',
+        className,
+      )}
     >
       <span className="block h-28 overflow-hidden">
         {card.imageUrl && !failed ? (

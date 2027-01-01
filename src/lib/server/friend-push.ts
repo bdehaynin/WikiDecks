@@ -2,7 +2,8 @@
  * lib/server/friend-push.ts
  * ---------------------------------------------------------------------------
  * What a friend does, told on the player's own devices: a friend request and its yes,
- * a trade offer and its answer, a battle challenge, a message. The bell shows the same news, but only
+ * a trade offer and its answer, a battle challenge, a message, and what a guild does for one of
+ * its players. The bell shows the same news, but only
  * to somebody who has the site open.
  *
  * Each one goes out after the response, so nobody waits for a push service,
@@ -57,6 +58,59 @@ export async function pushFriendAccepted(accepterId: string, requesterId: string
       body: 'You can now trade, chat and battle together.',
       url: '/friends',
       tag: `friend-accepted:${accepterId}`,
+    });
+  });
+}
+
+async function guildNameOf(memberId: string): Promise<string | null> {
+  const member = await prisma.guildMember.findUnique({
+    where: { userId: memberId },
+    select: { guild: { select: { name: true } } },
+  });
+  return member?.guild.name ?? null;
+}
+
+export async function pushGuildInvite(fromId: string, toId: string): Promise<void> {
+  await afterResponse('friend-push/guild-invite', async () => {
+    const [name, guild] = await Promise.all([usernameOf(fromId), guildNameOf(fromId)]);
+    if (!name || !guild) return;
+    await sendWebPush(toId, {
+      title: `${name} invited you to a guild`,
+      body: `Join ${guild} to fill the weekly chests and gift cards together.`,
+      url: '/guilds',
+      tag: `guild-invite:${fromId}`,
+    });
+  });
+}
+
+/** The leader handed the guild over. */
+export async function pushGuildLead(fromId: string, toId: string): Promise<void> {
+  await afterResponse('friend-push/guild-lead', async () => {
+    const [name, guild] = await Promise.all([usernameOf(fromId), guildNameOf(toId)]);
+    if (!name || !guild) return;
+    await sendWebPush(toId, {
+      title: `You now lead ${guild}`,
+      body: `${name} handed the guild over to you.`,
+      url: '/guilds',
+      tag: 'guild-lead',
+    });
+  });
+}
+
+/** A card from the guild wishlist reached the player who wanted it. */
+export async function pushGuildGift(
+  giverId: string,
+  receiverId: string,
+  displayTitle: string,
+): Promise<void> {
+  await afterResponse('friend-push/guild-gift', async () => {
+    const name = await usernameOf(giverId);
+    if (!name) return;
+    await sendWebPush(receiverId, {
+      title: `${name} gave you ${displayTitle}`,
+      body: 'It was on your guild wishlist, and it is now in your collection.',
+      url: '/collection',
+      tag: `guild-gift:${giverId}`,
     });
   });
 }

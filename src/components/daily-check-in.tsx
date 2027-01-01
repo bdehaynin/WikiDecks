@@ -261,8 +261,8 @@ type MarketState =
 
 /**
  * Whether the card of the day is up for auction right now. When nobody sells
- * it, a market link would only open "No auctions match", so the panel offers
- * the wishlist instead: wishlisted cards alert the player when one is listed.
+ * it, a market link would only open "Not at auction right now", so the panel
+ * offers the wishlist instead: wishlisted cards alert the player when one is listed.
  */
 function useMarketOrWishlist(face: DisplayCard | null): MarketState {
   const [listed, setListed] = useState<boolean | null>(null);

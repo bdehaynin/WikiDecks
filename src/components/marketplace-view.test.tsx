@@ -89,6 +89,18 @@ vi.mock('@/lib/api-client', () => {
       acquiredAt: null,
       degraded: [],
     }),
+    getCatalogue: vi.fn(async () => ({
+      cards: [
+        {
+          id: 'c-ada',
+          displayTitle: 'Ada Lovelace',
+          rarity: 'RARE',
+          imageUrl: null,
+          isSensitive: false,
+        },
+      ],
+    })),
+    listWishlist: vi.fn(async () => ({ cards: [] })),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
     getMarketStats: vi.fn(),
@@ -208,6 +220,17 @@ describe('MarketplaceView tabs', () => {
     await waitFor(() =>
       expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ q: 'Ada Lovelace' })),
     );
+  });
+
+  it('offers to wish for a card that nobody is selling', async () => {
+    vi.mocked(listAuctions).mockResolvedValue({ auctions: [], hasMore: false } as never);
+    render(<MarketplaceView initialSearch="Ada Lovelace" />);
+    expect(await screen.findByText('Not at auction right now')).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: 'Add Ada Lovelace to your wishlist' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('No auctions right now')).toBeTruthy();
   });
 
   it('asks to close lots only when the board says some are due', async () => {

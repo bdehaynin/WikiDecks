@@ -208,19 +208,22 @@ export async function friendsOf(userId: string, cursor?: string | null): Promise
   const now = Date.now();
   const pageRows = rows.slice(0, FRIEND_LIST_PAGE_SIZE);
   return {
-    friends: withRelated(pageRows, 'requester', 'addressee').map((row) => {
-      const other = row.requesterId === userId ? row.addressee : row.requester;
-      const seenAt = other.lastSeenAt?.getTime() ?? 0;
-      return {
-        friendshipId: row.id,
-        userId: other.id,
-        username: other.username,
-        avatar: other.avatar,
-        avatarCard: toAvatarCardView(other),
-        lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
-        online: now - seenAt < ONLINE_WINDOW_MS,
-      };
-    }),
+    // Who is here now first, then who was here last.
+    friends: withRelated(pageRows, 'requester', 'addressee')
+      .map((row) => {
+        const other = row.requesterId === userId ? row.addressee : row.requester;
+        const seenAt = other.lastSeenAt?.getTime() ?? 0;
+        return {
+          friendshipId: row.id,
+          userId: other.id,
+          username: other.username,
+          avatar: other.avatar,
+          avatarCard: toAvatarCardView(other),
+          lastSeenAt: other.lastSeenAt?.toISOString() ?? null,
+          online: now - seenAt < ONLINE_WINDOW_MS,
+        };
+      })
+      .sort((a, b) => (b.lastSeenAt ?? '').localeCompare(a.lastSeenAt ?? '')),
     nextCursor: rows.length > FRIEND_LIST_PAGE_SIZE ? (pageRows.at(-1)?.id ?? null) : null,
   };
 }
