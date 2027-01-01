@@ -530,6 +530,37 @@ describe('battle player experience', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/battle/group/NEXT22'));
     expect(updateParty).toHaveBeenLastCalledWith('NEXT22', { action: 'join' });
   });
+  it('lets the host remove a player from the waiting room, after asking', async () => {
+    party.phase = 'lobby';
+    const { unmount } = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('Gamma');
+    // Beta is not the host.
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    unmount();
+    const hosting = () => ({ ...partyView(), hostId: 'b' });
+    vi.mocked(readParty).mockImplementation(async () => hosting());
+    vi.mocked(updateParty).mockImplementation(async () => {
+      party.players = party.players.filter((p) => p.id !== 'c');
+      return hosting();
+    });
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Gamma' }));
+    expect(screen.queryByRole('button', { name: 'Remove Beta' })).toBeNull();
+    expect(updateParty).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByText('Gamma')).toBeNull());
+    expect(updateParty).toHaveBeenCalledWith('ABC234', { action: 'remove', playerId: 'c' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('tells a removed player so, with no way back in', async () => {
+    party.phase = 'lobby';
+    party.players = party.players.filter((p) => p.id !== 'b');
+    party.removed = ['b'];
+    render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('The host removed you from this group.');
+    expect(screen.queryByRole('button', { name: 'Join group' })).toBeNull();
+    expect(screen.queryByText('Waiting room')).toBeNull();
+  });
   it('closes the card chooser when the group game starts, so the timed question is in view', async () => {
     party.phase = 'lobby';
     const hosting = () => ({ ...partyView(), hostId: 'b' });

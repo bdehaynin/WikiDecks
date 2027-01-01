@@ -5,7 +5,18 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Check, Copy, Crown, QrCode, Share2, Trophy, Swords, UserPlus, Users } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Crown,
+  QrCode,
+  Share2,
+  Trophy,
+  Swords,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
@@ -18,6 +29,7 @@ import {
 } from '@/components/wiki-battle-shared';
 import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
@@ -72,6 +84,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   const [inviting, setInviting] = useState(false);
   const [invited, setInvited] = useState<Record<string, string>>({});
   const [scanning, setScanning] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; username: string } | null>(null);
   const [guildTold, setGuildTold] = useState(false);
   const [pace, setPace] = useState(2000);
   const [opening, setOpening] = useState(false);
@@ -87,7 +100,7 @@ export function WikiBattleParty({ code }: { code: string }) {
       setPace(playing && view.players.length > CROWD ? 4000 : 2000);
     }
     const over = endedAt.current !== null && Date.now() - endedAt.current > NEXT_GAME_WAIT_MS;
-    if (view.phase === 'cancelled' || view.next || over) setLive(false);
+    if (view.phase === 'cancelled' || view.next || view.removed || over) setLive(false);
     return view;
   }, [code]);
   const { view, busy, error, missing, act, load } = useBattleResource(
@@ -115,7 +128,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);
   const waiting = view?.phase === 'lobby';
-  const playing = view?.phase === 'question' || view?.phase === 'reveal';
+  const playing = live && (view?.phase === 'question' || view?.phase === 'reveal');
   useKeepAwake(me && waiting ? 'lobby' : playing ? 'game' : null, LOBBY_WAIT_MS);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
@@ -241,7 +254,16 @@ export function WikiBattleParty({ code }: { code: string }) {
             ? `The game is over. Your place: ${view.ranking.find((p) => p.id === userId)?.rank} of ${view.players.length}, with ${formatCount(me.score, 'point')}.`
             : ''}
         </p>
-        {view ? (
+        {view?.removed && view.phase !== 'cancelled' ? (
+          <section className="panel space-y-4 p-8 text-center">
+            <p role="status" className="text-ink-muted">
+              The host removed you from this group.
+            </p>
+            <Link href="/battle" className="btn-primary">
+              Back to battles
+            </Link>
+          </section>
+        ) : view ? (
           <>
             {view.phase === 'lobby' ? (
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -297,6 +319,15 @@ export function WikiBattleParty({ code }: { code: string }) {
                                 className="h-4 w-4 text-amber-700 dark:text-amber-300"
                                 aria-label="Host"
                               />
+                            ) : isHost ? (
+                              <button
+                                type="button"
+                                className="btn-ghost -my-1 -mr-1 min-h-10 min-w-10 shrink-0 !p-2"
+                                aria-label={`Remove ${p.username}`}
+                                onClick={() => setRemoving(p)}
+                              >
+                                <X className="h-4 w-4" aria-hidden />
+                              </button>
                             ) : null}
                           </li>
                         ))}
@@ -400,9 +431,14 @@ export function WikiBattleParty({ code }: { code: string }) {
               />
             ) : null}
             {view.phase === 'cancelled' ? (
-              <p role="status" className="panel p-8 text-center text-ink-muted">
-                Group closed or expired.
-              </p>
+              <section className="panel space-y-4 p-8 text-center">
+                <p role="status" className="text-ink-muted">
+                  Group closed or expired.
+                </p>
+                <Link href="/battle" className="btn-primary">
+                  Back to battles
+                </Link>
+              </section>
             ) : null}
             {view.phase === 'finished' || (me && view.phase !== 'lobby') ? (
               <section className="panel space-y-4 p-6">
@@ -543,6 +579,21 @@ export function WikiBattleParty({ code }: { code: string }) {
             onPick={(friend) => void inviteFriend(friend)}
             above={<GuildInvite code={code} sent={guildTold} onSent={setGuildTold} />}
           />
+        ) : null}
+        {removing && isHost && view?.phase === 'lobby' ? (
+          <ConfirmDialog
+            title={`Remove ${removing.username}?`}
+            confirmLabel="Remove"
+            danger
+            busy={busy}
+            onCancel={() => setRemoving(null)}
+            onConfirm={() => {
+              setRemoving(null);
+              void mutate({ action: 'remove', playerId: removing.id });
+            }}
+          >
+            They cannot come back to this group.
+          </ConfirmDialog>
         ) : null}
         {/* The host can start while a card is being chosen: the questions are timed. */}
         {picker && view?.phase === 'lobby' ? (

@@ -26,6 +26,7 @@ export const partyCodeSchema = z
 
 export const partyActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['join', 'leave', 'start']) }),
+  z.object({ action: z.literal('remove'), playerId: z.string().min(1).max(128) }),
   z.object({ action: z.literal('propose'), cardId: z.string().min(1).max(128) }),
   z.object({
     action: z.literal('answer'),

@@ -182,6 +182,8 @@ export interface PartyState {
   answers: Record<string, number>;
   /** Its host deleted their account: it does not count as a group its new owner created. */
   inherited?: boolean;
+  /** Players the host removed from the waiting room: they cannot come back, next games included. */
+  removed?: string[];
   /** The group its players made with "Play again", and who pressed it first. */
   next?: { code: string; by: string };
   reveal: {
@@ -604,6 +606,8 @@ export function publicParty(state: PartyState, viewerId: string) {
             explanation: quiz.explanation ?? null,
           }))
         : [],
+    /** The host removed the player who looks. */
+    removed: state.removed?.includes(viewerId) ?? false,
     myAnswer: state.answers[viewerId] ?? null,
     answersIn: Object.keys(state.answers).length,
     reveal: state.phase === 'reveal' && mine ? state.reveal : null,

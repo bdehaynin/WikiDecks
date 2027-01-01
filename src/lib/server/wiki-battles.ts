@@ -158,11 +158,14 @@ async function visibleParty(
   );
   await applyContentPreferences(tx, viewerId, cards);
   const latest = state.next ? await latestGame(tx, state.next) : null;
+  const welcome = !(latest?.state as unknown as PartyState | undefined)?.removed?.includes(
+    viewerId,
+  );
   return {
     ...view,
     photos: await partyPhotos(tx, state),
     /** The same players are gathering for another game; who came too late for this one can join. */
-    next: latest && isOpenLobby(latest) ? { code: latest.code, by: latest.by } : null,
+    next: latest && welcome && isOpenLobby(latest) ? { code: latest.code, by: latest.by } : null,
   };
 }
 
@@ -1507,6 +1510,7 @@ async function openParty(hostId: string, after?: string): Promise<{ code: string
       endsAt: null,
       answers: {},
       reveal: null,
+      removed: previousState?.removed,
     };
     for (let i = 0; i < 8; i += 1) {
       const code = partyCode(random);
@@ -1540,8 +1544,11 @@ async function openParty(hostId: string, after?: string): Promise<{ code: string
   return party;
 }
 
+const REMOVED_FROM_GROUP = 'The host removed you from this group.';
+
 export type PartyAction =
   | { action: 'read' | 'join' | 'leave' | 'start' }
+  | { action: 'remove'; playerId: string }
   | { action: 'propose'; cardId: string }
   | { action: 'answer'; index: number; answer: number };
 
@@ -1624,6 +1631,7 @@ export async function partyAction(
       const me = state.players.find((p) => p.id === viewerId);
       if (input.action !== 'read') {
         if (input.action === 'join') {
+          requireRule(!state.removed?.includes(viewerId), REMOVED_FROM_GROUP, 403);
           requireRule(state.phase === 'lobby', 'This group has already started.');
           if (!me) {
             requireRule(state.players.length < PARTY_MAX, 'This group is full (300 players).');
@@ -1639,6 +1647,15 @@ export async function partyAction(
             else if (hostId === viewerId) {
               hostId = state.players[0]!.id;
               state.hostSeenAt = now;
+            }
+          } else if (input.action === 'remove') {
+            requireRule(viewerId === hostId, 'Only the host can remove a player.', 403);
+            requireRule(state.phase === 'lobby', 'This group has already started.');
+            requireRule(input.playerId !== viewerId, 'You are the host of this group.');
+            // Pressed twice, or they left a moment earlier: nobody is kept out by surprise.
+            if (state.players.some((p) => p.id === input.playerId)) {
+              state.players = state.players.filter((p) => p.id !== input.playerId);
+              state.removed = [...(state.removed ?? []), input.playerId];
             }
           } else if (input.action === 'propose') {
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');

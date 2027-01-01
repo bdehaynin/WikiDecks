@@ -83,6 +83,32 @@ describe.skipIf(!process.env.BATTLES_TEST_DATABASE_URL)('another game with the s
     await expect(playAgain(code, ann)).rejects.toThrow('already started');
   });
 
+  it('lets the host, and nobody else, keep a player out of the group and its next games', async () => {
+    const { code: room } = await playAgain(code, bob);
+    for (const id of [ann, cat, outsider]) await partyAction(room, id, { action: 'join' });
+    const remove = (by: string, playerId: string) =>
+      partyAction(room, by, { action: 'remove', playerId });
+    await expect(remove(ann, outsider)).rejects.toThrow('Only the host');
+    await expect(remove(bob, bob)).rejects.toThrow('You are the host');
+    await Promise.all([remove(bob, outsider), remove(bob, outsider)]);
+    expect((await game(room)).memberIds).toEqual([bob, ann, cat]);
+    await expect(partyAction(room, outsider, { action: 'join' })).rejects.toThrow('removed you');
+    expect(await partyAction(room, outsider, { action: 'read' })).toMatchObject({ removed: true });
+    expect(await partyAction(room, ann, { action: 'read' })).toMatchObject({ removed: false });
+    // Not even through the game before, whose page shows the way to the next one.
+    expect((await partyAction(code, outsider, { action: 'read' })).next).toBeNull();
+    expect((await partyAction(code, ann, { action: 'read' })).next).not.toBeNull();
+    // Gone before the host pressed: they may come back.
+    await partyAction(room, cat, { action: 'leave' });
+    await remove(bob, cat);
+    await partyAction(room, cat, { action: 'join' });
+    await setStatus(room, 'question');
+    await expect(remove(bob, cat)).rejects.toThrow('already started');
+    await setStatus(room, 'finished');
+    const later = await playAgain(room, bob);
+    await expect(partyAction(later.code, outsider, { action: 'join' })).rejects.toThrow('removed');
+  });
+
   it('follows the group to its latest game', async () => {
     const second = await playAgain(code, ann);
     await playAgain(code, bob);
