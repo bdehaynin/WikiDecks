@@ -76,6 +76,12 @@ describe('middleware, signed out', () => {
     expect(location.searchParams.get('callbackUrl')).toBe('/guilds?invite=abc');
   });
 
+  it('lets a friend with the link into a group battle, and into no other battle', async () => {
+    expect(locationOf(await middleware(request('/battle/group/P7APGC')))).toBe('');
+    for (const path of ['/battle', '/battle/group', '/battle/b1', '/battle/group/P7APGC/x'])
+      expect((await middleware(request(path))).status).toBe(307);
+  });
+
   it('keeps the query string of a shared link', async () => {
     const response = await middleware(request('/profile/alice?tab=decks'));
     const location = new URL(locationOf(response));

@@ -30,8 +30,12 @@ import {
 
 const notify = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
+const session = vi.hoisted(() => ({ guest: false }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ status: 'authenticated', data: { user: { id: 'b' } } }),
+  useSession: () =>
+    session.guest
+      ? { status: 'unauthenticated', data: null }
+      : { status: 'authenticated', data: { user: { id: 'b' } } },
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/components/toast-provider', () => ({ useToast: () => ({ notify }) }));
@@ -529,6 +533,98 @@ describe('battle player experience', () => {
     fireEvent.click(screen.getByRole('button', { name: "Join Ada's next game" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/battle/group/NEXT22'));
     expect(updateParty).toHaveBeenLastCalledWith('NEXT22', { action: 'join' });
+  });
+  describe('opened without an account', () => {
+    const anna = { id: 'guest-1', username: 'Anna (guest)', card: null, score: 0 };
+    const asGuest = (seated: boolean) => {
+      const view = partyView();
+      const players = [...view.players.filter((p) => p.id !== 'b'), ...(seated ? [anna] : [])];
+      return {
+        ...view,
+        you: seated ? anna.id : 'guest-visitor',
+        players,
+        ranking: players.map((p) => ({ ...p, rank: 1 })),
+        question: seated ? view.question : null,
+      } as never;
+    };
+    beforeEach(() => void (session.guest = true));
+    afterEach(() => void (session.guest = false));
+
+    it('asks for a name, and nothing else, to join', async () => {
+      party.phase = 'lobby';
+      vi.mocked(readParty).mockImplementation(async () => asGuest(false));
+      vi.mocked(updateParty).mockImplementation(async () => asGuest(true));
+      render(<WikiBattleParty code="ABC234" />);
+      const name = await screen.findByLabelText('Your name');
+      vi.mocked(updateParty).mockClear();
+      fireEvent.change(name, { target: { value: 'A' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Join group' }));
+      expect(screen.getByRole('alert').textContent).toContain('3 to 24');
+      expect(updateParty).not.toHaveBeenCalled();
+      expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toContain(
+        encodeURIComponent('/battle/group/ABC234'),
+      );
+      fireEvent.change(name, { target: { value: ' Anna ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Join group' }));
+      expect(updateParty).toHaveBeenCalledExactlyOnceWith('ABC234', {
+        action: 'join',
+        name: 'Anna',
+      });
+      await screen.findByText(/\(you\)/);
+      // What needs cards or friends is not offered.
+      expect(screen.queryByRole('button', { name: /Propose|Invite|Start|Remove/ })).toBeNull();
+      expect(screen.queryByRole('link', { name: /battles/ })).toBeNull();
+    });
+
+    it('lets them answer', async () => {
+      party.phase = 'question';
+      vi.mocked(readParty).mockImplementation(async () => asGuest(true));
+      vi.mocked(updateParty).mockImplementation(async () => asGuest(true));
+      render(<WikiBattleParty code="ABC234" />);
+      await screen.findByText(/Question 1\/1/);
+      vi.mocked(updateParty).mockClear();
+      const option = party.questions[0]!.quiz.options[0];
+      const button = screen.getByRole('button', { name: new RegExp(`A.*${option}`) });
+      await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(button);
+      expect(updateParty).toHaveBeenCalledWith('ABC234', expect.objectContaining({ index: 0 }));
+    });
+
+    it('ends on a free pack, then on the next game once a player opens it', async () => {
+      party.phase = 'finished';
+      vi.mocked(listFriends).mockClear();
+      vi.mocked(readParty).mockImplementation(async () => asGuest(true));
+      const { unmount } = render(<WikiBattleParty code="ABC234" />);
+      const pack = await screen.findByRole('link', { name: 'Open a free pack' });
+      expect(pack.getAttribute('href')).toBe('/first-pack');
+      expect(screen.queryByRole('button', { name: /Play again|Add friend/ })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Gamma' })).toBeNull();
+      expect(listFriends).not.toHaveBeenCalled();
+      unmount();
+      vi.mocked(readParty).mockImplementation(
+        async () =>
+          ({ ...(asGuest(true) as object), next: { code: 'NEXT22', by: 'Ada' } }) as never,
+      );
+      vi.mocked(updateParty).mockResolvedValueOnce(asGuest(true));
+      push.mockClear();
+      render(<WikiBattleParty code="ABC234" />);
+      fireEvent.click(await screen.findByRole('button', { name: "Join Ada's next game" }));
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/battle/group/NEXT22'));
+      expect(updateParty).toHaveBeenLastCalledWith('NEXT22', { action: 'join', name: 'Anna' });
+    });
+
+    it('is told apart from players, who cannot befriend them', async () => {
+      session.guest = false;
+      party.phase = 'finished';
+      vi.mocked(readParty).mockImplementation(async () => {
+        const view = partyView();
+        return { ...view, ranking: [...view.ranking, { ...anna, rank: 3 }] } as never;
+      });
+      render(<WikiBattleParty code="ABC234" />);
+      await screen.findByText('Anna (guest)');
+      expect(screen.queryByRole('link', { name: 'Anna (guest)' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add friend: Anna (guest)' })).toBeNull();
+    });
   });
   it('lets the host remove a player from the waiting room, after asking', async () => {
     party.phase = 'lobby';

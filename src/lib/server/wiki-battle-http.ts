@@ -25,7 +25,9 @@ export const partyCodeSchema = z
   .regex(/^[A-Z2-9]{6}$/);
 
 export const partyActionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['join', 'leave', 'start']) }),
+  z.object({ action: z.enum(['leave', 'start']) }),
+  // The name is for a guest: a player joins under their own.
+  z.object({ action: z.literal('join'), name: z.string().max(64).optional() }),
   z.object({ action: z.literal('remove'), playerId: z.string().min(1).max(128) }),
   z.object({ action: z.literal('propose'), cardId: z.string().min(1).max(128) }),
   z.object({
@@ -35,8 +37,13 @@ export const partyActionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
-export async function battleHttp(run: (userId: string) => Promise<unknown>, status = 200) {
-  const userId = await getCurrentUserId();
+/** `guest` names who a signed-out visitor is, on the one route that lets them in. */
+export async function battleHttp(
+  run: (userId: string) => Promise<unknown>,
+  status = 200,
+  guest?: () => Promise<string>,
+) {
+  const userId = (await getCurrentUserId()) ?? (await guest?.());
   if (!userId) return NextResponse.json({ error: 'Sign in to battle.' }, { status: 401 });
   try {
     return NextResponse.json(await run(userId), {

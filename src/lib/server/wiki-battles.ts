@@ -77,6 +77,7 @@ import { playerBattlePay } from '@/lib/server/fair-play';
 import { recordGuildActivity } from '@/lib/server/guild-activity';
 import { BOT_WIN_GUILD_POINTS } from '@/lib/guilds';
 import { untilTomorrow } from '@/lib/leaderboard-hints';
+import { guestOwnName, guestPlayerName, isPartyGuestId, readGuestName } from '@/lib/party-guest';
 
 /** Guild and weekly points for a 1v1 wiki battle win. */
 export const WIKI_BATTLE_GUILD_POINTS = 500;
@@ -1549,10 +1550,26 @@ async function openParty(hostId: string, after?: string): Promise<{ code: string
 const REMOVED_FROM_GROUP = 'The host removed you from this group.';
 
 export type PartyAction =
-  | { action: 'read' | 'join' | 'leave' | 'start' }
+  | { action: 'read' | 'leave' | 'start' }
+  /** `name`: what a guest wants to be called. */
+  | { action: 'join'; name?: string }
   | { action: 'remove'; playerId: string }
   | { action: 'propose'; cardId: string }
   | { action: 'answer'; index: number; answer: number };
+
+/** What a player without an account can do. A group always belongs to an account. */
+const GUEST_ACTIONS: ReadonlyArray<PartyAction['action']> = ['read', 'join', 'leave', 'answer'];
+
+/** The name a guest joins under: one that is allowed, and that nobody in the group has. */
+function guestName(state: PartyState, typed: string | undefined): string {
+  const read = readGuestName(typed, process.env.USERNAME_BLOCKED_WORDS);
+  if (!read.ok) throw new BattleError(read.error, 400);
+  const taken = state.players.some(
+    (p) => guestOwnName(p.username).toLowerCase() === read.name.toLowerCase(),
+  );
+  requireRule(!taken, 'Someone in this group already has that name.');
+  return guestPlayerName(read.name);
+}
 
 /** Wrong options for a game about to start: the proposals and the cards drawn for it. */
 async function partyRelated(code: string, viewerId: string): Promise<Map<string, string[]>> {
@@ -1588,6 +1605,12 @@ export async function partyAction(
   input: PartyAction,
 ): Promise<PartyView> {
   const arrivedAt = Date.now();
+  const guest = isPartyGuestId(viewerId);
+  requireRule(
+    !guest || GUEST_ACTIONS.includes(input.action),
+    'Create a free account to do this.',
+    403,
+  );
   // Most spectators/players only read. Do not queue 300 polls behind a row lock.
   if (input.action === 'read') {
     const party = await prisma.wikiParty.findUnique({ where: { code } });
@@ -1601,6 +1624,7 @@ export async function partyAction(
     if (!due && !expired && !noteHost)
       return {
         ...(await visibleParty(prisma, state, viewerId)),
+        you: viewerId,
         code,
         hostId: party.hostId,
         hostAway: partyHostAway(state, now),
@@ -1637,17 +1661,21 @@ export async function partyAction(
           requireRule(state.phase === 'lobby', 'This group has already started.');
           if (!me) {
             requireRule(state.players.length < PARTY_MAX, 'This group is full (300 players).');
-            const player = await user(tx, viewerId);
-            state.players.push({ id: player.id, username: player.username, card: null, score: 0 });
+            const username = guest
+              ? guestName(state, input.name)
+              : (await user(tx, viewerId)).username;
+            state.players.push({ id: viewerId, username, card: null, score: 0 });
           }
         } else {
           requireRule(me, 'Join this group first.', 403);
           if (input.action === 'leave') {
             requireRule(state.phase === 'lobby', 'You can leave while the group is in the lobby.');
             state.players = state.players.filter((p) => p.id !== viewerId);
-            if (state.players.length === 0) state.phase = 'cancelled';
+            // Guests cannot host: with nobody else left, the group closes.
+            const heir = state.players.find((p) => !isPartyGuestId(p.id));
+            if (!heir) state.phase = 'cancelled';
             else if (hostId === viewerId) {
-              hostId = state.players[0]!.id;
+              hostId = heir.id;
               state.hostSeenAt = now;
             }
           } else if (input.action === 'remove') {
@@ -1840,6 +1868,7 @@ export async function partyAction(
         });
       return {
         ...(await visibleParty(tx, state, viewerId)),
+        you: viewerId,
         code,
         hostId,
         hostAway: partyHostAway(state, now),

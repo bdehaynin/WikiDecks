@@ -644,6 +644,8 @@ export type BattleView = ReturnType<typeof publicBattle> & {
   rating?: BattleRatingResult | null;
 };
 export type PartyView = ReturnType<typeof publicParty> & {
+  /** Who is looking: a guest has no session to read it from. */
+  you?: string;
   code: string;
   hostId: string;
   /** The host closed the waiting room: any player may start the game. */
