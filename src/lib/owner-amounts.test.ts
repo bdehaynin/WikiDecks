@@ -6,6 +6,17 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import {
+  AUCTION_DEFAULT_DURATION_HOURS,
+  AUCTION_MAX_DURATION_HOURS,
+  AUCTION_MAX_PRICE,
+  AUCTION_MAX_STARTING_BID,
+  AUCTION_MIN_BID,
+  AUCTION_MIN_RAISE_BPS,
+  MARKETPLACE_FEE_BPS,
+  SNIPE_EXTENSION_MS,
+  SNIPE_WINDOW_MS,
+} from './auctions';
 import { COLLECTION_SET_REWARDS } from './collection-set-rewards';
 import {
   dailyStreakStatus,
@@ -171,5 +182,25 @@ describe('PRO', () => {
     expect(isProTier('PRO', new Date(Date.now() + HOUR))).toBe(true);
     expect(isProTier('PRO', new Date(Date.now() - 1))).toBe(false);
     expect(isProTier('PRO', 'not a date')).toBe(false);
+  });
+});
+
+describe('auctions', () => {
+  it('keeps 5% of a sale, asks 5% more per bid and adds a minute to a last-second one', () => {
+    expect(MARKETPLACE_FEE_BPS).toBe(500);
+    expect(AUCTION_MIN_RAISE_BPS).toBe(500);
+    expect(SNIPE_WINDOW_MS).toBe(30_000);
+    expect(SNIPE_EXTENSION_MS).toBe(60_000);
+  });
+
+  it('lasts three days by default and a week at most', () => {
+    expect(AUCTION_DEFAULT_DURATION_HOURS).toBe(72);
+    expect(AUCTION_MAX_DURATION_HOURS).toBe(168);
+  });
+
+  it('starts between 1 and 99,999 WikiCoins, and no price outgrows the database', () => {
+    expect(AUCTION_MIN_BID).toBe(1);
+    expect(AUCTION_MAX_STARTING_BID).toBe(99_999);
+    expect(AUCTION_MAX_PRICE).toBe(2 ** 31 - 1);
   });
 });
