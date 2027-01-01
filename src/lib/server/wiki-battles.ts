@@ -67,6 +67,7 @@ import { trendingTitleKeys } from '@/lib/server/trending';
 import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
 import { withDeadline } from '@/lib/with-deadline';
 import { getArticlePlainText } from '@/lib/wikipedia';
+import { afterResponse } from '@/lib/server/after-response';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
@@ -802,6 +803,25 @@ async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>
   }
 }
 
+/**
+ * The same bonus for a deck that locked without waiting for Wikipedia (`linksLater`), written
+ * while the other player still picks theirs. Once the cards are on the table they stay as shown.
+ */
+async function addDeckLinks(id: string, playerId: string, copyIds: string[]): Promise<void> {
+  const linked = await deckLinks(playerId, copyIds);
+  if (linked.size === 0) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
+    const battle = await tx.wikiBattle.findUnique({ where: { id } });
+    if (battle?.status !== 'deck_selection') return;
+    const state = battle.state as unknown as BattleState;
+    for (const card of state.players.find((p) => p.id === playerId)?.deck ?? []) {
+      if (linked.has((card.wikiTitle ?? card.title).replace(/_/g, ' '))) card.linked = true;
+    }
+    await tx.wikiBattle.update({ where: { id }, data: { state: json(state) } });
+  });
+}
+
 /** Wrong options for both decks: the chosen copies and the cards already locked in. */
 async function deckRelated(
   id: string,
@@ -962,6 +982,7 @@ export async function battleAction(
   id: string,
   viewerId: string,
   input: BattleAction,
+  { linksLater = false }: { linksLater?: boolean } = {},
 ): Promise<BattleView> {
   if (input.action === 'open_question') await waitForDefenseQuiz(id, viewerId, input.cardId);
   // Read before the transaction: the trending list and the links between the
@@ -976,7 +997,7 @@ export async function battleAction(
   const [trending, linked, related] = locksDeck
     ? await Promise.all([
         trendingTitleKeys(),
-        deckLinks(viewerId, input.cardIds),
+        linksLater ? new Set<string>() : deckLinks(viewerId, input.cardIds),
         deckRelated(id, viewerId, input.cardIds),
       ])
     : [new Set<string>(), new Set<string>(), new Map<string, string[]>()];
@@ -1314,6 +1335,9 @@ export async function battleAction(
       { timeout: 15_000 },
     ),
   );
+  if (locksDeck && linksLater) {
+    await afterResponse('wiki-battles links', () => addDeckLinks(id, viewerId, input.cardIds));
+  }
   // The model writes the questions of this battle now, for the player who will answer them:
   // nobody reads the ones a player run by the game answers. Asked again when the card attacks,
   // for a run that failed; it does nothing when they are there.

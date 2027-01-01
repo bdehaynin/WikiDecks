@@ -363,6 +363,28 @@ describe('battle persistence and permissions', () => {
     expect(view.status).toBe('active');
     expect(battle.state.players.find((p) => p.id === 'b')!.deck.some((c) => c.linked)).toBe(false);
   });
+  it('can lock a deck first and give the linked cards their bonus while the other player picks', async () => {
+    const linkedEarth = () => {
+      vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([]);
+      // Its wrong options, then its links once the deck is locked.
+      vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([]);
+      vi.mocked(prisma.userCard.findMany).mockResolvedValueOnce([
+        { card: { wikiTitle: 'Earth' } },
+      ] as never);
+      vi.mocked(linkedTitles).mockResolvedValueOnce(new Set(['Earth']));
+    };
+    const deckOf = (player: string) => battle.state.players.find((p) => p.id === player)!.deck;
+    battle.status = 'deck_selection';
+    linkedEarth();
+    const later = { linksLater: true };
+    await battleAction('match', 'b', { action: 'submit_deck', cardIds: ['b1', 'b2', 'b3'] }, later);
+    expect(deckOf('b').every((c) => c.linked === true)).toBe(true);
+    // Too late: the battle has begun, and a card keeps the strength it was shown with.
+    linkedEarth();
+    await battleAction('match', 'a', { action: 'submit_deck', cardIds: ['a1', 'a2', 'a3'] }, later);
+    expect(battle.status).toBe('active');
+    expect(deckOf('a').some((c) => c.linked)).toBe(false);
+  });
   it('asks cached trivia first and fills the rest from the article', async () => {
     mockTrivia({ a1: [cachedQuestion('1')], b2: [cachedQuestion('3'), cachedQuestion('4')] });
     battle.status = 'deck_selection';
