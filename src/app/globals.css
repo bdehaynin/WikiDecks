@@ -23,6 +23,12 @@
     flex-shrink: 0;
   }
 
+  /* Tapped before the page's code arrived: it acts in a moment (see lib/early-taps.ts). */
+  [data-tapped] {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
   :root {
     color-scheme: light;
 
