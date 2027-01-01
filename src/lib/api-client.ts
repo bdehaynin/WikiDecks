@@ -2969,10 +2969,6 @@ export function updateGallery(gallery: {
 }
 
 export type { LinkedCards };
-/** Which of these deck cards (catalogue ids) are linked to another one. */
-export function getDeckLinks(cardIds: string[]): Promise<{ linkedIds: string[] }> {
-  return request(`/api/battles/linked?ids=${cardIds.map(encodeURIComponent).join(',')}`);
-}
 export function getLinkedCards(cardId: string): Promise<LinkedCards> {
   return request(`/api/cards/linked?id=${encodeURIComponent(cardId)}`);
 }

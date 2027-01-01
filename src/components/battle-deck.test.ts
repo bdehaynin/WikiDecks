@@ -43,8 +43,8 @@ describe('battle deck helpers', () => {
     expect(strongestDeck(cards).map((card) => card.userCardId)).toEqual(['a', 'd', 'e']);
   });
 
-  it('adds up starting HP and attack with the linked bonus', () => {
+  it('adds up starting HP and attack of a deck', () => {
     const deck = [copy('a', 'c1', 100), copy('b', 'c2', 200)];
-    expect(deckTotals(deck as never, new Set(['c1']))).toEqual({ hp: 300, atk: 310, linked: 1 });
+    expect(deckTotals(deck as never)).toEqual({ hp: 300, atk: 300 });
   });
 });

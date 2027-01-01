@@ -919,13 +919,7 @@ export async function startQuickMatch(playerId: string): Promise<{ id: string }>
       await battleAction(id, bot.id, { action: 'accept' });
       for (const deck of decks) {
         try {
-          // The player watches the button meanwhile: nine reads of Wikipedia took 2 s here.
-          await battleAction(
-            id,
-            bot.id,
-            { action: 'submit_deck', cardIds: deck },
-            { linksLater: true },
-          );
+          await battleAction(id, bot.id, { action: 'submit_deck', cardIds: deck });
           return { id };
         } catch (error) {
           // A card without quiz questions yet: try the next trio.

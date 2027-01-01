@@ -67,8 +67,6 @@ import { trendingTitleKeys } from '@/lib/server/trending';
 import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
 import { withDeadline } from '@/lib/with-deadline';
 import { getArticlePlainText } from '@/lib/wikipedia';
-import { afterResponse } from '@/lib/server/after-response';
-import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
 import { withRelated } from '@/lib/server/with-related';
@@ -780,49 +778,8 @@ async function drawOtherArticles(): Promise<QuestionArticle[]> {
     `;
 }
 
-/** A deck lock never waits longer than this for Wikipedia. The deck picker has usually read it all already. */
-const DECK_LINKS_WAIT_MS = 4_000;
-
-/**
- * Titles of the chosen copies that are linked to another chosen card (see
- * `lib/link-score.ts`). Best effort: when Wikipedia cannot be reached the deck still
- * locks, just without the linked-cards bonus.
- */
-async function deckLinks(userId: string, copyIds: string[]): Promise<Set<string>> {
-  try {
-    const copies = await prisma.userCard.findMany({
-      where: { id: { in: copyIds.slice(0, 3) }, userId },
-      select: { card: { select: { wikiTitle: true, categories: true } } },
-    });
-    return await withDeadline(
-      linkedTitles(copies.map((c) => c.card)),
-      DECK_LINKS_WAIT_MS,
-      new Set<string>(),
-    );
-  } catch (error) {
-    console.error('[wiki-battles] linked cards check failed:', error);
-    return new Set();
-  }
-}
-
-/**
- * The same bonus for a deck that locked without waiting for Wikipedia (`linksLater`), written
- * while the other player still picks theirs. Once the cards are on the table they stay as shown.
- */
-async function addDeckLinks(id: string, playerId: string, copyIds: string[]): Promise<void> {
-  const linked = await deckLinks(playerId, copyIds);
-  if (linked.size === 0) return;
-  await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "wiki_battles" WHERE "id" = ${id} FOR UPDATE`;
-    const battle = await tx.wikiBattle.findUnique({ where: { id } });
-    if (battle?.status !== 'deck_selection') return;
-    const state = battle.state as unknown as BattleState;
-    for (const card of state.players.find((p) => p.id === playerId)?.deck ?? []) {
-      if (linked.has((card.wikiTitle ?? card.title).replace(/_/g, ' '))) card.linked = true;
-    }
-    await tx.wikiBattle.update({ where: { id }, data: { state: json(state) } });
-  });
-}
+/** A deck lock never waits longer than this for Wikipedia. */
+const DECK_TEXT_WAIT_MS = 4_000;
 
 /** Wrong options for both decks: the chosen copies and the cards already locked in. */
 async function deckRelated(
@@ -880,7 +837,7 @@ async function longerTexts(
           texts.set(card.id, text.replace(/^=+.*=+$/gm, '').slice(0, 5000));
         }),
       ),
-      DECK_LINKS_WAIT_MS,
+      DECK_TEXT_WAIT_MS,
       [],
     );
   } catch (error) {
@@ -1056,29 +1013,29 @@ export async function battleAction(
   id: string,
   viewerId: string,
   input: BattleAction,
-  { linksLater = false }: { linksLater?: boolean } = {},
 ): Promise<BattleView> {
   if (input.action === 'read') {
     const view = await battleAtRest(id, viewerId);
     if (view) return view;
   }
   if (input.action === 'open_question') await waitForDefenseQuiz(id, viewerId, input.cardId);
-  // Read before the transaction: the trending list and the links between the
-  // deck's articles may need network calls.
+  // Read before the transaction, side by side: the trending list and the longer texts may need
+  // network calls.
   const locksDeck = input.action === 'submit_deck';
-  // First on its own: requests to Wikipedia queue up, and a question matters
-  // more than a bonus.
-  const others = locksDeck ? await otherArticles() : [];
-  const longer = locksDeck
-    ? await longerTexts(viewerId, input.cardIds, others)
-    : new Map<string, string>();
-  const [trending, linked, related] = locksDeck
+  const [{ others, longer }, trending, related] = locksDeck
     ? await Promise.all([
+        otherArticles().then(async (others) => ({
+          others,
+          longer: await longerTexts(viewerId, input.cardIds, others),
+        })),
         trendingTitleKeys(),
-        linksLater ? new Set<string>() : deckLinks(viewerId, input.cardIds),
         deckRelated(id, viewerId, input.cardIds),
       ])
-    : [new Set<string>(), new Set<string>(), new Map<string, string[]>()];
+    : [
+        { others: [], longer: new Map<string, string>() },
+        new Set<string>(),
+        new Map<string, string[]>(),
+      ];
   // Two battles between the same players can end together and lock both in opposite order.
   const view = await retryOnConflict(() =>
     prisma.$transaction(
@@ -1173,7 +1130,6 @@ export async function battleAction(
                 ...(!card.isSensitive && trending.has(trendingKey(title))
                   ? { trending: true }
                   : {}),
-                ...(linked.has(title.replace(/_/g, ' ')) ? { linked: true } : {}),
               };
             });
             const deckTrivia = await loadTriviaQuizzes(
@@ -1395,9 +1351,6 @@ export async function battleAction(
       { timeout: 15_000 },
     ),
   );
-  if (locksDeck && linksLater) {
-    await afterResponse('wiki-battles links', () => addDeckLinks(id, viewerId, input.cardIds));
-  }
   // The model writes the questions of this battle now, for the player who will answer them:
   // nobody reads the ones a player run by the game answers. Asked again when the card attacks,
   // for a run that failed; it does nothing when they are there.

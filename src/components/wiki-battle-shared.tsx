@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, Flame, Link2, Loader2, X } from 'lucide-react';
+import { Check, Flame, Loader2, X } from 'lucide-react';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
 import { usePictureFailed } from '@/components/use-picture-failed';
@@ -13,7 +13,6 @@ import { ApiError } from '@/lib/api-client';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
-import { battleAttack } from '@/lib/linked-cards';
 import { formatCount } from '@/lib/format';
 import { artworkMonogram } from '@/lib/card-monogram';
 
@@ -165,15 +164,6 @@ export function BattleCardFace({
           )}
         >
           <span className="truncate">{RARITY_LABELS[card.rarity] ?? card.rarity}</span>
-          {card.linked ? (
-            <span
-              className="inline-flex items-center gap-0.5 normal-case tracking-normal text-violet-700 dark:text-violet-300"
-              title="Linked on Wikipedia to another card in this deck: +10% attack"
-            >
-              <Link2 className="h-3 w-3" aria-hidden />
-              Linked +10%
-            </span>
-          ) : null}
         </p>
         <div
           className={cn(
@@ -182,7 +172,7 @@ export function BattleCardFace({
           )}
         >
           <span className="text-red-700 dark:text-red-300">
-            {battleAttack(card).toLocaleString('en-US')} ATK
+            {card.atk.toLocaleString('en-US')} ATK
           </span>
           <span className="text-blue-700 dark:text-blue-300">
             {card.def.toLocaleString('en-US')} DEF

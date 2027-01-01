@@ -96,10 +96,6 @@ export function BattleRules() {
             <li>The three cards must be about three different articles. Each attacks once.</li>
             <li>Damage = ATK × wrong answers ÷ questions, rounded.</li>
             <li>
-              A card linked to another card in the same deck attacks with +10% ATK. Each card’s
-              details list its linked cards.
-            </li>
-            <li>
               After six attacks, the higher percentage of HP left wins, then the higher HP. An exact
               tie goes to the last defender.
             </li>
