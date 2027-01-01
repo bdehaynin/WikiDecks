@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiBattleMatch } from '@/components/wiki-battle-match';
 import { WikiBattleParty } from '@/components/wiki-battle-party';
+import { listFriends, sendFriendRequest } from '@/lib/api-client';
 import {
   playPartyAgain,
   readBattle,
@@ -33,6 +34,13 @@ vi.mock('@/lib/wiki-battle-client', () => ({
   readParty: vi.fn(),
   updateParty: vi.fn(),
   playPartyAgain: vi.fn(),
+}));
+vi.mock('@/lib/api-client', async (original) => ({
+  ...(await original<object>()),
+  listFriends: vi.fn(async () => {
+    throw new Error('offline');
+  }),
+  sendFriendRequest: vi.fn(),
 }));
 vi.mock('@/lib/use-visible-polling', async () => {
   const { useEffect } = await import('react');
@@ -356,6 +364,31 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByText(/^(You won!|You tied|Nobody scored|You finished \d)/);
     expect(screen.queryByText(/Your place: #/)).toBeNull();
+  });
+  it('offers to befriend the players you do not know yet, once the game is over', async () => {
+    vi.mocked(listFriends).mockResolvedValue({
+      friends: [{ userId: 'a' }],
+      incoming: [],
+      outgoing: [],
+      nextCursors: { friends: null, incoming: null, outgoing: null },
+    } as unknown as Awaited<ReturnType<typeof listFriends>>);
+    vi.mocked(sendFriendRequest).mockResolvedValue({ friendshipId: 'f', status: 'PENDING' });
+    const { unmount } = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('Gamma');
+    expect(listFriends).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'Gamma' })).toBeNull();
+    unmount();
+    party.phase = 'finished';
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add friend: Gamma' }));
+    expect(
+      await screen.findByRole<HTMLButtonElement>('button', { name: 'Request sent: Gamma' }),
+    ).toHaveProperty('disabled', true);
+    expect(sendFriendRequest).toHaveBeenCalledWith('c');
+    expect(screen.queryByRole('button', { name: /Alpha|Beta/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Gamma' }).getAttribute('href')).toBe(
+      '/profile?userId=c',
+    );
   });
   it('keeps the group together for another game', async () => {
     party.phase = 'finished';

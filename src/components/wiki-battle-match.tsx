@@ -273,7 +273,20 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 <p className="text-xs uppercase tracking-widest text-blue-700 dark:text-blue-300">
                   1v1 battle
                 </p>
-                <h1 className="mt-1 text-2xl font-bold text-ink">vs {other.username}</h1>
+                <h1 className="mt-1 text-2xl font-bold text-ink">
+                  vs{' '}
+                  {view.status === 'completed' ? (
+                    <Link
+                      prefetch={false}
+                      href={`/profile?userId=${encodeURIComponent(other.id)}`}
+                      className="hover:underline"
+                    >
+                      {other.username}
+                    </Link>
+                  ) : (
+                    other.username
+                  )}
+                </h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
                 <BattleMenu onForfeit={() => setForfeit(true)} />

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Copy, Crown, Share2, Trophy, Swords } from 'lucide-react';
+import { Check, Copy, Crown, Share2, Trophy, Swords, UserPlus } from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
@@ -27,6 +27,7 @@ import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { shareLink } from '@/lib/share';
+import { useBefriend } from '@/components/use-befriend';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 
@@ -105,6 +106,8 @@ export function WikiBattleParty({ code }: { code: string }) {
     }
   }
   const finished = view?.phase === 'finished';
+  // The people you just played with are the easiest friends to make.
+  const friends = useBefriend(finished && Boolean(me));
   // The last question scrolled the page down, past the top of the result.
   const wasPlaying = useRef(false);
   useEffect(() => {
@@ -361,9 +364,23 @@ export function WikiBattleParty({ code }: { code: string }) {
                         avatarCard={view.photos?.[p.id] ?? null}
                         size={32}
                       />
-                      <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        {p.username}
-                      </span>
+                      {finished && p.id !== userId ? (
+                        <Link
+                          prefetch={false}
+                          href={`/profile?userId=${encodeURIComponent(p.id)}`}
+                          translate="no"
+                          className="min-w-0 flex-1 [overflow-wrap:anywhere] hover:underline"
+                        >
+                          {p.username}
+                        </Link>
+                      ) : (
+                        <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          {p.username}
+                        </span>
+                      )}
+                      {finished && me && p.id !== userId ? (
+                        <AddFriendButton player={p} friends={friends} />
+                      ) : null}
                       <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
                     </li>
                   ))}
@@ -425,6 +442,36 @@ export function WikiBattleParty({ code }: { code: string }) {
         ) : null}
       </div>
     </BattleGate>
+  );
+}
+
+/** Nothing beside a friend; a request already sent says so. */
+function AddFriendButton({
+  player,
+  friends,
+}: {
+  player: { id: string; username: string };
+  friends: ReturnType<typeof useBefriend>;
+}) {
+  const tie = friends.tieWith(player.id);
+  if (tie === null || tie === 'friend') return null;
+  const asked = tie === 'asked';
+  const label = asked ? 'Request sent' : 'Add friend';
+  return (
+    <button
+      type="button"
+      className="btn-ghost shrink-0 text-sm max-sm:px-2.5"
+      disabled={asked || friends.sending !== null}
+      aria-label={`${label}: ${player.username}`}
+      onClick={() => void friends.add(player)}
+    >
+      {asked ? (
+        <Check className="h-4 w-4" aria-hidden />
+      ) : (
+        <UserPlus className="h-4 w-4" aria-hidden />
+      )}
+      <span className="max-sm:hidden">{label}</span>
+    </button>
   );
 }
 
