@@ -26,7 +26,10 @@ beforeEach(() => {
   mocks.isPro = false;
   mocks.getAccount.mockResolvedValue({ firstPurchase: false });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 describe('WikicoinStoreModal', () => {
   it('offers both coin bundles with exact prices and the PRO card', () => {
@@ -52,6 +55,16 @@ describe('WikicoinStoreModal', () => {
     render(<WikicoinStoreModal onClose={() => {}} />);
     await waitFor(() => expect(mocks.getAccount).toHaveBeenCalled());
     expect(screen.queryByText(/first purchase/i)).toBeNull();
+  });
+
+  it('leads to the rewards while nothing can be bought', () => {
+    vi.stubEnv('NEXT_PUBLIC_PURCHASES_PAUSED', 'true');
+    const close = vi.fn();
+    render(<WikicoinStoreModal onClose={close} />);
+    const link = screen.getByRole('link', { name: 'Earn WikiCoins' });
+    expect(link.getAttribute('href')).toBe('/rewards');
+    fireEvent.click(link);
+    expect(close).toHaveBeenCalled();
   });
 
   it('hides the PRO card for PRO members', () => {

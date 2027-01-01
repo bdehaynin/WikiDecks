@@ -9,6 +9,7 @@
  * Checkout exactly like the settings page does.
  */
 
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { errorMessage, startCheckout } from '@/lib/api-client';
@@ -60,7 +61,20 @@ export function WikicoinStoreModal({ onClose }: { onClose: () => void }) {
           Buy WikiCoins
         </h3>
         <p className="text-sm leading-relaxed text-ink-secondary">
-          {purchaseLock ? purchaseLock.message : 'Purchases are one-time and non-refundable.'}
+          {purchaseLock ? (
+            <>
+              {purchaseLock.message}{' '}
+              <Link
+                href="/rewards"
+                onClick={onClose}
+                className="whitespace-nowrap font-semibold text-ink-accent underline"
+              >
+                Earn WikiCoins
+              </Link>
+            </>
+          ) : (
+            'Purchases are one-time and non-refundable.'
+          )}
         </p>
         <CoinBundleRows
           bundles={bundles}
