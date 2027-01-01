@@ -74,7 +74,10 @@ describe.skipIf(!process.env.BATTLES_TEST_DATABASE_URL)('another game with the s
     const next = await playAgain(code, bob);
     const seen = async (id: string) => (await partyAction(code, id, { action: 'read' })).next;
     expect(await seen(ann)).toEqual({ code: next.code, by: bob });
-    expect(await seen(outsider)).toBeNull();
+    // Came too late for the first game: can be in this one.
+    expect(await seen(outsider)).toEqual({ code: next.code, by: bob });
+    await partyAction(next.code, outsider, { action: 'join' });
+    expect((await game(next.code)).memberIds).toContain(outsider);
     await setStatus(next.code, 'question');
     expect(await seen(ann)).toBeNull();
     await expect(playAgain(code, ann)).rejects.toThrow('already started');

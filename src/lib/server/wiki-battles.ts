@@ -157,12 +157,11 @@ async function visibleParty(
     (card): card is NonNullable<typeof card> => !!card,
   );
   await applyContentPreferences(tx, viewerId, cards);
-  const played = state.players.some((p) => p.id === viewerId);
-  const latest = state.next && played ? await latestGame(tx, state.next) : null;
+  const latest = state.next ? await latestGame(tx, state.next) : null;
   return {
     ...view,
     photos: await partyPhotos(tx, state),
-    /** The same players are gathering for another game. */
+    /** The same players are gathering for another game; who came too late for this one can join. */
     next: latest && isOpenLobby(latest) ? { code: latest.code, by: latest.by } : null,
   };
 }

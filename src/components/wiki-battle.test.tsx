@@ -501,6 +501,35 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByRole('button', { name: "Join Ada's next game" });
   });
+  it('lets a player who came too late wait for the next game, and join it', async () => {
+    const outside = () => {
+      const { question: _, ...view } = partyView();
+      const players = view.players.filter((p) => p.id !== 'b');
+      return { ...view, question: null, players, ranking: players.map((p) => ({ ...p, rank: 1 })) };
+    };
+    party.phase = 'question';
+    vi.mocked(readParty).mockImplementation(async () => outside() as never);
+    const first = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText(/Question 1 of 1. Stay here to join the next game./);
+    first.unmount();
+    party.phase = 'finished';
+    const second = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('If they play again, you can join them from here.');
+    expect(screen.queryByRole('button', { name: /next game|Play again/ })).toBeNull();
+    second.unmount();
+    vi.mocked(readParty).mockImplementation(
+      async () => ({ ...outside(), next: { code: 'NEXT22', by: 'Ada' } }) as never,
+    );
+    vi.mocked(updateParty).mockRejectedValueOnce(new Error('This group is full.'));
+    vi.mocked(updateParty).mockResolvedValueOnce(partyView() as never);
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: "Join Ada's next game" }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('This group is full.'));
+    push.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: "Join Ada's next game" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/battle/group/NEXT22'));
+    expect(updateParty).toHaveBeenLastCalledWith('NEXT22', { action: 'join' });
+  });
   it('closes the card chooser when the group game starts, so the timed question is in view', async () => {
     party.phase = 'lobby';
     const hosting = () => ({ ...partyView(), hostId: 'b' });

@@ -116,7 +116,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   const me = view?.players.find((p) => p.id === userId);
   const waiting = view?.phase === 'lobby';
   const playing = view?.phase === 'question' || view?.phase === 'reveal';
-  useKeepAwake(me && waiting ? 'lobby' : me && playing ? 'game' : null, LOBBY_WAIT_MS);
+  useKeepAwake(me && waiting ? 'lobby' : playing ? 'game' : null, LOBBY_WAIT_MS);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
   async function copyCode() {
@@ -153,6 +153,17 @@ export function WikiBattleParty({ code }: { code: string }) {
       router.push(`/battle/group/${next.code}`);
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : 'Could not open the next game.');
+      setOpening(false);
+    }
+  }
+  /** For who came too late for this game. */
+  async function joinNext(next: string) {
+    setOpening(true);
+    try {
+      await updateParty(next, { action: 'join' });
+      router.push(`/battle/group/${next}`);
+    } catch (cause) {
+      notify(errorMessage(cause, 'Could not join the next game.'));
       setOpening(false);
     }
   }
@@ -374,9 +385,12 @@ export function WikiBattleParty({ code }: { code: string }) {
               </div>
             ) : null}
             {['question', 'reveal'].includes(view.phase) && !me ? (
-              <p className="panel p-8 text-ink-secondary">
-                This game has already started. Join a new group to play.
-              </p>
+              <section className="panel space-y-2 p-8 text-center">
+                <h2 className="text-xl font-semibold text-ink">This game has already started</h2>
+                <p className="text-ink-muted">
+                  Question {view.index + 1} of {view.total}. Stay here to join the next game.
+                </p>
+              </section>
             ) : null}
             {view.question && me ? (
               <PartyQuiz
@@ -462,6 +476,11 @@ export function WikiBattleParty({ code }: { code: string }) {
                     </li>
                   ))}
                 </ol>
+                {finished && !me && !view.next && live ? (
+                  <p className="text-sm text-ink-muted">
+                    If they play again, you can join them from here.
+                  </p>
+                ) : null}
                 {view.phase === 'finished' ? (
                   <div className="flex flex-wrap gap-3">
                     {me ? (
@@ -475,8 +494,17 @@ export function WikiBattleParty({ code }: { code: string }) {
                           ? `Join ${view.next.by}'s next game`
                           : 'Play again'}
                       </button>
+                    ) : view.next ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={opening}
+                        onClick={() => void joinNext(view.next!.code)}
+                      >
+                        Join {view.next.by}&apos;s next game
+                      </button>
                     ) : null}
-                    <Link className={me ? 'btn-ghost' : 'btn-primary'} href="/battle">
+                    <Link className={me || view.next ? 'btn-ghost' : 'btn-primary'} href="/battle">
                       Back to battles
                     </Link>
                   </div>
