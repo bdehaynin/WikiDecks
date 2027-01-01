@@ -183,7 +183,8 @@ export function ProfileActions({
           {relationship === 'pending_incoming' ? 'Accept friend request' : 'Add friend'}
         </button>
       )}
-      {friends ? (
+      {/* A friend who cannot be challenged is suspended, and takes no trade either. */}
+      {friends && canChallenge ? (
         <button
           type="button"
           onClick={() => setTrading(true)}
