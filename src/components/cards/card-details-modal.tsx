@@ -103,6 +103,7 @@ import { CardFavoriteButton } from './card-favorite-button';
 import { WikicoinIcon } from '../wikicoin-icon';
 import { AuctionListingModal } from '../auction-listing-modal';
 import { ConfirmDialog } from '../confirm-dialog';
+import { ShowToFriend } from '../show-to-friend';
 import { useDialogControls } from '../use-dialog-controls';
 import { DELETED_PROFILE_HREF, profileHref } from '../rank-row';
 import { UserAvatar } from '../user-avatar';
@@ -1022,6 +1023,13 @@ export function CardDetailsModal({
                           <Share2 className="h-4 w-4" aria-hidden />
                           Share card
                         </button>
+                      ) : null}
+                      {session?.user && isShareableCardId(card.id) ? (
+                        <ShowToFriend
+                          key={card.id}
+                          card={card}
+                          className="inline-flex items-center gap-1 whitespace-nowrap text-base font-medium text-ink-secondary hover:text-ink-body max-sm:text-sm"
+                        />
                       ) : null}
                     </div>
                     <p>
