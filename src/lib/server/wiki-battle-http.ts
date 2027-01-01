@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { BattleError } from '@/lib/server/wiki-battles';
+import { PARTY_REACTIONS } from '@/lib/wiki-battle';
 
 export const battleActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['accept', 'withdraw_invite', 'decline', 'forfeit']) }),
@@ -34,6 +35,15 @@ export const partyActionSchema = z.discriminatedUnion('action', [
     action: z.literal('answer'),
     index: z.number().int().min(0).max(14),
     answer: z.number().int().min(0).max(3),
+  }),
+  z.object({
+    action: z.literal('react'),
+    index: z.number().int().min(0).max(14),
+    reaction: z
+      .number()
+      .int()
+      .min(0)
+      .max(PARTY_REACTIONS.length - 1),
   }),
 ]);
 

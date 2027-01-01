@@ -26,6 +26,7 @@ import {
   publicBattle,
   publicCard,
   publicParty,
+  reactInParty,
   QUESTION_MS,
   TIMED_OUT,
   expireDefense,
@@ -1555,7 +1556,8 @@ export type PartyAction =
   | { action: 'join'; name?: string }
   | { action: 'remove'; playerId: string }
   | { action: 'propose'; cardId: string }
-  | { action: 'answer'; index: number; answer: number };
+  | { action: 'answer'; index: number; answer: number }
+  | { action: 'react'; index: number; reaction: number };
 
 /** What a player without an account can do. A group always belongs to an account. */
 const GUEST_ACTIONS: ReadonlyArray<PartyAction['action']> = ['read', 'join', 'leave', 'answer'];
@@ -1687,6 +1689,8 @@ export async function partyAction(
               state.players = state.players.filter((p) => p.id !== input.playerId);
               state.removed = [...(state.removed ?? []), input.playerId];
             }
+          } else if (input.action === 'react') {
+            reactInParty(state, viewerId, input.index, input.reaction);
           } else if (input.action === 'propose') {
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);
