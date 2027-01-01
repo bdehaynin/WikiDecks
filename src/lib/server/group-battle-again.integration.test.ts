@@ -70,6 +70,19 @@ describe.skipIf(!process.env.BATTLES_TEST_DATABASE_URL)('another game with the s
     ]);
   });
 
+  it('shows everyone the reactions to an answer, and keeps the ones sent at the same moment', async () => {
+    await setStatus(code, 'reveal');
+    const react = (id: string, reaction: number, index = 0) =>
+      partyAction(code, id, { action: 'react', index, reaction });
+    await Promise.all([react(ann, 0), react(bob, 3), react(cat, 0)]);
+    await react(bob, 2);
+    // Too late for that answer: nothing happens, and nobody is told off.
+    await react(cat, 4, 7);
+    const seen = await partyAction(code, ann, { action: 'read' });
+    expect(seen.reactions).toEqual({ [ann]: 0, [bob]: 2, [cat]: 0 });
+    await expect(react(outsider, 0)).rejects.toThrow('Join this group first.');
+  });
+
   it('tells the others who is waiting for them, until that game starts', async () => {
     const next = await playAgain(code, bob);
     const seen = async (id: string) => (await partyAction(code, id, { action: 'read' })).next;

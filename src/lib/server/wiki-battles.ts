@@ -26,6 +26,7 @@ import {
   publicBattle,
   publicCard,
   publicParty,
+  reactInParty,
   QUESTION_MS,
   TIMED_OUT,
   expireDefense,
@@ -1552,7 +1553,8 @@ export type PartyAction =
   | { action: 'read' | 'join' | 'leave' | 'start' }
   | { action: 'remove'; playerId: string }
   | { action: 'propose'; cardId: string }
-  | { action: 'answer'; index: number; answer: number };
+  | { action: 'answer'; index: number; answer: number }
+  | { action: 'react'; index: number; reaction: number };
 
 /** Wrong options for a game about to start: the proposals and the cards drawn for it. */
 async function partyRelated(code: string, viewerId: string): Promise<Map<string, string[]>> {
@@ -1659,6 +1661,8 @@ export async function partyAction(
               state.players = state.players.filter((p) => p.id !== input.playerId);
               state.removed = [...(state.removed ?? []), input.playerId];
             }
+          } else if (input.action === 'react') {
+            reactInParty(state, viewerId, input.index, input.reaction);
           } else if (input.action === 'propose') {
             requireRule(state.phase === 'lobby', 'Card proposals are closed.');
             const [card] = await ownedCards(tx, viewerId, [input.cardId], party.id);

@@ -9,6 +9,16 @@ import { trendingBonus } from './trending';
 export const PARTY_MIN = 3;
 export const PARTY_MAX = 300;
 export const PARTY_QUESTIONS = 15;
+/** What players can send each other while an answer is shown: the emoji and its name. */
+export const PARTY_REACTIONS = [
+  ['😂', 'Laugh'],
+  ['😮', 'Surprise'],
+  ['👏', 'Applause'],
+  ['🔥', 'Fire'],
+  ['😭', 'Tears'],
+] as const;
+/** In a larger crowd nobody could follow them, and each one is a write to the same game. */
+export const PARTY_REACTIONS_MAX_PLAYERS = 30;
 export const QUESTION_MS = 15_000;
 /** Long enough to read the answer's explanation before the next question. */
 export const REVEAL_MS = 6_000;
@@ -182,6 +192,8 @@ export interface PartyState {
   answers: Record<string, number>;
   /** Its host deleted their account: it does not count as a group its new owner created. */
   inherited?: boolean;
+  /** Player id to place in PARTY_REACTIONS, for the answer now on screen. */
+  reactions?: Record<string, number>;
   /** Questions each player has let pass in a row; absent when they answered the last one. */
   missed?: Record<string, number>;
   /** Players the host removed from the waiting room: they cannot come back, next games included. */
@@ -484,6 +496,7 @@ export function advanceParty(state: PartyState, now: number): boolean {
     if (state.phase === 'question') {
       revealAnswer(state, deadline);
     } else if (state.phase === 'reveal') {
+      delete state.reactions;
       if (state.index + 1 === state.questions.length) {
         state.phase = 'finished';
         state.endsAt = null;
@@ -565,6 +578,24 @@ export function forgetArticles(state: BattleState): void {
   }
 }
 
+/**
+ * Note a player's reaction to the answer on screen; the last one they chose stands.
+ * One that comes too late, or in a crowd, is let go without a word: false.
+ */
+export function reactInParty(
+  state: PartyState,
+  playerId: string,
+  index: number,
+  reaction: number,
+): boolean {
+  if (state.phase !== 'reveal' || state.index !== index) return false;
+  if (state.players.length > PARTY_REACTIONS_MAX_PLAYERS || !PARTY_REACTIONS[reaction])
+    return false;
+  if (state.reactions?.[playerId] === reaction) return false;
+  state.reactions = { ...state.reactions, [playerId]: reaction };
+  return true;
+}
+
 /** How often the host's visit to the waiting room is written down. */
 export const PARTY_HOST_SEEN_MS = 20_000;
 const PARTY_HOST_AWAY_MS = 2 * 60_000;
@@ -622,6 +653,11 @@ export function publicParty(state: PartyState, viewerId: string) {
     myAnswer: state.answers[viewerId] ?? null,
     answersIn: Object.keys(state.answers).length,
     reveal: state.phase === 'reveal' && mine ? state.reveal : null,
+    /** Player id to reaction while an answer is shown; null where there are none to send. */
+    reactions:
+      state.phase === 'reveal' && mine && state.players.length <= PARTY_REACTIONS_MAX_PLAYERS
+        ? (state.reactions ?? {})
+        : null,
     ranking: ranking.map((p, i) => ({
       id: p.id,
       username: p.username,
