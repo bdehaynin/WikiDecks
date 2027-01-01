@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Copy, Crown, Share2, Trophy, Swords } from 'lucide-react';
+import { Check, Copy, Crown, Share2, Trophy, Swords, UserPlus, Users } from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
@@ -17,6 +17,7 @@ import {
 } from '@/components/wiki-battle-shared';
 import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
+import { PlayerPickerModal } from '@/components/player-picker-modal';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
 import type { PartyView } from '@/lib/wiki-battle';
@@ -26,7 +27,10 @@ import { partyResult } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
+import { errorMessage, sendDirectMessage } from '@/lib/api-client';
+import { buildPartyLink } from '@/lib/chat-card';
 import { shareLink } from '@/lib/share';
+import { useBefriend } from '@/components/use-befriend';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 
@@ -52,6 +56,8 @@ export function WikiBattleParty({ code }: { code: string }) {
   const router = useRouter();
   const [live, setLive] = useState(true);
   const [picker, setPicker] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [invited, setInvited] = useState<Record<string, string>>({});
   const [pace, setPace] = useState(2000);
   const [opening, setOpening] = useState(false);
   const endedAt = useRef<number | null>(null);
@@ -85,14 +91,24 @@ export function WikiBattleParty({ code }: { code: string }) {
       notify(`Group code: ${code}`);
     }
   }
-  async function invite() {
+  async function shareInvite() {
     const outcome = await shareLink({
       title: 'Group battle on WikiDecks',
       text: 'Join my group battle on WikiDecks',
-      url: `${window.location.origin}/battle/group/${code}`,
+      url: buildPartyLink(window.location.origin, code),
     });
     if (outcome === 'copied') notify('Invite link copied.', 'success');
     if (outcome === 'failed') notify(`Group code: ${code}`);
+  }
+  /** The invitation is a message: it rings their devices and waits in the conversation. */
+  async function inviteFriend(friend: { id: string; username: string }) {
+    setInvited((known) => ({ ...known, [friend.id]: 'Invited' }));
+    try {
+      await sendDirectMessage(friend.id, buildPartyLink(window.location.origin, code));
+    } catch (cause) {
+      setInvited(({ [friend.id]: _, ...others }) => others);
+      notify(errorMessage(cause, `Could not invite ${friend.username}.`));
+    }
   }
   async function playAgain() {
     setOpening(true);
@@ -105,6 +121,8 @@ export function WikiBattleParty({ code }: { code: string }) {
     }
   }
   const finished = view?.phase === 'finished';
+  // The people you just played with are the easiest friends to make.
+  const friends = useBefriend(finished && Boolean(me));
   // The last question scrolled the page down, past the top of the result.
   const wasPlaying = useRef(false);
   useEffect(() => {
@@ -222,18 +240,28 @@ export function WikiBattleParty({ code }: { code: string }) {
                           </li>
                         ))}
                       </ul>
-                      <button
-                        type="button"
-                        // The next thing to do until the group is large enough to start.
-                        className={cn(
-                          'w-full',
-                          view.players.length < 3 ? 'btn-primary' : 'btn-ghost text-sm',
-                        )}
-                        onClick={() => void invite()}
-                      >
-                        <Share2 className="h-4 w-4" aria-hidden />
-                        Invite friends
-                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          // The next thing to do until the group is large enough to start.
+                          className={cn(
+                            'text-sm',
+                            view.players.length < 3 ? 'btn-primary' : 'btn-ghost',
+                          )}
+                          onClick={() => void shareInvite()}
+                        >
+                          <Share2 className="h-4 w-4" aria-hidden />
+                          Share the link
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost text-sm"
+                          onClick={() => setInviting(true)}
+                        >
+                          <Users className="h-4 w-4" aria-hidden />
+                          Invite friends
+                        </button>
+                      </div>
                       {!isHost && view.hostAway ? (
                         <p className="text-center text-sm text-ink-muted">
                           The host has left. Any player can start the game.
@@ -361,9 +389,23 @@ export function WikiBattleParty({ code }: { code: string }) {
                         avatarCard={view.photos?.[p.id] ?? null}
                         size={32}
                       />
-                      <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        {p.username}
-                      </span>
+                      {finished && p.id !== userId ? (
+                        <Link
+                          prefetch={false}
+                          href={`/profile?userId=${encodeURIComponent(p.id)}`}
+                          translate="no"
+                          className="min-w-0 flex-1 [overflow-wrap:anywhere] hover:underline"
+                        >
+                          {p.username}
+                        </Link>
+                      ) : (
+                        <span translate="no" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          {p.username}
+                        </span>
+                      )}
+                      {finished && me && p.id !== userId ? (
+                        <AddFriendButton player={p} friends={friends} />
+                      ) : null}
                       <span className="shrink-0 font-mono text-sm">{p.score} pts</span>
                     </li>
                   ))}
@@ -409,6 +451,18 @@ export function WikiBattleParty({ code }: { code: string }) {
             </details>
           </>
         ) : null}
+        {inviting && view?.phase === 'lobby' ? (
+          <PlayerPickerModal
+            title="Invite friends"
+            label="Invite friends to this group battle"
+            settled={{
+              ...invited,
+              ...Object.fromEntries(view.players.map((p) => [p.id, 'Here'])),
+            }}
+            onClose={() => setInviting(false)}
+            onPick={(friend) => void inviteFriend(friend)}
+          />
+        ) : null}
         {/* The host can start while a card is being chosen: the questions are timed. */}
         {picker && view?.phase === 'lobby' ? (
           <OwnedCardPicker
@@ -425,6 +479,36 @@ export function WikiBattleParty({ code }: { code: string }) {
         ) : null}
       </div>
     </BattleGate>
+  );
+}
+
+/** Nothing beside a friend; a request already sent says so. */
+function AddFriendButton({
+  player,
+  friends,
+}: {
+  player: { id: string; username: string };
+  friends: ReturnType<typeof useBefriend>;
+}) {
+  const tie = friends.tieWith(player.id);
+  if (tie === null || tie === 'friend') return null;
+  const asked = tie === 'asked';
+  const label = asked ? 'Request sent' : 'Add friend';
+  return (
+    <button
+      type="button"
+      className="btn-ghost shrink-0 text-sm max-sm:px-2.5"
+      disabled={asked || friends.sending !== null}
+      aria-label={`${label}: ${player.username}`}
+      onClick={() => void friends.add(player)}
+    >
+      {asked ? (
+        <Check className="h-4 w-4" aria-hidden />
+      ) : (
+        <UserPlus className="h-4 w-4" aria-hidden />
+      )}
+      <span className="max-sm:hidden">{label}</span>
+    </button>
   );
 }
 

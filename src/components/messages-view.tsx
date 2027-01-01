@@ -46,7 +46,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
 import { ReportButton } from './report-dialog';
-import { ChatCardTile, messageText, ShowCardButton } from './chat-card';
+import { messageShows, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { EarlyLink } from './early-link';
@@ -347,7 +347,7 @@ const ThreadMessages = memo(function ThreadMessages({
           <p
             className={cn(
               'break-words rounded-xl px-3 py-1.5',
-              message.card && 'mb-1',
+              messageShows(message) && 'mb-1',
               message.isMine
                 ? 'bg-blue-700 text-white dark:bg-blue-600/80'
                 : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
@@ -356,7 +356,7 @@ const ThreadMessages = memo(function ThreadMessages({
             {messageText(message)}
           </p>
         ) : null}
-        {message.card ? <ChatCardTile card={message.card} /> : null}
+        {messageShows(message)}
         <p
           className={cn(
             'mt-0.5 px-1 text-[10px] tabular-nums text-ink-muted',

@@ -9,11 +9,11 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { GalleryHorizontalEnd } from 'lucide-react';
+import { GalleryHorizontalEnd, Swords } from 'lucide-react';
 
 import { artworkMonogram } from '@/lib/card-monogram';
 import { catalogCardHref } from '@/lib/catalog-url-state';
-import { textBesideCard, type ChatCard } from '@/lib/chat-card';
+import { partyInviteIn, textBesideCard, type ChatCard } from '@/lib/chat-card';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
@@ -71,9 +71,39 @@ export function ChatCardTile({ card, className }: { card: ChatCard; className?: 
   );
 }
 
-/** A message's words without the address of the card it shows. */
-export function messageText({ content, card }: { content: string; card?: ChatCard }): string {
-  return card ? textBesideCard(content, card.id) : content;
+/** An invitation to a group battle; once the game is over, the same page shows its ranking. */
+function PartyInviteTile({ code }: { code: string }) {
+  return (
+    <Link
+      prefetch={false}
+      href={`/battle/group/${code}`}
+      className="flex w-56 max-w-full items-center gap-3 rounded-xl border border-surface-border bg-surface-raised p-3 text-left transition-colors hover:border-blue-500"
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-300">
+        <Swords className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-ink">Group battle</span>
+        <span className="block text-xs text-blue-700 dark:text-blue-300">Open {code}</span>
+      </span>
+    </Link>
+  );
+}
+
+const inviteIn = ({ content, card }: { content: string; card?: ChatCard }) =>
+  card ? null : partyInviteIn(content, window.location.host);
+
+/** A message's words without the address of what it shows. */
+export function messageText(message: { content: string; card?: ChatCard }): string {
+  if (message.card) return textBesideCard(message.content, message.card.id);
+  return inviteIn(message)?.text ?? message.content;
+}
+
+/** The card or the group battle a message shows, or null. */
+export function messageShows(message: { content: string; card?: ChatCard }) {
+  if (message.card) return <ChatCardTile card={message.card} />;
+  const invite = inviteIn(message);
+  return invite ? <PartyInviteTile code={invite.code} /> : null;
 }
 
 /** Picks one of the player's cards and sends it. `onShow` gets the message to send. */

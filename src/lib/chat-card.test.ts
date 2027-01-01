@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardLinkIn, chatPreview, textBesideCard } from './chat-card';
+import {
+  buildPartyLink,
+  cardLinkIn,
+  chatPreview,
+  partyInviteIn,
+  textBesideCard,
+} from './chat-card';
 import { buildCardShareUrl } from './share';
 
 const ID = 'cmabcdefghijklmnopqrstuvw';
@@ -55,5 +61,33 @@ describe('the words around a card', () => {
     expect(chatPreview(LINK, HOST)).toBe('Showed a card');
     expect(chatPreview(`My best one ${LINK}`, HOST)).toBe('My best one');
     expect(chatPreview('Hi', HOST)).toBe('Hi');
+  });
+});
+
+describe('partyInviteIn', () => {
+  it('finds the link to a group battle, and the words beside it', () => {
+    expect(partyInviteIn(buildPartyLink(`https://${HOST}`, 'RHP2PY'), HOST)).toEqual({
+      code: 'RHP2PY',
+      text: '',
+    });
+    expect(partyInviteIn('Come! https://wiki-decks.com/battle/group/rhp2py', HOST)).toEqual({
+      code: 'RHP2PY',
+      text: 'Come!',
+    });
+    expect(chatPreview('https://wiki-decks.com/battle/group/RHP2PY', HOST)).toBe(
+      'Group battle invitation',
+    );
+  });
+
+  it('leaves every other address alone', () => {
+    for (const text of [
+      'https://evil.example/battle/group/RHP2PY',
+      'https://wiki-decks.com/battle/group/RHP2PYX',
+      'https://wiki-decks.com/battle/group/RHP',
+      'https://wiki-decks.com/battle/cmabcdefghijklmnopqrstuvw',
+      'RHP2PY',
+    ]) {
+      expect(partyInviteIn(text, HOST), text).toBeNull();
+    }
   });
 });

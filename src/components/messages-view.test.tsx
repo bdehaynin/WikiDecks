@@ -117,6 +117,19 @@ describe('MessagesView', () => {
     expect(list.className).toContain('max-lg:hidden');
   });
 
+  it('turns a link to a group battle into an invitation to open', async () => {
+    vi.mocked(getThread).mockResolvedValue({
+      messages: [
+        { ...message(61), content: `Join us ${window.location.origin}/battle/group/RHP2PY` },
+      ],
+      canSend: true,
+    } as never);
+    render(<MessagesView initialWith="ada" />);
+    const tile = await screen.findByRole('link', { name: /Group battle/ });
+    expect(tile.getAttribute('href')).toBe('/battle/group/RHP2PY');
+    expect(screen.getByText('Join us')).toBeTruthy();
+  });
+
   it('shows a card picked from the collection, and keeps the words being typed', async () => {
     const card = {
       id: 'cmabcdefghijklmnopqrstuvw',

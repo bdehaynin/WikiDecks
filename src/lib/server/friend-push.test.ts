@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   message: vi.fn(),
   member: vi.fn(),
+  friendship: vi.fn(),
+  allowed: vi.fn(),
 }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -14,8 +16,10 @@ vi.mock('@/lib/prisma', () => ({
     trade: { findUnique: mocks.trade },
     guildMember: { findUnique: mocks.member },
     directMessage: { findFirst: mocks.message },
+    friendship: { findFirst: mocks.friendship },
   },
 }));
+vi.mock('./shared-rate-limit', () => ({ challengeAlertLimiter: { attempt: mocks.allowed } }));
 vi.mock('./web-push', () => ({ sendWebPush: mocks.push }));
 
 import {
@@ -154,6 +158,28 @@ describe('what a friend does reaches the other player', () => {
       expect(await ring({ createdAt: minutesAgo(90), readAt: null }, null)).toBe(0);
       expect(await ring({ createdAt: minutesAgo(90), readAt: minutesAgo(1) }, null)).toBe(0);
       expect(await ring(null, { createdAt: minutesAgo(2), readAt: null })).toBe(0);
+    });
+
+    it('rings for a group battle a friend waits in, whatever is unread', async () => {
+      mocks.message.mockResolvedValue({ createdAt: minutesAgo(90), readAt: null });
+      const invite = async (friends: boolean, allowed: boolean) => {
+        mocks.push.mockClear();
+        mocks.friendship.mockResolvedValue(friends ? { id: 'f' } : null);
+        mocks.allowed.mockResolvedValue({ allowed });
+        await pushMessage({
+          id: 'm-2',
+          senderId: 'anna',
+          receiverId: 'ben',
+          partyCode: 'ABC234',
+        });
+        return mocks.push.mock.calls.map(([, push]) => [push.title, push.url]);
+      };
+      expect(await invite(true, true)).toEqual([
+        ['Anna invites you to a group battle', '/battle/group/ABC234'],
+      ]);
+      // Sent over and over, or by somebody who is not a friend: an ordinary message.
+      expect(await invite(true, false)).toEqual([]);
+      expect(await invite(false, true)).toEqual([]);
     });
   });
 });
