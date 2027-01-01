@@ -171,6 +171,28 @@ describe('battle player experience', () => {
     expect(screen.getByRole('button', { name: 'Rematch' })).toBeTruthy();
   });
 
+  it('offers to befriend the opponent once the battle is over, unless the game runs them', async () => {
+    vi.mocked(listFriends).mockResolvedValue({
+      friends: [],
+      incoming: [],
+      outgoing: [],
+      nextCursors: { friends: null, incoming: null, outgoing: null },
+    } as unknown as Awaited<ReturnType<typeof listFriends>>);
+    const over = async () => ({ ...matchView(), status: 'completed' as const });
+    state.winnerId = 'b';
+    state.reason = 'ko';
+    vi.mocked(readBattle).mockImplementation(over);
+    const { unmount } = render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('button', { name: 'Add friend: Alpha' })).toBeTruthy();
+    unmount();
+
+    vi.mocked(listFriends).mockClear();
+    state.players[0].isBot = true;
+    render(<WikiBattleMatch id="battle" />);
+    await screen.findByRole('heading', { name: 'Victory!' });
+    expect(listFriends).not.toHaveBeenCalled();
+  });
+
   it('shows only what the player earned after beating a player run by the game', async () => {
     state.players[0].isBot = true;
     state.winnerId = 'b';

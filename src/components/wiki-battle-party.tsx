@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
-  Check,
   Copy,
   Crown,
   Flame,
@@ -16,7 +15,6 @@ import {
   Share2,
   Trophy,
   Swords,
-  UserPlus,
   Users,
   X,
   Zap,
@@ -53,6 +51,7 @@ import {
 } from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
 import { shareLink } from '@/lib/share';
+import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { useQuestionInView } from '@/components/use-question-in-view';
@@ -523,7 +522,7 @@ export function WikiBattleParty({ code }: { code: string }) {
                       )}
                       <Reaction of={view.reactions?.[p.id]} />
                       {finished && me && p.id !== userId ? (
-                        <AddFriendButton player={p} friends={friends} />
+                        <AddFriendButton player={p} friends={friends} inList />
                       ) : null}
                       <span className="min-w-16 shrink-0 text-right font-mono text-sm">
                         {p.score} pts
@@ -679,36 +678,6 @@ function GuildInvite({
         {guild.name}
       </span>
       <span className="shrink-0 text-xs text-ink-muted">{sent ? 'Invited' : 'Guild chat'}</span>
-    </button>
-  );
-}
-
-/** Nothing beside a friend; a request already sent says so. */
-function AddFriendButton({
-  player,
-  friends,
-}: {
-  player: { id: string; username: string };
-  friends: ReturnType<typeof useBefriend>;
-}) {
-  const tie = friends.tieWith(player.id);
-  if (tie === null || tie === 'friend') return null;
-  const asked = tie === 'asked';
-  const label = asked ? 'Request sent' : 'Add friend';
-  return (
-    <button
-      type="button"
-      className="btn-ghost shrink-0 text-sm max-sm:px-2.5"
-      disabled={asked || friends.sending !== null}
-      aria-label={`${label}: ${player.username}`}
-      onClick={() => void friends.add(player)}
-    >
-      {asked ? (
-        <Check className="h-4 w-4" aria-hidden />
-      ) : (
-        <UserPlus className="h-4 w-4" aria-hidden />
-      )}
-      <span className="max-sm:hidden">{label}</span>
     </button>
   );
 }
