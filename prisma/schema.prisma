@@ -431,55 +431,21 @@ model ThemedPackTaxonomyState {
   @@map("themed_pack_taxonomy_state")
 }
 
-/// Dense per-theme ranks into the rarity-separated source catalogue.
-model ThemedPackSourceArticle {
-  version    String
-  snapshotId String
-  packSlug   String
-  rarity     Rarity
-  themeRank  Int
-  sourceRank Int
-
-  @@id([version, snapshotId, packSlug, rarity, themeRank])
-  @@map("themed_pack_source_articles")
-}
-
-/// Small per-theme rarity totals used to sample themed source ranks cheaply.
-model ThemedPackSourceCount {
-  version      String
-  snapshotId   String
-  packSlug     String
-  rarity       Rarity
-  articleCount Int
-
-  @@id([version, snapshotId, packSlug, rarity])
-  @@map("themed_pack_source_counts")
-}
-
-/// Dense per-theme ranks over only the articles whose primary pack is `packSlug`.
-/// Themed openings draw from these, so a multi-theme article lands in one pack.
-model ThemedPackPrimarySourceArticle {
+/// Copy of the retired broad themes' ranks into the source catalogue: element n
+/// of `sourceRanks` is the source rank of theme rank `firstRank + n`. Nothing
+/// reads it; docs/themed-pack-taxonomy-v1.md says how to rebuild the tables.
+model ThemedPackRankArchive {
   version     String
   snapshotId  String
+  /// `all`: every membership. `primary`: only articles whose primary pack this is.
+  scope       String
   packSlug    String
   rarity      Rarity
-  primaryRank Int
-  sourceRank  Int
+  firstRank   Int
+  sourceRanks Int[]
 
-  @@id([version, snapshotId, packSlug, rarity, primaryRank])
-  @@map("themed_pack_primary_source_articles")
-}
-
-/// Per-theme rarity totals of the primary ranks.
-model ThemedPackPrimarySourceCount {
-  version      String
-  snapshotId   String
-  packSlug     String
-  rarity       Rarity
-  articleCount Int
-
-  @@id([version, snapshotId, packSlug, rarity])
-  @@map("themed_pack_primary_source_counts")
+  @@id([version, snapshotId, scope, packSlug, rarity, firstRank])
+  @@map("themed_pack_rank_archive")
 }
 
 /// Cards of a weekly rotating theme (see src/lib/packs/rotation.ts), rebuilt

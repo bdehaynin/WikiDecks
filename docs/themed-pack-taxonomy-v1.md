@@ -1,5 +1,10 @@
 # Themed pack taxonomy v1
 
+> The eight packs below left the shop in December 2026: the only themed packs on sale are the
+> weekly ones (`src/lib/packs/rotation.ts`), which don't use this taxonomy. Cards still get their
+> memberships from the category lookup. The per-article rank tables are gone; see
+> [The rank archive](#the-rank-archive).
+
 ## Goal
 
 Offer eight overlapping themed boosters that cover essentially the complete
@@ -79,23 +84,11 @@ than inferred from a title substring.
 - Load the generated category-distance lookup into a versioned database table.
   Backfill existing cards in batches by combining lookup rows for each card's
   `categoryKeys` and applying the assignment rule above.
-- Build a dense rank index for each pack and rarity from the same category
-  dump. It stores theme-local ranks and matching rarity-local source ranks, so
-  packs can sample eligible articles without preloading millions of card rows.
 - Recompute a card's memberships whenever its article categories change.
   Keep the lookup version attached to the resulting assignment so a taxonomy
   refresh can safely rebuild all memberships.
-- Change `open-themed` to sample the theme's primary ranks
-  (`themed_pack_primary_source_articles`, rebuilt from the full-membership
-  ranks by `rebuild_themed_pack_primary_ranks`) and materialize only the
-  selected articles before its existing purchase transaction. It falls back to
-  every membership only when no primary ranks exist for the active version. Keep its seeded
-  draw, card count, rarity handling, and reveal behavior.
 - Change standard boosters to sample each rolled rarity from the full source
   index and materialize only the selected articles before granting them.
-- Expose the eight permanent packs in the existing pack chooser. Retire the
-  four broad core definitions and four rotating examples only as part of the
-  same catalogue migration, so the client and API accept the same slugs.
 - Report themed coverage, per-pack pool size, primary-assignment size,
   overlap, no-path cards, and categoryless cards for every taxonomy version.
 
@@ -126,12 +119,36 @@ After applying the Prisma migration, load the compact lookup generated from
 the matching snapshot:
 
 ```sh
-npm run cards:themed-taxonomy -- --host <direct-endpoint-host> --file .cache/themed-pack-taxonomy-v1-compact.tsv.gz --article-file .cache/themed-pack-taxonomy-v1-articles.tsv.gz --version v1
+npm run cards:themed-taxonomy -- --host <direct-endpoint-host> --file .cache/themed-pack-taxonomy-v1-compact.tsv.gz --version v1
 ```
 
-Pass `--article-file` with the matching per-article rank file generated from
-the same snapshot. The loader requires both `DATABASE_URL` credentials and an
-explicit direct endpoint host, so the target branch is visible in the command.
-It imports the category lookup and source ranks, activates the taxonomy, and
-recomputes existing card memberships in one transaction. Production has not
-been changed or deployed.
+The loader requires both `DATABASE_URL` credentials and an explicit direct
+endpoint host, so the target branch is visible in the command. It imports the
+category lookup, activates the taxonomy, and recomputes existing card
+memberships in batches.
+
+## The rank archive
+
+Opening one of the eight packs drew an article by rank: for each pack and
+rarity, a dense list of ranks into the source index. The two rank tables held
+16.5 million rows (3.1 GB). `themed_pack_rank_archive` keeps the same numbers as
+arrays of up to 10,000 ranks: element n of `sourceRanks` belongs to rank
+`firstRank` + n - 1 (Postgres arrays start at 1). `scope` is `all` for every
+membership, or `primary` for only the articles whose primary pack it is. The
+ranks fit the source-index snapshot named in `snapshotId` and no other.
+
+To get a table back, first recreate it as in the migration
+`20261215090000_themed_pack_primary_ranks` (`20261018140000_themed_pack_taxonomy`
+for every membership), then:
+
+```sql
+INSERT INTO "themed_pack_primary_source_articles"
+SELECT "version", "snapshotId", "packSlug", "rarity",
+  "firstRank" + item.position - 1, item."sourceRank"
+FROM "themed_pack_rank_archive",
+  unnest("sourceRanks") WITH ORDINALITY AS item("sourceRank", position)
+WHERE "scope" = 'primary';
+```
+
+The opening code that used them is in the history of
+`src/app/api/packs/open-themed/route.ts`, up to 1 January 2027.

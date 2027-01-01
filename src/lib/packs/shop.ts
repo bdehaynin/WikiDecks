@@ -8,7 +8,7 @@
 
 import { getMonthlyEditions, type MonthlyEdition } from './monthly';
 import { rotatingPacksOnSale } from './rotation';
-import { CORE_THEMED_PACKS, CORE_THEMED_PACKS_ON_SALE, type ThemedPack } from './themed';
+import type { ThemedPack } from './themed';
 
 export interface PackShop {
   /** The UTC day this shop is for (`2026-12-31`). Packs only change at midnight UTC. */
@@ -22,7 +22,7 @@ export const utcDay = (now: Date): string => now.toISOString().slice(0, 10);
 export function packShop(now: Date): PackShop {
   return {
     day: utcDay(now),
-    themes: CORE_THEMED_PACKS_ON_SALE ? CORE_THEMED_PACKS : rotatingPacksOnSale(now),
+    themes: rotatingPacksOnSale(now),
     monthlyEditions: getMonthlyEditions(now),
   };
 }

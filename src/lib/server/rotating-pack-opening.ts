@@ -3,9 +3,9 @@
  * ---------------------------------------------------------------------------
  * Opening one weekly rotating themed booster (`lib/packs/rotation.ts`).
  *
- * Unlike the broad permanent themes, a rotating theme draws only from cards
- * that already exist, so the whole opening is a few indexed reads and one
- * transaction: no Wikipedia work, no streamed reveal. The client's
+ * A rotating theme draws only from cards that already exist, so the whole
+ * opening is a few indexed reads and one transaction: no Wikipedia work, no
+ * streamed reveal. The client's
  * progressive opener accepts this one-piece JSON answer as is.
  */
 
@@ -22,6 +22,7 @@ import {
   ROTATING_PACK_GUARANTEE,
 } from '@/lib/packs/rotation';
 import type { ThemedPack } from '@/lib/packs/themed';
+import { notePlayed } from './note-played';
 import { flagDiscoveries } from './pull-discoveries';
 import {
   drawRotatingThemeCards,
@@ -103,6 +104,7 @@ export async function openRotatingPack(
   if (result.kind === 'insufficient') {
     return fail('You do not have enough WikiCoins for that pack.', 402, { required: result.cost });
   }
+  await notePlayed(userId);
 
   return NextResponse.json(
     {
