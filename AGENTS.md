@@ -399,3 +399,6 @@ One line each, newest last.
 - 2027-01-01: every return to a page started empty and waited for the server again. A page that reads its data in the browser
   starts from `lastAnswer()` and keeps what it shows with `keepAnswer()`, and its first request is listed in `ask-on-tap.ts`. Do not
   put the player's id in what a read depends on: it arrives after the read has left, and the page asks twice.
+- 2027-01-01: the home page was drawn by a server for every visitor, 1 to 2 s when none was awake. It is ready-made now (`/`), and
+  `/welcome` draws it only for an address with sign-in parameters. `useSearchParams` leaves a ready-made page's content out of the
+  HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
