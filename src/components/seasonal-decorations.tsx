@@ -31,7 +31,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
-import { activeSeason, type Season, type SeasonId } from '@/lib/seasons';
+import { activeSeason, SEASONS, type Season, type SeasonId } from '@/lib/seasons';
 import { useSeasonalThemeEnabled } from '@/lib/settings';
 
 /** The season running on this device today, or null. Null until mounted. */
@@ -39,7 +39,13 @@ export function useActiveSeason(): Season | null {
   const [season, setSeason] = useState<Season | null>(null);
   useEffect(() => {
     // An installed app can stay open for days: look again each time it is brought back.
-    const look = () => setSeason(activeSeason(new Date()));
+    // Look-only branch: ?season=valentine or ?season=blossom shows that season now.
+    const look = () => {
+      const asked = new URLSearchParams(window.location.search).get('season');
+      if (asked) window.sessionStorage.setItem('look-season', asked);
+      const id = window.sessionStorage.getItem('look-season');
+      setSeason(SEASONS.find((one) => one.id === id) ?? activeSeason(new Date()));
+    };
     look();
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
