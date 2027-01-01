@@ -35,6 +35,9 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(message.title, {
       body: message.body,
       tag: message.tag,
+      // News with the tag of an older notice still on screen takes its place. Without
+      // this it does so in silence, and a friend's second message goes unnoticed.
+      renotify: Boolean(message.tag),
       icon: '/icons/icon-192.png?v=2',
       // Android's status bar keeps only the shape of this one.
       badge: '/icons/badge-96.png',

@@ -167,3 +167,30 @@ export function showAppBadge(count: number): void {
   if (count > 0) device.setAppBadge?.(count).catch(ignore);
   else device.clearAppBadge?.().catch(ignore);
 }
+
+/** Does `here` show what a notice pointing to `url` is about? Same page, and every detail it asked for. */
+export function noticeIsSeen(url: unknown, here: URL): boolean {
+  if (typeof url !== 'string' || !url.startsWith('/')) return false;
+  const target = new URL(url, here.origin);
+  return (
+    target.pathname === here.pathname &&
+    [...target.searchParams].every(([key, value]) => here.searchParams.get(key) === value)
+  );
+}
+
+/**
+ * Take this device's notices about the page on screen out of its tray: someone who
+ * opened the app itself has answered them as surely as with a tap on the notice.
+ */
+export async function clearSeenNotices(): Promise<void> {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const notices = (await registration?.getNotifications()) ?? [];
+    const here = new URL(window.location.href);
+    for (const notice of notices) {
+      if (noticeIsSeen((notice.data as { url?: unknown } | null)?.url, here)) notice.close();
+    }
+  } catch {
+    // Some browsers can't list them: the notice stays until the player clears it.
+  }
+}
