@@ -419,5 +419,7 @@ One line each, newest last.
   them after each release with the other runtime errors.
 - 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
   check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
+- 2027-01-02: Trade up read the whole collection again after every trade: 20 MB at 20,000 cards, and no test account had more than
+  500. Try a page with a very large account too, and after an action change what is on screen instead of reading it all again.
 - 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
   answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
