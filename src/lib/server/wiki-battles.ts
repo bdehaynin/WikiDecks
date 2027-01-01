@@ -70,6 +70,7 @@ import { getArticlePlainText } from '@/lib/wikipedia';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
+import { withRelated } from '@/lib/server/with-related';
 import { botsEnabledFlag } from '@/lib/bots';
 import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
@@ -397,10 +398,10 @@ export async function battleHub(userId: string) {
   // anyone attacked counts for nobody, so the history says so instead of showing a plain draw.
   const countedOf = new Map(winners.map((row) => [row.id, row.counted]));
   return {
-    battles: battles.map((b) => {
+    battles: withRelated(battles, 'challenger', 'opponent').map((b) => {
       const running = liveOf.get(b.id);
       const state = turns.get(b.id);
-      const rival = running?.challenger.id === userId ? running.opponent : running?.challenger;
+      const rival = running?.challenger?.id === userId ? running.opponent : running?.challenger;
       return {
         id: b.id,
         status: b.status,

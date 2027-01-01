@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { withRelated } from '@/lib/server/with-related';
 import { collectionLocks } from '@/lib/server/collection-tools';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
       ).map((c) => c.userCardId),
     );
     const unique = new Map<string, { userId: string; username: string; userCardId: string }>();
-    for (const copy of copies)
+    for (const copy of withRelated(copies, 'user'))
       if (!locked.has(copy.id))
         unique.set(copy.userId, {
           userId: copy.userId,

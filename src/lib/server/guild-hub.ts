@@ -1,4 +1,5 @@
 import 'server-only';
+import { withRelated } from './with-related';
 import { sameUsername } from '@/lib/username';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
@@ -199,7 +200,7 @@ export async function guildHub(userId: string) {
           username: members.find((m) => m.userId === w.userId)?.user.username ?? 'Former member',
           points: w._sum.points ?? 0,
         })),
-      friends: friends.map((f) => {
+      friends: withRelated(friends, 'requester', 'addressee').map((f) => {
         const friend = f.requesterId === userId ? f.addressee : f.requester;
         return {
           ...friend,
@@ -208,7 +209,7 @@ export async function guildHub(userId: string) {
         };
       }),
       activity,
-      wishlist: wishes.map((w) => {
+      wishlist: withRelated(wishes, 'user').map((w) => {
         const receiver = members.find((m) => m.userId === w.userId);
         const receivedToday =
           receipts.some((r) => r.userId === w.userId) ||

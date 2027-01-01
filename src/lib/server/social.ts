@@ -16,6 +16,7 @@ import type { AvatarCardView } from '@/lib/avatar';
 import { isSuspended } from '@/lib/moderation';
 import { ONLINE_WINDOW_MS } from '@/lib/social';
 import { blockBetween, UNBLOCK_FIRST_MESSAGE } from './blocks';
+import { withRelated } from './with-related';
 import { avatarCardSelect, toAvatarCardView } from '../avatar';
 
 /** Every friendship row mentioning both players, either direction. */
@@ -178,7 +179,7 @@ export async function friendsOf(userId: string, cursor?: string | null): Promise
   const now = Date.now();
   const pageRows = rows.slice(0, FRIEND_LIST_PAGE_SIZE);
   return {
-    friends: pageRows.map((row) => {
+    friends: withRelated(pageRows, 'requester', 'addressee').map((row) => {
       const other = row.requesterId === userId ? row.addressee : row.requester;
       const seenAt = other.lastSeenAt?.getTime() ?? 0;
       return {

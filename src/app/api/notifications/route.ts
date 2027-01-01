@@ -24,6 +24,7 @@ import { prisma } from '@/lib/prisma';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { readTurnStates } from '@/lib/server/battle-turns';
 import { markSeen } from '@/lib/server/presence';
+import { withRelated } from '@/lib/server/with-related';
 import { owesMove } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, tradeOutcome } from '@/lib/trades';
 
@@ -408,7 +409,7 @@ export async function GET(request: Request) {
         href: '/collection',
         createdAt: gift.createdAt.toISOString(),
       });
-    for (const challenge of wikiChallenges) {
+    for (const challenge of withRelated(wikiChallenges, 'challenger')) {
       notifications.push({
         id: `battle:${challenge.id}`,
         kind: 'duel_challenge',
@@ -419,7 +420,7 @@ export async function GET(request: Request) {
       });
     }
 
-    for (const battle of liveBattles) {
+    for (const battle of withRelated(liveBattles, 'challenger', 'opponent')) {
       const state = turns.get(battle.id);
       if (!state || !owesMove(battle.status, state, userId)) continue;
       const rival = rivalName(battle, userId);
@@ -437,7 +438,7 @@ export async function GET(request: Request) {
         createdAt: new Date(battle.updatedAt.getTime() + LEFT_BATTLE_MS).toISOString(),
       });
     }
-    for (const battle of timedOutBattles) {
+    for (const battle of withRelated(timedOutBattles, 'challenger', 'opponent')) {
       const state = turns.get(battle.id);
       if (!state) continue;
       const rival = rivalName(battle, userId);
@@ -487,7 +488,9 @@ export async function GET(request: Request) {
         createdAt: newestRequest.createdAt.toISOString(),
       });
     }
-    for (const request of friendRequests.length > FRIEND_LINES ? [] : friendRequests) {
+    for (const request of friendRequests.length > FRIEND_LINES
+      ? []
+      : withRelated(friendRequests, 'requester')) {
       notifications.push({
         id: `friend:${request.id}`,
         kind: 'friend_request',
@@ -498,7 +501,7 @@ export async function GET(request: Request) {
       });
     }
 
-    for (const trade of tradeOffers) {
+    for (const trade of withRelated(tradeOffers, 'sender')) {
       const theirCards = trade.offeredCards.filter((card) => card.side === 'SENDER').length;
       const myCards = trade.offeredCards.length - theirCards;
       notifications.push({
@@ -511,7 +514,7 @@ export async function GET(request: Request) {
       });
     }
 
-    for (const trade of tradeAnswers) {
+    for (const trade of withRelated(tradeAnswers, 'receiver')) {
       const outcome = tradeOutcome(trade.status, trade.receiverNote);
       // Offers I withdrew myself need no news.
       if (outcome.label === 'Cancelled' && !outcome.reason) continue;
@@ -581,7 +584,7 @@ export async function GET(request: Request) {
       });
     }
 
-    for (const accepted of acceptedRequests) {
+    for (const accepted of withRelated(acceptedRequests, 'addressee')) {
       notifications.push({
         id: `friend_accepted:${accepted.id}`,
         kind: 'friend_accepted',
@@ -603,7 +606,7 @@ export async function GET(request: Request) {
       });
     }
 
-    for (const gift of proGifts) {
+    for (const gift of withRelated(proGifts, 'sender')) {
       notifications.push({
         id: `pro_gift:${gift.id}`,
         kind: 'pro_gift',
