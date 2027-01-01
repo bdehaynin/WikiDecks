@@ -623,6 +623,8 @@ export interface PriceHistory {
   cardId: string | null;
   windowDays: number;
   stats: { count: number; avgSold: number; minSold: number; maxSold: number };
+  /** One card only: what its cheapest copy up for auction stands at, or null. */
+  onSale?: number | null;
   points: Array<{
     price: number;
     soldAt: string;

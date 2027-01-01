@@ -10,7 +10,8 @@
  *
  * Reads `market_sales` rows written by auction settlement, newest first, with
  * count / average / min / max aggregates so the marketplace chart can render
- * without crunching points in the browser.
+ * without crunching points in the browser. Per card, `onSale` is the price of
+ * the cheapest copy up for auction right now.
  *
  * Public: market data used to be a PRO perk and is now free for everyone,
  * signed in or not, so any player can price a card before buying or selling.
@@ -26,6 +27,18 @@ export const dynamic = 'force-dynamic';
 const HISTORY_DAYS = 30;
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
+
+/** The cheapest copy up for auction right now: the price it stands at, or null. */
+async function cheapestOnSale(cardId: string): Promise<number | null> {
+  const lots = await prisma.auction
+    .findMany({
+      where: { cardId, status: 'ACTIVE', expiresAt: { gt: new Date() } },
+      select: { startingBid: true, currentBid: true },
+    })
+    // Past prices are worth showing without it.
+    .catch(() => []);
+  return lots.length ? Math.min(...lots.map((lot) => lot.currentBid || lot.startingBid)) : null;
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -48,6 +61,7 @@ export async function GET(request: Request) {
       }
     }
 
+    const onSale = cardId ? cheapestOnSale(cardId) : null;
     const sales = await prisma.marketSale.findMany({
       where: {
         ...(cardId ? { cardId } : {}),
@@ -81,6 +95,7 @@ export async function GET(request: Request) {
         wikiTitle: sale.card.wikiTitle,
         rarity: sale.card.rarity,
       })),
+      ...(onSale ? { onSale: await onSale } : {}),
     });
   } catch (error) {
     console.error('[market/history] failed:', error);

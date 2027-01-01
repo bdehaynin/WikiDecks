@@ -72,7 +72,8 @@ import {
   type MarketStats,
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
-import { minNextBid, SELLER_SHARE_PERCENT } from '@/lib/auctions';
+import { isSurprisingBid, minNextBid, SELLER_SHARE_PERCENT } from '@/lib/auctions';
+import { botCardValue } from '@/lib/bots';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -2030,6 +2031,8 @@ function AuctionPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  /** A bid so high it may be a typing mistake, waiting for a yes. */
+  const [askedBid, setAskedBid] = useState<number | null>(null);
   const { isPro, refresh: refreshPlayer } = usePlayer();
   /** Why the last bid was refused. */
   const [bidError, setBidError] = useState<string | null>(null);
@@ -2089,7 +2092,7 @@ function AuctionPage({
   const bidsSent = useRef(0);
 
   /** `onlyMaximum`: the top bidder changes their maximum and their bid stays where it is. */
-  async function submit(onlyMaximum: boolean) {
+  async function submit(onlyMaximum: boolean, sure = false) {
     const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
     if (!onlyMaximum && (!Number.isInteger(bid) || bid < minimum)) {
       setBidError(`Your bid must be at least ${formatWikicoins(minimum)}.`);
@@ -2099,6 +2102,12 @@ function AuctionPage({
     const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
     if (onlyMaximum ? !max || max < bid : max !== undefined && !(max >= bid)) {
       setBidError(`Your maximum bid must be at least ${formatWikicoins(bid)}.`);
+      return;
+    }
+    const usualPrice = botCardValue(auction.card.rarity, auction.card.id);
+    if (!onlyMaximum && !sure && isSurprisingBid(bid, minimum, usualPrice)) {
+      setBidError(null);
+      setAskedBid(bid);
       return;
     }
     setIsSubmitting(true);
@@ -2581,6 +2590,21 @@ function AuctionPage({
         refreshKey={auction.currentBid}
         newest={newestBids}
       />
+
+      {askedBid !== null ? (
+        <ConfirmDialog
+          title={`Bid ${formatWikicoins(askedBid)}?`}
+          confirmLabel="Place bid"
+          cancelLabel="Change it"
+          onConfirm={() => {
+            setAskedBid(null);
+            void submit(false, true);
+          }}
+          onCancel={() => setAskedBid(null)}
+        >
+          The minimum is {formatNumber(minimum)}, and a bid can’t be taken back.
+        </ConfirmDialog>
+      ) : null}
 
       {confirmingCancel ? (
         <ConfirmDialog

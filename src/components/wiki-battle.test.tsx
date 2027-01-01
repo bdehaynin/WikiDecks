@@ -547,6 +547,26 @@ describe('battle player experience', () => {
     ]);
     expect(screen.getByText('1 of 3 knew it')).toBeTruthy();
   });
+  it('shares your result without giving an answer away', async () => {
+    const copy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: copy },
+      configurable: true,
+    });
+    party.phase = 'finished';
+    party.players.find((p) => p.id === 'b')!.score = 30;
+    party.questions[0]!.right = 1;
+    party.tallies = { b: { right: 1, run: 1, best: 1, alone: 1, ms: 3000, marks: 'y' } };
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Share my result' }));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith('Result copied. Paste it to your friends.', 'success'),
+    );
+    expect(copy).toHaveBeenCalledWith(
+      `I came first of 3 players in a group battle on WikiDecks!\n🟩\n${window.location.origin}`,
+    );
+    expect(screen.getByText('Only you knew it')).toBeTruthy();
+  });
   it('offers to befriend the players you do not know yet, once the game is over', async () => {
     vi.mocked(listFriends).mockResolvedValue({
       friends: [{ userId: 'a' }],

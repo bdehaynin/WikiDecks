@@ -95,6 +95,14 @@ export function minNextBid(auction: Pick<AuctionLike, 'startingBid' | 'currentBi
   return Math.max(AUCTION_MIN_BID, Math.floor(auction.startingBid));
 }
 
+/**
+ * True for a bid that looks like a typing mistake: several times what the lot asks and what
+ * such a card usually goes for. Bids cannot be taken back, so the player is asked first.
+ */
+export function isSurprisingBid(bid: number, minimum: number, usualPrice: number): boolean {
+  return bid >= minimum * 5 && bid >= usualPrice * 3;
+}
+
 export interface EscrowMovement {
   /** Coins deducted from the new bidder's balance. */
   debitBidder: number;

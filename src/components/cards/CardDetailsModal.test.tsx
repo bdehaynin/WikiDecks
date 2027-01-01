@@ -52,6 +52,7 @@ vi.mock('@/lib/api-client', () => {
     getOwnedCardCount: vi.fn(async () => ({ count: 2 })),
     getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
     getMarketHistory: vi.fn(),
+    getWishlistStatus: vi.fn(async () => ({ cardId: 'card-1', wished: false, notify: false })),
     setCardTags: vi.fn(),
     getCardTags: vi.fn(async () => ({ userCardId: 'copy-1', tags: [] })),
     getAverageSalePrice: vi.fn(async () => ({ cardId: 'card-1', average: 0, count: 0 })),
@@ -568,6 +569,29 @@ describe('CardDetailsModal market tab', () => {
     expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
     expect(screen.getByRole('tab', { name: /market/i }).textContent).not.toMatch(/pro/i);
     expect(mockedHistory).toHaveBeenCalledWith('card-1');
+  });
+
+  it('leads to the auction of a card that is up for sale right now', async () => {
+    auth.data = { user: { id: 'user-1' } } as never;
+    auth.status = 'authenticated';
+    mockedHistory.mockResolvedValue({
+      cardId: 'card-1',
+      windowDays: 30,
+      stats: { count: 0, avgSold: 0, minSold: 0, maxSold: 0 },
+      onSale: 1_200,
+      points: [],
+    });
+    const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
+    const view = render(<CardDetailsModal card={testCard()} {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    const link = await screen.findByRole('link', { name: /On auction now from\s*1,200/ });
+    expect(link.getAttribute('href')).toBe('/auctions?q=Ada+Lovelace');
+    // Its own auction page needs no way to itself.
+    vi.mocked(getAuctionBids).mockResolvedValue({ auctionId: 'lot-1', bids: [] } as never);
+    view.rerender(<CardDetailsModal card={testCard()} {...props} auctionId="lot-1" />);
+    expect(screen.queryByRole('link', { name: /On auction now/ })).toBeNull();
+    auth.data = null;
+    auth.status = 'unauthenticated';
   });
 
   it('loads realised prices for free players', async () => {
