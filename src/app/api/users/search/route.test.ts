@@ -80,4 +80,17 @@ describe('GET /api/users/search', () => {
       expect.objectContaining({ username: expect.any(String), cards: expect.any(Number) }),
     );
   });
+
+  it('lets a player ask again after a refusal, as the profile does', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    mockedUsers.mockResolvedValue([userRow('u-no', 'Said No'), userRow('u-sent', 'Sent')] as never);
+    mockedRelations.mockResolvedValue([
+      { id: 'f1', requesterId: 'u-me', addresseeId: 'u-no', status: 'REJECTED' },
+      { id: 'f2', requesterId: 'u-me', addresseeId: 'u-sent', status: 'PENDING' },
+    ] as never);
+
+    const res = await GET(new Request('http://localhost/api/users/search?q=zzz'));
+    const { players } = (await res.json()) as { players: Array<{ relationship: string }> };
+    expect(players.map((player) => player.relationship)).toEqual(['none', 'pending_out']);
+  });
 });

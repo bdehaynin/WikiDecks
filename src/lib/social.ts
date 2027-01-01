@@ -67,6 +67,19 @@ export function relationshipWith(
   return { kind: 'none' };
 }
 
+/**
+ * What a player is shown of their tie to another. A refused request can be sent
+ * again, so it reads as no tie at all.
+ */
+export function tieShown(
+  selfId: string,
+  otherId: string,
+  rows: readonly FriendshipRow[],
+): Exclude<Relationship['kind'], 'rejected'> {
+  const { kind } = relationshipWith(selfId, otherId, rows);
+  return kind === 'rejected' ? 'none' : kind;
+}
+
 /** True when a DM may flow: mutual friendship, nothing less. */
 export function canMessage(relationship: Relationship): boolean {
   return relationship.kind === 'friends';

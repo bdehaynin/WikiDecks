@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { avatarCardSelect, toAvatarCardView, type AvatarCardView } from '@/lib/avatar';
+import { tieShown } from '@/lib/social';
 import { ownedCardCounts } from '@/lib/server/page-counts';
 
 export const runtime = 'nodejs';
@@ -31,6 +32,13 @@ export interface PlayerSearchMatch {
   cards: number | null;
   relationship: 'none' | 'pending_out' | 'pending_in' | 'friends' | 'self';
 }
+
+const SHOWN_AS = {
+  none: 'none',
+  pending_outgoing: 'pending_out',
+  pending_incoming: 'pending_in',
+  friends: 'friends',
+} as const;
 
 export async function GET(request: Request) {
   const userId = await getCurrentUserId();
@@ -85,33 +93,22 @@ export async function GET(request: Request) {
             { addresseeId: userId, requesterId: { in: ids } },
           ],
         },
-        select: { requesterId: true, addresseeId: true, status: true },
+        select: { id: true, requesterId: true, addresseeId: true, status: true },
       }),
     ]);
 
     const players: PlayerSearchMatch[] = matches.map((match) => {
-      const relation = relations.find(
-        (row) => row.requesterId === match.id || row.addresseeId === match.id,
-      );
+      const tie = tieShown(userId, match.id, relations);
       return {
         id: match.id,
         username: match.username,
         avatar: match.avatar,
         avatarCard: toAvatarCardView(match),
         cards:
-          match.profilePublic || match.id === userId || relation?.status === 'ACCEPTED'
+          match.profilePublic || match.id === userId || tie === 'friends'
             ? (cardCounts.get(match.id) ?? 0)
             : null,
-        relationship:
-          match.id === userId
-            ? 'self'
-            : relation?.status === 'ACCEPTED'
-              ? 'friends'
-              : relation?.requesterId === userId
-                ? 'pending_out'
-                : relation?.status === 'PENDING'
-                  ? 'pending_in'
-                  : 'none',
+        relationship: match.id === userId ? 'self' : SHOWN_AS[tie],
       };
     });
 
