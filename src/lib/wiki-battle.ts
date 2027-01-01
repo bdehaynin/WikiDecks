@@ -182,6 +182,8 @@ export interface PartyState {
   answers: Record<string, number>;
   /** Its host deleted their account: it does not count as a group its new owner created. */
   inherited?: boolean;
+  /** Questions each player has let pass in a row; absent when they answered the last one. */
+  missed?: Record<string, number>;
   /** Players the host removed from the waiting room: they cannot come back, next games included. */
   removed?: string[];
   /** The group its players made with "Play again", and who pressed it first. */
@@ -440,9 +442,12 @@ function revealAnswer(state: PartyState, now: number): void {
   const counts = [0, 0, 0, 0];
   for (const answer of Object.values(state.answers)) counts[answer]! += 1;
   const points = partyPoints(counts[question.quiz.answerIndex]!, state.players.length);
+  const missed: Record<string, number> = {};
   for (const player of state.players) {
     if (state.answers[player.id] === question.quiz.answerIndex) player.score += points;
+    if (!(player.id in state.answers)) missed[player.id] = (state.missed?.[player.id] ?? 0) + 1;
   }
+  state.missed = missed;
   state.reveal = {
     correctOption: question.quiz.answerIndex,
     counts,
@@ -453,10 +458,16 @@ function revealAnswer(state: PartyState, now: number): void {
   state.endsAt = now + REVEAL_MS;
 }
 
+/** After this many questions in a row without an answer, a player has left: nobody waits for them. */
+const MISSES_TO_BE_AWAY = 3;
+
 /** Nobody left to wait for: show the result without running down the clock. */
 export function revealIfAllAnswered(state: PartyState, now: number): boolean {
   if (state.phase !== 'question') return false;
-  if (!state.players.every((player) => player.id in state.answers)) return false;
+  const waited = state.players.some(
+    ({ id }) => !(id in state.answers) && (state.missed?.[id] ?? 0) < MISSES_TO_BE_AWAY,
+  );
+  if (waited) return false;
   revealAnswer(state, now);
   return true;
 }

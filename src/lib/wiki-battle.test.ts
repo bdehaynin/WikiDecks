@@ -250,6 +250,26 @@ describe('reference group rules', () => {
     expect(revealIfAllAnswered(state, 6000)).toBe(false);
     expect(state.players.map((player) => player.score)).toEqual(scores);
   });
+  it('stops waiting for a player who let three questions in a row pass, until they answer again', () => {
+    const state = party();
+    state.questions = Array.from({ length: 8 }, () => state.questions[0]!);
+    const play = (...ids: string[]) => {
+      const opened = state.endsAt! - QUESTION_MS;
+      for (const id of ids) state.answers[id] = 0;
+      const early = revealIfAllAnswered(state, opened + 5000);
+      if (!early) advanceParty(state, opened + QUESTION_MS + PARTY_GRACE_MS);
+      expect(state.phase).toBe('reveal');
+      advanceParty(state, state.endsAt!);
+      return early;
+    };
+    expect([play('p0', 'p1'), play('p0', 'p1'), play('p0', 'p1')]).toEqual([false, false, false]);
+    expect(play('p0', 'p1')).toBe(true);
+    // Away or not, an answer given in time still counts.
+    expect(play('p2', 'p0', 'p1')).toBe(true);
+    expect(state.players[2]!.score).toBe(10);
+    // Back in the game: waited for again.
+    expect(play('p0', 'p1')).toBe(false);
+  });
   it('advances without the host, clears answers, and finishes after the last reveal', () => {
     const state = party();
     state.answers.p0 = 0;
