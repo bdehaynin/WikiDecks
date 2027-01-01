@@ -35,7 +35,7 @@ function answer(username: string) {
       user: { id: username, username, avatar: null, avatarCard: null },
       stats: { cards: 1, duelsPlayed: 0, duelsWon: 0, auctionsWon: 0, tradesCompleted: 0 },
       completion: { owned: 1, total: 2, percent: 50 },
-      showcase: {},
+      showcase: { cards: [] },
     },
   } as never;
 }
@@ -54,4 +54,25 @@ it('ignores the answer for a player you have already moved on from', async () =>
   await act(async () => answerSlowly(answer('Other')));
   expect(screen.queryByRole('heading', { name: 'Other' })).toBeNull();
   expect(screen.getByRole('heading', { name: 'Me' })).toBeTruthy();
+});
+
+it('shows what you and a friend have done together, and nothing for anyone else', async () => {
+  const record = { since: '2027-01-02T12:00:00Z', wins: 3, losses: 2, groupBattles: 1, trades: 0 };
+  vi.mocked(getPublicProfile).mockResolvedValueOnce({
+    ...(answer('Ada') as object),
+    relationship: 'friends',
+    record,
+  } as never);
+  render(<ProfileView userId="ada" />);
+  expect(await screen.findByText(/^Friends since .* · Battles: you 3, Ada 2 · 1 group battle$/));
+  cleanup();
+
+  vi.mocked(getPublicProfile).mockResolvedValueOnce({
+    ...(answer('Sam') as object),
+    relationship: 'none',
+    record: null,
+  } as never);
+  render(<ProfileView userId="sam" />);
+  expect(await screen.findByRole('heading', { name: 'Sam' })).toBeTruthy();
+  expect(screen.queryByText(/Friends since/)).toBeNull();
 });

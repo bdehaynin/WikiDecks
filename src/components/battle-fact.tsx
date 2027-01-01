@@ -2,6 +2,7 @@
 
 import { Check, X } from 'lucide-react';
 
+import { formatCount } from '@/lib/format';
 import { articleFactUrl, type BattleCard, type BattleTurn } from '@/lib/wiki-battle';
 
 type LinkCard = Pick<BattleCard, 'title' | 'wikiTitle'>;
@@ -100,6 +101,11 @@ export function BattleRecap({
   );
 }
 
+function whoKnew(right: number, players: number, mine: boolean | null | undefined): string {
+  if (!mine) return `${right} of ${players} knew it`;
+  return right > 1 ? `You and ${formatCount(right - 1, 'other')} knew it` : 'Only you knew it';
+}
+
 /** The questions of a finished group game, each with its answer. */
 export function PartyRecap({
   questions,
@@ -112,6 +118,8 @@ export function PartyRecap({
       explanation: string | null;
       /** How many players got it right; null for a game played before it was noted. */
       right?: number | null;
+      /** Whether the reader got it right; null for a game played before it was noted. */
+      knew?: boolean | null;
     }
   >;
   players: number;
@@ -132,7 +140,7 @@ export function PartyRecap({
               <span className="min-w-0 flex-1">{q.answer}</span>
               {q.right == null ? null : (
                 <span className="shrink-0 text-xs text-ink-muted">
-                  {q.right} of {players} knew it
+                  {whoKnew(q.right, players, q.knew)}
                 </span>
               )}
             </p>

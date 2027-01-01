@@ -59,6 +59,7 @@ const OPEN = new Set([
   // The public catalog and market.
   'GET cards/[id]',
   'GET cards/linked',
+  'GET cards/random',
   'GET cards/summary',
   'GET catalog',
   'GET catalog/article-extract',

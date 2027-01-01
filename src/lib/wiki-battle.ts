@@ -193,6 +193,8 @@ export interface PartyTally {
   alone: number;
   /** Time taken by all the right answers together. */
   ms: number;
+  /** One letter per question: "y" for a right answer, "n" otherwise. */
+  marks?: string;
 }
 
 export interface PartyState {
@@ -482,7 +484,13 @@ function revealAnswer(state: PartyState, now: number): void {
   for (const player of state.players) {
     const knew = state.answers[player.id] === question.quiz.answerIndex;
     if (knew) player.score += points;
-    const before = state.tallies?.[player.id] ?? { right: 0, run: 0, best: 0, alone: 0, ms: 0 };
+    const before: PartyTally = state.tallies?.[player.id] ?? {
+      right: 0,
+      run: 0,
+      best: 0,
+      alone: 0,
+      ms: 0,
+    };
     const run = knew ? before.run + 1 : 0;
     tallies[player.id] = {
       right: before.right + (knew ? 1 : 0),
@@ -490,6 +498,7 @@ function revealAnswer(state: PartyState, now: number): void {
       best: Math.max(before.best, run),
       alone: before.alone + (knew && right === 1 ? 1 : 0),
       ms: before.ms + (knew ? (state.took?.[player.id] ?? QUESTION_MS) : 0),
+      marks: (before.marks ?? '') + (knew ? 'y' : 'n'),
     };
     if (!(player.id in state.answers)) missed[player.id] = (state.missed?.[player.id] ?? 0) + 1;
   }
@@ -724,6 +733,7 @@ export function publicParty(state: PartyState, viewerId: string) {
   const question = state.questions[state.index];
   const mine = state.players.find((p) => p.id === viewerId);
   const ranking = [...state.players].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const marks = state.tallies?.[viewerId]?.marks ?? '';
   return {
     phase: state.phase,
     index: state.index,
@@ -752,13 +762,15 @@ export function publicParty(state: PartyState, viewerId: string) {
     // Every question with its answer, to read over once the game has ended.
     recap:
       state.phase === 'finished' && mine
-        ? state.questions.map(({ card, quiz, right }) => ({
+        ? state.questions.map(({ card, quiz, right }, i) => ({
             title: card.title,
             wikiTitle: card.wikiTitle,
             prompt: quiz.prompt,
             answer: quiz.options[quiz.answerIndex],
             explanation: quiz.explanation ?? null,
             right: right ?? null,
+            // A game that was running when answers began to be noted has too few of them.
+            knew: marks.length === state.questions.length ? marks[i] === 'y' : null,
           }))
         : [],
     highlights: state.phase === 'finished' ? partyHighlights(state) : [],

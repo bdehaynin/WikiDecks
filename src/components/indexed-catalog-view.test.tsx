@@ -118,6 +118,12 @@ it('never writes a new card for a guest and provides an accessible article previ
   expect(
     screen.getByRole('link', { name: /View article on Wikipedia/ }).getAttribute('href'),
   ).toContain('Dune_(novel)');
+  // Signing in brings them back to the article they wanted.
+  const signIn = new URL(
+    screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')!,
+    'https://x',
+  );
+  expect(signIn.searchParams.get('callbackUrl')).toBe('/catalog?q=Dune+%28novel%29');
   expect(discoverCard).not.toHaveBeenCalled();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();

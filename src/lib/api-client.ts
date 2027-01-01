@@ -32,6 +32,7 @@ import type { ShowcaseLayoutId } from './showcase-layouts';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
+import type { FriendRecord } from './social';
 import {
   createEarlyGroup,
   createReadGroup,
@@ -622,6 +623,8 @@ export interface PriceHistory {
   cardId: string | null;
   windowDays: number;
   stats: { count: number; avgSold: number; minSold: number; maxSold: number };
+  /** One card only: what its cheapest copy up for auction stands at, or null. */
+  onSale?: number | null;
   points: Array<{
     price: number;
     soldAt: string;
@@ -2342,11 +2345,13 @@ export function getPublicProfile(userId: string): Promise<{
   profile: PlayerProfileView;
   relationship?: ProfileRelationship | null;
   contact?: ProfileContact | null;
+  record?: FriendRecord | null;
 }> {
   return request<{
     profile: PlayerProfileView;
     relationship?: ProfileRelationship | null;
     contact?: ProfileContact | null;
+    record?: FriendRecord | null;
   }>(`/api/users/profile?userId=${encodeURIComponent(userId)}`);
 }
 
@@ -2447,6 +2452,11 @@ export function updateWishlistNotifications(cardId: string, notify: boolean) {
 /** One catalogue card by id, for the Catalog's `?card=` links. */
 export function getCard(cardId: string): Promise<{ card: DisplayCard }> {
   return request<{ card: DisplayCard }>(`/api/cards/${encodeURIComponent(cardId)}`);
+}
+
+/** Any card of the catalog, for "Surprise me". */
+export function getRandomCard(): Promise<{ card: DisplayCard }> {
+  return request<{ card: DisplayCard }>('/api/cards/random');
 }
 
 /**

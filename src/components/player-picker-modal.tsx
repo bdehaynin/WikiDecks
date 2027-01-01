@@ -60,6 +60,7 @@ export function PlayerPickerModal({
   title = 'Choose a friend',
   settled = {},
   above,
+  className,
 }: {
   onClose: () => void;
   onPick: (player: { id: string; username: string }) => void;
@@ -69,6 +70,7 @@ export function PlayerPickerModal({
   settled?: Record<string, string>;
   /** Another way to do the same thing, over the friends. */
   above?: ReactNode;
+  className?: string;
 }) {
   const { notify } = useToast();
   const panel = useRef<HTMLDivElement>(null);
@@ -110,8 +112,15 @@ export function PlayerPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
+      className={cn(
+        'fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4',
+        className,
+      )}
+      // A window opened from another one closes alone.
+      onClick={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
       role="presentation"
     >
       <div

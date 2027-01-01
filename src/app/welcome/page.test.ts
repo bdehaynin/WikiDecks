@@ -2,6 +2,9 @@ import { expect, it, vi } from 'vitest';
 
 vi.mock('@/components/landing-page', () => ({ LandingPage: () => null }));
 
+const inviterName = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock('@/lib/server/inviter', () => ({ inviterName }));
+
 import { metadata as home } from '../page';
 import { generateMetadata } from './page';
 
@@ -28,4 +31,19 @@ it('keeps the home page preview for every other address', async () => {
   expect(await preview({ auth: 'login' })).toBe(home);
   expect(await preview({ auth: 'login', callbackUrl: '/trades' })).toBe(home);
   expect(await preview({ callbackUrl: ['/guilds?invite=a', '/guilds?invite=b'] })).toBe(home);
+});
+
+it('names the player who sent the link', async () => {
+  inviterName.mockResolvedValue('Ada');
+  const title = async (callbackUrl: string) => (await preview({ callbackUrl })).title;
+  expect(await title('/profile?userId=u1&invite=code')).toEqual({
+    absolute: 'Ada invited you to WikiDecks',
+  });
+  expect(await title('/battle/group/P7APGC')).toEqual({
+    absolute: 'Ada invited you to a group battle on WikiDecks',
+  });
+  expect(await title('/guilds?invite=g1')).toEqual({
+    absolute: 'You are invited to the guild Ada on WikiDecks',
+  });
+  expect(inviterName).toHaveBeenCalledWith('/battle/group/P7APGC');
 });

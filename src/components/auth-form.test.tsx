@@ -66,6 +66,12 @@ describe('cards waiting from a first pack', () => {
   });
 });
 
+it('says who invited them', () => {
+  address.params = new URLSearchParams({ callbackUrl: '/profile?userId=u1&invite=code' });
+  render(<AuthForm mode="register" inviter="Ada" />);
+  expect(screen.getByText(/^Ada invited you to WikiDecks, the card game/)).toBeTruthy();
+});
+
 describe('a mistyped email', () => {
   it('offers the likely address once the field is left, and takes it in one tap', () => {
     render(<AuthForm mode="register" />);
