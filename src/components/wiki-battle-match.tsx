@@ -30,6 +30,8 @@ import {
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { AddFriendButton } from '@/components/add-friend-button';
+import { useBefriend } from '@/components/use-befriend';
 import { BattleHighlightsPanel, RematchButton } from '@/components/battle-highlights';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
@@ -225,6 +227,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
   }, [view?.status]);
   const me = view?.players.find((p) => p.id === userId);
   const other = view?.players.find((p) => p.id !== userId);
+  const friends = useBefriend(view?.status === 'completed' && other !== undefined && !other.isBot);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
   return (
@@ -578,6 +581,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     )}
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
+                      <AddFriendButton player={other} friends={friends} />
                       <Link className="btn-ghost" href="/battle">
                         New battle
                       </Link>

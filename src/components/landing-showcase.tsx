@@ -18,6 +18,7 @@ import {
   PackageOpen,
   Swords,
   Trophy,
+  UserPlus,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,7 +26,7 @@ import {
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
 import { DISCORD_URL } from '@/lib/community';
-import { GUEST_PACK_PATH } from '@/lib/guest-pack';
+import { GUEST_PACK_PATH, guestPackUrl } from '@/lib/guest-pack';
 import { SELLER } from '@/lib/legal';
 
 import { LandingAuthLink } from './landing-auth-link';
@@ -105,10 +106,25 @@ export function LandingLegalLinks({ className }: { className?: string }) {
   );
 }
 
-/** Headline and supporting copy below the carousel. */
-export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
+/**
+ * Headline and supporting copy below the carousel. `invitation`: who sent the visitor here,
+ * repeated from the form, which sits far below on a phone.
+ */
+export function LandingHero({
+  callbackUrl,
+  invitation = null,
+}: {
+  callbackUrl?: string;
+  invitation?: string | null;
+}) {
   return (
     <div className="max-w-2xl">
+      {invitation ? (
+        <p className="mb-4 inline-flex items-center gap-2 rounded-2xl bg-blue-500/10 px-3.5 py-2 text-sm font-semibold text-blue-700 ring-1 ring-inset ring-blue-500/30 dark:text-blue-300 lg:hidden">
+          <UserPlus className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">{invitation}</span>
+        </p>
+      ) : null}
       <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
         The encyclopedia becomes your playground.
       </h1>
@@ -145,6 +161,18 @@ export function LandingHero({ callbackUrl }: { callbackUrl?: string }) {
           Sign in
         </LandingAuthLink>
       </div>
+      {invitation ? (
+        <p className="mt-3 text-sm text-ink-secondary lg:hidden">
+          Just curious?{' '}
+          <Link
+            href={guestPackUrl(callbackUrl)}
+            className="font-semibold text-ink-accent hover:underline"
+          >
+            Open a free pack first
+          </Link>
+          , no account needed.
+        </p>
+      ) : null}
       <p className="mt-4 text-xs text-ink-muted">
         Free. Encyclopedia content from Wikipedia, under free license (CC BY-SA).
       </p>

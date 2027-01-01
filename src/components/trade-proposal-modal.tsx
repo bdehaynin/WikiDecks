@@ -47,6 +47,7 @@ import { usePlayer } from './player-provider';
 import { CardPickGrid } from './card-pick-grid';
 import { CardGridSizeControl, useCardGridSize } from './card-grid-size';
 import { useDialogControls } from './use-dialog-controls';
+import { TradeValueCheck } from './trade-value-check';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export interface CounterPrefill {
@@ -480,6 +481,15 @@ export function TradeProposalModal({
 
   const loading = mine === null || theirs === null;
 
+  // Worth of each side, once both hold something and every picked card is known.
+  const pickedSide = (selected: ReadonlySet<string>, stake: number | null) => {
+    const cards = [...selected].flatMap((id) => seen.get(id)?.face ?? []);
+    if (stake === null || cards.length < selected.size) return null;
+    return cards.length + stake > 0 ? { cards, coins: stake } : null;
+  };
+  const giveSide = pickedSide(selectedMine, myCoinsValue);
+  const receiveSide = pickedSide(selectedTheirs, theirCoinsValue);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 sm:p-4"
@@ -763,6 +773,10 @@ export function TradeProposalModal({
                   onRemove={(id) => toggle(selectedTheirs, id, setSelectedTheirs)}
                 />
               </div>
+            ) : null}
+
+            {giveSide && receiveSide ? (
+              <TradeValueCheck oneLine give={giveSide} receive={receiveSide} />
             ) : null}
 
             {/* Folded on phones, sideways tablets and small laptops, so the cards keep the room. */}

@@ -20,7 +20,13 @@ function FollowAddress({ onChange }: { onChange: (address: string) => void }) {
  * Switch only the account widget; leave the landing page and carousel mounted.
  * `address`: the query the server drew the form for.
  */
-export function LandingAuthPanel({ address: drawn = '' }: { address?: string }) {
+export function LandingAuthPanel({
+  address: drawn = '',
+  inviter = null,
+}: {
+  address?: string;
+  inviter?: string | null;
+}) {
   const [address, setAddress] = useState(drawn);
   const params = useMemo(() => new URLSearchParams(address), [address]);
   const asked: AuthMode = params.get('auth') === 'login' ? 'login' : 'register';
@@ -52,7 +58,7 @@ export function LandingAuthPanel({ address: drawn = '' }: { address?: string }) 
           Your account has been deleted.
         </p>
       ) : null}
-      <AuthFormFor address={params} mode={mode} onModeChange={change} />
+      <AuthFormFor address={params} mode={mode} onModeChange={change} inviter={inviter} />
       {/* A friend's link is often the first they hear of the game. */}
       {invited ? (
         <p className="mx-auto mt-4 max-w-md text-center text-sm text-ink-secondary">

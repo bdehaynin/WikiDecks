@@ -171,6 +171,28 @@ describe('battle player experience', () => {
     expect(screen.getByRole('button', { name: 'Rematch' })).toBeTruthy();
   });
 
+  it('offers to befriend the opponent once the battle is over, unless the game runs them', async () => {
+    vi.mocked(listFriends).mockResolvedValue({
+      friends: [],
+      incoming: [],
+      outgoing: [],
+      nextCursors: { friends: null, incoming: null, outgoing: null },
+    } as unknown as Awaited<ReturnType<typeof listFriends>>);
+    const over = async () => ({ ...matchView(), status: 'completed' as const });
+    state.winnerId = 'b';
+    state.reason = 'ko';
+    vi.mocked(readBattle).mockImplementation(over);
+    const { unmount } = render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('button', { name: 'Add friend: Alpha' })).toBeTruthy();
+    unmount();
+
+    vi.mocked(listFriends).mockClear();
+    state.players[0].isBot = true;
+    render(<WikiBattleMatch id="battle" />);
+    await screen.findByRole('heading', { name: 'Victory!' });
+    expect(listFriends).not.toHaveBeenCalled();
+  });
+
   it('shows only what the player earned after beating a player run by the game', async () => {
     state.players[0].isBot = true;
     state.winnerId = 'b';
@@ -422,6 +444,25 @@ describe('battle player experience', () => {
     await screen.findByText(/Question 1\/1/);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+  it('lets the host choose how many questions to play, and nobody else', async () => {
+    party.phase = 'lobby';
+    let hostId = 'a';
+    vi.mocked(readParty).mockImplementation(async () => ({ ...partyView(), hostId, length: 10 }));
+    const guest = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('Waiting room');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    guest.unmount();
+
+    hostId = 'b';
+    render(<WikiBattleParty code="ABC234" />);
+    // What the group played last stands until the host picks another.
+    expect(await screen.findByRole('radio', { name: '10', checked: true })).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '5' }));
+    fireEvent.click(screen.getByText('Start game'));
+    await waitFor(() =>
+      expect(updateParty).toHaveBeenCalledWith('ABC234', { action: 'start', length: 5 }),
+    );
+  });
   it('invites friends by message, once each, and lets you try again after a refusal', async () => {
     party.phase = 'lobby';
     vi.mocked(listAllFriends).mockResolvedValue(
@@ -479,6 +520,48 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByText(/^(You won!|You tied|Nobody scored|You finished \d)/);
     expect(screen.queryByText(/Your place: #/)).toBeNull();
+    // An old game has none to tell.
+    expect(screen.queryByText('Highlights')).toBeNull();
+  });
+  it('tells the highlights of a group game, and how many knew each answer', async () => {
+    party.phase = 'finished';
+    party.questions[0]!.right = 1;
+    party.tallies = {
+      a: { right: 1, run: 1, best: 4, alone: 1, ms: 3000 },
+      b: { right: 0, run: 0, best: 0, alone: 0, ms: 0 },
+    };
+    render(<WikiBattleParty code="ABC234" />);
+    const list = (await screen.findByText('Highlights')).parentElement!;
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Best streakAlpha4 right in a row',
+      'Lone expertAlphaThe only one to know an answer',
+      `Toughest question${card.title}Only 1 of 3 knew it`,
+    ]);
+    expect(screen.getByText('1 of 3 knew it')).toBeTruthy();
+  });
+  it('shares your result without giving an answer away', async () => {
+    const copy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: copy },
+      configurable: true,
+    });
+    party.phase = 'finished';
+    party.players.find((p) => p.id === 'b')!.score = 30;
+    party.questions[0]!.right = 1;
+    party.tallies = { b: { right: 1, run: 1, best: 1, alone: 1, ms: 3000, marks: 'y' } };
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Share my result' }));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith('Result copied. Paste it to your friends.', 'success'),
+    );
+    expect(copy).toHaveBeenCalledWith(
+      `I came first of 3 players in a group battle on WikiDecks!\n🟩\n${window.location.origin}`,
+    );
+    expect(screen.getByText('Only you knew it')).toBeTruthy();
   });
   it('offers to befriend the players you do not know yet, once the game is over', async () => {
     vi.mocked(listFriends).mockResolvedValue({

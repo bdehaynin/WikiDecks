@@ -17,6 +17,7 @@ import {
   AUCTION_MIN_RAISE_BPS,
   escrowMovement,
   isAuctionExpired,
+  isSurprisingBid,
   minimumBuyout,
   minNextBid,
   parseListingInput,
@@ -31,6 +32,17 @@ const RIVAL = 'rival-id';
 // ---------------------------------------------------------------------------
 // Expiry and minimum bids
 // ---------------------------------------------------------------------------
+
+describe('isSurprisingBid', () => {
+  it('is a bid far above both the minimum and the usual price', () => {
+    // One zero too many on a lot asking 210.
+    expect(isSurprisingBid(2100, 210, 250)).toBe(true);
+    // A cheap start on a card worth far more: a fair first bid.
+    expect(isSurprisingBid(250, 1, 250)).toBe(false);
+    // A contested lot, already past its usual price.
+    expect(isSurprisingBid(1000, 900, 250)).toBe(false);
+  });
+});
 
 describe('isAuctionExpired', () => {
   it('treats past timestamps as expired and future ones as live', () => {

@@ -43,6 +43,7 @@ import {
   claimSetReward,
   discoverCard,
   errorMessage,
+  getCard,
   listCollectionSetCards,
   listCollectionSets,
   toDisplayCard,
@@ -642,8 +643,8 @@ function SetCardsPopup({
   const visible = filterAlbumSlots(sorted, set.complete ? 'all' : slotFilter);
 
   async function openCard(card: SetCardView) {
-    // Loading a full card can create it, which needs an account.
-    if (!signedIn) {
+    // Creating a card needs an account; looking at one that exists does not.
+    if (!signedIn && !card.playable) {
       setGuestCard(card);
       return;
     }
@@ -652,10 +653,15 @@ function SetCardsPopup({
     setDiscovering(new Set(discoveringRef.current));
     setError(null);
     try {
-      const result = await discoverCard(card.wikiTitle);
-      setDetails(toDisplayCard(result.card));
+      setDetails(
+        signedIn
+          ? toDisplayCard((await discoverCard(card.wikiTitle)).card)
+          : (await getCard(card.cardId)).card,
+      );
       setMarketSearchHref(
-        card.owned ? null : `/auctions?${new URLSearchParams({ q: card.displayTitle })}`,
+        card.owned || !signedIn
+          ? null
+          : `/auctions?${new URLSearchParams({ q: card.displayTitle })}`,
       );
       if (!card.playable) {
         // Refresh discovered state in the background so other cards remain
