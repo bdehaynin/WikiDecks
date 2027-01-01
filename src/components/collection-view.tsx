@@ -63,6 +63,7 @@ import {
   type CollectionCard,
   type CollectionResponse,
 } from '@/lib/api-client';
+import { useFirstFew } from '@/lib/first-few';
 import { type RarityTier } from '@/lib/scoring';
 import { RarityFilters } from './rarity-filters';
 import { CategoryFilter } from './category-filter';
@@ -748,6 +749,7 @@ export function CollectionView() {
     inAuction: (card) => card.inAuction,
     isFree: (card) => !card.isFavorite && !card.lockReason && !card.inAuction && !card.inShowcase,
   });
+  const drawnStacks = useFirstFew(stacks);
   const stackCopies = stacks.reduce((sum, stack) => sum + stack.copies.length, 0);
 
   // ------------------------------------------------------------- signed out
@@ -1113,7 +1115,7 @@ export function CollectionView() {
               isLoading && 'opacity-60',
             )}
           >
-            {stacks.map((stack) => {
+            {drawnStacks.map((stack) => {
               const card = stack.representative;
               const stackFavorite = isStackFavorite(stack.copies, wholePiles, unstarrable);
               const pileSize = stack.copies.length + (wholePiles ? hiddenCopies(stack.copies) : 0);

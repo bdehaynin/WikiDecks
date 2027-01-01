@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 
 import { FriendsFeed } from '@/components/friends-feed';
 import { FriendsView } from '@/components/friends-view';
+import { askGroupEarlyScript } from '@/lib/early-session';
+import { FRAME_READS } from '@/lib/grouped-requests';
 
 export const metadata: Metadata = {
   title: 'Friends',
@@ -18,6 +20,12 @@ export default function FriendsPage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Friends</h1>
       </header>
+      {/* The friends and their news are on the way while the page's code still loads. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: askGroupEarlyScript([...FRAME_READS, 'friends', 'feed']),
+        }}
+      />
       <FriendsView>
         <FriendsFeed />
       </FriendsView>

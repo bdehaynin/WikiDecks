@@ -4,6 +4,8 @@ import { UserRoundX } from 'lucide-react';
 
 import { EmptyState } from '@/components/empty-state';
 import { ProfileView } from '@/components/profile-view';
+import { MY_PROFILE_PATH } from '@/lib/api-client';
+import { askWithFrameScript } from '@/lib/early-session';
 import { parseProfileTab } from '@/lib/profile-tabs';
 
 export const metadata: Metadata = {
@@ -43,7 +45,13 @@ export default async function ProfilePage({
           }
         />
       ) : (
-        <ProfileView userId={userId} initialTab={initialTab} />
+        <>
+          {/* The player's own profile is on the way while the page's code still loads. */}
+          {userId ? null : (
+            <script dangerouslySetInnerHTML={{ __html: askWithFrameScript(MY_PROFILE_PATH) }} />
+          )}
+          <ProfileView userId={userId} initialTab={initialTab} />
+        </>
       )}
     </div>
   );

@@ -4,6 +4,9 @@ import type { BattleAction, PartyAction, battleHub } from '@/lib/server/wiki-bat
 
 export type BattleHub = Awaited<ReturnType<typeof battleHub>>;
 
+/** What the Battle page reads first, which it asks for early (`askEarlyScript`). */
+export const BATTLES_PATH = '/api/battles';
+
 export function battleRequest<T>(path: string, body?: unknown, method = 'PATCH'): Promise<T> {
   return request<T>(
     path,

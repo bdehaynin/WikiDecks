@@ -389,3 +389,10 @@ One line each, newest last.
 - 2027-01-01: every move between pages called the middleware, a paid server call and a wait, for pages that hold nothing private.
   It is skipped for a move by a browser with a sign-in cookie (`config` in `middleware.ts`), which anyone can make up: a new page
   that draws a player's data on the server goes in its last entry.
+- 2027-01-01: the pack page started three live 3D scenes only to show three still packs, and a flat cover stood in for up to 4 s on a
+  phone. Resting packs are pictures drawn by the 3D engine: after a change to pack art or to `packs3d`, run
+  `node scripts/pack-art/stills.mjs` (a test checks it), and keep the engine for the opening.
+- 2027-01-01: a page that waits for its code before asking for its data shows it a full server answer later. Send its first request
+  with the HTML (`askWithFrameScript`), with the client's exact address, and count requests: a mismatch asks twice.
+- 2027-01-01: a tap timed from the tap alone looked slower after a speed-up, because the new page took taps 2.7 s sooner. Measure
+  from the page's opening too.

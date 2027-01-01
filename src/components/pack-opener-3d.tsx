@@ -28,14 +28,26 @@ import {
   TEAR_STARTED,
 } from '@/lib/packs3d/tear-gesture';
 import { cn } from '@/lib/cn';
+import { PACK_STILL_SIZES, packStill } from '@/lib/packs/pack-art';
+import { whenPageIsIdle } from '@/lib/when-idle';
 
 /**
- * three.js is a third of the page's code, and pages such as Settings only need
- * it once a pack is on screen, so the engine loads on its own. The packs page
- * calls this early because it always shows packs.
+ * three.js is a third of the page's code and only an opening needs it, so the
+ * engine loads on its own. Pages with a pack to open call `preparePackOpening`.
  */
-export function loadPackEngine() {
+function loadPackEngine() {
   return import('@/lib/packs3d/engine');
+}
+
+/**
+ * Gets all a 3D opening of this pack needs, so that it starts at the tap. The downloads start
+ * right away, for a quick tap; the work that would hold up the page waits until it is idle.
+ */
+export async function preparePackOpening(frontSrc: string, cardCount: number): Promise<void> {
+  new Image().src = frontSrc;
+  const { preparePack } = await loadPackEngine();
+  await whenPageIsIdle();
+  preparePack(cardCount);
 }
 
 /** Imperative controls, for a "skip the gesture" button or keyboard/test access. */
@@ -164,14 +176,16 @@ export const PackOpener3D = forwardRef<PackOpener3DHandle, PackOpener3DProps>(fu
 
   // New art rebuilds the engine rather than trying to hot-swap textures.
   const skinKey = `${frontSrc}|${backSrc}|${crinkleSrc ?? ''}|${aspect}|${cardCount}|${holo}|${frontOnly}`;
-  // three.js takes seconds on a slow phone: the same art stands in, flat, until the pack is drawn.
+  // three.js takes seconds on a slow phone: a picture of the same pack stands in until it is drawn.
   const [drawnKey, setDrawnKey] = useState<string | null>(null);
   const standIn =
     drawnKey === skinKey ? null : (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={frontSrc}
+        {...(packStill(frontSrc) ?? { src: frontSrc })}
+        sizes={PACK_STILL_SIZES}
         alt=""
+        decoding="sync"
         draggable={false}
         className="pointer-events-none absolute inset-0 h-full w-full object-contain"
       />

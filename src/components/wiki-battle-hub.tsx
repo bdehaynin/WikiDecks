@@ -8,7 +8,7 @@ import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
 import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
-import { battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
+import { BATTLES_PATH, battleRequest, type BattleHub } from '@/lib/wiki-battle-client';
 import { listFriends, type FriendView } from '@/lib/api-client';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { NoFriendMatches, NoFriendsYet } from '@/components/player-picker-modal';
@@ -55,7 +55,7 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     try {
-      setHub(await battleRequest<BattleHub>('/api/battles'));
+      setHub(await battleRequest<BattleHub>(BATTLES_PATH));
       setError('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load battles.');

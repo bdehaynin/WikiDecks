@@ -191,6 +191,14 @@ afterEach(() => {
 });
 
 describe('MarketplaceView tabs', () => {
+  it('starts with the request that the page asks for early', async () => {
+    render(<MarketplaceView />);
+    await waitFor(() => expect(mockedList).toHaveBeenCalled());
+    // Anything more in the query (a null filter aside) would make another address.
+    const asked = Object.entries(mockedList.mock.calls[0]![0]!).filter(([, value]) => value);
+    expect(Object.fromEntries(asked)).toEqual({ sort: 'ending', limit: 60 });
+  });
+
   it('uses a search query passed from the auction-house URL', async () => {
     render(<MarketplaceView initialSearch="Ada Lovelace" />);
 

@@ -17,7 +17,7 @@ import {
   sparkVertexShader,
 } from './shaders';
 import { CANVAS_PAD_BOTTOM, CANVAS_PAD_TOP, CANVAS_PAD_X } from './canvas-style';
-import { createDefaultCrinkleTexture } from './crinkle-texture';
+import { createDefaultCrinkleTexture, crinkleCanvas } from './crinkle-texture';
 import * as spin from './spin';
 
 export interface PackEngineOptions {
@@ -47,6 +47,26 @@ function holoIntensity(holo: boolean | number | undefined): number {
   if (holo === false) return 0;
   if (holo === true || holo === undefined) return 1;
   return Math.min(1, Math.max(0, holo));
+}
+
+const DEFAULT_ASPECT = 0.585;
+const DEFAULT_CRIMP_TOP = 0.086;
+const DEFAULT_CRIMP_BOTTOM = 0.062;
+const MESH_SEGMENTS = 64;
+
+/** Works out what every opening of a pack this full needs, ahead of the first one. */
+export function preparePack(cardCount: number): void {
+  crinkleCanvas();
+  buildPackGeometry(
+    {
+      aspect: DEFAULT_ASPECT,
+      crimpTop: DEFAULT_CRIMP_TOP,
+      crimpBottom: DEFAULT_CRIMP_BOTTOM,
+      bulge: bulgeForCardCount(cardCount),
+    },
+    MESH_SEGMENTS,
+    true,
+  ).dispose();
 }
 
 const SPARK_COUNT = 240;
@@ -88,6 +108,8 @@ export class PackEngine {
   private raf = 0;
   private readonly t0 = performance.now();
   private last = this.t0;
+  /** Seconds the pack has swayed: 0 on its first drawing, the pose its still picture shows. */
+  private swayed = -1;
   private disposed = false;
   private ready = false;
   private host = { w: 250, h: 427 };
@@ -98,9 +120,9 @@ export class PackEngine {
     this.canvas = canvas;
     this.opts = opts;
     this.shape = {
-      aspect: opts.aspect ?? 0.585,
-      crimpTop: opts.crimpTop ?? 0.086,
-      crimpBottom: opts.crimpBottom ?? 0.062,
+      aspect: opts.aspect ?? DEFAULT_ASPECT,
+      crimpTop: opts.crimpTop ?? DEFAULT_CRIMP_TOP,
+      crimpBottom: opts.crimpBottom ?? DEFAULT_CRIMP_BOTTOM,
       bulge: bulgeForCardCount(opts.cardCount ?? 10),
     };
 
@@ -165,7 +187,6 @@ export class PackEngine {
       uFlutter: { value: 0 },
       uFling: { value: new THREE.Matrix4() },
       uFade: { value: 1 },
-      uGuide: { value: 1 },
       uHW: { value: this.shape.aspect },
       uCrimpTop: { value: this.shape.crimpTop },
       uCrimpBottom: { value: this.shape.crimpBottom },
@@ -173,7 +194,7 @@ export class PackEngine {
       uHolo: { value: holoIntensity(opts.holo) },
     };
 
-    const geometry = buildPackGeometry(this.shape, 64, opts.frontOnly ?? false);
+    const geometry = buildPackGeometry(this.shape, MESH_SEGMENTS, opts.frontOnly ?? false);
     const makeMaterial = (lid: boolean) =>
       new THREE.ShaderMaterial({
         vertexShader: packVertexShader,
@@ -413,7 +434,8 @@ export class PackEngine {
 
     const settling = spin.step(this.spinState, dt);
     const idle = !this.spinState.dragging && !settling;
-    const idleSway = spin.sway(time);
+    this.swayed = this.swayed < 0 ? 0 : this.swayed + dt;
+    const idleSway = spin.sway(this.swayed);
     const swayWeight = idle ? 1 : 0;
 
     this.pack.rotation.set(
@@ -431,7 +453,6 @@ export class PackEngine {
     this.shared.uDir!.value = t.dir;
     this.shared.uLift!.value = t.lift;
     this.shared.uFlutter!.value = this.flutter;
-    this.shared.uGuide!.value = t.cut > 0 ? 0 : 1;
 
     this.stepFling(time);
     this.renderer.render(this.scene, this.camera);

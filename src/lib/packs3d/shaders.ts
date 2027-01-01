@@ -83,7 +83,7 @@ export const packVertexShader = /* glsl */ `
 
 export const packFragmentShader = /* glsl */ `
   uniform sampler2D uFront, uBack, uCrinkle;
-  uniform float uTime, uCut, uDir, uLid, uFade, uGuide;
+  uniform float uCut, uDir, uLid, uFade;
   uniform float uCrimpTop, uCrimpBottom, uHolo, uCutV;
   varying vec2 vUv;
   varying vec3 vNormalW;
@@ -188,12 +188,11 @@ export const packFragmentShader = /* glsl */ `
     float lip = (uLid < 0.5 ? smoothstep(edge - 0.006, edge, v) : 1.0 - smoothstep(edge, edge + 0.004, v)) * torn;
     col = mix(col, vec3(0.95, 0.94, 1.0) * (0.85 + 0.3 * noise(vec2(u * 400.0, v * 50.0))), lip * 0.85);
 
-    // A glow runs along the seal before tearing; once tearing, it sits ahead
-    // of the cut so the gesture reads as "the pack is opening here".
+    // Once tearing, a glow sits ahead of the cut so the gesture reads as
+    // "the pack is opening here".
     float line = exp(-pow((v - edge) * 420.0, 2.0));
-    float runningGuide = uGuide * smoothstep(0.35, 0.0, abs(fract(uTime * 0.45) * 1.4 - 0.2 - u)) * (1.0 - torn);
     float ahead = uCut > 0.0 ? exp(-pow((along - uCut * 1.04) * 14.0, 2.0)) * (1.0 - torn) : 0.0;
-    col += vec3(1.0, 0.92, 0.7) * line * (runningGuide * 0.9 + ahead * 1.4) * (uLid < 0.5 ? 1.0 : 0.6) * step(0.0, vSide);
+    col += vec3(1.0, 0.92, 0.7) * line * ahead * 1.4 * (uLid < 0.5 ? 1.0 : 0.6) * step(0.0, vSide);
 
     gl_FragColor = vec4(col * fade, fade);
   }

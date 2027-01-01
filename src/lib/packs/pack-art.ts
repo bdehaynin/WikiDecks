@@ -29,13 +29,23 @@ export const PRO_PACK_ART: PackArt = {
 };
 
 /**
- * `srcset` of a front shown flat, where a lighter copy is often sharp enough (written by
- * `scripts/pack-art/small-covers.mjs`). The Standard Booster's own front is light already.
+ * A picture of the sealed 3D pack wearing this front (written by `scripts/pack-art/stills.mjs`),
+ * or null for art that has none. It is the pose the 3D pack starts in, so one can replace the other.
  */
-export function flatCoverSrcSet(front: string): string | undefined {
-  if (!front.startsWith('/img/packs/themed/')) return undefined;
-  return `${front.replace(/\.webp$/, '-480.webp')} 480w, ${front} 600w`;
+export function packStill(front: string): { src: string; srcSet: string } | null {
+  const name = /^\/img\/packs\/(?:themed\/)?([a-z0-9-]+-front(?:-featured)?)\.webp$/.exec(
+    front,
+  )?.[1];
+  if (!name) return null;
+  const still = `/img/packs/stills/${name}`;
+  return { src: `${still}-600.webp`, srcSet: `${still}-360.webp 360w, ${still}-600.webp 600w` };
 }
+
+/**
+ * `sizes` of a still in the carousel. An opening uses the same, although its pack is a little
+ * larger: the picture is then already there, and the 3D pack replaces it within a moment.
+ */
+export const PACK_STILL_SIZES = '(min-width: 640px) and (min-height: 950px) 225px, 165px';
 
 /** Art of a weekly theme's pack, or null for a theme with no art yet. */
 export function themedPackArt(slug: string, featured = false): PackArt | null {

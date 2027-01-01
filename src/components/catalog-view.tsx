@@ -25,6 +25,7 @@ import {
   type CatalogueSourceStats,
   type WikipediaSuggestionView,
 } from '@/lib/api-client';
+import { useFirstFew } from '@/lib/first-few';
 import type { DisplayCard } from '@/lib/card-types';
 import { type RarityTier } from '@/lib/scoring';
 import { MAX_CATALOGUE_OFFSET } from '@/lib/catalogue-search';
@@ -156,6 +157,7 @@ export function CatalogView({
     !sourceIndex?.browseReady,
   );
   const visibleCards = hideOwned ? cards.filter((card) => !owned.has(card.wikiTitle)) : cards;
+  const drawnCards = useFirstFew(visibleCards);
 
   useEffect(() => {
     let cancelled = false;
@@ -371,7 +373,7 @@ export function CatalogView({
               isLoading && 'opacity-60',
             )}
           >
-            {visibleCards.map((card) => (
+            {drawnCards.map((card) => (
               <li key={card.id}>
                 <WikiCard
                   card={toDisplayCard(card)}

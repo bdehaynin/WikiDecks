@@ -3,8 +3,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSession } from 'next-auth/react';
 
-import { request } from './api-client';
-import { askEarlyScript, EARLY_SESSION_SCRIPT, SESSION_URL } from './early-session';
+import { auctionsPath, FIRST_BOARD_QUERY, listAuctions, request } from './api-client';
+import {
+  askEarlyAtPlainAddressScript,
+  askEarlyScript,
+  askWithFrameScript,
+  EARLY_SESSION_SCRIPT,
+  SESSION_URL,
+} from './early-session';
+import { GROUPED_READS } from './grouped-requests';
 
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -70,6 +77,33 @@ describe('EARLY_SESSION_SCRIPT', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
     expect(await request(url)).toEqual({ n: 4 });
     clock.mockRestore();
+  });
+
+  it('asks for the lots of the Auction House, but not when the address searches', async () => {
+    server.mockImplementation(async () => answer({ auctions: [] }));
+    run();
+    expect(FIRST_BOARD_QUERY).toEqual({ sort: 'ending', limit: 60 });
+    const script = askEarlyAtPlainAddressScript(auctionsPath(FIRST_BOARD_QUERY));
+    window.history.replaceState(null, '', '/auctions?q=cat');
+    new Function(script)();
+    expect(server).toHaveBeenCalledTimes(1);
+    window.history.replaceState(null, '', '/auctions');
+    new Function(script)();
+    expect(server).toHaveBeenCalledTimes(2);
+    await listAuctions(FIRST_BOARD_QUERY);
+    expect(server).toHaveBeenCalledTimes(2);
+  });
+
+  it("brings the frame's small reads along with a page's own", async () => {
+    server.mockImplementation(async (asked: string) =>
+      answer(asked.startsWith('/api/together') ? { balance: { coins: 7 } } : { trades: [] }),
+    );
+    run();
+    new Function(askWithFrameScript('/api/trades'))();
+    expect(server).toHaveBeenCalledTimes(3);
+    await request('/api/trades');
+    expect(await request(GROUPED_READS.balance)).toEqual({ coins: 7 });
+    expect(server).toHaveBeenCalledTimes(3);
   });
 
   it('cannot be broken out of by an address', () => {

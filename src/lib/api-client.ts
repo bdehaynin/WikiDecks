@@ -336,6 +336,12 @@ export function getCollection(query: CollectionQuery = {}): Promise<CollectionRe
   return request<CollectionResponse>(collectionPath(query));
 }
 
+// What a page reads first, which it asks for early (`askEarlyScript`).
+export const TRADES_PATH = '/api/trades';
+export const MY_GUILD_PATH = '/api/guilds/mine';
+export const MY_PROFILE_PATH = '/api/profile';
+export const THREADS_PATH = '/api/messages/threads';
+
 /** The first request of the Collection page, which its address asks for early (`askEarlyScript`). */
 export const FIRST_COLLECTION_QUERY: CollectionQuery = {
   stats: true,
@@ -1211,7 +1217,14 @@ export interface AuctionBoard {
 }
 
 /** Active auction listings with card previews. */
+/** The first request of the Auction House, which its page asks for early (`askEarlyScript`). */
+export const FIRST_BOARD_QUERY: AuctionListQuery = { sort: 'ending', limit: 60 };
+
 export function listAuctions(query: AuctionListQuery = {}): Promise<AuctionBoard> {
+  return request<AuctionBoard>(auctionsPath(query));
+}
+
+export function auctionsPath(query: AuctionListQuery): string {
   const params = new URLSearchParams();
   if (query.mine) params.set('mine', '1');
   if (query.pastSales) params.set('pastSales', '1');
@@ -1222,7 +1235,7 @@ export function listAuctions(query: AuctionListQuery = {}): Promise<AuctionBoard
   if (query.offset) params.set('offset', String(query.offset));
   if (query.id) params.set('id', query.id);
   const qs = params.toString();
-  return request<AuctionBoard>(`/api/auctions${qs ? `?${qs}` : ''}`);
+  return `/api/auctions${qs ? `?${qs}` : ''}`;
 }
 
 /**
@@ -1603,7 +1616,7 @@ export function leaveGuild(): Promise<{ guildDeleted: boolean; newLeaderId: stri
 
 /** The caller's guild with its scored roster, or `{ guild: null }`. */
 export function getMyGuild(): Promise<{ guild: MyGuild | null }> {
-  return request<{ guild: MyGuild | null }>('/api/guilds/mine');
+  return request<{ guild: MyGuild | null }>(MY_GUILD_PATH);
 }
 
 /** One guild's hub: roster, vault, monthly points and active wishlist wants. */
@@ -2122,7 +2135,7 @@ export function sendDirectMessage(
 
 /** Latest conversation per partner, newest first. */
 export function listThreads(): Promise<{ threads: MessageThreadView[] }> {
-  return request<{ threads: MessageThreadView[] }>('/api/messages/threads');
+  return request<{ threads: MessageThreadView[] }>(THREADS_PATH);
 }
 
 // ---------------------------------------------------------------------------
@@ -2201,7 +2214,7 @@ export interface PlayerProfileView {
 
 /** The caller's showcase. */
 export function getMyProfile(): Promise<{ profile: PlayerProfileView }> {
-  return request<{ profile: PlayerProfileView }>('/api/profile');
+  return request<{ profile: PlayerProfileView }>(MY_PROFILE_PATH);
 }
 
 /** The viewer's tie to another player; null when signed out or on their own profile. */
@@ -2706,7 +2719,7 @@ export interface PublicInventoryQuery {
 
 /** The caller's trades: incoming, outgoing and settled history. */
 export function listTrades(): Promise<TradeBuckets> {
-  return request<TradeBuckets>('/api/trades');
+  return request<TradeBuckets>(TRADES_PATH);
 }
 
 /** Settled trades older than the first `offset`. */

@@ -1,19 +1,27 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { STANDARD_BOOSTER_DEFINITION } from './index';
 import {
-  flatCoverSrcSet,
   monthlyPackArt,
   packArtFor,
+  packStill,
   PRO_PACK_ART,
   STANDARD_PACK_ART,
   themedPackArt,
 } from './pack-art';
+// eslint-disable-next-line no-restricted-imports -- `@/` does not reach the scripts
+import { stillsFingerprint } from '../../../scripts/pack-art/stills-fingerprint.mjs';
 import { ROTATING_THEMES, SEASONAL_HORROR_THEME } from './rotation';
 
 const onDisk = (src: string) => existsSync(path.join(process.cwd(), 'public', src));
+
+function expectStill(front: string) {
+  const { src, srcSet } = packStill(front)!;
+  for (const file of [src, ...srcSet.split(', ').map((entry) => entry.split(' ')[0]!)])
+    expect(onDisk(file), file).toBe(true);
+}
 
 describe('3D pack art', () => {
   it('has a front, a featured front and a back for every weekly theme', () => {
@@ -39,17 +47,19 @@ describe('3D pack art', () => {
     expect(monthlyPackArt('november')).toBeNull();
   });
 
-  it('has a lighter copy of every front the carousel can show flat', () => {
+  it('has a picture of the 3D pack for every front, drawn from the current art and shaders', async () => {
     const fronts = readdirSync(path.join(process.cwd(), 'public/img/packs/themed')).filter((file) =>
       /-front(-featured)?\.webp$/.test(file),
     );
     expect(fronts.length).toBeGreaterThan(0);
     for (const file of fronts) {
-      const [small, full] = flatCoverSrcSet(`/img/packs/themed/${file}`)!.split(', ');
-      expect(onDisk(small!.split(' ')[0]!), small).toBe(true);
-      expect(full).toBe(`/img/packs/themed/${file} 600w`);
+      expectStill(`/img/packs/themed/${file}`);
     }
-    expect(flatCoverSrcSet(STANDARD_PACK_ART.front)).toBeUndefined();
+    expectStill(STANDARD_PACK_ART.front);
+    expect(packStill('/img/pack-demo-front.svg')).toBeNull();
+    // Out of date? Run `node scripts/pack-art/stills.mjs` and commit the pictures.
+    const lock = readFileSync(path.join(process.cwd(), 'scripts/pack-art/stills.lock'), 'utf8');
+    expect(lock.trim()).toBe(await stillsFingerprint());
   });
 
   it('finds the art of an opening from its pack', () => {

@@ -1,5 +1,5 @@
 import { jsonLdScript } from './card-seo';
-import { groupPath, type GroupedRead } from './grouped-requests';
+import { FRAME_READS, groupPath, type GroupedRead } from './grouped-requests';
 
 /**
  * Runs in the page's head. Every page waits to know who is signed in before it asks for its own
@@ -21,7 +21,17 @@ export function askEarlyScript(url: string): string {
   return `window.__askEarly&&__askEarly(${jsonLdScript(url)})`;
 }
 
+/** For a page built once for every address: only asked when the address adds nothing (`?q=`). */
+export function askEarlyAtPlainAddressScript(url: string): string {
+  return `location.search||${askEarlyScript(url)}`;
+}
+
 /** The same for the small reads the page is about to make together (see `createEarlyGroup`). */
 export function askGroupEarlyScript(names: readonly GroupedRead[]): string {
   return `if(window.__askEarly){${askEarlyScript(groupPath(names))};window.__earlyGroup=[${jsonLdScript(names)},Date.now()]}`;
+}
+
+/** A signed-in page's own first request, and the small reads its frame makes with it. */
+export function askWithFrameScript(url: string, more: readonly GroupedRead[] = []): string {
+  return `${askEarlyScript(url)};${askGroupEarlyScript([...FRAME_READS, ...more])}`;
 }

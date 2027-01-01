@@ -49,14 +49,15 @@ import { moveWithArrows } from '@/components/keyboard-groups';
 import { NeedCoinsLink } from './need-coins-link';
 import { usePlayer } from './player-provider';
 
-import { loadPackEngine, PackOpener3D } from './pack-opener-3d';
+import { preparePackOpening } from './pack-opener-3d';
 import {
   monthlyPackArt,
   PRO_PACK_ART,
   STANDARD_PACK_ART,
   themedPackArt,
   type PackArt,
-  flatCoverSrcSet,
+  PACK_STILL_SIZES,
+  packStill,
 } from '@/lib/packs/pack-art';
 import { StandardBoostersPanel } from './standard-boosters-panel';
 import { ThemedPacksPanel } from './themed-packs-panel';
@@ -203,54 +204,33 @@ function baseCoverStyle(item: CarouselItem): PackCoverStyle {
   };
 }
 
-// Packs are the first thing on this page: fetch the 3D engine with it, not after.
-if (typeof window !== 'undefined') void loadPackEngine().catch(() => undefined);
-
 /**
- * A pack with its own art (Standard Booster, weekly themes, PRO) shows as the
- * real 3D pack. Phones cap how many WebGL scenes run at once, so only the
- * centered pack and its two neighbors (`live`) render in 3D; the rest show
- * the same front art as a flat image. Without WebGL (old devices, blocked
- * GPU, lost context) the cover falls back to that flat image too.
+ * A pack with its own art (Standard Booster, weekly themes, PRO) shows as a
+ * picture of the real 3D pack: it does not move here, and three live 3D scenes
+ * took seconds to appear on a phone. The 3D one takes over when it is opened.
  */
-function Pack3DCover({ art, cardCount, live }: { art: PackArt; cardCount: number; live: boolean }) {
-  const [flat, setFlat] = useState(false);
+function PackPicture({ art, visible }: { art: PackArt; visible: boolean }) {
   return (
     <div
       aria-hidden
       className="relative isolate aspect-[.64] max-h-[17.1875rem] min-h-0 w-auto max-w-44 flex-1 overflow-hidden tall:max-h-[24rem] tall:max-w-60"
     >
-      {flat || !live ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={art.front}
-          srcSet={flatCoverSrcSet(art.front)}
-          sizes="(min-width: 640px) and (min-height: 950px) 240px, 176px"
-          alt=""
-          className="h-full w-full object-contain"
-          draggable={false}
-          loading="lazy"
-        />
-      ) : (
-        <PackOpener3D
-          // Another monthly edition picked under the same cover swaps its art: remount to load it.
-          key={art.front}
-          frontSrc={art.front}
-          backSrc={art.back}
-          cardCount={cardCount}
-          interactive={false}
-          holo={0.6}
-          className="h-full w-full"
-          onFail={() => setFlat(true)}
-        />
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        {...(packStill(art.front) ?? { src: art.front })}
+        sizes={PACK_STILL_SIZES}
+        alt=""
+        className="h-full w-full object-contain"
+        draggable={false}
+        loading={visible ? 'eager' : 'lazy'}
+      />
     </div>
   );
 }
 
-function PackCover({ item, live = true }: { item: CarouselItem; live?: boolean }) {
+function PackCover({ item, visible = true }: { item: CarouselItem; visible?: boolean }) {
   if (item.art) {
-    return <Pack3DCover art={item.art} cardCount={item.cardCount ?? 5} live={live} />;
+    return <PackPicture art={item.art} visible={visible} />;
   }
 
   const style = coverStyle(item);
@@ -488,7 +468,7 @@ export function PackCarousel({
                     arriving && visible && !active && 'motion-safe:animate-pack-arrive',
                   )}
                 >
-                  <PackCover item={item} live={visible} />
+                  <PackCover item={item} visible={visible} />
                   {/* Only the centered pack shows its caption. The side packs sit
                       under it and are narrower, so their captions ran into the
                       centered one on phones; their covers already print their
@@ -768,10 +748,6 @@ export function PackShowcase(prepared: {
     void renewShop(true);
     router.refresh();
   }, [renewShop, router]);
-  // Decode the rip sounds while the player picks a pack, and resume audio on
-  // their tap on the pack, so the rip plays the instant the pack tears.
-  // On a slow phone the 3D pack comes first: nobody can tear it before it is drawn.
-  useEffect(() => warmPackRipSounds(loadPackEngine()), []);
   const [monthlyPick, setMonthlyPick] = useState<string | null>(null);
   // The player's progress on each theme (cards owned, Super Rare countdown,
   // their price), refetched after each themed opening since all of it moves.
@@ -829,6 +805,14 @@ export function PackShowcase(prepared: {
     return true;
   };
   const current = selections[index % selections.length]!;
+  // While the player picks a pack, get its 3D opening ready, then the rip sounds (resuming audio
+  // on their tap), so the pack tears and sounds at once.
+  const currentFront = current.art?.front;
+  const currentCards = current.cardCount ?? 5;
+  useEffect(() => {
+    if (!currentFront) return;
+    warmPackRipSounds(preparePackOpening(currentFront, currentCards));
+  }, [currentFront, currentCards]);
   const selectPack = (nextIndex: number) => {
     // The panel that asked for the pack is the one that shows it.
     if (packOnItsWay) return;
