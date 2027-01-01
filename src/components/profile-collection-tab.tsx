@@ -37,7 +37,7 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { CategoryFilter } from './category-filter';
-import { RarityFilters } from './rarity-filters';
+import { RarityFilterChip, RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
 import { PlayerCardWindow } from './player-card-window';
 import { EmptyState } from './empty-state';
@@ -69,6 +69,7 @@ export function ProfileCollectionTab({
   const [tag, setTag] = useState<string | null>(null);
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [category, setCategory] = useState<CategoryChoice | null>(null);
+  const [missing, setMissing] = useState(false);
   const [listSort, setListSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const { sort, setSort, bestOption } = useSearchSort(debouncedSearch, listSort, setListSort);
   const [details, setDetails] = useState<PublicInventoryCard | null>(null);
@@ -87,6 +88,7 @@ export function ProfileCollectionTab({
           q: debouncedSearch,
           tag,
           rarity,
+          missing,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
           sort,
@@ -119,7 +121,7 @@ export function ProfileCollectionTab({
         if (currentRequest === requestId.current) setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag, rarity, category, sort, notify],
+    [userId, debouncedSearch, tag, rarity, missing, category, sort, notify],
   );
 
   useEffect(() => {
@@ -168,6 +170,13 @@ export function ProfileCollectionTab({
             onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
             onClear={() => setRarity(null)}
           />
+          {tradeWith ? (
+            <RarityFilterChip
+              active={missing}
+              label="Cards you don't have"
+              onClick={() => setMissing((current) => !current)}
+            />
+          ) : null}
 
           {categories.length > 0 ? (
             <CategoryFilter
@@ -285,7 +294,7 @@ export function ProfileCollectionTab({
           icon={<BookMarked className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="Nothing here yet"
           description={
-            debouncedSearch || tag || rarity || category
+            debouncedSearch || tag || rarity || category || missing
               ? 'No cards match those filters.'
               : 'This collection is empty.'
           }

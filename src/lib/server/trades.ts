@@ -897,6 +897,8 @@ export interface PublicInventoryQuery {
   category?: string | null;
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
+  /** Leaves out the cards this player already has a copy of. */
+  missingFrom?: string | null;
   sort?: PublicInventorySort;
   limit?: number;
   offset?: number;
@@ -947,7 +949,7 @@ export async function getPublicInventory(
   const where = {
     userId,
     ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
-    ...(category || categoryText || rarity
+    ...(category || categoryText || rarity || query.missingFrom
       ? {
           card: {
             ...(category
@@ -956,6 +958,7 @@ export async function getPublicInventory(
                 ? { primaryCategory: { contains: categoryText, mode: 'insensitive' as const } }
                 : {}),
             ...(rarity ? { rarity } : {}),
+            ...(query.missingFrom ? { owners: { none: { userId: query.missingFrom } } } : {}),
           },
         }
       : {}),
