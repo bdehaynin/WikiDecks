@@ -35,6 +35,7 @@ import {
   type GuildListEntry,
   type MyGuild,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { formatClock, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { mergeChat, pageLeavesGap } from '@/lib/chat-pages';
@@ -59,12 +60,20 @@ import { useStayAtEnd } from './use-stay-at-end';
 
 const CHAT_POLL_MS = 5_000;
 
+interface SeenGuilds {
+  guild: MyGuild | null;
+  directory: GuildListEntry[];
+}
+
 export function GuildsView() {
   const { data: session, status } = useSession();
 
-  const [myGuild, setMyGuild] = useState<MyGuild | null>(null);
-  const [directory, setDirectory] = useState<GuildListEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // As last seen while it is read again: a page the player comes back to does not start empty.
+  const playerId = session?.user?.id;
+  const [seen] = useState(() => lastAnswer<SeenGuilds>('guilds', playerId));
+  const [myGuild, setMyGuild] = useState<MyGuild | null>(seen?.guild ?? null);
+  const [directory, setDirectory] = useState<GuildListEntry[]>(seen?.directory ?? []);
+  const [isLoading, setIsLoading] = useState(!seen);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
@@ -75,10 +84,15 @@ export function GuildsView() {
   }, []);
 
   const isSignedIn = Boolean(session?.user);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(seen !== null);
+  useEffect(() => {
+    if (loaded && !debouncedSearch) {
+      keepAnswer('guilds', playerId, { guild: myGuild, directory } satisfies SeenGuilds);
+    }
+  }, [loaded, debouncedSearch, myGuild, directory, playerId]);
 
   const requestId = useRef(0);
-  const inGuild = useRef(false);
+  const inGuild = useRef(Boolean(seen?.guild));
   const refresh = useCallback(async () => {
     const id = ++requestId.current;
     try {

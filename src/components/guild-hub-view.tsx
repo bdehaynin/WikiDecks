@@ -32,6 +32,7 @@ import {
   type MyGuild,
   type PurchasedCard,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { serverNow } from '@/lib/server-clock';
 import { cn } from '@/lib/cn';
 import { earnsMedal, formatTimeLeft } from '@/lib/leaderboard-hints';
@@ -365,7 +366,12 @@ export function GuildHubDashboard({
   chat: ReactNode;
 }) {
   const selfId = useSession().data?.user?.id;
-  const [data, setData] = useState<GuildHome | null>(null);
+  // As last seen while it is read again.
+  const seenKey = `guild:${guild.id}`;
+  const [data, setData] = useState<GuildHome | null>(() => lastAnswer(seenKey, selfId));
+  useEffect(() => {
+    if (data?.home) keepAnswer(seenKey, selfId, data);
+  }, [data, seenKey, selfId]);
   const [tab, setTab] = useState<Tab>('home');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

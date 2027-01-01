@@ -40,6 +40,7 @@ import {
   type FriendView,
   type PlayerSearchMatch,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
@@ -57,16 +58,26 @@ const EMPTY_NEXT_CURSORS: Record<FriendListKind, string | null> = {
   outgoing: null,
 };
 
+interface SeenFriends {
+  friends: FriendView[];
+  incoming: FriendRequestView[];
+  outgoing: FriendRequestView[];
+  nextCursors: Record<FriendListKind, string | null>;
+}
+
 export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
 
-  const [friends, setFriends] = useState<FriendView[]>([]);
-  const [incoming, setIncoming] = useState<FriendRequestView[]>([]);
-  const [outgoing, setOutgoing] = useState<FriendRequestView[]>([]);
-  const [nextCursors, setNextCursors] = useState(EMPTY_NEXT_CURSORS);
+  // The lists as last seen, while they are read again.
+  const playerId = session?.user?.id;
+  const [seen] = useState(() => lastAnswer<SeenFriends>('friends', playerId));
+  const [friends, setFriends] = useState<FriendView[]>(seen?.friends ?? []);
+  const [incoming, setIncoming] = useState<FriendRequestView[]>(seen?.incoming ?? []);
+  const [outgoing, setOutgoing] = useState<FriendRequestView[]>(seen?.outgoing ?? []);
+  const [nextCursors, setNextCursors] = useState(seen?.nextCursors ?? EMPTY_NEXT_CURSORS);
   const [loadingMore, setLoadingMore] = useState<FriendListKind | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!seen);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -74,7 +85,16 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const [unfriending, setUnfriending] = useState<FriendView | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
-  const loadedRef = useRef(false);
+  const loadedRef = useRef(seen !== null);
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    keepAnswer('friends', playerId, {
+      friends,
+      incoming,
+      outgoing,
+      nextCursors,
+    } satisfies SeenFriends);
+  }, [friends, incoming, outgoing, nextCursors, playerId]);
   const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
   const lastRead = useRef(0);

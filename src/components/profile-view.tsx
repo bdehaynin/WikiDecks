@@ -42,6 +42,7 @@ import {
   type ProfileContact,
   type ProfileRelationship,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { formatCount, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
@@ -90,8 +91,15 @@ export function ProfileView({
   const { notify } = useToast();
   /** Nobody by this address: trying again would not help. */
   const [missing, setMissing] = useState(false);
-  const [profile, setProfile] = useState<PlayerProfileView | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  /** The player's own profile as last seen, while it is read again. */
+  const playerId = session?.user?.id;
+  const seenOwn = () => (userId ? null : lastAnswer<PlayerProfileView>('profile', playerId));
+  const [profile, setProfile] = useState<PlayerProfileView | null>(seenOwn);
+  const [isLoading, setIsLoading] = useState(profile === null);
+  useEffect(() => {
+    if (!userId && !isLoading && profile?.user.id === playerId)
+      keepAnswer('profile', playerId, profile);
+  }, [userId, isLoading, profile, playerId]);
   const [error, setError] = useState<string | null>(null);
 
   // Card-photo flow: picker (unique owned articles + search) then crop
@@ -130,12 +138,15 @@ export function ProfileView({
 
   // Opening another profile starts fresh: its loading state, first tab and buttons.
   useEffect(() => {
-    setIsLoading(true);
+    const seen = seenOwn();
+    if (seen) setProfile(seen);
+    setIsLoading(!seen);
     // Back shows the page as first fetched, while the address knows the tab it was left on.
     setProfileTab(parseProfileTab(new URLSearchParams(window.location.search).get('tab')));
     setRelationship(null);
     setContact(null);
     setLocked(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, initialTab]);
 
   /** Switch tab and keep it in the address, so a link or Back returns to it. */

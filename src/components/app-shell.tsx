@@ -52,6 +52,7 @@ import {
   Users,
 } from 'lucide-react';
 
+import { askOnTap, askOnTapFor } from '@/lib/ask-on-tap';
 import { cn } from '@/lib/cn';
 import { DISCORD_URL } from '@/lib/community';
 import { GUEST_PACK_PATH } from '@/lib/guest-pack';
@@ -178,6 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useBackScroll(pathname);
   const { status } = useSession();
   const homeHref = homeHrefFor(status);
+  useEffect(() => askOnTapFor(status === 'authenticated'), [status]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => {
     if (!drawerOpen) return;
@@ -449,6 +451,7 @@ function BottomNav({
                 key={item.href}
                 href={item.href}
                 prefetch
+                onNavigate={() => askOnTap(item.href)}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
                   'flex min-h-11 flex-col items-center gap-0.5 px-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors md:text-[11px] [@media(max-height:500px)]:min-h-9 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:py-1',

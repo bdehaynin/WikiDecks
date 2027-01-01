@@ -396,3 +396,6 @@ One line each, newest last.
   with the HTML (`askWithFrameScript`), with the client's exact address, and count requests: a mismatch asks twice.
 - 2027-01-01: a tap timed from the tap alone looked slower after a speed-up, because the new page took taps 2.7 s sooner. Measure
   from the page's opening too.
+- 2027-01-01: every return to a page started empty and waited for the server again. A page that reads its data in the browser
+  starts from `lastAnswer()` and keeps what it shows with `keepAnswer()`, and its first request is listed in `ask-on-tap.ts`. Do not
+  put the player's id in what a read depends on: it arrives after the read has left, and the page asks twice.

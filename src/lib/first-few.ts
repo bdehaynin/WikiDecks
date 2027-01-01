@@ -7,11 +7,14 @@ const FIRST_ON_A_WIDE_SCREEN = 24;
 /**
  * A long list as it should be drawn now: its first screenful when it arrives, the rest right after.
  * Sixty cards drawn in one go kept a slow phone on its loading outline for a second more.
- * A list that is there from the start (coming back to a page) is drawn whole, so the page can
- * return to where it was scrolled.
+ * A list that is there from the start (Back) is drawn whole, so the page can return to where it
+ * was scrolled: pass false for one that starts at the top all the same.
  */
-export function useFirstFew<T>(list: readonly T[]): readonly T[] {
-  const [whole, setWhole] = useState(list.length > 0);
+export function useFirstFew<T>(
+  list: readonly T[],
+  wholeAtOnce: boolean = list.length > 0,
+): readonly T[] {
+  const [whole, setWhole] = useState(wholeAtOnce);
   const arrived = list.length > 0;
   useEffect(() => {
     if (!arrived || whole) return;

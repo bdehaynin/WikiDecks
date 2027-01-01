@@ -13,11 +13,7 @@ import type { DisplayCard } from './card-types';
 import { formatCount } from './format';
 import { EXCLUDED_COLLECTION_SET_PATTERNS, isMaintenanceCategory } from './categories/popular';
 
-/** The recap is offered from December 1st through January 15th (UTC). */
-export function isRecapSeason(now: Date): boolean {
-  const month = now.getUTCMonth();
-  return month === 11 || (month === 0 && now.getUTCDate() <= 15);
-}
+export { isRecapSeason } from './recap-season';
 
 /** The year a recap covers: January's recap still looks back on last year. */
 export function recapYear(now: Date): number {
