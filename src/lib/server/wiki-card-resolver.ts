@@ -243,7 +243,8 @@ export async function persistProfile(
  * than 404ing. Invalid titles, missing articles and ineligible pages
  * (disambiguations, stubs) resolve to typed failures, never exceptions -
  * except genuine upstream/network errors, which propagate to the route's
- * 500 like every other server failure.
+ * 500 like every other server failure. A card that is already stored is always
+ * given, with the figures it has when Wikipedia cannot refresh them.
  */
 export async function getOrCreateWikiCard(
   titleOrSlug: string,
@@ -271,6 +272,9 @@ export async function getOrCreateWikiCard(
   try {
     profile = await getCardProfile(normalized);
   } catch (error) {
+    // The card exists and only its figures are of an older month: a slow Wikipedia, or an article
+    // renamed since, is no reason to refuse to show it.
+    if (existing) return { kind: 'ok', card: toResolvedCard(existing), created: false };
     if (error instanceof IneligibleArticleError) {
       return { kind: 'ineligible', title: normalized, reason: error.reason };
     }

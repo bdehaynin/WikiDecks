@@ -23,6 +23,7 @@ import {
   searchWikipediaTitles,
   WikipediaNotFoundError,
 } from '@/lib/wikipedia';
+import { getActiveSourceIndex } from './catalogue-source-index';
 import { getOrCreateWikiCard, getOrCreateWikiCards, persistProfile } from './wiki-card-resolver';
 
 vi.mock('@/lib/prisma', () => ({
@@ -34,6 +35,11 @@ vi.mock('@/lib/wikipedia', async (importOriginal) => ({
   getCardProfiles: vi.fn(),
   getImageFileCategories: vi.fn(),
   searchWikipediaTitles: vi.fn(),
+}));
+
+vi.mock('./catalogue-source-index', () => ({
+  getActiveSourceIndex: vi.fn(),
+  getEnvironmentCardProfileOptions: vi.fn(async () => ({})),
 }));
 
 const mockedFind = vi.mocked(prisma.card.findUnique);
@@ -89,6 +95,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockedSearch.mockResolvedValue([]);
   mockedImageCategories.mockResolvedValue([]);
+  vi.mocked(getActiveSourceIndex).mockResolvedValue(null);
 });
 
 describe('a Wikipedia summary that did not arrive', () => {
@@ -142,6 +149,14 @@ describe('getOrCreateWikiCard', () => {
     });
     expect(mockedProfile).not.toHaveBeenCalled();
     expect(mockedUpsert).not.toHaveBeenCalled();
+  });
+
+  it('still shows a stored card of an older month when Wikipedia does not answer', async () => {
+    vi.mocked(getActiveSourceIndex).mockResolvedValue({ id: 'january' } as never);
+    mockedFind.mockResolvedValue({ ...STORED_ROW, statsSourceIndexId: 'december' } as never);
+    mockedProfile.mockRejectedValue(new Error('timeout'));
+    const result = await getOrCreateWikiCard('Ada Lovelace');
+    expect(result).toMatchObject({ kind: 'ok', card: { id: 'card-1' }, created: false });
   });
 
   it('normalises slugs before the lookup', async () => {
