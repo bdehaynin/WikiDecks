@@ -57,6 +57,7 @@ import { moveWithArrows } from '@/components/keyboard-groups';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 import { useKeepAwake } from '@/components/use-keep-awake';
+import { useStartCall } from './use-start-call';
 
 const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
@@ -136,6 +137,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   const waiting = view?.phase === 'lobby';
   const playing = live && (view?.phase === 'question' || view?.phase === 'reveal');
   useKeepAwake(me && waiting ? 'lobby' : playing ? 'game' : null, LOBBY_WAIT_MS);
+  useStartCall(Boolean(me && waiting), playing, load, LOBBY_WAIT_MS);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
   /** Just for fun: one that gets lost says nothing, and nothing waits for it. */
