@@ -72,8 +72,17 @@ function suspendedLine(code: string | null | undefined): string | null {
   return line && `${line} To answer, write to ${SELLER.contactEmail}.`;
 }
 
-export function AuthForm({ mode, onModeChange, guestCards }: AuthFormProps) {
-  const searchParams = useSearchParams();
+export function AuthForm(props: AuthFormProps) {
+  return <AuthFormFor {...props} address={useSearchParams()} />;
+}
+
+/** The same for an address the caller read: `useSearchParams` leaves a ready-made page's form out. */
+export function AuthFormFor({
+  mode,
+  onModeChange,
+  guestCards,
+  address: searchParams,
+}: AuthFormProps & { address: Pick<URLSearchParams, 'get'> }) {
   const callbackUrl = guestCards
     ? // Straight to the cards they just chose to keep.
       '/collection'

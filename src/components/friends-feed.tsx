@@ -20,6 +20,7 @@ import {
   getFriendsFeed,
   type FriendsFeedItem,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { catalogCardHref } from '@/lib/catalog-url-state';
 import { foldWins, timeAgo } from '@/lib/friends-feed';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
@@ -41,8 +42,12 @@ function bravoCount(n: number) {
 }
 
 export function FriendsFeed() {
-  const { status } = useSession();
-  const [items, setItems] = useState<FriendsFeedItem[] | null>(null);
+  const { data: session, status } = useSession();
+  const playerId = session?.user?.id;
+  const [items, setItems] = useState<FriendsFeedItem[] | null>(() => lastAnswer('feed', playerId));
+  useEffect(() => {
+    if (items) keepAnswer('feed', playerId, items);
+  }, [items, playerId]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);

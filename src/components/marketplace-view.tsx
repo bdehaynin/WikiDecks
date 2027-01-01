@@ -18,6 +18,7 @@
  * page and in the card inspector.
  */
 
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { useFirstFew } from '@/lib/first-few';
 import {
@@ -361,8 +362,20 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   setCoinsRef.current = setCoins;
 
   const [gridSize, setGridSize] = useCardGridSize();
-  const [auctions, setAuctions] = useState<AuctionListing[]>(kept?.auctions ?? []);
-  const drawnLots = useFirstFew(auctions);
+  // Without a place to go back to, the first lots as last seen show while they are read again.
+  const playerId = session?.user?.id;
+  // Not one of the reasons to read the lots: on a page load it arrives after they are asked for.
+  const playerRef = useRef(playerId);
+  playerRef.current = playerId;
+  const [auctions, setAuctions] = useState<AuctionListing[]>(
+    () =>
+      kept?.auctions ??
+      (initialSearch ? null : lastAnswer<AuctionListing[]>('auctions', playerId))?.filter(
+        (lot) => new Date(lot.expiresAt).getTime() > serverNow(),
+      ) ??
+      [],
+  );
+  const drawnLots = useFirstFew(auctions, kept !== null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(serverNow);
@@ -529,6 +542,9 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
           });
       }
       if (request !== boardRequestRef.current) return;
+      if (!rarity && sort === 'ending' && !debouncedSearch) {
+        keepAnswer('auctions', playerRef.current, pages[0]?.auctions ?? []);
+      }
       // Drawing 60 lots at once held up the letters being typed on slow phones.
       startTransition(() => {
         setAuctions(uniqueLots(pages.flatMap((page) => page.auctions)));

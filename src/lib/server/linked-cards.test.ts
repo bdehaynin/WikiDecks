@@ -72,6 +72,16 @@ describe('linked cards of a card', () => {
     expect(result).toMatchObject({ total: 3, owned: 1 });
   });
 
+  it('reads an article once for two who ask at the same moment', async () => {
+    setup();
+    wikipedia({ Antoine: text });
+    await linkedCards('a', 'me');
+    const once = vi.mocked(fetchMediaWikiJson).mock.calls.length;
+    const [first, second] = await Promise.all([linkedCards('a', 'me'), linkedCards('a', null)]);
+    expect(first!.total).toBe(second!.total);
+    expect(vi.mocked(fetchMediaWikiJson).mock.calls.length).toBe(2 * once);
+  });
+
   it('asks a busy search once more', async () => {
     setup();
     wikipedia({ Antoine: text }, { Antoine: ['Joueur du Grenier'] });

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { CircleHelp, Loader2, Search, Swords, Users, Zap } from 'lucide-react';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { formatClock, formatCount, nextUtcDay } from '@/lib/format';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import { serverNow } from '@/lib/server-clock';
@@ -42,7 +43,12 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
   const router = useRouter();
   const { notify } = useToast();
   const trending = useTrendingToday();
-  const [hub, setHub] = useState<BattleHub | null>(null);
+  // As last seen while it is read again: a page the player comes back to does not start empty.
+  const playerId = session?.user?.id;
+  const [hub, setHub] = useState<BattleHub | null>(() => lastAnswer('battles', playerId));
+  useEffect(() => {
+    if (hub) keepAnswer('battles', playerId, hub);
+  }, [hub, playerId]);
   const [modal, setModal] = useState<'friends' | 'group' | 'help' | null>(
     friend ? 'friends' : null,
   );

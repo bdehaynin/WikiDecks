@@ -43,6 +43,7 @@ import {
   type TradeOutcome,
   type TradeView,
 } from '@/lib/api-client';
+import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { botCardValue } from '@/lib/bots';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -84,23 +85,33 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'history', label: 'History' },
 ];
 
+/** The first tab with something in it. */
+function firstTab({ incoming, outgoing, history }: TradeBuckets): Tab {
+  if (incoming.length > 0) return 'incoming';
+  if (outgoing.length > 0) return 'outgoing';
+  return history.length > 0 ? 'history' : 'incoming';
+}
+
 export function TradesView() {
   const { data: session, status } = useSession();
 
   // The open tab and how far it was unfolded come back with Back.
   const { kept, keep } = useKeptPlace<{ tab: Tab; shown: number }>('trades');
-  const [loaded, setLoaded] = useState(false);
-  const [buckets, setBuckets] = useState<TradeBuckets>({
-    incoming: [],
-    outgoing: [],
-    history: [],
-    historyHasMore: false,
-  });
+  // The trades as last seen, while they are read again.
+  const playerId = session?.user?.id;
+  const [seen] = useState(() => lastAnswer<TradeBuckets>('trades', playerId));
+  const [loaded, setLoaded] = useState(seen !== null);
+  const [buckets, setBuckets] = useState<TradeBuckets>(
+    seen ?? { incoming: [], outgoing: [], history: [], historyHasMore: false },
+  );
+  useEffect(() => {
+    if (loaded) keepAnswer('trades', playerId, buckets);
+  }, [loaded, buckets, playerId]);
   const [shownCount, setShownCount] = useState(kept?.shown ?? TRADES_PAGE);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!seen);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(kept?.tab ?? 'incoming');
+  const [tab, setTab] = useState<Tab>(kept?.tab ?? (seen ? firstTab(seen) : 'incoming'));
   const [proposeTarget, setProposeTarget] = useState<{ id: string; username: string } | null>(null);
   const [counterTarget, setCounterTarget] = useState<TradeView | null>(null);
   const [showLookup, setShowLookup] = useState(false);
@@ -153,10 +164,7 @@ export function TradesView() {
       setError(null);
       if (!pickedFirstTab.current) {
         pickedFirstTab.current = true;
-        if (next.incoming.length === 0) {
-          if (next.outgoing.length > 0) setTab('outgoing');
-          else if (next.history.length > 0) setTab('history');
-        }
+        setTab(firstTab(next));
       }
     } catch (cause) {
       setError(errorMessage(cause, 'Could not load trades.'));

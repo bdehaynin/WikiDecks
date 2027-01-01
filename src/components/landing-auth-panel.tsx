@@ -1,12 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AuthForm, type AuthMode } from './auth-form';
+import { AuthFormFor, type AuthMode } from './auth-form';
 
-/** Switch only the account widget; leave the landing page and carousel mounted. */
-export function LandingAuthPanel() {
-  const params = useSearchParams();
+/** On its own: reading the address here keeps only this, and not the form, out of the HTML. */
+function FollowAddress({ onChange }: { onChange: (address: string) => void }) {
+  const address = useSearchParams()?.toString() ?? '';
+  useEffect(() => onChange(address), [address, onChange]);
+  return null;
+}
+
+/**
+ * Switch only the account widget; leave the landing page and carousel mounted.
+ * `address`: the query the server drew the form for.
+ */
+export function LandingAuthPanel({ address: drawn = '' }: { address?: string }) {
+  const [address, setAddress] = useState(drawn);
+  const params = useMemo(() => new URLSearchParams(address), [address]);
   const asked: AuthMode = params.get('auth') === 'login' ? 'login' : 'register';
   const [mode, setMode] = useState<AuthMode>(asked);
   // The links under the headline pick the form through the address.
@@ -22,6 +33,9 @@ export function LandingAuthPanel() {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <FollowAddress onChange={setAddress} />
+      </Suspense>
       {params.get('deleted') === '1' ? (
         <p
           role="status"
@@ -30,7 +44,7 @@ export function LandingAuthPanel() {
           Your account has been deleted.
         </p>
       ) : null}
-      <AuthForm mode={mode} onModeChange={change} />
+      <AuthFormFor address={params} mode={mode} onModeChange={change} />
     </>
   );
 }
