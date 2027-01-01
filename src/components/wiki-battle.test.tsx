@@ -383,6 +383,24 @@ describe('battle player experience', () => {
     expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy code' })).toBeNull();
   });
+  it('shows the link as a code to scan, and puts it away when the game starts', async () => {
+    party.phase = 'lobby';
+    const hosting = () => ({ ...partyView(), hostId: 'b' });
+    vi.mocked(readParty).mockImplementation(async () => hosting());
+    vi.mocked(updateParty).mockImplementation(async () => {
+      party.phase = 'question';
+      return hosting();
+    });
+    render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'QR code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Scan to join' });
+    const link = `${window.location.origin}/battle/group/ABC234`;
+    expect(dialog.querySelector(`[aria-label="QR code for ${link}"]`)).not.toBeNull();
+    expect(dialog.textContent).toContain('ABC234');
+    fireEvent.click(screen.getByText('Start game'));
+    await screen.findByText(/Question 1\/1/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
   it('invites friends by message, once each, and lets you try again after a refusal', async () => {
     party.phase = 'lobby';
     vi.mocked(listAllFriends).mockResolvedValue(

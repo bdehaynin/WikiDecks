@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Check, Copy, Crown, Share2, Trophy, Swords, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, Crown, QrCode, Share2, Trophy, Swords, UserPlus, Users } from 'lucide-react';
 import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
@@ -40,6 +41,8 @@ import { useBefriend } from '@/components/use-befriend';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
 
+const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
+
 /**
  * Friends wait here for the host without touching the screen: polling slows
  * down much later than on other pages, or they would miss the first question.
@@ -67,6 +70,7 @@ export function WikiBattleParty({ code }: { code: string }) {
   const [picker, setPicker] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [invited, setInvited] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState(false);
   const [guildTold, setGuildTold] = useState(false);
   const [pace, setPace] = useState(2000);
   const [opening, setOpening] = useState(false);
@@ -173,12 +177,26 @@ export function WikiBattleParty({ code }: { code: string }) {
           </div>
           {/* Nobody can join once the game has started. */}
           {view?.phase === 'lobby' ? (
-            <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
-              <Copy className="h-4 w-4" aria-hidden />
-              Copy code
-            </button>
+            <div className="flex gap-2">
+              <button type="button" className="btn-ghost text-sm" onClick={() => void copyCode()}>
+                <Copy className="h-4 w-4" aria-hidden />
+                Copy code
+              </button>
+              <button type="button" className="btn-ghost text-sm" onClick={() => setScanning(true)}>
+                <QrCode className="h-4 w-4" aria-hidden />
+                QR code
+              </button>
+            </div>
           ) : null}
         </header>
+        {scanning && view?.phase === 'lobby' ? (
+          <QrWindow
+            title="Scan to join"
+            url={buildPartyLink(window.location.origin, code)}
+            caption={code}
+            onClose={() => setScanning(false)}
+          />
+        ) : null}
         {error && missing ? (
           <div role="alert">
             <EmptyState
