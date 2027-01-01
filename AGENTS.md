@@ -411,8 +411,6 @@ One line each, newest last.
 - 2027-01-01: the home page was drawn by a server for every visitor, 1 to 2 s when none was awake. It is ready-made now (`/`), and
   `/welcome` draws it only for an address with sign-in parameters. `useSearchParams` leaves a ready-made page's content out of the
   HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
-- 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
-  answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
 - 2027-01-02: a battle question rule that reads well on ten cards gave wrong answers on others ("Australian rules football" made a
   club's country Australia). After a change to `article-questions.ts`, run it on some thousand live cards and read what changed.
 - 2027-01-02: buttons reused from one question to the next kept the last right answer's green while the colour faded: a false hint.
@@ -421,3 +419,5 @@ One line each, newest last.
   them after each release with the other runtime errors.
 - 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
   check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
+- 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
+  answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.

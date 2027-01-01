@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       case 'not_found':
         return fail('Trade not found.', 404);
       case 'not_pending':
-        return fail('This offer was withdrawn or already answered.', 410);
+        return fail('That offer was withdrawn or already settled.', 410);
       case 'forbidden':
         return fail(result.detail, 403);
       case 'stale':
