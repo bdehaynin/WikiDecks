@@ -836,3 +836,52 @@ describe('mistakes found on real cards', () => {
     for (const { prompt } of asked) expect(prompt).not.toContain('come from');
   });
 });
+
+describe('a page about what someone made', () => {
+  const actress = 'Rekha is an Indian actress. She first appeared as a child artist.';
+
+  it.each(['Rekha filmography', 'List of Rekha performances', 'Rekha on screen and stage'])(
+    'asks about the person, not about "%s"',
+    (title) => {
+      const questions = articleQuestions(
+        { title, snippet: actress, description: actress, categories: ['Indian filmographies'] },
+        seeded(3),
+        3,
+      );
+      expect(questions.map(({ prompt }) => prompt).sort()).toEqual([
+        'What is Rekha best known as?',
+        'Which country does Rekha come from?',
+      ]);
+    },
+  );
+
+  it('asks no decade or country of a list', () => {
+    const questions = articleQuestions(
+      {
+        title: 'List of Indian video games',
+        snippet: 'This is a list of Indian video games.',
+        categories: ['1989 video games', 'Lists of video games by country'],
+      },
+      seeded(3),
+      3,
+    );
+    expect(questions.map(({ id }) => id)).not.toContain('article-decade');
+    expect(questions.map(({ id }) => id)).not.toContain('article-origin');
+  });
+});
+
+it('does not name a second city for a story whose title names the first', () => {
+  for (let seed = 1; seed < 10; seed += 1) {
+    const questions = articleQuestions(
+      {
+        title: 'Toast of London',
+        snippet: 'Toast of London is a British sitcom.',
+        description: 'British TV sitcom',
+        categories: ['Television shows set in London', 'Television shows set in Los Angeles'],
+      },
+      seeded(seed),
+      3,
+    );
+    expect(questions.map(({ id }) => id)).not.toContain('article-setting');
+  }
+});

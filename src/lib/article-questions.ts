@@ -204,6 +204,8 @@ function spokenName(title: string, firstSentence: string): string {
     /^(?:1[5-9]|20)\d\d .*\b(?:cup|championships?|elections?|season|open|games|final)$/i.test(title)
   )
     return `the ${title}`;
+  if (/^(?:assassination|killing|kidnapping|murder|suicide|trial) of \p{Lu}/iu.test(title))
+    return `the ${title.charAt(0).toLowerCase()}${title.slice(1)}`;
   // "Alice Cooper, also known as the Alice Cooper Group": the opening words settle it.
   if (firstSentence.startsWith(title)) return title;
   const at = firstSentence.toLowerCase().indexOf(`the ${title.toLowerCase()} `);
@@ -228,10 +230,11 @@ function isPlural(title: string, firstSentence: string): boolean {
 }
 
 function readFacts(
-  article: QuestionArticle,
+  page: QuestionArticle,
   random: Random,
   others: readonly QuestionArticle[],
 ): Facts {
+  const article = whoseWork(page);
   const firstSentence = articleSentences(article.snippet)[0] ?? '';
   const categories = article.categories ?? [];
   const dead = categories.some((name) => /\bdeaths$/.test(name));
@@ -245,7 +248,10 @@ function readFacts(
     firstSentence,
     everything: [article.description, article.snippet, ...categories].join(' '),
     // An article about a crime carries its victim's "1977 births".
-    isPerson: !isEvent(article.title, description) && (person || personLike(description)),
+    isPerson:
+      !isEvent(article.title, description) &&
+      !LISTING.test(article.title) &&
+      (person || personLike(description)),
     be:
       dead ||
       (!living &&
@@ -334,7 +340,35 @@ function countryTerms(country: Country): string[] {
 }
 
 /** Articles that are lists: asking what one is, or where it comes from, makes no sense. */
-const LISTING = /^(?:Lists?|Bibliography|Index|Timeline|Outline|Glossary)\b/i;
+const LIST_TITLE = /^(?:Lists?|Bibliography|Index|Timeline|Outline|Glossary)\b/i;
+const LISTING = new RegExp(
+  `${LIST_TITLE.source}|\\b(?:filmography|discography|videography|bibliography)$`,
+  'i',
+);
+
+/** A page about what someone made or won: the player or the band is its first group. */
+const WORK_PAGES: readonly RegExp[] = [
+  /^(.+?)(?: (?:albums?|singles))? (?:filmography|discography|videography|bibliography)$/i,
+  /^(.+) on (?:screen and stage|stage and screen)$/i,
+  /^List of (.+) performances$/i,
+  /^List of (?:awards and nominations received|songs recorded|works) by (.+)$/i,
+];
+
+/**
+ * "Rekha filmography" opens with "Rekha is an Indian actress": ask about Rekha, for a
+ * filmography comes from no country and is best known as nothing.
+ */
+function whoseWork(article: QuestionArticle): QuestionArticle {
+  const title = WORK_PAGES.map((page) => page.exec(article.title)?.[1]).find(Boolean);
+  if (!title) return article;
+  const about = new RegExp(`^${escapeRegExp(title)} (?:is|was|are|were) an? `);
+  const description = (article.description ?? '').replace(/ (?:film|disc|vide|bibli)ography$/i, '');
+  const own =
+    about.test(description) ||
+    (description !== '' &&
+      !/\b(?:list|films?|collections?|albums?|recordings?)\b/i.test(description));
+  return own ? { ...article, title, description } : article;
+}
 
 const FORMER_STATE =
   /\b(?:Soviet|Ottoman|Roman|Byzantine|Yugoslav|Czechoslovak|Austro-Hungarian|Prussian|Ancient|Medieval|empire|kingdom|colonial|born|emigrant|descent)\b|\p{L}-(?=\p{Lu})/iu;
@@ -1077,13 +1111,24 @@ function categoryPlaceQuestion(facts: Facts): Draft | null {
   if (!knowsAll(facts)) return null;
   for (const rule of shuffled(CATEGORY_PLACES, facts.random)) {
     if ((rule.about === 'person') !== facts.isPerson) continue;
-    for (const name of shuffled(facts.article.categories ?? [], facts.random)) {
+    const places = (facts.article.categories ?? []).flatMap((name) => {
       const found = withoutBrackets(rule.category.exec(name)?.[1] ?? '');
-      const answer = COUNTRY_ALIASES[found] ?? found;
-      if (!answer || sharesWord(facts.article.title, answer)) continue;
-      const country = COUNTRIES.find((entry) => entry.name === answer);
-      if (country && countryTerms(country).some((term) => sharesWord(facts.article.title, term)))
-        continue;
+      return found ? [COUNTRY_ALIASES[found] ?? found] : [];
+    });
+    const termsOf = (place: string) => {
+      const country = COUNTRIES.find((entry) => entry.name === place);
+      return country ? countryTerms(country) : [place];
+    };
+    // The title tells the place, and a second one is the lesser: "Toast of London" in Los Angeles.
+    if (
+      places.some((place) =>
+        [place, ...termsOf(place)].some((term) => sharesWord(facts.article.title, term)),
+      )
+    )
+      continue;
+    // A story told all over the world takes place nowhere in particular.
+    if (!facts.isPerson && places.length > 2) continue;
+    for (const answer of shuffled(places, facts.random)) {
       const wrong = otherPlaces(facts, answer);
       if (!wrong || wrong.length < 3) continue;
       return {
@@ -1091,7 +1136,7 @@ function categoryPlaceQuestion(facts: Facts): Draft | null {
         prompt: fill(rule.prompt, facts),
         answer,
         wrong,
-        reveals: country ? countryTerms(country) : [answer],
+        reveals: termsOf(answer),
       };
     }
   }
@@ -1373,7 +1418,8 @@ function descriptionQuestion(facts: Facts): Draft | null {
   const words = description.split(' ').length;
   if (words < 2 || words > LONGEST_DESCRIPTION_WORDS) return null;
   if (!facts.lax && sharesWord(article.title, description)) return null;
-  if (LISTING.test(article.title)) return null;
+  // A discography keeps this one: a card without a question cannot be played at all.
+  if (LIST_TITLE.test(article.title)) return null;
   // "Telephone numbers in Lesotho" and "From 1870 to World War II" say what nothing is.
   if (description.toLowerCase().startsWith(facts.name.toLowerCase())) return null;
   if (
@@ -1460,7 +1506,8 @@ function topics(title: string, categories: readonly string[]): string[] {
 function topicQuestion(facts: Facts): Draft | null {
   const { article, random, others } = facts;
   const own = topics(article.title, article.categories ?? []);
-  const answer = own[0];
+  // "Cryptographic primitives" is a subject to belong to, "H. H. Asquith" is not.
+  const answer = own.find((name) => /\s\p{Ll}{4,}/u.test(name)) ?? own[0];
   if (!answer || facts.isPerson) return null;
   const pool = shuffled(
     others.flatMap((other) => topics(article.title, other.categories ?? []).slice(0, 2)),
@@ -1546,9 +1593,12 @@ export function articleQuestions(
 ): BattleQuizQuestion[] {
   if (!article.snippet.trim() && !article.description?.trim()) return [];
   const facts = readFacts(article, random, others);
-  const usable = [...shuffled(RULES, random), ...shuffled(EASY_RULES, random)]
-    .map((rule) => rule(facts))
-    .filter(whole);
+  // A list comes from no country and opened in no decade: only its subject can be asked about.
+  const usable = LISTING.test(facts.article.title)
+    ? []
+    : [...shuffled(RULES, random), ...shuffled(EASY_RULES, random)]
+        .map((rule) => rule(facts))
+        .filter(whole);
   // "What is it?" is too easy to ask by choice: only when there is nothing else, so that a
   // battle is never stuck while the model that writes the real questions is down.
   const lastResort = () =>
