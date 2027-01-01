@@ -56,8 +56,8 @@ export function DailyCheckInChip() {
     try {
       setView(await getDailyCheckIn());
     } catch {
-      // The chip is a nudge, not a gate: stay hidden if it can't load.
-      setView(null);
+      // The chip is a nudge, not a gate: with nothing read yet it stays hidden. One already
+      // shown stays: a phone waking up asks before its connection is back.
     }
   }, []);
 
@@ -65,10 +65,11 @@ export function DailyCheckInChip() {
     if (status === 'authenticated') void refresh();
   }, [status, refresh]);
 
-  // A page left open overnight (the installed app) offers the new day's check-in.
+  // A page left open overnight (the installed app) offers the new day's check-in,
+  // and a read that failed is tried again.
   const day = view?.day;
   useEffect(() => {
-    if (!day) return;
+    if (status !== 'authenticated') return;
     const freshen = () => {
       if (document.visibilityState === 'hidden') return;
       if (new Date(serverNow()).toISOString().slice(0, 10) !== day) void refresh();
@@ -79,7 +80,7 @@ export function DailyCheckInChip() {
       document.removeEventListener('visibilitychange', freshen);
       clearInterval(timer);
     };
-  }, [day, refresh]);
+  }, [status, day, refresh]);
 
   if (status !== 'authenticated' || !view) return null;
   const { claimedToday, streak, nextDay } = view.status;
@@ -198,6 +199,7 @@ export function DailyCheckInPanel({
 
       {cardOfTheDay ? (
         <CardOfTheDay
+          key={cardOfTheDay.title}
           card={cardOfTheDay}
           bonus={view.ownedBonus}
           claimedToday={status.claimedToday}

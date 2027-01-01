@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DailyCheckInPanel, StreakTrack } from './daily-check-in';
+import { DailyCheckInChip, DailyCheckInPanel, StreakTrack } from './daily-check-in';
 import type { DailyCheckInView } from '@/lib/server/daily-check-in';
 
 const mocks = vi.hoisted(() => ({
   claimDailyCheckIn: vi.fn(),
   discoverCard: vi.fn(),
+  getDailyCheckIn: vi.fn(),
   getWishlistStatus: vi.fn(),
   listAuctions: vi.fn(),
   notify: vi.fn(),
@@ -25,7 +26,7 @@ vi.mock('@/lib/api-client', () => ({
   claimDailyCheckIn: mocks.claimDailyCheckIn,
   discoverCard: mocks.discoverCard,
   errorMessage: (_cause: unknown, fallback: string) => fallback,
-  getDailyCheckIn: vi.fn(),
+  getDailyCheckIn: mocks.getDailyCheckIn,
   getWishlistStatus: mocks.getWishlistStatus,
   listAuctions: mocks.listAuctions,
   toDisplayCard: (card: unknown) => card,
@@ -76,6 +77,37 @@ beforeEach(() => {
   mocks.getWishlistStatus.mockResolvedValue({ cardId: 'c1', wished: false, notify: true });
 });
 afterEach(cleanup);
+
+describe('DailyCheckInChip', () => {
+  const wakeUp = () => fireEvent(document, new Event('visibilitychange'));
+
+  it('stays when the phone wakes up before its connection, then offers the new day', async () => {
+    // The stored day is long over, so every wake-up asks again.
+    mocks.getDailyCheckIn.mockResolvedValueOnce(view);
+    render(<DailyCheckInChip />);
+    expect(await screen.findByRole('button', { name: 'Day 3 · Check in' })).toBeTruthy();
+
+    mocks.getDailyCheckIn.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => void wakeUp());
+    expect(screen.getByRole('button', { name: 'Day 3 · Check in' })).toBeTruthy();
+
+    mocks.getDailyCheckIn.mockResolvedValueOnce({
+      ...view,
+      status: { ...view.status, streak: 3, nextDay: 4 },
+    });
+    await act(async () => void wakeUp());
+    expect(screen.getByRole('button', { name: 'Day 4 · Check in' })).toBeTruthy();
+  });
+
+  it('asks again when the first read failed', async () => {
+    mocks.getDailyCheckIn.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(view);
+    render(<DailyCheckInChip />);
+    await act(async () => {});
+    expect(screen.queryByRole('button')).toBeNull();
+    await act(async () => void wakeUp());
+    expect(screen.getByRole('button', { name: 'Day 3 · Check in' })).toBeTruthy();
+  });
+});
 
 describe('DailyCheckInPanel', () => {
   it('shows the card of the day and checks in', async () => {
