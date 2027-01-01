@@ -147,11 +147,6 @@ async function pickCards(
 }
 
 /**
- * Creates up to `limit` of the roster's missing bots, each with a starter
- * collection. Cards are picked first, outside the transaction, one query per
- * tier for the whole batch, so the transaction itself only writes rows.
- */
-/**
  * Strips the legacy "_PNJ" ending from bot names. A bot whose plain name is
  * already held by any other account keeps its ending, so no name is shared.
  * Runs under the roster lock; once every bot is renamed it matches no row.
@@ -174,6 +169,11 @@ async function dropLegacyBotNames(): Promise<number> {
   });
 }
 
+/**
+ * Creates up to `limit` of the roster's missing bots, each with a starter
+ * collection. Cards are picked first, outside the transaction, one query per
+ * tier for the whole batch, so the transaction itself only writes rows.
+ */
 async function createMissingBots(now: Date, limit: number): Promise<number> {
   // One hashed list of lowercase names: Prisma's case-insensitive `in` tests
   // each of the 2,000 names against each account.
@@ -448,7 +448,7 @@ async function openBotPacks(now: Date, limit: number, stopAt: number): Promise<n
   for (const bot of openers) {
     if (Date.now() >= stopAt) break;
     const opening = await openStandardBooster();
-    if (opening.cards.length === 0) break;
+    if (opening.source !== 'database' || opening.cards.length === 0) break;
     const plan = planPackCopies(bot.id, opening.cards, opening.variants);
     await prisma.userCard.createMany({
       data: plan.data.map((copy) => ({ ...copy, acquiredAt: now })),

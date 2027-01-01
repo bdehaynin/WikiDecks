@@ -95,7 +95,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
   // Draw first (read-only), then spend + grant atomically.
   const opening = await openStandardBooster(randomUUID());
   if (opening.source !== 'database' || opening.cards.length === 0) {
-    return fail('The card catalogue is empty. Run `npm run db:seed` first.', 503);
+    return fail('No cards are available right now. Nothing was spent. Try again in a moment.', 503);
   }
 
   const flagged = await flagDiscoveries(userId, opening.cards);
