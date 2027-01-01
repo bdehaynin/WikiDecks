@@ -58,8 +58,13 @@ self.addEventListener('notificationclick', (event) => {
         (client) => new URL(client.url).origin === self.location.origin,
       );
       if (existing) {
-        await existing.navigate(target.href);
-        return existing.focus();
+        try {
+          await existing.navigate(target.href);
+          return await existing.focus();
+        } catch {
+          // A tab this worker does not control (after a forced reload, say)
+          // refuses to be moved: the page opens in a window of its own below.
+        }
       }
       return self.clients.openWindow(target.href);
     }),

@@ -42,6 +42,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { chatReadMs } from '@/lib/chat-pace';
 import { serverNow } from '@/lib/server-clock';
+import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
@@ -797,7 +798,7 @@ function GuildChat({
         <textarea
           rows={1}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (event.key === 'Enter' && !event.shiftKey && !isComposing(event)) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }

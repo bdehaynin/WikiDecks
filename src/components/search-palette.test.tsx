@@ -154,6 +154,21 @@ describe('SearchPalette', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('leaves the Enter and Escape of a word still being typed to the keyboard', async () => {
+    openPalette();
+    const field = screen.getByRole('combobox');
+    fireEvent.change(field, { target: { value: '東京' } });
+    expect(await screen.findByText(/no matches for/i)).toBeTruthy();
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    // Safari's own way of saying it.
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    expect(pushed).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(pushed).toEqual([`/catalog?q=${encodeURIComponent('東京')}`]);
+  });
+
   it('reports empty results and closes on Escape', async () => {
     openPalette();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-no-match' } });

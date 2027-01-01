@@ -27,6 +27,7 @@ import {
 import { matchNames } from '@/lib/search-rank';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { useBackToClose } from './use-back-to-close';
@@ -194,6 +195,7 @@ export function SearchPalette() {
   );
 
   function onInputKey(event: React.KeyboardEvent) {
+    if (isComposing(event)) return;
     if (event.key === 'Escape') {
       setOpen(false);
       return;
