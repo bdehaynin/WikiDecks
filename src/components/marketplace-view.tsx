@@ -166,7 +166,9 @@ function timeLeft(expiresAt: string, now: number): string {
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours}h ${minutes % 60}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  return hours % 24 > 0
+    ? `${Math.floor(hours / 24)}d ${hours % 24}h`
+    : `${Math.floor(hours / 24)}d`;
 }
 
 /** The lot closes within a minute: its clock stands out. */
