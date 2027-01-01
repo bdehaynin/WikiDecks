@@ -16483,105 +16483,120 @@
      "wikiTitle": "Lab Topic 1600",
      "prompt": "Which of these best describes Lab Topic 1600?",
      "answer": "Short line 1600",
-     "explanation": "Lab Topic 1600 is a subject with a history."
+     "explanation": "Lab Topic 1600 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 2000",
      "wikiTitle": "Lab Topic 2000",
      "prompt": "Which of these best describes Lab Topic 2000?",
      "answer": "Short line 2000",
-     "explanation": "Lab Topic 2000 is a subject with a history."
+     "explanation": "Lab Topic 2000 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 2040",
      "wikiTitle": "Lab Topic 2040",
      "prompt": "Which of these best describes Lab Topic 2040?",
      "answer": "Short line 2040",
-     "explanation": "Lab Topic 2040 is a subject with a history."
+     "explanation": "Lab Topic 2040 is a subject with a history.",
+     "right": 0
     },
     {
      "title": "Lab Topic 2520",
      "wikiTitle": "Lab Topic 2520",
      "prompt": "Which of these best describes Lab Topic 2520?",
      "answer": "Short line 2520",
-     "explanation": "Lab Topic 2520 is a subject with a history."
+     "explanation": "Lab Topic 2520 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 3800",
      "wikiTitle": "Lab Topic 3800",
      "prompt": "Which of these best describes Lab Topic 3800?",
      "answer": "Short line 3800",
-     "explanation": "Lab Topic 3800 is a subject with a history."
+     "explanation": "Lab Topic 3800 is a subject with a history.",
+     "right": 4
     },
     {
      "title": "Lab Topic 400",
      "wikiTitle": "Lab Topic 400",
      "prompt": "Which of these best describes Lab Topic 400?",
      "answer": "Short line 400",
-     "explanation": "Lab Topic 400 is a subject with a history."
+     "explanation": "Lab Topic 400 is a subject with a history.",
+     "right": 1
     },
     {
      "title": "Lab Topic 4860",
      "wikiTitle": "Lab Topic 4860",
      "prompt": "Which of these best describes Lab Topic 4860?",
      "answer": "Short line 4860",
-     "explanation": "Lab Topic 4860 is a subject with a history."
+     "explanation": "Lab Topic 4860 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 5100",
      "wikiTitle": "Lab Topic 5100",
      "prompt": "Which of these best describes Lab Topic 5100?",
      "answer": "Short line 5100",
-     "explanation": "Lab Topic 5100 is a subject with a history."
+     "explanation": "Lab Topic 5100 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 5200",
      "wikiTitle": "Lab Topic 5200",
      "prompt": "Which of these best describes Lab Topic 5200?",
      "answer": "Short line 5200",
-     "explanation": "Lab Topic 5200 is a subject with a history."
+     "explanation": "Lab Topic 5200 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 5340",
      "wikiTitle": "Lab Topic 5340",
      "prompt": "Which of these best describes Lab Topic 5340?",
      "answer": "Short line 5340",
-     "explanation": "Lab Topic 5340 is a subject with a history."
+     "explanation": "Lab Topic 5340 is a subject with a history.",
+     "right": 4
     },
     {
      "title": "Lab Topic 5600",
      "wikiTitle": "Lab Topic 5600",
      "prompt": "Which of these best describes Lab Topic 5600?",
      "answer": "Short line 5600",
-     "explanation": "Lab Topic 5600 is a subject with a history."
+     "explanation": "Lab Topic 5600 is a subject with a history.",
+     "right": 1
     },
     {
      "title": "Lab Topic 5640",
      "wikiTitle": "Lab Topic 5640",
      "prompt": "Which of these best describes Lab Topic 5640?",
      "answer": "Short line 5640",
-     "explanation": "Lab Topic 5640 is a subject with a history."
+     "explanation": "Lab Topic 5640 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 5760",
      "wikiTitle": "Lab Topic 5760",
      "prompt": "Which of these best describes Lab Topic 5760?",
      "answer": "Short line 5760",
-     "explanation": "Lab Topic 5760 is a subject with a history."
+     "explanation": "Lab Topic 5760 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 600",
      "wikiTitle": "Lab Topic 600",
      "prompt": "Which of these best describes Lab Topic 600?",
      "answer": "Short line 600",
-     "explanation": "Lab Topic 600 is a subject with a history."
+     "explanation": "Lab Topic 600 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 960",
      "wikiTitle": "Lab Topic 960",
      "prompt": "Which of these best describes Lab Topic 960?",
      "answer": "Short line 960",
-     "explanation": "Lab Topic 960 is a subject with a history."
+     "explanation": "Lab Topic 960 is a subject with a history.",
+     "right": 0
     }
    ],
    "myAnswer": null,
@@ -16625,7 +16640,29 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": [
+    {
+     "kind": "fastest",
+     "who": "Theo_R",
+     "detail": "3.1 s per right answer"
+    },
+    {
+     "kind": "streak",
+     "who": "june.k and BeaW",
+     "detail": "5 right in a row"
+    },
+    {
+     "kind": "alone",
+     "who": "tin_can_jo",
+     "detail": "The only one to know 2 answers"
+    },
+    {
+     "kind": "toughest",
+     "who": "Grand Duchy of Mecklenburg-Strelitz",
+     "detail": "Nobody knew it"
+    }
+   ]
   },
   "/api/parties/NEXTON": {
    "phase": "finished",
@@ -16671,105 +16708,120 @@
      "wikiTitle": "Lab Topic 1600",
      "prompt": "Which of these best describes Lab Topic 1600?",
      "answer": "Short line 1600",
-     "explanation": "Lab Topic 1600 is a subject with a history."
+     "explanation": "Lab Topic 1600 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 2000",
      "wikiTitle": "Lab Topic 2000",
      "prompt": "Which of these best describes Lab Topic 2000?",
      "answer": "Short line 2000",
-     "explanation": "Lab Topic 2000 is a subject with a history."
+     "explanation": "Lab Topic 2000 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 2040",
      "wikiTitle": "Lab Topic 2040",
      "prompt": "Which of these best describes Lab Topic 2040?",
      "answer": "Short line 2040",
-     "explanation": "Lab Topic 2040 is a subject with a history."
+     "explanation": "Lab Topic 2040 is a subject with a history.",
+     "right": 0
     },
     {
      "title": "Lab Topic 2520",
      "wikiTitle": "Lab Topic 2520",
      "prompt": "Which of these best describes Lab Topic 2520?",
      "answer": "Short line 2520",
-     "explanation": "Lab Topic 2520 is a subject with a history."
+     "explanation": "Lab Topic 2520 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 3800",
      "wikiTitle": "Lab Topic 3800",
      "prompt": "Which of these best describes Lab Topic 3800?",
      "answer": "Short line 3800",
-     "explanation": "Lab Topic 3800 is a subject with a history."
+     "explanation": "Lab Topic 3800 is a subject with a history.",
+     "right": 4
     },
     {
      "title": "Lab Topic 400",
      "wikiTitle": "Lab Topic 400",
      "prompt": "Which of these best describes Lab Topic 400?",
      "answer": "Short line 400",
-     "explanation": "Lab Topic 400 is a subject with a history."
+     "explanation": "Lab Topic 400 is a subject with a history.",
+     "right": 1
     },
     {
      "title": "Lab Topic 4860",
      "wikiTitle": "Lab Topic 4860",
      "prompt": "Which of these best describes Lab Topic 4860?",
      "answer": "Short line 4860",
-     "explanation": "Lab Topic 4860 is a subject with a history."
+     "explanation": "Lab Topic 4860 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 5100",
      "wikiTitle": "Lab Topic 5100",
      "prompt": "Which of these best describes Lab Topic 5100?",
      "answer": "Short line 5100",
-     "explanation": "Lab Topic 5100 is a subject with a history."
+     "explanation": "Lab Topic 5100 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 5200",
      "wikiTitle": "Lab Topic 5200",
      "prompt": "Which of these best describes Lab Topic 5200?",
      "answer": "Short line 5200",
-     "explanation": "Lab Topic 5200 is a subject with a history."
+     "explanation": "Lab Topic 5200 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 5340",
      "wikiTitle": "Lab Topic 5340",
      "prompt": "Which of these best describes Lab Topic 5340?",
      "answer": "Short line 5340",
-     "explanation": "Lab Topic 5340 is a subject with a history."
+     "explanation": "Lab Topic 5340 is a subject with a history.",
+     "right": 4
     },
     {
      "title": "Lab Topic 5600",
      "wikiTitle": "Lab Topic 5600",
      "prompt": "Which of these best describes Lab Topic 5600?",
      "answer": "Short line 5600",
-     "explanation": "Lab Topic 5600 is a subject with a history."
+     "explanation": "Lab Topic 5600 is a subject with a history.",
+     "right": 1
     },
     {
      "title": "Lab Topic 5640",
      "wikiTitle": "Lab Topic 5640",
      "prompt": "Which of these best describes Lab Topic 5640?",
      "answer": "Short line 5640",
-     "explanation": "Lab Topic 5640 is a subject with a history."
+     "explanation": "Lab Topic 5640 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 5760",
      "wikiTitle": "Lab Topic 5760",
      "prompt": "Which of these best describes Lab Topic 5760?",
      "answer": "Short line 5760",
-     "explanation": "Lab Topic 5760 is a subject with a history."
+     "explanation": "Lab Topic 5760 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 600",
      "wikiTitle": "Lab Topic 600",
      "prompt": "Which of these best describes Lab Topic 600?",
      "answer": "Short line 600",
-     "explanation": "Lab Topic 600 is a subject with a history."
+     "explanation": "Lab Topic 600 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 960",
      "wikiTitle": "Lab Topic 960",
      "prompt": "Which of these best describes Lab Topic 960?",
      "answer": "Short line 960",
-     "explanation": "Lab Topic 960 is a subject with a history."
+     "explanation": "Lab Topic 960 is a subject with a history.",
+     "right": 0
     }
    ],
    "myAnswer": null,
@@ -16815,7 +16867,8 @@
     "code": "JOINME",
     "by": "Theo_R"
    },
-   "serverTime": 1798833844223
+   "serverTime": 1798833844223,
+   "highlights": []
   },
   "/api/parties/LUBBY2": {
    "phase": "lobby",
@@ -16861,7 +16914,8 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": []
   }
  },
  "path": {
@@ -32502,7 +32556,8 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": []
   },
   "/api/parties/NEXTT2": {
    "phase": "finished",
@@ -32575,7 +32630,8 @@
     "by": "Theo_R"
    },
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": []
   },
   "/api/parties/WATCH2": {
    "phase": "finished",
@@ -32645,7 +32701,8 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": []
   },
   "/api/parties/GXNE22": {
    "phase": "lobby",
@@ -32679,7 +32736,8 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": true
+   "removed": true,
+   "highlights": []
   },
   "/api/parties/CLSED2": {
    "phase": "cancelled",
@@ -32713,7 +32771,8 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": []
   },
   "/api/parties/GUEST2": {
    "phase": "lobby",
@@ -32759,7 +32818,8 @@
    "photos": {},
    "next": null,
    "serverTime": 1798833844223,
-   "removed": false
+   "removed": false,
+   "highlights": []
   },
   "/api/parties/GUEST3": {
    "phase": "lobby",
@@ -32818,7 +32878,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "you": "guest-0123456789abcdef0123456789abcdef"
+   "you": "guest-0123456789abcdef0123456789abcdef",
+   "highlights": []
   },
   "/api/parties/GUEST4": {
    "phase": "finished",
@@ -32870,105 +32931,120 @@
      "wikiTitle": "Lab Topic 1600",
      "prompt": "Which of these best describes Lab Topic 1600?",
      "answer": "Short line 1600",
-     "explanation": "Lab Topic 1600 is a subject with a history."
+     "explanation": "Lab Topic 1600 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 2000",
      "wikiTitle": "Lab Topic 2000",
      "prompt": "Which of these best describes Lab Topic 2000?",
      "answer": "Short line 2000",
-     "explanation": "Lab Topic 2000 is a subject with a history."
+     "explanation": "Lab Topic 2000 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 2040",
      "wikiTitle": "Lab Topic 2040",
      "prompt": "Which of these best describes Lab Topic 2040?",
      "answer": "Short line 2040",
-     "explanation": "Lab Topic 2040 is a subject with a history."
+     "explanation": "Lab Topic 2040 is a subject with a history.",
+     "right": 0
     },
     {
      "title": "Lab Topic 2520",
      "wikiTitle": "Lab Topic 2520",
      "prompt": "Which of these best describes Lab Topic 2520?",
      "answer": "Short line 2520",
-     "explanation": "Lab Topic 2520 is a subject with a history."
+     "explanation": "Lab Topic 2520 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 3800",
      "wikiTitle": "Lab Topic 3800",
      "prompt": "Which of these best describes Lab Topic 3800?",
      "answer": "Short line 3800",
-     "explanation": "Lab Topic 3800 is a subject with a history."
+     "explanation": "Lab Topic 3800 is a subject with a history.",
+     "right": 4
     },
     {
      "title": "Lab Topic 400",
      "wikiTitle": "Lab Topic 400",
      "prompt": "Which of these best describes Lab Topic 400?",
      "answer": "Short line 400",
-     "explanation": "Lab Topic 400 is a subject with a history."
+     "explanation": "Lab Topic 400 is a subject with a history.",
+     "right": 1
     },
     {
      "title": "Lab Topic 4860",
      "wikiTitle": "Lab Topic 4860",
      "prompt": "Which of these best describes Lab Topic 4860?",
      "answer": "Short line 4860",
-     "explanation": "Lab Topic 4860 is a subject with a history."
+     "explanation": "Lab Topic 4860 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 5100",
      "wikiTitle": "Lab Topic 5100",
      "prompt": "Which of these best describes Lab Topic 5100?",
      "answer": "Short line 5100",
-     "explanation": "Lab Topic 5100 is a subject with a history."
+     "explanation": "Lab Topic 5100 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 5200",
      "wikiTitle": "Lab Topic 5200",
      "prompt": "Which of these best describes Lab Topic 5200?",
      "answer": "Short line 5200",
-     "explanation": "Lab Topic 5200 is a subject with a history."
+     "explanation": "Lab Topic 5200 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 5340",
      "wikiTitle": "Lab Topic 5340",
      "prompt": "Which of these best describes Lab Topic 5340?",
      "answer": "Short line 5340",
-     "explanation": "Lab Topic 5340 is a subject with a history."
+     "explanation": "Lab Topic 5340 is a subject with a history.",
+     "right": 4
     },
     {
      "title": "Lab Topic 5600",
      "wikiTitle": "Lab Topic 5600",
      "prompt": "Which of these best describes Lab Topic 5600?",
      "answer": "Short line 5600",
-     "explanation": "Lab Topic 5600 is a subject with a history."
+     "explanation": "Lab Topic 5600 is a subject with a history.",
+     "right": 1
     },
     {
      "title": "Lab Topic 5640",
      "wikiTitle": "Lab Topic 5640",
      "prompt": "Which of these best describes Lab Topic 5640?",
      "answer": "Short line 5640",
-     "explanation": "Lab Topic 5640 is a subject with a history."
+     "explanation": "Lab Topic 5640 is a subject with a history.",
+     "right": 3
     },
     {
      "title": "Lab Topic 5760",
      "wikiTitle": "Lab Topic 5760",
      "prompt": "Which of these best describes Lab Topic 5760?",
      "answer": "Short line 5760",
-     "explanation": "Lab Topic 5760 is a subject with a history."
+     "explanation": "Lab Topic 5760 is a subject with a history.",
+     "right": 5
     },
     {
      "title": "Lab Topic 600",
      "wikiTitle": "Lab Topic 600",
      "prompt": "Which of these best describes Lab Topic 600?",
      "answer": "Short line 600",
-     "explanation": "Lab Topic 600 is a subject with a history."
+     "explanation": "Lab Topic 600 is a subject with a history.",
+     "right": 2
     },
     {
      "title": "Lab Topic 960",
      "wikiTitle": "Lab Topic 960",
      "prompt": "Which of these best describes Lab Topic 960?",
      "answer": "Short line 960",
-     "explanation": "Lab Topic 960 is a subject with a history."
+     "explanation": "Lab Topic 960 is a subject with a history.",
+     "right": 0
     }
    ],
    "myAnswer": null,
@@ -33019,7 +33095,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "you": "guest-0123456789abcdef0123456789abcdef"
+   "you": "guest-0123456789abcdef0123456789abcdef",
+   "highlights": []
   },
   "/api/parties/REACT2": {
    "phase": "reveal",
@@ -33140,7 +33217,8 @@
     "p4": 0,
     "p1": 0,
     "p2": 1
-   }
+   },
+   "highlights": []
   }
  },
  "pattern": {
