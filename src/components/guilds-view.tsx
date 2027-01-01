@@ -602,7 +602,7 @@ const GuildMessages = memo(function GuildMessages({
             {message.author.username}
           </span>{' '}
           {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
-          <span className="text-[11px] tabular-nums text-ink-muted">
+          <span className="whitespace-nowrap text-[11px] tabular-nums text-ink-muted">
             {formatClock(message.createdAt)}
           </span>
           <p className="whitespace-pre-wrap break-words text-ink-body">{message.content}</p>
