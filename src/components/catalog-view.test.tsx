@@ -212,6 +212,28 @@ describe('CatalogView discovery', () => {
     // The minted card opens for inspection.
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
+
+  it('keeps the search typed while the card was being fetched', async () => {
+    mockedCatalogue.mockResolvedValue({
+      ...EMPTY_BOARD,
+      suggestions: [{ title: 'Ada Lovelace', description: 'Mathematician', url: 'https://x' }],
+    });
+    let arrive = (_: Awaited<ReturnType<typeof discoverCard>>) => {};
+    mockedDiscover.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    render(<CatalogView />);
+    fireEvent.click(await screen.findByRole('button', { name: /discover this wikipedia card/i }));
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the catalog' }), {
+      target: { value: 'volcano' },
+    });
+    await waitFor(() =>
+      expect(mockedCatalogue).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'volcano' })),
+    );
+    const before = mockedCatalogue.mock.calls.length;
+    arrive({ card: catalogueCard('c-9', 'Ada Lovelace'), created: true });
+    await waitFor(() => expect(mockedCatalogue.mock.calls.length).toBe(before + 1));
+    expect(mockedCatalogue).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'volcano' }));
+  });
 });
 
 describe('CatalogView wishlist bulk remove', () => {
