@@ -125,10 +125,10 @@ export function ProfileActions({
 
   if (relationship === 'blocked') {
     return (
-      <>
+      <div className="flex flex-wrap gap-2">
         <BlockPlayerButton userId={userId} username={username} blocked onChange={onBlockedChange} />
         {isBot ? null : report}
-      </>
+      </div>
     );
   }
 
