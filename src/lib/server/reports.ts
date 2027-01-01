@@ -14,7 +14,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { ReportInput, ReportTarget } from '@/lib/moderation';
 import { neutralUsernames } from '@/lib/neutral-username';
-import { getAppUrl } from '@/lib/stripe';
+import { getAppUrl } from '@/lib/app-url';
 import { sameUsername } from '@/lib/username';
 import { brandedEmail } from '@/lib/email-document';
 import { randomBytes } from 'node:crypto';

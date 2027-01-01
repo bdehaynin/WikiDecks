@@ -33,6 +33,8 @@ import {
   type CoinBundle,
 } from './products';
 
+export { getAppUrl } from './app-url';
+
 /** All prices are in US dollars. */
 export const STRIPE_CURRENCY = 'usd' as const;
 
@@ -101,29 +103,6 @@ export function getProPriceId(): string {
 /** Webhook signing secret, used to authenticate Stripe deliveries. */
 export function getWebhookSecret(): string {
   return requiredEnv('STRIPE_WEBHOOK_SECRET');
-}
-
-/** Canonical app origin for success/cancel redirects. */
-export function getAppUrl(requestUrl?: string): string {
-  if (process.env.VERCEL_ENV === 'preview') {
-    const allowedHosts = [process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL].filter(Boolean);
-    if (requestUrl) {
-      try {
-        const requested = new URL(requestUrl);
-        if (
-          requested.protocol === 'https:' &&
-          !requested.port &&
-          allowedHosts.includes(requested.hostname)
-        )
-          return requested.origin;
-      } catch {
-        /* Fall back to Vercel's own assigned origin. */
-      }
-    }
-    const hostname = process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL;
-    if (hostname) return `https://${hostname}`;
-  }
-  return (process.env.NEXTAUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 }
 
 /** Unique Dashboard label for comparing Checkout flows. */

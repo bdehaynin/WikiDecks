@@ -13,7 +13,6 @@ import { after } from 'next/server';
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { sameUsername } from '@/lib/username';
-import { BOT_ROSTER } from '@/lib/bot-names';
 import {
   BOT_ACTIVITY_INTERVAL_MS,
   BOT_COIN_CEILING,
@@ -177,6 +176,9 @@ async function dropLegacyBotNames(): Promise<number> {
 async function createMissingBots(now: Date, limit: number): Promise<number> {
   // One hashed list of lowercase names: Prisma's case-insensitive `in` tests
   // each of the 2,000 names against each account.
+  // Read here and not with the file: auction pages load this module, and only the daily round
+  // needs the 2,000 names.
+  const { BOT_ROSTER } = await import('@/lib/bot-names');
   const roster = BOT_ROSTER.map((name) => name.toLowerCase());
   const existing = await prisma.$queryRaw<Array<{ username: string }>>`
     SELECT username FROM users WHERE "isBot" OR lower(username) = ANY(${roster}::text[])

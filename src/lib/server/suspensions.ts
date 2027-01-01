@@ -33,7 +33,7 @@ import {
   type ReportReason,
   type SuspensionLength,
 } from '@/lib/moderation';
-import { getAppUrl } from '@/lib/stripe';
+import { getAppUrl } from '@/lib/app-url';
 import { TRADE_CANCELLED, TRADE_PENDING } from '@/lib/trades';
 import { brandedEmail } from '@/lib/email-document';
 import { cancelListing } from './auctions';
