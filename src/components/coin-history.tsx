@@ -3,12 +3,12 @@
 /**
  * components/coin-history.tsx
  * ---------------------------------------------------------------------------
- * The player's own WikiCoins history, in the store window: what came in, what
- * went out, and the balance after each.
+ * The player's own WikiCoins history, opened from the store window or from
+ * Settings: what came in, what went out, and the balance after each.
  */
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { History, Loader2 } from 'lucide-react';
 
 import { errorMessage, getCoinHistory } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -16,8 +16,30 @@ import { chatDay, formatClock, formatNumber } from '@/lib/format';
 import type { CoinHistoryPage } from '@/lib/server/coin-history';
 
 import { LoadError } from './load-error';
+import { ModalShell } from './modal-shell';
 
-export function CoinHistory() {
+export function CoinHistoryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-accent transition-colors hover:bg-surface-raised"
+    >
+      <History className="h-4 w-4" aria-hidden />
+      Your history
+    </button>
+  );
+}
+
+export function CoinHistoryModal({ onClose }: { onClose: () => void }) {
+  return (
+    <ModalShell title="WikiCoins history" onClose={onClose}>
+      <CoinHistory />
+    </ModalShell>
+  );
+}
+
+function CoinHistory() {
   const [page, setPage] = useState<CoinHistoryPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

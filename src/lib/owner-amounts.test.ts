@@ -26,6 +26,16 @@ import { FIRST_STEPS_WINDOW_DAYS, isNewcomer, planFirstStepClaim } from './first
 import { CHEST_GOALS, CHEST_TIERS, chestCoins } from './guild-chest';
 import { isProTier, PRO_DAILY_WINDOW_MS, PRO_PRICE_USD_MONTHLY } from './pro';
 import { QUEST_BONUS_COINS, QUEST_BONUS_ID, questCoins, QUESTS } from './weekly-quests';
+import {
+  BATTLE_EXPIRY_MS,
+  DEFENSE_QUESTION_MS,
+  PARTY_MIN,
+  PARTY_QUESTIONS,
+  QUESTION_MS,
+  TURN_MS,
+  WIKI_BATTLE_LOSS_COINS,
+  WIKI_BATTLE_WIN_COINS,
+} from './wiki-battle';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -102,6 +112,21 @@ describe('collection sets', () => {
       expect(set.rewardCoins).toBeLessThanOrEqual(most);
       expect(set.rewardCoins % 50).toBe(0);
     }
+  });
+});
+
+describe('battles', () => {
+  it('pays 50 to the winner and 10 to the loser', () => {
+    expect([WIKI_BATTLE_WIN_COINS, WIKI_BATTLE_LOSS_COINS]).toEqual([50, 10]);
+  });
+
+  it('leaves a full day to answer a challenge and to play a turn', () => {
+    expect([BATTLE_EXPIRY_MS, TURN_MS]).toEqual([DAY, DAY]);
+  });
+
+  it('gives 20 seconds to a question in a battle, 15 in a group game of 15 questions', () => {
+    expect([DEFENSE_QUESTION_MS, QUESTION_MS]).toEqual([20_000, 15_000]);
+    expect([PARTY_MIN, PARTY_QUESTIONS]).toEqual([3, 15]);
   });
 });
 

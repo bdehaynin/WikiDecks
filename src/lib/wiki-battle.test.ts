@@ -17,6 +17,7 @@ import {
   publicBattle,
   publicParty,
   resolveDefense,
+  revealIfAllAnswered,
   settleTurnTimeout,
   TIMED_OUT,
   QUESTION_MS,
@@ -235,6 +236,20 @@ describe('reference group rules', () => {
     advanceParty(state, QUESTION_MS + PARTY_GRACE_MS + 1);
     expect(state.players[0]!.score).toBe(30);
   });
+  it('shows the answer early only once every player has given one', () => {
+    const state = party();
+    state.answers = { p0: 0, p1: 2 };
+    expect(revealIfAllAnswered(state, 5000)).toBe(false);
+    expect(state.phase).toBe('question');
+    state.answers.p2 = 0;
+    expect(revealIfAllAnswered(state, 5000)).toBe(true);
+    expect(state).toMatchObject({ phase: 'reveal', endsAt: 5000 + REVEAL_MS });
+    const scores = state.players.map((player) => player.score);
+    expect(scores).toEqual([10, 0, 10]);
+    // a late second call must not pay the same question twice
+    expect(revealIfAllAnswered(state, 6000)).toBe(false);
+    expect(state.players.map((player) => player.score)).toEqual(scores);
+  });
   it('advances without the host, clears answers, and finishes after the last reveal', () => {
     const state = party();
     state.answers.p0 = 0;
@@ -399,6 +414,17 @@ describe('learning recap', () => {
     });
     expect(review[2]).toMatchObject({ correct: true, prompt: quiz[2]!.prompt });
     expect(review[2]!.explanation).toBe('Earth and its life.');
+  });
+
+  it('shows what was picked even when it was the first option', () => {
+    const state = battle();
+    state.pending!.answers = state.quizzes.c1!.map((q) => ({
+      questionId: q.id,
+      submitted: 0,
+      correctOption: q.answerIndex,
+    }));
+    resolveDefense(state);
+    expect(state.history[0]!.review!.map((r) => r.chosen)).toEqual(['a', 'a', 'a']);
   });
 });
 

@@ -61,6 +61,7 @@ import { EmailVerificationNotice } from '@/components/account/email-verification
 import { cn } from '@/lib/cn';
 import { DISCORD_URL } from '@/lib/community';
 
+import { CoinHistoryButton, CoinHistoryModal } from './coin-history';
 import { ConfirmDialog } from './confirm-dialog';
 import { usePlayer } from './player-provider';
 import { Switch } from './switch';
@@ -87,6 +88,7 @@ export function SettingsView() {
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [purchaseBanner, setPurchaseBanner] = useState('');
   const [pendingCheckout, setPendingCheckout] = useState<string | null>(null);
+  const [coinHistory, setCoinHistory] = useState(false);
 
   async function toggleSound() {
     if (soundSaving) return;
@@ -354,10 +356,14 @@ export function SettingsView() {
 
       {/* --------------------------------------------------------- Wikicoin store */}
       <section className="panel space-y-4 p-5 sm:p-6" aria-label="WikiCoin store">
-        <h2 className="flex items-center gap-2 font-semibold text-ink">
-          <WikicoinIcon />
-          WikiCoin store
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 font-semibold text-ink">
+            <WikicoinIcon />
+            WikiCoin store
+          </h2>
+          <CoinHistoryButton onClick={() => setCoinHistory(true)} />
+        </div>
+        {coinHistory && <CoinHistoryModal onClose={() => setCoinHistory(false)} />}
         <CurrencySelector />
         <CoinBundleRows
           bundles={COIN_BUNDLES}
