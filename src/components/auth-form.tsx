@@ -167,8 +167,8 @@ export function AuthFormFor({
       // Full redirect: Google's consent screen lives off-site, so there is
       // no `redirect: false` variant - NextAuth lands back on callbackUrl.
       // Stamp first: the tab survives the round trip, so the install sheet
-      // still fires once for this login.
-      markFreshLogin();
+      // still fires once for this login. Newcomers are asked after a pack.
+      if (!isRegister) markFreshLogin();
       await signIn('google', { callbackUrl: withSource(callbackUrl) });
     } catch {
       setError('Something went wrong. Please try again.');
@@ -261,8 +261,9 @@ export function AuthFormFor({
       // useSession() (and AppShell's sidebar with it) before the new
       // route's content has loaded, flashing the signed-in nav over the
       // still-mounted landing page.
-      // Credentials success: the install sheet fires once for this login.
-      markFreshLogin();
+      // Credentials success: the install sheet fires once for this login, but not over the cards
+      // a newcomer just kept: they are asked after a pack.
+      if (!isRegister) markFreshLogin();
       window.location.assign(callbackUrl);
     } catch {
       setError('Something went wrong. Please try again.');

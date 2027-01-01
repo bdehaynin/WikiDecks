@@ -7,7 +7,8 @@
  * install guide it shares with the landing page.
  *
  * - The sheet shows once per *login* (a `sessionStorage` flag stamped at
- *   sign-in and consumed here), 1.2 s after load, unless snoozed (3-day
+ *   sign-in and consumed here), 1.2 s after load; a new account gets it after
+ *   a pack instead, once. Never when snoozed (3-day
  *   `localStorage` stamp on either button), already installed (standalone
  *   display or a completed install), on desktop, or inside a native shell.
  * - The guide renders exactly one branch: in-app webviews get a "Copy link"
@@ -25,9 +26,12 @@ import { Check, Copy, Download, Share, X } from 'lucide-react';
 
 import {
   consumeFreshLogin,
+  hasAnsweredInstallPrompt,
+  hasDeclinedNotifyPrompt,
   isInstallPromptSnoozed,
   isStandaloneDisplay,
   OPEN_INSTALL_PROMPT_EVENT,
+  PACK_FINISHED_EVENT,
   snoozeInstallPrompt,
 } from '@/lib/pwa';
 import {
@@ -39,6 +43,7 @@ import {
 } from '@/lib/platform';
 
 import { cn } from '@/lib/cn';
+import { playerIsBusy } from '@/lib/player-busy';
 import { useDialogControls } from './use-dialog-controls';
 
 /** Minimal shape of the one-shot install event. */
@@ -282,6 +287,26 @@ export function MobileInstallBanner() {
       setVisible(true);
     }, 1200);
     return () => window.clearTimeout(timer);
+  }, [status, installed, os]);
+
+  // A new account is not asked at its first sight of the game, but once it knows it: after a pack,
+  // when the first-visit guide is done and the notifications question, asked first, is answered.
+  useEffect(() => {
+    if (status !== 'authenticated' || isCapacitorNative()) return;
+    let timer: number | undefined;
+    const onPackFinished = () => {
+      if (!hasDeclinedNotifyPrompt() || hasAnsweredInstallPrompt()) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (installed || isStandaloneDisplay() || os === null || playerIsBusy(true)) return;
+        setVisible(true);
+      }, 1200);
+    };
+    window.addEventListener(PACK_FINISHED_EVENT, onPackFinished);
+    return () => {
+      window.removeEventListener(PACK_FINISHED_EVENT, onPackFinished);
+      window.clearTimeout(timer);
+    };
   }, [status, installed, os]);
 
   const dismiss = useCallback(() => {

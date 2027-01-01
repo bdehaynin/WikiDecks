@@ -194,6 +194,13 @@ function spokenName(title: string, firstSentence: string): string {
   }
   // "Known as the Qizbech the Great": a name with its own "the" takes no second one.
   if (/\p{Lu}\S* the \p{Lu}[\p{L}]+$/u.test(title)) return title;
+  // "The 1884 Melbourne Cup", also when the article's opening words are not at hand.
+  if (
+    /^(?:1[5-9]|20)\d\d .*\b(?:cup|championships?|elections?|season|open|games|final)$/i.test(title)
+  )
+    return `the ${title}`;
+  // "Alice Cooper, also known as the Alice Cooper Group": the opening words settle it.
+  if (firstSentence.startsWith(title)) return title;
   const at = firstSentence.toLowerCase().indexOf(`the ${title.toLowerCase()} `);
   const starts = at === 0 || (at > 0 && firstSentence[at - 1] === ' ');
   // "On the Lake Baikal shore" is about something else: only the opening words count.
@@ -335,6 +342,11 @@ function isEvent(title: string, description: string): boolean {
   // "Steve Case" is a businessman.
   return EVENT_TITLE.test(title) && !personLike(description);
 }
+/** Words that start with a nationality and say nothing about where the subject is from. */
+const NOT_AN_ORIGIN =
+  /^(?:Australian rules|American football|Canadian football|(?:Greek|Russian|Eastern) Orthodox|Roman Catholic|French horn|English horn|Irish danc|Indian classical|English[- ]speaking|Chinese checkers)/i;
+/** Something held in a year: an edition of a contest, an election, a match. */
+const HELD = /\b(?:election|referendum|match|final|competition|tournament|championships?|cup)\b/i;
 const ROYAL = '(?:Empress|Emperor|Queen|King|Consort|Princess|Prince|Grand Duchess|Duchess|Duke)';
 
 /** Where a person, band, film or company comes from. */
@@ -344,6 +356,18 @@ function originQuestion(facts: Facts): Draft | null {
   if (/\bseasons?$/i.test(facts.description)) return null;
   // A trial or an attack does not "come from" anywhere.
   if (isEvent(facts.article.title, facts.description)) return null;
+  // An American football player may be Canadian, unless the article itself says "is an American".
+  const sport = NOT_AN_ORIGIN.exec(facts.description)?.[0];
+  if (
+    sport &&
+    !(
+      facts.isPerson &&
+      new RegExp(`\\b(?:is|was) an? ${sport.split(' ')[0]}\\s(?!football|rules)`).test(
+        facts.firstSentence,
+      )
+    )
+  )
+    return null;
   const [country, second] = nationalities(opening);
   if (!country || second || !nationalities(facts.description || facts.firstSentence).length)
     return null;
@@ -368,17 +392,33 @@ function originQuestion(facts: Facts): Draft | null {
   )
     return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
+  // "Anthony Bacon (British Army officer)", a general of Portugal.
+  const aside = /\(([^)]*)\)$/.exec(facts.article.title)?.[1] ?? '';
+  if (nationalities(aside).some((other) => other !== country)) return null;
+  // "1940 Rhode Island gubernatorial election" answers itself.
+  if (
+    !facts.isPerson &&
+    country.name === 'United States' &&
+    US_STATES.some((state) => mentions(facts.article.title, state))
+  )
+    return null;
   // "German Empress" is a title somebody can marry into, not where they were from.
   if (country.demonyms.some((demonym) => new RegExp(`\\b${demonym} ${ROYAL}\\b`).test(opening)))
     return null;
   const place =
     descriptionKind(facts.description, facts.isPerson) === 'place' ||
-    /\b(?:archipelago|territory|province|dependency)\b/i.test(facts.description);
+    /\b(?:archipelago|territory|province|dependency|installation|spaceport|pipeline)\b/i.test(
+      facts.description,
+    );
+  const held =
+    !facts.isPerson && /\b(?:1[5-9]|20)\d\d\b/.test(facts.article.title) && HELD.test(opening);
   const did = facts.be === 'was' ? 'did' : facts.plural ? 'do' : 'does';
   // Most famous people and works are American: that answer is the first one anybody tries.
   return {
     kind: country.name === 'United States' ? 'origin-us' : 'origin',
-    prompt: `Which country ${did} ${facts.name} ${place ? 'belong to' : 'come from'}?`,
+    prompt: held
+      ? `In which country did ${facts.name} take place?`
+      : `Which country ${did} ${facts.name} ${place ? 'belong to' : 'come from'}?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),
@@ -429,7 +469,7 @@ function regionQuestion(facts: Facts): Draft | null {
 
 /** Things that happened somewhere, rather than stand there. */
 const HAPPENING =
-  /\b(?:attacks?|battle|bombing|crash|disaster|earthquake|election|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
+  /\b(?:attacks?|battle|bombing|crash|disaster|earthquake|elections?|explosion|festival|fire|flood|massacre|riots?|shooting|siege|strike|tornado|war)\b/i;
 /** With a year in the title: "1884 Melbourne Cup". */
 const ONE_EDITION =
   /\b(?:cup|championships?|race|derby|grand prix|games|tournament|final|open|classic|marathon|tour|ceremony|referendum|census)\b/i;
@@ -943,6 +983,13 @@ function categoryPlaceQuestion(facts: Facts): Draft | null {
   return null;
 }
 
+/** An invention in the middle of a sentence: "the telescope", "smokeless powder". */
+function inventionName(facts: Facts): string {
+  const noun = facts.name.charAt(0).toLowerCase() + facts.name.slice(1);
+  const common = new RegExp(`\\p{L},? ${escapeRegExp(noun)}\\b`, 'u').test(facts.article.snippet);
+  return (common ? noun : facts.name).replace(/^an? /, 'the ');
+}
+
 /** "Italian desserts", "Scottish inventions": one country only, or it is a quarrel. */
 function madeInQuestion(facts: Facts): Draft | null {
   if (facts.isPerson) return null;
@@ -955,10 +1002,21 @@ function madeInQuestion(facts: Facts): Draft | null {
   );
   const [country] = countries;
   if (!country || countries.size > 1) return null;
+  const invented = made.some((name) => name.endsWith(' inventions'));
+  // "Dutch inventions" also holds ideas nobody sat down to invent: the dividend, an effect.
+  if (
+    invented &&
+    /\b(?:effect|law|principle|payment|company|group)\b/i.test(
+      `${facts.article.title} ${facts.description}`,
+    )
+  )
+    return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
   return {
     kind: 'origin',
-    prompt: `Which country ${facts.plural ? 'do' : 'does'} ${facts.name} come from?`,
+    prompt: invented
+      ? `In which country ${facts.plural ? 'were' : 'was'} ${inventionName(facts)} invented?`
+      : `Which country ${facts.plural ? 'do' : 'does'} ${facts.name} come from?`,
     answer: country.name,
     wrong: otherCountries(facts, country),
     reveals: countryTerms(country),

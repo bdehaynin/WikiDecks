@@ -22,6 +22,7 @@ vi.mock('@/lib/prisma', () => ({
     bid: { findMany: vi.fn() },
     friendship: { findMany: vi.fn(), count: vi.fn() },
     trade: { findMany: vi.fn() },
+    tradeCard: { findMany: vi.fn(async () => []) },
     wikiBattle: { findMany: vi.fn() },
     guildInvitation: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },

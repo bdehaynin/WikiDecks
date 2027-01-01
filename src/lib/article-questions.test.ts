@@ -558,10 +558,52 @@ describe('mistakes found on real cards', () => {
     expect(album).toEqual({ 'In which decade did Compton first come out?': 'The 2010s' });
   });
 
+  it('does not take the name of a sport, or a title, for where somebody is from', () => {
+    const everything = (title: string, description: string, snippet = '', born = false) =>
+      JSON.stringify(ask(title, description, snippet, born ? ['1990 births'] : []));
+    expect(everything('Cincinnati Dockers', 'Australian rules football team')).not.toContain(
+      'Which country',
+    );
+    expect(everything('Sam Doe', 'American football player (born 1990)', '', true)).not.toContain(
+      'Which country',
+    );
+    expect(
+      everything('Anthony Bacon (British Army officer)', 'Portuguese Army general', '', true),
+    ).not.toContain('Which country');
+    expect(
+      everything('1940 Rhode Island gubernatorial election', 'American election'),
+    ).not.toContain('which country');
+  });
+
+  it('asks where a thing was invented, held or stands, not where it "comes from"', () => {
+    expect(
+      Object.keys(
+        ask(
+          'Telescope',
+          'Instrument that makes distant objects appear magnified',
+          'A telescope is a device used to observe distant objects. The first telescope was made of glass.',
+          ['Dutch inventions'],
+        ),
+      ),
+    ).toContain('In which country was the telescope invented?');
+    expect(Object.keys(ask('1970 Croke Cup', 'Irish hurling competition'))).toContain(
+      'In which country did the 1970 Croke Cup take place?',
+    );
+    expect(
+      Object.keys(
+        ask(
+          'Alice Cooper (band)',
+          'American rock band',
+          'Alice Cooper, also known as the Alice Cooper Group, is an American rock band.',
+        ),
+      ),
+    ).toContain('Which country does Alice Cooper come from?');
+  });
+
   it('asks about events, awards and names in good English', () => {
     expect(
       Object.keys(ask('1884 Melbourne Cup', 'Annual horse race in Victoria, Australia')),
-    ).toEqual(['In which country did 1884 Melbourne Cup take place?']);
+    ).toEqual(['In which country did the 1884 Melbourne Cup take place?']);
     expect(Object.keys(ask('Silver Lotus Award', 'Annual film awards in India'))).toEqual([
       'Which country does Silver Lotus Award come from?',
     ]);
