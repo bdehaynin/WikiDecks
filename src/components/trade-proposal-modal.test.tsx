@@ -157,6 +157,30 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByText(/balance: 500 wikicoins/i)).toBeNull();
   });
 
+  it('starts with the card asked for already picked', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        wanted={theirCard('z', 'Moon')}
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(
+      within(screen.getByRole('group', { name: 'You get' })).getByRole('button', {
+        name: 'Remove Moon',
+      }),
+    ).toBeTruthy();
+    mockedCreate.mockResolvedValue({ trade: { status: 'PENDING' } } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ receiverCardIds: ['their-z'], senderCardIds: [] }),
+    );
+  });
+
   it('keeps search focused while debounced inventory results refresh', async () => {
     render(
       <TradeProposalModal

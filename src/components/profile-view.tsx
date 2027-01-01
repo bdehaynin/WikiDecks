@@ -335,6 +335,8 @@ export function ProfileView({
     return <LoadError message={error ?? 'Could not load the profile.'} onRetry={load} />;
   }
 
+  const tradeWith = !isSelf && relationship === 'friends' ? profile.user.username : null;
+
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------------------ Header */}
@@ -592,7 +594,11 @@ export function ProfileView({
               }}
             />
           ) : ownerId ? (
-            <ProfileTopCards userId={ownerId} onSeeAll={() => selectTab('collection')} />
+            <ProfileTopCards
+              userId={ownerId}
+              tradeWith={tradeWith}
+              onSeeAll={() => selectTab('collection')}
+            />
           ) : null}
 
           {/* --------------------------------------------------------- Completion */}
@@ -624,7 +630,7 @@ export function ProfileView({
               Manage in My Collection
             </Link>
           ) : null}
-          <ProfileCollectionTab userId={ownerId} />
+          <ProfileCollectionTab userId={ownerId} tradeWith={tradeWith} />
         </div>
       ) : null}
 

@@ -8,7 +8,8 @@
  *
  * Reads the public inventory (`GET /api/users/inventory`, card data only -
  * never coins or email). Cards open read-only in the details modal
- * (`owner={null}`): looking, not touching.
+ * (`owner={null}`): looking, not touching. A friend's card can be asked for
+ * in a trade from there.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +21,6 @@ import {
   toDisplayCardFromInventory,
   type PublicInventoryCard,
 } from '@/lib/api-client';
-import type { DisplayCard } from '@/lib/card-types';
 import type { CategoryChoice, CategoryOption } from '@/lib/category-search';
 import type { RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
@@ -39,7 +39,7 @@ import {
 import { CategoryFilter } from './category-filter';
 import { RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
-import { CardDetailsModal } from './cards/card-details-modal';
+import { PlayerCardWindow } from './player-card-window';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
@@ -49,7 +49,14 @@ import { useSearchSort } from '@/lib/use-search-sort';
 
 const PAGE_LIMIT = 60;
 
-export function ProfileCollectionTab({ userId }: { userId: string }) {
+export function ProfileCollectionTab({
+  userId,
+  tradeWith = null,
+}: {
+  userId: string;
+  /** The player's name when they are a friend: their cards can then be asked for. */
+  tradeWith?: string | null;
+}) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
@@ -64,7 +71,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [category, setCategory] = useState<CategoryChoice | null>(null);
   const [listSort, setListSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const { sort, setSort, bestOption } = useSearchSort(debouncedSearch, listSort, setListSort);
-  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [details, setDetails] = useState<PublicInventoryCard | null>(null);
   const { colors: tagColors } = useTagColors();
   const [gridSize, setGridSize] = useCardGridSize();
   const requestId = useRef(0);
@@ -236,7 +243,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
                     card={toDisplayCardFromInventory(row)}
                     size={cardContentSize(gridSize)}
                     gridDensity={gridSize}
-                    onSelect={(selected) => setDetails(selected)}
+                    onSelect={() => setDetails(row)}
                   />
                   <CopiesBadge copies={row.pileCount ?? 1} />
                 </div>
@@ -286,12 +293,12 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
       )}
 
       {details ? (
-        <CardDetailsModal
+        <PlayerCardWindow
           card={details}
-          owner={null}
-          isPro={false}
+          userId={userId}
+          tradeWith={tradeWith}
           onClose={() => setDetails(null)}
-          onChanged={() => {}}
+          onTraded={() => void load(0, false)}
         />
       ) : null}
     </div>

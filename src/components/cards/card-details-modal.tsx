@@ -35,6 +35,7 @@ import {
   BellOff,
   Gavel,
   Heart,
+  ArrowLeftRight,
   ArrowRight,
   Loader2,
   Recycle,
@@ -139,6 +140,10 @@ export interface CardDetailsOwner {
   tags?: string[];
 }
 
+/** The actions under the details: pinned to the window's bottom edge on phones. */
+const ACTION_BAR =
+  'flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-[calc(1rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-4 max-md:-mb-[calc(1rem+env(safe-area-inset-bottom))] max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]';
+
 export function CardDetailsModal({
   card,
   owner: givenOwner,
@@ -154,6 +159,7 @@ export function CardDetailsModal({
   onFavoriteChange,
   portal = false,
   marketSearchHref,
+  onTrade,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -178,6 +184,8 @@ export function CardDetailsModal({
   portal?: boolean;
   /** Optional market search link, supplied by contexts such as collection sets. */
   marketSearchHref?: string | null;
+  /** A friend's card: starts a trade offer for it. */
+  onTrade?: () => void;
 }) {
   const { data: session, status: sessionStatus } = useSession();
   // A copy sold since (a past sale opens this window too) has no star, tags or actions left.
@@ -1070,7 +1078,7 @@ export function CardDetailsModal({
                 once the details are in view (the owner found them under the fold). It
                 reaches over the dialog's bottom padding, so no text shows under it. */}
             {tab === 'details' && owner ? (
-              <div className="flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-[calc(1rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-4 max-md:-mb-[calc(1rem+env(safe-area-inset-bottom))] max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <div className={ACTION_BAR}>
                 {ownerLock ? (
                   <p className="flex-1 rounded-lg bg-surface-sunken px-3 py-2 text-center text-xs text-ink-muted">
                     {lockedCopyMessage(ownerLock)}
@@ -1111,6 +1119,13 @@ export function CardDetailsModal({
                     ) : null}
                   </>
                 )}
+              </div>
+            ) : tab === 'details' && onTrade ? (
+              <div className={ACTION_BAR}>
+                <button type="button" onClick={onTrade} className="btn-primary flex-1">
+                  <ArrowLeftRight className="h-4 w-4" aria-hidden />
+                  Offer a trade for it
+                </button>
               </div>
             ) : null}
           </div>

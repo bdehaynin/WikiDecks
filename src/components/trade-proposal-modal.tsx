@@ -175,6 +175,7 @@ export function TradeProposalModal({
   onClose,
   onCreated,
   counter,
+  wanted,
 }: {
   receiverId: string;
   receiverUsername: string;
@@ -182,6 +183,8 @@ export function TradeProposalModal({
   /** `ACCEPTED`/`REJECTED` when the partner answered at once. */
   onCreated: (outcome: TradeOutcome) => void;
   counter?: CounterPrefill;
+  /** The partner's card this offer is for, picked before the window opened. */
+  wanted?: PublicInventoryCard;
 }) {
   const { coins } = usePlayer();
   const [mine, setMine] = useState<Entry[] | null>(null);
@@ -190,10 +193,12 @@ export function TradeProposalModal({
   const [theirsTotal, setTheirsTotal] = useState(0);
   const [selectedMine, setSelectedMine] = useState<Set<string>>(new Set(counter?.myCardIds ?? []));
   const [selectedTheirs, setSelectedTheirs] = useState<Set<string>>(
-    new Set(counter?.theirCardIds ?? []),
+    new Set(counter?.theirCardIds ?? (wanted ? [wanted.userCardId] : [])),
   );
   // Every card seen so far: a search replaces the lists, but picked cards stay picked.
-  const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(new Map());
+  const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(
+    () => new Map(wanted ? [[wanted.userCardId, toEntry(wanted, null)]] : []),
+  );
   const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
