@@ -42,7 +42,7 @@ import {
   articleImageFileName,
   articleImagePriority,
   isArticleImage,
-  isArticleImageReferenced,
+  articleImagesInReadingOrder,
 } from './article-images';
 
 // ---------------------------------------------------------------------------
@@ -1202,16 +1202,9 @@ const imageInfoSchema = z.object({
     .optional(),
 });
 
-/** Files an article lists that its wikitext really shows, best first, at most 12. */
-function fileArtworkCandidates(images: ReadonlyArray<{ title: string; wikitext: string }>) {
-  return [
-    ...new Set(
-      images
-        .filter((image) => isArticleImageReferenced(image.title, image.wikitext))
-        .map((image) => image.title),
-    ),
-  ]
-    .filter(isArticleImage)
+/** Files an article lists that its wikitext really shows, best then first shown, at most 12. */
+function fileArtworkCandidates(files: readonly string[], wikitext: string) {
+  return articleImagesInReadingOrder(files.filter(isArticleImage), wikitext)
     .sort((a, b) => articleImagePriority(a) - articleImagePriority(b))
     .slice(0, 12);
 }
@@ -1272,8 +1265,6 @@ function rememberWikitext(revisionId: number | null | undefined, wikitext: strin
 /** Artwork found for a metrics object by `getFileArtworkBatch`; null means none exists. */
 const prefetchedFileArtwork = new WeakMap<ArticleMetrics, ArticleArtwork | null>();
 
-/** The file list the single-article search reads (`imlimit` 50), kept the same in batches. */
-const FILE_ARTWORK_IMAGE_LIMIT = 50;
 /** Continuation pages followed before a batch gives its articles back to the single search. */
 const MAX_FILE_ARTWORK_ROUNDS = 5;
 /** Titles per `imageinfo` request (the Action API's limit for anonymous clients). */
@@ -1321,11 +1312,7 @@ export async function getFileArtworkBatch(
     const candidatesByTitle = new Map(
       [...images].map(([title, list]) => [
         title,
-        fileArtworkCandidates(
-          list
-            .slice(0, FILE_ARTWORK_IMAGE_LIMIT)
-            .map((image) => ({ title: image, wikitext: wikitextByTitle.get(title) ?? '' })),
-        ),
+        fileArtworkCandidates(list, wikitextByTitle.get(title) ?? ''),
       ]),
     );
     const allCandidates = [...new Set([...candidatesByTitle.values()].flat())];
@@ -1356,6 +1343,30 @@ export async function getFileArtworkBatch(
     if (error instanceof WikipediaBudgetExceededError) throw error;
     return new Map();
   }
+}
+
+/**
+ * Articles' own wikitext, one request per 10 titles (whole articles are heavy); missing
+ * articles and those a failed request held are left out. Not cached.
+ */
+export async function getWikitextBatch(titles: readonly string[]): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const group of chunk([...new Set(titles)], 10)) {
+    try {
+      const data = await fetchMediaWikiJson(
+        { titles: group.join('|'), prop: 'revisions', rvprop: 'content', rvslots: 'main' },
+        articleImagesSchema,
+        { cache: false },
+      );
+      for (const page of data.query?.pages ?? []) {
+        const content = page.revisions?.[0]?.slots?.main?.content;
+        if (page.title && content) found.set(page.title, content);
+      }
+    } catch (error) {
+      if (error instanceof WikipediaBudgetExceededError) throw error;
+    }
+  }
+  return found;
 }
 
 /** Runs `getFileArtworkBatch` for the batched-summary cards that will need the file search. */
@@ -1393,27 +1404,27 @@ async function prefetchBatchFileArtwork(metricsList: readonly ArticleMetrics[]):
   }
 }
 
-/** At most 50 filenames and 12 image-info candidates; no unbounded pagination. */
+/**
+ * One file list (up to 500 names) and 12 image-info candidates; no unbounded pagination. The
+ * list is alphabetical, so a shorter one could miss the picture at the top of the article.
+ */
 async function getArticleFileArtwork(title: string): Promise<ArticleArtwork | null> {
   try {
     const data = await fetchMediaWikiJson(
       {
         titles: title,
         prop: 'images|revisions',
-        imlimit: '50',
+        imlimit: 'max',
         rvprop: 'content',
         rvslots: 'main',
         redirects: '1',
       },
       articleImagesSchema,
     );
+    const page = data.query?.pages[0];
     const candidates = fileArtworkCandidates(
-      (data.query?.pages ?? []).flatMap((page) =>
-        (page.images ?? []).map((image) => ({
-          title: image.title,
-          wikitext: page.revisions?.[0]?.slots?.main?.content ?? '',
-        })),
-      ),
+      (page?.images ?? []).map((image) => image.title),
+      page?.revisions?.[0]?.slots?.main?.content ?? '',
     );
     if (candidates.length === 0) return null;
     const files = await fetchMediaWikiJson(
