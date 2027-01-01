@@ -19,6 +19,11 @@ export const battleActionSchema = z.discriminatedUnion('action', [
     answer: z.number().int().min(-1).max(3),
   }),
 ]);
+export const partyCodeSchema = z
+  .string()
+  .toUpperCase()
+  .regex(/^[A-Z2-9]{6}$/);
+
 export const partyActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['join', 'leave', 'start']) }),
   z.object({ action: z.literal('propose'), cardId: z.string().min(1).max(128) }),

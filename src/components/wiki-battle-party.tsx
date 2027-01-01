@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Copy, Crown, Share2, Trophy, Swords } from 'lucide-react';
-import { readParty, updateParty } from '@/lib/wiki-battle-client';
+import { playPartyAgain, readParty, updateParty } from '@/lib/wiki-battle-client';
 import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import {
@@ -36,6 +36,9 @@ import { usePartySounds } from '@/components/use-battle-sounds';
  */
 const LOBBY_WAIT_MS = 20 * 60_000;
 
+/** How long a finished game keeps looking for the next one its players open. */
+const NEXT_GAME_WAIT_MS = 3 * 60_000;
+
 /** Gold, silver and bronze. */
 const MEDAL_TEXT: Record<number, string> = {
   1: 'text-amber-600 dark:text-amber-300',
@@ -49,16 +52,24 @@ export function WikiBattleParty({ code }: { code: string }) {
   const router = useRouter();
   const [live, setLive] = useState(true);
   const [picker, setPicker] = useState(false);
+  const [pace, setPace] = useState(2000);
+  const [opening, setOpening] = useState(false);
+  const endedAt = useRef<number | null>(null);
   const read = useCallback(async () => {
     const view = await readParty(code);
-    if (['finished', 'cancelled'].includes(view.phase)) setLive(false);
+    if (view.phase === 'finished') {
+      endedAt.current ??= Date.now();
+      setPace(5000);
+    }
+    const over = endedAt.current !== null && Date.now() - endedAt.current > NEXT_GAME_WAIT_MS;
+    if (view.phase === 'cancelled' || view.next || over) setLive(false);
     return view;
   }, [code]);
   const { view, busy, error, missing, act, load } = useBattleResource(
     read,
     live,
     status === 'authenticated',
-    2000,
+    pace,
     LOBBY_WAIT_MS,
   );
   const userId = session?.user?.id ?? '';
@@ -82,6 +93,16 @@ export function WikiBattleParty({ code }: { code: string }) {
     });
     if (outcome === 'copied') notify('Invite link copied.', 'success');
     if (outcome === 'failed') notify(`Group code: ${code}`);
+  }
+  async function playAgain() {
+    setOpening(true);
+    try {
+      const next = await playPartyAgain(code);
+      router.push(`/battle/group/${next.code}`);
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : 'Could not open the next game.');
+      setOpening(false);
+    }
   }
   const finished = view?.phase === 'finished';
   // The last question scrolled the page down, past the top of the result.
@@ -348,9 +369,23 @@ export function WikiBattleParty({ code }: { code: string }) {
                   ))}
                 </ol>
                 {view.phase === 'finished' ? (
-                  <Link className="btn-primary" href="/battle">
-                    Back to battles
-                  </Link>
+                  <div className="flex flex-wrap gap-3">
+                    {me ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={opening}
+                        onClick={() => void playAgain()}
+                      >
+                        {view.next && view.next.by !== me.username
+                          ? `Join ${view.next.by}'s next game`
+                          : 'Play again'}
+                      </button>
+                    ) : null}
+                    <Link className={me ? 'btn-ghost' : 'btn-primary'} href="/battle">
+                      Back to battles
+                    </Link>
+                  </div>
                 ) : null}
               </section>
             ) : null}

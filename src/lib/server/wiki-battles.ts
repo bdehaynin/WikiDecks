@@ -146,15 +146,48 @@ async function applyContentPreferences(
   }
 }
 
-async function visibleParty(tx: Pick<Tx, 'user' | 'card'>, state: PartyState, viewerId: string) {
+async function visibleParty(
+  tx: Pick<Tx, 'user' | 'card' | 'wikiParty'>,
+  state: PartyState,
+  viewerId: string,
+) {
   await currentNames(tx, state.players);
   const view = publicParty(state, viewerId);
   const cards = [view.question?.card, view.players.find((p) => p.id === viewerId)?.card].filter(
     (card): card is NonNullable<typeof card> => !!card,
   );
   await applyContentPreferences(tx, viewerId, cards);
-  return { ...view, photos: await partyPhotos(tx, state) };
+  const played = state.players.some((p) => p.id === viewerId);
+  const latest = state.next && played ? await latestGame(tx, state.next) : null;
+  return {
+    ...view,
+    photos: await partyPhotos(tx, state),
+    /** The same players are gathering for another game. */
+    next: latest && isOpenLobby(latest) ? { code: latest.code, by: latest.by } : null,
+  };
 }
+
+/** Games in a row that one group can play with "Play again" before the trail is lost. */
+const MAX_GAMES_IN_A_ROW = 50;
+
+/** The last game of a group that keeps pressing "Play again", or null when it was deleted. */
+async function latestGame(tx: Pick<Tx, 'wikiParty'>, first: { code: string; by: string }) {
+  let at = first;
+  for (let i = 0; i < MAX_GAMES_IN_A_ROW; i += 1) {
+    const row = await tx.wikiParty.findUnique({
+      where: { code: at.code },
+      select: { code: true, status: true, expiresAt: true, memberIds: true, state: true },
+    });
+    if (!row) return null;
+    const next = (row.state as unknown as PartyState).next;
+    if (!next) return { ...row, by: at.by };
+    at = next;
+  }
+  return null;
+}
+
+const isOpenLobby = (party: { status: string; expiresAt: Date }) =>
+  party.status === 'lobby' && party.expiresAt.getTime() > Date.now();
 
 /** Every poll carries the photos, so only groups small enough to look through get them. */
 const MAX_PARTY_PHOTOS = 30;
@@ -1366,7 +1399,43 @@ export async function battleAction(
   return view;
 }
 
-export async function createParty(hostId: string) {
+export async function createParty(hostId: string): Promise<{ code: string }> {
+  return (await openParty(hostId))!;
+}
+
+/**
+ * "Play again" at the end of a group battle: the first player to press it opens the next waiting
+ * room, and the others land in that same one, with no code to send round.
+ */
+export async function playAgain(code: string, userId: string): Promise<{ code: string }> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const played = await prisma.wikiParty.findUnique({
+      where: { code },
+      select: { status: true, memberIds: true },
+    });
+    requireRule(played, 'No group with that code.', 404);
+    requireRule(played.memberIds.includes(userId), 'You did not play in this group.', 403);
+    requireRule(played.status === 'finished', 'This game is not over yet.');
+    const latest = await latestGame(prisma, { code, by: '' });
+    if (latest && latest.code !== code) {
+      if (isOpenLobby(latest)) {
+        await partyAction(latest.code, userId, { action: 'join' });
+        return { code: latest.code };
+      }
+      requireRule(
+        latest.status === 'lobby' || terminalParty.includes(latest.status),
+        'Your group has already started its next game.',
+      );
+    }
+    const opened = await openParty(userId, latest?.code ?? code);
+    if (opened) return opened;
+    // Someone else of the group opened it a moment earlier: join theirs.
+  }
+  throw new BattleError('Could not open the next game. Please try again.', 503);
+}
+
+/** A new waiting room, or null when the game it follows already has a next one. */
+async function openParty(hostId: string, after?: string): Promise<{ code: string } | null> {
   // Drawn now, not at the start, so their trivia is written while the group gathers.
   // Best effort: the start draws its own when there are none.
   const filler = await wellKnownCards(prisma)
@@ -1377,10 +1446,22 @@ export async function createParty(hostId: string) {
     });
   const party = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${hostId} FOR UPDATE`;
+    if (after)
+      await tx.$queryRaw`SELECT "id" FROM "wiki_parties" WHERE "code" = ${after} FOR UPDATE`;
+    const previous = after
+      ? await tx.wikiParty.findUnique({
+          where: { code: after },
+          select: { state: true, updatedAt: true },
+        })
+      : null;
+    const previousState = previous?.state as unknown as PartyState | undefined;
+    if (previousState?.next) return null;
     const allowance = await quota(tx, hostId, 'party');
     requireRule(
       allowance.used < allowance.limit,
-      `Daily group limit reached. Resets in ${untilTomorrow()}.`,
+      after
+        ? 'You have opened all your groups for today. Another player can press Play again.'
+        : `Daily group limit reached. Resets in ${untilTomorrow()}.`,
       429,
     );
     const host = await user(tx, hostId);
@@ -1408,11 +1489,21 @@ export async function createParty(hostId: string) {
         },
         skipDuplicates: true,
       });
-      if (created.count) return { code };
+      if (!created.count) continue;
+      if (previous && previousState)
+        await tx.wikiParty.update({
+          where: { code: after },
+          data: {
+            state: json({ ...previousState, next: { code, by: host.username } }),
+            // Still the same finished game: it keeps its place in the list.
+            updatedAt: previous.updatedAt,
+          },
+        });
+      return { code };
     }
     throw new BattleError('Could not reserve a group code. Please try again.', 503);
   });
-  requestTriviaFor(filler, { viewerId: hostId, count: 1 });
+  if (party) requestTriviaFor(filler, { viewerId: hostId, count: 1 });
   return party;
 }
 

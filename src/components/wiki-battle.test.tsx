@@ -4,7 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiBattleMatch } from '@/components/wiki-battle-match';
 import { WikiBattleParty } from '@/components/wiki-battle-party';
-import { readBattle, readParty, updateBattle, updateParty } from '@/lib/wiki-battle-client';
+import {
+  playPartyAgain,
+  readBattle,
+  readParty,
+  updateBattle,
+  updateParty,
+} from '@/lib/wiki-battle-client';
 import {
   publicBattle,
   publicParty,
@@ -14,10 +20,11 @@ import {
 } from '@/lib/wiki-battle';
 
 const notify = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ status: 'authenticated', data: { user: { id: 'b' } } }),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/components/toast-provider', () => ({ useToast: () => ({ notify }) }));
 vi.mock('@/components/owned-card-picker', () => ({ OwnedCardPicker: () => <div role="dialog" /> }));
 vi.mock('@/lib/wiki-battle-client', () => ({
@@ -25,6 +32,7 @@ vi.mock('@/lib/wiki-battle-client', () => ({
   updateBattle: vi.fn(),
   readParty: vi.fn(),
   updateParty: vi.fn(),
+  playPartyAgain: vi.fn(),
 }));
 vi.mock('@/lib/use-visible-polling', async () => {
   const { useEffect } = await import('react');
@@ -348,6 +356,23 @@ describe('battle player experience', () => {
     render(<WikiBattleParty code="ABC234" />);
     await screen.findByText(/^(You won!|You tied|Nobody scored|You finished \d)/);
     expect(screen.queryByText(/Your place: #/)).toBeNull();
+  });
+  it('keeps the group together for another game', async () => {
+    party.phase = 'finished';
+    vi.mocked(playPartyAgain).mockRejectedValueOnce(new Error('Try again.'));
+    vi.mocked(playPartyAgain).mockResolvedValue({ code: 'NEXT22' });
+    const { unmount } = render(<WikiBattleParty code="ABC234" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Play again' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Try again.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Play again' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/battle/group/NEXT22'));
+    unmount();
+    vi.mocked(readParty).mockImplementation(async () => ({
+      ...partyView(),
+      next: { code: 'NEXT22', by: 'Ada' },
+    }));
+    render(<WikiBattleParty code="ABC234" />);
+    await screen.findByRole('button', { name: "Join Ada's next game" });
   });
   it('closes the card chooser when the group game starts, so the timed question is in view', async () => {
     party.phase = 'lobby';
