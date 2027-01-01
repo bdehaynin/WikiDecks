@@ -7,7 +7,7 @@
  * listings" checkbox anymore (the tab owns that slice).
  */
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listedCopy, MarketplaceView } from './marketplace-view';
@@ -674,6 +674,31 @@ describe('Auction tiles and auction page', () => {
       expect((screen.getByLabelText('Your bid') as HTMLInputElement).value).toBe('210'),
     );
     expect(mockedList.mock.calls.length).toBe(reads);
+  });
+
+  it('asks before a bid that looks like a typing mistake', async () => {
+    wallet.coins = 100_000;
+    mockedList.mockResolvedValue({ auctions: [auction] } as never);
+    vi.mocked(placeAuctionBid).mockRejectedValue(
+      new ApiError(409, 'Too low.', { error: 'Too low.', lot: standing }),
+    );
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    const amount = await screen.findByLabelText('Your bid');
+    fireEvent.change(amount, { target: { value: '90000' } });
+    fireEvent.click(screen.getByRole('button', { name: /place bid/i }));
+    const question = await screen.findByRole('dialog', { name: 'Bid 90,000 WikiCoins?' });
+    expect(placeAuctionBid).not.toHaveBeenCalled();
+
+    fireEvent.click(within(question).getByRole('button', { name: 'Change it' }));
+    expect(screen.queryByRole('dialog', { name: /^bid /i })).toBeNull();
+    expect((amount as HTMLInputElement).value).toBe('90000');
+
+    fireEvent.click(screen.getByRole('button', { name: /place bid/i }));
+    const again = await screen.findByRole('dialog', { name: 'Bid 90,000 WikiCoins?' });
+    fireEvent.click(within(again).getByRole('button', { name: 'Place bid' }));
+    await waitFor(() => expect(placeAuctionBid).toHaveBeenCalledWith('a1', 90_000, undefined));
+    expect(placeAuctionBid).toHaveBeenCalledTimes(1);
   });
 
   it('reads the price every 2 seconds after a bid, and the lists only on leaving', async () => {
