@@ -7,7 +7,7 @@
  *
  * Creating a guild costs 2,500 coins, debited atomically with creation. One guild
  * per user: callers already in a guild get 409. Names and tags are globally
- * unique (409 when taken). The founder earns GUILD_FOUNDER + GUILD_MEMBER.
+ * unique (409 when taken); without a tag in the body, a free one is drawn. The founder earns GUILD_FOUNDER + GUILD_MEMBER.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -29,6 +29,12 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
   return NextResponse.json({ error: message, ...extra }, { status });
 }
 
+const TAG_TRIES = 5;
+
+function randomTag(): string {
+  return randomBytes(2).toString('hex').toUpperCase();
+}
+
 export async function POST(request: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
@@ -44,10 +50,7 @@ export async function POST(request: Request) {
 
   if (!body || typeof body !== 'object' || Array.isArray(body))
     return fail('A JSON object is required.', 400);
-  const parsed = parseGuildInput({
-    ...body,
-    tag: body.tag || randomBytes(2).toString('hex').toUpperCase(),
-  });
+  const parsed = parseGuildInput({ ...body, tag: body.tag || randomTag() });
   if (!parsed.ok) {
     switch (parsed.reason) {
       case 'NAME_REQUIRED':
@@ -74,7 +77,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await createGuild(userId, parsed.input);
+    let result = await createGuild(userId, parsed.input);
+    // Nobody chose this tag, so nobody should hear that it is taken.
+    for (let tries = 1; result.kind === 'tag_taken' && !body.tag && tries < TAG_TRIES; tries += 1)
+      result = await createGuild(userId, { ...parsed.input, tag: randomTag() });
     switch (result.kind) {
       case 'already_in_guild':
         return fail('You are already in a guild. Leave it before creating another.', 409, {
@@ -85,10 +91,14 @@ export async function POST(request: Request) {
       case 'tag_taken':
         return fail('That tag is taken.', 409, { code: 'TAG_TAKEN' });
       case 'insufficient':
-        return fail(`Creating a guild costs ${result.required} WikiCoins.`, 402, {
-          code: 'INSUFFICIENT_FUNDS',
-          required: result.required,
-        });
+        return fail(
+          `Creating a guild costs ${result.required.toLocaleString('en-US')} WikiCoins.`,
+          402,
+          {
+            code: 'INSUFFICIENT_FUNDS',
+            required: result.required,
+          },
+        );
       case 'ok':
         return NextResponse.json({ guild: result.guild }, { status: 201 });
     }
