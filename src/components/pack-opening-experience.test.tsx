@@ -24,6 +24,7 @@ import { STANDARD_BOOSTER_DEFINITION } from '@/lib/packs';
 import type { DisplayCard } from '@/lib/card-types';
 import type { RarityTier } from '@/lib/scoring';
 import { startProgressiveOpening } from '@/lib/progressive-pack-opening';
+import { packStill, STANDARD_PACK_ART } from '@/lib/packs/pack-art';
 import { isLegendaryReveal, PackOpeningExperience } from './pack-opening-experience';
 
 vi.mock('next/image', async (importOriginal) => ({
@@ -589,11 +590,15 @@ describe('PackOpeningExperience — Standard Booster (3D)', () => {
     ).toBeDefined();
   });
 
-  it('falls back to AutoCutPack if the 3D opener reports a WebGL failure', async () => {
+  it('keeps the picture of the same pack if the 3D opener reports a WebGL failure', async () => {
     render(<PackOpeningExperience opening={standardBoosterOpening()} onComplete={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /simulate webgl failure/i }));
+    const pack = await screen.findByRole('img', { name: /opening standard booster/i });
+    expect(pack.querySelector('img')?.getAttribute('src')).toBe(
+      packStill(STANDARD_PACK_ART.front)!.src,
+    );
     expect(
-      await screen.findByRole('img', { name: /opening standard booster/i }, { timeout: 5000 }),
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 }),
     ).toBeDefined();
   });
 });

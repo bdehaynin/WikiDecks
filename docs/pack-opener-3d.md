@@ -69,7 +69,7 @@ import { PackOpener3D, type PackOpener3DHandle } from '@/components/pack-opener-
   interactive // false for a purely decorative thumbnail — no pointer handling, no button semantics
   onTearStart={() => playPackOpen()}
   onOpened={() => showReveal()}
-  onFail={() => /* WebGL unavailable or context lost: fall back to the flat CSS pack */}
+  onFail={() => /* WebGL unavailable or context lost: fall back to the pack's picture */}
 />;
 ```
 
@@ -82,7 +82,7 @@ gesture is awkward to drive from anything other than a real pointer.
 
 `onFail` matters: this renders nothing visible on its own (a transparent, deliberately
 oversized `<canvas>` — see `packCanvasStyle`, cropped so bloom/sparks can render past
-the card edges), so a caller should keep a flat fallback (the existing `AutoCutPack`
+the card edges), so a caller should keep a flat fallback (`PicturePack`, its still picture tearing,
 in `pack-opening-experience.tsx` is one) ready to swap in if WebGL fails to
 initialize or the context is lost mid-session.
 
