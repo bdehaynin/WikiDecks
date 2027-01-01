@@ -407,9 +407,8 @@ export function TradeProposalModal({
     } catch (cause) {
       const refusedId =
         cause instanceof ApiError && cause.body?.userCardId ? cause.body.userCardId : null;
-      const refused = [...(mine ?? []), ...(theirs ?? [])].find(
-        (entry) => entry.userCardId === refusedId,
-      );
+      // Among every card seen: a search may have taken the refused one off the list.
+      const refused = refusedId ? seen.get(refusedId) : undefined;
       if (refused) {
         const without = (current: Set<string>) =>
           new Set([...current].filter((id) => id !== refused.userCardId));

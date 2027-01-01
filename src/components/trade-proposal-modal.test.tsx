@@ -221,6 +221,37 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
   });
 
+  it('takes a refused card out of the offer even when a search hides it', async () => {
+    mockedCreate.mockRejectedValue(
+      new ApiError(409, 'Ownership changed.', {
+        error: 'Ownership changed.',
+        code: 'STALE_OWNERSHIP',
+        userCardId: 'copy-a',
+      }),
+    );
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
+    const answer = await getCollection({});
+    mockedCollection.mockResolvedValue({ ...answer, cards: [], filteredCount: 0 });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+    await act(async () => {});
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Ada Lovelace changed hands, so it was taken out of your offer.',
+    );
+    expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
+  });
+
   it('sends the picked sides with coin stakes', async () => {
     mockedCreate.mockResolvedValue({ trade: { id: 't-1' } });
     const onCreated = vi.fn();
