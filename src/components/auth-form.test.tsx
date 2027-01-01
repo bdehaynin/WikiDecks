@@ -6,19 +6,22 @@
  * honoured, everything else falls back to the pack stage.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthForm, safeCallbackUrl } from './auth-form';
 
 const signIn = vi.hoisted(() => vi.fn());
 vi.mock('next-auth/react', () => ({ signIn, getProviders: async () => ({ google: {} }) }));
+const address = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => address.params,
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
 afterEach(() => {
+  address.params = new URLSearchParams();
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
   signIn.mockReset();
@@ -46,6 +49,15 @@ describe('cards waiting from a first pack', () => {
     expect(screen.getByText(/your 5 cards go to this account, and 9 more packs/i)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
     expect(signIn).toHaveBeenCalledWith('google', { callbackUrl: '/collection#from=direct' });
+  });
+
+  it('goes on to the friend who invited them', async () => {
+    address.params = new URLSearchParams({ callbackUrl: '/guilds?invite=abc' });
+    render(<AuthForm mode="register" guestCards={5} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(signIn).toHaveBeenCalledWith('google', {
+      callbackUrl: '/guilds?invite=abc#from=direct',
+    });
   });
 
   it('warns that an existing account does not get them', () => {
@@ -127,6 +139,50 @@ describe('an email that already has an account', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with this email' }));
     expect(change).toHaveBeenCalledWith('login');
     expect(document.activeElement).toBe(email);
+  });
+});
+
+describe('the username while it is typed', () => {
+  const states: Record<string, string> = { ada: 'taken', ada2: 'available' };
+  async function type(value: string) {
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value } });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+  }
+
+  it('says a name is taken before the form is sent, and when one is free', async () => {
+    vi.useFakeTimers();
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) =>
+        Response.json({ state: states[String(url).split('u=')[1] ?? ''] }),
+      );
+    render(<AuthForm mode="register" />);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
+    await type('ada');
+    expect(screen.getByRole('alert').textContent).toBe('That username is already taken.');
+
+    // Nothing is sent, so the security check is not spent.
+    const username = screen.getByLabelText(/username/i);
+    fireEvent.submit(username.closest('form')!);
+    expect(document.activeElement).toBe(username);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    await type('ada2');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('This username is free.')).toBeTruthy();
+  });
+
+  it('stays quiet for a name still too short, and when nobody answers', async () => {
+    vi.useFakeTimers();
+    const send = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('cut'));
+    render(<AuthForm mode="register" />);
+    await type('ad');
+    expect(send).not.toHaveBeenCalled();
+    await type('ada');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/3-24 characters/)).toBeTruthy();
   });
 });
 

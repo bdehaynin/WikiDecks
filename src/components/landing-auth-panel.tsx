@@ -1,7 +1,12 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+
+import { inviteLine } from '@/lib/auth-entry';
+import { guestPackUrl } from '@/lib/guest-pack';
+
 import { AuthFormFor, type AuthMode } from './auth-form';
 
 /** On its own: reading the address here keeps only this, and not the form, out of the HTML. */
@@ -22,6 +27,9 @@ export function LandingAuthPanel({ address: drawn = '' }: { address?: string }) 
   const [mode, setMode] = useState<AuthMode>(asked);
   // The links under the headline pick the form through the address.
   useEffect(() => setMode(asked), [asked]);
+
+  const callbackUrl = params.get('callbackUrl');
+  const invited = mode === 'register' && inviteLine(callbackUrl) !== null;
 
   function change(next: AuthMode) {
     setMode(next);
@@ -45,6 +53,19 @@ export function LandingAuthPanel({ address: drawn = '' }: { address?: string }) 
         </p>
       ) : null}
       <AuthFormFor address={params} mode={mode} onModeChange={change} />
+      {/* A friend's link is often the first they hear of the game. */}
+      {invited ? (
+        <p className="mx-auto mt-4 max-w-md text-center text-sm text-ink-secondary">
+          Just curious?{' '}
+          <Link
+            href={guestPackUrl(callbackUrl)}
+            className="font-semibold text-ink-accent hover:underline"
+          >
+            Open a free pack first
+          </Link>
+          , no account needed.
+        </p>
+      ) : null}
     </>
   );
 }

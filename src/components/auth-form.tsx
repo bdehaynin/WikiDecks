@@ -29,6 +29,7 @@ import { currentSource, withSource } from '@/lib/visit-memory';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { registerErrors, type RegisterField } from '@/lib/register-input';
+import { parseUsername } from '@/lib/username';
 
 import { isTurnstileConfigured, TurnstileWidget } from './turnstile-widget';
 import { useEarlyTyping } from './use-early-typing';
@@ -66,6 +67,46 @@ export function safeCallbackUrl(raw: string | null | undefined): string {
   }
 }
 
+/** What the server says of a name being typed; anything else waits for the form to be sent. */
+type NameState = 'available' | 'taken' | 'blocked';
+
+const NAME_REFUSED = {
+  taken: 'That username is already taken.',
+  blocked: 'This username contains a word that is not allowed.',
+};
+
+/**
+ * Checks the name once the player stops typing, so a taken one is known before
+ * the form is sent. Silent when the answer does not come: sending checks again.
+ */
+function useNameState(username: string, active: boolean): NameState | null {
+  const name = username.trim();
+  const [answer, setAnswer] = useState<{ name: string; state: NameState } | null>(null);
+  useEffect(() => {
+    if (!active || !parseUsername(name).ok) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void fetch(`/api/auth/username-available?u=${encodeURIComponent(name)}`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const { state } = (await response.json()) as { state?: unknown };
+          if (state === 'available' || state === 'taken' || state === 'blocked') {
+            setAnswer({ name, state });
+          }
+        })
+        .catch(() => undefined);
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [name, active]);
+  return active && answer?.name === name ? answer.state : null;
+}
+
 /** Said only after a right password, or by Google: nobody else learns that an account is suspended. */
 function suspendedLine(code: string | null | undefined): string | null {
   const line = suspensionMessage(code);
@@ -83,10 +124,9 @@ export function AuthFormFor({
   guestCards,
   address: searchParams,
 }: AuthFormProps & { address: Pick<URLSearchParams, 'get'> }) {
-  const callbackUrl = guestCards
-    ? // Straight to the cards they just chose to keep.
-      '/collection'
-    : safeCallbackUrl(searchParams.get('callbackUrl'));
+  const wanted = safeCallbackUrl(searchParams.get('callbackUrl'));
+  // Straight to the cards they just chose to keep, or to the friend who invited them.
+  const callbackUrl = guestCards && !inviteLine(wanted) ? '/collection' : wanted;
   // The form falls back to a page of its own when nobody asked for one.
   const reason = guestCards
     ? 'These cards go to a new account only. Sign in to play with your own.'
@@ -150,6 +190,16 @@ export function AuthFormFor({
   }
 
   const isRegister = mode === 'register';
+  const nameState = useNameState(username, isRegister);
+  const nameRefused =
+    nameState === 'taken' || nameState === 'blocked' ? NAME_REFUSED[nameState] : undefined;
+
+  /** An error is about what was typed then: changing it takes the error away. */
+  function edit(field: RegisterField, value: string) {
+    ({ email: setEmail, username: setUsername, password: setPassword })[field](value);
+    setFieldErrors(({ [field]: _gone, ...others }) => others);
+    if (field === 'email') setEmailTaken(false);
+  }
   const botCheckPassed = !isRegister || !isTurnstileConfigured || turnstileToken !== null;
 
   async function handleGoogle() {
@@ -183,10 +233,17 @@ export function AuthFormFor({
     event.preventDefault();
     setError(null);
     // A typo is caught here, before the single-use security check is spent.
-    const wrong = isRegister ? registerErrors({ email, username, password }) : {};
+    // After a try whose answer never came, the name may be taken by this very account.
+    const mine = maybeCreated.current === email.trim().toLowerCase();
+    const wrong = isRegister
+      ? {
+          ...(nameRefused && !mine ? { username: nameRefused } : {}),
+          ...registerErrors({ email, username, password }),
+        }
+      : {};
     setFieldErrors(wrong);
     setEmailTaken(false);
-    const firstWrong = Object.keys(wrong)[0];
+    const firstWrong = (['email', 'username', 'password'] as const).find((field) => wrong[field]);
     if (firstWrong) {
       document.getElementById(firstWrong)?.focus();
       return;
@@ -204,10 +261,7 @@ export function AuthFormFor({
       });
 
     try {
-      let result =
-        isRegister && maybeCreated.current === email.trim().toLowerCase()
-          ? await enter()
-          : undefined;
+      let result = isRegister && mine ? await enter() : undefined;
 
       if (isRegister && (!result || result.error)) {
         maybeCreated.current = email.trim().toLowerCase();
@@ -309,7 +363,7 @@ export function AuthFormFor({
           autoComplete="email"
           required
           value={email}
-          onChange={setEmail}
+          onChange={(value) => edit('email', value)}
           error={fieldErrors.email}
         />
         {emailTaken && onModeChange ? (
@@ -330,9 +384,13 @@ export function AuthFormFor({
             autoComplete="username"
             required
             value={username}
-            onChange={setUsername}
-            error={fieldErrors.username}
-            hint="3-24 characters: letters, numbers, underscores or hyphens."
+            onChange={(value) => edit('username', value)}
+            error={fieldErrors.username ?? nameRefused}
+            hint={
+              nameState === 'available'
+                ? 'This username is free.'
+                : '3-24 characters: letters, numbers, underscores or hyphens.'
+            }
           />
         ) : null}
 
@@ -343,7 +401,7 @@ export function AuthFormFor({
           autoComplete={isRegister ? 'new-password' : 'current-password'}
           required
           value={password}
-          onChange={setPassword}
+          onChange={(value) => edit('password', value)}
           error={fieldErrors.password}
           {...(isRegister ? { hint: 'At least 8 characters.' } : {})}
         />
@@ -533,7 +591,7 @@ function Field({
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-ink-muted">
+        <p id={`${id}-hint`} aria-live="polite" className="mt-1 text-xs text-ink-muted">
           {hint}
         </p>
       ) : null}

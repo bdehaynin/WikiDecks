@@ -10,6 +10,13 @@ import type { PackOpening } from '@/lib/packs';
 
 export const GUEST_PACK_PATH = '/first-pack';
 
+/** The same, for someone who goes on to `callbackUrl` (an invite) once they have an account. */
+export function guestPackUrl(callbackUrl?: string | null): string {
+  return callbackUrl
+    ? `${GUEST_PACK_PATH}?callbackUrl=${encodeURIComponent(callbackUrl)}`
+    : GUEST_PACK_PATH;
+}
+
 /** Holds an unguessable token and nothing else; the pack itself is in the database. */
 export const GUEST_PACK_COOKIE = 'wd_guest_pack';
 

@@ -165,4 +165,16 @@ describe('POST /api/auth/register', () => {
     expect(res.status).toBe(409);
     expect(mockedCreate).not.toHaveBeenCalled();
   });
+
+  it('says which of the two was taken when someone else was a moment faster', async () => {
+    mockedCreate.mockRejectedValue(new Error('Unique constraint failed on the fields'));
+    mockedFind.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'u-9' } as never);
+    const email = await POST(post(signupBody()));
+    expect(email.status).toBe(409);
+    expect(await email.json()).toMatchObject({ field: 'email' });
+
+    const name = await POST(post(signupBody()));
+    expect(name.status).toBe(409);
+    expect(await name.json()).toMatchObject({ field: 'username' });
+  });
 });

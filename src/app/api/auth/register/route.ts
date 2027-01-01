@@ -164,10 +164,15 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ user }, { status: 201 });
   } catch (error) {
-    // Unique-constraint race: two requests for the same email passed the check
-    // above and one lost. Report it as a normal conflict rather than a 500.
+    // Unique-constraint race: two requests for the same email or name passed the
+    // check above and one lost. Say which one, as that check would have.
     if (error instanceof Error && error.message.includes('Unique constraint')) {
-      return fail('That email or username is already registered.', 409);
+      const same = await prisma.user
+        .findFirst({ where: { email }, select: { id: true } })
+        .catch(() => null);
+      return same
+        ? fail('An account with that email already exists.', 409, 'email')
+        : fail('That username is already taken.', 409, 'username');
     }
     throw error;
   }

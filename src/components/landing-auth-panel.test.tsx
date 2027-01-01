@@ -85,3 +85,17 @@ it('draws the form the address asks for at once, and follows the address after',
   expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('player@example.com');
 });
+
+it('offers a free pack to someone a friend invited, and keeps the invite', () => {
+  navigation.params = new URLSearchParams({
+    auth: 'register',
+    callbackUrl: '/guilds?invite=abc',
+  });
+  render(<LandingAuthPanel />);
+  expect(screen.getByRole('link', { name: 'Open a free pack first' }).getAttribute('href')).toBe(
+    '/first-pack?callbackUrl=%2Fguilds%3Finvite%3Dabc',
+  );
+  // Someone with an account has packs of their own.
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  expect(screen.queryByRole('link', { name: 'Open a free pack first' })).toBeNull();
+});
