@@ -21,7 +21,7 @@ import { blockBetween, lockPlayerPair, UNBLOCK_FIRST_MESSAGE } from '@/lib/serve
 import { isFriendInvite } from '@/lib/server/friend-invite';
 import { pushFriendAccepted, pushFriendRequest } from '@/lib/server/friend-push';
 import { readBody } from '@/lib/server/read-body';
-import { SharedRateLimiter } from '@/lib/server/shared-rate-limit';
+import { friendAlertLimiter, SharedRateLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +38,9 @@ function fail(message: string, status: number, extra?: Record<string, unknown>) 
 
 /** Called once the friendship is saved, never from inside the transaction. */
 async function tellOther(news: 'request' | 'accepted' | null, userId: string, otherId: string) {
-  if (news === 'request') await pushFriendRequest(userId, otherId);
+  if (news === 'request' && (await friendAlertLimiter.attempt(`${userId}:${otherId}`)).allowed) {
+    await pushFriendRequest(userId, otherId);
+  }
   if (news === 'accepted') await pushFriendAccepted(userId, otherId);
 }
 

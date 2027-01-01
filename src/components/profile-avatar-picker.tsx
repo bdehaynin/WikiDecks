@@ -87,7 +87,7 @@ export function ProfileAvatarPickerModal({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search for a card..."
+            placeholder="Search for a card…"
             className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2.5 pl-9 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
           />
         </div>
@@ -102,7 +102,7 @@ export function ProfileAvatarPickerModal({
         ) : filtered.length === 0 ? (
           <p className="px-2 py-10 text-center text-sm text-ink-muted">
             {cards.length === 0
-              ? 'No cards yet - open a pack to pick a photo.'
+              ? 'No cards yet. Open a pack to pick a photo.'
               : 'No cards match that search.'}
           </p>
         ) : (
@@ -165,7 +165,7 @@ export function ProfileAvatarPickerModal({
             disabled={isRemoving}
             className="text-sm font-medium text-red-700 transition-colors hover:underline disabled:opacity-50 dark:text-red-400"
           >
-            {isRemoving ? 'Removing...' : 'Remove photo'}
+            {isRemoving ? 'Removing…' : 'Remove photo'}
           </button>
         </div>
       ) : null}
@@ -276,7 +276,7 @@ export function ProfileAvatarCropModal({
             ← Cards
           </button>
           <button type="button" onClick={onSave} disabled={isSaving} className="btn-primary px-6">
-            {isSaving ? 'Saving...' : 'Save'}
+            {isSaving ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>

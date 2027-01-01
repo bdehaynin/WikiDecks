@@ -30,10 +30,22 @@ describe('ARTWORK_OVERRIDES', () => {
       'Dune (novel)',
       'Jurassic Park (film)',
       'The Lord of the Rings',
+      'Eiffel Tower',
+      'One World Trade Center',
+      'World Trade Center (2001–present)',
+      'Minecraft',
+      'FIFA World Cup',
+      'Pirates of the Caribbean (film series)',
+      'Fast & Furious',
+      'X-Men (film series)',
+      'The Hunger Games',
+      'The Lord of the Rings (film series)',
+      'Rick and Morty',
+      'Tardigrade',
     ]) {
       expect(ARTWORK_OVERRIDES[title], `missing override for ${title}`).toBeDefined();
     }
-    expect(OVERRIDE_COUNT).toBeGreaterThanOrEqual(7);
+    expect(OVERRIDE_COUNT).toBeGreaterThanOrEqual(19);
   });
 
   it('gives every entry a complete attribution set', () => {
@@ -57,6 +69,18 @@ describe('ARTWORK_OVERRIDES', () => {
       'Dune (novel)': 'SpiritedMichelle',
       'Jurassic Park (film)': 'Doug Kline',
       'The Lord of the Rings': 'Eden, Janine and Jim',
+      'Eiffel Tower': 'Tristan Nitot',
+      'One World Trade Center': 'Roy Luck',
+      'World Trade Center (2001–present)': 'Kozak4512',
+      Minecraft: 'Xbox México',
+      'FIFA World Cup': 'Djuradj Vujcic',
+      'Pirates of the Caribbean (film series)': 'Super Festivals',
+      'Fast & Furious': 'Xnatedawgx',
+      'X-Men (film series)': 'Flickr user 28277470@N05',
+      'The Hunger Games': 'Pikawil',
+      'The Lord of the Rings (film series)': 'Joe Ross',
+      'Rick and Morty': 'LostplanetKD73',
+      Tardigrade: 'Schokraie E',
     };
 
     for (const [title, creator] of Object.entries(creators)) {

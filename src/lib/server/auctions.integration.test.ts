@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { minNextBid } from '@/lib/auctions';
 import { prisma } from '@/lib/prisma';
+import { limitsForUser } from '@/lib/pro';
 import { cancelListing, createListing, placeBid, settleDueAuctions } from './auctions';
 
 vi.mock('server-only', () => ({}));
@@ -119,6 +120,85 @@ describe.skipIf(!process.env.AUCTIONS_TEST_DATABASE_URL)('auctions with real Pos
     // Closing it again pays nobody twice.
     expect((await settle()).settled).toEqual([]);
     expect(await coinsOf('seller')).toBe(PURSE + 124);
+  });
+
+  it('lets the leader change their maximum without paying, within their purse', async () => {
+    await list();
+    await placeBid(lotId, id('ann'), 100);
+    expect(await placeBid(lotId, id('ann'), 100, 99)).toEqual({ kind: 'too_low', minimum: 100 });
+    // 100 are already held, so everything they own is the most they can name.
+    expect(await placeBid(lotId, id('ann'), 100, PURSE + 1)).toMatchObject({
+      kind: 'insufficient',
+    });
+    expect((await lot()).proxyCeiling).toBeNull();
+    expect(await placeBid(lotId, id('ann'), 100, PURSE)).toMatchObject({
+      kind: 'ok',
+      amount: 100,
+      defended: false,
+      coinsRemaining: PURSE - 100,
+    });
+    expect(await lot()).toMatchObject({ currentBid: 100, proxyCeiling: PURSE });
+    expect(await placeBid(lotId, id('ann'), 100, 100)).toMatchObject({ kind: 'ok' });
+    expect(await lot()).toMatchObject({ currentBid: 100, proxyBidderId: null, proxyCeiling: null });
+    expect(await prisma.bid.count({ where: { auctionId: lotId } })).toBe(1);
+    await expectOnlyTheLeaderPaid();
+  });
+
+  it('keeps bots off a lot as soon as a player has bid on it', async () => {
+    await list();
+    await prisma.user.update({ where: { id: id('cat') }, data: { isBot: true } });
+    try {
+      const bot = { botOnly: true };
+      expect(await placeBid(lotId, id('cat'), 100, undefined, bot)).toMatchObject({ kind: 'ok' });
+      expect(await placeBid(lotId, id('cat'), 120, undefined, bot)).toMatchObject({ kind: 'ok' });
+      expect(await placeBid(lotId, id('ann'), 150)).toMatchObject({ kind: 'ok' });
+      expect(await placeBid(lotId, id('cat'), 200, undefined, bot)).toEqual({ kind: 'outpaced' });
+      await expectOnlyTheLeaderPaid();
+    } finally {
+      await prisma.user.update({ where: { id: id('cat') }, data: { isBot: false } });
+    }
+  });
+
+  it('gives a lot more time when a bid lands in its last seconds', async () => {
+    await list();
+    expect(await placeBid(lotId, id('ann'), 100)).toMatchObject({ extended: false });
+    const soon = new Date(Date.now() + 5_000);
+    await prisma.auction.update({ where: { id: lotId }, data: { expiresAt: soon } });
+    expect(await placeBid(lotId, id('ben'), 150)).toMatchObject({ kind: 'ok', extended: true });
+    expect((await lot()).expiresAt.getTime()).toBeGreaterThan(soon.getTime());
+  });
+
+  it('stops a seller at their number of lots, and frees the place of a cancelled one', async () => {
+    const { maxActiveAuctions } = limitsForUser({
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+    });
+    const copies = await prisma.userCard.createManyAndReturn({
+      data: Array.from({ length: maxActiveAuctions + 1 }, () => ({
+        userId: id('seller'),
+        cardId,
+      })),
+      select: { id: true },
+    });
+    const offer = (userCardId: string) =>
+      createListing(id('seller'), {
+        userCardId,
+        startingBid: 100,
+        buyoutPrice: null,
+        durationHours: 24,
+      });
+    for (const copy of copies.slice(0, -1)) {
+      const listed = await offer(copy.id);
+      expect(listed.kind).toBe('ok');
+      if (listed.kind === 'ok') lotId = listed.auction.id;
+    }
+    const last = copies.at(-1)!.id;
+    expect(await offer(last)).toMatchObject({ kind: 'capped', activeCount: maxActiveAuctions });
+    expect(await prisma.userCard.findUniqueOrThrow({ where: { id: last } })).toMatchObject({
+      inAuction: false,
+    });
+    expect((await cancelListing(lotId, id('seller'))).kind).toBe('ok');
+    expect((await offer(last)).kind).toBe('ok');
   });
 
   it('refuses the seller, a short purse, an ended lot and one that does not exist', async () => {

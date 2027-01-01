@@ -548,6 +548,25 @@ describe('PackOpeningExperience — rarity-tiered sound', () => {
     expect(mockedFlip).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['COMMON', 0],
+    ['SUPER_RARE', 0],
+    ['ULTRA_RARE', 1],
+    ['LEGENDARY', 1],
+  ] as const)('a phone buzzes only for the rarest pulls (%s)', async (rarity, buzzes) => {
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { vibrate }));
+    try {
+      const opening: PackOpening = { ...testOpening(), deliveredRarities: ['COMMON', rarity] };
+      render(<PackOpeningExperience opening={opening} onComplete={() => {}} />);
+      await screen.findByRole('navigation', { name: /pack cards/i }, { timeout: 5000 });
+      fireEvent.click(screen.getByRole('button', { name: /next card/i }));
+      expect(vibrate).toHaveBeenCalledTimes(buzzes);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(['SUPER_RARE', 'LEGENDARY'] as const)(
     'plays the %s sound once, however often the player goes back and forth',
     async (rarity) => {

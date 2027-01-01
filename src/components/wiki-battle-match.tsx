@@ -914,7 +914,7 @@ function DefenseQuiz({
               Wrong or late answers add to the damage.
             </p>
             <button type="button" className="btn-primary" disabled={busy} onClick={onOpen}>
-              {busy ? 'Getting your questions ready...' : 'Start defending'}
+              {busy ? 'Getting your questions ready…' : 'Start defending'}
             </button>
           </div>
         </div>
