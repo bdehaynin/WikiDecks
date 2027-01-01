@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { ArrowUpDown, Check, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
@@ -365,7 +366,16 @@ export function OwnedCardPicker({
         {!loading && !error && visible.length === 0 ? (
           !filtered ? (
             <div className="py-10 text-center text-sm text-ink-muted">
-              {emptyMessage ?? 'No cards available.'}
+              {emptyMessage ?? (
+                <>
+                  <p>
+                    {rareOrHigher ? 'You have no Rare or higher card yet.' : 'No cards to choose.'}
+                  </p>
+                  <Link href="/pack" className="btn-primary mt-3 inline-flex">
+                    Open a pack
+                  </Link>
+                </>
+              )}
             </div>
           ) : (
             <p className="py-10 text-center text-sm text-ink-muted">
