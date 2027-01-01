@@ -123,7 +123,9 @@ export function cardSummary(snippet: string | null | undefined, extract?: string
       .replace(/(?:^|\n)\s*(?:[-_*]{3,}|={2,}[^\n]*={2,})\s*(?=\n|$)/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  const text = clean(snippet ?? '') || clean(extract ?? '');
+  const found = clean(snippet ?? '') || clean(extract ?? '');
+  // "Indian politician (1949-2009": some descriptions were written without the last bracket.
+  const text = /\([^()…]{1,60}$/.test(found) ? `${found})` : found;
   const firstSentence = firstSentenceOf(text);
   if (firstSentence) return descriptorOf(firstSentence) ?? firstSentence;
   if (text.length <= 200) return text;

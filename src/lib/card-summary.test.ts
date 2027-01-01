@@ -113,3 +113,8 @@ it('gives a lost line break its space back, and leaves names alone', () => {
   for (const name of ['Nier:Automata is', 'Re:Zero is', 'Booking.Com is', 'Cre.Ker Entertainment'])
     expect(withoutEmptyBrackets(name)).toBe(name);
 });
+
+it('closes a bracket the description left open', () => {
+  expect(cardSummary('Indian politician (1949-2009')).toBe('Indian politician (1949-2009)');
+  expect(cardSummary('Town in Ohio (United States)')).toBe('Town in Ohio (United States)');
+});
