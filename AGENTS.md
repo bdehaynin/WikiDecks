@@ -375,6 +375,14 @@ One line each, newest last.
   that is the same for everyone with `cachedBoard`.
 - 2026-12-31: in the Large card size each card asked for its own text, 60 requests for one page of the Collection. When every
   card of a list needs something, group the asks: `articleLeads` brings 20 texts per request, those of the next cards included.
+- 2027-01-01: Prisma 7 reads a required relation with a second query, so it can be `null` when the other row was deleted in
+  between: skip such a row instead of failing the whole list. Its `distinct` with `take` is applied after every row was read.
+- 2027-01-01: a phone just unlocked has no network for a second. A refresh that fails keeps what is on screen and tries again; it
+  never swaps it for an error, and never clears the error of something the player just did.
+- 2027-01-01: a callback that ends seconds later (a card fetched from Wikipedia) called the loader of the page as it was before,
+  without the filter chosen since. Keep the latest loader in a ref.
+- 2027-01-01: free packs write no `pack_purchases` row, only a `PACK` line in `player_activities`. Count openings there.
+- 2027-01-01: `next build` lints test files too: one lint error in a test stops the deployment.
 - 2027-01-01: an answer kept by Vercel's network carries the date it was made, so the pack timer read it as a wrong device clock and
   ran up to 5 minutes off. Add the `Age` header to that date (`noteServerDate`). A new list that is the same for everyone uses
   `sameForEveryone()`; never put it on an answer that depends on the player.

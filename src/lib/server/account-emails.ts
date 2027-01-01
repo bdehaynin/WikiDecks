@@ -8,7 +8,7 @@
 
 import 'server-only';
 
-import { getAppUrl } from '@/lib/stripe';
+import { getAppUrl } from '@/lib/app-url';
 import { issueAuthToken, TOKEN_TTL_MS } from '@/lib/server/auth-tokens';
 import { sendEmail, type SendResult } from '@/lib/server/email';
 import { brandedEmail, escapeHtml } from '@/lib/email-document';

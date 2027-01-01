@@ -12,11 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { activeRotation, firstPackCost, toThemedPack } from '@/lib/packs/rotation';
-import {
-  hasOpenedTheme,
-  rotatingThemeOwnedCount,
-  superRareDryPacks,
-} from '@/lib/server/rotating-themes';
+import { themeProgress } from '@/lib/server/rotating-themes';
 import { claimedThemeAlbumSteps } from '@/lib/server/theme-album';
 
 export const runtime = 'nodejs';
@@ -26,27 +22,27 @@ export async function GET() {
   const userId = await getCurrentUserId();
   if (!userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   try {
-    const themes = await Promise.all(
-      activeRotation(new Date()).map(async (entry) => {
-        const [owned, dryPacks, opened, albumClaimed] = await Promise.all([
-          rotatingThemeOwnedCount(userId, entry.theme.slug),
-          superRareDryPacks(userId, entry.theme.slug),
-          hasOpenedTheme(userId, entry.theme.slug),
-          claimedThemeAlbumSteps(userId, entry.theme.slug),
-        ]);
-        const cost = toThemedPack(entry).cost;
-        return {
-          slug: entry.theme.slug,
-          owned,
-          dryPacks,
-          // The player's first pack of each theme costs half.
-          price: opened ? cost : firstPackCost(cost),
-          fullPrice: cost,
-          // Album steps (card counts) already paid.
-          albumClaimed,
-        };
-      }),
-    );
+    const entries = activeRotation(new Date());
+    const slugs = entries.map((entry) => entry.theme.slug);
+    const [progress, claimed] = await Promise.all([
+      themeProgress(userId, slugs),
+      claimedThemeAlbumSteps(userId, slugs),
+    ]);
+    const themes = entries.map((entry) => {
+      const { slug } = entry.theme;
+      const mine = progress.get(slug);
+      const cost = toThemedPack(entry).cost;
+      return {
+        slug,
+        owned: mine?.owned ?? 0,
+        dryPacks: mine?.dryPacks ?? 0,
+        // The player's first pack of each theme costs half.
+        price: mine?.opened ? cost : firstPackCost(cost),
+        fullPrice: cost,
+        // Album steps (card counts) already paid.
+        albumClaimed: claimed.get(slug) ?? [],
+      };
+    });
     return NextResponse.json({ themes }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('[packs/rotation/me] failed:', error);

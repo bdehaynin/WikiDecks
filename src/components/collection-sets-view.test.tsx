@@ -359,6 +359,46 @@ describe('CollectionSetsView popup checklist', () => {
     resolveZinc({ card: { displayTitle: 'Zinc' }, created: true });
   });
 
+  it('keeps the filter chosen while a card was being fetched from Wikipedia', async () => {
+    const page = (title: string) => ({
+      cards: [
+        {
+          cardId: `wiki-page-${title}`,
+          wikiTitle: title,
+          displayTitle: title,
+          imageUrl: null,
+          rarity: null,
+          rarityLabel: null,
+          raritySlug: '',
+          atk: 0,
+          def: 0,
+          power: 0,
+          owned: false,
+          playable: false,
+        },
+      ],
+      nextCursor: null,
+    });
+    mocks.listCollectionSetCards.mockImplementation(({ search }: { search: string }) =>
+      // The filtered read is still on its way when the card arrives.
+      search && mocks.listCollectionSetCards.mock.calls.length === 2
+        ? new Promise(() => undefined)
+        : Promise.resolve(page(search ? 'Zinc' : 'Atom')),
+    );
+    let arrive!: (value: unknown) => void;
+    mocks.discoverCard.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+    render(<CollectionSetsView />);
+    await screen.findByText('Pantheons of the World');
+    fireEvent.click(screen.getByRole('button', { name: /Pantheons of the World/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View details for Atom' }));
+    fireEvent.change(screen.getByLabelText('Search this set'), { target: { value: 'zinc' } });
+    await waitFor(() => expect(mocks.listCollectionSetCards).toHaveBeenCalledTimes(2));
+    arrive({ card: { displayTitle: 'Atom' }, created: true });
+
+    expect(await screen.findByRole('button', { name: 'View details for Zinc' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'View details for Atom' })).toBeNull();
+  });
+
   it('puts the selected collection in the URL and opens it from a shared URL', async () => {
     const url = new URL(window.location.href);
     url.pathname = '/catalog/sets';
@@ -533,6 +573,22 @@ describe('CollectionSetsView popup checklist', () => {
         cursor: null,
       });
     });
+  });
+
+  it('searches a set once per pause, not once per letter', async () => {
+    render(<CollectionSetsView />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Pantheons of the World: view 1 of 25 cards/ }),
+    );
+    await waitFor(() => expect(mocks.listCollectionSetCards).toHaveBeenCalledOnce());
+    const field = screen.getByRole('searchbox', { name: 'Search this set' });
+    for (const typed of ['a', 'at', 'ato', 'atom']) {
+      fireEvent.change(field, { target: { value: typed } });
+    }
+    await waitFor(() => expect(mocks.listCollectionSetCards).toHaveBeenCalledTimes(2));
+    expect(mocks.listCollectionSetCards).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'atom' }),
+    );
   });
 
   it('folds the set menus behind a Filters button on phones', async () => {

@@ -7,6 +7,7 @@
 import { Prisma } from '@/generated/prisma/client';
 import { avatarCardSelect, toAvatarCardView, type AvatarCardView } from '@/lib/avatar';
 import { prisma } from '@/lib/prisma';
+import { withRelated } from '@/lib/server/with-related';
 
 export interface LotBid {
   id: string;
@@ -35,7 +36,7 @@ export async function lotBids(auctionId: string): Promise<LotBid[]> {
     select: { id: true, amount: true, createdAt: true, bidder: { select: BIDDER_SELECT } },
     orderBy: { createdAt: 'desc' },
   });
-  return bids.map((bid) => ({
+  return withRelated(bids, 'bidder').map((bid) => ({
     id: bid.id,
     amount: bid.amount,
     bidder: bid.bidder.username,

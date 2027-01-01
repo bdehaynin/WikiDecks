@@ -90,13 +90,15 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   const [data, setData] = useState<GuildHome | null>(null);
   const [link, setLink] = useState<{ guildId: string; name: string } | null>(null);
   const [error, setError] = useState('');
+  /** Kept apart from `error`: reading the invitations must not wipe a dead link or a refusal. */
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
       setData(await getGuildHome());
-      setError('');
+      setLoadError('');
     } catch (e) {
-      setError(errorMessage(e, 'Couldn’t load guild invitations.'));
+      setLoadError(errorMessage(e, 'Couldn’t load guild invitations.'));
     }
   }, []);
   useVisiblePolling(load, 30_000);
@@ -137,9 +139,9 @@ export function GuildInvitations({ onChanged }: { onChanged: () => void }) {
   if (link && !invitations.some((i) => i.guildId === link.guildId)) invitations.unshift(link);
   return (
     <div className="space-y-3">
-      {error ? (
+      {error || loadError ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-          {error}
+          {error || loadError}
         </p>
       ) : null}
       {invitations.map((i) => (
@@ -374,6 +376,8 @@ export function GuildHubDashboard({
   }, [data, seenKey, selfId]);
   const [tab, setTab] = useState<Tab>('home');
   const [error, setError] = useState('');
+  /** Kept apart from `error`, as above. */
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<'edit' | 'invite' | 'wishlist' | 'report' | 'leave' | null>(
     null,
@@ -392,17 +396,19 @@ export function GuildHubDashboard({
     try {
       const next = await getGuildHome();
       setData(next);
-      setError('');
+      setLoadError('');
       if (!next.home) {
         // Removed by the leader while the page was open: say so.
         if (!leaving.current) notify(`You are no longer in ${guild.name}.`, 'info');
         onChanged();
       }
     } catch (e) {
-      setError(errorMessage(e, 'Couldn’t load guild activity.'));
+      setLoadError(errorMessage(e, 'Couldn’t load guild activity.'));
     }
   }, [onChanged, notify, guild.name]);
   useVisiblePolling(load, 30_000);
+  // A refusal belongs to the window it was shown in.
+  useEffect(() => setError(''), [modal, confirm]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const value = params.get('tab');
@@ -601,9 +607,9 @@ export function GuildHubDashboard({
           ))}
         </nav>
       </header>
-      {error ? (
+      {error || loadError ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-          {error}
+          {error || loadError}
         </p>
       ) : null}
       {!data ? (

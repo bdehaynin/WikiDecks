@@ -24,9 +24,9 @@ import { CardDetailsModal } from './card-details-modal';
 vi.mock('@/lib/api-client', () => {
   class ApiError extends Error {
     readonly status: number;
-    constructor(message: string, options: { status: number }) {
+    constructor(status: number, message: string) {
       super(message);
-      this.status = options.status;
+      this.status = status;
     }
   }
   return {
@@ -91,6 +91,7 @@ vi.mock('next/link', () => ({
 }));
 
 import {
+  ApiError,
   dustCard,
   getAuctionBids,
   getCardSummary,
@@ -743,6 +744,25 @@ describe('CardDetailsModal owner actions', () => {
       expect(setCardTags).toHaveBeenCalledWith('fresh-pull', ['Keep', 'Science']),
     );
   });
+  it('drops the star, tags and lock note of a copy sold since', async () => {
+    const gone = new ApiError(404, 'Card copy not found.', null);
+    vi.mocked(getCardTags).mockRejectedValue(gone);
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={{ ...OWNER, inAuction: true }}
+        isPro={false}
+        onClose={() => undefined}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(await screen.findByRole('button', { name: 'Add to wishlist' })).toBeTruthy();
+    expect(screen.queryByText(/Retry loading tags/)).toBeNull();
+    expect(screen.queryByText(/This copy is up for auction/)).toBeNull();
+    expect(getCardTags).toHaveBeenCalledTimes(1);
+    vi.mocked(getCardTags).mockResolvedValue({ userCardId: 'copy-1', tags: [] });
+  });
+
   it('adds and removes tags on the exact owned copy', async () => {
     const changed = vi.fn();
     vi.mocked(setCardTags)

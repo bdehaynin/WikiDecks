@@ -214,60 +214,74 @@ async function randomCardIdWhere(
 const TAGGED_SAMPLE_SLOTS = 64;
 
 /**
- * One uniformly random card of `rarity`, carrying `tag` when given, without
- * loading the pool. The full catalogue has over 160,000 Super Rares, and
- * reading them all (with their article text) ran a Rare trade-up past its
+ * One uniformly random card id of `rarity` carrying `tag`, without loading
+ * the pool. The full catalogue has over 160,000 Super Rares, and reading
+ * them all (with their article text) ran a Rare trade-up past its
  * transaction timeout in Production.
  *
  * The pack-draw slot table maps a random rank straight to a card (triggers
- * keep one dense slot per card and rarity). A tagged draw tries a batch of
- * random slots and keeps the first card carrying the tag: each slot is a
- * uniform pick, so the first match is uniform over the tagged cards. Only
- * when the batch misses (a narrow tag, hence a small pool) does it count
- * the tagged cards through the indexed case-folded `categoryKeys`. Both
- * paths keep the exact, case-sensitive `categories` match the draw has
- * always used.
+ * keep one dense slot per card and rarity). The draw tries a batch of random
+ * slots and keeps the first card carrying the tag: each slot is a uniform
+ * pick, so the first match is uniform over the tagged cards. Only when the
+ * batch misses (a narrow tag, hence a small pool) does it count the tagged
+ * cards through the indexed case-folded `categoryKeys`. Both paths keep the
+ * exact, case-sensitive `categories` match the draw has always used.
  */
-async function pickRewardCard(tx: Tx, rarity: RarityTier, tag: string | null) {
-  const counter = await tx.packDrawCounter.findUnique({
-    where: { rarity },
-    select: { nextSlot: true },
-  });
-  const slots = counter?.nextSlot ?? 0;
-  const randomSlot = () => Math.floor(Math.random() * slots);
-  let id: string | null = null;
-  if (tag) {
-    if (slots > 0) {
-      const sample = Array.from({ length: TAGGED_SAMPLE_SLOTS }, randomSlot);
-      const [hit] = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT draw_slot."cardId" AS id
-        FROM unnest(${sample}::integer[]) WITH ORDINALITY AS pick(slot, n)
-        JOIN "pack_draw_slots" draw_slot
-          ON draw_slot.rarity = ${rarity}::"Rarity" AND draw_slot.slot = pick.slot
-        JOIN "cards" card ON card.id = draw_slot."cardId"
-        WHERE ${tag} = ANY(card.categories)
-        ORDER BY pick.n
-        LIMIT 1
-      `;
-      id = hit?.id ?? null;
-    }
-    id ??= await randomCardIdWhere(tx, {
-      rarity,
-      categoryKeys: { has: tag.trim().toLowerCase() },
-      categories: { has: tag },
-    });
-  } else {
-    if (slots > 0) {
-      const slot = await tx.packDrawSlot.findUnique({
-        where: { rarity_slot: { rarity, slot: randomSlot() } },
-        select: { cardId: true },
-      });
-      id = slot?.cardId ?? null;
-    }
-    // A database without slot rows (pushed, never migrated) still draws.
-    id ??= await randomCardIdWhere(tx, { rarity });
+async function pickTaggedCardId(
+  tx: Tx,
+  rarity: RarityTier,
+  tag: string,
+  slots: number,
+): Promise<string | null> {
+  if (slots > 0) {
+    const sample = Array.from({ length: TAGGED_SAMPLE_SLOTS }, () => randomSlot(slots));
+    const [hit] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT draw_slot."cardId" AS id
+      FROM unnest(${sample}::integer[]) WITH ORDINALITY AS pick(slot, n)
+      JOIN "pack_draw_slots" draw_slot
+        ON draw_slot.rarity = ${rarity}::"Rarity" AND draw_slot.slot = pick.slot
+      JOIN "cards" card ON card.id = draw_slot."cardId"
+      WHERE ${tag} = ANY(card.categories)
+      ORDER BY pick.n
+      LIMIT 1
+    `;
+    if (hit) return hit.id;
   }
-  return id ? tx.card.findUnique({ where: { id }, select: REWARD_SELECT }) : null;
+  return randomCardIdWhere(tx, {
+    rarity,
+    categoryKeys: { has: tag.trim().toLowerCase() },
+    categories: { has: tag },
+  });
+}
+
+/** `count` uniformly random card ids of `rarity`, or null when the tier is empty. */
+async function pickCardIds(
+  tx: Tx,
+  rarity: RarityTier,
+  count: number,
+  slots: number,
+): Promise<string[] | null> {
+  const wanted = Array.from({ length: count }, () => (slots > 0 ? randomSlot(slots) : -1));
+  const rows =
+    slots > 0 && count > 0
+      ? await tx.packDrawSlot.findMany({
+          where: { rarity, slot: { in: [...new Set(wanted)] } },
+          select: { slot: true, cardId: true },
+        })
+      : [];
+  const bySlot = new Map(rows.map((row) => [row.slot, row.cardId]));
+  const ids: string[] = [];
+  for (const slot of wanted) {
+    // A database without slot rows (pushed, never migrated) still draws.
+    const id = bySlot.get(slot) ?? (await randomCardIdWhere(tx, { rarity }));
+    if (!id) return null;
+    ids.push(id);
+  }
+  return ids;
+}
+
+function randomSlot(slots: number): number {
+  return Math.floor(Math.random() * slots);
 }
 
 interface LoadedCopy {
@@ -278,73 +292,109 @@ interface LoadedCopy {
   card: { rarity: RarityTier; categories: string[] };
 }
 
-/** One group's draw + grant inside an open transaction. Never deletes. */
-async function craftGroupReward(
-  tx: Tx,
-  group: LoadedCopy[],
-): Promise<
-  | { ok: true; reward: CraftedReward; inheritedTag: string | null }
-  | { ok: false; reason: 'no_higher_tier' | 'exhausted' }
-> {
-  const fromTier = group[0]?.card.rarity as RarityTier;
-  const toTier = nextCraftTier(fromTier);
-  if (!toTier) return { ok: false, reason: 'no_higher_tier' };
+interface Craft {
+  reward: CraftedReward;
+  inheritedTag: string | null;
+}
 
-  const inheritedTag = sharedCollectionTag(group.map((copy) => copy.card.categories));
+/**
+ * Every group's draw + grant inside an open transaction. Never deletes, and
+ * grants nothing when any group finds the pool empty (null).
+ *
+ * The groups share their reads and their insert: a bulk trade-up of 400
+ * Commons is 100 crafts, and five round trips for each kept the player
+ * waiting for 500 of them.
+ */
+async function craftRewards(tx: Tx, groups: LoadedCopy[][]): Promise<Craft[] | null> {
+  const toTier = nextCraftTier(groups[0]?.[0]?.card.rarity as RarityTier);
+  const userId = groups[0]?.[0]?.userId;
+  if (!toTier || !userId) return null;
 
-  let picked = inheritedTag ? await pickRewardCard(tx, toTier, inheritedTag) : null;
-  const effectiveTag = picked ? inheritedTag : null;
-  picked ??= await pickRewardCard(tx, toTier, null);
-  if (!picked) return { ok: false, reason: 'exhausted' };
-  const variant = rollCardVariant(toTier, Math.random);
-  const userId = group[0]?.userId as string;
-  const owned = await tx.userCard.findFirst({
-    where: { userId, cardId: picked.id },
-    select: { id: true },
+  const counter = await tx.packDrawCounter.findUnique({
+    where: { rarity: toTier },
+    select: { nextSlot: true },
   });
-  await tx.userCard.create({
-    data: {
+  const slots = counter?.nextSlot ?? 0;
+
+  const draws: Array<{ cardId: string | null; tag: string | null }> = [];
+  for (const group of groups) {
+    const tag = sharedCollectionTag(group.map((copy) => copy.card.categories));
+    const cardId = tag ? await pickTaggedCardId(tx, toTier, tag, slots) : null;
+    draws.push({ cardId, tag: cardId ? tag : null });
+  }
+  const untagged = draws.filter((draw) => draw.cardId === null);
+  const picked = await pickCardIds(tx, toTier, untagged.length, slots);
+  if (!picked) return null;
+  untagged.forEach((draw, index) => (draw.cardId = picked[index] as string));
+
+  const cardIds = [...new Set(draws.map((draw) => draw.cardId as string))];
+  const cards = await tx.card.findMany({ where: { id: { in: cardIds } }, select: REWARD_SELECT });
+  const copies = await tx.userCard.findMany({
+    where: { userId, cardId: { in: cardIds } },
+    select: { cardId: true },
+    distinct: ['cardId'],
+  });
+  const cardById = new Map(cards.map((card) => [card.id, card]));
+  const owned = new Set(copies.map((copy) => copy.cardId));
+
+  const crafts: Craft[] = [];
+  for (const draw of draws) {
+    const card = cardById.get(draw.cardId as string);
+    if (!card) return null;
+    const newToCollection = !owned.has(card.id);
+    // The same card drawn twice in one batch is new only the first time.
+    owned.add(card.id);
+    crafts.push({
+      reward: toReward(card, rollCardVariant(toTier, Math.random), newToCollection),
+      inheritedTag: draw.tag,
+    });
+  }
+  await tx.userCard.createMany({
+    data: crafts.map(({ reward }) => ({
       userId,
-      cardId: picked.id,
+      cardId: reward.id,
       isFullArt: false,
-      isShiny: variant.isShiny,
-    },
+      isShiny: reward.variant.isShiny,
+    })),
   });
+  return crafts;
+}
 
+type RewardCard = Omit<
+  CraftedReward,
+  'rarityLabel' | 'raritySlug' | 'power' | 'variant' | 'newToCollection' | 'pageUrl'
+> & { customImageUrl: string | null; pageUrl: string | null };
+
+function toReward(card: RewardCard, variant: CardVariant, newToCollection: boolean): CraftedReward {
   const art = resolveCardImage({
-    wikiTitle: picked.wikiTitle,
-    customImageUrl: picked.customImageUrl,
-    imageUrl: picked.imageUrl,
+    wikiTitle: card.wikiTitle,
+    customImageUrl: card.customImageUrl,
+    imageUrl: card.imageUrl,
   });
-
   return {
-    ok: true,
-    reward: {
-      id: picked.id,
-      wikiTitle: picked.wikiTitle,
-      displayTitle: picked.displayTitle,
-      snippet: picked.snippet,
-      extract: picked.extract,
-      imageUrl: art.url,
-      pageUrl: picked.pageUrl ?? wikipediaArticleUrl(picked.wikiTitle),
-      rarity: picked.rarity,
-      rarityLabel: RARITY_LABELS[picked.rarity],
-      raritySlug: RARITY_SLUGS[picked.rarity],
-      atk: picked.atk,
-      def: picked.def,
-      power: computePower(picked.atk, picked.def, picked.rarity),
-      pageviews: picked.pageviews,
-      categories: picked.categories,
-      variant,
-      newToCollection: !owned,
-    },
-    inheritedTag: effectiveTag,
+    id: card.id,
+    wikiTitle: card.wikiTitle,
+    displayTitle: card.displayTitle,
+    snippet: card.snippet,
+    extract: card.extract,
+    imageUrl: art.url,
+    pageUrl: card.pageUrl ?? wikipediaArticleUrl(card.wikiTitle),
+    rarity: card.rarity,
+    rarityLabel: RARITY_LABELS[card.rarity],
+    raritySlug: RARITY_SLUGS[card.rarity],
+    atk: card.atk,
+    def: card.def,
+    power: computePower(card.atk, card.def, card.rarity),
+    pageviews: card.pageviews,
+    categories: card.categories,
+    variant,
+    newToCollection,
   };
 }
 
 /**
- * The default 5 seconds are too short: hundreds of crafts go one after the other, and a single
- * one can have to count the cards of a wide category.
+ * The default 5 seconds are too short: groups that share a topic draw one after the other, and
+ * a single draw can have to count the cards of a wide category.
  */
 const TRADE_UP_TIME = { timeout: 30_000 };
 
@@ -421,14 +471,12 @@ export async function tradeUp(userId: string, userCardIds: string[]): Promise<Tr
 
       await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
 
-      const crafted = await craftGroupReward(tx, guard.copies);
-      if (!crafted.ok) {
-        // Only pool exhaustion can still land here (the ceiling and the
-        // uniform-tier checks ran before the delete above). Throw rather
-        // than return: a returned value commits the delete above, which
-        // would eat the inputs without paying out.
-        throw new CraftExhausted();
-      }
+      // Only pool exhaustion can still land here (the ceiling and the
+      // uniform-tier checks ran before the delete above). Throw rather
+      // than return: a returned value commits the delete above, which
+      // would eat the inputs without paying out.
+      const crafted = (await craftRewards(tx, [guard.copies]))?.[0];
+      if (!crafted) throw new CraftExhausted();
 
       return {
         kind: 'ok',
@@ -484,14 +532,9 @@ export async function tradeUpBulk(
       await tx.userCard.deleteMany({ where: { id: { in: userCardIds } } });
 
       // Throw rather than return on exhaustion: a returned value would
-      // commit the delete above and eat every group's inputs, including
-      // groups that already crafted successfully in this batch.
-      const crafts: Array<{ reward: CraftedReward; inheritedTag: string | null }> = [];
-      for (const group of groups) {
-        const crafted = await craftGroupReward(tx, group);
-        if (!crafted.ok) throw new CraftExhausted();
-        crafts.push({ reward: crafted.reward, inheritedTag: crafted.inheritedTag });
-      }
+      // commit the delete above and eat every group's inputs.
+      const crafts = await craftRewards(tx, groups);
+      if (!crafts) throw new CraftExhausted();
 
       return { kind: 'ok', crafts, consumedCount: userCardIds.length } as const;
     }, TRADE_UP_TIME);

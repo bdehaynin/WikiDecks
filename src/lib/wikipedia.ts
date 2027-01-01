@@ -508,6 +508,11 @@ function countRequest(kind: string) {
   if (budget?.requestsByKind) budget.requestsByKind[kind] = (budget.requestsByKind[kind] ?? 0) + 1;
 }
 
+/** The "no such article" answer for a request, named after the last part of its path. */
+function notFoundAt(url: string): WikipediaNotFoundError {
+  return new WikipediaNotFoundError(new URL(url).pathname.split('/').pop() ?? url);
+}
+
 async function requestJson(url: string, attempt: number): Promise<unknown> {
   let response: Response;
   countRequest(requestKind(url));
@@ -544,7 +549,7 @@ async function requestJson(url: string, attempt: number): Promise<unknown> {
   if (!response.ok) {
     if (response.status === 429) countRequest('rate-limited');
     if (response.status === 404) {
-      throw new WikipediaNotFoundError(new URL(url).pathname.split('/').pop() ?? url);
+      throw notFoundAt(url);
     }
     if (isRetryableStatus(response.status) && attempt < config.maxRetries) {
       await sleep(retryAfterMs(response.headers.get('retry-after'), attempt));
@@ -575,7 +580,9 @@ async function fetchJson<T>(
 ): Promise<T> {
   const cacheEnabled = options.cache ?? true;
   if (cacheEnabled) {
-    const cached = cacheGet<T>(url);
+    const cached = cacheGet<T | null>(url);
+    // `null` is a remembered 404 (see below): answer it as the 404 it was, never as data.
+    if (cached === null) throw notFoundAt(url);
     if (cached !== undefined) return cached;
   }
 

@@ -162,6 +162,8 @@ export function freePackEmail(packs: number): NoticeContent {
 export const FREE_PACK_AWAY_MS = 20 * HOUR_MS;
 /** Players away longer than this are no longer reminded. */
 export const FREE_PACK_MAX_AWAY_MS = 30 * DAY_MS;
+/** Two reminders closer than this are for the same evening; the next evening's run is a day away. */
+const SAME_EVENING_MS = 16 * HOUR_MS;
 /** Players read at a time. */
 const BATCH = 200;
 /** Players pushed to at the same time. One after the other, 1,500 filled the job's 5 minutes. */
@@ -362,14 +364,18 @@ export async function sendFreePackReminders(
   }
 }
 
-/** Those among these players who already got tonight's streak reminder. */
+/**
+ * Those among these players who already got a streak reminder this evening. By the hours since, not
+ * by the UTC day: an evening in the Americas goes on past midnight UTC, so the 20:00 run's streak
+ * reminder was followed by the 01:00 run's free packs.
+ */
 async function remindedOfStreak(players: { id: string }[], now: Date): Promise<Set<string>> {
   if (players.length === 0) return new Set();
   const rows = await prisma.emailNotice.findMany({
     where: {
       userId: { in: players.map((user) => user.id) },
       kind: 'STREAK',
-      refId: utcDayStart(now).toISOString().slice(0, 10),
+      createdAt: { gt: new Date(now.getTime() - SAME_EVENING_MS) },
     },
     select: { userId: true },
   });

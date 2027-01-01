@@ -175,6 +175,15 @@ function lastMinute(expiresAt: string, now: number): boolean {
   return ms > 0 && ms < 60_000;
 }
 
+/**
+ * The seller's copy, for the card's window: locked in the lot, so it never carries the star. Once
+ * the lot is over the copy is sold or free again, and the window must not call it "up for auction".
+ */
+export function listedCopy(lot: Pick<AuctionListing, 'isSeller' | 'status' | 'userCardId'>) {
+  if (!lot.isSeller || lot.status !== 'ACTIVE') return null;
+  return { userCardId: lot.userCardId, inAuction: true, isFavorite: false };
+}
+
 /** What the bid form gives way to at the close: who got the card, and what is next. */
 function LotEnded({ auction, onBack }: { auction: AuctionListing; onBack: () => void }) {
   const settled = auction.status !== 'ACTIVE';
@@ -1214,13 +1223,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
       {details ? (
         <CardDetailsModal
           card={toDisplayCardFromAuctionCard(details.card)}
-          // Listings predate the favorite lock and never carry the star:
-          // escrow (`inAuction`) already gates these rows.
-          owner={
-            details.isSeller
-              ? { userCardId: details.userCardId, inAuction: true, isFavorite: false }
-              : null
-          }
+          owner={listedCopy(details)}
           auctionId={details.id}
           isPro={isPro}
           notify={notify}
@@ -2564,12 +2567,7 @@ function AuctionPage({
       {detailsOpen ? (
         <CardDetailsModal
           card={toDisplayCardFromAuctionCard(auction.card)}
-          // Same owner rule as the grid's details: a seller's copy is locked in the lot.
-          owner={
-            auction.isSeller
-              ? { userCardId: auction.userCardId, inAuction: true, isFavorite: false }
-              : null
-          }
+          owner={listedCopy(auction)}
           isPro={isPro}
           notify={notify}
           onClose={() => setDetailsOpen(false)}

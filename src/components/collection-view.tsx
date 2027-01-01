@@ -208,16 +208,25 @@ export function CollectionView() {
     tagFilter.length === 0 &&
     !category;
   const loadedPlain = useRef(false);
+  /**
+   * How many cards the player had when the totals, tags and sets on screen were read; null
+   * when they must be read. A filter or a page changes none of them, so only the first read
+   * and the ones after a change to the cards ask for them.
+   */
+  const menusReadAt = useRef<number | null>(null);
 
   const load = useCallback(
-    async (nextOffset = 0, withStats = nextOffset === 0) => {
+    async (nextOffset = 0, withMenus = menusReadAt.current === null) => {
       if (!isSignedIn) {
+        menusReadAt.current = null;
         setData(null);
         return;
       }
 
       const id = ++requestId.current;
       const taps = starTaps.current;
+      // Until this answer shows: a filter changed meanwhile drops it, and must ask again.
+      if (withMenus) menusReadAt.current = null;
       setIsLoading(true);
       setError(null);
 
@@ -231,7 +240,8 @@ export function CollectionView() {
           shinyOnly,
           tags: tagFilter.filter((entry) => entry !== UNTAGGED),
           untagged: tagFilter.includes(UNTAGGED),
-          stats: withStats,
+          stats: withMenus,
+          facets: withMenus,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
           piles: true,
@@ -243,13 +253,25 @@ export function CollectionView() {
         const matching = payload.pileTotal ?? payload.totalCount;
         if (payload.cards.length === 0 && nextOffset > 0 && matching > 0) {
           // The last cards of the last page are gone: show the page before.
-          void load(Math.floor((matching - 1) / PAGE_LIMIT) * PAGE_LIMIT, withStats);
+          void load(Math.floor((matching - 1) / PAGE_LIMIT) * PAGE_LIMIT, withMenus);
           return;
         }
 
         loadedPlain.current = plain;
-        // Each page replaces the grid; retain summary statistics on later pages.
-        setData((current) => ({ ...payload, stats: payload.stats ?? current?.stats }));
+        // Cards came or went elsewhere (a sale, a pack in another tab): read them again next time.
+        menusReadAt.current =
+          withMenus || payload.totalCount === menusReadAt.current ? payload.totalCount : null;
+        setData((current) =>
+          withMenus || !current
+            ? payload
+            : {
+                ...payload,
+                stats: current.stats,
+                userTags: current.userTags,
+                userCollections: current.userCollections,
+                userCollectionCounts: current.userCollectionCounts,
+              },
+        );
         setPageIndex(Math.floor(nextOffset / PAGE_LIMIT));
         setSessionExpired(false);
         // Keep the navbar balance in step with what the server just reported.
@@ -257,12 +279,13 @@ export function CollectionView() {
         // A star tapped meanwhile is missing from this answer.
         if (taps !== starTaps.current) {
           if (starsSaving.current > 0) starsStale.current = true;
-          else void load(nextOffset, withStats);
+          else void load(nextOffset, withMenus);
         }
       } catch (cause) {
         if (id !== requestId.current) return;
         // A lapsed session is a normal state, not an error banner.
         if (cause instanceof ApiError && cause.status === 401) {
+          menusReadAt.current = null;
           setData(null);
           setSessionExpired(true);
           return;
@@ -290,7 +313,7 @@ export function CollectionView() {
   // Back on the page that was left, read again: its cards may have moved since.
   const keptPage = useRef(kept?.data ? kept.pageIndex : 0);
   useEffect(() => {
-    void load(keptPage.current * PAGE_LIMIT, true);
+    void load(keptPage.current * PAGE_LIMIT);
     keptPage.current = 0;
   }, [load]);
 
@@ -559,6 +582,7 @@ export function CollectionView() {
         categoryText: category?.kind === 'contains' ? category.value : null,
         limit: BULK_LIMIT,
         offset: 0,
+        facets: false,
       });
       for (const card of payload.cards) seenCopies.current.set(card.userCardId, card);
       setSelectedIds(new Set(selectable(payload.cards)));

@@ -198,19 +198,19 @@ function rowToDisplayCard(row: {
 // Database availability
 // ---------------------------------------------------------------------------
 
-let dbAvailability: { checkedAt: number; available: boolean } | null = null;
+let dbAvailability: { until: number; available: boolean } | null = null;
 
+const AVAILABLE_KEPT_MS = 60_000;
 /**
- * Probe the database once and remember the answer for a minute.
- *
- * A failing `prisma` call takes as long as the TCP connect timeout, so this
- * must not run on every request.
+ * A failed call takes as long as the TCP connect timeout, so the next requests do not each wait
+ * for one. Short, because a missed answer is mostly one dropped connection: kept for a minute, it
+ * refused every pack of that minute, the "try again" ones too.
  */
+const UNAVAILABLE_KEPT_MS = 3_000;
+
+/** Probe the database once and remember the answer for a while. */
 async function isDatabaseAvailable(): Promise<boolean> {
-  const now = Date.now();
-  if (dbAvailability && now - dbAvailability.checkedAt < 60_000) {
-    return dbAvailability.available;
-  }
+  if (dbAvailability && Date.now() < dbAvailability.until) return dbAvailability.available;
 
   let available = false;
   if (process.env.DATABASE_URL) {
@@ -222,7 +222,8 @@ async function isDatabaseAvailable(): Promise<boolean> {
     }
   }
 
-  dbAvailability = { checkedAt: now, available };
+  const kept = available ? AVAILABLE_KEPT_MS : UNAVAILABLE_KEPT_MS;
+  dbAvailability = { until: Date.now() + kept, available };
   return available;
 }
 
@@ -439,6 +440,16 @@ export async function getPackDrawPool(options: {
     };
   }
 
+  // The live sample is for a copy of the code without a database. Its cards cannot be given to a
+  // player, and it costs 32 requests to Wikipedia.
+  if (process.env.DATABASE_URL) {
+    return {
+      cards: [],
+      source: 'catalogue',
+      totalCount: 0,
+      notice: 'The database did not answer.',
+    };
+  }
   return getCatalogueCards(200);
 }
 

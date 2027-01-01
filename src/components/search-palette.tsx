@@ -27,6 +27,7 @@ import {
 import { matchNames } from '@/lib/search-rank';
 import { formatCount } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { useBackToClose } from './use-back-to-close';
@@ -61,6 +62,8 @@ export function SearchPalette() {
   /** The text the suggestions on screen answer. */
   const [answered, setAnswered] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  /** Every set at once, whatever is typed: read once each time the search opens. */
+  const allSets = useRef<ReturnType<typeof listCollectionSets> | null>(null);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -99,6 +102,7 @@ export function SearchPalette() {
     if (!open) {
       setQuery('');
       setActive(0);
+      allSets.current = null;
       return;
     }
     const opener = document.activeElement;
@@ -120,23 +124,35 @@ export function SearchPalette() {
     let cancelled = false;
     setIsSearching(true);
     setActive(0);
+    const reading = (allSets.current ??= listCollectionSets());
+    reading.catch(() => {
+      // The next word typed asks again.
+      if (allSets.current === reading) allSets.current = null;
+    });
     void Promise.allSettled([
       searchPlayers(debounced),
       getCatalogue({ q: debounced, sort: 'best', limit: MAX_PER_SECTION, suggest: false }),
-      listCollectionSets(),
+      reading,
     ]).then(([players, catalogue, sets]) => {
       if (cancelled) return;
-      if (players.status === 'fulfilled')
-        setPeople(players.value.players.slice(0, MAX_PER_SECTION));
-      if (catalogue.status === 'fulfilled')
-        setCards(catalogue.value.cards.slice(0, MAX_PER_SECTION));
-      if (sets.status === 'fulfilled') {
-        setCollections(
-          matchNames(sets.value.sets, debounced, (entry) => entry.category)
-            .slice(0, MAX_PER_SECTION)
-            .map((entry) => ({ category: entry.category, owned: entry.owned, total: entry.total })),
-        );
-      }
+      // A part that failed shows nothing: Enter would open an answer to the previous search.
+      setPeople(
+        players.status === 'fulfilled' ? players.value.players.slice(0, MAX_PER_SECTION) : [],
+      );
+      setCards(
+        catalogue.status === 'fulfilled' ? catalogue.value.cards.slice(0, MAX_PER_SECTION) : [],
+      );
+      setCollections(
+        sets.status === 'fulfilled'
+          ? matchNames(sets.value.sets, debounced, (entry) => entry.category)
+              .slice(0, MAX_PER_SECTION)
+              .map((entry) => ({
+                category: entry.category,
+                owned: entry.owned,
+                total: entry.total,
+              }))
+          : [],
+      );
       setAnswered(debounced);
       setIsSearching(false);
     });
@@ -194,6 +210,7 @@ export function SearchPalette() {
   );
 
   function onInputKey(event: React.KeyboardEvent) {
+    if (isComposing(event)) return;
     if (event.key === 'Escape') {
       setOpen(false);
       return;

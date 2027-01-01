@@ -10,7 +10,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MarketplaceView } from './marketplace-view';
+import { listedCopy, MarketplaceView } from './marketplace-view';
 import { PLAYER_AUCTION_SALE_EVENT } from './player-provider';
 
 vi.mock('next-auth/react', () => ({
@@ -228,6 +228,14 @@ describe('MarketplaceView tabs', () => {
     expect(screen.getByRole('tab', { name: /my bids \(0\)/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /won \(0\)/i })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /history \(0\)/i })).toBeTruthy();
+  });
+
+  it('calls a copy "up for auction" only while its lot is open', () => {
+    const lot = { isSeller: true, userCardId: 'copy-1' };
+    expect(listedCopy({ ...lot, status: 'ACTIVE' })).toMatchObject({ inAuction: true });
+    expect(listedCopy({ ...lot, status: 'EXPIRED' })).toBeNull();
+    expect(listedCopy({ ...lot, status: 'COMPLETED' })).toBeNull();
+    expect(listedCopy({ ...lot, isSeller: false, status: 'ACTIVE' })).toBeNull();
   });
 
   it('drops the redundant listings checkbox from the toolbar', async () => {

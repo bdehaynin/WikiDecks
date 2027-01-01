@@ -197,16 +197,80 @@ export async function hasOpenedTheme(userId: string, slug: string): Promise<bool
   return purchase !== null;
 }
 
-/** Distinct cards of the theme's list the player owns at least one copy of. */
-export async function rotatingThemeOwnedCount(userId: string, slug: string): Promise<number> {
-  const rows = await prisma.$queryRaw<Array<{ owned: number }>>`
-    SELECT COUNT(DISTINCT member."card_id")::int AS owned
-    FROM "rotating_theme_cards" AS member
-    JOIN "cards" AS card ON card."id" = member."card_id"
-    JOIN "user_cards" AS copy ON copy."cardId" = member."card_id" AND copy."userId" = ${userId}
-    WHERE member."theme_slug" = ${slug} AND NOT card."isSensitive"
-  `;
-  return Number(rows[0]?.owned ?? 0);
+export interface ThemeProgress {
+  /** Distinct cards of the theme's list the player owns at least one copy of. */
+  owned: number;
+  /** As `superRareDryPacks`. */
+  dryPacks: number;
+  /** As `hasOpenedTheme`. */
+  opened: boolean;
+}
+
+/**
+ * One player's progress on several themes, in two queries however many there
+ * are: the pack page asks for every theme on sale each time it opens.
+ */
+export async function themeProgress(
+  userId: string,
+  slugs: readonly string[],
+): Promise<Map<string, ThemeProgress>> {
+  const progress = new Map<string, ThemeProgress>(
+    slugs.map((slug) => [slug, { owned: 0, dryPacks: 0, opened: false }]),
+  );
+  if (slugs.length === 0) return progress;
+  const packIds = slugs.map(themedPackId);
+
+  const [ownedRows, packRows] = await Promise.all([
+    // The player's cards are matched to the themes first and apart (MATERIALIZED): left to
+    // itself Postgres may read every card the player owns from the big `cards` table before.
+    prisma.$queryRaw<Array<{ slug: string; owned: number }>>`
+      WITH held AS MATERIALIZED (
+        SELECT DISTINCT member."theme_slug", member."card_id"
+        FROM "user_cards" AS copy
+        JOIN "rotating_theme_cards" AS member
+          ON member."card_id" = copy."cardId" AND member."theme_slug" = ANY(${slugs}::text[])
+        WHERE copy."userId" = ${userId}
+      )
+      SELECT held."theme_slug" AS slug, COUNT(*)::int AS owned
+      FROM held
+      JOIN "cards" AS card ON card."id" = held."card_id"
+      WHERE NOT card."isSensitive"
+      GROUP BY held."theme_slug"
+    `,
+    prisma.$queryRaw<Array<{ packId: string; dry: number }>>`
+      WITH bought AS (
+        SELECT purchase."packId", purchase."createdAt", EXISTS (
+          SELECT 1
+          FROM "pack_purchase_cards" AS slot
+          JOIN "cards" AS card ON card."id" = slot."cardId"
+          WHERE slot."purchaseId" = purchase."id"
+            AND card."rarity" IN ('SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY')
+        ) AS lucky
+        FROM "pack_purchases" AS purchase
+        WHERE purchase."userId" = ${userId} AND purchase."packId" = ANY(${packIds}::text[])
+      ), last_lucky AS (
+        SELECT "packId", MAX("createdAt") AS at FROM bought WHERE lucky GROUP BY "packId"
+      )
+      SELECT bought."packId" AS "packId",
+        (COUNT(*) FILTER (
+          WHERE last_lucky.at IS NULL OR bought."createdAt" > last_lucky.at
+        ))::int AS dry
+      FROM bought LEFT JOIN last_lucky ON last_lucky."packId" = bought."packId"
+      GROUP BY bought."packId"
+    `,
+  ]);
+
+  for (const row of ownedRows) {
+    const entry = progress.get(row.slug);
+    if (entry) entry.owned = Number(row.owned);
+  }
+  const packs = new Map(packRows.map((row) => [row.packId, Number(row.dry)]));
+  for (const [slug, entry] of progress) {
+    const dry = packs.get(themedPackId(slug));
+    entry.opened = dry !== undefined;
+    entry.dryPacks = dry ?? 0;
+  }
+  return progress;
 }
 
 export interface HeadlineCard {

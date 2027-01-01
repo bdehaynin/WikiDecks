@@ -18,8 +18,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { messageLimiter } from '@/lib/server/shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
-import { blockBetween } from '@/lib/server/blocks';
-import { contactAllowed } from '@/lib/server/social';
+import { contactAllowed, contactWith } from '@/lib/server/social';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -31,16 +30,9 @@ function fail(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
-async function guard(
-  userId: string,
-  otherId: string,
-): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
-  if (!otherId) return { ok: false, status: 400, message: 'with/receiverId is required.' };
-  if (otherId === userId)
-    return { ok: false, status: 400, message: 'You cannot message yourself.' };
-  const other = await prisma.user.findUnique({ where: { id: otherId }, select: { id: true } });
-  if (!other) return { ok: false, status: 404, message: 'Player not found.' };
-  return { ok: true };
+function badPartner(userId: string, otherId: string): string | null {
+  if (!otherId) return 'with/receiverId is required.';
+  return otherId === userId ? 'You cannot message yourself.' : null;
 }
 
 export async function GET(request: Request) {
@@ -59,10 +51,14 @@ export async function GET(request: Request) {
     before = stamp;
   }
 
-  const allowed = await guard(userId, otherId);
-  if (!allowed.ok) return fail(allowed.message, allowed.status);
+  const bad = badPartner(userId, otherId);
+  if (bad) return fail(bad, 400);
 
+  // An open chat asks for this every few seconds, so it reads each thing once.
   try {
+    const contact = await contactWith(userId, otherId);
+    const sendable = contact.message;
+    if (!sendable.ok && sendable.status === 404) return fail(sendable.message, 404);
     const rows = await prisma.directMessage.findMany({
       where: {
         OR: [
@@ -75,20 +71,24 @@ export async function GET(request: Request) {
       take: MESSAGE_LIMIT,
     });
 
-    // Reading the thread receipts the other side's messages.
-    await prisma.directMessage.updateMany({
-      where: { senderId: otherId, receiverId: userId, readAt: null },
-      data: { readAt: new Date() },
-    });
-
-    const [sendable, block] = await Promise.all([
-      contactAllowed(userId, otherId, 'message'),
-      blockBetween(userId, otherId),
-    ]);
+    // Reading the thread receipts the other side's messages: the ones shown here and older.
+    // One that lands during this read stays unread until it is shown.
+    const newest = rows[0];
+    if (newest && rows.some((row) => row.senderId === otherId && row.readAt === null)) {
+      await prisma.directMessage.updateMany({
+        where: {
+          senderId: otherId,
+          receiverId: userId,
+          readAt: null,
+          createdAt: { lte: newest.createdAt },
+        },
+        data: { readAt: new Date() },
+      });
+    }
 
     return NextResponse.json({
       canSend: sendable.ok,
-      blocked: block === 'mine',
+      blocked: contact.blocked,
       closedReason: sendable.ok ? null : sendable.message,
       messages: [...rows].reverse().map((row) => ({
         id: row.id,
@@ -128,8 +128,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const allowed = await guard(userId, receiverId);
-  if (!allowed.ok) return fail(allowed.message, allowed.status);
+  const bad = badPartner(userId, receiverId);
+  if (bad) return fail(bad, 400);
   const permitted = await contactAllowed(userId, receiverId, 'message');
   if (!permitted.ok) return fail(permitted.message, permitted.status);
 

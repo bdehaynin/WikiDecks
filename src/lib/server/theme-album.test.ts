@@ -96,11 +96,17 @@ describe('theme album claims', () => {
     });
   });
 
-  it('lists the steps already claimed', async () => {
+  it('lists the steps already claimed, for several themes at once', async () => {
     mocks.findClaims.mockResolvedValue([
       { category: 'theme-album:volcanoes:25' },
       { category: 'theme-album:volcanoes:10' },
+      { category: 'theme-album:horror:50' },
     ]);
-    expect(await claimedThemeAlbumSteps('me', 'volcanoes')).toEqual([10, 25]);
+    const claimed = await claimedThemeAlbumSteps('me', ['volcanoes', 'horror', 'chess']);
+    expect(claimed.get('volcanoes')).toEqual([10, 25]);
+    expect(claimed.get('horror')).toEqual([50]);
+    expect(claimed.get('chess')).toEqual([]);
+    // One read for every theme on sale, by exact key.
+    expect(mocks.findClaims).toHaveBeenCalledTimes(1);
   });
 });

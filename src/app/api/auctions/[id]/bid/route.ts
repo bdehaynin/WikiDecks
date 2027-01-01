@@ -94,7 +94,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       case 'not_active':
         return fail('That auction is no longer active.', 410, await lotAfterBid(auctionId, userId));
       case 'ended':
-        return fail('That auction has ended. Run settlement to close it.', 410, {
+        return fail('That auction has ended.', 410, {
           code: 'AUCTION_ENDED',
           ...(await lotAfterBid(auctionId, userId)),
         });

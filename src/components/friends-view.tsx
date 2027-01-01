@@ -193,6 +193,14 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
     }
   }
 
+  /** A player found above keeps the right button when the lists below change. */
+  function markResult(playerId: string, relationship: PlayerSearchMatch['relationship']) {
+    setResults(
+      (current) =>
+        current?.map((row) => (row.id === playerId ? { ...row, relationship } : row)) ?? null,
+    );
+  }
+
   async function add(playerId: string, username: string) {
     if (isWorking) return;
     setIsWorking(true);
@@ -215,7 +223,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
 
   const answering = useRef(new Set<string>());
   const [answeringIds, setAnsweringIds] = useState<ReadonlySet<string>>(new Set());
-  async function answer(friendshipId: string, action: 'ACCEPT' | 'REJECT') {
+  async function answer({ friendshipId, userId }: FriendRequestView, action: 'ACCEPT' | 'REJECT') {
     // A second tap does nothing.
     if (answering.current.has(friendshipId)) return;
     answering.current.add(friendshipId);
@@ -225,6 +233,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       notify(action === 'ACCEPT' ? 'Friend added.' : 'Request declined.', 'success');
       // Reading every loaded page again can take seconds: the row leaves now.
       setIncoming((current) => current.filter((row) => row.friendshipId !== friendshipId));
+      markResult(userId, action === 'ACCEPT' ? 'friends' : 'none');
       void refresh();
     } catch (cause) {
       const gone = cause instanceof ApiError && [404, 410].includes(cause.status);
@@ -241,7 +250,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   }
 
   async function removeRelationship(
-    friendshipId: string,
+    { friendshipId, userId }: Pick<FriendView, 'friendshipId' | 'userId'>,
     successMessage: string,
     failureMessage: string,
     { pendingOnly = false } = {},
@@ -250,6 +259,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       await removeFriend(friendshipId, { pendingOnly });
       window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
       notify(successMessage, 'success');
+      markResult(userId, 'none');
       await refresh();
     } catch (cause) {
       const gone = cause instanceof ApiError && cause.status === 404;
@@ -430,7 +440,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       <button
                         type="button"
                         disabled={answeringIds.has(request.friendshipId)}
-                        onClick={() => void answer(request.friendshipId, 'ACCEPT')}
+                        onClick={() => void answer(request, 'ACCEPT')}
                         className="btn-primary tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden />
@@ -439,7 +449,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       <button
                         type="button"
                         disabled={answeringIds.has(request.friendshipId)}
-                        onClick={() => void answer(request.friendshipId, 'REJECT')}
+                        onClick={() => void answer(request, 'REJECT')}
                         className="btn-ghost tap-area relative flex-1 justify-center !px-3 !py-1.5 text-xs sm:flex-none"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden />
@@ -587,7 +597,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                       type="button"
                       onClick={() =>
                         void removeRelationship(
-                          request.friendshipId,
+                          request,
                           'Friend request withdrawn.',
                           'Could not withdraw that request.',
                           { pendingOnly: true },
@@ -622,7 +632,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
           onConfirm={() => {
             setUnfriending(null);
             void removeRelationship(
-              unfriending.friendshipId,
+              unfriending,
               `Unfriended ${unfriending.username}.`,
               'Could not remove that friend.',
             );

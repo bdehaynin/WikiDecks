@@ -369,8 +369,12 @@ function toTradeView(row: TradeRow): TradeView {
     receiverCoins: row.receiverCoins,
     createdAt: row.createdAt.toISOString(),
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
-    offeredCards: row.offeredCards.map((slot) => {
-      const card = slot.userCard.card;
+    offeredCards: row.offeredCards.flatMap((slot) => {
+      // The copies are read just after the offers. One its owner discarded in between has taken
+      // its slot with it, so the list goes on without that card instead of failing whole.
+      const copy = slot.userCard as typeof slot.userCard | null;
+      if (!copy) return [];
+      const card = copy.card;
       const art = resolveCardImage({
         wikiTitle: card.wikiTitle,
         customImageUrl: card.customImageUrl,
@@ -393,7 +397,7 @@ function toTradeView(row: TradeRow): TradeView {
           power: computePower(card.atk, card.def, card.rarity),
           pageviews: card.pageviews,
           isSensitive: card.isSensitive,
-          variant: { isFullArt: false, isShiny: slot.userCard.isShiny },
+          variant: { isFullArt: false, isShiny: copy.isShiny },
         },
       };
     }),

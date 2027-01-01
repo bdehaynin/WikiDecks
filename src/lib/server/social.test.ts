@@ -68,4 +68,13 @@ describe('friendsOf', () => {
       expect.objectContaining({ cursor: { id: 'friend-49' }, skip: 1 }),
     );
   });
+
+  it('lists the other friends when one of them deletes their account meanwhile', async () => {
+    const gone = { ...friendship(1), addressee: null };
+    mocks.findMany.mockResolvedValue([friendship(0), gone, friendship(2)]);
+
+    const page = await friendsOf('self');
+
+    expect(page.friends.map((friend) => friend.username)).toEqual(['Friend 0', 'Friend 2']);
+  });
 });

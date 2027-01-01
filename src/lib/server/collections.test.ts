@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import { COLLECTION_SET_REWARDS_BY_NAME } from '@/lib/collection-set-rewards';
-import { claimCategoryReward, getCollectionSetCards, getCollectionSets } from './collections';
+import {
+  claimCategoryReward,
+  getCollectionSetCards,
+  getCollectionSets,
+  SET_CARD_PAGE_SIZE,
+} from './collections';
 
 vi.mock('./scoped-search', () => ({ searchWithin: vi.fn(async () => ['Card 3', 'Card 0']) }));
 vi.mock('server-only', () => ({}));
@@ -204,7 +209,7 @@ describe('collection set browsing', () => {
 
   it('pages card details with a server cap, deterministic keyset and bounded ownership lookup', async () => {
     mockedQueryRaw.mockResolvedValue(
-      Array.from({ length: 61 }, (_, index) => ({
+      Array.from({ length: SET_CARD_PAGE_SIZE + 1 }, (_, index) => ({
         id: `card-${index}`,
         pageId: index + 1,
         displayTitle: `Card ${index}`,
@@ -227,7 +232,7 @@ describe('collection set browsing', () => {
       cursor,
     });
 
-    expect(result.cards).toHaveLength(60);
+    expect(result.cards).toHaveLength(SET_CARD_PAGE_SIZE);
     expect(result.cards[0]?.owned).toBe(true);
     expect(result.nextCursor).toBeTruthy();
     const query = String(mockedQueryRaw.mock.calls[0]?.[0]);

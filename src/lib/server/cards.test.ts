@@ -111,3 +111,32 @@ describe('uniform indexed pack draw pool', () => {
     expect(arrays[0]).toEqual(packDrawSlots('pack-seed', 'COMMON', 100, 15));
   });
 });
+
+describe('when the database does not answer', () => {
+  it('gives no cards, and asks again a few seconds later', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const fresh = await import('./cards');
+      const live = vi.mocked((await import('@/lib/wikipedia')).getCardProfiles);
+      const query = vi.mocked((await import('@/lib/prisma')).prisma.$queryRaw);
+      query.mockReset();
+      query.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+      const draw = () => fresh.getPackDrawPool({ seed: 'pack-seed', maxCards: 5 });
+
+      const refused = await draw();
+      expect(refused.source).toBe('catalogue');
+      expect(refused.cards).toEqual([]);
+      expect(live).not.toHaveBeenCalled();
+      // The requests that come right behind do not each wait for a connection.
+      await draw();
+      expect(query).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(3_000);
+      query.mockResolvedValue([] as never);
+      expect((await draw()).source).toBe('database');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

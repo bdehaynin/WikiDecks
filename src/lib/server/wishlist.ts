@@ -14,6 +14,7 @@ import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
 import { inFoundOrder, searchWithin } from './scoped-search';
+import { retryOnConflict } from './transaction-errors';
 
 export interface WishlistCardView {
   cardId: string;
@@ -186,12 +187,17 @@ export async function addWishlist(
     select: { wikiTitle: true },
   });
   if (!card) return { ok: false, reason: 'UNKNOWN_CARD' };
-  const row = await prisma.profileWishlist.upsert({
-    where: { userId_wikiTitle: { userId, wikiTitle: card.wikiTitle } },
-    create: { userId, cardId, wikiTitle: card.wikiTitle },
-    update: { cardId },
-    include: { card: { select: VIEW_SELECT } },
-  });
+  // Two taps at once race to add the row, or one removes it under the other: ask again.
+  const row = await retryOnConflict(
+    () =>
+      prisma.profileWishlist.upsert({
+        where: { userId_wikiTitle: { userId, wikiTitle: card.wikiTitle } },
+        create: { userId, cardId, wikiTitle: card.wikiTitle },
+        update: { cardId },
+        include: { card: { select: VIEW_SELECT } },
+      }),
+    { uniqueRace: true },
+  );
   return { ok: true, card: toView(row) };
 }
 

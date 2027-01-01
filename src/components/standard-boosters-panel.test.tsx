@@ -22,6 +22,14 @@ vi.mock('./player-provider', () => ({
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 
 vi.mock('@/lib/api-client', () => ({
+  ApiError: class extends Error {
+    constructor(
+      readonly status: number,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
   getBoosters: vi.fn(),
@@ -29,7 +37,7 @@ vi.mock('@/lib/api-client', () => ({
   startCheckout: vi.fn(),
 }));
 
-import { getBoosters, startCheckout } from '@/lib/api-client';
+import { ApiError, getBoosters, startCheckout } from '@/lib/api-client';
 
 const mockedBoosters = vi.mocked(getBoosters);
 const mockedCheckout = vi.mocked(startCheckout);
@@ -88,6 +96,45 @@ describe('StandardBoostersPanel countdown', () => {
     });
     expect(stageText()).toMatch(/10\s*\/\s*10/);
     expect(mockedBoosters).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the packs on screen when a refill read fails, and asks again', async () => {
+    mockedBoosters
+      .mockResolvedValueOnce(stock(8, 2000))
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockResolvedValue(stock(9, 600_000));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(mockedBoosters).toHaveBeenCalledTimes(2);
+    expect(stageText()).toMatch(/8\s*\/\s*10/);
+    expect(screen.queryByText(/couldn.t check your packs/i)).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(16_000);
+    });
+    expect(mockedBoosters).toHaveBeenCalledTimes(3);
+    expect(stageText()).toMatch(/9\s*\/\s*10/);
+  });
+
+  it('says so when the packs were never read, or the player is signed out', async () => {
+    mockedBoosters.mockRejectedValueOnce(new Error('Failed to fetch'));
+    const { unmount } = render(<StandardBoostersPanel />);
+    await act(async () => {});
+    expect(screen.getByText(/couldn.t check your packs/i)).toBeTruthy();
+    unmount();
+
+    mockedBoosters
+      .mockResolvedValueOnce(stock(8, 2000))
+      .mockRejectedValue(new ApiError(401, 'Sign in first.', null));
+    render(<StandardBoostersPanel />);
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByText(/couldn.t check your packs/i)).toBeTruthy();
   });
 
   it('never polls at the cap', async () => {

@@ -154,11 +154,79 @@ describe('SearchPalette', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('leaves the Enter and Escape of a word still being typed to the keyboard', async () => {
+    openPalette();
+    const field = screen.getByRole('combobox');
+    fireEvent.change(field, { target: { value: '東京' } });
+    expect(await screen.findByText(/no matches for/i)).toBeTruthy();
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    // Safari's own way of saying it.
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    expect(pushed).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(pushed).toEqual([`/catalog?q=${encodeURIComponent('東京')}`]);
+  });
+
+  it('reads the sets once while it is open, and again the next time', async () => {
+    openPalette();
+    for (const word of ['zzz-one', 'zzz-two']) {
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: word } });
+      expect(await screen.findByText(`No matches for “${word}”.`)).toBeTruthy();
+    }
+    expect(mockedCatalogue).toHaveBeenCalledTimes(2);
+    expect(mockedSets).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    act(() => {
+      window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT));
+    });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-three' } });
+    expect(await screen.findByText('No matches for “zzz-three”.')).toBeTruthy();
+    expect(mockedSets).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for the sets again after a read that failed', async () => {
+    mockedSets.mockRejectedValueOnce(new Error('offline'));
+    openPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-one' } });
+    expect(await screen.findByText('No matches for “zzz-one”.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-two' } });
+    expect(await screen.findByText('No matches for “zzz-two”.')).toBeTruthy();
+    expect(mockedSets).toHaveBeenCalledTimes(2);
+  });
+
   it('reports empty results and closes on Escape', async () => {
     openPalette();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzz-no-match' } });
     expect(await screen.findByText(/no matches for/i)).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('drops the answers to the previous search when the next one fails', async () => {
+    mockedPlayers.mockResolvedValueOnce({
+      players: [
+        {
+          id: 'u-alice',
+          username: 'Alice',
+          avatar: null,
+          avatarCard: null,
+          cards: 41,
+          relationship: 'none',
+        },
+      ],
+    });
+    openPalette();
+    const field = screen.getByRole('combobox');
+    fireEvent.change(field, { target: { value: 'ali' } });
+    expect(await screen.findByText('Alice')).toBeTruthy();
+
+    mockedPlayers.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.change(field, { target: { value: 'volcano' } });
+    expect(await screen.findByText(/no matches for/i)).toBeTruthy();
+    // Enter opens what was typed, not the player found before.
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(pushed).toEqual(['/catalog?q=volcano']);
   });
 });

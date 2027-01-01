@@ -141,7 +141,7 @@ export interface CardDetailsOwner {
 
 export function CardDetailsModal({
   card,
-  owner,
+  owner: givenOwner,
   auctionId = null,
   isPro,
   onClose,
@@ -180,6 +180,12 @@ export function CardDetailsModal({
   marketSearchHref?: string | null;
 }) {
   const { data: session, status: sessionStatus } = useSession();
+  // A copy sold since (a past sale opens this window too) has no star, tags or actions left.
+  const [lostCopyId, setLostCopyId] = useState<string | null>(null);
+  const givenCopyId = givenOwner?.userCardId ?? card.userCardId;
+  const copyIsLost = givenCopyId !== undefined && givenCopyId === lostCopyId;
+  const owner = copyIsLost ? null : givenOwner;
+  const tagCopyId = copyIsLost ? undefined : givenCopyId;
   const [tab, setTab] = useState<'details' | 'market'>('details');
   const [wishlist, setWishlist] = useState<WishlistEntry[]>(() =>
     typeof window === 'undefined'
@@ -228,7 +234,6 @@ export function CardDetailsModal({
   const [newTag, setNewTag] = useState('');
   const [tagPending, setTagPending] = useState(false);
   const [tagError, setTagError] = useState<string | null>(null);
-  const tagCopyId = owner?.userCardId ?? card.userCardId;
   const [tagLoading, setTagLoading] = useState(false);
   const [tagReadFailed, setTagReadFailed] = useState(false);
   const [tagReadAttempt, setTagReadAttempt] = useState(0);
@@ -246,8 +251,10 @@ export function CardDetailsModal({
       .then((result) => {
         if (!cancelled) setTags(result.tags);
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((cause) => {
+        if (cancelled) return;
+        if (cause instanceof ApiError && cause.status === 404) setLostCopyId(tagCopyId);
+        else {
           setTagReadFailed(true);
           setTagError('Could not load existing tags. Retry before editing.');
         }
@@ -633,7 +640,7 @@ export function CardDetailsModal({
                   card={{
                     ...card,
                     extract: excerpt ?? card.extract,
-                    userCardId: owner?.userCardId ?? card.userCardId,
+                    userCardId: tagCopyId,
                     isFavorite: favorite,
                   }}
                   action={null}
@@ -662,9 +669,9 @@ export function CardDetailsModal({
                   </h2>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 md:pr-10">
-                  {owner || card.userCardId ? (
+                  {tagCopyId ? (
                     <CardFavoriteButton
-                      userCardId={owner?.userCardId ?? card.userCardId!}
+                      userCardId={tagCopyId}
                       title={card.displayTitle}
                       isFavorite={favorite}
                       variant="pill"

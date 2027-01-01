@@ -71,6 +71,7 @@ import { afterResponse } from '@/lib/server/after-response';
 import { linkedTitles } from '@/lib/server/linked-cards';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
+import { withRelated } from '@/lib/server/with-related';
 import { botsEnabledFlag } from '@/lib/bots';
 import { lockPlayerPair } from '@/lib/server/blocks';
 import { contactAllowed } from '@/lib/server/social';
@@ -359,8 +360,8 @@ export async function battleHub(userId: string) {
       orderBy: { updatedAt: 'desc' },
       take: 20,
     }),
-    prisma.$transaction((tx) => quota(tx, userId, 'battle')),
-    prisma.$transaction((tx) => quota(tx, userId, 'party')),
+    quota(prisma, userId, 'battle'),
+    quota(prisma, userId, 'party'),
     ladderStanding(userId, now).catch((error: unknown) => {
       console.error('[battles] ladder standing failed:', error);
       return null;
@@ -398,10 +399,10 @@ export async function battleHub(userId: string) {
   // anyone attacked counts for nobody, so the history says so instead of showing a plain draw.
   const countedOf = new Map(winners.map((row) => [row.id, row.counted]));
   return {
-    battles: battles.map((b) => {
+    battles: withRelated(battles, 'challenger', 'opponent').map((b) => {
       const running = liveOf.get(b.id);
       const state = turns.get(b.id);
-      const rival = running?.challenger.id === userId ? running.opponent : running?.challenger;
+      const rival = running?.challenger?.id === userId ? running.opponent : running?.challenger;
       return {
         id: b.id,
         status: b.status,
@@ -480,12 +481,13 @@ const DECK_CHECK_SAMPLE = 40;
  * would wait in deck selection until its clock ran out.
  */
 export async function canBuildBattleDeck(tx: Tx, userId: string): Promise<boolean> {
-  const copies = await tx.userCard.findMany({
-    where: { userId, inAuction: false },
-    distinct: ['cardId'],
-    take: DECK_CHECK_SAMPLE,
-    select: { id: true, cardId: true },
-  });
+  // Prisma's own `distinct` reads every copy and sorts them out afterwards, here in memory.
+  const copies = await tx.$queryRaw<Array<{ id: string; cardId: string }>>`
+    SELECT DISTINCT ON ("cardId") id, "cardId" FROM user_cards
+    WHERE "userId" = ${userId} AND NOT "inAuction"
+    ORDER BY "cardId", id
+    LIMIT ${DECK_CHECK_SAMPLE}
+  `;
   if (copies.length < BATTLE_DECK_CARDS) return false;
   const locked = new Set(
     (
@@ -978,12 +980,88 @@ export type BattleAction =
   | { action: 'submit_attack' | 'open_question'; cardId: string }
   | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number };
 
+/** What one of its two players is sent of a battle. */
+async function battleView(
+  tx: Pick<Tx, '$queryRaw' | 'user' | 'card'>,
+  id: string,
+  viewerId: string,
+  battle: {
+    status: string;
+    state: BattleState;
+    deadline: Date;
+    rating: BattleRatingResult | null;
+    now: number;
+  },
+): Promise<BattleView> {
+  const { status, state, deadline, rating, now } = battle;
+  const past = status === 'completed' ? await winsBetween(tx, state.players) : [];
+  const wins = state.players.map((p) => past.find((row) => row.winnerId === p.id)?.wins ?? 0);
+  const publicState = publicBattle(
+    state,
+    status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
+  );
+  await applyContentPreferences(tx, viewerId, [
+    ...publicState.players.flatMap((p) => p.deck),
+    ...publicState.history.map((turn) => turn.card),
+  ]);
+  return {
+    ...publicState,
+    id,
+    status,
+    expiresAt: deadline.toISOString(),
+    headToHead: wins as [number, number],
+    serverTime: now,
+    rating,
+  };
+}
+
+/**
+ * The battle as it stands, or null when its clock has something to settle. A battle left open
+ * asks every two seconds, and nearly always nothing moved: that needs neither a transaction
+ * nor the lock a player's answer would then wait for.
+ */
+async function battleAtRest(id: string, viewerId: string): Promise<BattleView | null> {
+  const battle = await prisma.wikiBattle.findUnique({
+    where: { id },
+    select: {
+      challengerId: true,
+      opponentId: true,
+      status: true,
+      state: true,
+      rating: true,
+      expiresAt: true,
+    },
+  });
+  requireRule(battle, 'Battle not found.', 404);
+  requireRule(
+    [battle.challengerId, battle.opponentId].includes(viewerId),
+    'This battle is private.',
+    403,
+  );
+  const state = battle.state as unknown as BattleState;
+  const now = Date.now();
+  if (battle.expiresAt.getTime() <= now && liveBattle.includes(battle.status)) return null;
+  if (battle.status === 'active' && expireDefense(state, now).changed) return null;
+  await currentNames(prisma, state.players);
+  return battleView(prisma, id, viewerId, {
+    status: battle.status,
+    state,
+    deadline: battle.expiresAt,
+    rating: (battle.rating ?? null) as BattleRatingResult | null,
+    now,
+  });
+}
+
 export async function battleAction(
   id: string,
   viewerId: string,
   input: BattleAction,
   { linksLater = false }: { linksLater?: boolean } = {},
 ): Promise<BattleView> {
+  if (input.action === 'read') {
+    const view = await battleAtRest(id, viewerId);
+    if (view) return view;
+  }
   if (input.action === 'open_question') await waitForDefenseQuiz(id, viewerId, input.cardId);
   // Read before the transaction: the trending list and the links between the
   // deck's articles may need network calls.
@@ -1312,25 +1390,7 @@ export async function battleAction(
                 : {}),
             },
           });
-        const past = status === 'completed' ? await winsBetween(tx, state.players) : [];
-        const wins = state.players.map((p) => past.find((row) => row.winnerId === p.id)?.wins ?? 0);
-        const publicState = publicBattle(
-          state,
-          status === 'deck_selection' ? { hideOpponentDecksFor: viewerId } : {},
-        );
-        await applyContentPreferences(tx, viewerId, [
-          ...publicState.players.flatMap((p) => p.deck),
-          ...publicState.history.map((turn) => turn.card),
-        ]);
-        return {
-          ...publicState,
-          id,
-          status,
-          expiresAt: deadline.toISOString(),
-          headToHead: wins as [number, number],
-          serverTime: now,
-          rating,
-        };
+        return battleView(tx, id, viewerId, { status, state, deadline, rating, now });
       },
       { timeout: 15_000 },
     ),

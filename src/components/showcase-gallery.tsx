@@ -112,8 +112,10 @@ export function ShowcaseGallery({
   function setPlaces(next: Place[]) {
     setEdit((state) => {
       if (!state) return state;
-      const shown = new Set(places);
-      const others = state.cards.filter((card) => card && !shown.has(card) && !next.includes(card));
+      // By copy, not by object: a card picked again from the collection is a new object, and
+      // stayed among the left out ones too, so a larger layout showed it twice.
+      const placed = new Set([...places, ...next].map((card) => card?.userCardId));
+      const others = state.cards.filter((card) => card && !placed.has(card.userCardId));
       const room = Array.from({ length: layout.max }, (_, i) => next[i] ?? null);
       return {
         ...state,

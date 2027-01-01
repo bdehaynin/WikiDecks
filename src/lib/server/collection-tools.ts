@@ -9,15 +9,11 @@ import { retryOnConflict } from './transaction-errors';
 import { lockUserCardRows } from './battle-copy-lock';
 
 export async function collectionStats(userId: string) {
-  const [summary] = await prisma.$queryRaw<
-    Array<{ total: number; totalUnique: number }>
-  >(Prisma.sql`
-    SELECT COUNT(*)::int AS total, COUNT(DISTINCT "cardId")::int AS "totalUnique"
-    FROM user_cards WHERE "userId" = ${userId}
-  `);
   const [rarities, tags] = await Promise.all([
-    prisma.$queryRaw<Array<{ rarity: string; count: number }>>(Prisma.sql`
-      SELECT c.rarity::text, COUNT(*)::int AS count FROM user_cards uc JOIN cards c ON c.id = uc."cardId"
+    // A card has one rarity, so the whole collection is the sum of these rows.
+    prisma.$queryRaw<Array<{ rarity: string; count: number; distinctCards: number }>>(Prisma.sql`
+      SELECT c.rarity::text, COUNT(*)::int AS count, COUNT(DISTINCT uc."cardId")::int AS "distinctCards"
+      FROM user_cards uc JOIN cards c ON c.id = uc."cardId"
       WHERE uc."userId" = ${userId} GROUP BY c.rarity
     `),
     prisma.$queryRaw<Array<{ name: string; color: string; cardCount: number }>>(Prisma.sql`
@@ -32,8 +28,8 @@ export async function collectionStats(userId: string) {
     `),
   ]);
   return {
-    total: summary?.total ?? 0,
-    totalUnique: summary?.totalUnique ?? 0,
+    total: rarities.reduce((sum, row) => sum + row.count, 0),
+    totalUnique: rarities.reduce((sum, row) => sum + row.distinctCards, 0),
     rarityCounts: Object.fromEntries(rarities.map((r) => [r.rarity, r.count])),
     tagOptions: tags,
   };

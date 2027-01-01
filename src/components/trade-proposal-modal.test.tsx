@@ -180,6 +180,31 @@ describe('TradeProposalModal', () => {
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Ada' }));
   });
 
+  it('drops the loading error once a later search works', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    const type = (value: string) =>
+      act(async () => {
+        fireEvent.change(screen.getByRole('searchbox', { name: /search my cards/i }), {
+          target: { value },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+
+    mockedCollection.mockRejectedValueOnce(new Error('offline'));
+    await type('Ad');
+    expect(screen.getByText(/could not load inventories/i)).toBeTruthy();
+    await type('Ada');
+    expect(screen.queryByText(/could not load inventories/i)).toBeNull();
+  });
+
   it('does not send the offer when Enter is pressed in the search', async () => {
     render(
       <TradeProposalModal
@@ -219,6 +244,61 @@ describe('TradeProposalModal', () => {
 
     fireEvent.click(within(given).getByRole('button', { name: 'Remove Ada Lovelace' }));
     expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
+  });
+
+  it('takes a refused card out of the offer even when a search hides it', async () => {
+    mockedCreate.mockRejectedValue(
+      new ApiError(409, 'Ownership changed.', {
+        error: 'Ownership changed.',
+        code: 'STALE_OWNERSHIP',
+        userCardId: 'copy-a',
+      }),
+    );
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ada Lovelace' }));
+    const answer = await getCollection({});
+    mockedCollection.mockResolvedValue({ ...answer, cards: [], filteredCount: 0 });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+    await act(async () => {});
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Ada Lovelace changed hands, so it was taken out of your offer.',
+    );
+    expect(screen.queryByRole('group', { name: 'You give' })).toBeNull();
+  });
+
+  it('searches only the side on screen, and shows the other one whole', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenCalledTimes(1);
+    expect(mockedInventory).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ada' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(mockedCollection).toHaveBeenCalledTimes(2);
+    expect(mockedInventory).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    expect(screen.getByRole('button', { name: 'Grace Hopper' })).toBeTruthy();
   });
 
   it('sends the picked sides with coin stakes', async () => {
@@ -448,18 +528,21 @@ describe('TradeProposalModal', () => {
     await act(async () => {});
 
     expect(mockedCollection).toHaveBeenLastCalledWith(expect.objectContaining({ rarity: 'RARE' }));
-    // The partner's side is filtered on the server too, past the first page.
-    expect(mockedInventory).toHaveBeenLastCalledWith(
-      'u-pal',
-      expect.objectContaining({ rarity: 'RARE' }),
-    );
-    expect(rarityChip('Rare').getAttribute('aria-pressed')).toBe('true');
-
     fireEvent.click(rarityChip('All'));
     await act(async () => {});
     expect(mockedCollection).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ rarity: 'RARE' }),
     );
+
+    // The partner's side is filtered on the server too, past the first page.
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    fireEvent.click(rarityChip('Rare'));
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ rarity: 'RARE' }),
+    );
+    expect(rarityChip('Rare').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('filters player tags from the Filter menu, with no Favorites option', async () => {

@@ -213,6 +213,9 @@ export function CatalogView({
     },
     [debouncedSearch, rarities, sort, wishedOnly, canMatch],
   );
+  // Fetching a card from Wikipedia takes seconds: the search may have changed by the time it ends.
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
 
   const rowsAreKept = useRef(Boolean(keptRows));
   useEffect(() => {
@@ -260,7 +263,7 @@ export function CatalogView({
       setDetails(toDisplayCard(result.card));
       // The minted card now lives in the database: refresh the grid so it
       // sits among the catalogue instead of only in the modal.
-      await load(0, false);
+      await latestLoad.current(0, false);
     } catch (cause) {
       setError(errorMessage(cause, 'Could not open that card. Try again in a moment.'));
     } finally {
