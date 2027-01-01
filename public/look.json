@@ -16285,6 +16285,13 @@
    "contact": {
     "message": true,
     "challenge": true
+   },
+   "record": {
+    "since": "2026-12-20T10:00:00.000Z",
+    "wins": 3,
+    "losses": 2,
+    "groupBattles": 4,
+    "trades": 6
    }
   },
   "/api/users/profile?userId=p3": {
