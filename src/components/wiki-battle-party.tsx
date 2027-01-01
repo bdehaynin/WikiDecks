@@ -193,7 +193,7 @@ export function WikiBattleParty({ code }: { code: string }) {
           <QrWindow
             title="Scan to join"
             url={buildPartyLink(window.location.origin, code)}
-            caption={code}
+            caption={<span className="font-mono text-2xl tracking-[0.2em]">{code}</span>}
             onClose={() => setScanning(false)}
           />
         ) : null}

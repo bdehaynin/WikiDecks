@@ -7,7 +7,7 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import qrcode from 'qrcode-generator';
 
 import { ModalShell } from './modal-shell';
@@ -36,7 +36,7 @@ export function QrWindow({
 }: {
   title: string;
   url: string;
-  caption: string;
+  caption: ReactNode;
   onClose: () => void;
 }) {
   const { path, size } = useMemo(() => qrPath(url), [url]);
@@ -53,9 +53,7 @@ export function QrWindow({
         <rect width={size} height={size} fill="#fff" />
         <path d={path} fill="#000" />
       </svg>
-      <p className="mt-3 text-center font-mono text-2xl font-bold tracking-[0.2em] text-ink">
-        {caption}
-      </p>
+      <p className="mt-3 break-words text-center text-xl font-bold text-ink">{caption}</p>
     </ModalShell>
   );
 }

@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -18,6 +19,7 @@ import {
   Loader2,
   LogIn,
   MessageCircle,
+  QrCode,
   Search,
   Share2,
   Swords,
@@ -51,6 +53,8 @@ import { LoadError } from './load-error';
 import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
+
+const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
 /** A long list would push the week's news far down a phone. Who is online comes first. */
 const FRIENDS_SHOWN_FIRST = 10;
@@ -712,15 +716,20 @@ function InviteFriendButton({
   primary?: boolean;
 }) {
   const { notify } = useToast();
+  const { data: session } = useSession();
   const [isSharing, setIsSharing] = useState(false);
+  const [scanning, setScanning] = useState<string | null>(null);
+
+  function inviteUrl() {
+    const url = buildProfileShareUrl(window.location.origin, userId, code);
+    if (!url) notify('Could not build your invite link.');
+    return url;
+  }
 
   async function share() {
     if (isSharing) return;
-    const url = buildProfileShareUrl(window.location.origin, userId, code);
-    if (!url) {
-      notify('Could not build your invite link.');
-      return;
-    }
+    const url = inviteUrl();
+    if (!url) return;
     setIsSharing(true);
     try {
       const outcome = await shareLink({
@@ -735,16 +744,36 @@ function InviteFriendButton({
     }
   }
 
+  const icon = primary ? 'h-4 w-4' : 'h-3.5 w-3.5';
   return (
-    <button
-      type="button"
-      onClick={() => void share()}
-      disabled={isSharing}
-      className={primary ? 'btn-primary mt-1' : 'btn-ghost !px-3 !py-1.5 text-xs'}
-    >
-      <Share2 className={primary ? 'h-4 w-4' : 'h-3.5 w-3.5'} aria-hidden />
-      Invite a friend
-    </button>
+    <div className={cn('flex gap-2', primary && 'mt-1')}>
+      <button
+        type="button"
+        onClick={() => void share()}
+        disabled={isSharing}
+        className={primary ? 'btn-primary' : 'btn-ghost !px-3 !py-1.5 text-xs'}
+      >
+        <Share2 className={icon} aria-hidden />
+        Invite a friend
+      </button>
+      <button
+        type="button"
+        onClick={() => setScanning(inviteUrl())}
+        aria-label="Show my QR code"
+        title="Show my QR code"
+        className={primary ? 'btn-ghost' : 'btn-ghost !px-2 !py-1.5'}
+      >
+        <QrCode className={icon} aria-hidden />
+      </button>
+      {scanning ? (
+        <QrWindow
+          title="Scan to add me"
+          url={scanning}
+          caption={<span translate="no">{session?.user?.username}</span>}
+          onClose={() => setScanning(null)}
+        />
+      ) : null}
+    </div>
   );
 }
 
