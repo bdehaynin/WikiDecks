@@ -1175,7 +1175,7 @@ function descriptionKind(description: string, isPerson: boolean): string {
   )
     return 'place';
   if (
-    /\b(?:film|album|song|single|novel|book|series|painting|game|magazine|play|opera|episode)\b/i.test(
+    /\b(?:film|album|EP|song|single|novel|book|manga|musical|soundtrack|series|painting|game|magazine|play|opera|episode)\b/i.test(
       description,
     )
   )
