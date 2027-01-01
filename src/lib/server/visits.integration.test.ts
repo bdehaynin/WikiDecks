@@ -46,13 +46,18 @@ describe.skipIf(!process.env.VISITS_TEST_DATABASE_URL)('visit numbers with real 
 
   beforeAll(async () => {
     process.env.DATABASE_URL = process.env.VISITS_TEST_DATABASE_URL;
-    cardId = (await prisma.card.findFirstOrThrow({ select: { id: true } })).id;
+    const card = await prisma.card.create({
+      data: { wikiTitle: tag, displayTitle: tag, snippet: 'x' },
+      select: { id: true },
+    });
+    cardId = card.id;
   });
 
   afterAll(async () => {
     await prisma.guestPack.deleteMany({ where: { tokenHash } });
     await prisma.visitCount.deleteMany({ where: { source: { endsWith: tag } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.card.deleteMany({ where: { id: cardId } });
     await prisma.$disconnect();
   });
 
