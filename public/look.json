@@ -16662,7 +16662,8 @@
      "who": "Grand Duchy of Mecklenburg-Strelitz",
      "detail": "Nobody knew it"
     }
-   ]
+   ],
+   "length": 15
   },
   "/api/parties/NEXTON": {
    "phase": "finished",
@@ -16868,7 +16869,8 @@
     "by": "Theo_R"
    },
    "serverTime": 1798833844223,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/LUBBY2": {
    "phase": "lobby",
@@ -16915,7 +16917,371 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "highlights": []
+   "highlights": [],
+   "length": 5
+  },
+  "/api/battles/duel1": {
+   "players": [
+    {
+     "hp": 16654,
+     "id": "p1",
+     "deck": [
+      {
+       "id": "card2664",
+       "atk": 8668,
+       "def": 6292,
+       "image": null,
+       "title": "Lab Topic 2664",
+       "copyId": "8657506e-99bf-4e3d-904c-a26f7e2a4d76",
+       "rarity": "RARE",
+       "wikiTitle": "Lab Topic 2664",
+       "isSensitive": false
+      },
+      {
+       "id": "card3780",
+       "atk": 4960,
+       "def": 2440,
+       "image": null,
+       "title": "Lab Topic 3780",
+       "copyId": "3d704d7a-688d-42be-ad61-41848ccd19b3",
+       "rarity": "ULTRA_RARE",
+       "wikiTitle": "Lab Topic 3780",
+       "isSensitive": false
+      },
+      {
+       "id": "card504",
+       "atk": 748,
+       "def": 8812,
+       "image": null,
+       "title": "Lab Topic 504",
+       "copyId": "ea9493ad-6297-454c-bab6-8e8b27e10bbf",
+       "rarity": "RARE",
+       "wikiTitle": "Lab Topic 504",
+       "isSensitive": false
+      }
+     ],
+     "used": [
+      "8657506e-99bf-4e3d-904c-a26f7e2a4d76",
+      "3d704d7a-688d-42be-ad61-41848ccd19b3",
+      "ea9493ad-6297-454c-bab6-8e8b27e10bbf"
+     ],
+     "isBot": false,
+     "maxHp": 17544,
+     "username": "Maya",
+     "deckReady": true
+    },
+    {
+     "hp": 5908,
+     "id": "p7",
+     "deck": [
+      {
+       "id": "card3335",
+       "atk": 6495,
+       "def": 5855,
+       "image": null,
+       "title": "Lab Topic 3335",
+       "copyId": "710d9d9c-824b-4a15-a40b-f85d679c43f5",
+       "rarity": "COMMON",
+       "wikiTitle": "Lab Topic 3335",
+       "isSensitive": false
+      },
+      {
+       "id": "card5640",
+       "atk": 1780,
+       "def": 2020,
+       "image": null,
+       "title": "Lab Topic 5640",
+       "copyId": "9c458545-ff70-4b01-b4d9-baac4b462479",
+       "rarity": "ULTRA_RARE",
+       "wikiTitle": "Lab Topic 5640",
+       "isSensitive": false
+      },
+      {
+       "id": "card1995",
+       "atk": 1915,
+       "def": 6835,
+       "image": null,
+       "title": "Lab Topic 1995",
+       "copyId": "4e7924c8-97b4-4250-9849-b63c385a5d49",
+       "rarity": "PC",
+       "wikiTitle": "Lab Topic 1995",
+       "isSensitive": false
+      }
+     ],
+     "used": [
+      "710d9d9c-824b-4a15-a40b-f85d679c43f5",
+      "9c458545-ff70-4b01-b4d9-baac4b462479",
+      "4e7924c8-97b4-4250-9849-b63c385a5d49"
+     ],
+     "isBot": false,
+     "maxHp": 14710,
+     "username": "Noor",
+     "deckReady": true
+    }
+   ],
+   "turnUserId": null,
+   "history": [
+    {
+     "card": {
+      "id": "card3335",
+      "atk": 6495,
+      "def": 5855,
+      "image": null,
+      "title": "Lab Topic 3335",
+      "copyId": "710d9d9c-824b-4a15-a40b-f85d679c43f5",
+      "rarity": "COMMON",
+      "wikiTitle": "Lab Topic 3335",
+      "isSensitive": false
+     },
+     "total": 1,
+     "damage": 0,
+     "review": [
+      {
+       "answer": "Bravo 5",
+       "chosen": "Bravo 5",
+       "prompt": "Which is right about this, number 5?",
+       "correct": true,
+       "explanation": "Because it says so."
+      }
+     ],
+     "correct": 1,
+     "hpAfter": 17544,
+     "hpBefore": 17544,
+     "attackerId": "p7",
+     "defenderId": "p1"
+    },
+    {
+     "card": {
+      "id": "card2664",
+      "atk": 8668,
+      "def": 6292,
+      "image": null,
+      "title": "Lab Topic 2664",
+      "copyId": "8657506e-99bf-4e3d-904c-a26f7e2a4d76",
+      "rarity": "RARE",
+      "wikiTitle": "Lab Topic 2664",
+      "isSensitive": false
+     },
+     "total": 2,
+     "damage": 4334,
+     "review": [
+      {
+       "answer": "Charlie 2",
+       "chosen": "Bravo 2",
+       "prompt": "Which is right about this, number 2?",
+       "correct": false,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Delta 3",
+       "chosen": "Delta 3",
+       "prompt": "Which is right about this, number 3?",
+       "correct": true,
+       "explanation": "Because it says so."
+      }
+     ],
+     "correct": 1,
+     "hpAfter": 10376,
+     "hpBefore": 14710,
+     "attackerId": "p1",
+     "defenderId": "p7"
+    },
+    {
+     "card": {
+      "id": "card5640",
+      "atk": 1780,
+      "def": 2020,
+      "image": null,
+      "title": "Lab Topic 5640",
+      "copyId": "9c458545-ff70-4b01-b4d9-baac4b462479",
+      "rarity": "ULTRA_RARE",
+      "wikiTitle": "Lab Topic 5640",
+      "isSensitive": false
+     },
+     "total": 4,
+     "damage": 890,
+     "review": [
+      {
+       "answer": "Alpha 4",
+       "chosen": "Delta 4",
+       "prompt": "Which is right about this, number 4?",
+       "correct": false,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Bravo 1",
+       "chosen": "Bravo 1",
+       "prompt": "Which is right about this, number 1?",
+       "correct": true,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Charlie 2",
+       "chosen": "Charlie 2",
+       "prompt": "Which is right about this, number 2?",
+       "correct": true,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Bravo 5",
+       "chosen": "Alpha 5",
+       "prompt": "Which is right about this, number 5?",
+       "correct": false,
+       "explanation": "Because it says so."
+      }
+     ],
+     "correct": 2,
+     "hpAfter": 16654,
+     "hpBefore": 17544,
+     "attackerId": "p7",
+     "defenderId": "p1"
+    },
+    {
+     "card": {
+      "id": "card3780",
+      "atk": 4960,
+      "def": 2440,
+      "image": null,
+      "title": "Lab Topic 3780",
+      "copyId": "3d704d7a-688d-42be-ad61-41848ccd19b3",
+      "rarity": "ULTRA_RARE",
+      "wikiTitle": "Lab Topic 3780",
+      "isSensitive": false
+     },
+     "total": 4,
+     "damage": 3720,
+     "review": [
+      {
+       "answer": "Bravo 5",
+       "chosen": "Charlie 5",
+       "prompt": "Which is right about this, number 5?",
+       "correct": false,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Alpha 4",
+       "chosen": "Alpha 4",
+       "prompt": "Which is right about this, number 4?",
+       "correct": true,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Charlie 6",
+       "chosen": "Bravo 6",
+       "prompt": "Which is right about this, number 6?",
+       "correct": false,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Charlie 2",
+       "chosen": "Bravo 2",
+       "prompt": "Which is right about this, number 2?",
+       "correct": false,
+       "explanation": "Because it says so."
+      }
+     ],
+     "correct": 1,
+     "hpAfter": 6656,
+     "hpBefore": 10376,
+     "attackerId": "p1",
+     "defenderId": "p7"
+    },
+    {
+     "card": {
+      "id": "card1995",
+      "atk": 1915,
+      "def": 6835,
+      "image": null,
+      "title": "Lab Topic 1995",
+      "copyId": "4e7924c8-97b4-4250-9849-b63c385a5d49",
+      "rarity": "PC",
+      "wikiTitle": "Lab Topic 1995",
+      "isSensitive": false
+     },
+     "total": 1,
+     "damage": 0,
+     "review": [
+      {
+       "answer": "Bravo 5",
+       "chosen": "Bravo 5",
+       "prompt": "Which is right about this, number 5?",
+       "correct": true,
+       "explanation": "Because it says so."
+      }
+     ],
+     "correct": 1,
+     "hpAfter": 16654,
+     "hpBefore": 16654,
+     "attackerId": "p7",
+     "defenderId": "p1"
+    },
+    {
+     "card": {
+      "id": "card504",
+      "atk": 748,
+      "def": 8812,
+      "image": null,
+      "title": "Lab Topic 504",
+      "copyId": "ea9493ad-6297-454c-bab6-8e8b27e10bbf",
+      "rarity": "RARE",
+      "wikiTitle": "Lab Topic 504",
+      "isSensitive": false
+     },
+     "total": 2,
+     "damage": 748,
+     "review": [
+      {
+       "answer": "Alpha 4",
+       "chosen": "Charlie 4",
+       "prompt": "Which is right about this, number 4?",
+       "correct": false,
+       "explanation": "Because it says so."
+      },
+      {
+       "answer": "Delta 3",
+       "chosen": "Bravo 3",
+       "prompt": "Which is right about this, number 3?",
+       "correct": false,
+       "explanation": "Because it says so."
+      }
+     ],
+     "correct": 0,
+     "hpAfter": 5908,
+     "hpBefore": 6656,
+     "attackerId": "p1",
+     "defenderId": "p7"
+    }
+   ],
+   "winnerId": "p1",
+   "reason": "hp",
+   "practice": [],
+   "reducedPay": false,
+   "scoreOnly": [],
+   "pending": null,
+   "id": "cmzkiv2uu0000767djzlhhgbw",
+   "status": "completed",
+   "expiresAt": "2027-02-02T00:00:05.270Z",
+   "headToHead": [
+    1,
+    0
+   ],
+   "serverTime": 1798843573381,
+   "rating": {
+    "rated": true,
+    "season": "2027-02",
+    "changes": [
+     {
+      "after": 1020,
+      "before": 1000,
+      "userId": "p1"
+     },
+     {
+      "after": 980,
+      "before": 1000,
+      "userId": "p7"
+     }
+    ]
+   }
   }
  },
  "path": {
@@ -32557,7 +32923,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/NEXTT2": {
    "phase": "finished",
@@ -32631,7 +32998,8 @@
    },
    "serverTime": 1798833844223,
    "removed": false,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/WATCH2": {
    "phase": "finished",
@@ -32702,7 +33070,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/GXNE22": {
    "phase": "lobby",
@@ -32737,7 +33106,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": true,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/CLSED2": {
    "phase": "cancelled",
@@ -32772,7 +33142,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/GUEST2": {
    "phase": "lobby",
@@ -32819,7 +33190,8 @@
    "next": null,
    "serverTime": 1798833844223,
    "removed": false,
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/GUEST3": {
    "phase": "lobby",
@@ -32879,7 +33251,8 @@
    "serverTime": 1798833844223,
    "removed": false,
    "you": "guest-0123456789abcdef0123456789abcdef",
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/GUEST4": {
    "phase": "finished",
@@ -33096,7 +33469,8 @@
    "serverTime": 1798833844223,
    "removed": false,
    "you": "guest-0123456789abcdef0123456789abcdef",
-   "highlights": []
+   "highlights": [],
+   "length": 15
   },
   "/api/parties/REACT2": {
    "phase": "reveal",
@@ -33218,7 +33592,8 @@
     "p1": 0,
     "p2": 1
    },
-   "highlights": []
+   "highlights": [],
+   "length": 15
   }
  },
  "pattern": {

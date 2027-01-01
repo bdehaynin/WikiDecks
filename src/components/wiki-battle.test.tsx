@@ -175,6 +175,28 @@ describe('battle player experience', () => {
     expect(screen.getByRole('button', { name: 'Rematch' })).toBeTruthy();
   });
 
+  it('offers to befriend the opponent once the battle is over, unless the game runs them', async () => {
+    vi.mocked(listFriends).mockResolvedValue({
+      friends: [],
+      incoming: [],
+      outgoing: [],
+      nextCursors: { friends: null, incoming: null, outgoing: null },
+    } as unknown as Awaited<ReturnType<typeof listFriends>>);
+    const over = async () => ({ ...matchView(), status: 'completed' as const });
+    state.winnerId = 'b';
+    state.reason = 'ko';
+    vi.mocked(readBattle).mockImplementation(over);
+    const { unmount } = render(<WikiBattleMatch id="battle" />);
+    expect(await screen.findByRole('button', { name: 'Add friend: Alpha' })).toBeTruthy();
+    unmount();
+
+    vi.mocked(listFriends).mockClear();
+    state.players[0].isBot = true;
+    render(<WikiBattleMatch id="battle" />);
+    await screen.findByRole('heading', { name: 'Victory!' });
+    expect(listFriends).not.toHaveBeenCalled();
+  });
+
   it('shows only what the player earned after beating a player run by the game', async () => {
     state.players[0].isBot = true;
     state.winnerId = 'b';
@@ -425,6 +447,25 @@ describe('battle player experience', () => {
     fireEvent.click(screen.getByText('Start game'));
     await screen.findByText(/Question 1\/1/);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('lets the host choose how many questions to play, and nobody else', async () => {
+    party.phase = 'lobby';
+    let hostId = 'a';
+    vi.mocked(readParty).mockImplementation(async () => ({ ...partyView(), hostId, length: 10 }));
+    const guest = render(<WikiBattleParty code="ABC234" />);
+    await screen.findByText('Waiting room');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    guest.unmount();
+
+    hostId = 'b';
+    render(<WikiBattleParty code="ABC234" />);
+    // What the group played last stands until the host picks another.
+    expect(await screen.findByRole('radio', { name: '10', checked: true })).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '5' }));
+    fireEvent.click(screen.getByText('Start game'));
+    await waitFor(() =>
+      expect(updateParty).toHaveBeenCalledWith('ABC234', { action: 'start', length: 5 }),
+    );
   });
   it('invites friends by message, once each, and lets you try again after a refusal', async () => {
     party.phase = 'lobby';
