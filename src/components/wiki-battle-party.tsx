@@ -40,6 +40,7 @@ import { shareLink } from '@/lib/share';
 import { useBefriend } from '@/components/use-befriend';
 import { useQuestionInView } from '@/components/use-question-in-view';
 import { usePartySounds } from '@/components/use-battle-sounds';
+import { useKeepAwake } from '@/components/use-keep-awake';
 
 const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
@@ -113,6 +114,9 @@ export function WikiBattleParty({ code }: { code: string }) {
   const userId = session?.user?.id ?? '';
   usePartySounds(view, userId);
   const me = view?.players.find((p) => p.id === userId);
+  const waiting = view?.phase === 'lobby';
+  const playing = view?.phase === 'question' || view?.phase === 'reveal';
+  useKeepAwake(me && waiting ? 'lobby' : me && playing ? 'game' : null, LOBBY_WAIT_MS);
   const isHost = view?.hostId === userId;
   const mutate = (input: Parameters<typeof updateParty>[1]) => act(() => updateParty(code, input));
   async function copyCode() {
