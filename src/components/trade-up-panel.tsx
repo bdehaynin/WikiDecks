@@ -72,9 +72,11 @@ function craftCountFor(tier: string): number {
   return CRAFT_COUNTS[tier] ?? 0;
 }
 
-/** Shiny copies go last, so they are used only when nothing else is left. */
-function shinyLast(a: CollectionCard, b: CollectionCard): number {
-  return Number(a.variant.isShiny) - Number(b.variant.isShiny);
+/** Shiny copies go last, just after the cards a friend wants: used only when nothing else is left. */
+function plainFirst(wanted: ReadonlySet<string>) {
+  const rank = (card: CollectionCard) =>
+    Number(card.variant.isShiny) * 2 + Number(wanted.has(card.id));
+  return (a: CollectionCard, b: CollectionCard) => rank(a) - rank(b);
 }
 
 /** Exported for the drift test in `lib/server/crafting.test.ts`. */
@@ -139,6 +141,7 @@ function newCopy(reward: TradeUpReward): CollectionCard | null {
 export function TradeUpPanel() {
   const { notify } = useToast();
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
+  const [wanted, setWanted] = useState<ReadonlySet<string>>(new Set());
   const [tier, setTier] = useState<RarityTier>('COMMON');
   const [result, setResult] = useState<TradeUpResult | null>(null);
   // Tier the last single craft consumed; the picker may move on afterwards.
@@ -165,6 +168,14 @@ export function TradeUpPanel() {
   useEffect(() => {
     void loadPanel();
   }, [loadPanel]);
+
+  // The cards friends wish for. Trading up works without knowing them.
+  useEffect(() => {
+    getWholeCollection({ friendsWant: true }).then(
+      (found) => setWanted(new Set(found.map((card) => card.id))),
+      () => undefined,
+    );
+  }, []);
 
   /**
    * Take the used copies out and add the new ones. The whole collection of a player with thousands
@@ -211,23 +222,23 @@ export function TradeUpPanel() {
     );
     // A shiny copy is never a spare: it is the one that stays.
     for (const card of eligible) if (card.variant.isShiny) seen.add(card.id);
-    return eligible.filter((card) => {
-      if (card.variant.isShiny) return false;
-      if (seen.has(card.id)) return true;
-      seen.add(card.id);
-      return false;
-    });
-  }, [cards, eligible]);
+    return eligible
+      .filter((card) => {
+        if (card.variant.isShiny) return false;
+        if (seen.has(card.id)) return true;
+        seen.add(card.id);
+        return false;
+      })
+      .sort(plainFirst(wanted));
+  }, [cards, eligible, wanted]);
 
   // Duplicates go first, so a single trade-up only takes a last copy when
   // there are not enough of them.
   const inputs = useMemo(() => {
     const spare = new Set(extras);
-    return [...extras, ...eligible.filter((card) => !spare.has(card)).sort(shinyLast)].slice(
-      0,
-      required,
-    );
-  }, [eligible, extras, required]);
+    const rest = eligible.filter((card) => !spare.has(card)).sort(plainFirst(wanted));
+    return [...extras, ...rest].slice(0, required);
+  }, [eligible, extras, required, wanted]);
   const canCraft = required > 0 && inputs.length === required;
   const successor = SUCCESSORS[tier] ?? null;
   const inherited = canCraft ? sharedCollectionTag(inputs.map((card) => card.categories)) : null;
@@ -249,12 +260,12 @@ export function TradeUpPanel() {
   );
 
   const nonFavorites = useMemo(
-    () => floored([...eligible].sort(shinyLast).map((card) => card.userCardId)),
-    [eligible, floored],
+    () => floored([...eligible].sort(plainFirst(wanted)).map((card) => card.userCardId)),
+    [eligible, floored, wanted],
   );
 
-  // What a trade-up would take that the player may miss: shiny copies, and cards
-  // whose every copy goes. Counted against the whole collection, so a copy
+  // What a trade-up would take that the player may miss: shiny copies, cards a friend
+  // wants, and cards whose every copy goes. Counted against the whole collection, so a copy
   // locked in an auction or trade still counts as kept.
   const costOf = useCallback(
     (ids: string[]) => {
@@ -269,9 +280,10 @@ export function TradeUpPanel() {
       return {
         lost: [...lost.values()],
         shiny: going.filter((card) => card.variant.isShiny).length,
+        wanted: new Set(going.flatMap((card) => (wanted.has(card.id) ? card.id : []))).size,
       };
     },
-    [cards, eligible],
+    [cards, eligible, wanted],
   );
   const inputIds = useMemo(() => inputs.map((card) => card.userCardId), [inputs]);
   const confirmIds =
@@ -279,15 +291,15 @@ export function TradeUpPanel() {
   const cost = useMemo(() => costOf(confirmIds), [confirmIds, costOf]);
 
   function sweepNonFavorites() {
-    const { lost, shiny } = costOf(nonFavorites);
-    if (lost.length > 0 || shiny > 0) setConfirming('sweep');
+    const { lost, shiny, wanted } = costOf(nonFavorites);
+    if (lost.length > 0 || shiny > 0 || wanted > 0) setConfirming('sweep');
     else void bulkCraft(nonFavorites);
   }
 
   function craftOrAsk() {
     if (!canCraft || isCrafting) return;
-    const { lost, shiny } = costOf(inputIds);
-    if (lost.length > 0 || shiny > 0) setConfirming('one');
+    const { lost, shiny, wanted } = costOf(inputIds);
+    if (lost.length > 0 || shiny > 0 || wanted > 0) setConfirming('one');
     else void craft();
   }
 
@@ -630,6 +642,13 @@ export function TradeUpPanel() {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {cost.wanted > 0 ? (
+            <p className="mt-2">
+              {cost.wanted === 1
+                ? 'A friend wants 1 of these cards.'
+                : `Friends want ${formatNumber(cost.wanted)} of these cards.`}
+            </p>
           ) : null}
           {cost.shiny > 0 ? (
             <p className="mt-2">
