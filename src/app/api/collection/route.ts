@@ -41,8 +41,7 @@ import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { canViewProfile } from '@/lib/server/profile-access';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
-import { friendIds } from '@/lib/server/friends-feed';
-import { friendsWantCount } from '@/lib/server/friends-want';
+import { cardsFriendsWant, friendsWantCount } from '@/lib/server/friends-want';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -145,7 +144,8 @@ export async function GET(request: Request) {
   const cardFilter: {
     rarity?: { in: RarityTier[] };
     primaryCategory?: string | { contains: string; mode: 'insensitive' };
-    profileWantedBy?: { some: { userId: string | { in: string[] } } };
+    profileWantedBy?: { some: { userId: string } };
+    owners?: { none: { userId: string } };
   } = {};
   if (rarities.length > 0) cardFilter.rarity = { in: rarities };
   if (category) cardFilter.primaryCategory = category;
@@ -156,10 +156,15 @@ export async function GET(request: Request) {
   // Only the cards another player wishes for, when their profile may be seen.
   const wishedBy = searchParams.get('wishedBy')?.trim() ?? '';
   const wishesSeen = wishedBy === '' || (await canViewProfile(wishedBy, userId));
-  if (wishedBy) cardFilter.profileWantedBy = { some: { userId: wishedBy } };
-  else if (searchParams.get('friendsWant') === '1') {
-    cardFilter.profileWantedBy = { some: { userId: { in: await friendIds(userId) } } };
+  if (wishedBy) {
+    cardFilter.profileWantedBy = { some: { userId: wishedBy } };
+    // A wish stays listed once its card is in hand.
+    cardFilter.owners = { none: { userId: wishedBy } };
   }
+  const wanted =
+    limitParam !== 0 && searchParams.get('friendsWant') === '1'
+      ? await cardsFriendsWant(userId)
+      : null;
 
   const allCasings = await tagCasings(userId, tags).catch(() => tags);
   // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
@@ -184,7 +189,9 @@ export async function GET(request: Request) {
     ...(searchParams.get('shinyOnly') === '1' ? { isShiny: true } : {}),
     ...(tagMatches.length === 1 ? tagMatches[0] : tagMatches.length > 1 ? { OR: tagMatches } : {}),
     ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
-    ...(answers ? { AND: [{ cardId: { in: answers } }] } : {}),
+    ...(answers || wanted
+      ? { AND: [answers, wanted].flatMap((ids) => (ids ? [{ cardId: { in: ids } }] : [])) }
+      : {}),
     ...(wishesSeen ? {} : { id: { in: [] } }),
   };
 

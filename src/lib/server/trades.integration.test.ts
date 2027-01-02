@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { prisma } from '@/lib/prisma';
 import { CARD_MOVED_NOTE } from '@/lib/trades';
-import { friendsWantCount } from './friends-want';
+import { cardsFriendsWant, friendsWantCount } from './friends-want';
 import { counterTrade, createTrade, getPublicInventory, respondTrade } from './trades';
 
 vi.mock('server-only', () => ({}));
@@ -284,6 +284,11 @@ describe.skipIf(!process.env.TRADES_TEST_DATABASE_URL)('trades with real Postgre
       // Ben's friends want it; nobody Ann is friends with wishes for a card she owns.
       expect(await friendsWantCount(id('ben'))).toBe(1);
       expect(await friendsWantCount(id('ann'))).toBe(0);
+      expect(await cardsFriendsWant(id('ben'))).toEqual([wished.id]);
+      // The wish stays listed once Ann has the card, and nobody offers it to her any more.
+      await prisma.userCard.create({ data: { userId: id('ann'), cardId: wished.id } });
+      expect(await friendsWantCount(id('ben'))).toBe(0);
+      expect(await cardsFriendsWant(id('ben'))).toEqual([]);
     } finally {
       await prisma.card.delete({ where: { id: wished.id } });
     }

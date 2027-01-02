@@ -135,7 +135,7 @@ export async function listWishlist(
     limit?: number;
     offset?: number;
     q?: string;
-    /** Another player looking: how many of these cards they have. */
+    /** Another player looking: how many of these cards they have, and the wisher still lacks. */
     viewerId?: string;
     /** Only the cards the viewer has. */
     ownedOnly?: boolean;
@@ -157,7 +157,10 @@ export async function listWishlist(
   const found = await searchWithin(options.q?.replace(/_/g, ' '), { wishedBy: userId });
   const page = found?.slice(offset, offset + limit);
   const owned = options.viewerId
-    ? { userId, card: { owners: { some: { userId: options.viewerId } } } }
+    ? {
+        userId,
+        card: { owners: { some: { userId: options.viewerId }, none: { userId } } },
+      }
     : null;
   const where = owned && options.ownedOnly ? owned : { userId };
   const [listed, total, ownedTotal] = await Promise.all([

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { friendIds } from '@/lib/server/friends-feed';
+import { cardsFriendsWant } from '@/lib/server/friends-want';
 import { GET } from './route';
 
 vi.mock('@/lib/server/scoped-search', async (original) => ({
@@ -21,8 +21,10 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/profile-access', () => ({
   canViewProfile: vi.fn(async (owner: string) => owner === 'u-friend'),
 }));
-vi.mock('@/lib/server/friends-want', () => ({ friendsWantCount: vi.fn(async () => 4) }));
-vi.mock('@/lib/server/friends-feed', () => ({ friendIds: vi.fn() }));
+vi.mock('@/lib/server/friends-want', () => ({
+  friendsWantCount: vi.fn(async () => 4),
+  cardsFriendsWant: vi.fn(),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -61,7 +63,13 @@ describe('GET /api/collection rarity filter', () => {
   it('matches the cards with the wishlist of a player who can be seen, and of nobody else', async () => {
     await GET(new Request('http://localhost/api/collection?wishedBy=u-friend'));
     expect(prisma.userCard.count).toHaveBeenLastCalledWith({
-      where: { userId: 'u-1', card: { profileWantedBy: { some: { userId: 'u-friend' } } } },
+      where: {
+        userId: 'u-1',
+        card: {
+          profileWantedBy: { some: { userId: 'u-friend' } },
+          owners: { none: { userId: 'u-friend' } },
+        },
+      },
     });
     await GET(new Request('http://localhost/api/collection?wishedBy=u-private'));
     expect(prisma.userCard.count).toHaveBeenLastCalledWith({
@@ -69,12 +77,12 @@ describe('GET /api/collection rarity filter', () => {
     });
   });
   it('matches the cards with the wishlists of accepted friends', async () => {
-    vi.mocked(friendIds).mockResolvedValue(['u-pal', 'u-mate']);
-    await GET(new Request('http://localhost/api/collection?friendsWant=1'));
+    vi.mocked(cardsFriendsWant).mockResolvedValue(['c-1', 'c-9']);
+    await GET(new Request('http://localhost/api/collection?friendsWant=1&q=Physics'));
     expect(prisma.userCard.count).toHaveBeenLastCalledWith({
       where: {
         userId: 'u-1',
-        card: { profileWantedBy: { some: { userId: { in: ['u-pal', 'u-mate'] } } } },
+        AND: [{ cardId: { in: ['c-2', 'c-1'] } }, { cardId: { in: ['c-1', 'c-9'] } }],
       },
     });
   });
