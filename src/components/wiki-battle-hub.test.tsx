@@ -88,3 +88,33 @@ it('says nothing of quick matches while there is nobody to play one', () => {
   expect(screen.getByRole('dialog')).toBeTruthy();
   expect(screen.queryByText(/Quick match/i)).toBeNull();
 });
+
+it('puts my move first, and the battle about to run out on top', () => {
+  const battle = (id: string, yourMove: boolean, hour: string) => ({
+    id,
+    status: 'active',
+    opponent: id,
+    yourMove,
+    createdAt: '2027-01-01T00:00:00.000Z',
+    expiresAt: `2027-01-02T${hour}:00:00.000Z`,
+  });
+  keepAnswer('battles', 'u-1', {
+    battles: [
+      battle('later', true, '20'),
+      battle('theirs', false, '05'),
+      battle('soon', true, '10'),
+    ],
+    parties: [],
+    quickMatch: true,
+    challengeQuota: quota,
+    partyQuota: quota,
+    ladder: null,
+  } as unknown as BattleHub);
+  render(<WikiBattleHub />);
+  const live = screen.getByText('Live battles').closest('section')!;
+  expect(
+    within(live)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href')),
+  ).toEqual(['/battle/soon', '/battle/later', '/battle/theirs']);
+});

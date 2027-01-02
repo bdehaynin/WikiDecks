@@ -8,9 +8,9 @@ import { timeAgo } from '@/lib/friends-feed';
 import { isSuspended, reasonLabel, REPORT_NOTE_MAX } from '@/lib/moderation';
 import { currentModerator } from '@/lib/server/moderators';
 import {
+  ownerWaiting,
   REMOVABLE,
   reportQueue,
-  reportsWaiting,
   searchPlayers,
   suspendedPlayers,
   type EvidenceLine,
@@ -201,7 +201,7 @@ export default async function AdminReportsPage({
   const query = typeof q === 'string' ? q.slice(0, REPORT_NOTE_MAX).trim() : '';
   const [{ waiting, closed }, count, suspended, found] = await Promise.all([
     reportQueue(),
-    reportsWaiting(),
+    ownerWaiting(),
     suspendedPlayers(),
     searchPlayers(query),
   ]);

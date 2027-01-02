@@ -16,10 +16,10 @@
  */
 
 import { coinReason } from '@/lib/coin-ledger';
-import { prisma } from '@/lib/prisma';
 import { dustValue } from '../card-details';
 import { TRADE_PENDING } from '../trades';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export type DustResult =
   | { kind: 'ok'; userCardId: string; coinsCredited: number; coins: number }
@@ -27,7 +27,7 @@ export type DustResult =
   | { kind: 'locked'; reason: 'IN_AUCTION' | 'IN_TRADE' | 'IN_BATTLE' | 'FAVORITE' | 'SHOWCASE' };
 
 export async function dustUserCard(userId: string, userCardId: string): Promise<DustResult> {
-  return prisma.$transaction(async (tx) => {
+  return steadyTransaction(async (tx) => {
     await lockUserCardRows(tx, [userCardId]);
     const copy = await tx.userCard.findUnique({
       where: { id: userCardId },

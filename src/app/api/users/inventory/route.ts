@@ -67,6 +67,7 @@ export async function GET(request: Request) {
       ...(categoryText ? { categoryText } : {}),
       ...(rarity ? { rarity } : {}),
       ...(readerId && searchParams.get('missing') === '1' ? { missingFrom: readerId } : {}),
+      ...(readerId && searchParams.get('wished') === '1' ? { wishedBy: readerId } : {}),
       sort,
       ...(searchParams.get('facets') === '0' ? { facets: false } : {}),
       ...(searchParams.get('piles') === '1' ? { piles: true } : {}),

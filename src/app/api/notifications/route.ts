@@ -46,6 +46,8 @@ const FRIEND_REQUESTS_READ = 20;
 const NEWS_KEPT = 12;
 /** More friend requests than this share one line. */
 const FRIEND_LINES = 3;
+/** More battles waiting for the player's move than this share one line. */
+const BATTLE_LINES = 3;
 /** Conversations with their own line. */
 const MESSAGE_LINES = 10;
 /** Unread conversations counted for the menu. */
@@ -453,11 +455,12 @@ async function readFeed(userId: string, request: Request) {
     });
   }
 
+  const myTurns: NotificationItem[] = [];
   for (const battle of withRelated(liveBattles, 'challenger', 'opponent')) {
     const state = turns.get(battle.id);
     if (!state || !owesMove(battle.status, state, userId)) continue;
     const rival = rivalName(battle, userId);
-    notifications.push({
+    myTurns.push({
       id: `battle_turn:${battle.id}`,
       kind: 'battle_turn',
       title: `Your turn against ${rival}`,
@@ -471,6 +474,16 @@ async function readFeed(userId: string, request: Request) {
       createdAt: new Date(battle.updatedAt.getTime() + LEFT_BATTLE_MS).toISOString(),
     });
   }
+  if (myTurns.length > BATTLE_LINES) {
+    const newest = myTurns.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
+    notifications.push({
+      ...newest,
+      id: 'battle_turn:all',
+      title: `Your turn in ${myTurns.length} battles`,
+      detail: 'The one that ends soonest is first on the Battle page.',
+      href: '/battle',
+    });
+  } else notifications.push(...myTurns);
   for (const battle of withRelated(timedOutBattles, 'challenger', 'opponent')) {
     const state = turns.get(battle.id);
     if (!state) continue;

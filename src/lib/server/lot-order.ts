@@ -28,6 +28,10 @@ export interface LotPage {
   priceRange: PriceRange;
   /** Only lots this player can bid on with these coins. */
   within?: { playerId: string; coins: number };
+  /** Only other players' lots, of cards on this player's wishlist. */
+  wishedBy?: string;
+  /** Only other players' lots, of cards this player has no copy of. */
+  missingFor?: string;
   sort: AuctionSort;
   offset: number;
   limit: number;
@@ -82,6 +86,23 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
       ? [
           Prisma.sql`a."sellerId" <> ${page.within.playerId}`,
           Prisma.sql`${NEXT_BID} <= ${page.within.coins}`,
+        ]
+      : []),
+    ...(page.wishedBy
+      ? [
+          Prisma.sql`a."sellerId" <> ${page.wishedBy}`,
+          Prisma.sql`a."cardId" IN (
+            SELECT w."cardId" FROM profile_wishlist w WHERE w."userId" = ${page.wishedBy}
+          )`,
+        ]
+      : []),
+    ...(page.missingFor
+      ? [
+          Prisma.sql`a."sellerId" <> ${page.missingFor}`,
+          Prisma.sql`NOT EXISTS (
+            SELECT 1 FROM user_cards u
+            WHERE u."userId" = ${page.missingFor} AND u."cardId" = a."cardId"
+          )`,
         ]
       : []),
     ...(minPrice === null ? [] : [Prisma.sql`${PRICE} >= ${minPrice}`]),

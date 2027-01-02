@@ -893,6 +893,8 @@ export interface PublicInventoryQuery {
   categoryText?: string | null;
   /** Leaves out the cards this player already has a copy of. */
   missingFrom?: string | null;
+  /** Only cards on this player's wishlist. */
+  wishedBy?: string | null;
   sort?: PublicInventorySort;
   limit?: number;
   offset?: number;
@@ -943,7 +945,7 @@ export async function getPublicInventory(
   const where = {
     userId,
     ...(tag ? { tags: { hasSome: await tagCasings(userId, [tag]) } } : {}),
-    ...(category || categoryText || rarity || query.missingFrom
+    ...(category || categoryText || rarity || query.missingFrom || query.wishedBy
       ? {
           card: {
             ...(category
@@ -953,6 +955,7 @@ export async function getPublicInventory(
                 : {}),
             ...(rarity ? { rarity } : {}),
             ...(query.missingFrom ? { owners: { none: { userId: query.missingFrom } } } : {}),
+            ...(query.wishedBy ? { profileWantedBy: { some: { userId: query.wishedBy } } } : {}),
           },
         }
       : {}),

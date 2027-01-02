@@ -1,7 +1,6 @@
 import 'server-only';
 import { Prisma } from '@/generated/prisma/client';
 import { coinReason } from '@/lib/coin-ledger';
-import { prisma } from '@/lib/prisma';
 import { botsEnabledFlag } from '@/lib/bots';
 import { BATTLE_VICTORY_POINTS, guildWeek } from '@/lib/guilds';
 import {
@@ -14,6 +13,8 @@ import {
   type QuestDefinition,
   type QuestId,
 } from '@/lib/weekly-quests';
+import { prisma } from '@/lib/prisma';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 type Db = typeof prisma | Prisma.TransactionClient;
 
@@ -141,7 +142,7 @@ export async function claimWeeklyQuest(userId: string, claimId: unknown, now = D
   if (typeof claimId !== 'string' || claimId.length > 40)
     throw new WeeklyQuestError(REFUSALS.unknown);
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await steadyTransaction(async (tx) => {
       const player = await tx.user.findUnique({ where: { id: userId }, select: { isBot: true } });
       if (!player || player.isBot) throw new WeeklyQuestError('No quests for this account.', 403);
       const state = await questState(tx, userId, now);

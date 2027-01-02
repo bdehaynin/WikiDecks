@@ -210,10 +210,14 @@ export function WikiBattleHub({ friend = '' }: { friend?: string }) {
       setBusy(false);
     }
   }
-  // The battles waiting for this player come first.
+  // The battles waiting for this player come first, the one about to run out on top.
   const live = (
     hub?.battles.filter((b) => !['completed', 'cancelled'].includes(b.status)) ?? []
-  ).sort((a, b) => Number(b.yourMove) - Number(a.yourMove));
+  ).sort(
+    (a, b) =>
+      Number(b.yourMove) - Number(a.yourMove) ||
+      (a.expiresAt ?? '').localeCompare(b.expiresAt ?? ''),
+  );
   const groups = hub?.parties.filter((p) => !['finished', 'cancelled'].includes(p.status)) ?? [];
   const pastGroups = hub?.parties.filter((p) => !groups.includes(p)) ?? [];
   const history = hub?.battles.filter((b) => ['completed', 'cancelled'].includes(b.status)) ?? [];

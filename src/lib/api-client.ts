@@ -19,6 +19,7 @@ import { noteServerDate } from '@/lib/server-clock';
 import { AUCTION_ENTERED_EVENT } from '@/lib/notifications';
 import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
+import type { AuctionSort } from './market';
 import type { ChatCard } from './chat-card';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -98,6 +99,8 @@ export interface CollectionResponse {
   userCollections: string[];
   /** Owned copies per entry of `userCollections`. */
   userCollectionCounts?: Record<string, number>;
+  /** Owned copies of cards on a friend's wishlist. */
+  friendsWant?: number;
   coins: number;
   username: string | null;
   /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
@@ -142,6 +145,10 @@ export interface CollectionQuery {
   favoritesOnly?: boolean;
   /** Only cards owned in two copies or more. */
   duplicatesOnly?: boolean;
+  /** Only the cards on this player's wishlist. */
+  wishedBy?: string;
+  /** Only the cards on a friend's wishlist. */
+  friendsWant?: boolean;
   shinyOnly?: boolean;
   tag?: string | null;
   /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
@@ -152,7 +159,7 @@ export interface CollectionQuery {
   category?: string | null;
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
-  sort?: 'rarity' | 'name' | 'date-added' | 'favorites' | 'best';
+  sort?: 'rarity' | 'name' | 'date-added' | 'attack' | 'defense' | 'favorites' | 'best';
   /** False leaves out the tags and sets of the filter menus, for later pages. */
   facets?: boolean;
   /** Page by pile, each with all its copies, instead of by copy. */
@@ -405,6 +412,8 @@ export function collectionPath(query: CollectionQuery): string {
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
+  if (query.wishedBy) params.set('wishedBy', query.wishedBy);
+  if (query.friendsWant) params.set('friendsWant', '1');
   if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
@@ -1262,7 +1271,7 @@ export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'budget' | 'best';
+  sort?: AuctionSort | 'best';
   q?: string;
   limit?: number;
   offset?: number;
@@ -2414,20 +2423,27 @@ export interface WishlistCardView {
 /** Wanted articles for a profile's public Wishlist tab. */
 export function listWishlist(
   userId: string,
-  options: { limit?: number; offset?: number; q?: string } = {},
+  options: { limit?: number; offset?: number; q?: string; ownedOnly?: boolean } = {},
 ): Promise<{
   user: { id: string; username: string };
   cards: WishlistCardView[];
   total: number;
+  /** How many of them the signed-in player has, on someone else's list. */
+  ownedTotal?: number;
+  /** On the player's own list: lots of these cards they can bid on. */
+  lots?: number;
 }> {
   const params = new URLSearchParams({ userId });
   if (options.limit !== undefined) params.set('limit', String(options.limit));
   if (options.offset) params.set('offset', String(options.offset));
   if (options.q?.trim()) params.set('q', options.q.trim());
+  if (options.ownedOnly) params.set('owned', '1');
   return request<{
     user: { id: string; username: string };
     cards: WishlistCardView[];
     total: number;
+    ownedTotal?: number;
+    lots?: number;
   }>(`/api/wishlist?${params}`);
 }
 
@@ -2807,6 +2823,8 @@ export interface PublicInventoryQuery {
   rarity?: RarityTier | null;
   /** Only the cards the signed-in player has no copy of. */
   missing?: boolean;
+  /** Only the cards on the signed-in player's wishlist. */
+  wished?: boolean;
   sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2915,6 +2933,7 @@ export function getPublicInventory(
   if (query.categoryText?.trim()) params.set('categoryText', query.categoryText.trim());
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.missing) params.set('missing', '1');
+  if (query.wished) params.set('wished', '1');
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));

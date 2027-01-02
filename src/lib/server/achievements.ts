@@ -34,6 +34,7 @@ import { RARITY_LABELS, RARITY_TIERS } from '@/lib/scoring';
 import { ACHIEVEMENTS, achievementByCode, type AchievementDefinition } from '../achievements';
 import { catalogueRowIds } from './achievement-rows';
 import { collectBattleRecord } from './battle-record';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 /** Everything the threshold checks need, gathered in a few queries. */
 export interface AchievementSnapshot {
@@ -375,7 +376,7 @@ export async function lockInReached(userId: string, entries: readonly ProgressEn
     .map((item) => achievementByCode(item.code))
     .filter((def): def is AchievementDefinition => def !== null);
   if (fresh.length === 0) return 0;
-  return prisma.$transaction(async (tx) => {
+  return steadyTransaction(async (tx) => {
     const ids = await catalogueRowIds(tx, fresh);
     const created = await tx.userAchievement.createMany({
       data: ids.map((achievementId) => ({ userId, achievementId })),
@@ -461,7 +462,7 @@ export async function claimAllAchievements(userId: string): Promise<ClaimAllResu
   }
 
   const now = new Date();
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await steadyTransaction(async (tx) => {
     const claimed: string[] = [];
     let totalWB = 0;
     for (const def of defs) {
@@ -507,7 +508,7 @@ export async function claimAchievement(userId: string, code: string): Promise<Cl
   if (progress.claimed) return { kind: 'already_claimed' } as const;
   if (!progress.unlocked) return { kind: 'not_earned' } as const;
 
-  const coins = await prisma.$transaction(async (tx) => {
+  const coins = await steadyTransaction(async (tx) => {
     if (!(await claimInTx(tx, userId, def, new Date()))) return null;
     const updated = await tx.user.update({
       where: { id: userId },

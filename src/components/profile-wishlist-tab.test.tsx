@@ -11,6 +11,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProfileWishlistTab } from './profile-wishlist-tab';
 
+vi.mock('./player-provider', () => ({ usePlayer: () => ({ refresh: vi.fn() }) }));
+vi.mock('./trade-proposal-modal', () => ({
+  TradeProposalModal: ({ fromWishlist }: { fromWishlist?: boolean }) => (
+    <p>{fromWishlist ? 'Trade from the wishlist' : 'Trade'}</p>
+  ),
+}));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 
 vi.mock('next/image', () => ({
@@ -137,7 +143,11 @@ describe('ProfileWishlistTab', () => {
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /show more \(1 left\)/i }));
     await act(async () => {});
-    expect(mockedList).toHaveBeenLastCalledWith('u-pal', { limit: 60, offset: 1 });
+    expect(mockedList).toHaveBeenLastCalledWith('u-pal', {
+      limit: 60,
+      offset: 1,
+      ownedOnly: false,
+    });
     expect(screen.getByText('Grace Hopper')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /show more/i })).toBeNull();
   });
@@ -152,5 +162,46 @@ describe('ProfileWishlistTab', () => {
     render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
     await act(async () => {});
     expect(screen.getByText(/has not added any cards to their wishlist/i)).toBeTruthy();
+  });
+
+  it("shows a visitor which of a friend's wishes they have", async () => {
+    const user = { id: 'u-pal', username: 'Pal' };
+    mockedList.mockResolvedValueOnce({
+      user,
+      cards: [wantedCard('a', 'Ada Lovelace'), wantedCard('b', 'Alan Turing')],
+      total: 2,
+      ownedTotal: 1,
+    });
+    render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    await act(async () => {});
+    mockedList.mockResolvedValueOnce({
+      user,
+      cards: [wantedCard('b', 'Alan Turing')],
+      total: 1,
+      ownedTotal: 1,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'You have 1' }));
+    await act(async () => {});
+    expect(mockedList).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ ownedOnly: true }),
+    );
+    expect(screen.queryByText('Ada Lovelace')).toBeNull();
+    expect(screen.getByText('Alan Turing')).toBeTruthy();
+  });
+
+  it('offers a friend the cards they wish for, and nothing to someone who is no friend', async () => {
+    mockedList.mockResolvedValue({
+      user: { id: 'u-pal', username: 'Pal' },
+      cards: [wantedCard('b', 'Alan Turing')],
+      total: 1,
+      ownedTotal: 1,
+    });
+    const { rerender } = render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: 'Offer a card' })).toBeNull();
+    rerender(<ProfileWishlistTab userId="u-pal" isSelf={false} tradeWith="Pal" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Offer a card' }));
+    expect(screen.getByText('Trade from the wishlist')).toBeTruthy();
   });
 });

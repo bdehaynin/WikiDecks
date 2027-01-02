@@ -10,10 +10,10 @@ import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { CardVariant } from '@/lib/cards/variants';
 import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
-import { prisma } from '@/lib/prisma';
 import { discoveryFields } from '@/lib/discoveries';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { markFirstPulls, planPackCopies } from './pack-copies';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 /** A card as the themed pack deals it, whichever way it was found. */
 export interface ThemedPackCard {
@@ -61,7 +61,7 @@ export async function commitThemedPurchase(
 ) {
   const copyPlan = planPackCopies(userId, cards, variants);
   const packId = `themed:${theme.slug}`;
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await steadyTransaction(async (tx) => {
     let cost = theme.cost;
     if (theme.firstPackCost !== undefined) {
       await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${userId} FOR UPDATE`;

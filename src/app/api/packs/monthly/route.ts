@@ -15,7 +15,6 @@ import {
   MONTHLY_PACK_CARD_COUNT,
   MONTHLY_PACK_COST,
 } from '@/lib/packs/monthly';
-import { prisma } from '@/lib/prisma';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
@@ -29,6 +28,7 @@ import { getOrCreateWikiCards } from '@/lib/server/wiki-card-resolver';
 import { normalizeTitle, WikipediaBudgetExceededError } from '@/lib/wikipedia';
 import { readBody } from '@/lib/server/read-body';
 import { notePlayed } from '@/lib/server/note-played';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -139,7 +139,7 @@ export const POST = timedRoute('pack.monthly', async (request, timer) => {
     timer.mark('draw');
     // Someone who closed the page while waiting must not pay for a pack they never saw.
     if (request.signal.aborted) return busy();
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await steadyTransaction(async (tx) => {
       const debit = await tx.user.updateMany({
         where: { id: userId, coins: { gte: MONTHLY_PACK_COST } },
         data: {

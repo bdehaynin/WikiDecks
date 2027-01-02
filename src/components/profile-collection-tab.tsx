@@ -71,6 +71,7 @@ export function ProfileCollectionTab({
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [category, setCategory] = useState<CategoryChoice | null>(null);
   const [missing, setMissing] = useState(false);
+  const [wished, setWished] = useState(false);
   const [listSort, setListSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const { sort, setSort, bestOption } = useSearchSort(debouncedSearch, listSort, setListSort);
   const [details, setDetails] = useState<PublicInventoryCard | null>(null);
@@ -90,6 +91,7 @@ export function ProfileCollectionTab({
           tag,
           rarity,
           missing,
+          wished,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
           sort,
@@ -124,7 +126,7 @@ export function ProfileCollectionTab({
         if (currentRequest === requestId.current) setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag, rarity, missing, category, sort, notify],
+    [userId, debouncedSearch, tag, rarity, missing, wished, category, sort, notify],
   );
 
   useEffect(() => {
@@ -174,11 +176,18 @@ export function ProfileCollectionTab({
             onClear={() => setRarity(null)}
           />
           {tradeWith ? (
-            <RarityFilterChip
-              active={missing}
-              label="Cards you don't have"
-              onClick={() => setMissing((current) => !current)}
-            />
+            <>
+              <RarityFilterChip
+                active={wished}
+                label="On your wishlist"
+                onClick={() => setWished((current) => !current)}
+              />
+              <RarityFilterChip
+                active={missing}
+                label="Cards you don't have"
+                onClick={() => setMissing((current) => !current)}
+              />
+            </>
           ) : null}
 
           {categories.length > 0 ? (
@@ -297,7 +306,7 @@ export function ProfileCollectionTab({
           icon={<BookMarked className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="Nothing here yet"
           description={
-            debouncedSearch || tag || rarity || category || missing
+            debouncedSearch || tag || rarity || category || missing || wished
               ? 'No cards match those filters.'
               : 'This collection is empty.'
           }

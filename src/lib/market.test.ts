@@ -11,6 +11,8 @@ describe('parseAuctionSort', () => {
     expect(parseAuctionSort('lowest')).toBe('lowest');
     expect(parseAuctionSort('highest')).toBe('highest');
     expect(parseAuctionSort('budget')).toBe('budget');
+    expect(parseAuctionSort('wished')).toBe('wished');
+    expect(parseAuctionSort('missing')).toBe('missing');
     expect(parseAuctionSort('garbage')).toBe(DEFAULT_AUCTION_SORT);
     expect(parseAuctionSort(null)).toBe(DEFAULT_AUCTION_SORT);
   });

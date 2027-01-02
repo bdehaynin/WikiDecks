@@ -38,6 +38,7 @@ import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { readBody } from '@/lib/server/read-body';
 import { notePlayed } from '@/lib/server/note-played';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -155,7 +156,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
     const flagged = await flagDiscoveries(userId, draw.cards);
     const copyPlan = planPackCopies(userId, flagged, draw.variants);
     timer.mark('draw');
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await steadyTransaction(async (tx) => {
       const claimed = dailyDue
         ? await tx.user.updateMany({
             where: {

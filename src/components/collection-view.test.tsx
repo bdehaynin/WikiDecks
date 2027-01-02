@@ -102,6 +102,28 @@ it('keeps collection actions together and offers tags as tick boxes that combine
     ),
   );
 });
+it('filters to the cards that friends want, when they want some', async () => {
+  const answer = {
+    cards: [],
+    totalCount: 10,
+    filteredCount: 0,
+    coins: 10,
+    userTags: [],
+    userCollections: [],
+  };
+  mocks.load.mockResolvedValue({ ...answer, friendsWant: 0 });
+  const { unmount } = render(<CollectionView />);
+  await screen.findByRole('button', { name: 'Duplicates' });
+  await waitFor(() => expect(mocks.load).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Friends want' })).toBeNull();
+  unmount();
+  mocks.load.mockResolvedValue({ ...answer, friendsWant: 3 });
+  render(<CollectionView />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Friends want' }));
+  await waitFor(() =>
+    expect(mocks.load).toHaveBeenLastCalledWith(expect.objectContaining({ friendsWant: true })),
+  );
+});
 it('reads the totals, tags and sets once, not at every filter', async () => {
   const answer = {
     cards: [],

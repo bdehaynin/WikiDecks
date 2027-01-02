@@ -11,8 +11,8 @@ export function AdminHeader({
   intro,
 }: {
   page: 'visits' | 'feedback' | 'reports' | 'transfers' | 'coins';
-  /** How many reports wait for an answer. */
-  waiting: number;
+  /** How many of each wait to be read. */
+  waiting: { reports: number; feedback: number };
   title: string;
   intro: string;
 }) {
@@ -26,7 +26,7 @@ export function AdminHeader({
         <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
         <p className="mt-1 text-sm text-ink-muted">{intro} Only you can see this page.</p>
       </div>
-      <nav aria-label="Owner pages" className={SECTION_TABS}>
+      <nav aria-label="Owner pages" className={`${SECTION_TABS} flex-wrap`}>
         <Link
           href="/admin"
           aria-current={page === 'visits' ? 'page' : undefined}
@@ -39,14 +39,14 @@ export function AdminHeader({
           aria-current={page === 'feedback' ? 'page' : undefined}
           className={sectionTab(page === 'feedback')}
         >
-          Feedback
+          {waiting.feedback > 0 ? `Feedback (${waiting.feedback})` : 'Feedback'}
         </Link>
         <Link
           href="/admin/reports"
           aria-current={page === 'reports' ? 'page' : undefined}
           className={sectionTab(page === 'reports')}
         >
-          {waiting > 0 ? `Reports (${waiting})` : 'Reports'}
+          {waiting.reports > 0 ? `Reports (${waiting.reports})` : 'Reports'}
         </Link>
         <Link
           href="/admin/transfers"

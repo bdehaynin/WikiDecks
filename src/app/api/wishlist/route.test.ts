@@ -59,13 +59,25 @@ describe('GET /api/wishlist', () => {
   it('returns the wanted articles', async () => {
     const res = await GET(new Request('http://localhost/api/wishlist?userId=u-1'));
     expect(res.status).toBe(200);
-    expect(mockedList).toHaveBeenCalledWith('u-1', {});
+    expect(mockedList).toHaveBeenCalledWith('u-1', { withLots: true });
   });
 
   it('passes paging and search through', async () => {
     await GET(new Request('http://localhost/api/wishlist?userId=u-1&limit=20&offset=40&q=ada'));
-    expect(mockedList).toHaveBeenCalledWith('u-1', { limit: 20, offset: 40, q: 'ada' });
+    expect(mockedList).toHaveBeenCalledWith('u-1', {
+      limit: 20,
+      offset: 40,
+      q: 'ada',
+      withLots: true,
+    });
   });
+});
+
+it("counts what the reader owns on another player's list, never on their own", async () => {
+  await GET(new Request('http://localhost/api/wishlist?userId=u-2&owned=1'));
+  expect(mockedList).toHaveBeenLastCalledWith('u-2', { viewerId: 'u-1', ownedOnly: true });
+  await GET(new Request('http://localhost/api/wishlist?userId=u-1&owned=1'));
+  expect(mockedList).toHaveBeenLastCalledWith('u-1', { withLots: true });
 });
 
 describe('POST /api/wishlist/want', () => {

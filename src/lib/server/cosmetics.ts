@@ -19,6 +19,7 @@ import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { isProTier } from '@/lib/pro';
 import { purchaseLock as defaultPurchaseLock, type PurchaseLock } from '@/lib/purchases';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export type CosmeticSlot = 'mat' | 'room';
 
@@ -217,7 +218,7 @@ export async function buyCosmetic(
     const price = Math.max(0, Math.floor(item.priceCoins));
     let coinsRemaining: number | null;
     try {
-      coinsRemaining = await prisma.$transaction(async (tx) => {
+      coinsRemaining = await steadyTransaction(async (tx) => {
         const debited = await tx.user.updateMany({
           where: { id: userId, coins: { gte: price } },
           data: { coins: { decrement: price }, coinReason: coinReason('cosmetic', cosmeticId) },

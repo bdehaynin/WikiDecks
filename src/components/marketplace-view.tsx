@@ -99,6 +99,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
+import type { AuctionSort } from '@/lib/market';
 import { NOTICES_DUE_EVENT } from '@/lib/notifications';
 import { useStreamingMode } from '@/lib/settings';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -341,7 +342,14 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
-type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest' | 'budget';
+type BoardSort = AuctionSort;
+
+/** Choices of the sort menu that also leave lots out, with what an empty board says. */
+const NOTHING_LEFT: Partial<Record<BoardSort | 'best', string>> = {
+  budget: 'Nothing within your budget',
+  wished: 'Nothing from your wishlist',
+  missing: 'You have every card on sale',
+};
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
 /** What Back brings back (see `useKeptPlace`). */
@@ -359,7 +367,10 @@ interface KeptBoard {
   listScroll: number;
 }
 
-export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
+export function MarketplaceView({
+  initialSearch = '',
+  initialSort = 'ending',
+}: { initialSearch?: string; initialSort?: AuctionSort } = {}) {
   const { kept, keep } = useKeptPlace<KeptBoard>('auctions');
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro, refresh: refreshPlayer } = usePlayer();
@@ -375,9 +386,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [auctions, setAuctions] = useState<AuctionListing[]>(
     () =>
       kept?.auctions ??
-      (initialSearch ? null : lastAnswer<AuctionListing[]>('auctions', playerId))?.filter(
-        (lot) => new Date(lot.expiresAt).getTime() > serverNow(),
-      ) ??
+      (initialSearch || initialSort !== 'ending'
+        ? null
+        : lastAnswer<AuctionListing[]>('auctions', playerId)
+      )?.filter((lot) => new Date(lot.expiresAt).getTime() > serverNow()) ??
       [],
   );
   const drawnLots = useFirstFew(auctions, kept !== null);
@@ -386,7 +398,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [now, setNow] = useState(serverNow);
 
   const [rarity, setRarity] = useState<RarityTier | null>(kept?.rarity ?? null);
-  const [boardSort, setBoardSort] = useState<BoardSort>(kept?.sort ?? 'ending');
+  const [boardSort, setBoardSort] = useState<BoardSort>(kept?.sort ?? initialSort);
   const [search, setSearch] = useState(kept?.search ?? initialSearch);
   const debouncedSearch = useDebouncedValue(search);
   const { sort, setSort, searchSort, bestOption } = useSearchSort(
@@ -400,6 +412,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const query = useSearchParams();
   const { notify } = useToast();
   const askedSearch = query?.get('q') ?? null;
+  const askedWished = query?.get('show') === 'wished';
   const askedSales = query?.get('tab') === 'sales';
   const askedWon = query?.get('tab') === 'won';
   useEffect(() => {
@@ -412,6 +425,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
   }, [askedSales, askedWon]);
+  // From the wishlist: the lots of wished cards, whatever the board showed before.
+  useEffect(() => {
+    if (!askedWished) return;
+    setTab('market');
+    setSearch('');
+    setRarity(null);
+    setBoardSort('wished');
+    setBidTarget(null);
+    window.history.replaceState(window.history.state, '', '/auctions');
+  }, [askedWished]);
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
@@ -1078,6 +1101,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
                       { value: 'highest', label: 'Highest bid', shortLabel: 'Highest' },
                       { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
+                      { value: 'wished', label: 'On my wishlist', shortLabel: 'Wishlist' },
+                      { value: 'missing', label: 'Not in my collection', shortLabel: 'Missing' },
                     ]}
                   />
                 </div>
@@ -1123,19 +1148,17 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </ul>
               ) : error ? (
                 <LoadError message={error} onRetry={refresh} />
-              ) : debouncedSearch.trim() || rarity || sort === 'budget' ? (
+              ) : debouncedSearch.trim() || rarity || NOTHING_LEFT[sort] ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title={
-                    sort === 'budget'
-                      ? 'Nothing within your budget'
-                      : debouncedSearch.trim()
-                        ? 'Not at auction right now'
-                        : 'No auctions match'
+                    debouncedSearch.trim()
+                      ? 'Not at auction right now'
+                      : ((rarity ? undefined : NOTHING_LEFT[sort]) ?? 'No auctions match')
                   }
                   action={
                     <div className="space-y-4">
-                      {debouncedSearch.trim() && sort !== 'budget' && playerId ? (
+                      {debouncedSearch.trim() && !NOTHING_LEFT[sort] && playerId ? (
                         <WishFromSearch
                           query={debouncedSearch.trim()}
                           rarity={rarity}
@@ -1148,7 +1171,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                         onClick={() => {
                           setSearch('');
                           setRarity(null);
-                          if (sort === 'budget') setBoardSort('ending');
+                          if (NOTHING_LEFT[sort]) setBoardSort('ending');
                         }}
                       >
                         Clear filters
@@ -2883,11 +2906,16 @@ function PriceHistoryBlock({
 }
 
 /**
- * The view as its address asks (`?q=`).
+ * The view as its address asks (`?q=`, `?show=wished`).
  * Read in the browser, so the page is built once and answered from the network edge near the
  * player. Needs a <Suspense> above it, whose fallback is this view's own loading outline.
  */
 export function MarketplaceFromAddress() {
-  const search = useSearchParams().get('q') ?? '';
-  return <MarketplaceView initialSearch={search.trim().slice(0, 512)} />;
+  const address = useSearchParams();
+  return (
+    <MarketplaceView
+      initialSearch={(address.get('q') ?? '').trim().slice(0, 512)}
+      initialSort={address.get('show') === 'wished' ? 'wished' : 'ending'}
+    />
+  );
 }

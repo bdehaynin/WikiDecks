@@ -24,12 +24,13 @@
 
 import { randomUUID } from 'node:crypto';
 import { wikipediaArticleUrl } from '@/lib/card-details';
-import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { sharedCollectionTag, rollCardVariant, type CardVariant } from '@/lib/cards/variants';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { TRADE_PENDING } from '../trades';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
+import type { prisma } from '@/lib/prisma';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 /**
  * Copies consumed per craft, by input tier - the full six-rung ladder, with
@@ -457,7 +458,7 @@ async function loadAndGuard(
 
 export async function tradeUp(userId: string, userCardIds: string[]): Promise<TradeUpResult> {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await steadyTransaction(async (tx) => {
       const guard = await loadAndGuard(tx, userId, userCardIds);
       if (!guard.ok) return guard.result;
 
@@ -511,7 +512,7 @@ export async function tradeUpBulk(
   userCardIds: string[],
 ): Promise<TradeUpBulkResult> {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await steadyTransaction(async (tx) => {
       const guard = await loadAndGuard(tx, userId, userCardIds);
       if (!guard.ok) return guard.result;
 

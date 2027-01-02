@@ -572,7 +572,9 @@ export function WikiBattleMatch({ id }: { id: string }) {
                                       : 'Friendly match: no WikiCoins'
                                     : scoreOnly
                                       ? 'Daily WikiCoin limit reached'
-                                      : `+${coins} WikiCoins`}
+                                      : coins > 0
+                                        ? `+${coins} WikiCoins`
+                                        : 'No WikiCoins this time'}
                                 </p>
                                 <RatingChange result={view.rating} playerId={p.id} />
                                 {notes.length ? (

@@ -8,7 +8,7 @@
  * other this season or the last one. An empty ladder is not shown.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   getHallOfFame,
@@ -20,7 +20,7 @@ import {
 } from '@/lib/api-client';
 import type { LeaderboardScope } from '@/lib/leaderboard-hints';
 
-import { BattleLadderBoard } from './battle-ladder';
+import { BattleLadderBoard, LADDER_ANCHOR } from './battle-ladder';
 import { Loaded, ScopeSwitch } from './board-frame';
 import { FameTab, type FamePeriod } from './leaderboard-fame';
 import { GuildsBoard } from './guilds-board';
@@ -69,6 +69,19 @@ export function RankingsView() {
   const ladder = ladderBoard?.status === 'ok' ? ladderBoard.data.ladder : null;
   const ladderPlayed =
     ladder !== null && (ladder.entries.length > 0 || ladder.previous.champions.length > 0);
+
+  // "View ladder": the boards above are read by the browser, so the page is still short when the
+  // address asks for the ladder. Go there once they have their height.
+  const settled = [fame, guildBoard].every((board) => board && board.status !== 'loading');
+  const ladderReady = ladderPlayed && settled;
+  const ladderShown = useRef(false);
+  useEffect(() => {
+    // Once: another period of the board above must not pull the page back down.
+    if (!ladderReady || ladderShown.current) return;
+    ladderShown.current = true;
+    if (window.location.hash === `#${LADDER_ANCHOR}`)
+      document.getElementById(LADDER_ANCHOR)?.scrollIntoView();
+  }, [ladderReady]);
 
   return (
     <div className="space-y-6">

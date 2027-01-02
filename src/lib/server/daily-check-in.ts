@@ -24,6 +24,7 @@ import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { getFeaturedFeed, type FeaturedFeed } from '@/lib/wikipedia';
 import { waitForWikipedia } from '@/lib/with-deadline';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export interface CardOfTheDay {
   title: string;
@@ -152,7 +153,7 @@ export async function claimDailyCheckIn(
   now: Date = new Date(),
 ): Promise<DailyClaimResult> {
   const featured = await featuredTitle(now);
-  return prisma.$transaction(async (tx) => {
+  return steadyTransaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId }, select: streakSelect });
     if (!user) return { ok: false, code: 'NOT_FOUND' } as const;
     const plan = planDailyClaim(toState(user), now);

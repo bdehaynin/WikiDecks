@@ -465,6 +465,45 @@ describe('what the player missed', () => {
     expect(body.notifications[0]!.detail).toContain('Answer the quiz');
   });
 
+  it('puts more than three waiting battles on one line', async () => {
+    mockedUserId.mockResolvedValue('u-me');
+    const players = [
+      { id: 'u-rival', deck: { length: 3 } },
+      { id: 'u-me', deck: { length: 3 } },
+    ];
+    const ids = ['b-1', 'b-2', 'b-3', 'b-4'];
+    vi.mocked(readTurnStates).mockResolvedValueOnce(
+      new Map<string, TurnState>(
+        ids.map((id) => [id, { players, pending: null, turnUserId: 'u-me', winnerId: null }]),
+      ),
+    );
+    vi.mocked(prisma.wikiBattle.findMany).mockImplementation(((args: {
+      where: { status: unknown };
+    }) =>
+      Promise.resolve(
+        typeof args.where.status === 'string'
+          ? []
+          : ids.map((id, index) => ({
+              id,
+              status: 'active',
+              challenger: { id: 'u-rival', username: 'Rival' },
+              opponent: { username: 'Me' },
+              updatedAt: new Date(Date.UTC(2026, 9, 8, 12, index)),
+            })),
+      )) as never);
+    const body = (await (await GET(asked())).json()) as {
+      notifications: Array<{ id: string; title: string; href: string; createdAt: string }>;
+    };
+    expect(body.notifications).toEqual([
+      expect.objectContaining({
+        id: 'battle_turn:all',
+        title: 'Your turn in 4 battles',
+        href: '/battle',
+        createdAt: '2026-10-08T12:05:00.000Z',
+      }),
+    ]);
+  });
+
   it('keeps an old unread message in a list full of news, and names unsold lots', async () => {
     mockedUserId.mockResolvedValue('u-me');
     vi.mocked(prisma.auction.findMany).mockImplementation(((args: {

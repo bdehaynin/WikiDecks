@@ -153,6 +153,8 @@ export async function GET(request: Request) {
           bestFirst: searchParams.get('sort') === 'best',
           priceRange,
           ...(callerId && wallet ? { within: { playerId: callerId, coins: wallet.coins } } : {}),
+          ...(callerId && !mine && sort === 'wished' ? { wishedBy: callerId } : {}),
+          ...(callerId && !mine && sort === 'missing' ? { missingFor: callerId } : {}),
           sort,
           offset,
           limit,

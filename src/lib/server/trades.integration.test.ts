@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { prisma } from '@/lib/prisma';
 import { CARD_MOVED_NOTE } from '@/lib/trades';
+import { cardsFriendsWant, friendsWantCount } from './friends-want';
 import { counterTrade, createTrade, getPublicInventory, respondTrade } from './trades';
 
 vi.mock('server-only', () => ({}));
@@ -263,6 +264,34 @@ describe.skipIf(!process.env.TRADES_TEST_DATABASE_URL)('trades with real Postgre
     expect(await statusOf(trade)).toBe('PENDING');
     expect((await ask(25)).kind).toBe('ok');
     expect(await statusOf(trade)).toBe('REJECTED');
+  });
+
+  it("lists only the cards of a friend that are on the reader's wishlist", async () => {
+    const title = `Wished ${tag}`;
+    const wished = await prisma.card.create({
+      data: { wikiTitle: title, displayTitle: title, snippet: 'x', rarity: 'RARE' },
+      select: { id: true },
+    });
+    try {
+      await prisma.userCard.create({ data: { userId: id('ben'), cardId: wished.id } });
+      const listed = async () =>
+        (await getPublicInventory(id('ben'), { wishedBy: id('ann') })).cards.map((c) => c.card.id);
+      expect(await listed()).toEqual([]);
+      await prisma.profileWishlist.create({
+        data: { userId: id('ann'), cardId: wished.id, wikiTitle: title },
+      });
+      expect(await listed()).toEqual([wished.id]);
+      // Ben's friends want it; nobody Ann is friends with wishes for a card she owns.
+      expect(await friendsWantCount(id('ben'))).toBe(1);
+      expect(await friendsWantCount(id('ann'))).toBe(0);
+      expect(await cardsFriendsWant(id('ben'))).toEqual([wished.id]);
+      // The wish stays listed once Ann has the card, and nobody offers it to her any more.
+      await prisma.userCard.create({ data: { userId: id('ann'), cardId: wished.id } });
+      expect(await friendsWantCount(id('ben'))).toBe(0);
+      expect(await cardsFriendsWant(id('ben'))).toEqual([]);
+    } finally {
+      await prisma.card.delete({ where: { id: wished.id } });
+    }
   });
 
   it('lists only the cards of a friend the reader has no copy of', async () => {

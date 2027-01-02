@@ -24,7 +24,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    if (!(await canViewProfile(userId, await getCurrentUserId())))
+    const readerId = await getCurrentUserId();
+    if (!(await canViewProfile(userId, readerId)))
       return NextResponse.json(
         { error: 'This profile is private or unavailable.' },
         { status: 403 },
@@ -36,6 +37,10 @@ export async function GET(request: Request) {
       ...(Number.isFinite(limit) ? { limit } : {}),
       ...(Number.isFinite(offset) ? { offset } : {}),
       ...(q.trim() ? { q } : {}),
+      ...(readerId && readerId !== userId
+        ? { viewerId: readerId, ownedOnly: searchParams.get('owned') === '1' }
+        : {}),
+      ...(readerId === userId ? { withLots: true } : {}),
     });
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });

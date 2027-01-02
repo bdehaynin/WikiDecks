@@ -14,7 +14,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Check, ExternalLink, Heart, ListChecks, Loader2, Search, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  ExternalLink,
+  Gavel,
+  Heart,
+  ListChecks,
+  Loader2,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 import {
   errorMessage,
@@ -47,6 +57,7 @@ export function CollectionWishlistView() {
 
   const [cards, setCards] = useState<WishlistCardView[]>([]);
   const [total, setTotal] = useState(0);
+  const [lots, setLots] = useState(0);
   const [pageIndex, setPageIndex] = useState(0);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
@@ -80,6 +91,7 @@ export function CollectionWishlistView() {
         }
         setCards(result.cards);
         setTotal(result.total);
+        setLots(result.lots ?? 0);
         setPageIndex(page);
         setSelected(new Set());
       } catch (cause) {
@@ -176,6 +188,15 @@ export function CollectionWishlistView() {
           ) : null}
           {total > 0 || selecting ? (
             <div className="flex flex-wrap gap-2">
+              {lots > 0 && !selecting ? (
+                <Link
+                  href="/auctions?show=wished"
+                  className="btn-ghost min-h-9 px-2.5 text-xs sm:text-sm"
+                >
+                  <Gavel className="h-4 w-4" aria-hidden />
+                  {formatNumber(lots)} at auction
+                </Link>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
@@ -199,11 +220,13 @@ export function CollectionWishlistView() {
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={busy || debouncedSearch !== '' || total === 0}
+                aria-label="Clear wishlist"
                 title={debouncedSearch ? 'Clear the search to empty the whole wishlist' : undefined}
                 className="btn-ghost min-h-9 px-2.5 text-xs text-red-700 dark:text-red-300 sm:text-sm"
               >
                 <Trash2 className="h-4 w-4" aria-hidden />
-                Clear wishlist
+                <span className="sm:hidden">Clear</span>
+                <span className="max-sm:hidden">Clear wishlist</span>
               </button>
             </div>
           ) : null}

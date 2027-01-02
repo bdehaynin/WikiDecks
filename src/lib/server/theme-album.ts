@@ -19,6 +19,7 @@ import {
   themeAlbumClaimKey,
   themeAlbumTitle,
 } from '@/lib/packs/rotation';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export type ThemeAlbumClaimResult =
   | { kind: 'not_found' }
@@ -63,7 +64,7 @@ export async function claimThemeAlbumStep(
   const title = step.title ? themeAlbumTitle(slug) : null;
   const category = themeAlbumClaimKey(slug, cards);
 
-  return prisma.$transaction(async (tx) => {
+  return steadyTransaction(async (tx) => {
     const [row] = await tx.$queryRaw<Array<{ owned: number }>>`
       SELECT COUNT(DISTINCT member."card_id")::int AS owned
       FROM "rotating_theme_cards" AS member

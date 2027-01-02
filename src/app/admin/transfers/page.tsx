@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 
 import { AdminHeader } from '@/components/admin/admin-header';
 import { currentModerator } from '@/lib/server/moderators';
-import { reportsWaiting } from '@/lib/server/reports';
+import { ownerWaiting } from '@/lib/server/reports';
 import { arrangedTransfers } from '@/lib/server/transfers';
 import { SIGNAL_DAYS } from '@/lib/transfer-signals';
 
@@ -22,7 +22,7 @@ const joined = (date: Date) =>
 /** Exchanges between players that look arranged. Everyone but the owner gets the 404 page. */
 export default async function AdminTransfersPage() {
   if (!(await currentModerator())) notFound();
-  const [signals, waiting] = await Promise.all([arrangedTransfers(), reportsWaiting()]);
+  const [signals, waiting] = await Promise.all([arrangedTransfers(), ownerWaiting()]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

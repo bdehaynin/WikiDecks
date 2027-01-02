@@ -7,13 +7,14 @@
 
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
-import type { Prisma } from '@/generated/prisma/client';
+import { Prisma } from '@/generated/prisma/client';
 import type { DisplayCard } from '@/lib/card-types';
 import { BATTLE_VICTORY_POINTS } from '@/lib/guilds';
 import { prisma } from '@/lib/prisma';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
 import { buildSeasonRecap, isShareableRecapYear, type SeasonRecap } from '@/lib/season-recap';
 import { TRADE_ACCEPTED } from '@/lib/trades';
+import { cardsPulled } from './cards-pulled';
 import { CARD_FACE_SELECT } from './card-face-select';
 import { verifyRecapShareCode } from './recap-share';
 
@@ -101,7 +102,8 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
   } satisfies Prisma.UserCardWhereInput;
 
   const [
-    cardsCollected,
+    cardsHeld,
+    pulled,
     owned,
     sample,
     first,
@@ -112,6 +114,14 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     worldFirsts,
   ] = await Promise.all([
     prisma.userCard.count({ where: { userId, acquiredAt: inYear, ...heldThen } }),
+    // Cards recycled or traded up since were collected that year all the same.
+    prisma.$queryRaw<Array<{ count: number }>>`
+      SELECT ${cardsPulled(
+        Prisma.sql`${userId}`,
+        Prisma.sql`${inYear.gte}`,
+        Prisma.sql`${inYear.lt}`,
+      )} AS "count"
+    `,
     prisma.$queryRaw<Array<{ count: number }>>`
       SELECT COUNT(DISTINCT "cardId")::int AS "count" FROM "user_cards" WHERE "userId" = ${userId}
     `,
@@ -157,7 +167,7 @@ export async function loadSeasonRecap(userId: string, year: number): Promise<Sea
     year,
     username: user.username,
     joinedAt: user.createdAt.toISOString(),
-    cardsCollected,
+    cardsCollected: Math.max(cardsHeld, pulled[0]?.count ?? 0),
     uniqueOwned: owned[0]?.count ?? 0,
     battlesWon,
     tradesCompleted,

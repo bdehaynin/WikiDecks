@@ -654,6 +654,56 @@ describe('TradeProposalModal', () => {
     );
   });
 
+  it('opens on the cards the friend wishes for, with both sides read', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        fromWishlist
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wishedBy: 'u-pal' }),
+    );
+    // The window waits for both lists: a preset filter once left theirs unread, for ever loading.
+    expect(mockedInventory).toHaveBeenCalled();
+    expect(screen.queryByText('Loading inventories…')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ wished: false }),
+    );
+  });
+
+  it('filters by the other wishlist on each side, and sorts both', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    pickMenuOption('Filter cards', 'On their wishlist');
+    pickMenuOption('Sort cards', 'Rarity');
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wishedBy: 'u-pal', sort: 'rarity' }),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    pickMenuOption('Filter cards', 'On my wishlist');
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ wished: true, sort: 'rarity' }),
+    );
+  });
+
   it('greys out copies that cannot be traded on both sides', async () => {
     mockedCollection.mockResolvedValue({
       cards: [

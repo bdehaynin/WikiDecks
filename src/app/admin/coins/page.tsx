@@ -11,7 +11,7 @@ import {
   coinTotals,
 } from '@/lib/server/coin-ledger';
 import { currentModerator } from '@/lib/server/moderators';
-import { reportsWaiting } from '@/lib/server/reports';
+import { ownerWaiting } from '@/lib/server/reports';
 
 export const metadata: Metadata = { title: 'Coins', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -37,7 +37,7 @@ export default async function AdminCoinsPage({
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? '';
   const [waiting, totals, history] = await Promise.all([
-    reportsWaiting(),
+    ownerWaiting(),
     coinTotals(),
     query ? coinHistory(query) : null,
   ]);

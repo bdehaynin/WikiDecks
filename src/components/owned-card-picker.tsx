@@ -31,11 +31,17 @@ const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const RARE_OR_HIGHER: RarityTier[] = ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
-type SortKey = 'rarity' | 'name' | 'date-added';
+type SortKey = 'rarity' | 'name' | 'date-added' | 'attack' | 'defense';
 const SORT_OPTIONS: SelectMenuOption<SortKey>[] = [
   { value: 'rarity', label: 'Rarity' },
   { value: 'name', label: 'Name' },
   { value: 'date-added', label: 'Recently added', shortLabel: 'Recent' },
+];
+/** A deck is built on its cards' numbers. */
+const BATTLE_SORT_OPTIONS: SelectMenuOption<SortKey>[] = [
+  ...SORT_OPTIONS,
+  { value: 'attack', label: 'Attack' },
+  { value: 'defense', label: 'Defense' },
 ];
 
 /**
@@ -143,6 +149,7 @@ export function OwnedCardPicker({
       q: query,
       ...rarityQuery(rarity, rareOrHigher),
       favoritesOnly: filter === 'favorites',
+      duplicatesOnly: filter === 'duplicates',
       tag: filter.startsWith('tag:') ? filter.slice(4) : null,
       sort,
       limit: pageSize,
@@ -193,6 +200,7 @@ export function OwnedCardPicker({
           q: query,
           ...rarityQuery(rarity, rareOrHigher),
           favoritesOnly: filter === 'favorites',
+          duplicatesOnly: filter === 'duplicates',
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           sort,
           limit: page === 0 ? pageSize : 500,
@@ -234,7 +242,7 @@ export function OwnedCardPicker({
       className="flex max-h-[92dvh] max-w-7xl flex-col overflow-hidden"
     >
       <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-0 flex-[1_1_16rem] max-sm:basis-full">
+        <div className="relative min-w-0 flex-[1_1_16rem] max-sm:basis-36">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
             aria-hidden
@@ -242,14 +250,14 @@ export function OwnedCardPicker({
           <input
             type="search"
             aria-label="Search your cards"
-            placeholder="Search for a card…"
+            placeholder="Search cards…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className={`${CONTROL} w-full !pl-9`}
           />
         </div>
-        {/* On a phone: search, then the rarities, then filter, sort and card size. */}
-        <div className="max-sm:w-full sm:order-last sm:basis-full">
+        {/* On a phone: search and card size, then the rarities, then filter and sort. */}
+        <div className="max-sm:order-2 max-sm:w-full sm:order-last sm:basis-full">
           <RarityFilters
             shortOnPhones
             selected={new Set(rarity ? [rarity] : [])}
@@ -258,27 +266,28 @@ export function OwnedCardPicker({
             tiers={rareOrHigher ? RARE_OR_HIGHER : RARITY_TIERS}
           />
         </div>
-        <div className="flex min-w-[6rem] flex-1 flex-wrap gap-2 sm:flex-none">
-          {!forSale ? (
-            <SelectMenu
-              label="Filter cards"
-              value={filter}
-              onChange={setFilter}
-              className="min-w-[4.5rem] max-w-[11rem] flex-auto sm:flex-none"
-              options={[
-                { value: '', label: 'All cards', shortLabel: 'All' },
-                { value: 'favorites', label: 'Favorites' },
-                ...tags.map((tag) => ({ value: 'tag:' + tag, label: tag })),
-              ]}
-            />
-          ) : null}
+        <div className="flex flex-wrap gap-2 max-sm:order-3 max-sm:w-full max-sm:flex-nowrap">
+          <SelectMenu
+            label="Filter cards"
+            value={filter}
+            onChange={setFilter}
+            className="min-w-0 max-sm:flex-1 sm:max-w-[11rem]"
+            options={[
+              { value: '', label: 'All cards', shortLabel: 'All' },
+              // A favorite is never offered for sale; a second copy is what most players sell.
+              forSale
+                ? { value: 'duplicates', label: 'Duplicates' }
+                : { value: 'favorites', label: 'Favorites' },
+              ...tags.map((tag) => ({ value: 'tag:' + tag, label: tag })),
+            ]}
+          />
           <SelectMenu
             label="Sort cards"
             value={sort}
             onChange={setSort}
             icon={ArrowUpDown}
-            className="min-w-[6rem] flex-auto sm:flex-none"
-            options={[...bestOption, ...SORT_OPTIONS]}
+            className="min-w-0 max-sm:flex-1"
+            options={[...bestOption, ...(battle ? BATTLE_SORT_OPTIONS : SORT_OPTIONS)]}
           />
         </div>
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />

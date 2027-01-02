@@ -43,7 +43,6 @@ import { NextResponse } from 'next/server';
 import { timedRoute } from '@/lib/server/request-timing';
 
 import { getCurrentUserId } from '@/lib/auth/session';
-import { prisma } from '@/lib/prisma';
 import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
@@ -64,6 +63,7 @@ import {
 } from '@/lib/scoring';
 import { readBody } from '@/lib/server/read-body';
 import { notePlayed } from '@/lib/server/note-played';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export const runtime = 'nodejs';
 /** Never cache: this endpoint moves coins. */
@@ -166,7 +166,7 @@ export const POST = timedRoute('pack.purchase', async (request, timer) => {
     } = drawPack(pack, seed, fullCatalogue);
     const flagged = await flagDiscoveries(userId, drawn);
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await steadyTransaction(async (tx) => {
       /*
        * 5. Deduct coins atomically.
        *
