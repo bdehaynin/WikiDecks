@@ -895,18 +895,6 @@ export function CardDetailsModal({
                     {findOnMarket}
                   </div>
                   <LinkedCardsSection cardId={card.id} />
-                  {/* A friend's own card already has the offer at the foot of its window. */}
-                  {friendsWithIt.length > 0 && !packOpening && !onTrade ? (
-                    <FriendsHave
-                      card={card}
-                      friends={friendsWithIt}
-                      onTraded={() => {
-                        setFriendsWithIt([]);
-                        setOwnedCount((count) => (count ?? 0) + 1);
-                        onChanged();
-                      }}
-                    />
-                  ) : null}
                   {tagCopyId ? (
                     <section aria-label="Card tags" className="space-y-2">
                       <label
@@ -1050,6 +1038,18 @@ export function CardDetailsModal({
                         </p>
                       ) : null}
                     </section>
+                  ) : null}
+                  {/* A friend's own card already has the offer at the foot of its window. */}
+                  {friendsWithIt.length > 0 && !packOpening && !onTrade ? (
+                    <FriendsHave
+                      card={card}
+                      friends={friendsWithIt}
+                      onTraded={() => {
+                        setFriendsWithIt([]);
+                        setOwnedCount((count) => (count ?? 0) + 1);
+                        onChanged();
+                      }}
+                    />
                   ) : null}
                   {/* A freshly acquired card should be listed, not wished for. */}
                   {packOpening ? (
