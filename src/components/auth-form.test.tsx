@@ -220,6 +220,16 @@ describe('the username while it is typed', () => {
   });
 });
 
+it('says at sign-in that a username is not the email', () => {
+  signIn.mockClear();
+  render(<AuthForm mode="login" />);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada' } });
+  fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'long-enough' } });
+  fireEvent.submit(screen.getByLabelText(/password/i).closest('form')!);
+  expect(screen.getByText('Sign in with your email, not your username.')).toBeTruthy();
+  expect(signIn).not.toHaveBeenCalled();
+});
+
 describe('a suspended account', () => {
   it('reads why and until when after the right password, and how to answer', async () => {
     signIn.mockResolvedValue({ error: `SUSPENDED.cheating.${Date.UTC(2027, 0, 5, 12)}` });

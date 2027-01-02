@@ -15,6 +15,7 @@ describe('cardSummary', () => {
     ['Ada (; born 1950) is a singer.', 'Ada (born 1950) is a singer.'],
     ['Smosh (; , ) is a duo.', 'Smosh is a duo.'],
     ['School in Parma, , Ohio, United States', 'School in Parma, Ohio, United States'],
+    ['Kufr Khall,, is a town in Jordan', 'Kufr Khall is a town in Jordan'],
     ["Speech in '''the''' play ''Hamlet''", 'Speech in the play Hamlet'],
     ["Species (''Capparis spinosa'')", 'Species (Capparis spinosa)'],
     ["Between 5''2 and 6''3 long", "Between 5''2 and 6''3 long"],
@@ -111,4 +112,9 @@ it('gives a lost line break its space back, and leaves names alone', () => {
   );
   for (const name of ['Nier:Automata is', 'Re:Zero is', 'Booking.Com is', 'Cre.Ker Entertainment'])
     expect(withoutEmptyBrackets(name)).toBe(name);
+});
+
+it('closes a bracket the description left open', () => {
+  expect(cardSummary('Indian politician (1949-2009')).toBe('Indian politician (1949-2009)');
+  expect(cardSummary('Town in Ohio (United States)')).toBe('Town in Ohio (United States)');
 });

@@ -8,12 +8,16 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { linkedCards } from '@/lib/server/linked-cards';
+import { withDeadline } from '@/lib/with-deadline';
 
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { articleReadLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** A Wikipedia that does not answer must not hold the request, which is paid for, open. */
+const MAX_WAIT_MS = 10_000;
 
 export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get('id')?.trim() ?? '';
@@ -22,7 +26,13 @@ export async function GET(request: Request) {
   if (!articleReadLimiter.attempt(clientIpFromHeaders(request.headers)).allowed)
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
   try {
-    const result = await linkedCards(id, await getCurrentUserId());
+    const result = await withDeadline(
+      linkedCards(id, await getCurrentUserId()),
+      MAX_WAIT_MS,
+      undefined,
+    );
+    if (result === undefined)
+      return NextResponse.json({ error: 'Could not load linked cards.' }, { status: 503 });
     if (!result) return NextResponse.json({ error: 'No such card.' }, { status: 404 });
     return NextResponse.json(result, {
       headers: { 'Cache-Control': 'private, max-age=300' },

@@ -32,7 +32,7 @@ import { isProTier } from '@/lib/pro';
 import { getStripe } from '@/lib/stripe';
 import { stripeErrorSummary } from '@/lib/stripe-error-summary';
 import { isModerator } from '@/lib/server/moderators';
-import { settleDueAuctions } from '@/lib/server/auctions';
+import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import { keepReachedChests } from '@/lib/server/guild-chest';
 import { handOverGuilds } from '@/lib/server/guilds';
 import { retryOnConflict } from '@/lib/server/transaction-errors';
@@ -107,21 +107,6 @@ async function commitment(
     select: { id: true },
   });
   return biddingElsewhere ? 'highest_bidder' : null;
-}
-
-/** Closes this player's lots and bids whose time is up, so they hold nothing back. */
-async function settleOwnDueAuctions(userId: string): Promise<void> {
-  const now = new Date();
-  const due = await prisma.auction.findMany({
-    where: {
-      status: 'ACTIVE',
-      expiresAt: { lte: now },
-      OR: [{ sellerId: userId }, { highestBidderId: userId }],
-    },
-    select: { id: true },
-    take: 50,
-  });
-  for (const { id } of due) await settleDueAuctions(now, id);
 }
 
 async function deleteUnlessCommitted(

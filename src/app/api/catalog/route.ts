@@ -10,7 +10,7 @@
  * Catalog page: that took an index of 800 MB, read 24 times in all.
  */
 
-import { withDeadline } from '@/lib/with-deadline';
+import { waitForWikipedia } from '@/lib/with-deadline';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
@@ -325,8 +325,8 @@ export async function GET(request: Request) {
     if (suggest && search.trim().length >= 2 && offset === 0 && rows.length < 5) {
       try {
         const known = new Set(rows.map((row) => row.wikiTitle.toLowerCase()));
-        const live = await withDeadline(
-          searchWikipediaTitles(typed, 5),
+        const live = await waitForWikipedia(
+          () => searchWikipediaTitles(typed, 5),
           rows.length ? SUGGESTIONS_WAIT_MS : ONLY_SUGGESTIONS_WAIT_MS,
           [],
         );

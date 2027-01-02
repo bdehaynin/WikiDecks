@@ -11,6 +11,7 @@
  * change to the card shape propagates to every consumer at compile time.
  */
 
+import { withDeadline } from '@/lib/with-deadline';
 import { createLeadReader, TITLE_SEPARATOR } from '@/lib/article-leads';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import type { SeasonRecap } from './season-recap';
@@ -170,6 +171,8 @@ export interface ApiErrorBody {
   available?: string[];
   /** The copy a refusal is about, such as a card that became a favorite. */
   userCardId?: string;
+  /** Copies a battle deck cannot hold yet: nothing to ask about them. */
+  noQuiz?: string[];
   /** After a refused bid: the lot as it stands now. */
   lot?: LotStanding;
 }
@@ -191,6 +194,12 @@ export class ApiError extends Error {
 }
 
 const UNREACHABLE = 'Could not reach the server. Check your connection and try again.';
+const NO_ANSWER = 'The server is taking too long to answer. Try again in a moment.';
+/**
+ * How long a read waits for the start of its answer before the page says so and offers to try
+ * again. Only reads: giving up on an action would hide that it may still be done.
+ */
+const READ_WAIT_MS = 25_000;
 const CONNECTION_LOST =
   'The connection was lost while opening the pack. Check your collection before trying again.';
 
@@ -299,20 +308,32 @@ const VERY_BUSY =
   'WikiDecks is very busy right now. Your cards and WikiCoins are safe. Try again in a minute.';
 
 export async function request<T>(input: string, init?: RequestInit): Promise<T> {
+  const since = Date.now();
   const grouped = init ? null : groupedRead(input);
   if (grouped) {
-    const answer = (await takeEarly(grouped)) ?? (await askTogether(grouped));
+    // Once a group has used up most of the wait, asking again would only double it.
+    const spent = () => Date.now() - since >= READ_WAIT_MS / 2;
+    const answer = (await takeEarly(grouped)) ?? (spent() ? null : await askTogether(grouped));
     if (answer) return answer.body as T;
+    if (spent()) throw new ApiError(0, NO_ANSWER, null);
   }
   let response: Response;
   try {
-    response = await fetch(input, {
+    const asked = fetch(input, {
       ...init,
       // Never let a cached response show a stale balance or collection.
       cache: 'no-store',
       headers: { Accept: 'application/json', ...zoneHeader(input), ...init?.headers },
     });
-  } catch {
+    const wait = READ_WAIT_MS - (Date.now() - since);
+    let answer = init ? await asked : await withDeadline(asked, wait, null);
+    // A phone that slept through the wait: the answer may be arriving as it wakes.
+    if (!answer && Date.now() - since > READ_WAIT_MS + 2_000)
+      answer = await withDeadline(asked, 5_000, null);
+    if (!answer) throw new ApiError(0, NO_ANSWER, null);
+    response = answer;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     // Status 0 marks "the request never completed" (offline, DNS failure), as
     // distinct from a server that answered with an error status.
     throw new ApiError(0, UNREACHABLE, null);
@@ -798,6 +819,8 @@ export interface TradeUpReward {
   variant: CardVariant;
   /** The player owned no copy of this card before the trade. */
   newToCollection?: boolean;
+  /** The new copy; absent in an answer from the release before this field. */
+  userCardId?: string;
 }
 
 export interface TradeUpResult {
@@ -2012,6 +2035,8 @@ export function getNotifications(): Promise<{
   unreadConversations?: number;
   /** False when the player has no running lot and no bid on one. */
   atStake?: boolean;
+  /** Lots or battles of the player ended with this read: their coins or cards just moved. */
+  closed?: boolean;
 }> {
   return request('/api/notifications');
 }

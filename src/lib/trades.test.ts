@@ -28,6 +28,8 @@ import {
   tradeSideTitles,
   validateAccept,
   tradeNotePresets,
+  offerLine,
+  tradeBrought,
 } from './trades';
 
 const SENDER = 'sender-id';
@@ -394,5 +396,25 @@ describe('tradeNotePresets', () => {
     expect(tradeNotePresets(new Date(2026, 11, 28))[0]).toBe('Happy New Year!');
     expect(tradeNotePresets(new Date(2027, 0, 2))[0]).toBe('Happy New Year!');
     expect(tradeNotePresets(new Date(2027, 0, 7))).not.toContain('Happy New Year!');
+  });
+});
+
+describe('tradeBrought', () => {
+  it('names what an accepted offer brought, and only that', () => {
+    expect(tradeBrought(['Chiron'], 0)).toBe('You received Chiron.');
+    expect(tradeBrought(['Chiron', 'Blois'], 50)).toBe(
+      'You received Chiron, Blois and 50 WikiCoins.',
+    );
+    expect(tradeBrought(['A', 'B', 'C', 'D'], 0)).toBe('You received 4 cards.');
+    expect(tradeBrought([], 50)).toBe('You received 50 WikiCoins.');
+    expect(tradeBrought([], 0)).toBe('See it in your trade history.');
+  });
+});
+
+describe('offerLine', () => {
+  it('reads as a swap, a gift or a request', () => {
+    expect(offerLine('1 card', '2 cards')).toBe('They give 1 card for 2 cards of yours.');
+    expect(offerLine('1 card', 'nothing')).toBe('A gift for you: 1 card.');
+    expect(offerLine('nothing', '1 card')).toBe('They ask for 1 card and give nothing back.');
   });
 });

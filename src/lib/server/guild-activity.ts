@@ -4,6 +4,8 @@ import { guildWeek } from '@/lib/guilds';
 
 /** Starts the `sourceKey` of a pack opened before its player had an account. */
 export const GUEST_PACK_KEY = 'pack:guest:';
+/** Starts the `sourceKey` of a PRO pack, which holds more cards than a free one. */
+export const PRO_PACK_KEY = 'pack:pro:';
 
 /** Called inside the economy transaction. Unique source keys make retries harmless. */
 export async function recordGuildActivity(
@@ -42,15 +44,15 @@ export async function recordGuildActivity(
 
 /**
  * A free or daily PRO pack opened: worth no points, but the weekly quests
- * count it. Called in the transaction that grants the cards. `source` marks the
+ * and the guild chest count it. Called in the transaction that grants the cards. `source` marks the
  * pack a visitor opened before signing up, which the visit numbers already have.
  */
 export async function recordPackOpening(
   tx: Prisma.TransactionClient,
   userId: string,
-  source: 'account' | 'guest' = 'account',
+  source: 'account' | 'guest' | 'pro' = 'account',
 ) {
-  const prefix = source === 'guest' ? GUEST_PACK_KEY : 'pack:';
+  const prefix = { account: 'pack:', guest: GUEST_PACK_KEY, pro: PRO_PACK_KEY }[source];
   await tx.playerActivity.create({
     data: { userId, sourceKey: `${prefix}${randomUUID()}`, kind: 'PACK', points: 0 },
   });

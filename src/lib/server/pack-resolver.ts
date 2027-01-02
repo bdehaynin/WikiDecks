@@ -204,6 +204,11 @@ export async function ensurePackStock(
   return { minted };
 }
 
+/** When the running restock of this server began, 0 when there is none. */
+let restockingSince = 0;
+/** A restock cut short (the server was put to sleep) stops counting after this. */
+const RESTOCK_MAX_MS = 60_000;
+
 /**
  * Background catalogue restock for pack openings.
  *
@@ -213,14 +218,25 @@ export async function ensurePackStock(
  * serve *future* packs. Never throws into the caller - a failed restock
  * only slows catalogue growth. Callers fire-and-forget it (`void ... .catch`)
  * after dealing.
+ *
+ * One at a time per server: requests to Wikipedia leave in a single line, and a
+ * restock for each of many packs opened together would make every player behind
+ * them wait for the daily check-in and the battle.
  */
 export async function restockPackCatalogue(
   requested: readonly RarityTier[],
   stockByTier: Record<RarityTier, number>,
   poolTitles: ReadonlySet<string>,
 ): Promise<void> {
-  const { minted } = await ensurePackStock(requested, stockByTier);
-  const titles = new Set(poolTitles);
-  for (const card of minted) titles.add(card.wikiTitle);
-  await mintPackDiscoveryCard(requested, titles);
+  const now = Date.now();
+  if (now - restockingSince < RESTOCK_MAX_MS) return;
+  restockingSince = now;
+  try {
+    const { minted } = await ensurePackStock(requested, stockByTier);
+    const titles = new Set(poolTitles);
+    for (const card of minted) titles.add(card.wikiTitle);
+    await mintPackDiscoveryCard(requested, titles);
+  } finally {
+    if (restockingSince === now) restockingSince = 0;
+  }
 }

@@ -339,7 +339,7 @@ One line each, newest last.
 - 2026-12-29: each list had its own copy of the card search, so a fix to one missed the others. A new search over all cards
   uses `rankedSearch()`, one over a player's cards, lots, wishes or a set uses `searchWithin()`, and names use `matchNames()`.
 - 2026-12-29: the notification offer opens 1.2 s after any finished pack, and covered the "New packs unlocked" moment.
-  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`).
+  Something new shown on the page after a pack must be named in `playerIsBusy()` (`notification-prompt.tsx`) and `busyAfterPack()` (`mobile-install-banner.tsx`).
 - 2026-12-30: rewriting a row all players share (an achievement's text) inside each player's transaction made them wait in
   line, up to 20 s at 500 players. Read a shared row first and write it only when it changed (`catalogueRowIds`).
 - 2026-12-30: a load test reported "nothing lost" while 2 of 616 new accounts never got their first pack: the grant hit
@@ -411,6 +411,32 @@ One line each, newest last.
 - 2027-01-01: the home page was drawn by a server for every visitor, 1 to 2 s when none was awake. It is ready-made now (`/`), and
   `/welcome` draws it only for an address with sign-in parameters. `useSearchParams` leaves a ready-made page's content out of the
   HTML: read it in a small part of its own (`FollowAddress`). A page drawn by the server needs a `loading.tsx`, or a tap shows nothing.
+- 2027-01-02: a battle question rule that reads well on ten cards gave wrong answers on others ("Australian rules football" made a
+  club's country Australia). After a change to `article-questions.ts`, run it on some thousand live cards and read what changed.
+- 2027-01-02: buttons reused from one question to the next kept the last right answer's green while the colour faded: a false hint.
+  Give what is drawn again for a new question its own `key`.
+- 2027-01-02: nobody saw script errors in players' browsers. They are now in the server log as `[page] ...` (`page-errors.ts`): read
+  them after each release with the other runtime errors.
+- 2027-01-02: an ended lot or battle stays open until somebody closes it, and only the Auction House page and the midnight job did: a card won
+  overnight was missing for a player who opened any other page. The bell closes the player's own (`readFeed`, `due`): do the same for any new timed thing.
+- 2027-01-02: React does not hear a tap made before its code runs, 2 to 5 s on a slow phone: "Open my pack" did nothing. Such taps
+  are kept and given again (`early-taps.ts`). Test a page's main button the moment it shows, on a slowed phone, not after the load ends.
+- 2027-01-02: two PRs each gave a neighbour `key={view.index}`; merged, React left each question's answers on the page above the
+  next ones, and the tests only printed a warning. `vitest.setup.ts` fails on it now. After combining PRs, play the screens both touch.
+- 2027-01-02: a card's usual price follows from its id (`botCardValue`, 60% to 150% of its rarity's), so a test with a random
+  id failed 1 run in 35. In a test about prices or gift limits, pick an id whose price is known.
+- 2027-01-02: cards keep only the first 20 categories, in alphabetical order, so "not in the list" does not mean "not true". Before
+  offering something as a wrong answer or leaving a card out for it, ask `surelyWithout()` (`article-questions.ts`).
+- 2027-01-02: requests to Wikipedia leave each server in one line (`schedule` in `wikipedia.ts`). A new card looked up after every
+  pack opened filled it, and the players behind waited 5 s for the daily check-in. Work nobody waits for runs one at a time.
+- 2027-01-02: with Wikipedia not answering at all, a quick match took 15 s and a card's text over 90 s, each holding a paid server. What a
+  player's request asks of Wikipedia goes through `waitForWikipedia()`. Test with a Wikipedia that hangs, not only one that fails.
+- 2027-01-02: the guild chest counted the week's new cards among those members still hold, so recycling took progress away. Count what
+  a player did from what the action wrote (`pack_purchase_cards`, `player_activities`), not from what is left of it.
+- 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
+  check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
+- 2027-01-02: Trade up read the whole collection again after every trade: 20 MB at 20,000 cards, and every test account was
+  small. Try a page with a very large account too, and after an action change what is on screen instead of reading it again.
 - 2027-01-01: "Quick match" answered after 2.5 s because the server first read nine Wikipedia pages. Work the
   answer does not need goes in `afterResponse`. A window that opens often asks for its parts in one request (`cardWindowPart`), and reads a list only when its field is used.
 - 2027-01-02: the first time a window loaded with `next/dynamic` opened, the whole page behind it blinked to its skeleton. Without

@@ -22,8 +22,8 @@ import {
 } from '@/lib/daily-streak';
 import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
-import { getFeaturedFeed } from '@/lib/wikipedia';
-import { withDeadline } from '@/lib/with-deadline';
+import { getFeaturedFeed, type FeaturedFeed } from '@/lib/wikipedia';
+import { waitForWikipedia } from '@/lib/with-deadline';
 
 export interface CardOfTheDay {
   title: string;
@@ -107,7 +107,11 @@ function askFeed(now: Date) {
 async function featuredTitle(now: Date) {
   if (Date.now() < askAgainAt) return null;
   try {
-    const feed = await withDeadline(askFeed(now), FEATURED_WAIT_MS, null);
+    const feed = await waitForWikipedia<FeaturedFeed | null>(
+      () => askFeed(now),
+      FEATURED_WAIT_MS,
+      null,
+    );
     if (!feed) askAgainAt = Date.now() + FEATURED_RETRY_MS;
     return feed?.featured ?? null;
   } catch (error) {

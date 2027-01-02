@@ -102,9 +102,11 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
         if (item.kind === 'sale') saleCompleted = true;
         if (item.kind.startsWith('trade')) tradeNews = true;
       }
-      if (balanceChanged && !firstLoad)
+      // Closed by this very read: what the page shows was read a moment before.
+      if (result.closed || (balanceChanged && !firstLoad))
         window.dispatchEvent(new Event(PLAYER_BALANCE_REFRESH_EVENT));
-      if (saleCompleted && !firstLoad) window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
+      if (result.closed || (saleCompleted && !firstLoad))
+        window.dispatchEvent(new Event(PLAYER_AUCTION_SALE_EVENT));
       if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
       setAtStake(result.atStake !== false);
       setItems(result.notifications);

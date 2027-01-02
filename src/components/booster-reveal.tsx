@@ -44,9 +44,11 @@ interface BoosterRevealProps {
    * it is complete, so nothing half-built is ever stored here.
    */
   feed?: PackCardFeed;
+  /** Words for a button under the last card, beside the tick. */
+  doneLabel?: string;
 }
 
-export function BoosterReveal({ opening, onDone, feed }: BoosterRevealProps) {
+export function BoosterReveal({ opening, onDone, feed, doneLabel }: BoosterRevealProps) {
   const { data: session } = useSession();
   const userId = session?.user?.id;
   useEffect(() => {
@@ -81,6 +83,12 @@ export function BoosterReveal({ opening, onDone, feed }: BoosterRevealProps) {
   }
 
   return (
-    <PackOpeningExperience opening={opening} userId={userId} onComplete={finish} feed={feed} />
+    <PackOpeningExperience
+      opening={opening}
+      userId={userId}
+      onComplete={finish}
+      feed={feed}
+      doneLabel={doneLabel}
+    />
   );
 }

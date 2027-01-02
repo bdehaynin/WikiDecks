@@ -93,6 +93,12 @@ export function isInstallPromptSnoozed(now: number = Date.now()): boolean {
   return now - stamped < INSTALL_SNOOZE_MS;
 }
 
+/** True once the sheet was answered on this device, however long ago. */
+export function hasAnsweredInstallPrompt(): boolean {
+  if (typeof window === 'undefined') return false;
+  return readLocal(INSTALL_SNOOZED_AT_KEY) !== null;
+}
+
 /** Snooze the sheet for 3 days (either button dismisses). */
 export function snoozeInstallPrompt(now: number = Date.now()): void {
   if (typeof window === 'undefined') return;

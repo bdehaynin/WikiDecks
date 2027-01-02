@@ -55,6 +55,23 @@ describe('ProfileActions challenge', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(battleRequest).not.toHaveBeenCalled();
   });
+
+  it('offers no trade to a friend who cannot be reached (suspended)', () => {
+    const actions = (challenge: boolean) => (
+      <ProfileActions
+        userId="fox"
+        username="MarbleFox"
+        relationship="friends"
+        contact={{ message: challenge, challenge }}
+        onRelationshipChange={vi.fn()}
+        onBlockedChange={vi.fn()}
+      />
+    );
+    const { rerender } = render(actions(true));
+    expect(screen.getByRole('button', { name: 'Propose a trade' })).toBeTruthy();
+    rerender(actions(false));
+    expect(screen.queryByRole('button', { name: 'Propose a trade' })).toBeNull();
+  });
 });
 
 describe('ProfileActions from an invite link', () => {

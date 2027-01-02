@@ -165,13 +165,17 @@ export async function openPack(packId: string, seed: string = newPackSeed()): Pr
  * Open the standard booster: WikiMasters-matched rates with the guaranteed minimum.
  *
  * The standard booster is not a member of `PACKS` (it is never sold), so it
- * opens through its own definition rather than `openPack`.
+ * opens through its own definition rather than `openPack`. A player's first pack asks for a
+ * higher `minimum` (`FIRST_PACK_GUARANTEED_MINIMUM`).
  */
-export async function openStandardBooster(seed: string = newPackSeed()): Promise<PackOpening> {
+export async function openStandardBooster(
+  seed: string = newPackSeed(),
+  minimum: RarityTier = STANDARD_BOOSTER_GUARANTEED_MINIMUM,
+): Promise<PackOpening> {
   const random = createRandom(hashSeed(`${STANDARD_BOOSTER_DEFINITION.id}:${seed}`));
   const requestedRarities = ensureMinimumRarity(
     rollBoosterRarities(STANDARD_BOOSTER_CARD_COUNT, random),
-    STANDARD_BOOSTER_GUARANTEED_MINIMUM,
+    minimum,
     random,
   );
 

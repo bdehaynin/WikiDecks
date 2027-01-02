@@ -52,15 +52,19 @@ const GLUED_SENTENCE =
  * "Japan.As of 2024"), but only where no name is written that way ("Nier:Automata").
  */
 export function withoutEmptyBrackets(text: string): string {
-  return text
-    .replace(/\s+\([\s;,]*\)/g, '')
-    .replace(/\(\s*[;,]\s*/g, '(')
-    .replace(/([\p{L}\d)"”]) +([,.])(?=\s(?!\s*\.)|$)/gu, '$1$2')
-    .replace(/,(?:\s*,)+/g, ',')
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
-    .replace(/(^|[^\p{L}\d'])('{2,3})(?=[^\s'])(.*?\S)\2/gu, '$1$3')
-    .replace(/(^|[^\p{L}])(\p{Ll}{2,}:)(?=\p{Lu})/gu, '$1$2 ')
-    .replace(GLUED_SENTENCE, '$1 ');
+  return (
+    text
+      .replace(/\s+\([\s;,]*\)/g, '')
+      .replace(/\(\s*[;,]\s*/g, '(')
+      .replace(/([\p{L}\d)"”]) +([,.])(?=\s(?!\s*\.)|$)/gu, '$1$2')
+      // "Kufr Khall,, is a town": nothing is left of what stood between the commas.
+      .replace(/^([^,\n]{1,80}),\s*,\s+(?=(?:is|was|are|were)\s)/, '$1 ')
+      .replace(/,(?:\s*,)+/g, ',')
+      .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
+      .replace(/(^|[^\p{L}\d'])('{2,3})(?=[^\s'])(.*?\S)\2/gu, '$1$3')
+      .replace(/(^|[^\p{L}])(\p{Ll}{2,}:)(?=\p{Lu})/gu, '$1$2 ')
+      .replace(GLUED_SENTENCE, '$1 ')
+  );
 }
 
 /**
@@ -119,7 +123,9 @@ export function cardSummary(snippet: string | null | undefined, extract?: string
       .replace(/(?:^|\n)\s*(?:[-_*]{3,}|={2,}[^\n]*={2,})\s*(?=\n|$)/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  const text = clean(snippet ?? '') || clean(extract ?? '');
+  const found = clean(snippet ?? '') || clean(extract ?? '');
+  // "Indian politician (1949-2009": some descriptions were written without the last bracket.
+  const text = /\([^()…]{1,60}$/.test(found) ? `${found})` : found;
   const firstSentence = firstSentenceOf(text);
   if (firstSentence) return descriptorOf(firstSentence) ?? firstSentence;
   if (text.length <= 200) return text;

@@ -3,7 +3,7 @@ import { ImageResponse } from 'next/og';
 import { APP_NAME } from '@/lib/brand';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
 import { getShareCard } from '@/lib/server/cards';
-import { artDataUrl, SHARE_SKIN, shareFonts } from '@/lib/server/share-image';
+import { artDataUrl, clip, previewText, SHARE_SKIN, shareFonts } from '@/lib/server/share-image';
 
 export const runtime = 'nodejs';
 export const size = { width: 1200, height: 630 };
@@ -44,10 +44,6 @@ const BEHIND = {
   },
 };
 
-function clip(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
-}
-
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const card = await getShareCard((await params).id);
   const headers = {
@@ -76,8 +72,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   }
 
   const skin = SHARE_SKIN[card.rarity];
-  const title = clip(card.displayTitle, 60);
-  const summary = clip(withoutEmptyBrackets(card.snippet).replace(/\s+/g, ' ').trim(), 70);
+  const title = clip(previewText(card.displayTitle), 80);
+  const summary = clip(previewText(withoutEmptyBrackets(card.snippet)), 70);
   const [art, logo, fonts] = await Promise.all([
     // Flagged photos stay off previews that unfurl in other apps.
     card.isSensitive ? null : artDataUrl(card.imageUrl),
@@ -180,7 +176,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                 lineHeight: 1.1,
               }}
             >
-              {title}
+              {clip(title, 60)}
             </div>
             <div
               style={{

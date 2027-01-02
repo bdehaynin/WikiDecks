@@ -920,6 +920,8 @@ function PartyQuiz({
         {question.quiz.prompt}
       </p>
       <QuizOptions
+        // New buttons for each question, or the last right answer's green fades out on this one.
+        key={`answers-${view.index}`}
         options={question.quiz.options}
         chosen={view.myAnswer ?? (busy && tapped?.index === view.index ? tapped.answer : null)}
         correct={correct}

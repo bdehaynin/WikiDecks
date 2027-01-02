@@ -218,6 +218,7 @@ export function ProfileCustomize({
     return (
       <OwnedCardPicker
         title="Choose a cover"
+        byArticle
         onClose={() => setPicking(false)}
         unavailableReason={(card) => (card.imageUrl ? null : 'No picture')}
         onSelect={(card) => {

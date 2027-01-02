@@ -180,7 +180,7 @@ export function GuildsView() {
         <GuildHubDashboard
           guild={myGuild}
           onChanged={refresh}
-          chat={<GuildChat guildId={myGuild.id} roster={myGuild.roster} />}
+          chat={<GuildChat guildId={myGuild.id} roster={myGuild.roster} onRemoved={refresh} />}
         />
       ) : (
         <>
@@ -603,7 +603,7 @@ const GuildMessages = memo(function GuildMessages({
             {message.author.username}
           </span>{' '}
           {message.author.runByGame ? <HouseBadge className="mr-1" /> : null}
-          <span className="text-[11px] tabular-nums text-ink-muted">
+          <span className="whitespace-nowrap text-[11px] tabular-nums text-ink-muted">
             {formatClock(message.createdAt)}
           </span>
           {messageText(message) ? (
@@ -628,10 +628,13 @@ const GuildMessages = memo(function GuildMessages({
 function GuildChat({
   guildId,
   roster,
+  onRemoved,
 }: {
   guildId: string;
   /** Where the photos come from: the chat itself reloads too often to carry them. */
   roster: readonly GuildRosterEntry[];
+  /** The player is no longer a member: the page has to move on. */
+  onRemoved: () => void;
 }) {
   const myId = useSession().data?.user?.id;
   const [messages, setMessages] = useState<GuildChatMessage[]>([]);
@@ -655,6 +658,7 @@ function GuildChat({
     if (gap) setHasEarlier(true);
   }, []);
 
+  const removedRef = useRef(false);
   const [readMs, setReadMs] = useState(CHAT_POLL_MS);
   const load = useCallback(async () => {
     try {
@@ -665,12 +669,18 @@ function GuildChat({
         openedRef.current = true;
         setOpened('yes');
       }
-    } catch {
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        if (!removedRef.current) notify('You are no longer in this guild.');
+        removedRef.current = true;
+        onRemoved();
+        return;
+      }
       setOpened((now) => (now === 'yes' ? now : 'failed'));
       // A failed poll keeps the last messages on screen; the next tick
       // retries. Chat must degrade to stale, never to empty.
     }
-  }, [guildId, showLatest]);
+  }, [guildId, showLatest, notify, onRemoved]);
 
   useVisiblePolling(load, readMs);
 

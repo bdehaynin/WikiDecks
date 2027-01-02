@@ -31,6 +31,7 @@ import {
   type CollectionCard,
   type TradeUpBulkResult,
   type TradeUpResult,
+  type TradeUpReward,
 } from '@/lib/api-client';
 import { RARITY_LABELS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { getWholeCollection } from '@/lib/whole-collection';
@@ -121,6 +122,20 @@ function NewRibbon({ className }: { className?: string }) {
   );
 }
 
+/** The card just won, as the collection would list it. */
+function newCopy(reward: TradeUpReward): CollectionCard | null {
+  if (!reward.userCardId) return null;
+  return {
+    ...reward,
+    userCardId: reward.userCardId,
+    isFavorite: false,
+    inAuction: false,
+    acquiredAt: null,
+    degraded: [],
+    tags: [],
+  };
+}
+
 export function TradeUpPanel() {
   const { notify } = useToast();
   const [cards, setCards] = useState<CollectionCard[] | null>(null);
@@ -150,6 +165,20 @@ export function TradeUpPanel() {
   useEffect(() => {
     void loadPanel();
   }, [loadPanel]);
+
+  /**
+   * Take the used copies out and add the new ones. The whole collection of a player with thousands
+   * of copies is megabytes: too much to read again after every trade-up.
+   */
+  async function applyTrade(used: readonly string[], rewards: readonly TradeUpReward[]) {
+    const added = rewards.flatMap((reward) => newCopy(reward) ?? []);
+    if (added.length < rewards.length) return loadPanel();
+    const gone = new Set(used);
+    setCards((current) => [
+      ...(current ?? []).filter((card) => !gone.has(card.userCardId)),
+      ...added,
+    ]);
+  }
 
   // On phones the new cards land below the fold, so bring them into view.
   useEffect(() => {
@@ -285,7 +314,10 @@ export function TradeUpPanel() {
         // Shown as they come, so a later failure hides nothing already won.
         setBulkResult(done);
       }
-      await loadPanel();
+      await applyTrade(
+        ids,
+        (done?.crafts ?? []).map((craft) => craft.reward),
+      );
     } catch (cause) {
       const message = answerLost(cause)
         ? TRADE_UP_LOST
@@ -309,8 +341,8 @@ export function TradeUpPanel() {
       const outcome = await tradeUpCraft(inputs.map((card) => card.userCardId));
       setResult(outcome);
       setResultTier(tier);
-      // Refresh the picker so counts and inputs drop the consumed copies.
-      await loadPanel();
+      // Counts and inputs drop the consumed copies.
+      await applyTrade(inputIds, [outcome.reward]);
     } catch (cause) {
       // The copies on screen may be stale (crafted elsewhere); reload them.
       void loadPanel();
@@ -372,7 +404,7 @@ export function TradeUpPanel() {
                   type="button"
                   onClick={() => setTier(entry)}
                   aria-pressed={active}
-                  aria-label={`${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} for 1 ${RARITY_LABELS[next]}, ${count} available`}
+                  aria-label={`${CRAFT_COUNTS[entry]} ${RARITY_LABELS[entry]} for 1 ${RARITY_LABELS[next]}, ${formatNumber(count)} available`}
                   className={cn(
                     'flex min-h-11 w-full flex-wrap items-center gap-2 rounded-xl px-3 text-left text-sm ring-1 ring-inset transition-colors',
                     active

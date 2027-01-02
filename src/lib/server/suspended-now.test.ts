@@ -34,3 +34,20 @@ it('keeps its last answer when the database is unreachable', async () => {
   expect(await isSuspendedNow('bad')).toBe(true);
   expect(await isSuspendedNow('good')).toBe(false);
 });
+
+it('goes on with its last answer when the database says nothing, without making each request wait', async () => {
+  findMany.mockResolvedValue([{ id: 'bad' }]);
+  await isSuspendedNow('bad');
+  forgetSuspended();
+  findMany.mockReset();
+  let end: (_rows: object[]) => void = () => {};
+  findMany.mockReturnValue(new Promise((resolve) => (end = resolve)));
+  const first = isSuspendedNow('bad');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(await first).toBe(true);
+  const next = isSuspendedNow('good');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await next).toBe(false);
+  expect(findMany).toHaveBeenCalledTimes(1);
+  end([]);
+});

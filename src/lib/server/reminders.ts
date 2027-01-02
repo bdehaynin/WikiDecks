@@ -39,6 +39,7 @@ import {
   sendNoticeEmail,
   wantsEmail,
 } from '@/lib/server/email-notices';
+import { settlePlayersDueAuctions } from '@/lib/server/auctions';
 import { suspendedWhere } from '@/lib/server/suspended-now';
 import { PUSH_KEEP_SECONDS, pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 
@@ -440,6 +441,10 @@ async function remindFreePacks(
 
 export async function runReminders(now: Date = new Date()): Promise<ReminderRun> {
   const stopAt = Date.now() + RUN_BUDGET_MS;
+  // A sale or a win of the last hours is news too, and its push and email go out as the lot closes.
+  await settlePlayersDueAuctions().catch((error: unknown) => {
+    console.error('[reminders] closing lots failed:', error);
+  });
   // Streaks first, as they end tonight. Free packs still go out when the
   // streaks fail, then the run reports it.
   const [streak] = await Promise.allSettled([sendStreakReminders(now, stopAt)]);

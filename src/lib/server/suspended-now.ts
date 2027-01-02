@@ -7,13 +7,18 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { withDeadline } from '@/lib/with-deadline';
 
 /** How long an open session may outlive the suspension on another server instance. */
 export const SUSPENDED_CACHE_MS = 15_000;
 
+/** When the database does not answer, requests go on with the last answer after this long. */
+const MAX_WAIT_MS = 5_000;
+
 let ids: ReadonlySet<string> = new Set();
 let readAt = 0;
 let reading: Promise<void> | null = null;
+let readingSince = 0;
 
 /** The accounts suspended at `now`, as a database filter (`isSuspended` in `lib/moderation.ts`). */
 export function suspendedWhere(now: Date) {
@@ -25,17 +30,19 @@ export function suspendedWhere(now: Date) {
 
 async function read(): Promise<void> {
   const now = new Date();
+  readingSince = now.getTime();
   try {
     const rows = await prisma.user.findMany({
       where: suspendedWhere(now),
       select: { id: true },
     });
     ids = new Set(rows.map((row) => row.id));
+    readAt = now.getTime();
   } catch (error) {
     // A database hiccup must not sign everybody out: the last answer stands.
     console.error('[suspensions] could not be read:', error);
+    readAt = Date.now();
   }
-  readAt = now.getTime();
 }
 
 export async function isSuspendedNow(userId: string): Promise<boolean> {
@@ -43,7 +50,7 @@ export async function isSuspendedNow(userId: string): Promise<boolean> {
     reading ??= read().finally(() => {
       reading = null;
     });
-    await reading;
+    await withDeadline(reading, Math.max(0, readingSince + MAX_WAIT_MS - Date.now()), undefined);
   }
   return ids.has(userId);
 }

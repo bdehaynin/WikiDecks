@@ -25,6 +25,7 @@ import type { CategoryChoice, CategoryOption } from '@/lib/category-search';
 import type { RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { withNextPage } from '@/lib/next-page';
 import { stripTagHashes } from '@/lib/tags';
 import { tagColorStyle } from '@/lib/tag-colors';
 
@@ -98,7 +99,9 @@ export function ProfileCollectionTab({
           facets: nextOffset === 0,
         });
         if (currentRequest !== requestId.current) return;
-        setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
+        setCards((prev) =>
+          append ? withNextPage(prev, result.cards, (row) => row.userCardId) : result.cards,
+        );
         // Later pages come without the filter menus.
         if (nextOffset === 0) {
           setUserTags(result.userTags);

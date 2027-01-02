@@ -1,18 +1,25 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError, getGuildMessages, getMyGuild, listGuilds } from '@/lib/api-client';
 import { GuildsView } from './guilds-view';
 
-vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: null, status: 'unauthenticated' }),
+const { notify, session } = vi.hoisted(() => ({
+  notify: vi.fn(),
+  session: { current: { data: null as unknown, status: 'unauthenticated' } },
 }));
-vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+vi.mock('next-auth/react', () => ({ useSession: () => session.current }));
+vi.mock('./toast-provider', () => ({ useToast: () => ({ notify }) }));
 vi.mock('./guild-hub-view', () => ({
-  GuildHubDashboard: () => null,
+  GuildHubDashboard: ({ chat }: { chat: React.ReactNode }) => chat,
   GuildInvitations: () => null,
 }));
 vi.mock('@/lib/api-client', () => ({
-  ApiError: class extends Error {},
+  ApiError: class extends Error {
+    constructor(readonly status: number) {
+      super();
+    }
+  },
   createGuild: vi.fn(),
   getGuildMessages: vi.fn(),
   getMyGuild: vi.fn(),
@@ -38,4 +45,17 @@ it('preserves an invitation through login and registration', async () => {
       '/guilds?invite=guild-123&name=Lore',
     );
   });
+});
+
+it('moves a player who was removed from the guild on to the list of guilds', async () => {
+  session.current = { data: { user: { id: 'me' } }, status: 'authenticated' };
+  vi.mocked(listGuilds).mockResolvedValue({ guilds: [] } as never);
+  vi.mocked(getMyGuild)
+    .mockResolvedValueOnce({ guild: { id: 'g1', name: 'Lore', roster: [] } } as never)
+    .mockResolvedValue({ guild: null } as never);
+  vi.mocked(getGuildMessages).mockRejectedValue(new ApiError(403, '', null));
+  render(<GuildsView />);
+  expect(await screen.findAllByRole('button', { name: /Create a guild/ })).not.toHaveLength(0);
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(notify).toHaveBeenCalledWith('You are no longer in this guild.');
 });

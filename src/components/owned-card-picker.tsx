@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { ArrowUpDown, Check, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
+import { withNextPage } from '@/lib/next-page';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useSearchSort } from '@/lib/use-search-sort';
@@ -81,6 +83,7 @@ export function OwnedCardPicker({
   forSale = false,
   excludedIds = EMPTY_IDS,
   battle = false,
+  byArticle = false,
   rareOrHigher = false,
   title = 'Choose a card',
   selectedIds,
@@ -97,6 +100,8 @@ export function OwnedCardPicker({
   forSale?: boolean;
   excludedIds?: ReadonlySet<string>;
   battle?: boolean;
+  /** For a photo or a cover any copy will do: one tile an article, without a count. */
+  byArticle?: boolean;
   rareOrHigher?: boolean;
   title?: string;
   /** Copies ticked in a several-card pick. */
@@ -123,7 +128,7 @@ export function OwnedCardPicker({
   const [error, setError] = useState<string | null>(null);
   const [gridSize, setGridSize] = useCardGridSize();
   const generation = useRef(0);
-  const stacked = forSale || battle;
+  const stacked = forSale || battle || byArticle;
   const pageSize = stacked ? STACKED_PAGE_SIZE : PAGE_SIZE;
   const [retry, setRetry] = useState(0);
 
@@ -202,7 +207,7 @@ export function OwnedCardPicker({
         for (const card of result.cards) if (offered(card)) tiles.add(card.id);
         if (!stacked || tiles.size - before >= MIN_NEW_TILES) break;
       }
-      setCards((current) => [...current, ...added]);
+      setCards((current) => withNextPage(current, added, (card) => card.userCardId));
       setOffset(offset + added.length);
       setHasMore(more);
     } catch (cause) {
@@ -343,7 +348,7 @@ export function OwnedCardPicker({
                     {reason}
                   </span>
                 ) : null}
-                {count > 1 ? (
+                {count > 1 && !byArticle ? (
                   <span
                     data-testid="copy-count"
                     title={`You own ${count} copies`}
@@ -365,7 +370,16 @@ export function OwnedCardPicker({
         {!loading && !error && visible.length === 0 ? (
           !filtered ? (
             <div className="py-10 text-center text-sm text-ink-muted">
-              {emptyMessage ?? 'No cards available.'}
+              {emptyMessage ?? (
+                <>
+                  <p>
+                    {rareOrHigher ? 'You have no Rare or higher card yet.' : 'No cards to choose.'}
+                  </p>
+                  <Link href="/pack" className="btn-primary mt-3 inline-flex">
+                    Open a pack
+                  </Link>
+                </>
+              )}
             </div>
           ) : (
             <p className="py-10 text-center text-sm text-ink-muted">

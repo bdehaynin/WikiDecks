@@ -63,7 +63,10 @@ export async function battleHttp(run: (userId: string) => Promise<unknown>, stat
     });
   } catch (error) {
     if (error instanceof BattleError)
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json(
+        { error: error.message, ...(error.noQuiz ? { noQuiz: error.noQuiz } : {}) },
+        { status: error.status },
+      );
     if (error instanceof z.ZodError || error instanceof SyntaxError)
       return NextResponse.json({ error: 'Invalid battle request.' }, { status: 400 });
     console.error('[wiki-battles]', error);

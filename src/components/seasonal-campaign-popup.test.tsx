@@ -71,6 +71,19 @@ describe('SeasonalCampaignPopup', () => {
     expect(screen.getByRole('button', { name: 'Later' })).toBeTruthy();
   });
 
+  it('does not cover a player who is writing', async () => {
+    mocks.getFirstSteps.mockResolvedValue(stepsView(true, true));
+    render(
+      <>
+        <input aria-label="Message" />
+        <SeasonalCampaignPopup />
+      </>,
+    );
+    screen.getByLabelText('Message').focus();
+    await waitForTimer();
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull();
+  });
+
   it('stays hidden when the check fails', async () => {
     mocks.getFirstSteps.mockRejectedValue(new Error('offline'));
     render(<SeasonalCampaignPopup />);

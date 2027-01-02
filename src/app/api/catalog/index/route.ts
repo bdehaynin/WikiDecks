@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isInterfaceGraphic } from '@/lib/article-images';
 import { sameForEveryone } from '@/lib/server/board-cache';
+import { typedText } from '@/lib/search-text';
 import { browseCatalogue, CatalogueCursorError } from '@/lib/server/catalogue-browse';
 import { prisma } from '@/lib/prisma';
 import { CARD_FACE_SELECT } from '@/lib/server/card-face-select';
@@ -12,7 +13,11 @@ import { cardSummary } from '@/lib/card-summary';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const querySchema = z.object({
-  q: z.string().trim().max(200).default(''),
+  // A pasted text may be long: its start is searched, rather than nothing.
+  q: z
+    .string()
+    .default('')
+    .transform((value) => typedText(value).slice(0, 200)),
   sort: z.enum(['best', 'rarity', 'name-asc', 'name-desc', 'atk-asc', 'atk-desc']).default('best'),
   limit: z.coerce.number().int().min(1).max(100).default(60),
   cursor: z.string().max(8000).optional(),

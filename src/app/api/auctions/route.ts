@@ -292,7 +292,7 @@ export async function POST(request: Request) {
         // change on either side surfaces as a 400, not a 500.
         return fail('Invalid listing parameters.', 400);
       case 'not_found':
-        return fail('Card copy not found.', 404);
+        return fail('You no longer have this card.', 404);
       case 'not_owned':
         // Same shape as not_found would be ideal for privacy, but the caller
         // just named a copy id they presumably saw - 403 is clearer UX here.

@@ -9,11 +9,14 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { withDeadline } from '@/lib/with-deadline';
 
 /** How long a session is trusted before the account is looked at again. */
 export const SESSION_RECHECK_MS = 5 * 60 * 1000;
 /** How long one look serves the player's next requests. */
 const LOOK_MS = 60_000;
+/** When the database does not answer, the sign-in is believed after this long. */
+const MAX_WAIT_MS = 5_000;
 /** Players remembered at once by one server. */
 const KEPT = 5_000;
 
@@ -26,7 +29,7 @@ function read(userId: string) {
 type Look = { at: number; row: ReturnType<typeof read> };
 const looks = new Map<string, Look>();
 
-/** The account, and when it was read: at most `LOOK_MS` ago. */
+/** The account, and when it was read: at most `LOOK_MS` ago. Null when the database is silent. */
 export async function lookAtAccount(userId: string, { fresh = false } = {}) {
   const now = Date.now();
   let look = looks.get(userId);
@@ -37,7 +40,15 @@ export async function lookAtAccount(userId: string, { fresh = false } = {}) {
     if (looks.size > KEPT) looks.delete(looks.keys().next().value!);
   }
   try {
-    const row = await look.row;
+    // A change the player just made is worth the whole wait.
+    const row = fresh
+      ? await look.row
+      : await withDeadline<Awaited<typeof look.row> | 'late'>(
+          look.row,
+          Math.max(0, look.at + MAX_WAIT_MS - Date.now()),
+          'late',
+        );
+    if (row === 'late') return null;
     // An account that is gone is not worth remembering.
     if (!row && looks.get(userId) === look) looks.delete(userId);
     return { row, at: look.at };

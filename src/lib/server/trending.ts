@@ -11,7 +11,7 @@ import 'server-only';
 import { prisma } from '@/lib/prisma';
 import { pickTrendingArticles, trendingKey, type TrendingArticle } from '@/lib/trending';
 import { getFeaturedFeed } from '@/lib/wikipedia';
-import { withDeadline } from '@/lib/with-deadline';
+import { waitForWikipedia } from '@/lib/with-deadline';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -54,10 +54,16 @@ async function loadTrending(now: Date, day: string): Promise<TrendingArticle[]> 
 export async function getTrendingToday(now: Date = new Date()): Promise<TrendingArticle[]> {
   const day = dayKey(now);
   if (cached?.day === day && now.getTime() < cached.until) return cached.articles;
-  if (inflight?.day !== day) inflight = { day, promise: loadTrending(now, day) };
   // A slow feed never holds up a battle: past the wait, nothing is trending
   // for this request, and the list lands in the cache for the next one.
-  return withDeadline(inflight.promise, MAX_WAIT_MS, []);
+  return waitForWikipedia(
+    () => {
+      if (inflight?.day !== day) inflight = { day, promise: loadTrending(now, day) };
+      return inflight.promise;
+    },
+    MAX_WAIT_MS,
+    [],
+  );
 }
 
 /** Comparable keys of today's trending titles. */

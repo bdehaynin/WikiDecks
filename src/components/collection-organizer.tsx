@@ -62,8 +62,8 @@ export function CollectionOrganizer({
   const preview = stripTagHashes(name.trim()) || 'tag name';
 
   return (
-    <section className="min-w-0 space-y-1 max-sm:w-full" aria-label="Collection statistics">
-      <div className="flex items-center gap-x-3 max-sm:justify-between">
+    <section className="min-w-0 space-y-1 max-lg:w-full" aria-label="Collection statistics">
+      <div className="flex items-center gap-x-3 max-lg:justify-between">
         <p className="text-sm text-ink-secondary max-sm:text-xs">
           {stats ? (
             <>

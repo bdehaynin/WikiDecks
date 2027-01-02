@@ -10,11 +10,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { readTurnStates } from '@/lib/server/battle-turns';
+import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import type { TurnState } from '@/lib/wiki-battle';
 import { GET } from './route';
 
 vi.mock('@/lib/server/presence', () => ({ markSeen: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => new Map()) }));
+vi.mock('@/lib/server/auctions', () => ({ settleOwnDueAuctions: vi.fn(async () => 1) }));
+vi.mock('@/lib/server/wiki-battles', () => ({
+  settleExpiredBattles: vi.fn(async () => ({ closed: 0, failed: 0 })),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -22,6 +27,7 @@ vi.mock('@/lib/prisma', () => ({
     bid: { findMany: vi.fn() },
     friendship: { findMany: vi.fn(), count: vi.fn() },
     trade: { findMany: vi.fn() },
+    tradeCard: { findMany: vi.fn(async () => []) },
     wikiBattle: { findMany: vi.fn() },
     guildInvitation: { findMany: vi.fn() },
     auction: { findMany: vi.fn() },
@@ -84,6 +90,32 @@ describe('GET /api/notifications', () => {
     const res = await GET(asked());
     expect(await res.json()).toEqual({ notifications: [] });
     expect(mockedBids).not.toHaveBeenCalled();
+  });
+
+  it("closes the player's own lots that ran out, then reads the news again", async () => {
+    mockedUserId.mockResolvedValue('u1');
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ atStake: true, due: true }]);
+    const body = await (await GET(asked())).json();
+    expect(settleOwnDueAuctions).toHaveBeenCalledWith('u1');
+    expect(mockedBids).toHaveBeenCalledTimes(2);
+    expect(body).toMatchObject({ closed: true, atStake: false });
+  });
+
+  it('still shows the news when closing a lot fails', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ atStake: true, due: true }]);
+    vi.mocked(settleOwnDueAuctions).mockRejectedValueOnce(new Error('connection lost'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const res = await GET(asked());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ notifications: [], atStake: true });
+  });
+
+  it('closes nothing while nothing ran out', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    const body = await (await GET(asked())).json();
+    expect(settleOwnDueAuctions).not.toHaveBeenCalled();
+    expect(body.closed).toBeUndefined();
   });
 
   it('notifies only lost leads, newest first', async () => {

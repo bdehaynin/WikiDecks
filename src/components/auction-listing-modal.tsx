@@ -244,7 +244,7 @@ export function AuctionListingModal({
               )}
             </div>
             <div className="min-w-0 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-3">
                 <div className="min-w-0">
                   <p className="truncate text-lg font-bold text-ink">
                     {selectedCard?.displayTitle ?? 'Choose a card'}
@@ -258,11 +258,11 @@ export function AuctionListingModal({
                     </p>
                   ) : null}
                 </div>
-                <div className="text-left sm:text-right">
+                <div>
                   <p className="text-[11px] uppercase tracking-wider text-ink-muted">
                     Average sale
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 sm:justify-end">
+                  <p className="mt-0.5 flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
                     {averageSale?.count ? <WikicoinIcon className="h-4 w-4" aria-hidden /> : null}
                     {averageLoading
                       ? 'Loading…'

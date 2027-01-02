@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "curationVersion": 7,
+  "curationVersion": 8,
   "source": {
     "wiki": "enwiki",
     "wikiDate": "2026-10-01",
@@ -11,7 +11,7 @@
   "minimumSetSize": 20,
   "maximumSetSize": 100000,
   "setCount": 158,
-  "membershipCount": 17955,
+  "membershipCount": 17365,
   "excludedUndersizedSets": [],
   "excludedOversizedSets": [],
   "sourceCategoryTargets": 208141,
@@ -2021,7 +2021,7 @@
     {
       "title": "The First Codebreakers",
       "family": "Science",
-      "memberCount": 32,
+      "memberCount": 31,
       "candidateCount": 503,
       "description": "Explore the people, ciphers, and breakthroughs behind famous attempts to encode, decode, and protect secret messages.",
       "targetCount": 32,
@@ -2410,7 +2410,7 @@
     {
       "title": "Inventions That Changed Everything",
       "family": "Science",
-      "memberCount": 320,
+      "memberCount": 302,
       "candidateCount": 12054,
       "description": "Trace humanity's inventive leaps through the devices, techniques, and ideas that transformed daily life.",
       "targetCount": 320,
@@ -43724,7 +43724,7 @@
     {
       "title": "Masters of Camouflage",
       "family": "Nature",
-      "memberCount": 46,
+      "memberCount": 45,
       "candidateCount": 160,
       "description": "Find animals that blend into their surroundings through color, shape, or clever behavior.",
       "targetCount": 46,
@@ -43767,7 +43767,7 @@
     {
       "title": "Giants of the Deep",
       "family": "Nature",
-      "memberCount": 40,
+      "memberCount": 33,
       "candidateCount": 531,
       "description": "Meet the enormous animals that roam the ocean's depths, from giant squid to deep-diving whales.",
       "targetCount": 40,
@@ -88526,7 +88526,7 @@
     {
       "title": "Masks, Myths, and Carnival",
       "family": "Culture",
-      "memberCount": 36,
+      "memberCount": 33,
       "candidateCount": 442,
       "description": "Discover masked celebrations and the characters, costumes, and traditions that animate them.",
       "targetCount": 36,
@@ -89585,7 +89585,7 @@
     {
       "title": "The Long Road to Abolition",
       "family": "History",
-      "memberCount": 62,
+      "memberCount": 59,
       "candidateCount": 1726,
       "description": "Collect the reformers, resistance movements, laws, and events that challenged slavery across history.",
       "targetCount": 62,
@@ -89689,7 +89689,7 @@
     {
       "title": "The Age of Exploration",
       "family": "History",
-      "memberCount": 120,
+      "memberCount": 62,
       "candidateCount": 5329,
       "description": "Follow the voyages, navigators, ships, and encounters that connected distant parts of the world.",
       "targetCount": 120,
@@ -94640,7 +94640,7 @@
     {
       "title": "Canyons of the World",
       "family": "Geography",
-      "memberCount": 82,
+      "memberCount": 78,
       "candidateCount": 1036,
       "description": "Discover dramatic canyons carved by rivers, glaciers, and time across Earth's continents.",
       "targetCount": 82,
@@ -94876,7 +94876,7 @@
     {
       "title": "Megacities After Dark",
       "family": "Geography",
-      "memberCount": 48,
+      "memberCount": 47,
       "candidateCount": 48,
       "description": "Explore the world's largest cities through their skylines, neighborhoods, transit, and nighttime landmarks.",
       "targetCount": 135,
@@ -96411,7 +96411,7 @@
     {
       "title": "Branches of the Primate Family",
       "family": "Nature",
-      "memberCount": 98,
+      "memberCount": 68,
       "candidateCount": 1702,
       "description": "Meet primates across the family tree, from lemurs and monkeys to apes and humans' closest relatives.",
       "targetCount": 98,
@@ -97358,7 +97358,7 @@
     {
       "title": "Architects of the Modern Skyline",
       "family": "Culture",
-      "memberCount": 125,
+      "memberCount": 109,
       "candidateCount": 20383,
       "description": "Collect architects, landmark buildings, and bold designs that have transformed modern cities.",
       "targetCount": 125,
@@ -105773,7 +105773,7 @@
     {
       "title": "The World's Great Rivers",
       "family": "Geography",
-      "memberCount": 280,
+      "memberCount": 267,
       "candidateCount": 41791,
       "description": "Journey along major rivers and discover their tributaries, landmarks, ecosystems, and role in human life.",
       "targetCount": 280,
@@ -114807,7 +114807,7 @@
     {
       "title": "The Mammal Atlas",
       "family": "Nature",
-      "memberCount": 720,
+      "memberCount": 671,
       "candidateCount": 10971,
       "description": "Build a sweeping collection of mammals, spanning familiar species, rare survivors, and major branches of the family tree.",
       "targetCount": 720,
@@ -117611,7 +117611,7 @@
     {
       "title": "Legends of the Silver Screen",
       "family": "Culture",
-      "memberCount": 320,
+      "memberCount": 317,
       "candidateCount": 14639,
       "description": "Collect landmark films, celebrated performers, visionary directors, and the moments that shaped cinema.",
       "targetCount": 320,
@@ -138342,7 +138342,7 @@
     {
       "title": "Voices of the Suffrage March",
       "family": "History",
-      "memberCount": 45,
+      "memberCount": 44,
       "candidateCount": 873,
       "description": "Meet the campaigners, organizations, and landmark moments in movements for women's right to vote.",
       "targetCount": 45,
@@ -144882,7 +144882,7 @@
     {
       "title": "Siegecraft and Strongholds",
       "family": "History",
-      "memberCount": 120,
+      "memberCount": 108,
       "candidateCount": 4974,
       "description": "Collect the fortresses, siege engines, commanders, and tactics used to attack and defend walled cities.",
       "targetCount": 120,
@@ -146032,7 +146032,7 @@
     {
       "title": "The Age of Piracy",
       "family": "History",
-      "memberCount": 82,
+      "memberCount": 79,
       "candidateCount": 8269,
       "description": "Sail through the lives, ships, hideouts, and legends of pirates and privateers.",
       "targetCount": 82,
@@ -148877,7 +148877,7 @@
     {
       "title": "Fire and Smoke: The Barbecue Trail",
       "family": "Food",
-      "memberCount": 92,
+      "memberCount": 90,
       "candidateCount": 289,
       "description": "Explore barbecue styles, smoked specialties, cooking techniques, and the traditions built around the grill.",
       "targetCount": 92,
@@ -148909,7 +148909,7 @@
     {
       "title": "Chefs Who Changed the Menu",
       "family": "Food",
-      "memberCount": 84,
+      "memberCount": 68,
       "candidateCount": 3262,
       "description": "Meet influential chefs whose techniques, restaurants, and ideas changed how people cook and eat.",
       "targetCount": 84,
@@ -149398,7 +149398,7 @@
     {
       "title": "Venom and Toxin",
       "family": "Nature",
-      "memberCount": 105,
+      "memberCount": 90,
       "candidateCount": 745,
       "description": "Discover venomous and poisonous species and the remarkable chemistry they use to defend or hunt.",
       "targetCount": 105,
@@ -149681,7 +149681,7 @@
     {
       "title": "Signals from Space",
       "family": "Science",
-      "memberCount": 100,
+      "memberCount": 89,
       "candidateCount": 100,
       "description": "Explore radio telescopes, signal searches, observatories, and the quest to detect distant worlds.",
       "targetCount": 112,
@@ -154406,7 +154406,7 @@
     {
       "title": "The Warrior's Code",
       "family": "Culture",
-      "memberCount": 90,
+      "memberCount": 60,
       "candidateCount": 511,
       "description": "Explore warrior traditions through their codes, training, weapons, schools, and legendary figures.",
       "targetCount": 90,
@@ -160502,7 +160502,7 @@
     {
       "title": "The Industrial Age",
       "family": "History",
-      "memberCount": 445,
+      "memberCount": 441,
       "candidateCount": 445,
       "description": "Trace the factories, machines, labor movements, and urban changes that reshaped life in the industrial era.",
       "targetCount": 450,
@@ -160540,7 +160540,7 @@
     {
       "title": "World Beneath Our Feet",
       "family": "Geography",
-      "memberCount": 300,
+      "memberCount": 299,
       "candidateCount": 7195,
       "description": "Build a collection of Earth's underground wonders, from cave systems and sinkholes to subterranean rivers and cities.",
       "targetCount": 300,
@@ -161795,7 +161795,7 @@
     {
       "title": "Cheeseboard of the World",
       "family": "Food",
-      "memberCount": 260,
+      "memberCount": 259,
       "candidateCount": 1081,
       "description": "Collect cheeses, styles, makers, and traditions from the world's rich cheesemaking heritage.",
       "targetCount": 260,
@@ -162150,7 +162150,7 @@
     {
       "title": "Green Planet: The Plant Kingdom",
       "family": "Nature",
-      "memberCount": 1000,
+      "memberCount": 980,
       "candidateCount": 55200,
       "description": "Explore the plant kingdom through its major groups, remarkable species, habitats, and evolutionary history.",
       "targetCount": 1000,
@@ -163638,7 +163638,7 @@
     {
       "title": "Inside the Human Body",
       "family": "Science",
-      "memberCount": 254,
+      "memberCount": 224,
       "candidateCount": 254,
       "description": "Map the organs, tissues, systems, and discoveries that reveal how the human body works.",
       "targetCount": 280,
@@ -163685,7 +163685,7 @@
     {
       "title": "Pantheons of the World",
       "family": "Culture",
-      "memberCount": 700,
+      "memberCount": 682,
       "candidateCount": 2592,
       "description": "Collect the deities, sacred stories, and mythic realms that form religious pantheons across cultures.",
       "targetCount": 700,
@@ -164218,7 +164218,7 @@
     {
       "title": "Soundtrack of the World",
       "family": "Culture",
-      "memberCount": 350,
+      "memberCount": 340,
       "candidateCount": 3879,
       "description": "Explore musical genres, instruments, performers, and recordings that carry distinct sounds across generations.",
       "targetCount": 350,
@@ -181384,7 +181384,7 @@
     {
       "title": "Oases of the Open Desert",
       "family": "Geography",
-      "memberCount": 34,
+      "memberCount": 24,
       "candidateCount": 365,
       "description": "Discover desert oases, their remarkable water sources, and the communities that grew around them.",
       "targetCount": 34,
@@ -181481,7 +181481,7 @@
     {
       "title": "Peninsulas at the World's Edge",
       "family": "Geography",
-      "memberCount": 40,
+      "memberCount": 36,
       "candidateCount": 6842,
       "description": "Explore distinctive peninsulas and the seas, cultures, and landscapes that define their shores.",
       "targetCount": 40,
@@ -183927,7 +183927,7 @@
     {
       "title": "The Keepers of Time",
       "family": "Science",
-      "memberCount": 36,
+      "memberCount": 35,
       "candidateCount": 762,
       "description": "Collect the clocks, calendars, inventions, and discoveries people used to measure time.",
       "targetCount": 36,
@@ -185512,7 +185512,7 @@
     {
       "title": "The Art of the Poster",
       "family": "Culture",
-      "memberCount": 34,
+      "memberCount": 33,
       "candidateCount": 375,
       "description": "Explore influential posters, designers, and visual styles that turned public walls into galleries.",
       "targetCount": 34,
@@ -188338,7 +188338,7 @@
     {
       "title": "The Haunted Road",
       "family": "Culture",
-      "memberCount": 32,
+      "memberCount": 27,
       "candidateCount": 4490,
       "description": "Discover ghost stories, haunted places, and supernatural figures rooted in folklore and legend.",
       "targetCount": 32,
@@ -196037,7 +196037,7 @@
     {
       "title": "The Borderlands",
       "family": "Geography",
-      "memberCount": 81,
+      "memberCount": 64,
       "candidateCount": 81,
       "description": "Explore remarkable frontier regions where landscapes, languages, and neighboring societies meet.",
       "targetCount": 108,
@@ -196260,7 +196260,7 @@
     {
       "title": "The Art of the Feast",
       "family": "Food",
-      "memberCount": 37,
+      "memberCount": 35,
       "candidateCount": 37,
       "description": "Explore grand feasts and banquet traditions through their dishes, rituals, and historic occasions.",
       "targetCount": 68,
@@ -196278,7 +196278,7 @@
     {
       "title": "The Fungal Kingdom",
       "family": "Nature",
-      "memberCount": 140,
+      "memberCount": 139,
       "candidateCount": 8074,
       "description": "Explore fungi across their many forms, from mushrooms and molds to yeasts and giant mycelial networks.",
       "targetCount": 140,
@@ -197078,7 +197078,7 @@
     {
       "title": "Reptilian Dynasties",
       "family": "Nature",
-      "memberCount": 118,
+      "memberCount": 87,
       "candidateCount": 330,
       "description": "Meet reptiles across the globe, from crocodilians and turtles to lizards and snakes.",
       "targetCount": 118,
@@ -197277,7 +197277,7 @@
     {
       "title": "Weather Watchers",
       "family": "Science",
-      "memberCount": 132,
+      "memberCount": 129,
       "candidateCount": 1546,
       "description": "Collect the instruments, forecasting breakthroughs, and scientists that help explain and predict weather.",
       "targetCount": 132,
@@ -198944,7 +198944,7 @@
     {
       "title": "The World's Great Puppetry Traditions",
       "family": "Culture",
-      "memberCount": 75,
+      "memberCount": 72,
       "candidateCount": 1282,
       "description": "Explore distinctive puppetry forms, celebrated companies, and the stories they bring to the stage.",
       "targetCount": 75,
@@ -199309,7 +199309,7 @@
     {
       "title": "Sands Across the World",
       "family": "Geography",
-      "memberCount": 360,
+      "memberCount": 266,
       "candidateCount": 1164,
       "description": "Explore Earth's great deserts through their landscapes, geological features, ecosystems, and human history.",
       "targetCount": 360,
@@ -199616,7 +199616,7 @@
     {
       "title": "The Invertebrate Universe",
       "family": "Nature",
-      "memberCount": 1000,
+      "memberCount": 993,
       "candidateCount": 8325,
       "description": "Explore the immense diversity of animals without backbones, from insects and mollusks to corals and spiders.",
       "targetCount": 1000,
@@ -201464,7 +201464,7 @@
     {
       "title": "Theatre Without Borders",
       "family": "Culture",
-      "memberCount": 420,
+      "memberCount": 395,
       "candidateCount": 43391,
       "description": "Build a world-spanning collection of theatrical forms, playwrights, landmark productions, and celebrated stages.",
       "targetCount": 420,
@@ -209696,7 +209696,7 @@
     {
       "title": "The Atlas of Human Rights",
       "family": "History",
-      "memberCount": 500,
+      "memberCount": 495,
       "candidateCount": 11971,
       "description": "Follow the people, movements, documents, and institutions that shaped the global struggle for human rights.",
       "targetCount": 500,

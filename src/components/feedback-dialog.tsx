@@ -24,17 +24,28 @@ export function openFeedback(): void {
 
 export function FeedbackHost() {
   const [open, setOpen] = useState(false);
+  // Kept here: a tap beside the window closes it, and must not lose what was written.
+  const [draft, setDraft] = useState('');
   useEffect(() => {
     const show = () => setOpen(true);
     window.addEventListener(OPEN_FEEDBACK_EVENT, show);
     return () => window.removeEventListener(OPEN_FEEDBACK_EVENT, show);
   }, []);
-  return open ? <FeedbackDialog onClose={() => setOpen(false)} /> : null;
+  return open ? (
+    <FeedbackDialog message={draft} setMessage={setDraft} onClose={() => setOpen(false)} />
+  ) : null;
 }
 
-function FeedbackDialog({ onClose }: { onClose: () => void }) {
+function FeedbackDialog({
+  message,
+  setMessage,
+  onClose,
+}: {
+  message: string;
+  setMessage: (message: string) => void;
+  onClose: () => void;
+}) {
   const { notify } = useToast();
-  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const empty = !message.trim();
@@ -46,6 +57,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       await sendFeedback(message.trim(), window.location.pathname);
+      setMessage('');
       notify('Sent. Thank you!', 'success');
       onClose();
     } catch (cause) {

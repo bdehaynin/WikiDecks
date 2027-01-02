@@ -11,7 +11,7 @@ import { unstable_cache } from 'next/cache';
 import { z } from 'zod';
 import { plainText } from '@/lib/search-text';
 import { fetchMediaWikiJson } from '@/lib/wikipedia';
-import { withDeadline } from '@/lib/with-deadline';
+import { waitForWikipedia } from '@/lib/with-deadline';
 
 /** A search never waits longer than this for it. The answer is still kept for the next one. */
 const WAIT_MS = 700;
@@ -68,7 +68,7 @@ export async function redirectOf(search: string): Promise<string | null> {
   // Characters no title can have.
   if (!/[\p{L}\p{N}]/u.test(typed) || /[#<>[\]|{}_]/.test(typed) || typed.length > 100) return null;
   try {
-    return await withDeadline(ask(typed), WAIT_MS, null);
+    return await waitForWikipedia(() => ask(typed), WAIT_MS, null);
   } catch (error) {
     console.warn('[search-redirect] skipped:', error);
     return null;

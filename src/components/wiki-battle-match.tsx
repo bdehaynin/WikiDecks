@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/empty-state';
 import { LoadError } from '@/components/load-error';
 import { Loader2, Shield, Sparkles, Trophy, Swords } from 'lucide-react';
 import { readBattle, updateBattle } from '@/lib/wiki-battle-client';
-import { getCollection, errorMessage } from '@/lib/api-client';
+import { ApiError, getCollection, errorMessage } from '@/lib/api-client';
 import {
   BATTLE_DECK_CARDS,
   battleCoins,
@@ -204,12 +204,30 @@ export function WikiBattleMatch({ id }: { id: string }) {
       return [...current, card];
     });
   };
+  // Cards refused for want of a question leave the deck, and are not suggested again.
+  const noQuiz = useRef(new Set<string>());
+  const lockDeck = () =>
+    act(async () => {
+      try {
+        return await updateBattle(id, {
+          action: 'submit_deck',
+          cardIds: deck.map((c) => c.userCardId),
+        });
+      } catch (cause) {
+        const refused = cause instanceof ApiError ? cause.body?.noQuiz : undefined;
+        if (refused) {
+          for (const copyId of refused) noQuiz.current.add(copyId);
+          setDeck((current) => current.filter((c) => !refused.includes(c.userCardId)));
+        }
+        throw cause;
+      }
+    });
   async function suggestDeck() {
     setSuggesting(true);
     setDeckNote(null);
     try {
       const { cards } = await getCollection({ sort: 'rarity', limit: 60, facets: false });
-      const picked = strongestDeck(cards);
+      const picked = strongestDeck(cards.filter((card) => !noQuiz.current.has(card.userCardId)));
       setDeck(picked);
       setDeckNote(
         picked.length < BATTLE_DECK_CARDS
@@ -414,12 +432,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           type="button"
                           className="btn-primary w-full sm:w-auto"
                           disabled={deck.length !== BATTLE_DECK_CARDS || busy}
-                          onClick={() =>
-                            void mutate({
-                              action: 'submit_deck',
-                              cardIds: deck.map((c) => c.userCardId),
-                            })
-                          }
+                          onClick={() => void lockDeck()}
                         >
                           {deck.length === BATTLE_DECK_CARDS
                             ? 'Lock deck and fight'
@@ -942,6 +955,8 @@ function DefenseQuiz({
             {question.prompt}
           </p>
           <QuizOptions
+            // New buttons for each question, or the last right answer's green fades out on this one.
+            key={question.id}
             options={question.options}
             chosen={answered && answered.submitted >= 0 ? answered.submitted : null}
             correct={answered?.correctOption}
@@ -1017,7 +1032,7 @@ function LastTurnSummary({ view, userId }: { view: BattleView; userId: string })
   const last = view.history.at(-1);
   if (!last) return null;
   const name = (id: string) => view.players.find((p) => p.id === id)?.username ?? 'Your opponent';
-  const attacker = last.attackerId === userId ? 'You' : name(last.attackerId);
+  const attacker = last.attackerId === userId ? 'you' : name(last.attackerId);
   const defender = last.defenderId === userId ? 'You' : name(last.defenderId);
   const outcome = last.damage > 0 ? `${last.damage.toLocaleString('en-US')} HP lost` : 'no damage';
   return (

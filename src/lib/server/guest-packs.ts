@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * Opens and re-reads the one free pack a visitor gets without an account.
  *
- * The draw is an ordinary Standard Booster. The result is stored under the
+ * The draw is a Standard Booster with one Super Rare or better. The result is stored under the
  * SHA-256 of a random token that only the visitor's browser holds, so the
  * same browser always sees the same five cards and cannot roll again.
  */
@@ -12,7 +12,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { STANDARD_VARIANT } from '@/lib/cards/variants';
 import { isGuestPackToken, type GuestPackState } from '@/lib/guest-pack';
-import { STANDARD_BOOSTER_DEFINITION, type PackOpening } from '@/lib/packs';
+import {
+  FIRST_PACK_GUARANTEED_MINIMUM,
+  STANDARD_BOOSTER_DEFINITION,
+  type PackOpening,
+} from '@/lib/packs';
 import { prisma } from '@/lib/prisma';
 import { getCardsByIds } from '@/lib/server/cards';
 import { guestPackCutoff, hashGuestPackToken } from '@/lib/server/guest-pack-claim';
@@ -63,7 +67,7 @@ export async function openGuestPack(
   source: string | null = null,
   now = new Date(),
 ): Promise<{ token: string; opening: PackOpening } | null> {
-  const opening = await openStandardBooster(randomUUID());
+  const opening = await openStandardBooster(randomUUID(), FIRST_PACK_GUARANTEED_MINIMUM);
   if (opening.source !== 'database' || opening.cards.length === 0) return null;
 
   const token = randomBytes(32).toString('base64url');

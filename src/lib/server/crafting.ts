@@ -22,6 +22,7 @@
  * failing: the player still earned a card.
  */
 
+import { randomUUID } from 'node:crypto';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
@@ -114,6 +115,8 @@ export interface CraftedReward {
   variant: CardVariant;
   /** The player owned no copy of this card before the trade. */
   newToCollection: boolean;
+  /** The new copy itself, so the page can add it without reading the collection again. */
+  userCardId: string;
 }
 
 export type TradeUpResult =
@@ -351,6 +354,7 @@ async function craftRewards(tx: Tx, groups: LoadedCopy[][]): Promise<Craft[] | n
   }
   await tx.userCard.createMany({
     data: crafts.map(({ reward }) => ({
+      id: reward.userCardId,
       userId,
       cardId: reward.id,
       isFullArt: false,
@@ -362,7 +366,7 @@ async function craftRewards(tx: Tx, groups: LoadedCopy[][]): Promise<Craft[] | n
 
 type RewardCard = Omit<
   CraftedReward,
-  'rarityLabel' | 'raritySlug' | 'power' | 'variant' | 'newToCollection' | 'pageUrl'
+  'rarityLabel' | 'raritySlug' | 'power' | 'variant' | 'newToCollection' | 'userCardId' | 'pageUrl'
 > & { customImageUrl: string | null; pageUrl: string | null };
 
 function toReward(card: RewardCard, variant: CardVariant, newToCollection: boolean): CraftedReward {
@@ -389,6 +393,7 @@ function toReward(card: RewardCard, variant: CardVariant, newToCollection: boole
     categories: card.categories,
     variant,
     newToCollection,
+    userCardId: randomUUID(),
   };
 }
 

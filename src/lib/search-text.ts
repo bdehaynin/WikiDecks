@@ -6,12 +6,26 @@
  * use long dashes ("Games – Men’s") that keyboards don't offer.
  */
 
+const ARTICLE_LINK =
+  /^\s*(?:https?:\/\/)?(?:[a-z-]+\.){0,2}wikipedia\.org\/(?:wiki\/|w\/index\.php\?title=)([^?#&\s]+)/i;
+
+/** The article's title when a Wikipedia address was pasted, or the text itself. */
+function withoutAddress(value: string): string {
+  const title = ARTICLE_LINK.exec(value)?.[1];
+  if (!title) return value;
+  try {
+    return decodeURIComponent(title).replaceAll('_', ' ');
+  } catch {
+    return title.replaceAll('_', ' ');
+  }
+}
+
 /** A search as typed: straight quotes, single spaces, no space around it. */
 export function typedText(value: string | null | undefined): string {
   return (
-    (value ?? '')
-      // PostgreSQL refuses a null character in any text.
-      .replaceAll('\0', '')
+    withoutAddress(value ?? '')
+      // PostgreSQL refuses a null character in any text. Copied text can hold letters nobody sees.
+      .replace(/[\0\u00AD\u200B\u200E\u200F\u2060\uFEFF]/g, '')
       .replace(/[\u2018\u2019\u02BC\u2032]/g, "'")
       .replace(/[\u201C\u201D]/g, '"')
       .replace(/\s+/g, ' ')

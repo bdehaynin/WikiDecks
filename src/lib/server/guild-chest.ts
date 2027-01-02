@@ -14,6 +14,9 @@ import {
   type ChestGoal,
   type ChestTier,
 } from '@/lib/guild-chest';
+import { STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
+import { TIER_LIMITS } from '@/lib/pro';
+import { PRO_PACK_KEY } from './guild-activity';
 
 /** A refused chest, with the HTTP status the route answers. */
 export class GuildChestError extends Error {
@@ -33,20 +36,33 @@ type Db = typeof prisma | Prisma.TransactionClient;
  * game's own players and accounts kept off guild scoring are left out), and a
  * member who joined mid-week counts from the day they joined, so nobody can
  * bring a week of cards into a new guild.
+ *
+ * Cards are counted as they come out of packs, not by what members still hold: recycling or
+ * trading up a card took it off the bar, and a member who did that to all of theirs could
+ * not open the chest they had helped to fill.
  */
 async function contributions(db: Db, guildId: string, goal: ChestGoal, now: number) {
   const week = guildWeek(now);
   const rows =
     goal.kind === 'cards'
       ? await db.$queryRaw<{ userId: string; amount: number }[]>(Prisma.sql`
-          SELECT m."userId", COUNT(c.id)::int AS amount
+          SELECT m."userId", (
+            (SELECT COUNT(*) FROM pack_purchases p
+              JOIN pack_purchase_cards c ON c."purchaseId" = p.id
+              WHERE p."userId" = m."userId"
+                AND p."createdAt" >= GREATEST(${week.start}, m."joinedAt")
+                AND p."createdAt" < ${week.end})
+            + (SELECT COALESCE(SUM(CASE WHEN starts_with(a."sourceKey", ${PRO_PACK_KEY})
+                THEN ${TIER_LIMITS.PRO.proDailyPackSize}::int
+                ELSE ${STANDARD_BOOSTER_CARD_COUNT}::int END), 0)
+              FROM player_activities a
+              WHERE a."userId" = m."userId" AND a.kind = 'PACK'
+                AND a."createdAt" >= GREATEST(${week.start}, m."joinedAt")
+                AND a."createdAt" < ${week.end})
+          )::int AS amount
           FROM guild_members m
           JOIN users u ON u.id = m."userId" AND NOT u."guildScoringDisabled"
-          LEFT JOIN user_cards c ON c."userId" = m."userId"
-            AND c."acquiredAt" >= GREATEST(${week.start}, m."joinedAt")
-            AND c."acquiredAt" < ${week.end}
-          WHERE m."guildId" = ${guildId}
-          GROUP BY m."userId"`)
+          WHERE m."guildId" = ${guildId}`)
       : await db.$queryRaw<{ userId: string; amount: number }[]>(Prisma.sql`
           SELECT m."userId", COUNT(a.id)::int AS amount
           FROM guild_members m

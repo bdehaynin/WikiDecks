@@ -13,6 +13,7 @@ import {
   partyCode,
   partyEligible,
   partyPoints,
+  partySameKind,
   PARTY_REACTIONS,
   PARTY_REACTIONS_MAX_PLAYERS,
   answerInParty,
@@ -617,4 +618,8 @@ describe('battleReadMs', () => {
   it('slows down once nothing has changed for a while', () => {
     expect(battleReadMs(view({ turnUserId: 'rival' }), 'me', false)).toBe(30_000);
   });
+});
+
+it('lets a longer group game ask more questions of one kind', () => {
+  expect([1, 5, 10, 15].map(partySameKind)).toEqual([1, 1, 2, 3]);
 });

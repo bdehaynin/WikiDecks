@@ -39,6 +39,7 @@ import {
 } from '@/lib/pwa';
 import { getMobileOs, isCapacitorNative } from '@/lib/platform';
 import { enableWebPush, getWebPushState, supportsWebPush } from '@/lib/web-push';
+import { playerIsWriting } from '@/lib/writing';
 
 import { useDialogControls } from './use-dialog-controls';
 
@@ -80,7 +81,8 @@ function playerIsBusy(moment: Moment): boolean {
     (moment === 'pack' && path !== '/pack') ||
     document.querySelector(
       '[role="dialog"], [data-first-visit-guide], [data-packs-unlocked], [data-pack-reveal]',
-    ) !== null
+    ) !== null ||
+    playerIsWriting()
   );
 }
 

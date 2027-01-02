@@ -20,7 +20,11 @@ import {
   mintPackDiscoveryCard,
   restockPackCatalogue,
 } from '@/lib/server/pack-resolver';
-import { STANDARD_BOOSTER_DEFINITION, STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
+import {
+  FIRST_PACK_GUARANTEED_MINIMUM,
+  STANDARD_BOOSTER_CARD_COUNT,
+  STANDARD_BOOSTER_DEFINITION,
+} from '@/lib/packs';
 import { openStandardBooster } from './pack-opener';
 
 vi.mock('@/lib/server/cards', () => ({ getPackDrawPool: vi.fn() }));
@@ -178,6 +182,27 @@ describe('openStandardBooster dealing', () => {
     expect(commons / dealt).toBeGreaterThan(0.45);
     expect(legendaries / dealt).toBeLessThan(0.002);
     expect(commons).toBeGreaterThan(legendaries * 10);
+  });
+
+  it('puts a Super Rare or better in every first pack', async () => {
+    mockedPool.mockResolvedValue(
+      catalogue(
+        poolOf([
+          ['COMMON', 30],
+          ['PC', 12],
+          ['RARE', 8],
+          ['SUPER_RARE', 4],
+          ['ULTRA_RARE', 2],
+          ['LEGENDARY', 2],
+        ]),
+      ),
+    );
+    for (let seed = 0; seed < 100; seed += 1) {
+      const opening = await openStandardBooster(`first-${seed}`, FIRST_PACK_GUARANTEED_MINIMUM);
+      expect(opening.cards).toHaveLength(5);
+      // Sorted from Common up: the best card comes last.
+      expect(['SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY']).toContain(opening.deliveredRarities.at(-1));
+    }
   });
 
   it('reports an empty catalogue instead of dealing air', async () => {

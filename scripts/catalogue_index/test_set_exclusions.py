@@ -79,6 +79,8 @@ class ArticleExclusionTests(unittest.TestCase):
             self.assertEqual(run(manifest_path, members_path, good, 4), 1)
             self.assertEqual(json.loads(manifest_path.read_text())["curationVersion"], 4)
             self.assertEqual(len(members_path.read_text().splitlines()), MIN_SET_SIZE + 1)
+            both = self.write(folder, {"Physics": ["T0", "T1"]})
+            self.assertEqual(run(manifest_path, members_path, both, 5, allow_applied=True), 1)
 
 
 class CommittedSnapshotTests(unittest.TestCase):
@@ -98,7 +100,8 @@ class CommittedSnapshotTests(unittest.TestCase):
         for set_title, titles in exclusions.items():
             members = {row["title"] for row in rows if row["set"] == set_title}
             self.assertFalse(members & titles, set_title)
-        self.assertGreaterEqual(manifest["curationVersion"], 7)
+        self.assertNotIn("Oasis_(band)", {row["title"] for row in rows})
+        self.assertGreaterEqual(manifest["curationVersion"], 8)
 
 
 if __name__ == "__main__":

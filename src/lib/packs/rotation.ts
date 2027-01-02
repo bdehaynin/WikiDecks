@@ -118,6 +118,13 @@ const SPORTS =
 const PEOPLE =
   'actors|actresses|directors|producers|writers|cast members|businesspeople|executives';
 
+/** An American football team, a British spy series, activists, college teams and two bands. */
+const OTHER_AVENGERS =
+  'avengers (players|coaches|seasons|members)|los angeles avengers|lesbian avengers|avengers \\(band|the avengers (season|\\(tv series)|xavier x-men|uncanny x-men \\(band';
+/** Football teams, a boxer, an airline, a railway and bands. */
+const OTHER_GALAXIES =
+  'frankfurt galaxy|galaxy f\\.c|khaosai|galaxy (airlines|angel|railway|studios)|griot|galaxie 500|the galaxy \\(magazine';
+
 /** Wikipedia maintenance categories ("Articles containing ... text") say nothing about the subject. */
 const MAINTENANCE =
   'articles (containing|with|needing|lacking)|language text|wikipedia|webarchive|cs1|pages (using|with)';
@@ -154,7 +161,7 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Giants of the Mesozoic, from Tyrannosaurus to the first birds.',
     String.raw`dinosaur|pterosaur|tyrannosaur|sauropod|theropod|ornithischia`,
     // Any game or episode with one dinosaur in it (Tekken 3, Chrono Trigger), and a band's members.
-    `dinosaur jr|video games about|television episodes about|the dinosaurs members|${MEDIA}`,
+    `dinosaur jr|dinosaur \\(band|dinosaur polo club|video games about|television episodes about|the dinosaurs members|${MEDIA}`,
   ),
   rule(
     'superheroes',
@@ -163,14 +170,14 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     String.raw`superhero|supervillain|marvel comics|dc comics|marvel cinematic universe|dc extended universe|x-men|avengers`,
     // Villains of any film (Voldemort), and everything DC ever printed (Looney Tunes): the real
     // ones are in the Marvel and DC categories too.
-    `child superheroes|comic strip superheroes|(film|television|literary|extraterrestrial|animated|animation|robot|video games?) supervillains|supervillains in video games|dc comics titles|${MEDIA}|${PEOPLE}|artists|editors`,
+    `child superheroes|comic strip superheroes|(film|television|literary|extraterrestrial|animated|animation|robot|video games?) supervillains|supervillains in video games|dc comics titles|${OTHER_AVENGERS}|${MEDIA}|${PEOPLE}|artists|editors`,
   ),
   rule(
     'volcanoes',
     'Volcanoes',
     'Eruptions, calderas and the mountains that breathe fire.',
     String.raw`volcan|eruptions|calderas|lava (domes|lakes|flows)|stratovolcano`,
-    String.raw`mars|venus|(^|\W)io(\W|$)|(drug|acneiform|lichenoid|plantar|pustular|skin) eruptions|(birds|flora|fauna) of|volcano(e)?s (players|coaches)|salem-keizer|volcano (entertainment|choir|suns)|supergroup|` +
+    String.raw`mars|venus|(^|\W)io(\W|$)|(drug|acneiform|lichenoid|plantar|pustular|skin) eruptions|(birds|flora|fauna) of|volcano(e)?s (players|coaches)|salem-keizer|volcano (entertainment|choir|suns|school)|volcan club|supergroup|` +
       MEDIA,
   ),
   rule(
@@ -185,8 +192,9 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Ancient Egypt',
     'Pharaohs, pyramids and the gods of the Nile.',
     String.raw`ancient egypt|pharaoh|egyptolog|egyptian (gods|goddesses|mythology|deities|hieroglyphs|pyramids)|pyramids in (egypt|sudan)|dynasty of egypt|ptolemaic|fictional mummies`,
-    // Its inventions are everyday things: fork, air conditioning, pig iron.
-    `egyptian technology|army of the pharaohs|${MEDIA}`,
+    // Its inventions are everyday things: fork, air conditioning, pig iron. The Memphis Pharaohs
+    // played American football; the two others are bands.
+    `egyptian technology|army of the pharaohs|memphis pharaohs|pharaoh's daughter members|the pharaohs members|${MEDIA}`,
   ),
   rule(
     'big-cats',
@@ -201,7 +209,7 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Machines that move, think and talk back.',
     String.raw`(^|\W)(bio)?robot|artificial intelligence|machine learning|androids|cyborgs|chatbots|large language models`,
     // Famous people who spoke against AI, crimes it was used in, and tools of plain statistics.
-    `bad robot|mr\\. robot|no more robots|^critics of|controversies|wartime|deaths caused|vacuum cleaners|in mathematics|machine learning software|${MEDIA}|companies|people|researchers|${PEOPLE}`,
+    `bad robot|mr\\. robot|no more robots|ibaraki robots|ima robot|robot chicken|robot (entertainment|teddy) games|^critics of|controversies|wartime|deaths caused|vacuum cleaners|in mathematics|machine learning software|${MEDIA}|companies|people|researchers|${PEOPLE}`,
   ),
   rule(
     'greek-mythology',
@@ -223,7 +231,7 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Rockets, astronauts, black holes and the far reaches of the universe.',
     String.raw`apollo program|apollo astronauts|project gemini|project mercury|space race|moon landing|crewed missions to the moon|people who have walked on the moon|(^|\W)vostok(\W|$)|soviet space program|space stations|nasa astronauts|soviet cosmonauts|mars rovers|space telescopes|black holes|galax|quasars|nebulae|supernova|neutron stars|dark matter|physical cosmology`,
     // Stories set in space, a game studio and a town called Galax, and people who doubt the landing.
-    `fiction|hitchhiker|star wars|lost galaxy|iron galaxy|galaxy records|galax, virginia|galaxiidae|conspiracy theorists|books about|smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
+    `fiction|hitchhiker|star wars|lost galaxy|iron galaxy|galaxy records|galax, virginia|galaxiidae|conspiracy theorists|books about|smartphones|tablets|samsung|la galaxy|galaxy science fiction|guardians of the galaxy|galaxian|c-5 galaxy|${OTHER_GALAXIES}|rock star supernova|${SPORTS}|video games|films|television|companies|businesspeople|${MEDIA}`,
   ),
   rule(
     'cold-war-spies',
@@ -231,7 +239,7 @@ export const ROTATING_THEMES: readonly RotatingThemeDefinition[] = [
     'Spymasters, defectors and the standoff that split the world.',
     String.raw`cold war|espionage|(^|\W)spies|spymasters|kgb|central intelligence agency|mi6|secret intelligence service|defectors|cuban missile`,
     // Today's weapons, and heroes or songs that only mention the period.
-    `post.cold war|popular culture|fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
+    `post.cold war|produced by espionage|popular culture|fiction|comics|films|television|aftermath|aircraft carriers|ships|submarines|frigates|destroyers|cruisers|${MEDIA}|video games|${PEOPLE}`,
   ),
 ];
 
@@ -245,7 +253,7 @@ export const SEASONAL_HORROR_THEME: RotatingThemeDefinition = rule(
   'Horror Films',
   'Slashers, haunted houses and the films that keep the lights on.',
   String.raw`horror films|horror (television|fiction)|slasher|zombie films|supernatural horror`,
-  `${MEDIA}|${PEOPLE}`,
+  `longford slashers|${MEDIA}|${PEOPLE}`,
 );
 
 /** True when a theme released in this week is the October horror slot. */

@@ -22,8 +22,9 @@ import { authLandingUrl } from '@/lib/auth-entry';
 import { BOOSTER_REFILL_MS } from '@/lib/boosters';
 import { cn } from '@/lib/cn';
 import { GUEST_PACK_DAYS, type GuestPackState } from '@/lib/guest-pack';
-import type { PackOpening } from '@/lib/packs';
+import { FIRST_PACK_GUARANTEED_MINIMUM, type PackOpening } from '@/lib/packs';
 import { packStill, STANDARD_PACK_ART } from '@/lib/packs/pack-art';
+import { RARITY_LABELS } from '@/lib/scoring';
 import { countVisit, currentSource } from '@/lib/visit-memory';
 
 import { AuthForm, type AuthMode } from './auth-form';
@@ -68,6 +69,7 @@ export function FirstPack({ initial }: { initial: GuestPackState }) {
           <h1 className="sr-only">Your first pack</h1>
           <BoosterReveal
             opening={stage.opening}
+            doneLabel="Keep my cards"
             onDone={() => setStage({ kind: 'keep', opening: stage.opening })}
           />
         </div>
@@ -129,8 +131,9 @@ function SealedPack({
         Open your first pack
       </h1>
       <p className="mt-2 max-w-md text-base leading-relaxed text-ink-secondary">
-        Five cards made from real Wikipedia articles, no account needed. Players get a new free pack
-        every {BOOSTER_REFILL_MS / 60_000} minutes.
+        Five cards made from real Wikipedia articles, at least one{' '}
+        {RARITY_LABELS[FIRST_PACK_GUARANTEED_MINIMUM]} or better. No account needed, and players get
+        a new free pack every {BOOSTER_REFILL_MS / 60_000} minutes.
       </p>
       {/* The button below says the same thing: this one is for a tap on the pack itself. */}
       <button

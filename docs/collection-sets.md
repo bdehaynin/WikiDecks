@@ -76,17 +76,21 @@ To apply a new removal to the committed snapshot without the category dump,
 bump the version:
 
 ```powershell
-python -m scripts.catalogue_index.apply_set_exclusions --curation-version 8
+python -m scripts.catalogue_index.apply_set_exclusions --curation-version 9 --allow-applied
 ```
 
+It lists the titles that are not in the snapshot: they should all be removals of
+an earlier version. A new title in that list is misspelled.
+
 Version 7 applied the first exclusions (16 off-topic Founders of Modern
-Physics members). The other sets keep their version 6 rosters until the
-generator is run again with the dump.
+Physics members). Version 8 takes 590 more out of 44 sets: the band Oasis and its
+records, the rapper Bushido, the Borderlands games, films set in a desert and
+other namesakes that a category match let in.
 
 `curate_sets.py` is retained as a compatibility command and delegates to this
 full-catalog generator so future curation does not restore the old placeholder
 sets. Changes increment `curationVersion` without changing the source Wikipedia
-dump date. Publishing a version-7 snapshot retains the prior snapshot and
+dump date. Publishing a new snapshot retains the prior snapshot and
 switches the active pointer only after verification.
 Use `--activate=false` to stage a revision before deploying its matching app
 code; activate it after the deployment is ready.

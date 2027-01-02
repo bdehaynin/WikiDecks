@@ -10,7 +10,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { INSTALL_SNOOZED_AT_KEY, markFreshLogin, openInstallPrompt } from '@/lib/pwa';
+import {
+  declineNotifyPrompt,
+  INSTALL_SNOOZED_AT_KEY,
+  markFreshLogin,
+  openInstallPrompt,
+  PACK_FINISHED_EVENT,
+} from '@/lib/pwa';
 import { LandingInstallCta, MobileInstallBanner } from './mobile-install-banner';
 
 let sessionState: { data: unknown; status: string } = { data: null, status: 'unauthenticated' };
@@ -73,6 +79,50 @@ describe('MobileInstallBanner', () => {
       vi.advanceTimersByTime(5000);
     });
     expect(screen.queryByText('Install WikiDecks')).toBeNull();
+  });
+
+  describe('for a new account, after a pack', () => {
+    function finishPack() {
+      act(() => {
+        window.dispatchEvent(new Event(PACK_FINISHED_EVENT));
+        vi.advanceTimersByTime(1200);
+      });
+    }
+
+    beforeEach(() => {
+      window.history.replaceState(null, '', '/pack');
+      signIn();
+      declineNotifyPrompt();
+    });
+
+    it('asks once the notifications question is answered', () => {
+      window.localStorage.clear();
+      render(<MobileInstallBanner />);
+      finishPack();
+      expect(screen.queryByText('Install WikiDecks')).toBeNull();
+      declineNotifyPrompt();
+      finishPack();
+      expect(screen.getByText('Install WikiDecks')).toBeTruthy();
+    });
+
+    it('waits for the first-visit guide to be done', () => {
+      const guide = document.createElement('div');
+      guide.setAttribute('data-first-visit-guide', '');
+      document.body.append(guide);
+      render(<MobileInstallBanner />);
+      finishPack();
+      expect(screen.queryByText('Install WikiDecks')).toBeNull();
+      guide.remove();
+      finishPack();
+      expect(screen.getByText('Install WikiDecks')).toBeTruthy();
+    });
+
+    it('never asks again once answered', () => {
+      window.localStorage.setItem(INSTALL_SNOOZED_AT_KEY, '1');
+      render(<MobileInstallBanner />);
+      finishPack();
+      expect(screen.queryByText('Install WikiDecks')).toBeNull();
+    });
   });
 
   it('stays hidden for guests', () => {

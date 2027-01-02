@@ -692,7 +692,8 @@ The stockpiled free booster: 1 pack accrues per 10 minutes up to 10, no cron
 (the read reconciles from `lastPackRefillAt`; the clock parks at cap).
 Opening spends one under optimistic concurrency, requires a Turnstile token
 (`400` missing / `403` rejected), and mints 5 cards on the official drop
-rates below with a guaranteed Uncommon-or-better floor. `429` when empty (with
+rates below with a guaranteed Uncommon-or-better floor (Super Rare or better for the
+account's very first pack, as for a visitor's). `429` when empty (with
 `nextRefillAt`); the read-only view reports `{ boosters, cap, nextRefillAt,
 packsToUnlock }`.
 When the stored anchor is missing or unusable (pre-stockpile rows), the

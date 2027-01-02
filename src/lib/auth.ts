@@ -428,6 +428,7 @@ export const authOptions: NextAuthOptions = {
         console.error('[auth] session check failed:', error);
         return token;
       }
+      if (!look) return token;
       const { row } = look;
       // Throwing is how NextAuth v4 ends a session: it clears the cookie.
       if (!row) throw new Error('Session ended: the account no longer exists.');

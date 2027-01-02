@@ -854,6 +854,12 @@ const TRIVIA_CHECK_SCHEMA = {
 export const DEFAULT_TRIVIA_MODEL = 'claude-sonnet-5-5';
 
 /**
+ * The SDK waits 10 minutes and asks three times by default, and Vercel stops the request at five.
+ * Two tries fit in that; a long answer takes about a minute.
+ */
+const MODEL_TIMEOUT_MS = 140_000;
+
+/**
  * Real client, built lazily so importing this module never requires
  * `ANTHROPIC_API_KEY` or the SDK unless generation actually runs.
  */
@@ -874,7 +880,7 @@ export function createAnthropicTriviaClient(options?: {
     // Imported lazily: keeps the SDK out of every module that merely reads
     // cached trivia (see the module doc comment above).
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    const client = new Anthropic({ apiKey });
+    const client = new Anthropic({ apiKey, timeout: MODEL_TIMEOUT_MS, maxRetries: 1 });
     const response = await client.messages.create({
       model,
       // Room for adaptive thinking plus up to 20 questions.
