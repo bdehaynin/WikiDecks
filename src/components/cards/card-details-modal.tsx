@@ -27,6 +27,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
@@ -111,8 +112,11 @@ import { ShowToFriend } from '../show-to-friend';
 import { useDialogControls } from '../use-dialog-controls';
 import { DELETED_PROFILE_HREF, profileHref } from '../rank-row';
 import { UserAvatar } from '../user-avatar';
-import { FriendsHave } from './friends-have';
 import { LinkedCardsSection } from './linked-cards';
+
+const FriendsHave = dynamic(() => import('./friends-have').then((module) => module.FriendsHave), {
+  loading: () => null,
+});
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
 const SUMMARY_ATTEMPTS = 4;
