@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 
 import { APP_NAME } from '@/lib/brand';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
+import { PUZZLE_PIECE } from '@/lib/puzzle-piece';
 import { getShareCard } from '@/lib/server/cards';
 import { artDataUrl, clip, previewText, SHARE_SKIN, shareFonts } from '@/lib/server/share-image';
 
@@ -18,10 +19,6 @@ const RAYS = Array.from({ length: 15 }, (_, index) => {
   };
   return `M290 315L${point(index * 24)}L${point(index * 24 + 8)}Z`;
 }).join('');
-
-/** Lucide's puzzle piece, as on the cards: next/og draws nothing for the icon component itself. */
-const PUZZLE =
-  'M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z';
 
 const CARD_SHAPE = {
   position: 'absolute',
@@ -154,14 +151,12 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                 }}
               />
             ) : (
-              <svg width={150} height={150} viewBox="0 0 24 24">
+              <svg width={200} height={200} viewBox={PUZZLE_PIECE.viewBox}>
                 <path
-                  d={PUZZLE}
-                  fill="none"
-                  stroke={skin.pill}
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  d={PUZZLE_PIECE.path}
+                  transform={PUZZLE_PIECE.transform}
+                  fill={skin.pill}
+                  fillRule="evenodd"
                 />
               </svg>
             )}

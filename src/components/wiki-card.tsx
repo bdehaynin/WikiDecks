@@ -801,7 +801,7 @@ export function ArtworkFallback({ label }: { label: string }) {
       data-testid="artwork-fallback"
       className="flex h-full items-center justify-center overflow-hidden bg-slate-900/25"
     >
-      <PuzzleArtwork className="h-[clamp(28px,34cqw,96px)] w-[clamp(28px,34cqw,96px)] text-white/90 [filter:drop-shadow(0_2px_8px_rgba(0,0,0,0.5))]" />
+      <PuzzleArtwork className="h-[clamp(36px,42cqw,132px)] w-[clamp(36px,42cqw,132px)] text-white/90 [filter:drop-shadow(0_2px_5px_rgba(0,0,0,0.4))]" />
     </div>
   );
 }

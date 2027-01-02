@@ -103,7 +103,7 @@ function SlotArt({ card, className }: { card: DeckCard; className?: string }) {
         className,
       )}
     >
-      <PuzzleArtwork className="h-7 w-7" />
+      <PuzzleArtwork className="h-10 max-h-full w-10 max-w-full" />
     </div>
   );
 }
