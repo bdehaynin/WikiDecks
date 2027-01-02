@@ -1509,8 +1509,8 @@ export function CollectionView() {
               )}
             </p>
             <p className="text-sm leading-6 text-ink-muted">
-              Favorites, shiny cards, showcase cards and cards in an auction, trade or battle are
-              kept.
+              Favorites, shiny cards, showcase cards, cards your friends want and cards in an
+              auction, trade or battle are kept.
             </p>
             <div className="flex justify-end gap-2">
               <button
