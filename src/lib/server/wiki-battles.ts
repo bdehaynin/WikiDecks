@@ -28,6 +28,7 @@ import {
   publicCard,
   publicParty,
   answerInParty,
+  reactInBattle,
   reactInParty,
   QUESTION_MS,
   TIMED_OUT,
@@ -1018,7 +1019,8 @@ export type BattleAction =
   | { action: 'read' | 'accept' | 'withdraw_invite' | 'decline' | 'forfeit' }
   | { action: 'submit_deck'; cardIds: string[] }
   | { action: 'submit_attack' | 'open_question'; cardId: string }
-  | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number };
+  | { action: 'submit_single_answer'; cardId: string; questionId: string; answer: number }
+  | { action: 'react'; turn: number; reaction: number };
 
 /** What one of its two players is sent of a battle. */
 async function battleView(
@@ -1136,6 +1138,7 @@ export async function battleAction(
         let status = battle.status;
         let changed = false;
         let pay = false;
+        let reacted = false;
         let rating = (battle.rating ?? null) as BattleRatingResult | null;
         const now = Date.now();
         let deadline = battle.expiresAt;
@@ -1156,6 +1159,8 @@ export async function battleAction(
           status = timeout.status;
           pay = timeout.pay;
           changed = true;
+        } else if (input.action === 'react') {
+          reacted = reactInBattle(state, status, viewerId, input.turn, input.reaction);
         } else if (input.action !== 'read') {
           const me = state.players.find((p) => p.id === viewerId)!;
           const other = state.players.find((p) => p.id !== viewerId)!;
@@ -1418,10 +1423,12 @@ export async function battleAction(
         }
         // A battle given up while decks were being chosen still holds its articles.
         if (['completed', 'cancelled'].includes(status)) forgetArticles(state);
-        if (changed)
+        if (changed || reacted)
           await tx.wikiBattle.update({
             where: { id },
             data: {
+              // A reaction is not a move: lists and notices keep the time of the last one.
+              ...(changed ? {} : { updatedAt: battle.updatedAt }),
               status,
               state: json(state),
               expiresAt: deadline,

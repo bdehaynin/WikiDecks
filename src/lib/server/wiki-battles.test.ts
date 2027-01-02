@@ -647,6 +647,22 @@ describe('battle persistence and permissions', () => {
       [tx, 'a', 'wikibattle:match', 'BATTLE', 100, expect.any(Date)],
     ]);
   });
+  it('notes a reaction without counting it as a move', async () => {
+    battle.status = 'active';
+    const lastMove = new Date('2027-01-01T10:00:00Z');
+    Object.assign(battle, { updatedAt: lastMove });
+    const { expiresAt } = battle;
+    const view = await battleAction('match', 'b', { action: 'react', turn: 0, reaction: 2 });
+    expect(view.reactions).toEqual({ b: 2 });
+    expect(tx.wikiBattle.update.mock.calls[0]?.[0].data).toMatchObject({
+      updatedAt: lastMove,
+      status: 'active',
+      expiresAt,
+    });
+    tx.wikiBattle.update.mockClear();
+    await battleAction('match', 'b', { action: 'react', turn: 3, reaction: 1 });
+    expect(tx.wikiBattle.update).not.toHaveBeenCalled();
+  });
   it('makes bot battles past the daily rewarded ones practice: no coins, no points', async () => {
     tx.user.findMany.mockResolvedValue([{ id: 'b', username: 'b', isBot: true }] as never);
     // Three earlier battles against bots today: a free player's rewarded ones are used.

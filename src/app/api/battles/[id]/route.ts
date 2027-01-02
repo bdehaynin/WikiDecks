@@ -28,8 +28,8 @@ export async function PATCH(request: Request, context: Context) {
     const input = battleActionSchema.parse(await readBody(request));
     const id = (await context.params).id;
     let view = await battleAction(id, userId, input);
-    // Turning a battle down or giving up is not playing one.
-    if (!['decline', 'withdraw_invite', 'forfeit'].includes(input.action)) await notePlayed(userId);
+    // Turning a battle down, giving up or reacting to one is not playing it.
+    if (!['decline', 'withdraw_invite', 'forfeit', 'react'].includes(input.action)) await notePlayed(userId);
     const other = view.players.find((p) => p.id !== userId)!;
     if (await isBotUser(other.id)) {
       // The bot answers and attacks right away; nobody to notify.

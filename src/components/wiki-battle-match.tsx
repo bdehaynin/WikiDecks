@@ -29,6 +29,7 @@ import {
 } from '@/components/wiki-battle-shared';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
+import { Reactions } from '@/components/battle-reactions';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
 import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
@@ -61,6 +62,9 @@ import {
   turnResult,
   useRecentChange,
 } from '@/components/battle-turn';
+
+/** How long after its end a battle's page still looks for the rival's reaction. */
+const REACTIONS_AFTER_MS = 2 * 60 * 1000;
 
 /** Where the lights sit around the trophy, in rem from its centre. */
 const TROPHY_LIGHTS = [
@@ -99,9 +103,13 @@ function WinningTrophy() {
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
   const [live, setLive] = useState(true);
+  const sawItPlayed = useRef(false);
   const read = useCallback(async () => {
     const view = await readBattle(id);
-    if (['completed', 'cancelled'].includes(view.status)) setLive(false);
+    if (view.status === 'active') sawItPlayed.current = true;
+    // Two players who just finished may still react: the page listens a little longer.
+    const mayReact = sawItPlayed.current && !view.players.some((p) => p.isBot);
+    if (view.status === 'cancelled' || (view.status === 'completed' && !mayReact)) setLive(false);
     return view;
   }, [id]);
   const [signature, setSignature] = useState('');
@@ -248,6 +256,31 @@ export function WikiBattleMatch({ id }: { id: string }) {
   const friends = useBefriend(view?.status === 'completed' && other !== undefined && !other.isBot);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
+  const over = view?.status === 'completed';
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(() => setLive(false), REACTIONS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
+  const turnsPlayed = view?.history.length ?? 0;
+  const [sent, setSent] = useState<{ turn: number; reaction: number } | null>(null);
+  const reactions: Record<string, number> = { ...view?.reactions };
+  if (sent?.turn === turnsPlayed) reactions[userId] = sent.reaction;
+  // Beside the game, not through `act`: it must not hold up an attack or an answer.
+  const react = (reaction: number) => {
+    setSent({ turn: turnsPlayed, reaction });
+    updateBattle(id, { action: 'react', turn: turnsPlayed, reaction }).catch(() => undefined);
+  };
+  const reactionRow =
+    other && !other.isBot ? (
+      <Reactions
+        key={turnsPlayed}
+        sent={reactions}
+        userId={userId}
+        counted={false}
+        onReact={react}
+      />
+    ) : null;
   return (
     <BattleGate>
       <div className="space-y-5">
@@ -487,6 +520,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           player={p}
                           isYou={p.id === userId}
                           finished={view.status === 'completed'}
+                          reaction={reactions[p.id]}
                         />
                       ))}
                   </div>
@@ -604,6 +638,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                         New battle
                       </Link>
                     </div>
+                    {reactionRow ? <div className="flex justify-center">{reactionRow}</div> : null}
                   </section>
                 ) : null}
                 {view.status === 'completed' ? (
@@ -666,6 +701,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     }
                   />
                 ) : null}
+                {/* Not while defending: nothing beside the questions. */}
+                {view.status !== 'active' || (view.pending && view.pending.attackerId !== userId)
+                  ? null
+                  : reactionRow}
                 {view.history.length ? (
                   <section className="panel p-5">
                     <h2 className="mb-3 font-semibold text-ink">Turn history</h2>
