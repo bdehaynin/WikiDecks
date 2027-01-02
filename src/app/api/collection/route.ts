@@ -116,6 +116,8 @@ export async function GET(request: Request) {
     requestedSort === 'rarity' ||
     requestedSort === 'favorites' ||
     requestedSort === 'best' ||
+    requestedSort === 'attack' ||
+    requestedSort === 'defense' ||
     requestedSort === 'date-added'
       ? requestedSort
       : 'rarity';
@@ -257,7 +259,11 @@ export async function GET(request: Request) {
                   { card: { displayTitle: 'asc' } },
                   { id: 'asc' },
                 ]
-              : [{ acquiredAt: 'desc' }, { id: 'desc' }],
+              : sort === 'attack'
+                ? [{ card: { atk: 'desc' } }, { card: { def: 'desc' } }, { id: 'asc' }]
+                : sort === 'defense'
+                  ? [{ card: { def: 'desc' } }, { card: { atk: 'desc' } }, { id: 'asc' }]
+                  : [{ acquiredAt: 'desc' }, { id: 'desc' }],
     } satisfies Prisma.UserCardFindManyArgs;
     const face = { include: { card: { select: CARD_FACE_SELECT } } };
 

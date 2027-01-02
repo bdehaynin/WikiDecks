@@ -173,6 +173,10 @@ describe('GET /api/collection rarity filter', () => {
         { id: 'asc' },
       ],
     });
+    await GET(new Request('http://localhost/api/collection?sort=defense'));
+    expect(mockedCards.mock.lastCall?.[0]).toMatchObject({
+      orderBy: [{ card: { def: 'desc' } }, { card: { atk: 'desc' } }, { id: 'asc' }],
+    });
     await GET(new Request('http://localhost/api/collection?sort=date-added'));
     expect(mockedCards.mock.calls.at(-1)?.[0]).toMatchObject({
       orderBy: [{ acquiredAt: 'desc' }, { id: 'desc' }],

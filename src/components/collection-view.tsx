@@ -113,13 +113,15 @@ const BULK_LIMIT = 500;
 /** Tag-filter value for copies with no tag. */
 const UNTAGGED = '__UNTAGGED__';
 
-type CollectionSort = 'rarity' | 'name' | 'date-added';
+type CollectionSort = 'rarity' | 'name' | 'date-added' | 'attack' | 'defense';
 
 /** Sort choices, shown as one segmented control instead of a dropdown. */
 const SORT_OPTIONS: ReadonlyArray<{ value: CollectionSort; label: string }> = [
   { value: 'rarity', label: 'Rarity' },
   { value: 'name', label: 'Name' },
   { value: 'date-added', label: 'Newest' },
+  { value: 'attack', label: 'Attack' },
+  { value: 'defense', label: 'Defense' },
 ];
 
 /** What Back brings back (see `useKeptPlace`). */

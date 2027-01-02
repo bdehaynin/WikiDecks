@@ -31,11 +31,17 @@ const CONTROL =
   'min-h-11 rounded-xl border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink-body placeholder:text-ink-muted focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const RARE_OR_HIGHER: RarityTier[] = ['RARE', 'SUPER_RARE', 'ULTRA_RARE', 'LEGENDARY'];
-type SortKey = 'rarity' | 'name' | 'date-added';
+type SortKey = 'rarity' | 'name' | 'date-added' | 'attack' | 'defense';
 const SORT_OPTIONS: SelectMenuOption<SortKey>[] = [
   { value: 'rarity', label: 'Rarity' },
   { value: 'name', label: 'Name' },
   { value: 'date-added', label: 'Recently added', shortLabel: 'Recent' },
+];
+/** A deck is built on its cards' numbers. */
+const BATTLE_SORT_OPTIONS: SelectMenuOption<SortKey>[] = [
+  ...SORT_OPTIONS,
+  { value: 'attack', label: 'Attack' },
+  { value: 'defense', label: 'Defense' },
 ];
 
 /**
@@ -281,7 +287,7 @@ export function OwnedCardPicker({
             onChange={setSort}
             icon={ArrowUpDown}
             className="min-w-0 max-sm:flex-1"
-            options={[...bestOption, ...SORT_OPTIONS]}
+            options={[...bestOption, ...(battle ? BATTLE_SORT_OPTIONS : SORT_OPTIONS)]}
           />
         </div>
         <CardGridSizeControl size={gridSize} onChange={setGridSize} />

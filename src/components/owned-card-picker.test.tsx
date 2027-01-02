@@ -132,6 +132,19 @@ describe('shared owned-card picker', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
     expect(screen.queryByRole('option', { name: 'Favorites' })).toBeNull();
   });
+  it('sorts by attack or defense for a deck only', async () => {
+    const { unmount } = render(<OwnedCardPicker battle onClose={() => {}} onSelect={() => {}} />);
+    await screen.findByText('Alpha');
+    pick('Sort cards', 'Defense');
+    await waitFor(() =>
+      expect(collection).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'defense' })),
+    );
+    unmount();
+    render(<OwnedCardPicker forSale onClose={() => {}} onSelect={() => {}} />);
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Sort cards' }));
+    expect(screen.queryByRole('option', { name: 'Defense' })).toBeNull();
+  });
   it('clears a slot only when requested', async () => {
     const clear = vi.fn();
     render(<OwnedCardPicker onClear={clear} onClose={() => {}} onSelect={() => {}} />);

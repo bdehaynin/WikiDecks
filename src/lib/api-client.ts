@@ -159,7 +159,7 @@ export interface CollectionQuery {
   category?: string | null;
   /** Any `primaryCategory` containing this text, ignoring case. */
   categoryText?: string | null;
-  sort?: 'rarity' | 'name' | 'date-added' | 'favorites' | 'best';
+  sort?: 'rarity' | 'name' | 'date-added' | 'attack' | 'defense' | 'favorites' | 'best';
   /** False leaves out the tags and sets of the filter menus, for later pages. */
   facets?: boolean;
   /** Page by pile, each with all its copies, instead of by copy. */
