@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
   listWishlist: vi.fn(),
   unwantWishlistBulk: vi.fn(),
   notify: vi.fn(),
+  address: '',
 }));
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.address) }));
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me' } }, status: 'authenticated' }),
@@ -54,6 +57,14 @@ afterEach(() => {
 });
 
 describe('CollectionWishlistView', () => {
+  it('starts with the cards friends have when the address asks for them', async () => {
+    mocks.address = 'show=friends';
+    render(<CollectionWishlistView />);
+    mocks.address = '';
+    await screen.findByText('Ada Lovelace');
+    expect(mocks.listWishlist.mock.calls[0]?.[1]).toMatchObject({ friendsHave: true });
+  });
+
   it('leads to the lots of wished cards when some are at auction', async () => {
     const answer = { user: { id: 'u-me', username: 'Me' }, cards: [row('Ada Lovelace')], total: 1 };
     mocks.listWishlist.mockResolvedValue({ ...answer, lots: 2 });

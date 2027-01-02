@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Check,
@@ -61,7 +62,12 @@ export function CollectionWishlistView() {
   const [total, setTotal] = useState(0);
   const [lots, setLots] = useState(0);
   const [friendsHave, setFriendsHave] = useState(0);
-  const [friendsOnly, setFriendsOnly] = useState(false);
+  // The bell leads here with the friends' cards already picked out.
+  const askedFriends = useSearchParams()?.get('show') === 'friends';
+  const [friendsOnly, setFriendsOnly] = useState(askedFriends);
+  useEffect(() => {
+    if (askedFriends) setFriendsOnly(true);
+  }, [askedFriends]);
   const [pageIndex, setPageIndex] = useState(0);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);

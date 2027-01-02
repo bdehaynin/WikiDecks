@@ -712,7 +712,7 @@ async function readFeed(userId: string, request: Request) {
       href:
         count === 1
           ? catalogCardHref({ id: latest.cardId, displayTitle: latest.title })
-          : '/trades',
+          : '/collection/wishlist?show=friends',
       createdAt: latest.at.toISOString(),
     });
   }

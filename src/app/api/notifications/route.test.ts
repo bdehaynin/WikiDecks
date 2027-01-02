@@ -155,7 +155,7 @@ describe('GET /api/notifications', () => {
     expect(await lineFor(3)).toMatchObject({
       title: 'Friends have 3 cards you want',
       detail: 'The latest is Saturn, from Mira.',
-      href: '/trades',
+      href: '/collection/wishlist?show=friends',
     });
   });
 
