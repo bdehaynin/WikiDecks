@@ -130,14 +130,15 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
           )`,
         ]
       : []),
+    // Not EXISTS: PostgreSQL then looked up every card of every set first (0.9 s on the live site).
     ...(page.inSets
       ? [
-          Prisma.sql`EXISTS (
-            SELECT 1 FROM cards c
+          Prisma.sql`(
+            SELECT TRUE FROM cards c
             JOIN collection_set_state active ON active.id = 1
             JOIN collection_set_members m
               ON m.snapshot_id = active.active_snapshot_id AND m.wiki_title = c."wikiTitle"
-            WHERE c.id = a."cardId"
+            WHERE c.id = a."cardId" LIMIT 1
           )`,
         ]
       : []),
