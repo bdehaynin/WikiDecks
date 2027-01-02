@@ -145,7 +145,7 @@ export interface CardDetailsOwner {
 
 /** The actions under the details: pinned to the window's bottom edge on phones. */
 const ACTION_BAR =
-  'flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-[calc(1rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:-mx-4 max-md:-mb-[calc(1rem+env(safe-area-inset-bottom))] max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]';
+  'flex shrink-0 flex-wrap gap-2 border-t border-surface-border pt-3 max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:bg-[var(--panel-solid)] max-md:px-4 max-md:pb-4';
 
 export function CardDetailsModal({
   card,
@@ -646,7 +646,7 @@ export function CardDetailsModal({
   const modal = (
     <>
       <div
-        className={`fixed inset-0 ${portal ? 'z-[70]' : 'z-50'} flex items-end justify-center bg-black/70 md:items-center md:p-4`}
+        className={`fixed inset-0 ${portal ? 'z-[70]' : 'z-50'} flex items-end justify-center bg-black/70 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))] md:items-center md:p-4`}
         aria-hidden={listingCard ? true : undefined}
         inert={listingCard ? true : undefined}
         onClick={onClose}
@@ -659,7 +659,7 @@ export function CardDetailsModal({
           aria-modal="true"
           aria-label={`Details for ${card.displayTitle}`}
           // On a phone, a sheet as wide as the screen: the card gets the room it needs.
-          className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] max-md:rounded-b-none max-md:rounded-t-3xl max-md:border-x-0 max-md:border-b-0 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))] md:max-h-[92dvh] md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden md:p-5"
+          className="panel scrollbar-none relative grid max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-4xl gap-4 overflow-y-auto overscroll-y-contain p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] max-md:rounded-3xl max-md:border-x-0 md:max-h-[92dvh] md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-hidden md:p-5"
           onClick={(event) => event.stopPropagation()}
         >
           {/* Stays in the corner while a phone scrolls the window. It spans
