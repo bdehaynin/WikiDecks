@@ -39,3 +39,15 @@ it('keeps what was written when it does not go through', async () => {
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(screen.getByDisplayValue('The timer froze')).toBeTruthy();
 });
+
+it('keeps what was written when the window is closed by mistake, until it is sent', async () => {
+  fireEvent.change(words(), { target: { value: 'The timer froze' } });
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  act(openFeedback);
+  expect(screen.getByDisplayValue('The timer froze')).toBeTruthy();
+  fireEvent.click(send());
+  await screen.findByText('Sent. Thank you!');
+  act(openFeedback);
+  expect((words() as HTMLTextAreaElement).value).toBe('');
+});
