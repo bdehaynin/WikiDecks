@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { prisma } from '@/lib/prisma';
 import { CARD_MOVED_NOTE } from '@/lib/trades';
+import { friendsWantCount } from './friends-want';
 import { counterTrade, createTrade, getPublicInventory, respondTrade } from './trades';
 
 vi.mock('server-only', () => ({}));
@@ -280,6 +281,9 @@ describe.skipIf(!process.env.TRADES_TEST_DATABASE_URL)('trades with real Postgre
         data: { userId: id('ann'), cardId: wished.id, wikiTitle: title },
       });
       expect(await listed()).toEqual([wished.id]);
+      // Ben's friends want it; nobody Ann is friends with wishes for a card she owns.
+      expect(await friendsWantCount(id('ben'))).toBe(1);
+      expect(await friendsWantCount(id('ann'))).toBe(0);
     } finally {
       await prisma.card.delete({ where: { id: wished.id } });
     }

@@ -99,6 +99,8 @@ export interface CollectionResponse {
   userCollections: string[];
   /** Owned copies per entry of `userCollections`. */
   userCollectionCounts?: Record<string, number>;
+  /** Owned copies of cards on a friend's wishlist. */
+  friendsWant?: number;
   coins: number;
   username: string | null;
   /** Subscription tier string ("FREE" / "PRO"). Display only, not authority. */
@@ -145,6 +147,8 @@ export interface CollectionQuery {
   duplicatesOnly?: boolean;
   /** Only the cards on this player's wishlist. */
   wishedBy?: string;
+  /** Only the cards on a friend's wishlist. */
+  friendsWant?: boolean;
   shinyOnly?: boolean;
   tag?: string | null;
   /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
@@ -409,6 +413,7 @@ export function collectionPath(query: CollectionQuery): string {
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
   if (query.wishedBy) params.set('wishedBy', query.wishedBy);
+  if (query.friendsWant) params.set('friendsWant', '1');
   if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());

@@ -42,6 +42,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Heart,
   Sparkles,
   StarOff,
   TagPlus,
@@ -130,6 +131,7 @@ interface KeptCollection {
   favoritesOnly: boolean;
   duplicatesOnly: boolean;
   shinyOnly: boolean;
+  friendsWant: boolean;
   tagFilter: string[];
   category: CategoryChoice | null;
   pageIndex: number;
@@ -159,6 +161,7 @@ export function CollectionView() {
   const [favoritesOnly, setFavoritesOnly] = useState(kept?.favoritesOnly ?? false);
   const [duplicatesOnly, setDuplicatesOnly] = useState(kept?.duplicatesOnly ?? false);
   const [shinyOnly, setShinyOnly] = useState(kept?.shinyOnly ?? false);
+  const [friendsWant, setFriendsWant] = useState(kept?.friendsWant ?? false);
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const cleanupRef = useRef<HTMLDivElement>(null);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -205,6 +208,7 @@ export function CollectionView() {
     !favoritesOnly &&
     !duplicatesOnly &&
     !shinyOnly &&
+    !friendsWant &&
     tagFilter.length === 0 &&
     !category;
   const loadedPlain = useRef(false);
@@ -238,6 +242,7 @@ export function CollectionView() {
           favoritesOnly,
           duplicatesOnly,
           shinyOnly,
+          friendsWant,
           tags: tagFilter.filter((entry) => entry !== UNTAGGED),
           untagged: tagFilter.includes(UNTAGGED),
           stats: withMenus,
@@ -270,6 +275,7 @@ export function CollectionView() {
                 userTags: current.userTags,
                 userCollections: current.userCollections,
                 userCollectionCounts: current.userCollectionCounts,
+                friendsWant: current.friendsWant,
               },
         );
         setPageIndex(Math.floor(nextOffset / PAGE_LIMIT));
@@ -306,6 +312,7 @@ export function CollectionView() {
       favoritesOnly,
       duplicatesOnly,
       shinyOnly,
+      friendsWant,
       plain,
     ],
   );
@@ -338,6 +345,7 @@ export function CollectionView() {
       favoritesOnly,
       duplicatesOnly,
       shinyOnly,
+      friendsWant,
       tagFilter,
       category,
       pageIndex,
@@ -403,6 +411,7 @@ export function CollectionView() {
     favoritesOnly,
     duplicatesOnly,
     shinyOnly,
+    friendsWant,
   ]);
 
   // Keep the tag filter valid: a retag can orphan the selected value.
@@ -441,6 +450,7 @@ export function CollectionView() {
     favoritesOnly ||
     duplicatesOnly ||
     shinyOnly ||
+    friendsWant ||
     tagFilter.length > 0 ||
     category,
   );
@@ -449,7 +459,9 @@ export function CollectionView() {
   const activeFilters =
     rarities.size +
     tagFilter.length +
-    [favoritesOnly, duplicatesOnly, shinyOnly, category].filter(Boolean).length;
+    [favoritesOnly, duplicatesOnly, shinyOnly, friendsWant, category].filter(Boolean).length;
+
+  const wantedShown = friendsWant || (data?.friendsWant ?? 0) > 0;
 
   const clearFilters = useCallback(() => {
     setSearch('');
@@ -458,6 +470,7 @@ export function CollectionView() {
     setFavoritesOnly(false);
     setDuplicatesOnly(false);
     setShinyOnly(false);
+    setFriendsWant(false);
     setTagFilter([]);
     setCategory(null);
   }, []);
@@ -583,6 +596,7 @@ export function CollectionView() {
         favoritesOnly,
         duplicatesOnly,
         shinyOnly,
+        friendsWant,
         tags: tagFilter.filter((entry) => entry !== UNTAGGED),
         untagged: tagFilter.includes(UNTAGGED),
         category: category?.kind === 'exact' ? category.value : null,
@@ -1043,7 +1057,12 @@ export function CollectionView() {
           />
 
           {/* `relative` lets the category suggestions use the full row on phones. */}
-          <div className="relative flex items-center gap-2 max-sm:flex-wrap sm:min-w-0 sm:flex-1 sm:basis-[29rem]">
+          <div
+            className={cn(
+              'relative flex flex-wrap items-center gap-2 sm:min-w-0 sm:flex-1',
+              wantedShown ? 'sm:basis-[42rem]' : 'sm:basis-[29rem]',
+            )}
+          >
             <button
               type="button"
               onClick={() => setFavoritesOnly((only) => !only)}
@@ -1087,6 +1106,22 @@ export function CollectionView() {
               <Sparkles className="h-3.5 w-3.5" aria-hidden />
               Shiny
             </button>
+            {wantedShown ? (
+              <button
+                type="button"
+                onClick={() => setFriendsWant((only) => !only)}
+                aria-pressed={friendsWant}
+                className={cn(
+                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium ring-1 ring-inset transition-colors max-sm:gap-1 max-sm:px-2',
+                  friendsWant
+                    ? 'bg-rose-500/15 text-rose-700 ring-rose-400/60 dark:text-rose-200'
+                    : 'text-ink-secondary ring-surface-border hover:text-ink',
+                )}
+              >
+                <Heart className="h-3.5 w-3.5" aria-hidden />
+                Friends want
+              </button>
+            ) : null}
             {userCollections.length > 0 ? (
               <CategoryFilter
                 options={userCollections.map((name) => ({
@@ -1095,7 +1130,7 @@ export function CollectionView() {
                 }))}
                 value={category}
                 onChange={setCategory}
-                className="flex-1 max-sm:order-last max-sm:basis-full sm:min-w-0 sm:max-w-sm"
+                className="flex-1 max-sm:order-last max-sm:basis-full sm:min-w-36 sm:max-w-sm"
               />
             ) : null}
             {hasFilters ? (

@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { friendIds } from '@/lib/server/friends-feed';
 import { GET } from './route';
 
 vi.mock('@/lib/server/scoped-search', async (original) => ({
@@ -20,6 +21,8 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/profile-access', () => ({
   canViewProfile: vi.fn(async (owner: string) => owner === 'u-friend'),
 }));
+vi.mock('@/lib/server/friends-want', () => ({ friendsWantCount: vi.fn(async () => 4) }));
+vi.mock('@/lib/server/friends-feed', () => ({ friendIds: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -63,6 +66,16 @@ describe('GET /api/collection rarity filter', () => {
     await GET(new Request('http://localhost/api/collection?wishedBy=u-private'));
     expect(prisma.userCard.count).toHaveBeenLastCalledWith({
       where: expect.objectContaining({ userId: 'u-1', id: { in: [] } }),
+    });
+  });
+  it('matches the cards with the wishlists of accepted friends', async () => {
+    vi.mocked(friendIds).mockResolvedValue(['u-pal', 'u-mate']);
+    await GET(new Request('http://localhost/api/collection?friendsWant=1'));
+    expect(prisma.userCard.count).toHaveBeenLastCalledWith({
+      where: {
+        userId: 'u-1',
+        card: { profileWantedBy: { some: { userId: { in: ['u-pal', 'u-mate'] } } } },
+      },
     });
   });
   it('separates matching copies from the total binder size for pagination', async () => {
@@ -177,6 +190,7 @@ describe('GET /api/collection rarity filter', () => {
       userTags: ['trade-bait'],
       userCollections: ['Physics'],
       userCollectionCounts: { Physics: 3 },
+      friendsWant: 4,
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });

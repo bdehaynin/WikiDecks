@@ -31,6 +31,7 @@
  *   offset=<n>           skip the first N matches of the same filter (paging)
  *   piles=1              limit and offset count piles (a card and its treatment),
  *                        each with all its copies, and `pileTotal` says how many
+ *   friendsWant=1        only cards on a friend's wishlist
  *   facets=0             leave out the player's tags and sets (later pages)
  */
 
@@ -40,6 +41,8 @@ import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { canViewProfile } from '@/lib/server/profile-access';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
+import { friendIds } from '@/lib/server/friends-feed';
+import { friendsWantCount } from '@/lib/server/friends-want';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -140,7 +143,7 @@ export async function GET(request: Request) {
   const cardFilter: {
     rarity?: { in: RarityTier[] };
     primaryCategory?: string | { contains: string; mode: 'insensitive' };
-    profileWantedBy?: { some: { userId: string } };
+    profileWantedBy?: { some: { userId: string | { in: string[] } } };
   } = {};
   if (rarities.length > 0) cardFilter.rarity = { in: rarities };
   if (category) cardFilter.primaryCategory = category;
@@ -152,6 +155,9 @@ export async function GET(request: Request) {
   const wishedBy = searchParams.get('wishedBy')?.trim() ?? '';
   const wishesSeen = wishedBy === '' || (await canViewProfile(wishedBy, userId));
   if (wishedBy) cardFilter.profileWantedBy = { some: { userId: wishedBy } };
+  else if (searchParams.get('friendsWant') === '1') {
+    cardFilter.profileWantedBy = { some: { userId: { in: await friendIds(userId) } } };
+  }
 
   const allCasings = await tagCasings(userId, tags).catch(() => tags);
   // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
@@ -287,7 +293,10 @@ export async function GET(request: Request) {
 
     // The filter menus' content: large for a big collection, so callers that
     // only want more cards leave it out.
-    const facets = searchParams.get('facets') === '0' ? NO_FACETS : await collectionFacets(userId);
+    const [facets, friendsWant] =
+      searchParams.get('facets') === '0'
+        ? [NO_FACETS, undefined]
+        : await Promise.all([collectionFacets(userId), friendsWantCount(userId)]);
 
     const piles = rows.length
       ? await prisma.$queryRaw<
@@ -364,6 +373,7 @@ export async function GET(request: Request) {
       ...(window?.pileTotal === undefined ? {} : { pileTotal: window.pileTotal }),
       returnedCount: rows.length,
       ...facets,
+      ...(friendsWant === undefined ? {} : { friendsWant }),
       ...account,
     });
   } catch (error) {
