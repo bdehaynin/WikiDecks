@@ -67,6 +67,21 @@ describe('request', () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
+  it('takes an answer that arrives as the phone wakes up', async () => {
+    vi.useFakeTimers();
+    let arrive: (_response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (arrive = resolve))),
+    );
+    const read = request('/api/x');
+    // Asleep: the clock moves on, the timers do not.
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.advanceTimersByTimeAsync(25_000);
+    arrive(new Response('{"ok":true}'));
+    await expect(read).resolves.toEqual({ ok: true });
+  });
+
   it('keeps the words of the server and never shows a status code or a parser error', async () => {
     vi.stubGlobal(
       'fetch',

@@ -326,7 +326,10 @@ export async function request<T>(input: string, init?: RequestInit): Promise<T> 
       headers: { Accept: 'application/json', ...zoneHeader(input), ...init?.headers },
     });
     const wait = READ_WAIT_MS - (Date.now() - since);
-    const answer = init ? await asked : await withDeadline(asked, wait, null);
+    let answer = init ? await asked : await withDeadline(asked, wait, null);
+    // A phone that slept through the wait: the answer may be arriving as it wakes.
+    if (!answer && Date.now() - since > READ_WAIT_MS + 2_000)
+      answer = await withDeadline(asked, 5_000, null);
     if (!answer) throw new ApiError(0, NO_ANSWER, null);
     response = answer;
   } catch (error) {
