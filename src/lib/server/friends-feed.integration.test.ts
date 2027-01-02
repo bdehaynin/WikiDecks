@@ -76,4 +76,34 @@ describe.skipIf(!process.env.PACKS_TEST_DATABASE_URL)('friends feed with real Po
     const wins = (await friendsFeed(userId)).filter((item) => item.kind === 'win');
     expect(wins.map((item) => item.verb)).toEqual(['won a group battle', 'won a 1v1 battle']);
   });
+
+  it('says who was beaten in a battle, and "you" to the one who lost', async () => {
+    const rival = await prisma.user.create({
+      data: { username: `loser${tag}`, email: `loser${tag}@example.invalid` },
+      select: { id: true },
+    });
+    try {
+      await prisma.friendship.create({
+        data: { requesterId: userId, addresseeId: rival.id, status: 'ACCEPTED' },
+      });
+      const battle = await prisma.wikiBattle.create({
+        data: {
+          challengerId: rival.id,
+          opponentId: userId,
+          status: 'completed',
+          state: {},
+          expiresAt: new Date(),
+        },
+        select: { id: true },
+      });
+      await prisma.playerActivity.create({
+        data: { userId, kind: 'BATTLE', sourceKey: `wikibattle:${battle.id}`, points: 15 },
+      });
+      const verbs = async (viewer: string) => (await friendsFeed(viewer)).map((item) => item.verb);
+      expect(await verbs(userId)).toContain(`beat loser${tag} in a battle`);
+      expect(await verbs(rival.id)).toContain('beat you in a battle');
+    } finally {
+      await prisma.user.delete({ where: { id: rival.id } });
+    }
+  });
 });

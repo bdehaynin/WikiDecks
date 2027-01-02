@@ -11,6 +11,7 @@ describe('friends feed helpers', () => {
 
   it('names wins and keeps group battles to the table-topper', () => {
     expect(battleLabel('wikibattle:1', 500, 15)).toBe('won a 1v1 battle');
+    expect(battleLabel('wikibattle:1', 500, 15, 'you')).toBe('beat you in a battle');
     expect(battleLabel('tactical:1', 500, 15)).toBe('won a duel');
     expect(battleLabel('group:r:u', 15, 15)).toBe('won a group battle');
     expect(battleLabel('group:r:u', 5, 15)).toBeNull();

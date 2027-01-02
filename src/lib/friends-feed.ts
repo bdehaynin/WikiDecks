@@ -30,16 +30,23 @@ export function parseFeedEventKey(key: unknown): { kind: FeedKind; id: string } 
  * What a battle row on the players board says about the battle. A group
  * battle row only means a win for the player who topped the table.
  */
-export function battleLabel(sourceKey: string, points: number, victoryPoints: number) {
+export function battleLabel(
+  sourceKey: string,
+  points: number,
+  victoryPoints: number,
+  /** Who lost the 1v1 battle: a name, or "you". */
+  rival?: string,
+) {
   if (sourceKey.startsWith('group:')) return points >= victoryPoints ? 'won a group battle' : null;
-  if (sourceKey.startsWith('wikibattle:')) return 'won a 1v1 battle';
+  if (sourceKey.startsWith('wikibattle:'))
+    return rival ? `beat ${rival} in a battle` : 'won a 1v1 battle';
   if (sourceKey.startsWith('tactical:')) return 'won a duel';
   return 'won a battle';
 }
 
 /**
- * Battles won in a row by one player as a single line ("won a 1v1 battle 3
- * times"), so a good evening does not push everyone else off the list. The
+ * Battles won in a row by one player as a single line ("beat Mira in a battle
+ * 3 times"), so a good evening does not push everyone else off the list. The
  * newest win stands for the others; their bravos are added up.
  */
 export function foldWins<

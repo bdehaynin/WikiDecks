@@ -19,7 +19,15 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowLeft, ArrowLeftRight, Loader2, LogIn, MessageCircle, Send } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Loader2,
+  LogIn,
+  MessageCircle,
+  Send,
+  SquarePen,
+} from 'lucide-react';
 
 import {
   ApiError,
@@ -49,7 +57,6 @@ import { ReportButton } from './report-dialog';
 import { messageShows, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
-import { EarlyLink } from './early-link';
 import { LoadError } from './load-error';
 import { MessagesOutline } from './messages-outline';
 import { NewMessagesButton } from './new-messages-button';
@@ -60,6 +67,10 @@ import { UserAvatar } from './user-avatar';
 
 const TradeProposalModal = dynamic(
   () => import('./trade-proposal-modal').then((module) => module.TradeProposalModal),
+  { loading: () => null },
+);
+const PlayerPickerModal = dynamic(
+  () => import('./player-picker-modal').then((module) => module.PlayerPickerModal),
   { loading: () => null },
 );
 
@@ -97,6 +108,7 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
     if (userId && !activeId) window.history.pushState(null, '', address);
     else window.history.replaceState(null, '', address);
   }
+  const [picking, setPicking] = useState(false);
   const [activeName, setActiveName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(!seen);
   useEffect(() => {
@@ -204,6 +216,17 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,min(16rem,35%))_minmax(0,1fr)]">
+      {picking ? (
+        <PlayerPickerModal
+          title="New message"
+          label="Choose a friend to message"
+          onClose={() => setPicking(false)}
+          onPick={(friend) => {
+            setPicking(false);
+            show(friend.id);
+          }}
+        />
+      ) : null}
       {/* -------------------------------------------------------- Threads */}
       <section
         className={cn(
@@ -216,7 +239,20 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
         )}
         aria-label="Conversations"
       >
-        <h2 className="px-1 text-sm font-semibold text-ink">Conversations</h2>
+        <div className="flex items-center justify-between gap-2 pl-1">
+          <h2 className="text-sm font-semibold text-ink">Conversations</h2>
+          {threads.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              aria-label="New message"
+              title="New message"
+              className="btn-ghost tap-area relative p-2"
+            >
+              <SquarePen className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
+        </div>
         {isLoading ? (
           <p role="status" className="flex justify-center py-8 text-ink-muted">
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
@@ -296,9 +332,9 @@ export function MessagesView({ initialWith }: { initialWith: string | null }) {
             <p className="max-w-[16rem] text-xs text-ink-muted">
               Message a friend about a trade, a battle or a lucky pull.
             </p>
-            <EarlyLink href="/friends" className="btn-ghost text-xs">
-              Find friends
-            </EarlyLink>
+            <button type="button" onClick={() => setPicking(true)} className="btn-ghost text-xs">
+              Message a friend
+            </button>
           </div>
         )}
       </section>
