@@ -37,6 +37,7 @@ export interface PlayerProfile {
   };
   /** Card picture across the top; `focalY` is the part shown. */
   cover: AvatarCardView | null;
+  guild: { id: string; name: string } | null;
   badges: PinnedBadge[];
   /** What a game-run account does, shown on its profile; null for players. */
   houseNote: string | null;
@@ -81,6 +82,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
       isHouse: true,
       isBot: true,
       bio: true,
+      guildMembership: { select: { guild: { select: { id: true, name: true } } }, take: 1 },
       _count: { select: { collection: true, profileWishlist: true } },
     },
   });
@@ -164,6 +166,7 @@ export async function getPlayerProfile(userId: string): Promise<{ profile: Playe
         avatarFocalY: user.coverFocalY,
         avatarCard: user.coverCard,
       }),
+      guild: user.guildMembership?.[0]?.guild ?? null,
       badges,
       houseNote: user.isHouse === true ? (user.bio ?? null) : null,
       stats: {

@@ -65,7 +65,7 @@ export function GuildWindow({
               {guild.description}
             </p>
           ) : null}
-          <Members guild={guild} />
+          <Members guild={guild} onLeave={onClose} />
         </>
       )}
       {action}
@@ -73,7 +73,7 @@ export function GuildWindow({
   );
 }
 
-function Members({ guild }: { guild: GuildDetail }) {
+function Members({ guild, onLeave }: { guild: GuildDetail; onLeave: () => void }) {
   // Friends first, then the leader, then those who did the most this month.
   const roster = [...guild.roster].sort(
     (a, b) =>
@@ -102,6 +102,8 @@ function Members({ guild }: { guild: GuildDetail }) {
               <Link
                 prefetch={false}
                 href={profileHref(member.userId)}
+                // From a profile to another one, the page stays and the window would too.
+                onClick={onLeave}
                 translate="no"
                 className="tap-area relative min-w-0 truncate text-sm text-ink hover:underline"
               >

@@ -56,8 +56,8 @@ export default function PrivacyPage() {
               improving the game).
             </>,
             <>
-              <strong>Public profile:</strong> your username, showcase and stats are visible to
-              other players, and friends of your friends see which friends you have in common,
+              <strong>Public profile:</strong> your username, showcase, stats and guild are visible
+              to other players, and friends of your friends see which friends you have in common,
               unless you make your profile private in Settings.
             </>,
             <>

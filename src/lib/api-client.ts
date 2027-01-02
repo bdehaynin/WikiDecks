@@ -2315,6 +2315,7 @@ export interface PlayerProfileView {
   };
   /** Card picture across the top; `focalY` is the part shown. */
   cover?: AvatarCardView | null;
+  guild?: { id: string; name: string } | null;
   /** Up to three badges the player pinned. */
   badges?: PinnedBadge[];
   /** What a game-run account does; null for players. */

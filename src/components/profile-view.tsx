@@ -57,6 +57,7 @@ import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
+import { GuildWindow } from './guild-window';
 import { HouseBadge } from './house-badge';
 import { SECTION_TABS, sectionTab } from './section-tabs';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -114,6 +115,7 @@ export function ProfileView({
   const [focalY, setFocalY] = useState(50);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [guildOpen, setGuildOpen] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
   const [visibilityFeedback, setVisibilityFeedback] = useState<{
@@ -455,6 +457,19 @@ export function ProfileView({
             {formatCount(profile.stats.cards, 'card')} ·{' '}
             {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)} unique
           </p>
+          {profile.guild ? (
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Guild:{' '}
+              <button
+                type="button"
+                onClick={() => setGuildOpen(true)}
+                translate="no"
+                className="tap-area relative max-w-full truncate align-bottom text-ink-accent hover:underline [.always-dark_&]:text-sky-300"
+              >
+                {profile.guild.name}
+              </button>
+            </p>
+          ) : null}
         </ProfileHero>
         {profile.collectionStats?.tagOptions.some((tag) => tag.cardCount > 0) ? (
           <div className="mx-4 flex flex-wrap gap-2 border-t border-surface-border pb-4 pt-3 sm:mx-5">
@@ -694,6 +709,9 @@ export function ProfileView({
           onSave={() => void savePhoto()}
           onClose={() => setPhotoView(null)}
         />
+      ) : null}
+      {guildOpen && profile.guild ? (
+        <GuildWindow {...profile.guild} onClose={() => setGuildOpen(false)} />
       ) : null}
       {isSelf && editingShowcase ? (
         <ProfileShowcaseEditModal
