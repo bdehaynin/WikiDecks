@@ -405,10 +405,17 @@ export function PackOpeningExperience({
     else step(1);
   }
 
+  // The pack and its cards are sized for the page seen from its top: a player who scrolled to the
+  // pack, on a phone held sideways above all, would see the cards cut off under the top bar.
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (window.scrollY > 0 && !root.current?.closest('[role="dialog"]')) window.scrollTo(0, 0);
+  }, [opening.seed]);
+
   return (
     // `data-pack-reveal` lets the pack page fold its booster-picking blurb
     // away while a pack is open, leaving the height to the card.
-    <div className="overflow-hidden" data-pack-reveal="">
+    <div ref={root} className="overflow-hidden" data-pack-reveal="">
       {use3D ? (
         phase === 'sealed' ? (
           <Pack3DStage

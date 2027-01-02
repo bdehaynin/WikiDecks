@@ -216,6 +216,21 @@ describe('PackOpeningExperience', () => {
     fireEvent.click(screen.getByRole('button', { name: /finish opening/i }));
     expect(readPendingPackOpening('player-1')).toBeNull();
   });
+  it('starts from the top of the page, where the cards fit, but not inside a window', () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 180);
+    try {
+      const shown = <PackOpeningExperience opening={testOpening()} onComplete={() => {}} />;
+      render(<div role="dialog">{shown}</div>);
+      expect(scrollTo).not.toHaveBeenCalled();
+      cleanup();
+      render(shown);
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('says what comes next under the last card, and only there', () => {
     const opening = standardBoosterOpening();
     const last = opening.cards.length - 1;
