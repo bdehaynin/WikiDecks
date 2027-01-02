@@ -1453,7 +1453,23 @@ export async function battleAction(
   return view;
 }
 
+/**
+ * Opens a waiting room, or goes back to the one the host left before anyone came: each new one
+ * counts for the day, and invitations already sent lead to the old one.
+ */
 export async function createParty(hostId: string): Promise<{ code: string }> {
+  const empty = await prisma.wikiParty.findFirst({
+    where: {
+      hostId,
+      status: 'lobby',
+      memberIds: { equals: [hostId] },
+      expiresAt: { gt: new Date(Date.now() + 60 * 60 * 1000) },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { code: true, state: true },
+  });
+  // A player removed from that room could not come to this one.
+  if (empty && !(empty.state as unknown as PartyState).removed?.length) return { code: empty.code };
   return (await openParty(hostId))!;
 }
 

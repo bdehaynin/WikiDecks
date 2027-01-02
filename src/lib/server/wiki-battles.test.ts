@@ -65,7 +65,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: vi.fn(),
     wikiBattle: { findUnique: vi.fn() },
-    wikiParty: { findUnique: vi.fn() },
+    wikiParty: { findUnique: vi.fn(), findFirst: vi.fn(async () => null) },
     packDrawCounter: { findMany: vi.fn(async () => [{ rarity: 'COMMON', nextSlot: 9 }]) },
     // Other articles, whose descriptions are the wrong options.
     $queryRaw: vi.fn(async () =>
@@ -860,6 +860,19 @@ describe('group persistence and permissions', () => {
     expect(party.state.players).toHaveLength(2);
     expect(tx.wikiParty.count).toHaveBeenCalledTimes(2);
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('goes back to the room nobody joined, but not to one a player was removed from', async () => {
+    const room = (removed?: string[]) =>
+      vi.mocked(prisma.wikiParty.findFirst).mockResolvedValueOnce({
+        code: 'OLD234',
+        state: { removed },
+      } as never);
+    room();
+    expect(await createParty('a')).toEqual({ code: 'OLD234' });
+    expect(tx.wikiParty.createMany).not.toHaveBeenCalled();
+    room(['b']);
+    expect((await createParty('a')).code).not.toBe('OLD234');
+    expect(tx.wikiParty.createMany).toHaveBeenCalledTimes(1);
   });
   it('checks host authority, minimum size, membership, and rarity', async () => {
     await expect(partyAction('ABC234', 'a', { action: 'start' })).rejects.toThrow('three players');
