@@ -3,8 +3,9 @@
 /**
  * components/cards/friends-have.tsx
  * ---------------------------------------------------------------------------
- * In the window of a card the player misses: the friends who could trade it.
- * A tap on one opens an offer with their copy already picked.
+ * In the window of a card the player misses: the friends who could trade it. In the window of a
+ * card they have: the friends who wish for it. A tap on one opens an offer with that copy
+ * already picked.
  */
 
 import { useState } from 'react';
@@ -25,7 +26,7 @@ const TradeProposalModal = dynamic(
   { loading: () => null },
 );
 
-/** The friend's copy of the card in the window, as the offer picks it. */
+/** The copy of the card in the window that changes hands, as the offer picks it. */
 function copyOf(card: DisplayCard, friend: FriendWithCard): PublicInventoryCard {
   return {
     userCardId: friend.userCardId,
@@ -44,11 +45,14 @@ function copyOf(card: DisplayCard, friend: FriendWithCard): PublicInventoryCard 
 export function FriendsHave({
   card,
   friends,
+  wanting = false,
   onTraded,
 }: {
   card: DisplayCard;
   friends: readonly FriendWithCard[];
-  /** The friend took the offer at once, so the card is the player's now. */
+  /** They wish for the player's card, instead of having one to give. */
+  wanting?: boolean;
+  /** The friend took the offer at once, so the card changed hands. */
   onTraded: () => void;
 }) {
   const [asked, setAsked] = useState<FriendWithCard | null>(null);
@@ -56,9 +60,12 @@ export function FriendsHave({
   const { refresh: refreshPlayer } = usePlayer();
 
   return (
-    <section aria-label="Friends who have this card" className="space-y-2">
+    <section
+      aria-label={wanting ? 'Friends who want this card' : 'Friends who have this card'}
+      className="space-y-2"
+    >
       <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-        Friends who have it
+        {wanting ? 'Friends who want it' : 'Friends who have it'}
       </h3>
       <ul className="flex flex-wrap gap-2">
         {friends.map((friend) => (
@@ -66,7 +73,11 @@ export function FriendsHave({
             <button
               type="button"
               onClick={() => setAsked(friend)}
-              aria-label={`Offer ${friend.username} a trade for this card`}
+              aria-label={
+                wanting
+                  ? `Offer this card to ${friend.username}`
+                  : `Offer ${friend.username} a trade for this card`
+              }
               title="Offer a trade"
               className="inline-flex min-h-10 max-w-full items-center gap-2 rounded-full border border-surface-border bg-surface-sunken py-1 pl-1 pr-3 text-sm font-medium text-ink-body transition-colors hover:border-blue-400/60 hover:text-ink"
             >
@@ -89,7 +100,9 @@ export function FriendsHave({
             <TradeProposalModal
               receiverId={asked.userId}
               receiverUsername={asked.username}
-              wanted={copyOf(card, asked)}
+              {...(wanting
+                ? { offered: copyOf(card, asked), firstSide: 'theirs' as const }
+                : { wanted: copyOf(card, asked) })}
               above
               onClose={() => setAsked(null)}
               onCreated={(outcome) => {

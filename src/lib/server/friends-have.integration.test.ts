@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { prisma } from '@/lib/prisma';
-import { friendsFinds, friendsWithCard } from './friends-have';
+import { friendsFinds, friendsWantingCard, friendsWithCard } from './friends-have';
 import { listWishlist } from './wishlist';
 
 vi.mock('server-only', () => ({}));
@@ -87,6 +87,25 @@ describe.skipIf(!process.env.FRIENDS_HAVE_TEST_DATABASE_URL)('friends who have a
     const searched = { withLots: true, friendsHave: true };
     expect((await listWishlist(id('me'), { ...searched, q: 'moon' })).total).toBe(1);
     expect((await listWishlist(id('me'), { ...searched, q: 'mars' })).total).toBe(0);
+  });
+
+  it('names the friends who wish for a card the player can give, with the copy to offer', async () => {
+    await prisma.profileWishlist.createMany({
+      data: ['asker', 'asked', 'waiting', 'stranger'].map((name) => ({
+        userId: id(name),
+        cardId: id('mine'),
+        wikiTitle: id('mine'),
+      })),
+    });
+    const copyOfMine = await prisma.userCard.findFirstOrThrow({
+      where: { userId: id('me'), cardId: id('mine') },
+    });
+    // `asked` has the card already; the others are no friends.
+    expect(await friendsWantingCard(id('me'), id('mine'))).toMatchObject([
+      { userId: id('asker'), userCardId: copyOfMine.id, isShiny: false },
+    ]);
+    await prisma.userCard.update({ where: { id: copyOfMine.id }, data: { isFavorite: true } });
+    expect(await friendsWantingCard(id('me'), id('mine'))).toEqual([]);
   });
 
   it('counts the wished cards friends got lately, leaving out what nobody could trade', async () => {

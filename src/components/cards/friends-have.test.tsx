@@ -13,14 +13,18 @@ vi.mock('../trade-proposal-modal', () => ({
   TradeProposalModal: ({
     receiverUsername,
     wanted,
+    offered,
     onCreated,
   }: {
     receiverUsername: string;
-    wanted: PublicInventoryCard;
+    wanted?: PublicInventoryCard;
+    offered?: PublicInventoryCard;
     onCreated: (outcome: string) => void;
   }) => (
     <button type="button" onClick={() => onCreated(mocks.outcome)}>
-      Ask {receiverUsername} for {wanted.userCardId}
+      {wanted
+        ? `Ask ${receiverUsername} for ${wanted.userCardId}`
+        : `Give ${receiverUsername} ${offered?.userCardId}`}
     </button>
   ),
 }));
@@ -59,4 +63,18 @@ it('offers the friend picked a trade for their copy, and says when it is taken a
   await ask('ACCEPTED');
   expect(onTraded).toHaveBeenCalledTimes(1);
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
+});
+
+it('starts an offer from the player own copy for a friend who wishes for it', async () => {
+  render(
+    <FriendsHave
+      wanting
+      card={{ id: 'moon', displayTitle: 'Moon' } as never}
+      friends={[{ ...friend('Mira'), userCardId: 'my-copy' }]}
+      onTraded={() => {}}
+    />,
+  );
+  screen.getByRole('heading', { name: 'Friends who want it' });
+  fireEvent.click(screen.getByRole('button', { name: 'Offer this card to Mira' }));
+  await screen.findByRole('button', { name: 'Give Mira my-copy' });
 });

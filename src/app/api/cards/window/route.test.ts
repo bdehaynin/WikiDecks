@@ -6,8 +6,12 @@ const m = vi.hoisted(() => ({
   card: vi.fn(),
   wish: vi.fn(),
   friends: vi.fn(),
+  wanting: vi.fn(),
 }));
-vi.mock('@/lib/server/friends-have', () => ({ friendsWithCard: m.friends }));
+vi.mock('@/lib/server/friends-have', () => ({
+  friendsWithCard: m.friends,
+  friendsWantingCard: m.wanting,
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: m.user }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -28,6 +32,7 @@ beforeEach(() => {
   m.card.mockResolvedValue({ wikiTitle: 'Zeus', extract: 'Zeus is a god.' });
   m.wish.mockResolvedValue({ notify: false });
   m.friends.mockResolvedValue([]);
+  m.wanting.mockResolvedValue([]);
 });
 
 it("answers with the signed-in player's copies and wish, and the stored text", async () => {
@@ -63,6 +68,18 @@ it('names the friends who have a card the player misses, and looks for none othe
     count: 0,
     friends: [{ username: 'Mira' }],
   });
+});
+
+it('names the friends who want a card the player has', async () => {
+  m.wanting.mockResolvedValue([{ username: 'Mira' }]);
+  expect((await (await ask('id=card')).json()).owned).toEqual({
+    count: 3,
+    wanting: [{ username: 'Mira' }],
+  });
+  m.count.mockResolvedValue(0);
+  m.wanting.mockClear();
+  await ask('id=card');
+  expect(m.wanting).not.toHaveBeenCalled();
 });
 
 it('requires a player, a card id and a card', async () => {

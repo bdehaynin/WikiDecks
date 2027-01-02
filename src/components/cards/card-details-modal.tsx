@@ -246,16 +246,20 @@ export function CardDetailsModal({
   const viewerId = session?.user?.id;
   const [ownedCount, setOwnedCount] = useState<number | null>(null);
   const [friendsWithIt, setFriendsWithIt] = useState<FriendWithCard[]>([]);
+  /** The friends who wish for a card the player has. */
+  const [friendsWanting, setFriendsWanting] = useState<FriendWithCard[]>([]);
   useEffect(() => {
     let cancelled = false;
     setOwnedCount(null);
     setFriendsWithIt([]);
+    setFriendsWanting([]);
     if (!viewerId) return;
     void getOwnedCardCount(card.id)
       .then((result) => {
         if (cancelled) return;
         setOwnedCount(result.count);
         setFriendsWithIt(result.friends ?? []);
+        setFriendsWanting(result.wanting ?? []);
       })
       .catch(() => {});
     return () => {
@@ -1052,6 +1056,17 @@ export function CardDetailsModal({
                         setFriendsWithIt([]);
                         setOwnedCount((count) => (count ?? 0) + 1);
                         onChanged();
+                      }}
+                    />
+                  ) : null}
+                  {friendsWanting.length > 0 && !packOpening && !onTrade ? (
+                    <FriendsHave
+                      wanting
+                      card={card}
+                      friends={friendsWanting}
+                      onTraded={() => {
+                        onChanged();
+                        onClose();
                       }}
                     />
                   ) : null}

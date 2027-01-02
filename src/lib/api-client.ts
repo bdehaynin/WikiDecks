@@ -2998,7 +2998,10 @@ export function saveTagColor(
     body: JSON.stringify({ name, color }),
   });
 }
-/** A friend who could trade a card the player misses, and their copy of it. */
+/**
+ * A friend who could trade a card the player misses, and their copy of it; or one who wishes for
+ * a card the player has, and the player's copy to offer.
+ */
 export interface FriendWithCard {
   userId: string;
   username: string;
@@ -3008,9 +3011,15 @@ export interface FriendWithCard {
   isShiny: boolean;
 }
 
-export function getOwnedCardCount(
-  cardId: string,
-): Promise<{ count: number; friends?: FriendWithCard[] }> {
+export interface OwnedCopies {
+  count: number;
+  /** With none: the friends who could trade one. */
+  friends?: FriendWithCard[];
+  /** With some: the friends who wish for one. */
+  wanting?: FriendWithCard[];
+}
+
+export function getOwnedCardCount(cardId: string): Promise<OwnedCopies> {
   return cardWindowPart(cardId, 'owned', '/api/cards/owned-count?id=' + encodeURIComponent(cardId));
 }
 

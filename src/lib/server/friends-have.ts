@@ -60,6 +60,43 @@ export async function friendsWithCard(userId: string, cardId: string): Promise<F
   });
 }
 
+/**
+ * The friends who wish for a card the player has and could trade away, those seen last on the site
+ * first. `userCardId` is the player's own copy to offer.
+ */
+export async function friendsWantingCard(
+  userId: string,
+  cardId: string,
+): Promise<FriendWithCard[]> {
+  const [copy, friends] = await Promise.all([
+    prisma.userCard.findFirst({
+      where: { userId, cardId, ...TRADABLE },
+      orderBy: [{ isShiny: 'asc' }, { acquiredAt: 'desc' }],
+      select: { id: true, isShiny: true },
+    }),
+    friendIds(userId),
+  ]);
+  if (!copy || friends.length === 0) return [];
+  const wishes = await prisma.profileWishlist.findMany({
+    where: { cardId, userId: { in: friends }, user: { collection: { none: { cardId } } } },
+    orderBy: [{ user: { lastSeenAt: { sort: 'desc', nulls: 'last' } } }, { userId: 'asc' }],
+    take: FRIENDS_SHOWN,
+    select: { user: { select: friendUserSelect } },
+  });
+  return wishes.flatMap(({ user }) =>
+    user
+      ? {
+          userId: user.id,
+          username: user.username,
+          avatar: user.avatar,
+          avatarCard: toAvatarCardView(user),
+          userCardId: copy.id,
+          isShiny: copy.isShiny,
+        }
+      : [],
+  );
+}
+
 /** The wishes of a player that a friend could trade them, without those they have by now. */
 export async function wishesFriendsHave(userId: string): Promise<Prisma.ProfileWishlistWhereInput> {
   const friends = await friendIds(userId);
