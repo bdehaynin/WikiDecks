@@ -678,7 +678,7 @@ describe('mistakes found on real cards', () => {
         ask(
           'Telescope',
           'Instrument that makes distant objects appear magnified',
-          'A telescope is a device used to observe distant objects. The first telescope was made of glass.',
+          'A telescope is a device used to observe distant objects. The first known telescope appeared in the Netherlands.',
           ['Dutch inventions'],
         ),
       ),
@@ -1130,5 +1130,102 @@ describe('who stars in it', () => {
       ask('Example is a 2013 film. It is a remake of the 1974 film starring Robert Redford.'),
     ).toBeUndefined();
     expect(ask('Example is a soundtrack album of the film starring Meg Ryan.')).toBeUndefined();
+  });
+});
+
+describe('what the article says about the most famous cards', () => {
+  const person = (title: string, description: string): QuestionArticle => ({
+    title,
+    description,
+    snippet: `${title} was a ruler.`,
+    categories: ['1800 births', '1880 deaths'],
+  });
+
+  it('reads who made a work when its list of categories was cut before the name', () => {
+    const titanic: QuestionArticle = {
+      title: 'Titanic (1997 film)',
+      description: '1997 film by James Cameron',
+      snippet: 'Titanic is a 1997 American film written and directed by James Cameron.',
+      categories: ['1997 films'],
+    };
+    expect(answers(titanic)).toMatchObject({ 'Who directed Titanic?': 'James Cameron' });
+    expect(answers({ ...titanic, description: '1997 American film' })).toMatchObject({
+      'Who directed Titanic?': 'James Cameron',
+    });
+    expect(
+      answers({
+        title: 'Hamlet',
+        description: 'Tragedy by William Shakespeare',
+        snippet: 'The Tragedy of Hamlet is a play.',
+      }),
+    ).toMatchObject({ 'Who wrote Hamlet?': 'William Shakespeare' });
+  });
+
+  it('asks no director of a score, nor of the film a film follows', () => {
+    const prompts = (description: string, snippet: string) =>
+      Object.keys(answers({ title: 'Example', description, snippet }));
+    expect(
+      prompts(
+        '2011 film score by A. Composer',
+        'Example is the score of the film directed by J. J. Abrams.',
+      ),
+    ).not.toContain('Who directed Example?');
+    expect(
+      prompts(
+        '2017 film',
+        'Example is a film and the sequel to the film directed by Ridley Scott.',
+      ),
+    ).not.toContain('Who directed Example?');
+  });
+
+  it('asks when a leader took office, by decade, and by century long ago', () => {
+    expect(
+      answers(person('Abraham Lincoln', 'President of the United States from 1861 to 1865')),
+    ).toMatchObject({
+      'In which decade did Abraham Lincoln become President of the United States?': 'The 1860s',
+    });
+    expect(
+      answers(person('Jane Doe', 'President of Examplia (2017–2021; since 2025)')),
+    ).toMatchObject({
+      'In which decade did Jane Doe first become President of Examplia?': 'The 2010s',
+    });
+    // A life, perhaps, and not a reign.
+    const king = person('Alfonso', 'King of Spain (1886–1941)');
+    expect(Object.keys(answers({ ...king, categories: ['1941 deaths'] })).join()).not.toContain(
+      'become King',
+    );
+    expect(answers(person('Cleopatra', 'Pharaoh of Egypt from 51 to 30 BC'))).toMatchObject({
+      'In which century was Cleopatra the Pharaoh of Egypt?': '1st century BC',
+    });
+    // 800 is still the 8th century: two answers would be right.
+    expect(
+      Object.keys(answers(person('Charles', 'King of the Franks from 800 to 814'))).join(),
+    ).not.toContain('the King of the Franks');
+  });
+
+  it('asks where an island lies, not whether it is a school', () => {
+    const island = all({
+      title: 'Madagascar',
+      description: 'African island country in the Indian Ocean',
+      snippet: 'Madagascar is an island country in the Indian Ocean.',
+    });
+    expect(island.length).toBeGreaterThan(0);
+    for (const question of island) {
+      expect(question.prompt).toBe('In which sea or ocean is Madagascar?');
+      expect(question.options[question.answerIndex]).toBe('The Indian Ocean');
+    }
+  });
+
+  it('believes "French inventions" only when the article speaks of France', () => {
+    const games = {
+      title: 'Example Games',
+      description: 'Series of international multi-sport events',
+      snippet: 'The Example Games are a series of sporting events.',
+      categories: ['French inventions'],
+    };
+    expect(Object.keys(answers(games)).join()).not.toContain('invented');
+    expect(
+      Object.values(answers({ ...games, snippet: `${games.snippet} They began in France.` })),
+    ).toContain('France');
   });
 });

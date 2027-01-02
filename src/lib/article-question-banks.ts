@@ -241,7 +241,7 @@ export const WARS: ReadonlyArray<readonly [string, number]> = [
 
 const list = (names: string) => names.split('|');
 
-const DIRECTORS = [
+export const DIRECTORS = [
   'Steven Spielberg|Martin Scorsese|Christopher Nolan|Quentin Tarantino|Alfred Hitchcock|Stanley Kubrick|Ridley Scott|James Cameron|Tim Burton|David Fincher|Peter Jackson|Francis Ford Coppola|Clint Eastwood|Denis Villeneuve|Greta Gerwig|Wes Anderson|Spike Lee|Kathryn Bigelow|Ron Howard|Danny Boyle|Guillermo del Toro|Sofia Coppola|David Lynch|Michael Mann|Robert Zemeckis|Sam Raimi|M. Night Shyamalan|Steven Soderbergh|Guy Ritchie|The Coen brothers|Paul Thomas Anderson|Sylvester Stallone|Chris Columbus|Robert Rodriguez|Antoine Fuqua|Joel Schumacher|Zack Snyder|Eli Roth|Tyler Perry|Jason Reitman|Rob Zombie|Richard Linklater|J. J. Abrams|Judd Apatow|Todd Phillips|John Krasinski|Bryan Singer|Sydney Pollack|Sidney Lumet|Brian De Palma|Shawn Levy|Rob Reiner|Peter Farrelly|Oliver Stone|Barry Levinson|Nancy Meyers|Michael Bay|George Lucas|Mel Gibson|Mel Brooks|Woody Allen|John Carpenter|Wes Craven|Jordan Peele|Ryan Coogler|Taika Waititi|James Gunn|Jon Favreau|Joss Whedon|Darren Aronofsky|Gus Van Sant|Terry Gilliam|Edgar Wright|Sam Mendes|Tony Scott|John Hughes|Billy Wilder|Orson Welles|John Ford|Roland Emmerich|Gore Verbinski|Baz Luhrmann|Damien Chazelle|Jane Campion|Ari Aster|Robert Eggers|Yorgos Lanthimos|Alfonso Cuarón|Alejandro González Iñárritu|Matt Reeves|James Wan|Ang Lee',
   'S. S. Rajamouli|Sanjay Leela Bhansali|Satyajit Ray|Mani Ratnam|Rajkumar Hirani|Karan Johar|Anurag Kashyap|Siddharth Anand|Rohit Shetty|Imtiaz Ali|S. Shankar|Lokesh Kanagaraj|Prashanth Neel|Zoya Akhtar|Farah Khan|Yash Chopra|Ram Gopal Varma|Jeethu Joseph|Karthik Subbaraj|Kabir Khan|Priyadarshan|David Dhawan|Vishal Bhardwaj',
   'Akira Kurosawa|Yasujirō Ozu|Hayao Miyazaki|Hirokazu Kore-eda|Takeshi Kitano|Kenji Mizoguchi|Takashi Miike|Hideo Nakata|Isao Takahata|Makoto Shinkai|Mamoru Hosoda',
@@ -254,14 +254,17 @@ const COMPOSERS = [
   'A. R. Rahman|Ilaiyaraaja|Pritam|Anirudh Ravichander|G. V. Prakash Kumar|Thaman S|M. M. Keeravani|Devi Sri Prasad|Yuvan Shankar Raja|Santhosh Narayanan|Vishal–Shekhar|Jatin–Lalit|R. D. Burman|Harris Jayaraj|Anu Malik|Himesh Reshammiya',
 ].map(list);
 
-const PAINTERS = [
+export const PAINTERS = [
   'Leonardo da Vinci|Michelangelo|Raphael|Sandro Botticelli|Titian|Caravaggio|Giotto|Artemisia Gentileschi|Jan van Eyck|Hieronymus Bosch|Pieter Bruegel the Elder|Albrecht Dürer|Rembrandt|Johannes Vermeer|Peter Paul Rubens|Diego Velázquez|El Greco|Frans Hals|Hans Holbein the Younger|Giuseppe Arcimboldo|Nicolas Poussin|Carel Fabritius|Matthias Grünewald',
   'Vincent van Gogh|Claude Monet|Édouard Manet|Pierre-Auguste Renoir|Edgar Degas|Paul Cézanne|Paul Gauguin|Georges Seurat|Henri de Toulouse-Lautrec|Camille Pissarro|Gustav Klimt|Edvard Munch|James McNeill Whistler|John Singer Sargent|Berthe Morisot|Mary Cassatt|Henri Rousseau',
   'Francisco Goya|Jacques-Louis David|Eugène Delacroix|Théodore Géricault|Jean-Auguste-Dominique Ingres|J. M. W. Turner|John Constable|Caspar David Friedrich|Gustave Courbet|Jean-François Millet|John Everett Millais|Dante Gabriel Rossetti|William-Adolphe Bouguereau|Ilya Repin|Jean-Honoré Fragonard|Thomas Gainsborough|William Hogarth|John William Waterhouse|William Holman Hunt|Jean-Léon Gérôme|Alexandre Cabanel|Thomas Cole|Henry Fuseli|William Blake|John Martin',
   "Pablo Picasso|Salvador Dalí|Henri Matisse|René Magritte|Frida Kahlo|Diego Rivera|Jackson Pollock|Mark Rothko|Andy Warhol|Roy Lichtenstein|Jean-Michel Basquiat|Keith Haring|Edward Hopper|Norman Rockwell|Grant Wood|Andrew Wyeth|Georgia O'Keeffe|Piet Mondrian|Paul Klee|Wassily Kandinsky|Joan Miró|Marc Chagall|Francis Bacon|Lucian Freud|David Hockney|Willem de Kooning|Amedeo Modigliani|Egon Schiele|Marcel Duchamp",
 ].map(list);
 
-const WRITERS = [
+export const WRITERS = [
+  'William Shakespeare|Christopher Marlowe|Ben Jonson|John Webster|Oliver Goldsmith|Richard Brinsley Sheridan|William Congreve',
+  'Homer|Virgil|Ovid|Sophocles|Euripides|Aristophanes|Aeschylus|Hesiod',
+  'Miguel de Cervantes|Dante Alighieri|Giovanni Boccaccio|Geoffrey Chaucer|François Rabelais|John Milton|Voltaire',
   'Jane Austen|Charles Dickens|Charlotte Brontë|Emily Brontë|Thomas Hardy|George Eliot|Mary Shelley|Bram Stoker|Oscar Wilde|Walter Scott|Robert Louis Stevenson|H. G. Wells|Arthur Conan Doyle|Rudyard Kipling|Lewis Carroll|Joseph Conrad|E. M. Forster|Virginia Woolf|D. H. Lawrence|James Joyce|William Makepeace Thackeray|Daniel Defoe|Jonathan Swift|Henry James|Edith Wharton|Mark Twain|Herman Melville|Nathaniel Hawthorne|Jack London|Louisa May Alcott',
   'Ernest Hemingway|F. Scott Fitzgerald|John Steinbeck|William Faulkner|Kurt Vonnegut|Toni Morrison|Cormac McCarthy|Thomas Pynchon|Philip Roth|Bret Easton Ellis|J. D. Salinger|Harper Lee|Truman Capote|Jack Kerouac|William S. Burroughs|Vladimir Nabokov|Sylvia Plath|Joseph Heller|Ken Kesey|Don DeLillo|Chuck Palahniuk|Donna Tartt|Colson Whitehead|Larry McMurtry|Margaret Atwood|Kazuo Ishiguro|Ian McEwan|Salman Rushdie|Graham Greene|George Orwell|Aldous Huxley|Evelyn Waugh|William Golding|Anthony Burgess|Zadie Smith|Hilary Mantel|Sally Rooney',
   'Leo Tolstoy|Fyodor Dostoevsky|Franz Kafka|Albert Camus|Victor Hugo|Jules Verne|Alexandre Dumas|Gustave Flaubert|Émile Zola|Honoré de Balzac|Hermann Hesse|Thomas Mann|Gabriel García Márquez|Mikhail Bulgakov|Ivan Turgenev|Nikolai Gogol|Umberto Eco|Milan Kundera|Marcel Proust|Jean-Paul Sartre|Haruki Murakami|Paulo Coelho|Isabel Allende|José Saramago|Jorge Luis Borges|Günter Grass|Erich Maria Remarque',

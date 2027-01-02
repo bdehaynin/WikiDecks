@@ -23,12 +23,14 @@ import {
   COLLEGE_CONFERENCES,
   COUNTRIES,
   COUNTRY_ALIASES,
+  DIRECTORS,
   FEATURES,
   FOODS,
   KINDRED,
   LABEL_TWINS,
   LIVING_THINGS,
   OCCUPATIONS,
+  PAINTERS,
   SPORTS,
   SWAPPED_SPORTS,
   TEAM_SPORTS,
@@ -37,6 +39,7 @@ import {
   US_STATES,
   WARS,
   WORKS,
+  WRITERS,
   type Country,
 } from '@/lib/article-question-banks';
 
@@ -512,6 +515,40 @@ function regionQuestion(facts: Facts): Draft | null {
     answer: capital(answer),
     wrong: [...near, ...pool.filter((region) => !near.includes(region))].slice(0, 3).map(capital),
     reveals: [answer],
+  };
+}
+
+const SEAS = [
+  'Atlantic Ocean',
+  'Pacific Ocean',
+  'Indian Ocean',
+  'Arctic Ocean',
+  'Mediterranean Sea',
+  'Caribbean Sea',
+];
+
+/** "Island country in the central Pacific": better asked than "What is Kiribati? An island". */
+function oceanQuestion(facts: Facts): Draft | null {
+  const sea =
+    /\b(?:island|islands|archipelago|atoll)\b.* in the (?:[a-z-]+ )*(Atlantic|Pacific|Indian|Arctic|Mediterranean|Caribbean)\b/i.exec(
+      facts.description,
+    )?.[1];
+  const answer = SEAS.find((name) => sea && name.startsWith(sea));
+  if (!answer) return null;
+  const wrong = shuffled(SEAS, facts.random).filter(
+    (name) =>
+      name !== answer &&
+      !mentions(facts.everything, name.split(' ')[0]!) &&
+      // The Caribbean is a part of the Atlantic.
+      !(name.startsWith('Caribbean') && answer.startsWith('Atlantic')) &&
+      !(name.startsWith('Atlantic') && answer.startsWith('Caribbean')),
+  );
+  return {
+    kind: 'ocean',
+    prompt: `In which sea or ocean ${facts.plural ? 'are' : 'is'} ${facts.name}?`,
+    answer: `The ${answer}`,
+    wrong: wrong.slice(0, 3).map((name) => `The ${name}`),
+    reveals: [answer.split(' ')[0]!],
   };
 }
 
@@ -1132,8 +1169,51 @@ function surelyWithout(facts: Facts, category: string): boolean {
   return category < kept.at(-1)! && kept.every((name, i) => i === 0 || kept[i - 1]! <= name);
 }
 
+/** What follows a byline in Wikipedia's short descriptions, as the category says it. */
+const BYLINES: ReadonlyArray<readonly [RegExp, string, readonly string[]]> = [
+  [/\bfilm(?: directed)? by (?=\p{Lu})/u, 'Films directed by', DIRECTORS.flat()],
+  [/\b(?:painting|fresco|portrait|triptych) by (?=\p{Lu})/iu, 'Paintings by', PAINTERS.flat()],
+  [
+    /\b(?:novel|novella|short story|play|tragedy|comedy|poem|literary work|book) (?:by|attributed to) (?=\p{Lu})/iu,
+    'Novels by',
+    WRITERS.flat(),
+  ],
+];
+
+/**
+ * Categories the article's own words stand for. Famous films are in so many that the list is cut
+ * before "Films directed by ...", but the first sentence says "directed by James Cameron".
+ */
+function toldCategories({ article, firstSentence }: Facts): string[] {
+  const told = (text: string, byline: RegExp, category: string, names: readonly string[]) => {
+    const match = byline.exec(text);
+    const rest = match ? text.slice(match.index + match[0].length) : '';
+    const name = names.find((known) => rest.startsWith(known));
+    return name ? [`${category} ${name}`] : [];
+  };
+  const found = BYLINES.flatMap((rule) => told(article.description ?? '', ...rule));
+  // "The sequel to the 1982 film directed by Ridley Scott" says nothing of this one.
+  const own = firstSentence.split(/\b(?:sequel|prequel|remake|adaptation|based|inspired)\b/)[0]!;
+  // The film's music or book names its director too.
+  const other = /\b(?:score|soundtrack|album|song|novel|book|character)\b/i.test(
+    article.description ?? '',
+  );
+  return !other && /\bfilm\b/.test(own)
+    ? [
+        ...found,
+        ...told(
+          own,
+          /\bdirected(?: and [a-z-]+|, [a-z -]+)* by (?=\p{Lu})/u,
+          'Films directed by',
+          DIRECTORS.flat(),
+        ),
+      ]
+    : found;
+}
+
 /** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
 function categoryQuestion(facts: Facts): Draft | null {
+  const categories = [...(facts.article.categories ?? []), ...toldCategories(facts)];
   // "A song by R. Kelly featuring Jay-Z" is not Jay-Z's.
   const own = `${facts.article.description ?? ''}. ${facts.article.snippet}`.replace(
     /\b(?:featuring|feat\.|with guest)\b[^.]*/gi,
@@ -1141,7 +1221,7 @@ function categoryQuestion(facts: Facts): Draft | null {
   );
   for (const fact of shuffled(CATEGORY_FACTS, facts.random)) {
     if ((fact.about === 'person') !== facts.isPerson) continue;
-    const answers = (facts.article.categories ?? []).flatMap((category) => {
+    const answers = categories.flatMap((category) => {
       const match = fact.category.exec(category);
       const answer = match && withoutBrackets(match.slice(1).find(Boolean) ?? '');
       return answer && !(fact.named && !mentions(own, answer)) ? [capital(answer)] : [];
@@ -1293,6 +1373,10 @@ function madeInQuestion(facts: Facts): Draft | null {
     )
   )
     return null;
+  // The Olympic Games and the podcast are "French" and "British inventions": only when the article
+  // itself speaks of the country.
+  const words = `${facts.article.description ?? ''} ${facts.article.snippet}`;
+  if (invented && !countryTerms(country).some((term) => mentions(words, term))) return null;
   if (countryTerms(country).some((term) => sharesWord(facts.article.title, term))) return null;
   return {
     kind: 'origin',
@@ -1325,6 +1409,50 @@ function decadeQuestion(facts: Facts): Draft | null {
     prompt: `In which decade did ${facts.name} first come out?`,
     ...decadeOptions(Math.floor(year / 10) * 10, facts.random),
     reveals: years.map(String),
+  };
+}
+
+const TOP_OFFICE =
+  /^((?:President|Prime Minister|Chancellor|Premier|King|Queen|Emperor|Empress|Tsar|Tsarina|Sultan|Shah|Khan|Pharaoh|Head) of .{3,50}?),? (?:from |since |\()(\d{1,4})(?:(?: to |[-–])(\d{1,4})\b)?(.*)$/i;
+
+/** When a ruler or a head of government held office: a decade, or a century for the oldest. */
+function officeQuestion(facts: Facts): Draft | null {
+  const match = TOP_OFFICE.exec(facts.article.description ?? '');
+  if (!match || !facts.isPerson) return null;
+  const [, office, from, to, rest] = match;
+  const start = Number(from);
+  // "King of Spain (1886-1941)" is a life, not a reign: believed when the birth is another
+  // year, or when there are several terms.
+  const born = facts.article.categories?.map((c) => /^(\d+) births$/.exec(c)?.[1]).find(Boolean);
+  const terms = rest!.includes(';');
+  if (match[0].includes(`(${from}`) && !terms && (!born || born === from)) return null;
+  const before = /\bBCE?\b/.test(rest!);
+  const again = /\d/.test(rest!) ? 'first ' : '';
+  if (!before && start >= 1500) {
+    return {
+      kind: 'office',
+      prompt: `In which decade did ${facts.name} ${again}become ${office}?`,
+      ...decadeOptions(Math.floor(start / 10) * 10, facts.random),
+      reveals: [from!],
+    };
+  }
+  const century = Math.ceil(start / 100);
+  // A reign on both sides of a turn of the century has two right answers.
+  if (!to || Math.ceil(Number(to) / 100) !== century) return null;
+  const first = shuffled(
+    [0, 1, 2, 3].map((back) => century - back).filter((n) => n >= 1),
+    facts.random,
+  )[0]!;
+  const label = (n: number) => `${centuryLabel(n)}${before ? ' BC' : ''}`;
+  return {
+    kind: 'century',
+    prompt: `In which century was ${facts.name} the ${office}?`,
+    answer: label(century),
+    wrong: [0, 1, 2, 3]
+      .map((step) => first + step)
+      .filter((n) => n !== century)
+      .map(label),
+    reveals: [from!, label(century)],
   };
 }
 
@@ -1715,6 +1843,8 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   natureQuestion,
   originQuestion,
   regionQuestion,
+  oceanQuestion,
+  officeQuestion,
   placeQuestion,
   centuryQuestion,
   categoryQuestion,
@@ -1744,7 +1874,7 @@ export const questionKind = (id: string) =>
     .replace(/-us$/, '')
     // "Where is X from?" and "Which country does X come from?" read as one.
     .replace(/-hometown$/, '-origin')
-    .replace(/-(?:beginning|born)$/, '-decade');
+    .replace(/-(?:beginning|born|office)$/, '-decade');
 
 /** Too easy to ask beside a written question; see the last resort in `articleQuestions`. */
 export const LAST_RESORT_IDS: ReadonlySet<string> = new Set([
