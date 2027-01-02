@@ -22,6 +22,12 @@ vi.mock('next-auth/react', () => ({
 const mockedNotify = vi.fn();
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
+vi.mock('./trade-with', () => ({
+  TradeWith: ({ player }: { player: { username: string } }) => (
+    <div role="dialog">Trade window for {player.username}</div>
+  ),
+}));
+
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('next/link', () => ({
@@ -100,6 +106,12 @@ describe('FriendsView profile links', () => {
     expect(row?.querySelector('a[href="/messages?with=u-pal"]')?.getAttribute('aria-label')).toBe(
       'Message Pal',
     );
+  });
+
+  it('opens a trade with the friend on that row', async () => {
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Trade with Pal' }));
+    expect(screen.getByRole('dialog').textContent).toBe('Trade window for Pal');
   });
 
   it('renders the card photo with its saved focal frame plus the online dot', async () => {

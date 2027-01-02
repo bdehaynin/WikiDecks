@@ -6,7 +6,7 @@
  * Friends: pending requests both ways, the mutual roster with online dots,
  * and adding by username lookup.
  *
- * Each friend row can challenge that friend to a battle, and links to a
+ * Each friend row can challenge that friend to a battle, offer a trade, and links to a
  * whisper thread (`/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
  */
 
@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
+  ArrowLeftRight,
   Check,
   Loader2,
   LogIn,
@@ -53,6 +54,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { LoadError } from './load-error';
 import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
+import { TradeWith } from './trade-with';
 import { UserAvatar } from './user-avatar';
 
 const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
@@ -93,6 +95,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
+  const [tradingWith, setTradingWith] = useState<FriendView | null>(null);
   const [unfriending, setUnfriending] = useState<FriendView | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -547,6 +550,19 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                           <Swords className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
                           <span className="max-sm:hidden">Battle</span>
                         </Link>
+                        {/* The narrowest phones have no room: the friend's profile offers it too. */}
+                        <button
+                          type="button"
+                          onClick={() => setTradingWith(friend)}
+                          aria-label={`Trade with ${friend.username}`}
+                          className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5 max-[374px]:hidden"
+                        >
+                          <ArrowLeftRight
+                            className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4"
+                            aria-hidden
+                          />
+                          <span className="max-sm:hidden">Trade</span>
+                        </button>
                         <Link
                           prefetch={false}
                           href={`/messages?with=${friend.userId}`}
@@ -661,6 +677,8 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       )}
       {/* Shown with the lists: arriving first, it would be pushed off screen by them. */}
       {children ? <div hidden={isLoading}>{children}</div> : null}
+      {tradingWith ? <TradeWith player={tradingWith} onClose={() => setTradingWith(null)} /> : null}
+
       {unfriending ? (
         <ConfirmDialog
           title={`Remove ${unfriending.username} from your friends?`}
