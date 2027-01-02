@@ -23,9 +23,11 @@ vi.mock('@/lib/api-client', () => ({
     })),
   ),
   sendDirectMessage: vi.fn(),
+  getMyGuild: vi.fn(async () => ({ guild: null })),
+  postGuildMessage: vi.fn(),
 }));
 
-import { sendDirectMessage } from '@/lib/api-client';
+import { getMyGuild, postGuildMessage, sendDirectMessage } from '@/lib/api-client';
 
 const CARD = { id: 'cmcard00000000000000001', displayTitle: 'Saturn' };
 const send = vi.mocked(sendDirectMessage);
@@ -76,4 +78,26 @@ it('sends the lot instead when the card is up for auction', async () => {
     'Ada',
     `Saturn is up for auction ${window.location.origin}/auctions?lot=cmlot000000000000000001`,
   );
+});
+
+it('posts the card in the guild chat, unless the player is alone there', async () => {
+  const guild = (memberCount: number) =>
+    vi.mocked(getMyGuild).mockResolvedValueOnce({
+      guild: { id: 'g1', name: 'Night Owls', memberCount } as never,
+    });
+  guild(1);
+  const { unmount } = render(<ShowToFriend card={CARD} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show a friend' }));
+  await screen.findByRole('button', { name: /Ada/ });
+  expect(screen.queryByText('Night Owls')).toBeNull();
+  unmount();
+
+  guild(3);
+  render(<ShowToFriend card={CARD} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show a friend' }));
+  const row = await screen.findByRole('button', { name: /Night Owls/ });
+  fireEvent.click(row);
+  expect(postGuildMessage).toHaveBeenCalledWith('g1', `${window.location.origin}/card/${CARD.id}`);
+  await waitFor(() => expect((row as HTMLButtonElement).disabled).toBe(true));
+  expect(row.textContent).toContain('Sent');
 });

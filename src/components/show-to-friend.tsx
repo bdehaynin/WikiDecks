@@ -3,7 +3,8 @@
 /**
  * components/show-to-friend.tsx
  * ---------------------------------------------------------------------------
- * "Show a friend" in the card window and on a lot: each friend picked gets it as a message.
+ * "Show a friend" in the card window and on a lot: each friend picked gets it as a message,
+ * and the player's guild can get it in its chat.
  */
 
 import { useState } from 'react';
@@ -22,6 +23,11 @@ const PlayerPickerModal = dynamic(
   { loading: () => null },
 );
 
+const GuildChatRow = dynamic(
+  () => import('./guild-chat-row').then((module) => module.GuildChatRow),
+  { loading: () => null },
+);
+
 export function ShowToFriend({
   card,
   lotId,
@@ -34,18 +40,21 @@ export function ShowToFriend({
 }) {
   const { notify } = useToast();
   const [picking, setPicking] = useState(false);
+  const [guildTold, setGuildTold] = useState(false);
   const [told, setTold] = useState<Record<string, string>>({});
+
+  /** Only for after a tap: the server knows no address of its own. */
+  function message() {
+    const { origin } = window.location;
+    return lotId
+      ? lotMessage(origin, { id: lotId, title: card.displayTitle })
+      : buildCardShareUrl(origin, card.id);
+  }
 
   async function show(friend: { id: string; username: string }) {
     setTold((known) => ({ ...known, [friend.id]: 'Sent' }));
     try {
-      const { origin } = window.location;
-      await sendDirectMessage(
-        friend.id,
-        lotId
-          ? lotMessage(origin, { id: lotId, title: card.displayTitle })
-          : buildCardShareUrl(origin, card.id),
-      );
+      await sendDirectMessage(friend.id, message());
     } catch (cause) {
       setTold(({ [friend.id]: _, ...others }) => others);
       notify(errorMessage(cause, `Could not send this to ${friend.username}.`));
@@ -66,6 +75,14 @@ export function ShowToFriend({
               settled={told}
               onClose={() => setPicking(false)}
               onPick={(friend) => void show(friend)}
+              above={
+                <GuildChatRow
+                  content={message()}
+                  sentLabel="Sent"
+                  sent={guildTold}
+                  onSent={setGuildTold}
+                />
+              }
               // The card window can itself sit above other windows.
               className="z-[80]"
             />,

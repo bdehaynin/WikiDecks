@@ -33,6 +33,7 @@ import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
+import { GuildChatRow } from '@/components/guild-chat-row';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
 import { partyMovesOnIn, PARTY_LENGTHS, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
@@ -42,13 +43,7 @@ import { partyResult, partyShareText } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
-import {
-  errorMessage,
-  getMyGuild,
-  postGuildMessage,
-  sendDirectMessage,
-  type MyGuild,
-} from '@/lib/api-client';
+import { errorMessage, sendDirectMessage } from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
 import { copyTextToClipboard, shareLink, touchShareSheet } from '@/lib/share';
 import { AddFriendButton } from '@/components/add-friend-button';
@@ -621,7 +616,14 @@ export function WikiBattleParty({ code }: { code: string }) {
             }}
             onClose={() => setInviting(false)}
             onPick={(friend) => void inviteFriend(friend)}
-            above={<GuildInvite code={code} sent={guildTold} onSent={setGuildTold} />}
+            above={
+              <GuildChatRow
+                content={buildPartyLink(window.location.origin, code)}
+                sentLabel="Invited"
+                sent={guildTold}
+                onSent={setGuildTold}
+              />
+            }
           />
         ) : null}
         {removing && isHost && view?.phase === 'lobby' ? (
@@ -655,55 +657,6 @@ export function WikiBattleParty({ code }: { code: string }) {
         ) : null}
       </div>
     </BattleGate>
-  );
-}
-
-/** Posts the invitation in the player's guild chat; nothing for a guild of one. */
-function GuildInvite({
-  code,
-  sent,
-  onSent,
-}: {
-  code: string;
-  sent: boolean;
-  onSent: (sent: boolean) => void;
-}) {
-  const { notify } = useToast();
-  const [guild, setGuild] = useState<MyGuild | null>(null);
-  useEffect(() => {
-    let stale = false;
-    getMyGuild()
-      .then(({ guild: mine }) => {
-        if (!stale) setGuild(mine);
-      })
-      .catch(() => undefined);
-    return () => {
-      stale = true;
-    };
-  }, []);
-  if (!guild || (guild.playerCount ?? guild.memberCount) < 2) return null;
-  async function tell(guildId: string) {
-    onSent(true);
-    try {
-      await postGuildMessage(guildId, buildPartyLink(window.location.origin, code));
-    } catch (cause) {
-      onSent(false);
-      notify(errorMessage(cause, 'Could not post in your guild chat.'));
-    }
-  }
-  return (
-    <button
-      type="button"
-      disabled={sent}
-      onClick={() => void tell(guild.id)}
-      className="btn-ghost w-full shrink-0 !justify-start"
-    >
-      <Users className="h-4 w-4 shrink-0" aria-hidden />
-      <span translate="no" className="min-w-0 flex-1 truncate text-left">
-        {guild.name}
-      </span>
-      <span className="shrink-0 text-xs text-ink-muted">{sent ? 'Invited' : 'Guild chat'}</span>
-    </button>
   );
 }
 
