@@ -107,6 +107,25 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
     expect(await read({ sort: 'budget', ...within(999, seller) })).toBe('');
   });
 
+  it('keeps to the cards a player wishes for, or has no copy of', async () => {
+    const player = id('player');
+    await prisma.user.create({
+      data: { id: player, username: player, email: `p-${tag}@example.invalid` },
+    });
+    try {
+      await prisma.profileWishlist.create({
+        data: { userId: player, cardId: id('card-dear'), wikiTitle: id('dear') },
+      });
+      await prisma.userCard.create({ data: { userId: player, cardId: id('card-bid') } });
+      expect(await read({ sort: 'wished', wishedBy: player })).toBe('dear');
+      expect(await read({ sort: 'wished', wishedBy: seller })).toBe('');
+      expect(await read({ sort: 'missing', missingFor: player })).toBe('over cheap dear late');
+      expect(await read({ sort: 'missing', missingFor: seller })).toBe('');
+    } finally {
+      await prisma.user.delete({ where: { id: player } });
+    }
+  });
+
   it('leaves a lot past its time off the open board', async () => {
     const open = await lotPage({
       cardIds: ['cheap', 'over'].map((name) => id(`card-${name}`)),

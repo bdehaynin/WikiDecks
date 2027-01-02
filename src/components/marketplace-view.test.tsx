@@ -222,6 +222,18 @@ describe('MarketplaceView tabs', () => {
     );
   });
 
+  it("shows the lots on the player's wishlist, and goes back to all of them", async () => {
+    vi.mocked(listAuctions).mockResolvedValue({ auctions: [], hasMore: false } as never);
+    render(<MarketplaceView />);
+    await screen.findByText('No auctions right now');
+    fireEvent.click(screen.getByRole('combobox', { name: /Sort auctions/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'On my wishlist' }));
+    expect(await screen.findByText('Nothing from your wishlist')).toBeTruthy();
+    expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'wished' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('No auctions right now')).toBeTruthy();
+  });
+
   it('offers to wish for a card that nobody is selling', async () => {
     vi.mocked(listAuctions).mockResolvedValue({ auctions: [], hasMore: false } as never);
     render(<MarketplaceView initialSearch="Ada Lovelace" />);

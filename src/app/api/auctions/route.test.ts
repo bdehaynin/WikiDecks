@@ -201,6 +201,14 @@ describe('GET /api/auctions', () => {
     );
   });
 
+  it('keeps to the wishlist or the missing cards of the player asking', async () => {
+    mockedUserId.mockResolvedValue('u-1');
+    await GET(new Request('http://localhost/api/auctions?sort=wished'));
+    expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ wishedBy: 'u-1' }));
+    await GET(new Request('http://localhost/api/auctions?sort=missing'));
+    expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ missingFor: 'u-1' }));
+  });
+
   it('ignores an unknown rarity instead of filtering everything out', async () => {
     await GET(new Request('http://localhost/api/auctions?rarity=BOGUS'));
     expect(mockedPage).toHaveBeenCalledWith(expect.objectContaining({ rarity: null }));

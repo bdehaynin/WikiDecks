@@ -99,6 +99,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
+import type { AuctionSort } from '@/lib/market';
 import { NOTICES_DUE_EVENT } from '@/lib/notifications';
 import { useStreamingMode } from '@/lib/settings';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -341,7 +342,14 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
-type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest' | 'budget';
+type BoardSort = AuctionSort;
+
+/** Choices of the sort menu that also leave lots out, with what an empty board says. */
+const NOTHING_LEFT: Partial<Record<BoardSort | 'best', string>> = {
+  budget: 'Nothing within your budget',
+  wished: 'Nothing from your wishlist',
+  missing: 'You have every card on sale',
+};
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
 /** What Back brings back (see `useKeptPlace`). */
@@ -1078,6 +1086,8 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
                       { value: 'highest', label: 'Highest bid', shortLabel: 'Highest' },
                       { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
+                      { value: 'wished', label: 'On my wishlist', shortLabel: 'Wishlist' },
+                      { value: 'missing', label: 'Not in my collection', shortLabel: 'Missing' },
                     ]}
                   />
                 </div>
@@ -1123,19 +1133,17 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </ul>
               ) : error ? (
                 <LoadError message={error} onRetry={refresh} />
-              ) : debouncedSearch.trim() || rarity || sort === 'budget' ? (
+              ) : debouncedSearch.trim() || rarity || NOTHING_LEFT[sort] ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
                   title={
-                    sort === 'budget'
-                      ? 'Nothing within your budget'
-                      : debouncedSearch.trim()
-                        ? 'Not at auction right now'
-                        : 'No auctions match'
+                    debouncedSearch.trim()
+                      ? 'Not at auction right now'
+                      : ((rarity ? undefined : NOTHING_LEFT[sort]) ?? 'No auctions match')
                   }
                   action={
                     <div className="space-y-4">
-                      {debouncedSearch.trim() && sort !== 'budget' && playerId ? (
+                      {debouncedSearch.trim() && !NOTHING_LEFT[sort] && playerId ? (
                         <WishFromSearch
                           query={debouncedSearch.trim()}
                           rarity={rarity}
@@ -1148,7 +1156,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                         onClick={() => {
                           setSearch('');
                           setRarity(null);
-                          if (sort === 'budget') setBoardSort('ending');
+                          if (NOTHING_LEFT[sort]) setBoardSort('ending');
                         }}
                       >
                         Clear filters

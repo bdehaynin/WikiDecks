@@ -19,6 +19,7 @@ import { noteServerDate } from '@/lib/server-clock';
 import { AUCTION_ENTERED_EVENT } from '@/lib/notifications';
 import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
+import type { AuctionSort } from './market';
 import type { ChatCard } from './chat-card';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
@@ -1265,7 +1266,7 @@ export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'budget' | 'best';
+  sort?: AuctionSort | 'best';
   q?: string;
   limit?: number;
   offset?: number;

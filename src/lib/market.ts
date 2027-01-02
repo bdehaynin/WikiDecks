@@ -7,9 +7,21 @@
  * `lib/server/lot-order.ts`).
  */
 
-export const AUCTION_SORTS = ['ending', 'recent', 'lowest', 'highest', 'budget'] as const;
+export const AUCTION_SORTS = [
+  'ending',
+  'recent',
+  'lowest',
+  'highest',
+  'budget',
+  'wished',
+  'missing',
+] as const;
 
-/** `budget` is the lots the player can bid on with the coins they have, dearest first. */
+/**
+ * `budget` is the lots the player can bid on with the coins they have, dearest first.
+ * `wished` and `missing` are the lots of cards on their wishlist, and of cards they have no
+ * copy of, the soonest to end first.
+ */
 export type AuctionSort = (typeof AUCTION_SORTS)[number];
 
 export const DEFAULT_AUCTION_SORT: AuctionSort = 'ending';
@@ -23,7 +35,7 @@ export function parseAuctionSort(value: unknown): AuctionSort {
   if (value === 'recent' || value === 'new') return 'recent';
   if (value === 'lowest' || value === 'price_asc') return 'lowest';
   if (value === 'highest' || value === 'price_desc') return 'highest';
-  if (value === 'budget') return 'budget';
+  if (value === 'budget' || value === 'wished' || value === 'missing') return value;
   return 'ending';
 }
 
