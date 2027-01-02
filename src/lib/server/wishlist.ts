@@ -139,12 +139,15 @@ export async function listWishlist(
     viewerId?: string;
     /** Only the cards the viewer has. */
     ownedOnly?: boolean;
+    /** The player's own list: how many lots of these cards they can bid on. */
+    withLots?: boolean;
   } = {},
 ): Promise<{
   user: { id: string; username: string } | null;
   cards: WishlistCardView[];
   total: number;
   ownedTotal?: number;
+  lots?: number;
 }> {
   const limit = Math.min(Math.max(options.limit ?? WISHLIST_PAGE_SIZE, 1), WISHLIST_MAX_PAGE_SIZE);
   const offset = Math.max(options.offset ?? 0, 0);
@@ -163,7 +166,7 @@ export async function listWishlist(
       }
     : null;
   const where = owned && options.ownedOnly ? owned : { userId };
-  const [listed, total, ownedTotal] = await Promise.all([
+  const [listed, total, ownedTotal, lots] = await Promise.all([
     prisma.profileWishlist.findMany({
       where: { ...where, ...(page ? { wikiTitle: { in: page } } : {}) },
       include: { card: { select: VIEW_SELECT } },
@@ -173,6 +176,16 @@ export async function listWishlist(
     }),
     found ? found.length : prisma.profileWishlist.count({ where }),
     owned ? prisma.profileWishlist.count({ where: owned }) : undefined,
+    options.withLots
+      ? prisma.auction.count({
+          where: {
+            status: 'ACTIVE',
+            expiresAt: { gt: new Date() },
+            sellerId: { not: userId },
+            card: { profileWantedBy: { some: { userId } } },
+          },
+        })
+      : undefined,
   ]);
   const rows = page ? inFoundOrder(listed, page, (row) => row.wikiTitle) : listed;
   // Article-only wishlist rows can resolve to a full card later without a
@@ -192,6 +205,7 @@ export async function listWishlist(
     ),
     total,
     ...(ownedTotal === undefined ? {} : { ownedTotal }),
+    ...(lots === undefined ? {} : { lots }),
   };
 }
 

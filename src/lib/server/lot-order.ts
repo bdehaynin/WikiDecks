@@ -28,7 +28,7 @@ export interface LotPage {
   priceRange: PriceRange;
   /** Only lots this player can bid on with these coins. */
   within?: { playerId: string; coins: number };
-  /** Only cards on this player's wishlist. */
+  /** Only other players' lots, of cards on this player's wishlist. */
   wishedBy?: string;
   /** Only other players' lots, of cards this player has no copy of. */
   missingFor?: string;
@@ -90,6 +90,7 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
       : []),
     ...(page.wishedBy
       ? [
+          Prisma.sql`a."sellerId" <> ${page.wishedBy}`,
           Prisma.sql`a."cardId" IN (
             SELECT w."cardId" FROM profile_wishlist w WHERE w."userId" = ${page.wishedBy}
           )`,

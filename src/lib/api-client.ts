@@ -2430,6 +2430,8 @@ export function listWishlist(
   total: number;
   /** How many of them the signed-in player has, on someone else's list. */
   ownedTotal?: number;
+  /** On the player's own list: lots of these cards they can bid on. */
+  lots?: number;
 }> {
   const params = new URLSearchParams({ userId });
   if (options.limit !== undefined) params.set('limit', String(options.limit));
@@ -2441,6 +2443,7 @@ export function listWishlist(
     cards: WishlistCardView[];
     total: number;
     ownedTotal?: number;
+    lots?: number;
   }>(`/api/wishlist?${params}`);
 }
 

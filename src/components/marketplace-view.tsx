@@ -367,7 +367,10 @@ interface KeptBoard {
   listScroll: number;
 }
 
-export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string } = {}) {
+export function MarketplaceView({
+  initialSearch = '',
+  initialSort = 'ending',
+}: { initialSearch?: string; initialSort?: AuctionSort } = {}) {
   const { kept, keep } = useKeptPlace<KeptBoard>('auctions');
   const { data: session, status } = useSession();
   const { coins, setCoins, isPro, refresh: refreshPlayer } = usePlayer();
@@ -383,9 +386,10 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [auctions, setAuctions] = useState<AuctionListing[]>(
     () =>
       kept?.auctions ??
-      (initialSearch ? null : lastAnswer<AuctionListing[]>('auctions', playerId))?.filter(
-        (lot) => new Date(lot.expiresAt).getTime() > serverNow(),
-      ) ??
+      (initialSearch || initialSort !== 'ending'
+        ? null
+        : lastAnswer<AuctionListing[]>('auctions', playerId)
+      )?.filter((lot) => new Date(lot.expiresAt).getTime() > serverNow()) ??
       [],
   );
   const drawnLots = useFirstFew(auctions, kept !== null);
@@ -394,7 +398,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const [now, setNow] = useState(serverNow);
 
   const [rarity, setRarity] = useState<RarityTier | null>(kept?.rarity ?? null);
-  const [boardSort, setBoardSort] = useState<BoardSort>(kept?.sort ?? 'ending');
+  const [boardSort, setBoardSort] = useState<BoardSort>(kept?.sort ?? initialSort);
   const [search, setSearch] = useState(kept?.search ?? initialSearch);
   const debouncedSearch = useDebouncedValue(search);
   const { sort, setSort, searchSort, bestOption } = useSearchSort(
@@ -408,6 +412,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
   const query = useSearchParams();
   const { notify } = useToast();
   const askedSearch = query?.get('q') ?? null;
+  const askedWished = query?.get('show') === 'wished';
   const askedSales = query?.get('tab') === 'sales';
   const askedWon = query?.get('tab') === 'won';
   useEffect(() => {
@@ -420,6 +425,16 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
   }, [askedSales, askedWon]);
+  // From the wishlist: the lots of wished cards, whatever the board showed before.
+  useEffect(() => {
+    if (!askedWished) return;
+    setTab('market');
+    setSearch('');
+    setRarity(null);
+    setBoardSort('wished');
+    setBidTarget(null);
+    window.history.replaceState(window.history.state, '', '/auctions');
+  }, [askedWished]);
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
@@ -2891,11 +2906,16 @@ function PriceHistoryBlock({
 }
 
 /**
- * The view as its address asks (`?q=`).
+ * The view as its address asks (`?q=`, `?show=wished`).
  * Read in the browser, so the page is built once and answered from the network edge near the
  * player. Needs a <Suspense> above it, whose fallback is this view's own loading outline.
  */
 export function MarketplaceFromAddress() {
-  const search = useSearchParams().get('q') ?? '';
-  return <MarketplaceView initialSearch={search.trim().slice(0, 512)} />;
+  const address = useSearchParams();
+  return (
+    <MarketplaceView
+      initialSearch={(address.get('q') ?? '').trim().slice(0, 512)}
+      initialSort={address.get('show') === 'wished' ? 'wished' : 'ending'}
+    />
+  );
 }

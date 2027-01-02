@@ -54,6 +54,19 @@ afterEach(() => {
 });
 
 describe('CollectionWishlistView', () => {
+  it('leads to the lots of wished cards when some are at auction', async () => {
+    const answer = { user: { id: 'u-me', username: 'Me' }, cards: [row('Ada Lovelace')], total: 1 };
+    mocks.listWishlist.mockResolvedValue({ ...answer, lots: 2 });
+    const { unmount } = render(<CollectionWishlistView />);
+    const link = await screen.findByRole('link', { name: '2 at auction' });
+    expect(link.getAttribute('href')).toBe('/auctions?show=wished');
+    unmount();
+    mocks.listWishlist.mockResolvedValue({ ...answer, lots: 0 });
+    render(<CollectionWishlistView />);
+    await screen.findByText('Ada Lovelace');
+    expect(screen.queryByRole('link', { name: /at auction/ })).toBeNull();
+  });
+
   it('draws a wish that is not a card yet as a readable tile that opens Wikipedia', async () => {
     mocks.listWishlist.mockResolvedValue({
       user: { id: 'u-me', username: 'Me' },

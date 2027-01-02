@@ -40,6 +40,7 @@ export async function GET(request: Request) {
       ...(readerId && readerId !== userId
         ? { viewerId: readerId, ownedOnly: searchParams.get('owned') === '1' }
         : {}),
+      ...(readerId === userId ? { withLots: true } : {}),
     });
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
