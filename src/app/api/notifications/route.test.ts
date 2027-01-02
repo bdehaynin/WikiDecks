@@ -174,7 +174,7 @@ describe('GET /api/notifications', () => {
       'trade:t-1',
     ]);
     expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe(
-      '/auctions?q=Lost%20Card',
+      '/auctions?lot=a-out',
     );
   });
 
@@ -298,7 +298,7 @@ describe('GET /api/notifications', () => {
     };
     const item = body.notifications.find((entry) => entry.id === 'wishlist:a-wish');
     expect(item?.kind).toBe('wishlist');
-    expect(item?.href).toBe('/auctions?q=Grail%20Card');
+    expect(item?.href).toBe('/auctions?lot=a-wish');
     expect(item?.detail).toContain('120 WikiCoins');
   });
 

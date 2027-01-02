@@ -29,7 +29,7 @@ import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { getAppUrl } from '@/lib/app-url';
 import { sendEmail } from '@/lib/server/email';
-import { auctionSearchPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
+import { auctionLotPath, soldNoticeParts, type SaleNoticeParties } from '@/lib/sale-notice';
 import { brandedEmail, escapeHtml } from '@/lib/email-document';
 
 /** A player counts as away this long after they were last seen. */
@@ -93,7 +93,11 @@ export const NOTICE_RECIPIENT_SELECT = {
   emailFreePack: true,
 } as const;
 
-export function outbidEmail(lot: { cardTitle: string | null; amount: number }): NoticeContent {
+export function outbidEmail(lot: {
+  auctionId: string;
+  cardTitle: string | null;
+  amount: number;
+}): NoticeContent {
   const { card } = soldNoticeParts({ buyerName: null, cardTitle: lot.cardTitle });
   const name = lot.cardTitle?.trim() ? card : 'a card you wanted';
   return {
@@ -101,7 +105,7 @@ export function outbidEmail(lot: { cardTitle: string | null; amount: number }): 
     heading: 'Someone outbid you',
     body: `The bid on ${name} is now ${formatWikicoins(lot.amount)}. Your WikiCoins are back in your balance, so you can bid again before the auction ends.`,
     cta: 'Bid again',
-    path: auctionSearchPath(lot.cardTitle),
+    path: auctionLotPath(lot.auctionId),
   };
 }
 

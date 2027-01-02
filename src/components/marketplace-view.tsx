@@ -80,6 +80,8 @@ import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SECTION_TABS, sectionTab } from './section-tabs';
 import { SelectMenu } from './select-menu';
+import { ShowToFriend } from './show-to-friend';
+import { auctionLotPath } from '@/lib/sale-notice';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatDayShort, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -423,6 +425,7 @@ export function MarketplaceView({
   // the same link works again after the player has moved on.
   const query = useSearchParams();
   const { notify } = useToast();
+  const askedLot = query?.get('lot') ?? null;
   const askedSearch = query?.get('q') ?? null;
   const askedWished = query?.get('show') === 'wished';
   const askedSales = query?.get('tab') === 'sales';
@@ -897,6 +900,21 @@ export function MarketplaceView({
     };
   }, [isSignedIn]);
 
+  // A notice or a friend's message leads to one lot: it opens by itself.
+  useEffect(() => {
+    if (!askedLot || !isSignedIn) return;
+    window.history.replaceState(window.history.state, '', '/auctions');
+    const missing = (text = 'This auction can’t be found.') => {
+      setBidTarget(null);
+      notify(text);
+    };
+    if (!/^[a-z0-9]{20,40}$/.test(askedLot)) return missing();
+    void listAuctions({ id: askedLot }).then(
+      ({ auctions: [lot] }) => (lot ? openLot(lot) : missing()),
+      (cause: unknown) => missing(errorMessage(cause, 'Could not open this auction.')),
+    );
+  }, [askedLot, isSignedIn, notify, openLot]);
+
   // Opening a tab lazily loads its data once; bidding refreshes the board
   // and the bids dashboard together, so every section stays current with
   // no manual refresh control.
@@ -966,7 +984,10 @@ export function MarketplaceView({
           <h2 className="text-lg font-semibold text-ink">Sign in to enter the Auction House</h2>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          <Link href="/login?callbackUrl=/auctions" className="btn-primary">
+          <Link
+            href={`/login?callbackUrl=${askedLot ? encodeURIComponent(auctionLotPath(askedLot)) : '/auctions'}`}
+            className="btn-primary"
+          >
             <LogIn className="h-4 w-4" aria-hidden />
             Sign in
           </Link>
@@ -2432,7 +2453,11 @@ function AuctionPage({
 
   // The tile that was pressed is gone: keyboard focus starts at the lot's top.
   const backRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    // Opened by its address: nothing was pressed, and the outline would only puzzle.
+    if (navigator.userActivation?.hasBeenActive === false) return;
+    backRef.current?.focus({ preventScroll: true });
+  }, []);
 
   return (
     // One narrow block in the middle of the page. On a tall screen it starts lower, with
@@ -2466,23 +2491,32 @@ function AuctionPage({
         <div className="min-w-0 space-y-3">
           <div>
             <h1 className="text-xl font-bold text-ink">{auction.card.displayTitle}</h1>
-            <p className="mt-0.5 text-sm text-ink-muted">
-              {auction.isSeller ? (
-                'Your listing'
-              ) : (
-                <>
-                  Listed by{' '}
-                  <Link
-                    href={`/profile?userId=${encodeURIComponent(auction.seller.id)}`}
-                    prefetch={false}
-                    translate="no"
-                    className="font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
-                  >
-                    {auction.seller.username}
-                  </Link>
-                </>
-              )}
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+              <p>
+                {auction.isSeller ? (
+                  'Your listing'
+                ) : (
+                  <>
+                    Listed by{' '}
+                    <Link
+                      href={`/profile?userId=${encodeURIComponent(auction.seller.id)}`}
+                      prefetch={false}
+                      translate="no"
+                      className="font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+                    >
+                      {auction.seller.username}
+                    </Link>
+                  </>
+                )}
+              </p>
+              {!isClosed ? (
+                <ShowToFriend
+                  card={auction.card}
+                  lotId={auction.id}
+                  className="tap-area relative ml-auto inline-flex items-center gap-1 whitespace-nowrap font-medium text-ink-secondary hover:text-ink-body"
+                />
+              ) : null}
+            </div>
           </div>
 
           <div className="panel space-y-2 px-4 py-3">

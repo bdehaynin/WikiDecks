@@ -3,7 +3,7 @@
 /**
  * components/show-to-friend.tsx
  * ---------------------------------------------------------------------------
- * "Show a friend" in the card window: each friend picked gets the card as a message.
+ * "Show a friend" in the card window and on a lot: each friend picked gets it as a message.
  */
 
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 
 import { errorMessage, sendDirectMessage } from '@/lib/api-client';
+import { lotMessage } from '@/lib/chat-card';
 import { buildCardShareUrl } from '@/lib/share';
 
 import { useToast } from './toast-provider';
@@ -23,9 +24,12 @@ const PlayerPickerModal = dynamic(
 
 export function ShowToFriend({
   card,
+  lotId,
   className,
 }: {
   card: { id: string; displayTitle: string };
+  /** The lot that sells this card: it is shown instead of the card. */
+  lotId?: string;
   className?: string;
 }) {
   const { notify } = useToast();
@@ -35,10 +39,16 @@ export function ShowToFriend({
   async function show(friend: { id: string; username: string }) {
     setTold((known) => ({ ...known, [friend.id]: 'Sent' }));
     try {
-      await sendDirectMessage(friend.id, buildCardShareUrl(window.location.origin, card.id));
+      const { origin } = window.location;
+      await sendDirectMessage(
+        friend.id,
+        lotId
+          ? lotMessage(origin, { id: lotId, title: card.displayTitle })
+          : buildCardShareUrl(origin, card.id),
+      );
     } catch (cause) {
       setTold(({ [friend.id]: _, ...others }) => others);
-      notify(errorMessage(cause, `Could not send this card to ${friend.username}.`));
+      notify(errorMessage(cause, `Could not send this to ${friend.username}.`));
     }
   }
 

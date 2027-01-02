@@ -1,6 +1,6 @@
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
-import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { auctionLotPath, soldNoticeParts } from '@/lib/sale-notice';
 import { afterResponse } from './after-response';
 import { emailAuctionNotice, outbidEmail } from './email-notices';
 import { sendWebPush } from './web-push';
@@ -23,12 +23,17 @@ export async function notifyOutbid(
       {
         title: 'You were outbid',
         body: `The bid on ${cardTitle ? card : 'a card you wanted'} is now ${formatWikicoins(amount)}.`,
-        url: auctionSearchPath(cardTitle),
+        url: auctionLotPath(auctionId),
         tag: `outbid:${auctionId}:${amount}`,
       },
       // The price moves on: an old one is no news.
       300,
     );
-    await emailAuctionNotice(userId, 'OUTBID', auctionId, outbidEmail({ cardTitle, amount }));
+    await emailAuctionNotice(
+      userId,
+      'OUTBID',
+      auctionId,
+      outbidEmail({ auctionId, cardTitle, amount }),
+    );
   });
 }

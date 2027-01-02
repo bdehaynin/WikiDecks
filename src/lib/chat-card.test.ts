@@ -5,6 +5,8 @@ import {
   cardLinkIn,
   chatPreview,
   groupCodeTyped,
+  lotIn,
+  lotMessage,
   partyInviteIn,
   textBesideCard,
 } from './chat-card';
@@ -89,6 +91,30 @@ describe('partyInviteIn', () => {
       'RHP2PY',
     ]) {
       expect(partyInviteIn(text, HOST), text).toBeNull();
+    }
+  });
+});
+
+describe('lotIn', () => {
+  const LOT = 'cn06shavc00058m7dja7rkso7';
+
+  it('finds the lot of a message, and the words beside it', () => {
+    const sent = lotMessage(`https://${HOST}`, { id: LOT, title: 'Saturn' });
+    expect(lotIn(sent, HOST)).toEqual({ lotId: LOT, text: 'Saturn is up for auction' });
+    expect(chatPreview(sent, HOST)).toBe('Saturn is up for auction');
+    expect(chatPreview(`https://wiki-decks.com/auctions?lot=${LOT}`, HOST)).toBe(
+      'Showed an auction',
+    );
+  });
+
+  it('leaves every other address alone', () => {
+    for (const text of [
+      `https://evil.example/auctions?lot=${LOT}`,
+      'https://wiki-decks.com/auctions?lot=short',
+      `https://wiki-decks.com/auctions?lot=${LOT}&q=cat`,
+      'https://wiki-decks.com/auctions?q=cat',
+    ]) {
+      expect(lotIn(text, HOST), text).toBeNull();
     }
   });
 });

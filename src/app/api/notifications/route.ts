@@ -21,7 +21,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
-import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { auctionLotPath, soldNoticeParts } from '@/lib/sale-notice';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import { readTurnStates } from '@/lib/server/battle-turns';
 import { recentBravos } from '@/lib/server/friends-feed';
@@ -525,7 +525,7 @@ async function readFeed(userId: string, request: Request) {
       kind: 'outbid',
       title: `You were outbid on ${bid.auction.card.displayTitle}`,
       detail: `The bid is now ${formatWikicoins(bid.auction.currentBid)}. Your WikiCoins are back in your balance.`,
-      href: auctionSearchPath(bid.auction.card.displayTitle),
+      href: auctionLotPath(bid.auction.id),
       createdAt: bid.auction.updatedAt.toISOString(),
     });
   }
@@ -631,7 +631,7 @@ async function readFeed(userId: string, request: Request) {
         lot.currentBid > 0
           ? `It's on your wishlist. The bid is now ${formatWikicoins(lot.currentBid)}.`
           : `It's on your wishlist. Bids start at ${formatWikicoins(lot.startingBid)}.`,
-      href: auctionSearchPath(lot.card.displayTitle),
+      href: auctionLotPath(lot.id),
       createdAt: lot.createdAt.toISOString(),
     });
   }

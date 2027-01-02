@@ -1,8 +1,8 @@
 /**
  * lib/chat-card.ts
  * ---------------------------------------------------------------------------
- * A card or a group battle shown in a chat. It travels as its public link, so a copied link works
- * too and nothing extra is stored: the chat draws the card or the invitation in place of the
+ * A card, a lot or a group battle shown in a chat. It travels as its public link, so a copied link works
+ * too and nothing extra is stored: the chat draws what it leads to in place of the
  * address.
  */
 
@@ -20,6 +20,8 @@ export interface ChatCard {
 const CARD_LINK = /https?:\/\/([^\s/]+)\/card\/([a-z0-9]{20,40})\/?(?:[?#]\S*)?(?!\S)/gi;
 
 const PARTY_LINK = /https?:\/\/([^\s/]+)\/battle\/group\/([A-Z2-9]{6})\/?(?:[?#]\S*)?(?!\S)/gi;
+
+const LOT_LINK = /https?:\/\/([^\s/]+)\/auctions\/?\?lot=([a-z0-9]{20,40})(?!\S)/gi;
 
 const PRODUCTION_HOST = new URL(PRODUCTION_ORIGIN).host;
 
@@ -53,6 +55,17 @@ export function partyInviteIn(
   return { code: found.id.toUpperCase(), text: content.replace(found.link, () => '').trim() };
 }
 
+/** What a player sends a friend to show them a lot. */
+export function lotMessage(origin: string, lot: { id: string; title: string }): string {
+  return `${lot.title} is up for auction ${origin}/auctions?lot=${lot.id}`;
+}
+
+/** The first lot a message leads to, and its words without the address. */
+export function lotIn(content: string, host: string): { lotId: string; text: string } | null {
+  const found = linkIn(LOT_LINK, content, host);
+  return found && { lotId: found.id, text: content.replace(found.link, () => '').trim() };
+}
+
 /** The group code in what a player typed or pasted: the code, or the whole invitation. */
 export function groupCodeTyped(text: string): string {
   const upper = text.toUpperCase();
@@ -74,7 +87,9 @@ export function chatPreview(content: string, host: string): string {
   const shown = cardLinkIn(content, host);
   if (!shown) {
     const invite = partyInviteIn(content, host);
-    return invite ? invite.text || 'Group battle invitation' : content;
+    if (invite) return invite.text || 'Group battle invitation';
+    const lot = lotIn(content, host);
+    return lot ? lot.text || 'Showed an auction' : content;
   }
   return textBesideCard(content, shown.cardId) || 'Showed a card';
 }

@@ -55,7 +55,7 @@ describe('notifyWishlisters', () => {
     expect(mocks.sendWebPush).toHaveBeenCalledWith('a', {
       title: 'Moon is up for auction',
       body: "It's on your wishlist. Bids start at 1,200 WikiCoins.",
-      url: '/auctions?q=Moon',
+      url: '/auctions?lot=auc1',
       tag: 'wishlist:auc1',
     });
     expect(mocks.sendWebPush).toHaveBeenCalledTimes(2);

@@ -66,3 +66,14 @@ it('lets the player try again when the message did not go', async () => {
   await waitFor(() => expect(notify).toHaveBeenCalledWith('You are sending messages too fast.'));
   expect((ada as HTMLButtonElement).disabled).toBe(false);
 });
+
+it('sends the lot instead when the card is up for auction', async () => {
+  send.mockResolvedValue({ message: {} as never });
+  render(<ShowToFriend card={CARD} lotId="cmlot000000000000000001" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show a friend' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Ada/ }));
+  expect(send).toHaveBeenCalledWith(
+    'Ada',
+    `Saturn is up for auction ${window.location.origin}/auctions?lot=cmlot000000000000000001`,
+  );
+});

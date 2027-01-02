@@ -42,7 +42,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const OUTBID_EMAIL = outbidEmail({ cardTitle: 'Mount Fuji', amount: 1200 });
+const OUTBID_EMAIL = outbidEmail({ auctionId: 'lot1', cardTitle: 'Mount Fuji', amount: 1200 });
 
 describe('unsubscribe tokens', () => {
   it('round-trips the player id', () => {
@@ -159,13 +159,13 @@ describe('outbid email', () => {
     expect(OUTBID_EMAIL.body).toContain(
       'The bid on \u201cMount Fuji\u201d is now 1,200 WikiCoins.',
     );
-    expect(OUTBID_EMAIL.path).toBe('/auctions?q=Mount%20Fuji');
+    expect(OUTBID_EMAIL.path).toBe('/auctions?lot=lot1');
   });
 
   it('reads naturally when the card is unknown', () => {
-    const content = outbidEmail({ cardTitle: null, amount: 50 });
+    const content = outbidEmail({ auctionId: 'lot1', cardTitle: null, amount: 50 });
     expect(content.subject).toBe('You were outbid on a card you wanted');
-    expect(content.path).toBe('/auctions');
+    expect(content.path).toBe('/auctions?lot=lot1');
   });
 });
 
