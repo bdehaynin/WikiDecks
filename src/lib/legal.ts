@@ -95,7 +95,7 @@ export const NOT_AFFILIATED =
   'WikiDecks is an independent game. It is not affiliated with or endorsed by Wikipedia or the Wikimedia Foundation.';
 
 /** Date shown as "last updated" on the legal pages. */
-export const LEGAL_LAST_UPDATED = '30 December 2026';
+export const LEGAL_LAST_UPDATED = '2 January 2027';
 
 /** Placeholder rendered for a field the owner has not supplied yet. */
 export const TO_BE_COMPLETED = '[To be completed]';

@@ -2268,11 +2268,21 @@ export function sendReport(input: ReportInput): Promise<{ ok: boolean }> {
   });
 }
 
-/** What a moderator can decide on `/admin/reports`. */
+/** Write to the site's owner; the page and the window's size go along. */
+export function sendFeedback(message: string, page: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, page, screen: [window.innerWidth, window.innerHeight] }),
+  });
+}
+
+/** What a moderator can decide on `/admin/reports` and `/admin/feedback`. */
 export type ModerationRequest =
   | { action: 'suspend'; userId: string; length: SuspensionLength; reason: ReportReason }
   | { action: 'lift'; userId: string }
-  | { action: 'remove' | 'dismiss'; reportId: string };
+  | { action: 'remove' | 'dismiss'; reportId: string }
+  | { action: 'close_feedback'; feedbackId: string };
 
 export function moderate(action: ModerationRequest): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>('/api/admin/moderation', {

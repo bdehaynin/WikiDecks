@@ -293,6 +293,7 @@ model User {
   authTokens           AuthToken[]
   reportsMade          Report[]              @relation("Reporter")
   reportsReceived      Report[]              @relation("Reported")
+  feedback             Feedback[]
   moderationActions    ModerationAction[]
 
   @@index([createdAt])
@@ -2078,6 +2079,27 @@ model Report {
   @@index([reportedId])
   @@index([reporterId])
   @@map("reports")
+}
+
+/// What a player writes to the site's owner from "Send feedback": a bug, an idea.
+/// Answered ones are deleted a year later (`forgetOldFeedback`).
+model Feedback {
+  id        String    @id @default(cuid())
+  userId    String
+  message   String
+  /// The page it was sent from, without its query: "/battle/abc".
+  page      String?
+  /// "Safari on iPhone, 390 x 844"
+  device    String?
+  createdAt DateTime  @default(now())
+  /// Null while it waits on `/admin/feedback`.
+  closedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, createdAt])
+  @@index([userId])
+  @@map("feedback")
 }
 
 /// What moderators did to an account, kept as long as the account exists.
