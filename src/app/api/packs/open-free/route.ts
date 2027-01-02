@@ -39,6 +39,7 @@ import { openStandardBooster } from '@/lib/server/pack-opener';
 import { guardPackAction } from '@/lib/server/pack-action-guard';
 import { readBody } from '@/lib/server/read-body';
 import { notePlayed } from '@/lib/server/note-played';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -106,7 +107,7 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
   const flagged = await flagDiscoveries(userId, opening.cards);
   const copyPlan = planPackCopies(userId, flagged, opening.variants);
   timer.mark('draw');
-  const result = await prisma.$transaction(
+  const result = await steadyTransaction(
     async (tx) => {
       // Optimistic concurrency: only spend when the counter AND the refill
       // stamp are exactly what the reconciliation above read. Matching the

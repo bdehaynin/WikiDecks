@@ -447,3 +447,5 @@ One line each, newest last.
   Minecraft, another Raphael on Mona Lisa. Order them by where the article's own text names them (`articleImagesInReadingOrder`).
 - 2027-01-02: `npm audit` listed nothing for a Next.js security release two weeks old. Compare `npm view next dist-tags.backport` with
   `package.json` as well, and read the release's list of fixes.
+- 2027-01-02: a trade locks the players then the cards, recycling the other way round: at the same instant PostgreSQL undid one of them and the
+  player read "Could not discard the card". A transaction that moves cards or coins runs through `steadyTransaction()`, which starts over.

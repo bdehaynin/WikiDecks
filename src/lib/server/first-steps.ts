@@ -19,6 +19,7 @@ import { coinReason } from '@/lib/coin-ledger';
 import { botsEnabledFlag } from '@/lib/bots';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@/generated/prisma/client';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 type Db = Pick<Prisma.TransactionClient, 'userCard' | 'guildMember' | 'playerActivity'>;
 
@@ -72,7 +73,7 @@ export async function claimFirstStep(
   step: FirstStepId,
   now: Date = new Date(),
 ): Promise<FirstStepClaimResult> {
-  return prisma.$transaction(async (tx) => {
+  return steadyTransaction(async (tx) => {
     // The last two steps claimed together would each miss the other, and the bonus with it.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const user = await tx.user.findUnique({ where: { id: userId }, select: userSelect });

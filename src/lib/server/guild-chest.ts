@@ -15,6 +15,7 @@ import {
   type ChestTier,
 } from '@/lib/guild-chest';
 import { cardsPulled } from './cards-pulled';
+import { steadyTransaction } from '@/lib/server/steady-transaction';
 
 /** A refused chest, with the HTTP status the route answers. */
 export class GuildChestError extends Error {
@@ -185,7 +186,7 @@ const REFUSALS = {
  */
 export async function claimGuildChest(userId: string, tier: number, now = Date.now()) {
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await steadyTransaction(async (tx) => {
       const member = await tx.guildMember.findUnique({
         where: { userId },
         include: { user: { select: { guildScoringDisabled: true } } },
