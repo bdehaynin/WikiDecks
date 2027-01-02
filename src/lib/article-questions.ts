@@ -336,8 +336,11 @@ function otherCountries(facts: Facts, answer: Country): string[] {
       ? ENGLISH_SPEAKING.has(country.name)
       : country.region === answer.region;
   // Too few neighbours means no question: a far country fools nobody.
-  return pool
-    .filter(near)
+  const neighbours = pool.filter(near);
+  // Were the United States there only now and then, they would nearly always be the answer.
+  const american = ({ name }: Country) => Number(name === 'United States');
+  return neighbours
+    .sort((a, b) => american(b) - american(a))
     .slice(0, 3)
     .map((country) => country.name);
 }

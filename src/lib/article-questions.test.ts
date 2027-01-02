@@ -369,6 +369,22 @@ describe('questions about an article', () => {
     ).toEqual({ 'Which mythology does Hathor come from?': 'Egyptian' });
   });
 
+  it('leaves nothing to win by always picking the latest decade or the United States', () => {
+    const asked = all({
+      title: 'Queen',
+      description: 'British rock band',
+      snippet: 'Queen are a British rock band formed in London in 1970.',
+      categories: ['British rock music groups', 'Musical groups established in 1970'],
+    });
+    const decades = asked.filter((q) => q.prompt.startsWith('In which decade'));
+    const latest = decades.filter((q) => q.options.every((option) => option <= 'The 1970s'));
+    expect(decades.length).toBeGreaterThan(20);
+    expect(latest.length / decades.length).toBeLessThan(0.3);
+    const countries = asked.filter((q) => q.prompt.startsWith('Which country'));
+    expect(countries.length).toBeGreaterThan(20);
+    for (const q of countries) expect(q.options).toContain('United States');
+  });
+
   it('asks when something began, by decade, and never offers a decade to come', () => {
     const cup: QuestionArticle = {
       title: 'FIFA World Cup',
