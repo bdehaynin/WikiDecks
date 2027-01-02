@@ -1059,7 +1059,7 @@ export function CollectionView() {
           {/* `relative` lets the category suggestions use the full row on phones. */}
           <div
             className={cn(
-              'relative flex flex-wrap items-center gap-2 sm:min-w-0 sm:flex-1',
+              'relative flex items-center gap-2 max-sm:flex-wrap sm:min-w-0 sm:flex-1',
               wantedShown ? 'sm:basis-[42rem]' : 'sm:basis-[29rem]',
             )}
           >
@@ -1130,7 +1130,7 @@ export function CollectionView() {
                 }))}
                 value={category}
                 onChange={setCategory}
-                className="flex-1 max-sm:order-last max-sm:basis-full sm:min-w-36 sm:max-w-sm"
+                className="flex-1 max-sm:order-last max-sm:basis-full sm:min-w-0 sm:max-w-sm"
               />
             ) : null}
             {hasFilters ? (
