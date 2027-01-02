@@ -358,6 +358,19 @@ describe('guild dashboard flows', () => {
     expect(await screen.findByText(/All your friends are already in a guild/)).toBeTruthy();
   });
 
+  it('shares a link into the guild, and shows it as a QR code', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<GuildHubDashboard guild={guild} onChanged={vi.fn()} chat={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite friends' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share invite link' }));
+    const link = `${window.location.origin}/guilds?invite=${guild.id}`;
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the QR code' }));
+    expect(await screen.findByRole('img', { name: `QR code for ${link}` })).toBeTruthy();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
   it('opens a searchable visual catalog and confirms the selected wishlist card', async () => {
     vi.mocked(getCatalogue).mockResolvedValue({
       cards: [

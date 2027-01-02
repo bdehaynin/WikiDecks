@@ -2,6 +2,7 @@
 
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -13,6 +14,8 @@ import {
   LogOut,
   MessageCircle,
   Pencil,
+  QrCode,
+  Share2,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -55,6 +58,7 @@ import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
+import { shareLink } from '@/lib/share';
 import { ReportDialog } from './report-dialog';
 import { BoardRules, RankRow } from './rank-row';
 import { RarityFilters } from './rarity-filters';
@@ -66,6 +70,8 @@ import {
   cardGridClassName,
   useCardGridSize,
 } from './card-grid-size';
+
+const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
 const CONTROL =
   'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink';
@@ -389,7 +395,7 @@ export function GuildHubDashboard({
   const [otherInvite, setOtherInvite] = useState<string | null>(null);
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
-  const [copied, setCopied] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [asked, setAsked] = useState<string[]>([]);
   const { notify } = useToast();
   const leaving = useRef(false);
@@ -511,6 +517,17 @@ export function GuildHubDashboard({
   const matchingFriends = inviteableFriends.filter((friend) =>
     friend.username.toLocaleLowerCase().includes(wantedFriend),
   );
+  const inviteUrl = () => `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}`;
+  async function shareInvite() {
+    const url = inviteUrl();
+    const outcome = await shareLink({
+      title: guild.name,
+      text: `Join my guild ${guild.name} on WikiDecks`,
+      url,
+    });
+    if (outcome === 'copied') notify('Invite link copied. Send it to a friend.', 'success');
+    if (outcome === 'failed') notify(`Could not copy it. Your invite link: ${url}`);
+  }
   const score = data?.board.entries.find((e) => e.guildId === guild.id);
   const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - serverNow()) : 0;
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
@@ -1093,21 +1110,21 @@ export function GuildHubDashboard({
             </p>
           ) : null}
           <div className="space-y-3">
-            <button
-              className="btn-primary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(
-                    `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}`,
-                  );
-                  setCopied(true);
-                } catch {
-                  setError('Couldn’t copy the invite link.');
-                }
-              }}
-            >
-              {copied ? 'Link copied' : 'Copy invite link'}
-            </button>
+            <div className="flex gap-2">
+              <button className="btn-primary" onClick={() => void shareInvite()}>
+                <Share2 className="h-4 w-4" aria-hidden />
+                Share invite link
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setScanning(true)}
+                aria-label="Show the QR code"
+                title="Show the QR code"
+              >
+                <QrCode className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
             {inviteableFriends.length > INVITES_WITHOUT_SEARCH ? (
               <input
                 type="search"
@@ -1160,6 +1177,14 @@ export function GuildHubDashboard({
             ) : null}
           </div>
         </ModalShell>
+      ) : null}
+      {modal === 'invite' && scanning ? (
+        <QrWindow
+          title="Scan to join"
+          url={inviteUrl()}
+          caption={<span translate="no">{guild.name}</span>}
+          onClose={() => setScanning(false)}
+        />
       ) : null}
       {modal === 'wishlist' ? (
         <GuildRequestPicker
