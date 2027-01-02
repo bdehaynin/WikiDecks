@@ -153,8 +153,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             ) : (
               <svg width={200} height={200} viewBox={PUZZLE_PIECE.viewBox}>
                 <path
-                  d={PUZZLE_PIECE.path}
-                  transform={PUZZLE_PIECE.transform}
+                  d={PUZZLE_PIECE.piece + PUZZLE_PIECE.letter}
                   fill={skin.pill}
                   fillRule="evenodd"
                 />
