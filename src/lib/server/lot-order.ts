@@ -34,6 +34,8 @@ export interface LotPage {
   wishedBy?: string;
   /** Only other players' lots, of cards this player has no copy of. */
   missingFor?: string;
+  /** Only cards that count towards a collection set. */
+  inSets?: boolean;
   /** Only the lots of these players. */
   soldBy?: readonly string[];
   sort: AuctionSort;
@@ -125,6 +127,17 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
           Prisma.sql`NOT EXISTS (
             SELECT 1 FROM user_cards u
             WHERE u."userId" = ${page.missingFor} AND u."cardId" = a."cardId"
+          )`,
+        ]
+      : []),
+    ...(page.inSets
+      ? [
+          Prisma.sql`EXISTS (
+            SELECT 1 FROM cards c
+            JOIN collection_set_state active ON active.id = 1
+            JOIN collection_set_members m
+              ON m.snapshot_id = active.active_snapshot_id AND m.wiki_title = c."wikiTitle"
+            WHERE c.id = a."cardId"
           )`,
         ]
       : []),

@@ -364,7 +364,13 @@ const NOTHING_LEFT: Partial<Record<BoardSort | 'best', string>> = {
   wished: 'Nothing from your wishlist',
   missing: 'You have every card on sale',
   friends: 'Your friends are not selling anything',
+  sets: 'No card missing from a set is on sale',
 };
+/** The choices a link can open the board on. */
+function askedSort(show: string | null | undefined): 'wished' | 'sets' | null {
+  return show === 'wished' || show === 'sets' ? show : null;
+}
+
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
 /** What Back brings back (see `useKeptPlace`). */
@@ -428,7 +434,7 @@ export function MarketplaceView({
   const { notify } = useToast();
   const askedLot = query?.get('lot') ?? null;
   const askedSearch = query?.get('q') ?? null;
-  const askedWished = query?.get('show') === 'wished';
+  const askedShow = askedSort(query?.get('show'));
   const askedSales = query?.get('tab') === 'sales';
   const askedWon = query?.get('tab') === 'won';
   const askedListings = query?.get('tab') === 'listings';
@@ -442,16 +448,16 @@ export function MarketplaceView({
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
   }, [askedSales, askedWon, askedListings]);
-  // From the wishlist: the lots of wished cards, whatever the board showed before.
+  // From the wishlist or the sets: the lots of those cards, whatever the board showed before.
   useEffect(() => {
-    if (!askedWished) return;
+    if (!askedShow) return;
     setTab('market');
     setSearch('');
     setRarity(null);
-    setBoardSort('wished');
+    setBoardSort(askedShow);
     setBidTarget(null);
     window.history.replaceState(window.history.state, '', '/auctions');
-  }, [askedWished]);
+  }, [askedShow]);
   useEffect(() => {
     if (!askedSearch) return;
     setSearch(askedSearch);
@@ -1151,6 +1157,7 @@ export function MarketplaceView({
                       { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
                       { value: 'wished', label: 'On my wishlist', shortLabel: 'Wishlist' },
                       { value: 'missing', label: 'Not in my collection', shortLabel: 'Missing' },
+                      { value: 'sets', label: 'Missing from a set', shortLabel: 'Sets' },
                       { value: 'friends', label: 'Sold by friends', shortLabel: 'Friends' },
                     ]}
                   />
@@ -3013,7 +3020,7 @@ function PriceHistoryBlock({
 }
 
 /**
- * The view as its address asks (`?q=`, `?show=wished`).
+ * The view as its address asks (`?q=`, `?show=wished`, `?show=sets`).
  * Read in the browser, so the page is built once and answered from the network edge near the
  * player. Needs a <Suspense> above it, whose fallback is this view's own loading outline.
  */
@@ -3022,7 +3029,7 @@ export function MarketplaceFromAddress() {
   return (
     <MarketplaceView
       initialSearch={(address.get('q') ?? '').trim().slice(0, 512)}
-      initialSort={address.get('show') === 'wished' ? 'wished' : 'ending'}
+      initialSort={askedSort(address.get('show')) ?? 'ending'}
     />
   );
 }

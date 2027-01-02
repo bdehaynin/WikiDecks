@@ -228,6 +228,7 @@ export async function GET(request: Request) {
           ...(callerId && wallet ? { within: { playerId: callerId, coins: wallet.coins } } : {}),
           ...(callerId && !mine && sort === 'wished' ? { wishedBy: callerId } : {}),
           ...(callerId && !mine && sort === 'missing' ? { missingFor: callerId } : {}),
+          ...(callerId && !mine && sort === 'sets' ? { missingFor: callerId, inSets: true } : {}),
           ...(callerId && !mine && sort === 'friends' ? { soldBy: await friendIds(callerId) } : {}),
           sort,
           offset,

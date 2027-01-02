@@ -229,6 +229,10 @@ describe('GET /api/auctions', () => {
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ wishedBy: 'u-1' }));
     await GET(new Request('http://localhost/api/auctions?sort=missing'));
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ missingFor: 'u-1' }));
+    await GET(new Request('http://localhost/api/auctions?sort=sets'));
+    expect(mockedPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ missingFor: 'u-1', inSets: true }),
+    );
     await GET(new Request('http://localhost/api/auctions?sort=friends'));
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ soldBy: ['ada'] }));
   });

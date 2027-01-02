@@ -121,6 +121,41 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
       expect(await read({ sort: 'wished', wishedBy: seller })).toBe('');
       expect(await read({ sort: 'missing', missingFor: player })).toBe('over cheap dear late');
       expect(await read({ sort: 'missing', missingFor: seller })).toBe('');
+      const snapshot = { snapshotId: tag, setTitle: 'Set', pageId: 1 };
+      await prisma.collectionSetSnapshot.create({
+        data: {
+          id: tag,
+          wikiDate: '20270101',
+          eligibleArticles: 1,
+          setCount: 1,
+          membershipCount: 2,
+          contentSha256: tag,
+          definitions: {
+            create: { title: 'Set', family: 'Test', memberCount: 20 },
+          },
+        },
+      });
+      await prisma.collectionSetMember.createMany({
+        data: [
+          { ...snapshot, wikiTitle: id('late') },
+          { ...snapshot, pageId: 2, wikiTitle: id('bid') },
+        ],
+      });
+      const before = await prisma.collectionSetState.findUnique({ where: { id: 1 } });
+      const activate = (activeSnapshotId: string | null) =>
+        prisma.collectionSetState.upsert({
+          where: { id: 1 },
+          create: { id: 1, activeSnapshotId },
+          update: { activeSnapshotId },
+        });
+      try {
+        await activate(tag);
+        // "bid" is in the set too, but the player has it.
+        expect(await read({ sort: 'sets', missingFor: player, inSets: true })).toBe('late');
+      } finally {
+        await activate(before?.activeSnapshotId ?? null);
+        await prisma.collectionSetSnapshot.delete({ where: { id: tag } });
+      }
       expect(await read({ sort: 'friends', soldBy: [seller] })).toBe('over bid cheap dear late');
       expect(await read({ sort: 'friends', soldBy: [player] })).toBe('');
       expect(await read({ sort: 'friends', soldBy: [] })).toBe('');
