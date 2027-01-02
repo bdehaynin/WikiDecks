@@ -114,8 +114,8 @@ export function buildFirstStepsView(input: {
   };
 }
 
-/** The pages that show the list: where the first two steps happen. */
-export type FirstStepsPage = 'pack' | 'battle';
+/** The pages that show the list: where the first two steps happen, and where an invite link leads. */
+export type FirstStepsPage = 'pack' | 'battle' | 'invite';
 
 /** The first step still to do, in order, or null once all are done. */
 export function nextStep(view: FirstStepsView): FirstStepView | null {

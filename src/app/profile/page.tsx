@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { UserRoundX } from 'lucide-react';
 
 import { EmptyState } from '@/components/empty-state';
+import { FirstSteps } from '@/components/first-steps-list';
 import { ProfileView } from '@/components/profile-view';
 import { MY_PROFILE_PATH } from '@/lib/api-client';
 import { askWithFrameScript } from '@/lib/early-session';
@@ -52,6 +53,8 @@ export default async function ProfilePage({
           {userId ? null : (
             <script dangerouslySetInnerHTML={{ __html: askWithFrameScript(MY_PROFILE_PATH) }} />
           )}
+          {/* New here through a friend's link: the way to their own first pack. */}
+          {userId && invite ? <FirstSteps page="invite" /> : null}
           <ProfileView userId={userId} initialTab={initialTab} invite={invite} />
         </>
       )}

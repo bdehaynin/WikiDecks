@@ -71,7 +71,19 @@ export function inviteTitle(callbackUrl: string | null, from?: string | null): s
  */
 export function inviteLine(callbackUrl: string | null, from?: string | null): string | null {
   const title = inviteTitle(callbackUrl, from);
-  return title && `${title}, the card game made from Wikipedia. Start with 10 packs.`;
+  const friend = from && friendInviteOf(callbackUrl) ? ` and ${from} as a friend` : '';
+  return title && `${title}, the card game made from Wikipedia. Start with 10 packs${friend}.`;
+}
+
+/** Whose personal invite link an address is, with its code: a new account made from it is their friend. */
+export function friendInviteOf(
+  callbackUrl: string | null,
+): { userId: string; code: string } | null {
+  const [path, query = ''] = (callbackUrl ?? '').split('#')[0]!.split('?');
+  const asked = new URLSearchParams(query);
+  const userId = asked.get('userId');
+  const code = asked.get('invite');
+  return path === '/profile' && userId && code ? { userId, code } : null;
 }
 
 const PAGE_LINES: Record<string, string> = {
