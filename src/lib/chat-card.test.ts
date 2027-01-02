@@ -118,9 +118,10 @@ describe('lotIn', () => {
     const sent = lotMessage(`https://${HOST}`, { id: LOT, title: 'Saturn' });
     expect(lotIn(sent, HOST)).toEqual({ lotId: LOT, text: 'Saturn is up for auction' });
     expect(chatPreview(sent, HOST)).toBe('Saturn is up for auction');
-    expect(chatPreview(`https://wiki-decks.com/auctions?lot=${LOT}`, HOST)).toBe(
-      'Showed an auction',
-    );
+    for (const link of ['', '&shared=1'])
+      expect(chatPreview(`https://wiki-decks.com/auctions?lot=${LOT}${link}`, HOST)).toBe(
+        'Showed an auction',
+      );
   });
 
   it('leaves every other address alone', () => {

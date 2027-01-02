@@ -29,7 +29,7 @@ const SITE_LINK = /https?:\/\/([^\s/]+)(\/\S*)?/gi;
 
 const PARTY_LINK = /https?:\/\/([^\s/]+)\/battle\/group\/([A-Z2-9]{6})\/?(?:[?#]\S*)?(?!\S)/gi;
 
-const LOT_LINK = /https?:\/\/([^\s/]+)\/auctions\/?\?lot=([a-z0-9]{20,40})(?!\S)/gi;
+const LOT_LINK = /https?:\/\/([^\s/]+)\/auctions\/?\?lot=([a-z0-9]{20,40})(?:&shared=1)?(?!\S)/gi;
 
 const PRODUCTION_HOST = new URL(PRODUCTION_ORIGIN).host;
 

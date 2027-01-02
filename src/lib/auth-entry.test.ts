@@ -17,6 +17,10 @@ it('keeps sign-in entry points on the landing page while preserving the intended
 
 it('recognises the links players send to friends', () => {
   expect(inviteLine('/guilds?invite=abc')).toContain('invited to a guild');
+  expect(inviteLine('/auctions?lot=l1&shared=1', 'Moon')).toContain('Moon is up for auction');
+  expect(inviteLine('/auctions?lot=l1&shared=1')).toContain('shared an auction');
+  // The site's own notices lead there too, for players with an account.
+  expect(inviteLine('/auctions?lot=l1')).toBeNull();
   expect(inviteLine('/battle/group/P7APGC')).toContain('invited to a group battle');
   expect(inviteLine('/profile?userId=abc')).toContain('shared their profile');
   expect(inviteLine('/profile?userId=abc&invite=x1')).toContain('A friend invited you');

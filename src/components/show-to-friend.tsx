@@ -67,7 +67,8 @@ export function ShowToFriend({
     const outcome = await shareLink({
       title: card.displayTitle,
       text: `${card.displayTitle} is up for auction on WikiDecks`,
-      url: `${window.location.origin}${auctionLotPath(id)}`,
+      // The mark greets a visitor without an account with the sign-up form.
+      url: `${window.location.origin}${auctionLotPath(id)}&shared=1`,
     });
     if (outcome === 'copied') notify('Link copied.', 'success');
     else if (outcome === 'failed') notify('Could not copy the link.', 'error');

@@ -6,7 +6,8 @@
  *
  * A friend link names its sender only with the code that sender handed out, and a
  * group battle names its host only to those who hold its code. A guild link gives the
- * guild's own name, read here and never from the address, which anyone can write.
+ * guild's own name, and a lot's link the name of its card, read here and never from the
+ * address, which anyone can write.
  */
 
 import 'server-only';
@@ -36,6 +37,7 @@ export async function inviterName(callbackUrl: string | null): Promise<string | 
       });
       return guild?.name ?? null;
     }
+    if (path === '/auctions') return (await cardAtAuction(callbackUrl))?.displayTitle ?? null;
     const userId = asked.get('userId');
     if (path !== '/profile' || !userId || !isFriendInvite(asked.get('invite'), userId)) return null;
     const sender = await prisma.user.findUnique({

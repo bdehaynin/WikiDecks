@@ -110,7 +110,7 @@ it('copies the link of a lot, for a friend who is not on the site', async () => 
   fireEvent.click(await screen.findByRole('button', { name: 'Share link' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith('Link copied.', 'success'));
   expect(writeText).toHaveBeenCalledWith(
-    `${window.location.origin}/auctions?lot=cmlot000000000000000001`,
+    `${window.location.origin}/auctions?lot=cmlot000000000000000001&shared=1`,
   );
   vi.unstubAllGlobals();
 });

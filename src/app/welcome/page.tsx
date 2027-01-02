@@ -26,7 +26,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const { callbackUrl } = await searchParams;
   const invitation = typeof callbackUrl === 'string' ? callbackUrl : null;
   const invited = inviteTitle(invitation, await inviter(invitation));
-  const onSale = invited ? null : await cardAtAuction(invitation);
+  const onSale = await cardAtAuction(invitation);
   const title = invited ?? (onSale && `${onSale.displayTitle} is up for auction on WikiDecks`);
   if (!title) return home;
   return {

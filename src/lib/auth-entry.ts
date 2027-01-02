@@ -38,6 +38,7 @@ const INVITE_LINES = {
   battle: 'You are invited to a group battle on WikiDecks',
   friend: 'A friend invited you to WikiDecks',
   profile: 'A player shared their profile on WikiDecks',
+  lot: 'A player shared an auction on WikiDecks',
 };
 
 /** The code of the group battle an address opens, or null. */
@@ -48,7 +49,7 @@ export function groupCodeOf(callbackUrl: string): string | null {
 
 /**
  * What a link another player sent is for, or null. Also its title where it is pasted in a chat.
- * `from`: that player's name, or the guild's, as `server/inviter.ts` found it.
+ * `from`: that player's name, the guild's or the card's, as `server/inviter.ts` found it.
  */
 export function inviteTitle(callbackUrl: string | null, from?: string | null): string | null {
   if (!callbackUrl) return null;
@@ -59,6 +60,10 @@ export function inviteTitle(callbackUrl: string | null, from?: string | null): s
   }
   if (groupCodeOf(callbackUrl)) {
     return from ? `${from} invited you to a group battle on WikiDecks` : INVITE_LINES.battle;
+  }
+  // Without the mark the link comes from the site's own notices, to a player who has an account.
+  if (path === '/auctions' && asked.has('lot') && asked.has('shared')) {
+    return from ? `${from} is up for auction on WikiDecks` : INVITE_LINES.lot;
   }
   if (path !== '/profile' || !asked.has('userId')) return null;
   if (!asked.has('invite')) return INVITE_LINES.profile;
