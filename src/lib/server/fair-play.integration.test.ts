@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { botCardValue, botFairPrice } from '@/lib/bots';
 import { prisma } from '@/lib/prisma';
 import { placeBid, settleDueAuctions } from './auctions';
 import { createTrade, listTradeHistory, respondTrade } from './trades';
@@ -72,8 +73,12 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
     });
     for (const rarity of ['COMMON', 'LEGENDARY'] as const) {
       const title = `${rarity} ${tag}`;
+      // A card's own price follows from its id, and two cheap Legendaries fit in a day's gifts.
+      let cardId: string;
+      do cardId = randomUUID();
+      while (botCardValue(rarity, cardId) < botFairPrice(rarity));
       const card = await prisma.card.create({
-        data: { wikiTitle: title, displayTitle: title, snippet: 'x', rarity },
+        data: { id: cardId, wikiTitle: title, displayTitle: title, snippet: 'x', rarity },
         select: { id: true },
       });
       cards[rarity] = card.id;
