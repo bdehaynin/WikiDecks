@@ -1725,10 +1725,14 @@ export function articleQuestions(
     placeQuestion({ ...facts, lax: true }) ??
     descriptionQuestion({ ...facts, lax: true }) ??
     topicQuestion(facts);
-  const rank = (draft: Draft) =>
-    (EASE[draft.kind] ?? 0) * 1000 + (used.get(questionKind(`article-${draft.kind}`)) ?? 0);
+  const form = (draft: Draft) => questionKind(`article-${draft.kind}`);
+  const rank = (draft: Draft) => (EASE[draft.kind] ?? 0) * 1000 + (used.get(form(draft)) ?? 0);
+  const sameForm = (a: Draft, b: Draft) => form(a) === form(b);
+  // Four American towns as options answer "Which country?", so only the town is asked.
+  const town = usable.find((draft) => draft.kind === 'hometown');
   const drafts = (usable.length ? usable : [lastResort()])
     .filter(whole)
+    .filter((draft) => !town || draft === town || !sameForm(draft, town))
     .sort((a, b) => rank(a) - rank(b));
   const chosen: Draft[] = [];
   for (const draft of drafts) {
@@ -1736,9 +1740,7 @@ export function articleQuestions(
     const shows = (from: Draft, about: Draft) =>
       about.reveals.some((term) => [from.answer, from.prompt].some((text) => mentions(text, term)));
     if (
-      chosen.some(
-        (other) => other.kind === draft.kind || shows(other, draft) || shows(draft, other),
-      )
+      chosen.some((other) => sameForm(other, draft) || shows(other, draft) || shows(draft, other))
     )
       continue;
     chosen.push(draft);

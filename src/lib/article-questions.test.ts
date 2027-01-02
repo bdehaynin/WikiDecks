@@ -974,3 +974,22 @@ it('counts the two ways to ask where someone is from as one kind', () => {
   expect(questionKind('article-hometown')).toBe(questionKind('article-origin-us'));
   expect(questionKind('article-job')).not.toBe(questionKind('article-origin'));
 });
+
+it('never asks for the country of someone whose town it asks about', () => {
+  const actor = {
+    title: 'Tanner Buchanan',
+    snippet: 'Tanner Emmanuel Buchanan (born December 8, 1998) is an American actor.',
+    description: 'American actor (born 1998)',
+    categories: [
+      '1998 births',
+      'Living people',
+      'American male film actors',
+      'Male actors from Ohio',
+    ],
+  };
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const ids = articleQuestions(actor, seeded(seed), 5).map((question) => question.id);
+    expect(ids).toContain('article-hometown');
+    expect(ids.filter((id) => questionKind(id) === 'article-origin')).toHaveLength(1);
+  }
+});
