@@ -14,9 +14,7 @@ import {
   type ChestGoal,
   type ChestTier,
 } from '@/lib/guild-chest';
-import { STANDARD_BOOSTER_CARD_COUNT } from '@/lib/packs';
-import { TIER_LIMITS } from '@/lib/pro';
-import { PRO_PACK_KEY } from './guild-activity';
+import { cardsPulled } from './cards-pulled';
 
 /** A refused chest, with the HTTP status the route answers. */
 export class GuildChestError extends Error {
@@ -46,20 +44,11 @@ async function contributions(db: Db, guildId: string, goal: ChestGoal, now: numb
   const rows =
     goal.kind === 'cards'
       ? await db.$queryRaw<{ userId: string; amount: number }[]>(Prisma.sql`
-          SELECT m."userId", (
-            (SELECT COUNT(*) FROM pack_purchases p
-              JOIN pack_purchase_cards c ON c."purchaseId" = p.id
-              WHERE p."userId" = m."userId"
-                AND p."createdAt" >= GREATEST(${week.start}, m."joinedAt")
-                AND p."createdAt" < ${week.end})
-            + (SELECT COALESCE(SUM(CASE WHEN starts_with(a."sourceKey", ${PRO_PACK_KEY})
-                THEN ${TIER_LIMITS.PRO.proDailyPackSize}::int
-                ELSE ${STANDARD_BOOSTER_CARD_COUNT}::int END), 0)
-              FROM player_activities a
-              WHERE a."userId" = m."userId" AND a.kind = 'PACK'
-                AND a."createdAt" >= GREATEST(${week.start}, m."joinedAt")
-                AND a."createdAt" < ${week.end})
-          )::int AS amount
+          SELECT m."userId", ${cardsPulled(
+            Prisma.sql`m."userId"`,
+            Prisma.sql`GREATEST(${week.start}, m."joinedAt")`,
+            Prisma.sql`${week.end}`,
+          )} AS amount
           FROM guild_members m
           JOIN users u ON u.id = m."userId" AND NOT u."guildScoringDisabled"
           WHERE m."guildId" = ${guildId}`)
