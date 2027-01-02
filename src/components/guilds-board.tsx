@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Users } from 'lucide-react';
 
 import type { LeaderboardGuild, WeeklyLeaderboard } from '@/lib/api-client';
@@ -15,8 +16,11 @@ import { BOT_WIN_GUILD_POINTS, GUILD_WIN_POINTS, WEEKLY_REWARD_MIN_PLAYERS } fro
 import { earnsMedal } from '@/lib/leaderboard-hints';
 
 import { EarlyLink } from './early-link';
-import { GuildWindow } from './guild-window';
 import { BoardRules, RankBadge, RankRow } from './rank-row';
+
+const GuildWindow = dynamic(() => import('./guild-window').then((m) => m.GuildWindow), {
+  loading: () => null,
+});
 
 /** How battle wins score this week, for the guilds. */
 function battlePointsText(): string {

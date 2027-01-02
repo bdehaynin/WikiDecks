@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import dynamic from 'next/dynamic';
 import {
   BookMarked,
   Camera,
@@ -57,7 +58,6 @@ import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
-import { GuildWindow } from './guild-window';
 import { HouseBadge } from './house-badge';
 import { SECTION_TABS, sectionTab } from './section-tabs';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -71,6 +71,10 @@ import { ProfileTopCards } from './profile-top-cards';
 import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-showcase';
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
+
+const GuildWindow = dynamic(() => import('./guild-window').then((m) => m.GuildWindow), {
+  loading: () => null,
+});
 
 /** Refresh the navbar photo after a pick (the session JWT predates it). */
 export function notifyAvatarChanged(): void {

@@ -18,6 +18,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import dynamic from 'next/dynamic';
 import { Loader2, LogIn, Plus, Search, Send, UserCheck, Users, X } from 'lucide-react';
 
 import {
@@ -57,11 +58,14 @@ import { ReportButton } from './report-dialog';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { GuildEmblem } from './guild-emblem';
-import { GuildWindow } from './guild-window';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 import { useDialogControls } from './use-dialog-controls';
 import { useStayAtEnd } from './use-stay-at-end';
+
+const GuildWindow = dynamic(() => import('./guild-window').then((m) => m.GuildWindow), {
+  loading: () => null,
+});
 
 const CHAT_POLL_MS = 5_000;
 
