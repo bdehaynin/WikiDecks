@@ -55,4 +55,25 @@ describe.skipIf(!process.env.PACKS_TEST_DATABASE_URL)('friends feed with real Po
     const items = await friendsFeed(userId);
     expect(items.map((item) => item.subject)).toEqual(['big']);
   });
+
+  it('keeps the battles won in view after an evening of group battles', async () => {
+    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const row = (sourceKey: string, points: number, createdAt: Date) => ({
+      userId,
+      kind: 'BATTLE' as const,
+      sourceKey: `${sourceKey}:${tag}`,
+      points,
+      createdAt,
+    });
+    await prisma.playerActivity.createMany({
+      data: [
+        row('wikibattle:before', 15, at(120)),
+        // Took part in 45 groups since, and came first in one.
+        ...Array.from({ length: 45 }, (_, n) => row(`group:${n}`, 5, at(n + 1))),
+        row('group:first', 15, at(90)),
+      ],
+    });
+    const wins = (await friendsFeed(userId)).filter((item) => item.kind === 'win');
+    expect(wins.map((item) => item.verb)).toEqual(['won a group battle', 'won a 1v1 battle']);
+  });
 });

@@ -555,7 +555,12 @@ export function IndexedCatalogView({
               Sign in to load the full card and add it to your wishlist.
             </p>
             <div className="flex flex-wrap gap-3">
-              <a className="btn-primary" href="/login">
+              <a
+                className="btn-primary"
+                href={`/login?callbackUrl=${encodeURIComponent(
+                  `/catalog?${new URLSearchParams({ q: guest.wikiTitle })}`,
+                )}`}
+              >
                 Sign in
               </a>
               <a

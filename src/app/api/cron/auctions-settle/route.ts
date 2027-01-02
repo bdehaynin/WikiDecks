@@ -20,6 +20,7 @@ import { NextResponse } from 'next/server';
 import { settleDueAuctions } from '@/lib/server/auctions';
 import { runDailyBotTick } from '@/lib/server/bots';
 import { closeEverythingDue } from '@/lib/server/close-due';
+import { forgetOldFeedback } from '@/lib/server/feedback';
 import { forgetOldReports } from '@/lib/server/reports';
 import { settleWeeklyPayouts } from '@/lib/server/weekly-payouts';
 import { settleIdleParties } from '@/lib/server/wiki-battles';
@@ -74,6 +75,7 @@ async function handle(request: Request) {
     if ((await settleWeeklyPayouts()).failed) failures.push('prizes');
     try {
       await forgetOldReports();
+      await forgetOldFeedback();
     } catch (error) {
       console.error('[cron/auctions-settle] old reports not deleted:', error);
       failures.push('reports');

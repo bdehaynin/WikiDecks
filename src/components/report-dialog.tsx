@@ -147,7 +147,7 @@ export function ReportButton({
         className={className}
       >
         <Flag className="h-4 w-4" aria-hidden />
-        {iconOnly ? null : 'Report'}
+        {iconOnly ? null : <span>Report</span>}
       </button>
       {open ? (
         <ReportDialog title={title} target={target} quote={quote} onClose={() => setOpen(false)} />

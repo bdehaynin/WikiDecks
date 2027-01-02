@@ -22,6 +22,8 @@ vi.mock('next-auth/react', () => ({
 const mockedNotify = vi.fn();
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('next/link', () => ({
   default: ({
     href,
@@ -154,18 +156,60 @@ describe('FriendsView profile links', () => {
   });
 });
 
-describe('FriendsView share button', () => {
-  it('copies the public profile link and toasts confirmation', async () => {
+describe('FriendsView invite button', () => {
+  it('copies the invite link on a computer', async () => {
+    mockedList.mockResolvedValue({
+      inviteCode: 'g1-ab12',
+      friends: [PAL],
+      incoming: [],
+      outgoing: [],
+    } as never);
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     render(<FriendsView />);
-    fireEvent.click(await screen.findByRole('button', { name: /^copy profile link$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite a friend' }));
     await vi.waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith('http://localhost:3000/profile?userId=u-me');
+      expect(writeText).toHaveBeenCalledWith(
+        'http://localhost:3000/profile?userId=u-me&invite=g1-ab12',
+      );
     });
     await vi.waitFor(() => {
-      expect(mockedNotify).toHaveBeenCalledWith('Profile link copied.', 'success');
+      expect(mockedNotify).toHaveBeenCalledWith(
+        'Invite link copied. Send it to a friend.',
+        'success',
+      );
     });
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the same link as a code for a friend in the same room', async () => {
+    mockedList.mockResolvedValue({
+      inviteCode: 'g1-ab12',
+      friends: [PAL],
+      incoming: [],
+      outgoing: [],
+    } as never);
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show my QR code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Scan to add me' });
+    const link = 'http://localhost:3000/profile?userId=u-me&invite=g1-ab12';
+    expect(dialog.querySelector(`[aria-label="QR code for ${link}"]`)).not.toBeNull();
+  });
+
+  it('asks a player without friends to invite one, once, through the share sheet of a phone', async () => {
+    mockedList.mockResolvedValue({ friends: [], incoming: [], outgoing: [] } as never);
+    const share = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { share });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    render(<FriendsView />);
+    await screen.findByText('Cards are better with friends');
+    fireEvent.click(screen.getByRole('button', { name: 'Invite a friend' }));
+    await vi.waitFor(() => {
+      expect(share).toHaveBeenCalledWith(
+        expect.objectContaining({ url: 'http://localhost:3000/profile?userId=u-me' }),
+      );
+    });
+    expect(mockedNotify).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });
@@ -187,6 +231,17 @@ describe('FriendsView outgoing requests', () => {
       expect(mockedNotify).toHaveBeenCalledWith('Friend request withdrawn.', 'success');
     });
     expect(mockedNotify).not.toHaveBeenCalledWith('Unfriended Away.', 'success');
+  });
+
+  it('opens the invite link pasted in the search', async () => {
+    render(<FriendsView />);
+    await screen.findByLabelText('Unfriend Pal');
+    fireEvent.change(screen.getByLabelText('Search players'), {
+      target: { value: 'Join me: https://wiki-decks.com/profile?userId=u-2&invite=g1-ab12' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(push).toHaveBeenCalledExactlyOnceWith('/profile?userId=u-2&invite=g1-ab12');
+    expect(searchPlayers).not.toHaveBeenCalled();
   });
 
   it('offers Add Friend again in the search results once the friend is removed', async () => {

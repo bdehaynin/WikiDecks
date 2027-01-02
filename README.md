@@ -509,6 +509,8 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma).
   `offeredCards`.
 - **`TradeCard`** — one exact copy per side (`UserCard` + `SENDER`/`RECEIVER`),
   unique per trade. Acceptance swaps ownership by rewriting `UserCard.userId`.
+- **`TradeArticle`** — the article behind each `TradeCard`, kept once the copy is
+  recycled: trade history and the daily gift limit read it. Written by a trigger.
 - **`Guild`** — a persistent group: unique `name`, optional `description` and
   `iconUrl` badge, `leaderId`, plus `members` and `messages`.
 - **`GuildMember`** — roster row with `role` (`LEADER`/`OFFICER`/`MEMBER`),

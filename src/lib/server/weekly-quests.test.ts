@@ -72,6 +72,19 @@ describe('weekly quests on the server', () => {
     if (wins) expect(wins.progress).toBe(1);
   });
 
+  it('points to quick match only while there is someone to play it', async () => {
+    progressEverywhere(0);
+    const hint = async () =>
+      (await weeklyQuestBoard('me', Date.UTC(2027, 0, 6, 12))).quests.find(
+        (q) => q.id === 'win_battles',
+      )?.hint;
+    vi.stubEnv('BOTS_ENABLED', '1');
+    expect(await hint()).toMatch(/^Quick match/);
+    vi.stubEnv('BOTS_ENABLED', '');
+    expect(await hint()).toBe('Challenge another player. Only wins that pay WikiCoins count.');
+    vi.unstubAllEnvs();
+  });
+
   it('pays a finished quest and refuses a second claim or an unfinished one', async () => {
     progressEverywhere(9);
     const first = weeklyQuests(NOW)[0]!;

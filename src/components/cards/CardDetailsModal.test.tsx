@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
 import { ARTWORK_OVERRIDES } from '@/lib/artwork-overrides';
+import { ARTWORK_BLUR_KEY } from '@/lib/settings';
 import { WikiCard } from '@/components/wiki-card';
 import { ShinyCard } from './card-variants';
 import { CardDetailsModal } from './card-details-modal';
@@ -51,6 +52,7 @@ vi.mock('@/lib/api-client', () => {
     getOwnedCardCount: vi.fn(async () => ({ count: 2 })),
     getCardSummary: vi.fn(async () => ({ id: '', extract: '' })),
     getMarketHistory: vi.fn(),
+    getWishlistStatus: vi.fn(async () => ({ cardId: 'card-1', wished: false, notify: false })),
     setCardTags: vi.fn(),
     getCardTags: vi.fn(async () => ({ userCardId: 'copy-1', tags: [] })),
     getAverageSalePrice: vi.fn(async () => ({ cardId: 'card-1', average: 0, count: 0 })),
@@ -63,8 +65,9 @@ vi.mock('@/lib/api-client', () => {
   };
 });
 
+const auth = vi.hoisted(() => ({ data: null, status: 'unauthenticated' }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: null, status: 'unauthenticated' }),
+  useSession: () => auth,
 }));
 
 vi.mock('next/image', () => ({
@@ -233,6 +236,21 @@ describe('CardDetailsModal details', () => {
     expect(screen.queryByText(/SpiritedMichelle/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'View artwork source' })).toBeNull();
   });
+  it('offers a visitor a first pack, never a player or a pack being opened', () => {
+    const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
+    const view = render(<CardDetailsModal card={testCard()} {...props} />);
+    const offer = () => screen.queryByRole('link', { name: 'Open your first pack' });
+    expect(offer()?.getAttribute('href')).toBe('/first-pack');
+    view.rerender(<CardDetailsModal card={testCard()} {...props} packOpening />);
+    expect(offer()).toBeNull();
+    for (const status of ['loading', 'authenticated']) {
+      auth.status = status;
+      view.rerender(<CardDetailsModal card={testCard()} {...props} />);
+      expect(offer()).toBeNull();
+    }
+    auth.status = 'unauthenticated';
+  });
+
   it('leaves the article quality score out: it meant nothing to players', () => {
     render(
       <CardDetailsModal
@@ -462,6 +480,37 @@ describe('CardDetailsModal lead excerpt', () => {
     expect(screen.queryByText('Augusta Ada King led early computing work.')).toBeNull();
     expect(await screen.findByText('Grace Hopper lead paragraph.')).toBeTruthy();
   });
+
+  it('shows another random card covered again, and keeps the place on its button', async () => {
+    window.localStorage.setItem(ARTWORK_BLUR_KEY, 'on');
+    const onAnother = vi.fn();
+    const shown = (id: string) => (
+      <CardDetailsModal
+        card={testCard({
+          id,
+          displayTitle: id,
+          isSensitive: true,
+          imageUrl: 'https://x.test/a.jpg',
+        })}
+        owner={null}
+        isPro={false}
+        onClose={() => {}}
+        onChanged={() => {}}
+        onAnother={onAnother}
+      />
+    );
+    const { rerender } = render(shown('First'));
+    fireEvent.click(await screen.findByTitle(/reveal this artwork/i));
+    expect(await screen.findByTitle(/blur this artwork again/i)).toBeTruthy();
+    const another = screen.getByRole('button', { name: 'Another one' });
+    another.focus();
+    fireEvent.click(another);
+    expect(onAnother).toHaveBeenCalledTimes(1);
+    rerender(shown('Second'));
+    expect(screen.queryByTitle(/blur this artwork again/i)).toBeNull();
+    expect(await screen.findByTitle(/reveal this artwork/i)).toBeTruthy();
+    expect(document.activeElement).toBe(another);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -520,6 +569,29 @@ describe('CardDetailsModal market tab', () => {
     expect(screen.queryByRole('link', { name: /upgrade to pro/i })).toBeNull();
     expect(screen.getByRole('tab', { name: /market/i }).textContent).not.toMatch(/pro/i);
     expect(mockedHistory).toHaveBeenCalledWith('card-1');
+  });
+
+  it('leads to the auction of a card that is up for sale right now', async () => {
+    auth.data = { user: { id: 'user-1' } } as never;
+    auth.status = 'authenticated';
+    mockedHistory.mockResolvedValue({
+      cardId: 'card-1',
+      windowDays: 30,
+      stats: { count: 0, avgSold: 0, minSold: 0, maxSold: 0 },
+      onSale: 1_200,
+      points: [],
+    });
+    const props = { owner: null, isPro: false, onClose: vi.fn(), onChanged: vi.fn() };
+    const view = render(<CardDetailsModal card={testCard()} {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    const link = await screen.findByRole('link', { name: /On auction now from\s*1,200/ });
+    expect(link.getAttribute('href')).toBe('/auctions?q=Ada+Lovelace');
+    // Its own auction page needs no way to itself.
+    vi.mocked(getAuctionBids).mockResolvedValue({ auctionId: 'lot-1', bids: [] } as never);
+    view.rerender(<CardDetailsModal card={testCard()} {...props} auctionId="lot-1" />);
+    expect(screen.queryByRole('link', { name: /On auction now/ })).toBeNull();
+    auth.data = null;
+    auth.status = 'unauthenticated';
   });
 
   it('loads realised prices for free players', async () => {
@@ -937,7 +1009,8 @@ describe('CardDetailsModal bid history', () => {
           amount: 150,
           bidder: 'Rival',
           bidderId: 'u-2',
-          createdAt: '2026-10-09T21:31:00.000Z',
+          // No zone: the player's own clock, wherever the tests run.
+          createdAt: '2026-10-09T21:31:00',
         },
         {
           id: 'b-1',

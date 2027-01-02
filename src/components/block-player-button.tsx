@@ -66,7 +66,7 @@ export function BlockPlayerButton({
         ) : (
           <Ban className="h-4 w-4" aria-hidden />
         )}
-        {blocked ? 'Unblock' : 'Block'}
+        <span>{blocked ? 'Unblock' : 'Block'}</span>
       </button>
       {asking ? (
         <ConfirmDialog

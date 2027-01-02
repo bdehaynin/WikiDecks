@@ -6,7 +6,7 @@
  * browser exclusion list) and the in-app-webview list.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   getIphoneSafariVersion,
@@ -18,6 +18,8 @@ import {
 
 const IPHONE_SAFARI =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const IPHONE_IN_AN_APP =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const ANDROID_CHROME =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 const DESKTOP_MAC =
@@ -68,11 +70,28 @@ describe('isInAppBrowser', () => {
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36 TikTok/30.1.2',
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120 Mobile Safari/537.36 Line/14.0.0',
     'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36; wv)',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50 NetType/WIFI',
+    // A page opened inside an app that does not give its name.
+    IPHONE_IN_AN_APP,
   ])('flags %s', (ua) => {
     expect(isInAppBrowser(ua)).toBe(true);
   });
 
+  it('leaves the game opened from the home screen alone', () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }), navigator: {} });
+    try {
+      expect(isInAppBrowser(IPHONE_IN_AN_APP)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('leaves real browsers alone', () => {
+    expect(
+      isInAppBrowser(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1',
+      ),
+    ).toBe(false);
     expect(isInAppBrowser(IPHONE_SAFARI)).toBe(false);
     expect(isInAppBrowser(ANDROID_CHROME)).toBe(false);
     expect(isInAppBrowser(DESKTOP_MAC)).toBe(false);

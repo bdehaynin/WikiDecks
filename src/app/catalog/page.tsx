@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { CatalogView } from '@/components/catalog-view';
 import { EarlyLink } from '@/components/early-link';
 import { IndexedCatalogView } from '@/components/indexed-catalog-view';
+import { SurpriseCard } from '@/components/surprise-card';
 import { catalogIndexPath, catalogIndexSort, parseCatalogUrlState } from '@/lib/catalog-url-state';
 import { isCatalogueBrowseReady } from '@/lib/server/catalogue-browse';
 import { getActiveSourceIndex } from '@/lib/server/catalogue-source-index';
@@ -46,9 +47,12 @@ export default async function CatalogPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-ink">Catalog</h1>
-        <EarlyLink href="/catalog/sets" className="btn-ghost">
-          Sets
-        </EarlyLink>
+        <div className="flex items-center gap-2">
+          <SurpriseCard />
+          <EarlyLink href="/catalog/sets" className="btn-ghost">
+            Sets
+          </EarlyLink>
+        </div>
       </header>
 
       {full ? (

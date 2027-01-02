@@ -10,10 +10,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { pushGuildGift } from '@/lib/server/friend-push';
 import { giftWishlistCard } from '@/lib/server/guilds';
 import { POST } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
+vi.mock('@/lib/server/friend-push', () => ({ pushGuildGift: vi.fn() }));
 vi.mock('@/lib/server/guilds', () => ({ giftWishlistCard: vi.fn() }));
 
 const mockedUserId = vi.mocked(getCurrentUserId);
@@ -56,6 +58,7 @@ describe('POST /api/guilds/wishlist/gift', () => {
     expect(await res.json()).toEqual(
       expect.objectContaining({ cardId: 'card-9', points: 12, receiverId: 'u-2' }),
     );
+    expect(pushGuildGift).toHaveBeenCalledWith('u-1', 'u-2', 'Ada Lovelace');
   });
 
   it('enforces the daily cap at 429 with a retryable code', async () => {
@@ -64,6 +67,7 @@ describe('POST /api/guilds/wishlist/gift', () => {
     const res = await POST(post({ userCardId: 'c-1' }));
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual(expect.objectContaining({ code: 'GIFT_CAP' }));
+    expect(pushGuildGift).not.toHaveBeenCalled();
   });
 
   it('maps ownership, spare-copy and want mismatches', async () => {

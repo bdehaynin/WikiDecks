@@ -49,7 +49,7 @@ export const metadata: Metadata = {
   description: APP_TAGLINE,
   applicationName: DISPLAY_NAME,
   // Version the manifest URL so installed shortcuts re-read the current icon.
-  manifest: '/manifest.webmanifest?v=3',
+  manifest: '/manifest.webmanifest?v=4',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

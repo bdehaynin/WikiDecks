@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { NOTIFY_DECLINED_KEY, PACK_FINISHED_EVENT } from '@/lib/pwa';
+import { BATTLE_FINISHED_EVENT, NOTIFY_DECLINED_KEY, PACK_FINISHED_EVENT } from '@/lib/pwa';
 import { NotificationPrompt } from './notification-prompt';
 
 const mocks = vi.hoisted(() => ({
@@ -86,6 +86,22 @@ describe('NotificationPrompt', () => {
       await vi.advanceTimersByTimeAsync(2100);
     });
     expect(screen.getByRole('dialog', { name: 'Turn on notifications' })).toBeDefined();
+  });
+
+  it('offers reminders after a finished battle, once the player leaves it', async () => {
+    Object.assign(mocks, { standalone: false, os: null });
+    window.history.replaceState(null, '', '/battle/b1');
+    render(<NotificationPrompt />);
+    await act(async () => {
+      window.dispatchEvent(new Event(BATTLE_FINISHED_EVENT));
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.history.replaceState(null, '', '/collection');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(screen.getByRole('checkbox', { name: /email me reminders/i })).toBeTruthy();
   });
 
   it('offers notifications to a signed-in player in the installed mobile app', async () => {

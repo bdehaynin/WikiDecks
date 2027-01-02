@@ -142,6 +142,14 @@ describe('openStandardBooster dealing', () => {
     }
   });
 
+  it('repeats a card at or below the roll when too few are left, and still fills the pack', async () => {
+    mockedPool.mockResolvedValue(catalogue(poolOf([['COMMON', 2]])));
+    const opening = await openStandardBooster('two-cards-left');
+    expect(opening.cards).toHaveLength(STANDARD_BOOSTER_CARD_COUNT);
+    expect(new Set(opening.cards.map((card) => card.id)).size).toBe(2);
+    expect(new Set(opening.deliveredRarities)).toEqual(new Set(['COMMON']));
+  });
+
   it('deals Commons by the published odds on a stocked pool', async () => {
     mockedPool.mockResolvedValue(
       catalogue(

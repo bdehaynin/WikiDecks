@@ -3,7 +3,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type * as api from '@/lib/api-client';
+
 import { ProfileActions } from './profile-actions';
+
+const sendFriendRequest = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api-client', async (original) => ({
+  ...(await original<typeof api>()),
+  sendFriendRequest,
+}));
 
 const { battleRequest, push } = vi.hoisted(() => ({ battleRequest: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -63,5 +71,26 @@ describe('ProfileActions challenge', () => {
     expect(screen.getByRole('button', { name: 'Propose a trade' })).toBeTruthy();
     rerender(actions(false));
     expect(screen.queryByRole('button', { name: 'Propose a trade' })).toBeNull();
+  });
+});
+
+describe('ProfileActions from an invite link', () => {
+  it('sends the code along, even over a request still waiting, then goes back to normal', async () => {
+    sendFriendRequest.mockResolvedValue({ friendshipId: 'f', status: 'PENDING' });
+    render(
+      <ProfileActions
+        userId="fox"
+        username="MarbleFox"
+        invite="g1-ab12"
+        relationship="pending_outgoing"
+        contact={null}
+        onRelationshipChange={vi.fn()}
+        onBlockedChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add friend' }));
+    expect(sendFriendRequest).toHaveBeenCalledWith('fox', 'g1-ab12');
+    // The link had run out: the request simply waits.
+    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeTruthy();
   });
 });

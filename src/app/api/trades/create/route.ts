@@ -19,6 +19,7 @@ import { parseTradeProposal, TRADE_PENDING_PER_PLAYER, TRADE_PENDING_TOTAL } fro
 import { giftRefusalMessage } from '@/lib/fair-play';
 import { readBody } from '@/lib/server/read-body';
 import { isTransactionConflict } from '@/lib/server/transaction-errors';
+import { pushTradeOffer } from '@/lib/server/friend-push';
 import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
@@ -124,6 +125,7 @@ export async function POST(request: Request) {
           console.warn('[trades/create] bot answer failed', error);
           return null;
         });
+        if (!botAnswer) await pushTradeOffer(result.trade.id);
         return NextResponse.json(
           { trade: botAnswer ? { ...result.trade, status: botAnswer } : result.trade },
           { status: 201 },

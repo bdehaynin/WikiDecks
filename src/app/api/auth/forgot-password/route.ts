@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { sendPasswordResetEmail } from '@/lib/server/account-emails';
+import { afterResponse } from '@/lib/server/after-response';
 import { passwordResetEmailLimiter, passwordResetIpLimiter } from '@/lib/server/shared-rate-limit';
 import { readBody } from '@/lib/server/read-body';
 
@@ -50,7 +51,12 @@ export async function POST(request: Request) {
         where: { email },
         select: { id: true, email: true, username: true },
       });
-      if (user) await sendPasswordResetEmail(user, request.url);
+      // After the answer: waiting for the email would tell an address with an account apart.
+      if (user) {
+        await afterResponse('auth/forgot-password', () =>
+          sendPasswordResetEmail(user, request.url),
+        );
+      }
     } catch (error) {
       console.error(
         '[auth/forgot-password] failed:',

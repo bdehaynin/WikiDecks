@@ -19,6 +19,11 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,24}$/;
  */
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/** What is wrong with an address, or null. */
+export function emailError(email: string): string | null {
+  return EMAIL_PATTERN.test(email.trim()) ? null : 'That does not look like a valid email address.';
+}
+
 export type RegisterField = 'email' | 'username' | 'password';
 
 /** Validate a candidate password's shape. Returns an error message or null. */
@@ -40,9 +45,8 @@ export function registerErrors(
 ): Partial<Record<RegisterField, string>> {
   const errors: Partial<Record<RegisterField, string>> = {};
   const username = input.username.trim();
-  if (!EMAIL_PATTERN.test(input.email.trim())) {
-    errors.email = 'That does not look like a valid email address.';
-  }
+  const badEmail = emailError(input.email);
+  if (badEmail) errors.email = badEmail;
   if (!USERNAME_PATTERN.test(username)) {
     errors.username =
       'Username must be 3-24 characters, using only letters, numbers, underscores or hyphens.';

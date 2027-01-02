@@ -101,6 +101,10 @@ const SLOTS: readonly (readonly QuestId[])[] = [
   ['add_friend', 'send_trade'],
 ];
 
+/** Said of the battle quest while no player run by the game is there for a quick match. */
+export const WIN_BATTLES_WITHOUT_QUICK_MATCH =
+  'Challenge another player. Only wins that pay WikiCoins count.';
+
 export const QUEST_BONUS_COINS = 60;
 /** Claim key of the bonus for finishing all three. */
 export const QUEST_BONUS_ID = 'bonus';

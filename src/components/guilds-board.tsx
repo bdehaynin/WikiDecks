@@ -8,13 +8,13 @@
 
 import { Users } from 'lucide-react';
 
-import type { LeaderboardGuild } from '@/lib/api-client';
+import type { LeaderboardGuild, WeeklyLeaderboard } from '@/lib/api-client';
 import { formatCount, formatNumber } from '@/lib/format';
 import { BOT_WIN_GUILD_POINTS, GUILD_WIN_POINTS, WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { earnsMedal } from '@/lib/leaderboard-hints';
 
 import { EarlyLink } from './early-link';
-import { BoardRules, RankRow } from './rank-row';
+import { BoardRules, RankBadge, RankRow } from './rank-row';
 
 /** How battle wins score this week, for the guilds. */
 function battlePointsText(): string {
@@ -24,7 +24,13 @@ function battlePointsText(): string {
 }
 
 /** Only guilds with enough real players to win the weekly reward are listed (server side). */
-export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
+export function GuildsBoard({
+  guilds,
+  lastWeek = [],
+}: {
+  guilds: LeaderboardGuild[] | null;
+  lastWeek?: WeeklyLeaderboard['lastWeek'];
+}) {
   // A guild with no points this week is not ranked: a gold medal at 0 says nothing.
   const scored = (guilds ?? []).filter((guild) => guild.score > 0);
   return (
@@ -66,6 +72,22 @@ export function GuildsBoard({ guilds }: { guilds: LeaderboardGuild[] | null }) {
       ) : (
         <EmptyBoard label="No guild has scored yet this week." />
       )}
+      {lastWeek.length > 0 ? (
+        <div className="space-y-1 border-t border-surface-border pt-3">
+          <h3 className="text-xs font-semibold text-ink-secondary">Last week</h3>
+          <ol aria-label="Last week's winners" className="space-y-1">
+            {lastWeek.map((winner) => (
+              <li key={winner.guildId} className="flex items-center gap-2 text-sm">
+                <RankBadge rank={winner.place} medal />
+                <span className="min-w-0 flex-1 truncate text-ink">{winner.name}</span>
+                <span className="shrink-0 text-xs text-ink-muted">
+                  {formatNumber(winner.coins)} WikiCoins each
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       {guilds !== null && guilds.length > 0 ? (
         <EarlyLink href="/guilds" className="btn-ghost w-full">
           <Users className="h-4 w-4" aria-hidden />

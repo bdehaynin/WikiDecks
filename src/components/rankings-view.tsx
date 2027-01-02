@@ -84,7 +84,9 @@ export function RankingsView() {
           scopeSwitch={<ScopeSwitch board="fame" scope={scope} setScope={setScope} />}
           friendIds={friendIds}
         />
-        <Loaded state={guildBoard}>{(data) => <GuildsBoard guilds={data.guilds} />}</Loaded>
+        <Loaded state={guildBoard}>
+          {(data) => <GuildsBoard guilds={data.guilds} lastWeek={data.lastWeek} />}
+        </Loaded>
       </div>
       {ladder && ladderPlayed ? (
         <BattleLadderBoard

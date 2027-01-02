@@ -24,6 +24,7 @@ import {
   Swords,
   Trophy,
   UserRound,
+  UsersRound,
 } from 'lucide-react';
 
 import {
@@ -48,7 +49,7 @@ import { cn } from '@/lib/cn';
 import { parseProfileTab, type ProfileTab } from '@/lib/profile-tabs';
 import { SHOWCASE_THEMES_OPEN, showcaseThemeById } from '@/lib/showcase';
 import { serverNow } from '@/lib/server-clock';
-import { ONLINE_WINDOW_MS } from '@/lib/social';
+import { friendRecordPhrases, ONLINE_WINDOW_MS, type FriendRecord } from '@/lib/social';
 import { tagTint } from '@/lib/tag-colors';
 
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -82,10 +83,13 @@ export function notifyAvatarChanged(): void {
 export function ProfileView({
   userId,
   initialTab = 'showcase',
+  invite = null,
 }: {
   userId: string | null;
   /** Tab named in the address (`?tab=`). */
   initialTab?: ProfileTab;
+  /** The code of that player's own invite link (`&invite=`). */
+  invite?: string | null;
 }) {
   const { data: session, status } = useSession();
   const { notify } = useToast();
@@ -130,6 +134,7 @@ export function ProfileView({
   const ownerId = userId ?? session?.user?.id ?? null;
   const [relationship, setRelationship] = useState<ProfileRelationship | null>(null);
   const [contact, setContact] = useState<ProfileContact | null>(null);
+  const [record, setRecord] = useState<FriendRecord | null>(null);
   // A profile limited to friends: who it belongs to, for the Add friend card.
   const [locked, setLocked] = useState<{
     player: PrivateProfilePlayer;
@@ -145,6 +150,7 @@ export function ProfileView({
     setProfileTab(parseProfileTab(new URLSearchParams(window.location.search).get('tab')));
     setRelationship(null);
     setContact(null);
+    setRecord(null);
     setLocked(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, initialTab]);
@@ -182,6 +188,7 @@ export function ProfileView({
         setProfile(result.profile);
         setRelationship(result.relationship ?? null);
         setContact(result.contact ?? null);
+        setRecord(result.record ?? null);
       } else {
         const result = await getMyProfile();
         if (id !== loadId.current) return;
@@ -308,6 +315,7 @@ export function ProfileView({
         player={locked.player}
         relationship={locked.relationship}
         signedIn={Boolean(session?.user)}
+        invite={invite}
         onChanged={() => void load()}
       />
     );
@@ -330,6 +338,8 @@ export function ProfileView({
   if (error || !profile) {
     return <LoadError message={error ?? 'Could not load the profile.'} onRetry={load} />;
   }
+
+  const tradeWith = !isSelf && relationship === 'friends' ? profile.user.username : null;
 
   return (
     <div className="space-y-6">
@@ -462,6 +472,14 @@ export function ProfileView({
               ))}
           </div>
         ) : null}
+        {record && relationship === 'friends' ? (
+          <p className="mx-4 flex gap-2 border-t border-surface-border pb-4 pt-3 text-sm text-ink-body sm:mx-5">
+            <UsersRound className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" aria-hidden />
+            <span className="min-w-0 break-words">
+              {friendRecordPhrases(record, profile.user.username).join(' · ')}
+            </span>
+          </p>
+        ) : null}
         {visibilityFeedback ? (
           <div
             className={cn(
@@ -491,6 +509,7 @@ export function ProfileView({
           userId={userId}
           username={profile.user.username}
           isBot={profile.user.isBot === true}
+          invite={invite}
           relationship={relationship}
           contact={contact}
           onBlockedChange={() => void load()}
@@ -587,12 +606,16 @@ export function ProfileView({
               }}
             />
           ) : ownerId ? (
-            <ProfileTopCards userId={ownerId} onSeeAll={() => selectTab('collection')} />
+            <ProfileTopCards
+              userId={ownerId}
+              tradeWith={tradeWith}
+              onSeeAll={() => selectTab('collection')}
+            />
           ) : null}
 
           {/* --------------------------------------------------------- Completion */}
           <section className="panel space-y-2 p-4" aria-label="Collection completion">
-            <h3 className="text-sm font-semibold text-ink">Collection completion</h3>
+            <h2 className="text-sm font-semibold text-ink">Collection completion</h2>
             <div
               className="h-3 overflow-hidden rounded-full bg-surface-sunken"
               role="img"
@@ -619,7 +642,7 @@ export function ProfileView({
               Manage in My Collection
             </Link>
           ) : null}
-          <ProfileCollectionTab userId={ownerId} />
+          <ProfileCollectionTab userId={ownerId} tradeWith={tradeWith} />
         </div>
       ) : null}
 

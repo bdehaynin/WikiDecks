@@ -13,6 +13,8 @@ function worker() {
       handlers.set(type, handler),
     skipWaiting: vi.fn(async () => {}),
     location: { origin },
+    // Not every browser can mark the app's icon.
+    navigator: {} as { setAppBadge?: () => Promise<void> },
     registration: { showNotification: vi.fn(async () => {}) },
     clients: {
       claim: vi.fn(async () => {}),
@@ -64,10 +66,31 @@ describe('notification service worker', () => {
     expect(self.registration.showNotification).toHaveBeenCalledWith('Trade accepted', {
       body: 'Your cards arrived.',
       tag: undefined,
+      renotify: false,
       icon: '/icons/icon-192.png?v=2',
       badge: '/icons/badge-96.png',
       data: { url: '/trades' },
     });
+  });
+
+  it('rings again when news takes the place of an older notice', async () => {
+    const { self, dispatch } = worker();
+    await dispatch('push', {
+      data: { json: () => ({ title: 'Your turn against Anna', tag: 'battle:b1' }) },
+    });
+    expect(self.registration.showNotification).toHaveBeenCalledWith(
+      'Your turn against Anna',
+      expect.objectContaining({ tag: 'battle:b1', renotify: true }),
+    );
+  });
+
+  it('marks the icon of the installed app, and still shows the message when it cannot', async () => {
+    const { self, dispatch } = worker();
+    const setAppBadge = vi.fn(async () => Promise.reject(new Error('not allowed')));
+    self.navigator.setAppBadge = setAppBadge;
+    await dispatch('push', { data: { json: () => ({ title: 'Your turn' }) } });
+    expect(setAppBadge).toHaveBeenCalledOnce();
+    expect(self.registration.showNotification).toHaveBeenCalledOnce();
   });
 
   it('ignores malformed push payloads and replaces external destinations', async () => {

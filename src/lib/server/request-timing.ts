@@ -12,6 +12,7 @@
  *   one whose client disconnects mid-stream is not recorded.
  * - Recording never delays or fails a response: it runs in `after()` and
  *   swallows its own errors.
+ * - A 401 is not recorded: a signed-out flood must not write to the database.
  * - Rows older than `RETENTION_DAYS` are pruned now and then while recording.
  *
  * Read the numbers with `npm run timings:report`.
@@ -82,6 +83,7 @@ export async function saveTiming(record: TimingRecord): Promise<void> {
 }
 
 function recordLater(record: TimingRecord): void {
+  if (record.status === 401) return;
   const task = saveTiming(record).catch((error: unknown) => {
     console.warn('[timing] could not record', record.name, error);
   });

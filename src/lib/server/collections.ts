@@ -40,6 +40,8 @@ export interface SetCardView {
   def: number;
   power: number;
   owned: boolean;
+  /** Missing, and another player is auctioning a copy right now. */
+  atAuction?: true;
   playable: boolean;
   /** With a search: its place among the answers, 0 for the best. */
   matchRank?: number;
@@ -340,13 +342,16 @@ export async function getCollectionSetCards(
       snippet: string | null;
       isSensitive: boolean | null;
       owned: boolean;
+      atAuction: boolean;
     }>
   >`
     SELECT c.id, m.page_id AS "pageId",
            COALESCE(c."displayTitle", m.wiki_title) AS "displayTitle",
            c."imageUrl", c."customImageUrl", m.wiki_title AS "wikiTitle",
            c.rarity::text AS rarity, c.atk, c.def, c.pageviews, c.snippet, c."isSensitive",
-           EXISTS (SELECT 1 FROM user_cards uc WHERE uc."cardId"=c.id AND uc."userId"=${userId}) AS owned
+           EXISTS (SELECT 1 FROM user_cards uc WHERE uc."cardId"=c.id AND uc."userId"=${userId}) AS owned,
+           EXISTS (SELECT 1 FROM auctions a WHERE a."cardId"=c.id AND a.status='ACTIVE'
+             AND a."expiresAt" > ${new Date()} AND a."sellerId" <> ${userId}) AS "atAuction"
     FROM collection_set_state state
     JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
     LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title
@@ -372,6 +377,7 @@ export async function getCollectionSetCards(
   return {
     cards: page.map((card) => ({
       ...(place ? { matchRank: place.get(card.wikiTitle) } : {}),
+      ...(card.atAuction && !card.owned ? { atAuction: true as const } : {}),
       ...(card.id
         ? toSetCard(
             { ...card, id: card.id, rarity: card.rarity!, atk: card.atk!, def: card.def! },

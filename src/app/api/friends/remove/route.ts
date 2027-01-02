@@ -49,7 +49,15 @@ export async function POST(request: Request) {
       });
       if (!friendship) return false;
       if (body.pendingOnly === true && friendship.status === 'ACCEPTED') return 'accepted' as const;
-      const { count } = await tx.friendship.deleteMany({ where: { id: friendshipId } });
+      // A friendship that ended reads as a refused request: an old invite link
+      // then asks again instead of bringing the two back together at once.
+      const { count } =
+        friendship.status === 'ACCEPTED'
+          ? await tx.friendship.updateMany({
+              where: { id: friendshipId, status: 'ACCEPTED' },
+              data: { status: 'REJECTED' },
+            })
+          : await tx.friendship.deleteMany({ where: { id: friendshipId } });
       // Trades are between friends only, so the offers waiting between the two go too.
       await tx.trade.updateMany({
         where: {

@@ -13,10 +13,16 @@ import {
   partyCode,
   partyEligible,
   partyPoints,
+  PARTY_REACTIONS,
+  PARTY_REACTIONS_MAX_PLAYERS,
+  answerInParty,
+  partyHighlights,
+  reactInParty,
   playerToMove,
   publicBattle,
   publicParty,
   resolveDefense,
+  revealIfAllAnswered,
   settleTurnTimeout,
   TIMED_OUT,
   QUESTION_MS,
@@ -235,6 +241,40 @@ describe('reference group rules', () => {
     advanceParty(state, QUESTION_MS + PARTY_GRACE_MS + 1);
     expect(state.players[0]!.score).toBe(30);
   });
+  it('shows the answer early only once every player has given one', () => {
+    const state = party();
+    state.answers = { p0: 0, p1: 2 };
+    expect(revealIfAllAnswered(state, 5000)).toBe(false);
+    expect(state.phase).toBe('question');
+    state.answers.p2 = 0;
+    expect(revealIfAllAnswered(state, 5000)).toBe(true);
+    expect(state).toMatchObject({ phase: 'reveal', endsAt: 5000 + REVEAL_MS });
+    const scores = state.players.map((player) => player.score);
+    expect(scores).toEqual([10, 0, 10]);
+    // a late second call must not pay the same question twice
+    expect(revealIfAllAnswered(state, 6000)).toBe(false);
+    expect(state.players.map((player) => player.score)).toEqual(scores);
+  });
+  it('stops waiting for a player who let three questions in a row pass, until they answer again', () => {
+    const state = party();
+    state.questions = Array.from({ length: 8 }, () => state.questions[0]!);
+    const play = (...ids: string[]) => {
+      const opened = state.endsAt! - QUESTION_MS;
+      for (const id of ids) state.answers[id] = 0;
+      const early = revealIfAllAnswered(state, opened + 5000);
+      if (!early) advanceParty(state, opened + QUESTION_MS + PARTY_GRACE_MS);
+      expect(state.phase).toBe('reveal');
+      advanceParty(state, state.endsAt!);
+      return early;
+    };
+    expect([play('p0', 'p1'), play('p0', 'p1'), play('p0', 'p1')]).toEqual([false, false, false]);
+    expect(play('p0', 'p1')).toBe(true);
+    // Away or not, an answer given in time still counts.
+    expect(play('p2', 'p0', 'p1')).toBe(true);
+    expect(state.players[2]!.score).toBe(10);
+    // Back in the game: waited for again.
+    expect(play('p0', 'p1')).toBe(false);
+  });
   it('advances without the host, clears answers, and finishes after the last reveal', () => {
     const state = party();
     state.answers.p0 = 0;
@@ -250,6 +290,75 @@ describe('reference group rules', () => {
     expect(state.phase).toBe('finished');
     expect(state.endsAt).toBeNull();
     expect(state.players[0]!.score).toBe(20);
+  });
+  it('takes one reaction a player to the answer on screen, and forgets them at the next question', () => {
+    const state = party();
+    expect(reactInParty(state, 'p0', 0, 1)).toBe(false); // the question is still open
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS);
+    expect(publicParty(state, 'p0').reactions).toEqual({});
+    expect(reactInParty(state, 'p0', 0, 1)).toBe(true);
+    expect(reactInParty(state, 'p0', 0, 2)).toBe(true);
+    expect(reactInParty(state, 'p1', 0, 2)).toBe(true);
+    expect(reactInParty(state, 'p1', 0, PARTY_REACTIONS.length)).toBe(false);
+    expect(reactInParty(state, 'p1', 1, 0)).toBe(false);
+    expect(publicParty(state, 'p1').reactions).toEqual({ p0: 2, p1: 2 });
+    expect(publicParty(state, 'outsider').reactions).toBeNull();
+    advanceParty(state, state.endsAt!);
+    expect(state.reactions).toBeUndefined();
+    expect(publicParty(state, 'p0').reactions).toBeNull();
+  });
+  it('tells the moments of the game once it has ended', () => {
+    const state = party();
+    const titles = ['Octopus', 'Moon', 'Paris', 'Chess'];
+    state.questions = titles.map((title) => ({
+      ...state.questions[0]!,
+      card: { ...state.questions[0]!.card, title },
+    }));
+    // Each player's answer (0 is right) and the seconds taken over it, question by question.
+    const game: Array<Array<[answer: number, seconds: number]>> = [
+      [[0, 4], [0, 2], [1, 1]],
+      [[0, 6], [0, 3], [1, 1]],
+      [[0, 5], [1, 1], [1, 1]],
+      [[1, 1], [0, 1], [0, 9]],
+    ]; // prettier-ignore
+    for (const answers of game) {
+      expect(publicParty(state, 'p0').highlights).toEqual([]);
+      const opened = state.endsAt! - QUESTION_MS;
+      answers.forEach(([answer, s], i) => answerInParty(state, `p${i}`, answer, opened + s * 1000));
+      // Sent twice: the first choice stands.
+      answerInParty(state, 'p0', 3, opened + 14_000);
+      revealIfAllAnswered(state, opened + 14_000);
+      advanceParty(state, state.endsAt!);
+    }
+    expect(state.phase).toBe('finished');
+    expect(publicParty(state, 'outsider').highlights).toEqual([
+      { kind: 'fastest', who: 'P1', detail: '2.0 s per right answer' },
+      { kind: 'streak', who: 'P0', detail: '3 right in a row' },
+      { kind: 'alone', who: 'P0', detail: 'The only one to know an answer' },
+      { kind: 'toughest', who: 'Paris', detail: 'Only 1 of 3 knew it' },
+    ]);
+    expect(publicParty(state, 'p0').recap.map((q) => q.right)).toEqual([2, 2, 1, 2]);
+    expect(publicParty(state, 'p0').recap.map((q) => q.knew)).toEqual([true, true, true, false]);
+    // A game that was running when answers began to be noted says nothing rather than half of it.
+    state.tallies!.p0!.marks = 'yn';
+    expect(publicParty(state, 'p0').recap.map((q) => q.knew)).toEqual([null, null, null, null]);
+  });
+  it('has no highlight to tell when nobody stood out, or the game is an old one', () => {
+    const state = party();
+    advanceParty(state, 10 * QUESTION_MS);
+    expect(state.phase).toBe('finished');
+    expect(partyHighlights(state)).toEqual([
+      { kind: 'toughest', who: state.questions[0]!.card.title, detail: 'Nobody knew it' },
+    ]);
+    delete state.tallies;
+    expect(partyHighlights(state)).toEqual([]);
+  });
+  it('has no reactions in a crowd', () => {
+    const state = party(PARTY_REACTIONS_MAX_PLAYERS + 1);
+    advanceParty(state, QUESTION_MS + PARTY_GRACE_MS);
+    expect(state.phase).toBe('reveal');
+    expect(publicParty(state, 'p0').reactions).toBeNull();
+    expect(reactInParty(state, 'p0', 0, 0)).toBe(false);
   });
   it('catches up overdue games without giving new time to disconnected clients', () => {
     const state = party();
@@ -277,6 +386,35 @@ describe('reference group rules', () => {
 });
 
 describe('group recap', () => {
+  it('ranks by score, and players level on points share a place', () => {
+    const state = party();
+    state.players = (
+      [
+        ['d', 10],
+        ['c', 30],
+        ['b', 50],
+        ['a', 30],
+      ] as const
+    ).map(([id, score]) => ({ id, username: id, card, score }));
+    expect(publicParty(state, 'a').ranking.map((one) => [one.id, one.rank])).toEqual([
+      ['b', 1],
+      ['a', 2],
+      ['c', 2],
+      ['d', 4],
+    ]);
+  });
+  it('shows everyone’s card in the waiting room, then only your own', () => {
+    const state = party();
+    const seen = () =>
+      publicParty(state, 'p0')
+        .players.filter((one) => one.card)
+        .map((one) => one.id);
+    state.players.forEach((one) => (one.card = card));
+    expect(seen()).toEqual(['p0']);
+    state.phase = 'lobby';
+    expect(seen()).toEqual(state.players.filter((one) => one.card).map((one) => one.id));
+    expect(seen().length).toBeGreaterThan(1);
+  });
   it('gives the answers only once the game is over, and only to who played', () => {
     const state = party();
     state.phase = 'reveal';
@@ -399,6 +537,17 @@ describe('learning recap', () => {
     });
     expect(review[2]).toMatchObject({ correct: true, prompt: quiz[2]!.prompt });
     expect(review[2]!.explanation).toBe('Earth and its life.');
+  });
+
+  it('shows what was picked even when it was the first option', () => {
+    const state = battle();
+    state.pending!.answers = state.quizzes.c1!.map((q) => ({
+      questionId: q.id,
+      submitted: 0,
+      correctOption: q.answerIndex,
+    }));
+    resolveDefense(state);
+    expect(state.history[0]!.review!.map((r) => r.chosen)).toEqual(['a', 'a', 'a']);
   });
 });
 

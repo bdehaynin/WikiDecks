@@ -105,7 +105,14 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
     }),
     freePackPulls(people, since),
     prisma.playerActivity.findMany({
-      where: { userId: { in: people }, kind: 'BATTLE', createdAt: { gte: since } },
+      where: {
+        userId: { in: people },
+        kind: 'BATTLE',
+        createdAt: { gte: since },
+        // Everyone who took part in a group battle has a row: a few games with friends would
+        // fill the list, and the battles won before them would be gone.
+        NOT: { sourceKey: { startsWith: 'group:' }, points: { lt: BATTLE_VICTORY_POINTS } },
+      },
       orderBy: { createdAt: 'desc' },
       take: PER_SOURCE,
       select: { id: true, userId: true, sourceKey: true, points: true, createdAt: true },

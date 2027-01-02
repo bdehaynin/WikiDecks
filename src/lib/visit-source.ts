@@ -9,8 +9,6 @@
  * it came from. Pure, so both sides and the tests share one set of rules.
  */
 
-import { invitationOf } from './invitation';
-
 export type VisitKind = 'visit' | 'first_pack';
 
 /** Nothing said where they came from: typed address, private app, or lost on the way. */
@@ -81,7 +79,12 @@ function siteLabel(referrer: string): string | null {
 /** Pages people only reach first through a link another player sent. */
 function isInvite(pathname: string, params: URLSearchParams): boolean {
   if (/^\/(card|recap)\//.test(pathname)) return true;
-  return invitationOf(params.get('callbackUrl') ?? '') !== null;
+  const target = params.get('callbackUrl') ?? '';
+  return (
+    /^\/guilds\?(.*&)?invite=/.test(target) ||
+    /^\/battle\/group\/\w/.test(target) ||
+    /^\/profile\?(.*&)?userId=/.test(target)
+  );
 }
 
 export interface Arrival {

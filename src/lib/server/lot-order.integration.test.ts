@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { minNextBid } from '@/lib/auctions';
 import { prisma } from '@/lib/prisma';
 import { lotPage, type LotPage } from './lot-order';
 
@@ -94,6 +95,16 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
     expect(await read({ cardIds })).toBe('cheap late');
     expect(await read({ cardIds, bestFirst: true })).toBe('late cheap');
     expect(await read({ cardIds: [] })).toBe('');
+  });
+
+  it('keeps to the lots of others whose next bid the player can pay, dearest first', async () => {
+    const within = (coins: number, playerId = 'somebody-else') => ({ within: { playerId, coins } });
+    // 300 is the standing bid of "bid": the next one is 315.
+    expect(minNextBid({ startingBid: 10, currentBid: 300 })).toBe(315);
+    expect(await read({ sort: 'budget', ...within(314) })).toBe('late over cheap');
+    expect(await read({ sort: 'budget', ...within(315) })).toBe('bid late over cheap');
+    expect(await read({ sort: 'budget', ...within(9) })).toBe('');
+    expect(await read({ sort: 'budget', ...within(999, seller) })).toBe('');
   });
 
   it('leaves a lot past its time off the open board', async () => {

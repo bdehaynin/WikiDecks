@@ -74,6 +74,18 @@ describe('POST /api/auth/register', () => {
     ]);
   });
 
+  it('turns on reminder emails only for a player who ticked the box', async () => {
+    mockedCreate.mockResolvedValue({ id: 'u-1', username: 'AdaLovelace', coins: 0 } as never);
+    await POST(post(signupBody({ packReminders: true })));
+    await POST(post(signupBody({ packReminders: 'yes' })));
+    await POST(post(signupBody()));
+    expect(mockedCreate.mock.calls.map(([call]) => call.data.emailFreePack)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it('requires bot verification before any database work', async () => {
     const res = await POST(post({ ...signupBody(), turnstileToken: '' }));
     expect(res.status).toBe(400);
@@ -164,5 +176,17 @@ describe('POST /api/auth/register', () => {
     const res = await POST(post(signupBody()));
     expect(res.status).toBe(409);
     expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  it('says which of the two was taken when someone else was a moment faster', async () => {
+    mockedCreate.mockRejectedValue(new Error('Unique constraint failed on the fields'));
+    mockedFind.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'u-9' } as never);
+    const email = await POST(post(signupBody()));
+    expect(email.status).toBe(409);
+    expect(await email.json()).toMatchObject({ field: 'email' });
+
+    const name = await POST(post(signupBody()));
+    expect(name.status).toBe(409);
+    expect(await name.json()).toMatchObject({ field: 'username' });
   });
 });

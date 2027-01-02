@@ -479,7 +479,7 @@ export function ProfileCustomize({
           disabled={saving}
           onClick={() => void save()}
         >
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
     </ModalShell>

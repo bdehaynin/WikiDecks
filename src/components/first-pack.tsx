@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { AlertCircle } from 'lucide-react';
 
 import { ApiError, errorMessage, request } from '@/lib/api-client';
@@ -88,6 +89,8 @@ function SealedPack({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An invite opened before the pack: the account leads on to it.
+  const callbackUrl = useSearchParams()?.get('callbackUrl') ?? undefined;
 
   // The 3D pack is a large download: it starts while the visitor reads.
   useEffect(() => {
@@ -172,7 +175,10 @@ function SealedPack({
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             {error}{' '}
-            <Link href={authLandingUrl('register')} className="font-semibold underline">
+            <Link
+              href={authLandingUrl('register', callbackUrl)}
+              className="font-semibold underline"
+            >
               Create account
             </Link>
           </span>
@@ -180,7 +186,10 @@ function SealedPack({
       ) : null}
       <p className="mt-4 text-sm text-ink-muted">
         Already have an account?{' '}
-        <Link href={authLandingUrl('login')} className="text-ink-accent hover:underline">
+        <Link
+          href={authLandingUrl('login', callbackUrl)}
+          className="text-ink-accent hover:underline"
+        >
           Sign in
         </Link>
       </p>

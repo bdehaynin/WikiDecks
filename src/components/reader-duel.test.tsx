@@ -52,7 +52,7 @@ it('shows the readership only once a card is picked, and counts one pick per rou
   fireEvent.click(screen.getByRole('button', { name: 'Next round' }));
   fireEvent.click(screen.getByRole('button', { name: 'Violin' }));
   expect(screen.getByRole('status').textContent).toBe('You got 1 out of 2');
-  expect(screen.getByRole('link', { name: 'Open 10 free packs' }).getAttribute('href')).toBe(
-    '/register',
+  expect(screen.getByRole('link', { name: 'Open your first pack' }).getAttribute('href')).toBe(
+    '/first-pack',
   );
 });

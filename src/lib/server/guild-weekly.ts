@@ -65,6 +65,49 @@ export async function weeklyGuildBoard(tx: Prisma.TransactionClient = prisma, no
   };
 }
 
+/** Who brought this guild at least one point that week: the players its prize goes to. */
+export function weekScorers(
+  db: Prisma.TransactionClient,
+  guildId: string,
+  week: { start: Date; end: Date },
+) {
+  return db.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
+    SELECT a."userId" FROM guild_activities a
+    JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
+    WHERE a."guildId" = ${guildId}
+      AND a."createdAt" >= ${week.start} AND a."createdAt" < ${week.end}
+    GROUP BY a."userId" HAVING SUM(a.points) >= 1
+  `);
+}
+
+export interface WeeklyWinner {
+  guildId: string;
+  name: string;
+  place: number;
+  /** What each player who scored for the guild received. */
+  coins: number;
+}
+
+/** The guilds paid for the week before this one, best first. Empty until that week is settled. */
+export async function lastWeekWinners(now = Date.now()): Promise<WeeklyWinner[]> {
+  const previous = guildWeek(guildWeek(now).start.getTime() - 1);
+  const season = await prisma.guildSeason.findUnique({
+    where: { month: `week:${previous.key}` },
+    select: { payouts: true },
+  });
+  const payouts = (season?.payouts ?? []) as unknown as Omit<WeeklyWinner, 'name'>[];
+  if (payouts.length === 0) return [];
+  const guilds = await prisma.guild.findMany({
+    where: { id: { in: payouts.map((payout) => payout.guildId) } },
+    select: { id: true, name: true },
+  });
+  // A guild closed since then has no name left to show.
+  return payouts.flatMap(({ guildId, place, coins }) => {
+    const name = guilds.find((guild) => guild.id === guildId)?.name;
+    return name ? [{ guildId, name, place, coins }] : [];
+  });
+}
+
 /** Settles dated events, never clears counters belonging to a new week. */
 export async function settleGuildWeek(now = Date.now()) {
   const previous = guildWeek(guildWeek(now).start.getTime() - 1);
@@ -86,13 +129,7 @@ export async function settleGuildWeek(now = Date.now()) {
           const coins = WEEKLY_GUILD_REWARDS[index]!;
           // Paid to everyone who scored for this guild during the week, even
           // if they have left it since; members who scored nothing get nothing.
-          const scorers = await tx.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
-              SELECT a."userId" FROM guild_activities a
-              JOIN users u ON u.id = a."userId" AND NOT u."guildScoringDisabled"
-              WHERE a."guildId" = ${entry.guildId}
-                AND a."createdAt" >= ${previous.start} AND a."createdAt" < ${previous.end}
-              GROUP BY a."userId" HAVING SUM(a.points) >= 1
-            `);
+          const scorers = await weekScorers(tx, entry.guildId, previous);
           await tx.user.updateMany({
             where: { id: { in: scorers.map((s) => s.userId) } },
             data: {

@@ -157,6 +157,30 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByText(/balance: 500 wikicoins/i)).toBeNull();
   });
 
+  it('starts with the card asked for already picked', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        wanted={theirCard('z', 'Moon')}
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(
+      within(screen.getByRole('group', { name: 'You get' })).getByRole('button', {
+        name: 'Remove Moon',
+      }),
+    ).toBeTruthy();
+    mockedCreate.mockResolvedValue({ trade: { status: 'PENDING' } } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Send offer' }));
+    await act(async () => {});
+    expect(mockedCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ receiverCardIds: ['their-z'], senderCardIds: [] }),
+    );
+  });
+
   it('keeps search focused while debounced inventory results refresh', async () => {
     render(
       <TradeProposalModal
@@ -330,6 +354,32 @@ describe('TradeProposalModal', () => {
       }),
     );
     expect(onCreated).toHaveBeenCalledWith('PENDING');
+  });
+
+  it('compares the worth of both sides once each holds something', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: /ada lovelace/i }));
+    // One side alone is a gift, or an offer still being written.
+    expect(screen.queryByTestId('trade-value-check')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    fireEvent.click(screen.getByRole('button', { name: /grace hopper/i }));
+    const check = screen.getByTestId('trade-value-check');
+    expect(check.textContent).toContain('You get more');
+
+    fireEvent.click(screen.getByRole('tab', { name: /my cards/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add WikiCoins' }));
+    fireEvent.change(screen.getByLabelText('WikiCoins to add'), { target: { value: '500' } });
+    expect(check.textContent).toContain('You give more');
+    fireEvent.change(screen.getByLabelText('WikiCoins to add'), { target: { value: '-5' } });
+    expect(screen.queryByTestId('trade-value-check')).toBeNull();
   });
 
   it('passes on an instant answer from the partner', async () => {
@@ -572,6 +622,35 @@ describe('TradeProposalModal', () => {
     expect(mockedInventory).toHaveBeenLastCalledWith(
       'u-pal',
       expect.objectContaining({ tag: 'Wanted' }),
+    );
+  });
+
+  it('filters to duplicates on one side, to cards the player does not have on the other', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
+    expect(screen.queryByRole('option', { name: "Cards you don't have" })).toBeNull();
+    // Their own side offers what they can give without losing a card.
+    fireEvent.click(screen.getByRole('option', { name: 'Duplicates' }));
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ duplicatesOnly: true, tag: null }),
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    await act(async () => {});
+    pickMenuOption('Filter cards', "Cards you don't have");
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ missing: true, tag: null }),
     );
   });
 

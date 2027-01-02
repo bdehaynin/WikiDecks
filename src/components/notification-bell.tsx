@@ -36,6 +36,7 @@ import {
   NOTIFICATION_POLL_MS,
 } from '@/lib/notifications';
 import { errorMessage, getNotifications, type FeedNotification } from '@/lib/api-client';
+import { clearSeenNotices, showAppBadge } from '@/lib/pwa';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import {
   NOTICE_OPENED_EVENT,
@@ -54,6 +55,7 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   const pathname = usePathname();
   const { notify } = useToast();
   const [items, setItems] = useState<FeedNotification[]>([]);
+  const [answered, setAnswered] = useState(false);
   const { seen, readIds, markRead, markAllRead } = useNotificationReadState(userId);
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
@@ -108,12 +110,14 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
       if (tradeNews && !firstLoad) window.dispatchEvent(new Event(TRADE_NEWS_EVENT));
       setAtStake(result.atStake !== false);
       setItems(result.notifications);
+      setAnswered(true);
       window.dispatchEvent(new CustomEvent(NOTICES_READ_EVENT, { detail: result.notifications }));
       announceUnreadMessages(
         result.unreadConversations ??
           result.notifications.filter((item) => item.kind === 'message').length,
       );
       failingRef.current = false;
+      void clearSeenNotices();
     } catch (cause) {
       if (!failingRef.current) {
         failingRef.current = true;
@@ -141,6 +145,12 @@ export function NotificationBell({ layout = 'icon' }: { layout?: 'icon' | 'nav' 
   }, [load]);
 
   const unread = countUnread(items, seen, readIds);
+
+  // The installed app's icon carries the same number, and none once signed out.
+  useEffect(() => {
+    if (status === 'unauthenticated') showAppBadge(0);
+    else if (answered) showAppBadge(unread);
+  }, [status, answered, unread]);
 
   useEffect(() => {
     if (!open) return;

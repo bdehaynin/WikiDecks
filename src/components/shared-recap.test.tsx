@@ -54,7 +54,9 @@ describe('SharedRecap', () => {
     expect(screen.getByText('Rivers')).toBeTruthy();
     expect(screen.getByText('First card of 2026')).toBeTruthy();
     expect(screen.getByText('Best pull')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Start your own collection' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open your first pack' }).getAttribute('href')).toBe(
+      '/first-pack',
+    );
   });
 
   it('gives a visitor a small header and a word on the game, with only the stats played', () => {

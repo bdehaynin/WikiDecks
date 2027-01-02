@@ -7,6 +7,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getCurrentUserId } from '@/lib/auth/session';
 import { getPublicInventory } from '@/lib/server/trades';
 import { GET } from './route';
 
@@ -64,6 +65,20 @@ describe('GET /api/users/inventory', () => {
     });
     expect(await res.json()).toEqual(
       expect.objectContaining({ totalCount: 0, userTags: [], note: expect.any(String) }),
+    );
+  });
+
+  it('compares with the cards of the reader, never of anyone named in the address', async () => {
+    await GET(get('?userId=u-1&missing=1'));
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-1',
+      expect.not.objectContaining({ missingFrom: expect.anything() }),
+    );
+    vi.mocked(getCurrentUserId).mockResolvedValueOnce('u-me');
+    await GET(get('?userId=u-1&missing=1&missingFrom=u-other'));
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-1',
+      expect.objectContaining({ missingFrom: 'u-me' }),
     );
   });
 

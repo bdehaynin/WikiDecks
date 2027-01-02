@@ -16,6 +16,7 @@
  * piling up a second row. DMs require an ACCEPTED row in either direction.
  */
 
+import { formatCount, formatDayShort, formatNumber } from '@/lib/format';
 import { visibleText } from '@/lib/visible-text';
 
 export const FRIEND_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
@@ -27,6 +28,33 @@ export const ONLINE_WINDOW_MS = 10 * 60 * 1000;
 
 /** DMs stay readable: same ceiling as guild chat, doubled for 1:1 context. */
 export const DM_MAX_LENGTH = 1000;
+
+/** What a player and their friend have done together (`server/friend-record.ts`). */
+export interface FriendRecord {
+  since: string;
+  /** One-on-one battles the viewer won against this friend, and lost to them. */
+  wins: number;
+  losses: number;
+  groupBattles: number;
+  trades: number;
+}
+
+/** The record as short phrases, leaving out what the two have not done yet. */
+export function friendRecordPhrases(
+  record: FriendRecord,
+  friendName: string,
+  now = new Date(),
+): string[] {
+  const { wins, losses, groupBattles, trades } = record;
+  return [
+    `Friends since ${formatDayShort(record.since, now)}`,
+    ...(wins || losses
+      ? [`Battles: you ${formatNumber(wins)}, ${friendName} ${formatNumber(losses)}`]
+      : []),
+    ...(groupBattles ? [formatCount(groupBattles, 'group battle')] : []),
+    ...(trades ? [formatCount(trades, 'trade')] : []),
+  ];
+}
 
 /** A stored friendship row, either direction. */
 export interface FriendshipRow {

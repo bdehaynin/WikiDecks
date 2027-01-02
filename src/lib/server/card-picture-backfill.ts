@@ -7,14 +7,53 @@ import { getFilePageCategoriesBatch, getWikidataArtwork } from '@/lib/wikipedia'
 /** Cards per batch: one Wikidata request and one Commons screening request. */
 export const CARD_PICTURE_BATCH_SIZE = 50;
 
-interface CandidateRow {
+export interface ScreenedCardRow {
   id: string;
   wikiTitle: string;
-  wikibaseItem: string;
   snippet: string;
   extract: string;
   categories: string[];
   isSensitive: boolean;
+}
+
+interface CandidateRow extends ScreenedCardRow {
+  wikibaseItem: string;
+}
+
+interface CardPicture {
+  url: string;
+  fileName: string;
+}
+
+/**
+ * Puts new pictures through the same file-category screening as an imported one: withheld
+ * pictures are dropped, a card that screens as sensitive is blurred, and a blurred card stays
+ * blurred.
+ */
+export async function screenCardPictures<Row extends ScreenedCardRow>(
+  withPicture: ReadonlyArray<{ row: Row; picture: CardPicture }>,
+  fileCategories: typeof getFilePageCategoriesBatch,
+): Promise<Array<{ row: Row; url: string; sensitive: boolean }>> {
+  const categories = await fileCategories(withPicture.map(({ picture }) => picture.fileName));
+  return withPicture
+    .filter(
+      ({ picture }) =>
+        isArticleImage(picture.fileName) && !showsUndressedMinor(categories.get(picture.fileName)),
+    )
+    .map(({ row, picture }) => ({
+      row,
+      url: picture.url,
+      sensitive:
+        row.isSensitive ||
+        isSensitiveArticle({
+          wikiTitle: row.wikiTitle,
+          description: row.snippet,
+          extract: row.extract,
+          categories: row.categories,
+          fileCategories: categories.get(picture.fileName) ?? [],
+          fileName: picture.fileName,
+        }),
+    }));
 }
 
 export interface CardPictureBackfillOptions {
@@ -63,26 +102,7 @@ export async function backfillCardPictures(
       return picture ? [{ row, picture }] : [];
     });
     if (withPicture.length > 0) {
-      const categories = await fileCategories(withPicture.map(({ picture }) => picture.fileName));
-      const allowed = withPicture.filter(
-        ({ picture }) =>
-          isArticleImage(picture.fileName) &&
-          !showsUndressedMinor(categories.get(picture.fileName)),
-      );
-      const updates = allowed.map(({ row, picture }) => ({
-        id: row.id,
-        url: picture.url,
-        sensitive:
-          row.isSensitive ||
-          isSensitiveArticle({
-            wikiTitle: row.wikiTitle,
-            description: row.snippet,
-            extract: row.extract,
-            categories: row.categories,
-            fileCategories: categories.get(picture.fileName) ?? [],
-            fileName: picture.fileName,
-          }),
-      }));
+      const updates = await screenCardPictures(withPicture, fileCategories);
       if (!options.dryRun) {
         const result = await client.query(
           `UPDATE cards SET "imageUrl" = batch.url, "isSensitive" = batch.sensitive
@@ -90,7 +110,7 @@ export async function backfillCardPictures(
             WHERE cards.id = batch.id AND cards."customImageUrl" IS NULL
               AND (cards."imageUrl" IS NULL OR cards."imageUrl" LIKE $4)`,
           [
-            updates.map((update) => update.id),
+            updates.map((update) => update.row.id),
             updates.map((update) => update.url),
             updates.map((update) => update.sensitive),
             `${CARD_MAP_PATH}%`,

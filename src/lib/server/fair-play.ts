@@ -41,15 +41,16 @@ async function lockPlayers(tx: Pick<Tx, '$queryRaw'>, ids: readonly string[]): P
   `);
 }
 
-/** The cards and coins each side of a stored trade puts in. */
+/**
+ * The cards and coins each side of a stored trade puts in. Read from the articles: a copy
+ * recycled since would take its slot with it, and the day's gifts would come out wrong.
+ */
 export const TRADE_STAKES_SELECT = {
   senderId: true,
   receiverId: true,
   senderCoins: true,
   receiverCoins: true,
-  offeredCards: {
-    select: { side: true, userCard: { select: { card: { select: { id: true, rarity: true } } } } },
-  },
+  articles: { select: { side: true, card: { select: { id: true, rarity: true } } } },
 } satisfies Prisma.TradeSelect;
 
 type StoredTrade = Prisma.TradeGetPayload<{ select: typeof TRADE_STAKES_SELECT }>;
@@ -60,9 +61,9 @@ export function giftOfTrade(
 ): { giverId: string; receiverId: string; value: number } | null {
   const stake = (side: 'SENDER' | 'RECEIVER', coins: number): TradeStake => ({
     coins,
-    cards: trade.offeredCards
+    cards: trade.articles
       .filter((slot) => (slot.side === 'RECEIVER') === (side === 'RECEIVER'))
-      .map(({ userCard: { card } }) => ({ id: card.id, rarity: card.rarity as RarityTier })),
+      .map(({ card }) => ({ id: card.id, rarity: card.rarity as RarityTier })),
   });
   const gift = giftInTrade(
     stake('SENDER', trade.senderCoins),
