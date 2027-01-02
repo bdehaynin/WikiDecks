@@ -101,3 +101,16 @@ it('posts the card in the guild chat, unless the player is alone there', async (
   await waitFor(() => expect((row as HTMLButtonElement).disabled).toBe(true));
   expect(row.textContent).toContain('Sent');
 });
+
+it('copies the link of a lot, for a friend who is not on the site', async () => {
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  render(<ShowToFriend card={CARD} lotId="cmlot000000000000000001" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show a friend' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Share link' }));
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('Link copied.', 'success'));
+  expect(writeText).toHaveBeenCalledWith(
+    `${window.location.origin}/auctions?lot=cmlot000000000000000001`,
+  );
+  vi.unstubAllGlobals();
+});

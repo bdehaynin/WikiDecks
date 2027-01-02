@@ -4,17 +4,19 @@
  * components/show-to-friend.tsx
  * ---------------------------------------------------------------------------
  * "Show a friend" in the card window and on a lot: each friend picked gets it as a message,
- * and the player's guild can get it in its chat.
+ * and the player's guild can get it in its chat. A lot can also leave the site as a link; a card
+ * has its own Share button.
  */
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Share2 } from 'lucide-react';
 
 import { errorMessage, sendDirectMessage } from '@/lib/api-client';
 import { lotMessage } from '@/lib/chat-card';
-import { buildCardShareUrl } from '@/lib/share';
+import { auctionLotPath } from '@/lib/sale-notice';
+import { buildCardShareUrl, shareLink } from '@/lib/share';
 
 import { useToast } from './toast-provider';
 
@@ -61,6 +63,16 @@ export function ShowToFriend({
     }
   }
 
+  async function shareLot(id: string) {
+    const outcome = await shareLink({
+      title: card.displayTitle,
+      text: `${card.displayTitle} is up for auction on WikiDecks`,
+      url: `${window.location.origin}${auctionLotPath(id)}`,
+    });
+    if (outcome === 'copied') notify('Link copied.', 'success');
+    else if (outcome === 'failed') notify('Could not copy the link.', 'error');
+  }
+
   return (
     <>
       <button type="button" onClick={() => setPicking(true)} className={className}>
@@ -76,12 +88,24 @@ export function ShowToFriend({
               onClose={() => setPicking(false)}
               onPick={(friend) => void show(friend)}
               above={
-                <GuildChatRow
-                  content={message()}
-                  sentLabel="Sent"
-                  sent={guildTold}
-                  onSent={setGuildTold}
-                />
+                <>
+                  <GuildChatRow
+                    content={message()}
+                    sentLabel="Sent"
+                    sent={guildTold}
+                    onSent={setGuildTold}
+                  />
+                  {lotId ? (
+                    <button
+                      type="button"
+                      onClick={() => void shareLot(lotId)}
+                      className="btn-ghost w-full shrink-0 !justify-start"
+                    >
+                      <Share2 className="h-4 w-4 shrink-0" aria-hidden />
+                      Share link
+                    </button>
+                  ) : null}
+                </>
               }
               // The card window can itself sit above other windows.
               className="z-[80]"
