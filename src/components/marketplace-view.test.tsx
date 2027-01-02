@@ -592,8 +592,6 @@ describe('Auction tiles and auction page', () => {
     render(<MarketplaceView />);
     const tile = await screen.findByRole('button', { name: /albert einstein/i });
     expect(screen.getByText('Starting at')).toBeTruthy();
-    // Owner's choice: cards stay still under the mouse in the Auction House.
-    expect(tile.className).not.toContain('hover:-translate-y');
     expect(screen.getByText(/^by\b/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /bid|buy|cancel/i })).toBeNull();
 
@@ -638,7 +636,10 @@ describe('Auction tiles and auction page', () => {
     expect(screen.queryByRole('button', { name: /buy now/i })).toBeNull();
     expect(screen.queryByText(/escrow/i)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /view details for albert einstein/i }));
+    // Owner's choice: the card on the bid screen stays still under the mouse.
+    const card = screen.getByRole('button', { name: /view details for albert einstein/i });
+    expect(card.className).not.toContain('hover:-translate-y');
+    fireEvent.click(card);
     expect(await screen.findByRole('dialog', { name: 'Details: Albert Einstein' })).toBeTruthy();
   });
 
