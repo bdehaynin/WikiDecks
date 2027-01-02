@@ -76,6 +76,8 @@ describe.skipIf(!process.env.AUCTIONS_TEST_DATABASE_URL)('auctions with real Pos
   });
 
   beforeEach(async () => {
+    // A lot outlives its copy, so it has to go by itself.
+    await prisma.auction.deleteMany({ where: { cardId } });
     await prisma.userCard.deleteMany({ where: { cardId } });
     await prisma.user.updateMany({
       where: { id: { in: Object.values(ids) } },
