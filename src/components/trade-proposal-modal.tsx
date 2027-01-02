@@ -190,6 +190,7 @@ export function TradeProposalModal({
   counter,
   wanted,
   fromWishlist = false,
+  firstSide = 'mine',
   above = false,
 }: {
   receiverId: string;
@@ -200,8 +201,10 @@ export function TradeProposalModal({
   counter?: CounterPrefill;
   /** The partner's card this offer is for, picked before the window opened. */
   wanted?: PublicInventoryCard;
-  /** Open on the cards they wish for. */
+  /** Open on the cards the other one wishes for. */
   fromWishlist?: boolean;
+  /** Whose cards show first. */
+  firstSide?: 'mine' | 'theirs';
   /** Opened from a card's window, which stays behind it. */
   above?: boolean;
 }) {
@@ -218,7 +221,7 @@ export function TradeProposalModal({
   const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(
     () => new Map(wanted ? [[wanted.userCardId, toEntry(wanted, null)]] : []),
   );
-  const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
+  const [tab, setTab] = useState<'mine' | 'theirs'>(firstSide);
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);

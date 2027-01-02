@@ -28,6 +28,7 @@ import type { BadgeInfo, PinnedBadge, ProfileCustomization } from './profile-cus
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { WeeklyQuestBoard } from './server/weekly-quests';
+import type { TradeMatch } from '@/lib/server/trade-matches';
 import type { FeedItem } from './server/friends-feed';
 import type { LinkedCards } from './server/linked-cards';
 import type { ShowcaseLayoutId } from './showcase-layouts';
@@ -2814,11 +2815,14 @@ export interface TradeView {
   offeredCards: TradeCardView[];
 }
 
+export type { TradeMatch };
 export interface TradeBuckets {
   incoming: TradeView[];
   outgoing: TradeView[];
   history: TradeView[];
   historyHasMore?: boolean;
+  /** Friends a trade would suit. */
+  matches?: TradeMatch[];
 }
 
 export interface PublicInventoryCard extends TradeCardView {
