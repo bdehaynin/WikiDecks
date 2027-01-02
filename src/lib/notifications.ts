@@ -124,6 +124,7 @@ export const KIND_LABEL: Record<string, string> = {
 
   guild_invite: 'Guild invite',
   guild_gift: 'Guild gift',
+  guild_ask: 'Guild request',
   pro_gift: 'Gift',
   wishlist: 'Wishlist',
   sale: 'Sold',

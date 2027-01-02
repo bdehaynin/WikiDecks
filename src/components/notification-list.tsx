@@ -59,6 +59,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
 
   guild_invite: Users,
   guild_gift: Heart,
+  guild_ask: Users,
   pro_gift: Gift,
   wishlist: Heart,
   sale: Coins,

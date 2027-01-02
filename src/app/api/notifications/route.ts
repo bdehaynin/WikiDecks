@@ -27,6 +27,7 @@ import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import { readTurnStates } from '@/lib/server/battle-turns';
 import { recentBravos } from '@/lib/server/friends-feed';
 import { friendsFinds } from '@/lib/server/friends-have';
+import { guildAsks } from '@/lib/server/guild-asks';
 import { markSeen } from '@/lib/server/presence';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { withRelated } from '@/lib/server/with-related';
@@ -90,6 +91,7 @@ export interface NotificationItem {
     | 'battle_over'
     | 'guild_invite'
     | 'guild_gift'
+    | 'guild_ask'
     | 'pro_gift'
     | 'achievement_ready'
     | 'message';
@@ -167,6 +169,7 @@ async function readFeed(userId: string, request: Request) {
     acceptedRequests,
     bravos,
     finds,
+    asks,
     stake,
   ] = await Promise.all([
     prisma.bid.findMany({
@@ -394,6 +397,7 @@ async function readFeed(userId: string, request: Request) {
     }),
     recentBravos(userId, new Date(Date.now() - WEEK_MS)),
     friendsFinds(userId, new Date(Date.now() - WEEK_MS)),
+    guildAsks(userId, new Date(Date.now() - WEEK_MS)),
     // A lot not closed yet or a bid on one: the bell then asks more often on the auction pages.
     prisma.$queryRaw<Array<{ atStake: boolean; due: boolean }>>`
         SELECT EXISTS (
@@ -713,6 +717,25 @@ async function readFeed(userId: string, request: Request) {
         count === 1
           ? catalogCardHref({ id: latest.cardId, displayTitle: latest.title })
           : '/collection/wishlist?show=friends',
+      createdAt: latest.at.toISOString(),
+    });
+  }
+
+  // And one for the cards guildmates ask for that the player has to spare.
+  if (asks) {
+    const { count, latest } = asks;
+    notifications.push({
+      id: 'guild-asks',
+      kind: 'guild_ask',
+      title:
+        count === 1
+          ? `${latest.username} asks for ${latest.title}`
+          : `Guildmates ask for ${count} cards you have`,
+      detail:
+        count === 1
+          ? 'You have a spare to gift.'
+          : `The latest is ${latest.title}, for ${latest.username}.`,
+      href: '/guilds?show=requests',
       createdAt: latest.at.toISOString(),
     });
   }

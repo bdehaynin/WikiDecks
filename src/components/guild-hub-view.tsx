@@ -1,9 +1,18 @@
 'use client';
 
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   ArrowUpDown,
@@ -88,6 +97,21 @@ function memberStats(m: MyGuild['roster'][number]): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** Brings the card requests into view for a player who comes from the notice about them. */
+function ShowRequests({
+  section,
+  ready,
+}: {
+  section: RefObject<HTMLElement | null>;
+  ready: boolean;
+}) {
+  const asked = useSearchParams()?.get('show') === 'requests';
+  useEffect(() => {
+    if (asked && ready) section.current?.scrollIntoView?.({ block: 'start' });
+  }, [asked, ready, section]);
+  return null;
 }
 
 /** A leader's action on a member, waiting for a yes in the WikiDecks dialog. */
@@ -399,6 +423,7 @@ export function GuildHubDashboard({
   const [asked, setAsked] = useState<string[]>([]);
   const { notify } = useToast();
   const leaving = useRef(false);
+  const requestsRef = useRef<HTMLElement>(null);
   const load = useCallback(async () => {
     try {
       const next = await getGuildHome();
@@ -694,7 +719,14 @@ export function GuildHubDashboard({
               </p>
             ) : null}
           </section>
-          <section className="panel space-y-3 p-5" aria-label="Card requests">
+          <section
+            ref={requestsRef}
+            className="panel scroll-mt-20 space-y-3 p-5"
+            aria-label="Card requests"
+          >
+            <Suspense fallback={null}>
+              <ShowRequests section={requestsRef} ready={Boolean(home)} />
+            </Suspense>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-ink">Card requests</h3>
               {/* One request at a time: a second one takes the place of the first. */}

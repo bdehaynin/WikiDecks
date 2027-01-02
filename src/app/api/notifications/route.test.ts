@@ -12,12 +12,14 @@ import { prisma } from '@/lib/prisma';
 import { readTurnStates } from '@/lib/server/battle-turns';
 import { recentBravos } from '@/lib/server/friends-feed';
 import { friendsFinds } from '@/lib/server/friends-have';
+import { guildAsks } from '@/lib/server/guild-asks';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import type { TurnState } from '@/lib/wiki-battle';
 import { GET } from './route';
 
 vi.mock('@/lib/server/friends-feed', () => ({ recentBravos: vi.fn(async () => null) }));
 vi.mock('@/lib/server/friends-have', () => ({ friendsFinds: vi.fn(async () => null) }));
+vi.mock('@/lib/server/guild-asks', () => ({ guildAsks: vi.fn(async () => null) }));
 vi.mock('@/lib/server/presence', () => ({ markSeen: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => new Map()) }));
 vi.mock('@/lib/server/auctions', () => ({ settleOwnDueAuctions: vi.fn(async () => 1) }));
@@ -156,6 +158,25 @@ describe('GET /api/notifications', () => {
       title: 'Friends have 3 cards you want',
       detail: 'The latest is Saturn, from Mira.',
       href: '/collection/wishlist?show=friends',
+    });
+  });
+
+  it('tells in one line which cards guildmates ask for', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    const latest = { title: 'Saturn', username: 'Mira', at: new Date() };
+    const lineFor = async (count: number) => {
+      vi.mocked(guildAsks).mockResolvedValueOnce({ count, latest });
+      return (await (await GET(asked())).json()).notifications[0];
+    };
+    expect(await lineFor(1)).toMatchObject({
+      kind: 'guild_ask',
+      title: 'Mira asks for Saturn',
+      detail: 'You have a spare to gift.',
+      href: '/guilds?show=requests',
+    });
+    expect(await lineFor(2)).toMatchObject({
+      title: 'Guildmates ask for 2 cards you have',
+      detail: 'The latest is Saturn, for Mira.',
     });
   });
 

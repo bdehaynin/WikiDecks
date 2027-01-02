@@ -2040,6 +2040,7 @@ export interface FeedNotification {
     | 'battle_over'
     | 'guild_invite'
     | 'guild_gift'
+    | 'guild_ask'
     | 'pro_gift'
     | 'achievement_ready'
     | 'message';
