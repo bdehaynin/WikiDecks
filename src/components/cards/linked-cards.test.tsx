@@ -31,7 +31,7 @@ describe('LinkedCardsSection', () => {
     expect(screen.queryByText('Nepal')).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     // Tall enough for a thumb: it was one thin line of text.
-    expect(toggle.parentElement?.className).toContain('min-h-12');
+    expect(toggle.className).toContain('min-h-11');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Nepal')).toBeTruthy();

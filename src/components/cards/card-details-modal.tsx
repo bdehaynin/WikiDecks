@@ -838,7 +838,6 @@ export function CardDetailsModal({
                     </dl>
                     {findOnMarket}
                   </div>
-                  <LinkedCardsSection cardId={card.id} />
                   {tagCopyId ? (
                     <section aria-label="Card tags" className="space-y-2">
                       <label
@@ -990,7 +989,7 @@ export function CardDetailsModal({
                         type="button"
                         onClick={onListOnMarket}
                         disabled={listed}
-                        className="btn-primary w-full"
+                        className="btn-primary self-center"
                       >
                         <Gavel className="h-4 w-4" aria-hidden />
                         {listed ? 'Listed at auction' : 'Sell at auction'}
@@ -1053,6 +1052,7 @@ export function CardDetailsModal({
                         />
                       ) : null}
                     </div>
+                    <LinkedCardsSection cardId={card.id} />
                     <p>
                       {attributionText()}{' '}
                       {reportHref ? (

@@ -11,7 +11,7 @@
  * dozen chips, which buried the rest of the inspector on a phone.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, ChevronDown, Network } from 'lucide-react';
 
@@ -24,6 +24,7 @@ import { LinkedCardsHelp } from './linked-cards-help';
 
 export function LinkedCardsSection({ cardId }: { cardId: string }) {
   const [open, setOpen] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
   /** The card whose whole list was asked for: another card starts short again. */
   const [allOf, setAllOf] = useState<string | null>(null);
   const [state, setState] = useState<{
@@ -44,6 +45,11 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
     };
   }, [cardId]);
 
+  // The row sits at the bottom of the window, so its list would open out of sight.
+  useEffect(() => {
+    if (open) list.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [open]);
+
   const current = state?.cardId === cardId ? state : null;
   // Quiet on failure or when nothing links: this is a bonus, not a core panel.
   if (current?.failed || current?.data?.total === 0) return null;
@@ -53,41 +59,38 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
   const more = data && shown ? data.cards.length - shown.length : 0;
 
   return (
-    <section aria-label="Linked cards">
-      {/* The toggle covers the row, under the "?": a button cannot hold another one. */}
-      <div className="group relative flex min-h-12 w-full items-center gap-2 rounded-xl bg-surface-sunken px-3.5 py-2 text-sm font-semibold text-ink-body ring-1 ring-surface-border">
+    <section aria-label="Linked cards" className="py-1">
+      {/* The "?" stays outside: in the middle of so small a button, it would take its taps. */}
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
           disabled={!data}
           aria-expanded={open}
           aria-controls={`linked-cards-${cardId}`}
-          aria-labelledby={`linked-title-${cardId} linked-count-${cardId}`}
-          className="absolute inset-0 rounded-xl disabled:cursor-default"
-        />
-        <Network className="pointer-events-none relative h-4 w-4 shrink-0" aria-hidden />
-        <span
-          id={`linked-title-${cardId}`}
-          className="pointer-events-none relative transition-colors group-hover:text-ink"
+          className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl bg-surface-sunken px-2.5 py-1.5 text-left text-sm font-semibold text-ink-body ring-1 ring-surface-border transition-colors hover:text-ink disabled:cursor-default md:min-h-9"
         >
-          Linked cards
-        </span>
+          <Network className="h-4 w-4 shrink-0" aria-hidden />
+          Linked cards{' '}
+          <span className="font-normal text-ink-muted">
+            {data ? `· you own ${data.owned} of ${data.total}` : '…'}
+          </span>
+          {data ? (
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+              aria-hidden
+            />
+          ) : null}
+        </button>
         <LinkedCardsHelp />
-        <span
-          id={`linked-count-${cardId}`}
-          className="pointer-events-none relative font-normal text-ink-muted"
-        >
-          {data ? `· you own ${data.owned} of ${data.total}` : '…'}
-        </span>
-        {data ? (
-          <ChevronDown
-            className={`pointer-events-none relative ml-auto h-5 w-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
-            aria-hidden
-          />
-        ) : null}
       </div>
       {open && data ? (
-        <div id={`linked-cards-${cardId}`} className="mt-3 space-y-2">
+        <div
+          ref={list}
+          id={`linked-cards-${cardId}`}
+          // Room for the Sell and Discard bar that covers the window's bottom on phones.
+          className="mt-3 scroll-mb-4 space-y-2 max-md:scroll-mb-24"
+        >
           <ul className="flex flex-wrap gap-1.5">
             {shown?.map((linked) => (
               <li key={linked.id}>
