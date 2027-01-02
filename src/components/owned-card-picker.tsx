@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowUpDown, Check, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { getCollection, errorMessage, type CollectionCard } from '@/lib/api-client';
+import { withNextPage } from '@/lib/next-page';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useSearchSort } from '@/lib/use-search-sort';
@@ -206,7 +207,7 @@ export function OwnedCardPicker({
         for (const card of result.cards) if (offered(card)) tiles.add(card.id);
         if (!stacked || tiles.size - before >= MIN_NEW_TILES) break;
       }
-      setCards((current) => [...current, ...added]);
+      setCards((current) => withNextPage(current, added, (card) => card.userCardId));
       setOffset(offset + added.length);
       setHasMore(more);
     } catch (cause) {

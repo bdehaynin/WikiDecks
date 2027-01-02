@@ -421,6 +421,8 @@ One line each, newest last.
   overnight was missing for a player who opened any other page. The bell closes the player's own (`readFeed`, `due`): do the same for any new timed thing.
 - 2027-01-02: React does not hear a tap made before its code runs, 2 to 5 s on a slow phone: "Open my pack" did nothing. Such taps
   are kept and given again (`early-taps.ts`). Test a page's main button the moment it shows, on a slowed phone, not after the load ends.
+- 2027-01-02: two PRs each gave a neighbour `key={view.index}`; merged, React left each question's answers on the page above the
+  next ones, and the tests only printed a warning. `vitest.setup.ts` fails on it now. After combining PRs, play the screens both touch.
 - 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
   check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
 - 2027-01-02: Trade up read the whole collection again after every trade: 20 MB at 20,000 cards, and every test account was

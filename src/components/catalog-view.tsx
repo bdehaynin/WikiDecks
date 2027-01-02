@@ -53,6 +53,7 @@ import {
   DEFAULT_CATALOG_STATE,
   type CatalogUrlState,
 } from '@/lib/catalog-url-state';
+import { withNextPage } from '@/lib/next-page';
 import { IndexedCatalogView } from './indexed-catalog-view';
 import { useEarlyTyping } from './use-early-typing';
 import { useKeptPlace } from './use-kept-place';
@@ -195,7 +196,9 @@ export function CatalogView({
         if (id !== requestId.current) return;
         // Drawing 60 cards at once held up the letters being typed on slow phones.
         startTransition(() => {
-          setCards((prev) => (append ? [...prev, ...result.cards] : result.cards));
+          setCards((prev) =>
+            append ? withNextPage(prev, result.cards, (card) => card.id) : result.cards,
+          );
           setCountByRarity(result.countByRarity);
           setTotalCount(result.totalCount);
           setTotalCapped(Boolean(result.totalCountCapped));

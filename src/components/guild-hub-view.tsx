@@ -50,6 +50,7 @@ import { useSearchSort } from '@/lib/use-search-sort';
 import { SALE_POINTS_DAILY_LIMIT } from '@/lib/fair-play';
 import { WEEKLY_REWARD_MIN_PLAYERS } from '@/lib/guilds';
 import { isRunByGame } from '@/lib/house';
+import { withNextPage } from '@/lib/next-page';
 import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
@@ -1228,7 +1229,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
         offset: cards.length,
       });
       if (generation !== catalogGeneration.current) return;
-      setCards((previous) => [...previous, ...next.cards]);
+      setCards((previous) => withNextPage(previous, next.cards, (card) => card.id));
       setTotalCount(next.totalCount);
       setTotalCapped(Boolean(next.totalCountCapped));
     } catch (e) {
