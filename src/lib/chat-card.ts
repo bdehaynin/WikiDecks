@@ -135,7 +135,11 @@ export function chatPreview(content: string, host: string): string {
     const invite = partyInviteIn(content, host);
     if (invite) return invite.text || 'Group battle invitation';
     const lot = lotIn(content, host);
-    return lot ? lot.text || 'Showed an auction' : content;
+    if (lot) return lot.text || 'Showed an auction';
+    const article = articleIn(content);
+    return article
+      ? content.replace(article.link, () => '').trim() || article.titles.at(-1)!
+      : content.replace(/https?:\/\//gi, '');
   }
   return textBesideCard(content, shown.cardId) || 'Showed a card';
 }

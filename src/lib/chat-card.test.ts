@@ -78,6 +78,8 @@ describe('the words around a card', () => {
 
   it('reads as words in the list of conversations', () => {
     expect(chatPreview(LINK, HOST)).toBe('Showed a card');
+    expect(chatPreview('https://en.wikipedia.org/wiki/Blue_whale', HOST)).toBe('Blue whale');
+    expect(chatPreview('Big! https://en.wikipedia.org/wiki/Blue_whale', HOST)).toBe('Big!');
     expect(chatPreview(`My best one ${LINK}`, HOST)).toBe('My best one');
     expect(chatPreview('Hi', HOST)).toBe('Hi');
   });
