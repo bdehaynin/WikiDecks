@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 // Only what the shop, the opening and the cron touch. A read of anything
 // else (such as the old build check) fails the test.
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $queryRaw: mocks.query,

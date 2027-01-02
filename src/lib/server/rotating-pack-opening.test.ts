@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   debited: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: mocks.transaction,
