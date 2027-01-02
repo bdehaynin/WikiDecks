@@ -46,7 +46,26 @@ describe('withTurnstileStepUp', () => {
 });
 
 describe('request', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('gives up on a read nobody answers, but not on an action', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+    const read = request('/api/x').catch((error: unknown) => error);
+    const settled = vi.fn();
+    void request('/api/x', { method: 'POST' }).then(settled, settled);
+    await vi.advanceTimersByTimeAsync(25_000);
+    const error = await read;
+    expect(error).toMatchObject({ status: 0 });
+    expect((error as Error).message).toMatch(/taking too long/);
+    expect(settled).not.toHaveBeenCalled();
+  });
 
   it('keeps the words of the server and never shows a status code or a parser error', async () => {
     vi.stubGlobal(
