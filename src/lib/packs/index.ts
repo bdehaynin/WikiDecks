@@ -158,6 +158,12 @@ export const STANDARD_BOOSTER_CARD_COUNT = 5;
 export const STANDARD_BOOSTER_GUARANTEED_MINIMUM: RarityTier = 'PC';
 
 /**
+ * Floor of a player's very first free pack, opened before or after signing up (owner's decision,
+ * 2027-01-02): six first packs in ten held nothing above Uncommon. Once per account.
+ */
+export const FIRST_PACK_GUARANTEED_MINIMUM: RarityTier = 'SUPER_RARE';
+
+/**
  * The standard-booster definition. Deliberately *not* a member of `PACKS`: it
  * costs nothing and is never sold, so the store UI (which lists `PACKS`)
  * cannot offer it and the purchase route (which looks packs up in

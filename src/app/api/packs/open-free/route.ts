@@ -14,7 +14,7 @@
  * Body: optional `{ "turnstileToken": "…" }`. A shared per-user limiter
  * allows normal play and requests a Turnstile step-up only after a burst.
  * Each opening mints 5 cards on the configured rarity rates with a guaranteed
- * Uncommon-or-better floor.
+ * Uncommon-or-better floor; an account's very first pack has a Super Rare-or-better floor.
  *
  * The path keeps its legacy name (`open-free`) for API stability; the
  * display name is Standard Booster everywhere players read it.
@@ -32,6 +32,7 @@ import { markFirstPulls, planPackCopies } from '@/lib/server/pack-copies';
 import { flagDiscoveries } from '@/lib/server/pull-discoveries';
 import { computeBoosters } from '@/lib/boosters';
 import { COUNT_OPENED_PACK, packsUntilUnlock } from '@/lib/pack-unlock';
+import { FIRST_PACK_GUARANTEED_MINIMUM } from '@/lib/packs';
 import { limitsForUser } from '@/lib/pro';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { openStandardBooster } from '@/lib/server/pack-opener';
@@ -93,7 +94,11 @@ export const POST = timedRoute('pack.open-free', async (request, timer) => {
   timer.mark('guard');
 
   // Draw first (read-only), then spend + grant atomically.
-  const opening = await openStandardBooster(randomUUID());
+  // Two first openings at once cannot both win: the spend below lets one through.
+  const opening = await openStandardBooster(
+    randomUUID(),
+    holder.packsOpened === 0 ? FIRST_PACK_GUARANTEED_MINIMUM : undefined,
+  );
   if (opening.source !== 'database' || opening.cards.length === 0) {
     return fail('No cards are available right now. Nothing was spent. Try again in a moment.', 503);
   }

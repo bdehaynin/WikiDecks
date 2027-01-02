@@ -53,6 +53,7 @@ describe('openGuestPack', () => {
     });
     const opened = await openGuestPack('link:rarran', NOW);
     expect(isGuestPackToken(opened?.token)).toBe(true);
+    expect(mock.open).toHaveBeenCalledWith(expect.any(String), 'SUPER_RARE');
     const { data } = mock.create.mock.calls[0]![0] as { data: Record<string, unknown> };
     expect(data).toEqual({
       tokenHash: hashGuestPackToken(opened!.token),

@@ -39,6 +39,26 @@ beforeEach(() => {
   });
 });
 
+describe('the very first pack', () => {
+  it.each([
+    [0, 'SUPER_RARE'],
+    [1, undefined],
+    [3, undefined],
+  ])('after %i opened packs asks for a floor of %s', async (packsOpened, floor) => {
+    mock.user.mockResolvedValue({
+      freeBoosters: 5,
+      lastPackRefillAt: new Date(),
+      packsOpened,
+      subscriptionTier: 'FREE',
+      subscriptionExpiresAt: null,
+    });
+    mock.guard.mockResolvedValue({ allowed: true });
+    mock.open.mockResolvedValue({ source: 'database', cards: [], variants: [] });
+    expect((await POST(request())).status).toBe(503);
+    expect(mock.open).toHaveBeenCalledWith(expect.any(String), floor);
+  });
+});
+
 describe('POST /api/packs/open-free bot gating', () => {
   it.each([
     [428, 'TURNSTILE_REQUIRED'],
