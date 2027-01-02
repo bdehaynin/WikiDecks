@@ -2022,6 +2022,7 @@ export interface FeedNotification {
     | 'outbid'
     | 'friend_request'
     | 'friend_accepted'
+    | 'bravo'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'

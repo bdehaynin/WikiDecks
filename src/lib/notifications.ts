@@ -117,6 +117,7 @@ export const KIND_LABEL: Record<string, string> = {
   outbid: 'Outbid',
   friend_request: 'Friend request',
   friend_accepted: 'New friend',
+  bravo: 'Bravo',
   trade_offer: 'Trade offer',
   trade_answer: 'Trade',
   duel_challenge: 'Challenge',

@@ -297,3 +297,45 @@ export async function cheerFeedEvent(userId: string, eventKey: unknown, now = Da
   const cheers = await prisma.feedCheer.count({ where: { eventKey: key } });
   return { eventKey: key, cheers, cheered: true };
 }
+
+export interface RecentBravos {
+  /** Who sent them, the latest first. */
+  names: string[];
+  /** What the latest one was for: a card, an achievement or a win. */
+  latest: { subject: string | null; kind: FeedKind; at: Date };
+}
+
+/** The bravos a player received since `since`, for one line in the bell. */
+export async function recentBravos(ownerId: string, since: Date): Promise<RecentBravos | null> {
+  const rows = await prisma.$queryRaw<Array<{ username: string; eventKey: string; at: Date }>>`
+    SELECT u."username", f."eventKey", f."createdAt" AS "at"
+    FROM "feed_cheers" f JOIN "users" u ON u."id" = f."userId"
+    WHERE f."ownerId" = ${ownerId} AND f."createdAt" > ${since}
+    ORDER BY f."createdAt" DESC LIMIT 50
+  `;
+  const newest = rows[0];
+  const moment = parseFeedEventKey(newest?.eventKey);
+  if (!newest || !moment) return null;
+  return {
+    names: [...new Set(rows.map((row) => row.username))],
+    latest: { kind: moment.kind, subject: await subjectOf(moment), at: newest.at },
+  };
+}
+
+/** The card pulled or the achievement unlocked; null for a win, or when it is gone. */
+async function subjectOf({ kind, id }: { kind: FeedKind; id: string }): Promise<string | null> {
+  if (kind === 'win') return null;
+  if (kind === 'achievement') {
+    const row = await prisma.userAchievement.findUnique({
+      where: { id },
+      select: { achievement: { select: { name: true } } },
+    });
+    return row?.achievement?.name ?? null;
+  }
+  const card = { select: { displayTitle: true } } as const;
+  const [bought, free] = await Promise.all([
+    prisma.packPurchaseCard.findUnique({ where: { id }, select: { card } }),
+    prisma.userCard.findUnique({ where: { id }, select: { card } }),
+  ]);
+  return (bought ?? free)?.card?.displayTitle ?? null;
+}

@@ -10,10 +10,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { readTurnStates } from '@/lib/server/battle-turns';
+import { recentBravos } from '@/lib/server/friends-feed';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import type { TurnState } from '@/lib/wiki-battle';
 import { GET } from './route';
 
+vi.mock('@/lib/server/friends-feed', () => ({ recentBravos: vi.fn(async () => null) }));
 vi.mock('@/lib/server/presence', () => ({ markSeen: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => new Map()) }));
 vi.mock('@/lib/server/auctions', () => ({ settleOwnDueAuctions: vi.fn(async () => 1) }));
@@ -109,6 +111,30 @@ describe('GET /api/notifications', () => {
     const res = await GET(asked());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ notifications: [], atStake: true });
+  });
+
+  it.each([
+    [['Mira'], 'Mira said bravo'],
+    [['Mira', 'Tomas'], 'Mira and Tomas said bravo'],
+    [['Mira', 'Tomas', 'Lena'], 'Mira and 2 others said bravo'],
+  ])('tells in one line who said bravo: %j', async (names, title) => {
+    mockedUserId.mockResolvedValue('u1');
+    const at = new Date('2026-10-08T12:00:00Z');
+    vi.mocked(recentBravos).mockResolvedValueOnce({
+      names,
+      latest: { kind: 'pull', subject: 'Meryl Streep', at },
+    });
+    const body = await (await GET(asked())).json();
+    expect(body.notifications).toEqual([
+      {
+        id: 'bravo',
+        kind: 'bravo',
+        title,
+        detail: 'For pulling Meryl Streep.',
+        href: '/friends',
+        createdAt: at.toISOString(),
+      },
+    ]);
   });
 
   it('closes nothing while nothing ran out', async () => {

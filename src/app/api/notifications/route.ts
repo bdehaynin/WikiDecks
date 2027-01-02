@@ -24,6 +24,7 @@ import { prisma } from '@/lib/prisma';
 import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import { readTurnStates } from '@/lib/server/battle-turns';
+import { recentBravos } from '@/lib/server/friends-feed';
 import { markSeen } from '@/lib/server/presence';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { withRelated } from '@/lib/server/with-related';
@@ -75,6 +76,7 @@ export interface NotificationItem {
     | 'outbid'
     | 'friend_request'
     | 'friend_accepted'
+    | 'bravo'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
@@ -103,6 +105,13 @@ function rivalName(
   userId: string,
 ): string {
   return battle.challenger.id === userId ? battle.opponent.username : battle.challenger.username;
+}
+
+/** "Mira", "Mira and Tomas", "Mira and 3 others". */
+function listNames(names: string[]): string {
+  const [first, second] = names;
+  if (names.length < 3) return [first, second].filter(Boolean).join(' and ');
+  return `${first} and ${names.length - 1} others`;
 }
 
 export async function GET(request: Request) {
@@ -154,6 +163,7 @@ async function readFeed(userId: string, request: Request) {
     timedOutBattles,
     unsoldLots,
     acceptedRequests,
+    bravos,
     stake,
   ] = await Promise.all([
     prisma.bid.findMany({
@@ -379,6 +389,7 @@ async function readFeed(userId: string, request: Request) {
       orderBy: { updatedAt: 'desc' },
       take: 10,
     }),
+    recentBravos(userId, new Date(Date.now() - WEEK_MS)),
     // A lot not closed yet or a bid on one: the bell then asks more often on the auction pages.
     prisma.$queryRaw<Array<{ atStake: boolean; due: boolean }>>`
         SELECT EXISTS (
@@ -659,6 +670,24 @@ async function readFeed(userId: string, request: Request) {
       detail: 'You can now trade, chat and battle together.',
       href: '/friends',
       createdAt: accepted.updatedAt.toISOString(),
+    });
+  }
+
+  // One line for the week's bravos: each new one brings it back as unread.
+  if (bravos) {
+    const { names, latest } = bravos;
+    notifications.push({
+      id: 'bravo',
+      kind: 'bravo',
+      title: `${listNames(names)} said bravo`,
+      detail:
+        latest.kind === 'win'
+          ? 'For a battle you won.'
+          : latest.subject
+            ? `For ${latest.kind === 'pull' ? 'pulling' : 'unlocking'} ${latest.subject}.`
+            : 'For your week on WikiDecks.',
+      href: '/friends',
+      createdAt: latest.at.toISOString(),
     });
   }
 

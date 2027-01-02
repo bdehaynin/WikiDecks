@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { prisma } from '@/lib/prisma';
-import { friendsFeed } from './friends-feed';
+import { cheerFeedEvent, friendsFeed, recentBravos } from './friends-feed';
 import { recordPackOpening } from './guild-activity';
 
 vi.mock('server-only', () => ({}));
@@ -102,6 +102,21 @@ describe.skipIf(!process.env.PACKS_TEST_DATABASE_URL)('friends feed with real Po
       const verbs = async (viewer: string) => (await friendsFeed(viewer)).map((item) => item.verb);
       expect(await verbs(userId)).toContain(`beat loser${tag} in a battle`);
       expect(await verbs(rival.id)).toContain('beat you in a battle');
+
+      // The loser says bravo for the win, then for a card: one line, about the card.
+      const week = new Date(Date.now() - 7 * 86_400_000);
+      expect(await recentBravos(userId, week)).toBeNull();
+      const seen = await friendsFeed(rival.id);
+      await cheerFeedEvent(rival.id, seen.find((item) => item.verb.startsWith('beat you'))!.key);
+      expect((await recentBravos(userId, week))?.latest).toMatchObject({
+        kind: 'win',
+        subject: null,
+      });
+      await cheerFeedEvent(rival.id, seen.find((item) => item.subject === 'big')!.key);
+      expect(await recentBravos(userId, week)).toMatchObject({
+        names: [`loser${tag}`],
+        latest: { kind: 'pull', subject: 'big' },
+      });
     } finally {
       await prisma.user.delete({ where: { id: rival.id } });
     }
