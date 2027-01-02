@@ -3,7 +3,10 @@ import { expect, it, vi } from 'vitest';
 vi.mock('@/components/landing-page', () => ({ LandingPage: () => null }));
 
 const inviterName = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
-vi.mock('@/lib/server/inviter', () => ({ inviterName }));
+const cardAtAuction = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ id: string; displayTitle: string } | null> => null),
+);
+vi.mock('@/lib/server/inviter', () => ({ inviterName, cardAtAuction }));
 
 import { metadata as home } from '../page';
 import { generateMetadata } from './page';
@@ -46,4 +49,15 @@ it('names the player who sent the link', async () => {
     absolute: 'You are invited to the guild Ada on WikiDecks',
   });
   expect(inviterName).toHaveBeenCalledWith('/battle/group/P7APGC');
+});
+
+it('shows the card of a lot', async () => {
+  cardAtAuction.mockResolvedValueOnce({ id: 'c1', displayTitle: 'Moon' });
+  const shown = await preview({ auth: 'login', callbackUrl: '/auctions?lot=l1' });
+  expect(shown.title).toEqual({ absolute: 'Moon is up for auction on WikiDecks' });
+  expect(shown.openGraph?.images).toEqual([
+    { url: '/card/c1/opengraph-image', width: 1200, height: 630 },
+  ]);
+  // A lot that has ended reads as the home page.
+  expect(await preview({ auth: 'login', callbackUrl: '/auctions?lot=l1' })).toBe(home);
 });
