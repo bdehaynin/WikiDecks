@@ -698,6 +698,9 @@ function jobQuestion(facts: Facts): Draft | null {
   const { job } = found;
   // A martial artist is not the painter kind, nor a Secretary-General a soldier.
   if (OTHER_JOB.test(found.head)) return null;
+  // "Director of the National Gallery" has made no film.
+  if (job.name === 'director' && /\bdirector of (?!films?\b|photography)/i.test(facts.description))
+    return null;
   if (sharesWord(facts.article.title, job.names.join(' '))) return null;
   // Someone can be a poet and a translator: nothing the article mentions may be a wrong answer.
   const wrong = shuffled(job.field, facts.random).filter(
