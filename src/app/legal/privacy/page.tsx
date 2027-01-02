@@ -57,7 +57,8 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Public profile:</strong> your username, showcase and stats are visible to
-              other players unless you make your profile private in Settings.
+              other players, and friends of your friends see which friends you have in common,
+              unless you make your profile private in Settings.
             </>,
             <>
               <strong>Purchases:</strong> what you bought, when, and the Stripe customer reference.
