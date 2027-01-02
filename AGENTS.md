@@ -449,3 +449,6 @@ One line each, newest last.
   `package.json` as well, and read the release's list of fixes.
 - 2027-01-02: a trade locks the players then the cards, recycling the other way round: at the same instant PostgreSQL undid one of them and the
   player read "Could not discard the card". A transaction that moves cards or coins runs through `steadyTransaction()`, which starts over.
+- 2027-01-02: a join on "the other side of a friendship" (`CASE WHEN "requesterId" = ...`) cannot use an index: PostgreSQL compared
+  every wish on the site with every friend, 2.2 s per Collection page at 300 friends. Read `friendIds()` first, then `= ANY(ids)`.
+  The local accounts are small: time a new query with an account of 300 friends and 5,000 cards too.
