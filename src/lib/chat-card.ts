@@ -17,7 +17,11 @@ export interface ChatCard {
   isSensitive: boolean;
 }
 
-const CARD_LINK = /https?:\/\/([^\s/]+)\/card\/([a-z0-9]{20,40})\/?(?:[?#]\S*)?(?!\S)/gi;
+/** The public page of a card, or the catalog's address while its window is open. */
+const CARD_LINK =
+  /https?:\/\/([^\s/]+)\/(?:card\/|catalog\/?\?(?:[^\s#&]*&){0,9}card=)([a-z0-9]{20,40})(?:\/?[?#]\S*|\/|&\S*)?(?!\S)/gi;
+
+const SITE_LINK = /https?:\/\/([^\s/]+)(\/\S*)?/gi;
 
 const PARTY_LINK = /https?:\/\/([^\s/]+)\/battle\/group\/([A-Z2-9]{6})\/?(?:[?#]\S*)?(?!\S)/gi;
 
@@ -25,14 +29,38 @@ const LOT_LINK = /https?:\/\/([^\s/]+)\/auctions\/?\?lot=([a-z0-9]{20,40})(?!\S)
 
 const PRODUCTION_HOST = new URL(PRODUCTION_ORIGIN).host;
 
+function isOurs(linkHost: string, host: string): boolean {
+  const at = linkHost.toLowerCase();
+  return at === host.toLowerCase() || at === PRODUCTION_HOST || at === `www.${PRODUCTION_HOST}`;
+}
+
 function linkIn(pattern: RegExp, content: string, host: string) {
   for (const [link, linkHost, id] of content.matchAll(pattern)) {
-    const at = linkHost!.toLowerCase();
-    if (at === host.toLowerCase() || at === PRODUCTION_HOST || at === `www.${PRODUCTION_HOST}`) {
-      return { id: id!, link };
-    }
+    if (isOurs(linkHost!, host)) return { id: id!, link };
   }
   return null;
+}
+
+/**
+ * A message cut at the addresses of this site, which a tap can follow: a guild invitation, a
+ * profile, a recap. Any other address stays plain text.
+ */
+export function siteLinksIn(content: string, host: string): Array<{ text: string; path?: string }> {
+  const parts: Array<{ text: string; path?: string }> = [];
+  let from = 0;
+  for (const found of content.matchAll(SITE_LINK)) {
+    // The full stop or bracket after an address belongs to the sentence.
+    const link = found[0].replace(/[.,;:!?)\]'"]+$/, '');
+    if (!isOurs(found[1]!.replace(/[.,;:!?)\]'"]+$/, ''), host)) continue;
+    const text = link.replace(/^https?:\/\//i, '');
+    const path = text.slice(text.indexOf('/')).replace(/^[^/].*$/, '/');
+    if (/^\/(?:api\/|[/\\])/i.test(path)) continue;
+    if (found.index > from) parts.push({ text: content.slice(from, found.index) });
+    parts.push({ text, path });
+    from = found.index + link.length;
+  }
+  if (from < content.length) parts.push({ text: content.slice(from) });
+  return parts;
 }
 
 /** The first card link of this site in a message, or null. `host` is where the site runs now. */

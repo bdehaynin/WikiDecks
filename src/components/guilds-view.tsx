@@ -47,7 +47,7 @@ import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
-import { messageShows, messageText, ShowCardButton } from './chat-card';
+import { messageShows, messageText, MessageWords, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { FirstSteps } from './first-steps-list';
 import { LoadError } from './load-error';
@@ -614,7 +614,9 @@ const GuildMessages = memo(function GuildMessages({
             {formatClock(message.createdAt)}
           </span>
           {messageText(message) ? (
-            <p className="whitespace-pre-wrap break-words text-ink-body">{messageText(message)}</p>
+            <p className="whitespace-pre-wrap break-words text-ink-body">
+              <MessageWords message={message} />
+            </p>
           ) : null}
           {messageShows(message) ? <div className="mt-1">{messageShows(message)}</div> : null}
         </div>

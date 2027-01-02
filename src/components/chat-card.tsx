@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { Gavel, GalleryHorizontalEnd, Swords, type LucideIcon } from 'lucide-react';
 
 import { catalogCardHref } from '@/lib/catalog-url-state';
-import { lotIn, partyInviteIn, textBesideCard, type ChatCard } from '@/lib/chat-card';
+import { lotIn, partyInviteIn, siteLinksIn, textBesideCard, type ChatCard } from '@/lib/chat-card';
 import { cn } from '@/lib/cn';
 import { auctionLotPath } from '@/lib/sale-notice';
 import { matchesBlockedWords } from '@/lib/content-preferences';
@@ -113,6 +113,19 @@ const auctionIn = ({ content, card }: Message) =>
 export function messageText(message: Message): string {
   if (message.card) return textBesideCard(message.content, message.card.id);
   return (inviteIn(message) ?? auctionIn(message))?.text ?? message.content;
+}
+
+/** Those words on screen, with the addresses of this site as links. */
+export function MessageWords({ message }: { message: Message }) {
+  return siteLinksIn(messageText(message), window.location.host).map(({ text, path }, index) =>
+    path ? (
+      <Link key={index} prefetch={false} href={path} className="break-all underline">
+        {text}
+      </Link>
+    ) : (
+      text
+    ),
+  );
 }
 
 /** The card, the group battle or the lot a message shows, or null. */

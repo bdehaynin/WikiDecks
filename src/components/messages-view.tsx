@@ -54,7 +54,7 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { BlockPlayerButton } from './block-player-button';
 import { ReportButton } from './report-dialog';
-import { messageShows, messageText, ShowCardButton } from './chat-card';
+import { messageShows, messageText, MessageWords, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
 import { formatClock } from '@/lib/format';
 import { LoadError } from './load-error';
@@ -389,7 +389,7 @@ const ThreadMessages = memo(function ThreadMessages({
                 : 'bg-surface-raised text-ink-body ring-1 ring-surface-border',
             )}
           >
-            {messageText(message)}
+            <MessageWords message={message} />
           </p>
         ) : null}
         {messageShows(message)}
