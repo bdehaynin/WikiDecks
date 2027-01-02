@@ -1,8 +1,9 @@
 /**
  * `GET /api/cards/window?id=…` - what a card's window reads when it opens, in one
- * answer: the player's copies (or the friends who could trade one), their wish, and the stored article lead. Each part has the shape
- * of its own route (`cards/owned-count`, `wishlist/status`, `cards/summary`), which the window
- * asks for a part left out here: a lead not stored yet takes a slow read of Wikipedia.
+ * answer: the player's copies (or the friends who could trade one), their wish, and the stored
+ * article lead. Each part has the shape of its own route (`cards/owned-count`, `wishlist/status`,
+ * `cards/summary`), which the window asks for a part left out here: a lead not stored yet takes a
+ * slow read of Wikipedia.
  */
 
 import { NextResponse } from 'next/server';
