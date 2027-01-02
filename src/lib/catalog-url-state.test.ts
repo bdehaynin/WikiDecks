@@ -43,6 +43,27 @@ describe('catalog address state', () => {
   });
 });
 
+describe('what another app shares', () => {
+  it('looks for the article of a Wikipedia address, wherever the app put it', () => {
+    const url = 'https://en.m.wikipedia.org/wiki/Moon_(film)?wprov=sfla1';
+    for (const shared of [
+      { url },
+      { text: url },
+      { title: 'Moon', text: `Moon (film) - ${url}` },
+    ]) {
+      expect(parseCatalogUrlState(shared).q).toBe('Moon (film)');
+    }
+  });
+
+  it('falls back on the words, and a typed search comes first', () => {
+    expect(parseCatalogUrlState({ text: 'https://a.example/x', title: 'Solar eclipse' }).q).toBe(
+      'Solar eclipse',
+    );
+    expect(parseCatalogUrlState({ text: 'blue whale' }).q).toBe('blue whale');
+    expect(parseCatalogUrlState({ q: 'cat', text: 'dog' }).q).toBe('cat');
+  });
+});
+
 describe('catalogIndexPath', () => {
   it('asks for what the filters say, with a sort the full catalog has', () => {
     const state = parseCatalogUrlState({ q: 'moon', rarity: 'legendary', sort: 'atk-desc' });

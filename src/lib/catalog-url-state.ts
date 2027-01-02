@@ -5,6 +5,7 @@
  */
 
 import { RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
+import { withoutAddress } from '@/lib/search-text';
 
 export const CATALOG_SORTS = [
   // The best match for a search; without one, by rarity.
@@ -45,6 +46,19 @@ function first(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
 }
 
+/**
+ * What another app shared with the installed WikiDecks (`share_target` in the manifest): the
+ * article of a Wikipedia address, else the words that came with it.
+ */
+function sharedSearch(params: RawParams): string {
+  const texts = [first(params.url), first(params.text), first(params.title)];
+  const address = texts.join(' ').match(/https?:\/\/(?:[a-z-]+\.){0,2}wikipedia\.org\/\S+/i)?.[0];
+  if (address) return withoutAddress(address);
+  return (
+    texts.map((text) => text.replace(/https?:\/\/\S+/gi, '').trim()).find((text) => text) ?? ''
+  );
+}
+
 export function parseCatalogUrlState(params: RawParams): CatalogUrlState {
   const rarities = first(params.rarity)
     .split(',')
@@ -52,7 +66,7 @@ export function parseCatalogUrlState(params: RawParams): CatalogUrlState {
     .filter((tier): tier is RarityTier => Boolean(tier));
   const sort = first(params.sort);
   return {
-    q: first(params.q).slice(0, 200),
+    q: (first(params.q) || sharedSearch(params)).slice(0, 200),
     // Ladder order, deduplicated, so equal filters give equal addresses.
     rarities: RARITY_TIERS.filter((tier) => rarities.includes(tier)),
     sort: (CATALOG_SORTS as readonly string[]).includes(sort)
