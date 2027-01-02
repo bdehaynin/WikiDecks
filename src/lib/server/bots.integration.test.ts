@@ -21,7 +21,14 @@ vi.mock('@/lib/wikipedia', async (original) => ({
 }));
 vi.mock('./trending', () => ({ trendingTitleKeys: async () => new Set() }));
 
-import { runDailyBotMarket, runDailyBotTick, runBotActivity, playBotBattle } from './bots';
+import {
+  runDailyBotMarket,
+  runDailyBotTick,
+  runBotActivity,
+  playBotBattle,
+  startQuickMatch,
+} from './bots';
+import { battleAction } from './wiki-battles';
 
 describe.skipIf(!process.env.BOTS_TEST_DATABASE_URL)('bots with real PostgreSQL', () => {
   const tag = randomUUID().slice(0, 8);
@@ -170,6 +177,19 @@ describe.skipIf(!process.env.BOTS_TEST_DATABASE_URL)('bots with real PostgreSQL'
     const before = await purses();
     expect(await playBotBattle()).toBe(1);
     expect(await purses()).toEqual(before);
+  }, 60_000);
+
+  it('goes back to a quick match left before choosing a deck', async () => {
+    const me = await player('quick', 0);
+    const copies = [];
+    for (const cardId of cardIds.slice(0, 6)) {
+      copies.push(await prisma.userCard.create({ data: { userId: me, cardId, acquiredAt: day } }));
+    }
+    const ids = copies.map((copy) => copy.id);
+    const first = await startQuickMatch(me);
+    expect(await startQuickMatch(me)).toEqual(first);
+    await battleAction(first.id, me, { action: 'submit_deck', cardIds: ids.slice(0, 3) });
+    expect(await startQuickMatch(me)).not.toEqual(first);
   }, 60_000);
 
   it('does nothing once the owner has switched bots off', async () => {

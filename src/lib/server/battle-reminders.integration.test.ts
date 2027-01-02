@@ -97,5 +97,20 @@ describe.skipIf(!process.env.BATTLE_REMINDERS_TEST_DATABASE_URL)(
         { userId: ids[1], title: '2 battles are waiting for you', seconds: 5400 },
       ]);
     });
+
+    it('leaves alone a quick match that never began', async () => {
+      const id = await battle(0, 50);
+      const noDecks = { players: ids.slice(0, 2).map((player) => ({ id: player, deck: [] })) };
+      await prisma.wikiBattle.update({
+        where: { id },
+        data: { status: 'deck_selection', state: { ...noDecks, turnUserId: null, pending: null } },
+      });
+      await prisma.user.update({ where: { id: ids[1]! }, data: { isBot: true } });
+      await sendBattleReminders(now, stopAt());
+      expect(mine()).toEqual([]);
+      await prisma.user.update({ where: { id: ids[1]! }, data: { isBot: false } });
+      await sendBattleReminders(now, stopAt());
+      expect(mine().map((one) => one.title)).toContain(`Your move against ${prefix}-b`);
+    });
   },
 );

@@ -134,6 +134,8 @@ export async function sendBattleReminders(now: Date, stopAt: number): Promise<nu
       [opponent, challenger],
     ] as const) {
       if (me.isBot || !owesMove(battle.status, state, me.id)) continue;
+      // A quick match left before it began: nobody waits, and nothing is lost when it runs out.
+      if (rival.isBot && battle.status === 'deck_selection') continue;
       if (!battleReminderDue(battle.expiresAt, me.timeZone, now)) continue;
       const waiting = byPlayer.get(me.id) ?? { timeZone: me.timeZone, battles: [] };
       waiting.battles.push({ ...battle, rival: rival.username });
