@@ -267,7 +267,6 @@ export function InstallGuideModal({
   );
 }
 
-/** Post-login mobile bottom sheet (English copy). */
 /** Same rule as `playerIsBusy` in `notification-prompt.tsx`: change both together. */
 function busyAfterPack(): boolean {
   return (
@@ -278,6 +277,7 @@ function busyAfterPack(): boolean {
   );
 }
 
+/** Post-login mobile bottom sheet (English copy). */
 export function MobileInstallBanner() {
   const { status } = useSession();
   const { deferred, spendDeferred, installed, os, inApp, safariVersion } = useInstallPrompt();

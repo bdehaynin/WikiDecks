@@ -113,12 +113,18 @@ export async function GET(request: Request) {
     const feed = await readFeed(userId, request);
     if (!feed.due) return NextResponse.json(feed.answer);
     // Their own lots and battles end now, not when someone next opens the Auction House.
-    const [lots, battles] = await Promise.all([
-      settleOwnDueAuctions(userId),
-      settleExpiredBattles({ userId }),
-    ]);
-    if (lots + battles.closed === 0) return NextResponse.json(feed.answer);
-    return NextResponse.json({ ...(await readFeed(userId, request)).answer, closed: true });
+    try {
+      const [lots, battles] = await Promise.all([
+        settleOwnDueAuctions(userId),
+        settleExpiredBattles({ userId }),
+      ]);
+      if (lots + battles.closed === 0) return NextResponse.json(feed.answer);
+      return NextResponse.json({ ...(await readFeed(userId, request)).answer, closed: true });
+    } catch (error) {
+      // The notices are already read: closing is tried again at the next read.
+      console.error('[notifications] closing ended lots failed:', error);
+      return NextResponse.json(feed.answer);
+    }
   } catch (error) {
     console.error('[notifications] failed:', error);
     return NextResponse.json({ error: 'Could not load notifications.' }, { status: 500 });

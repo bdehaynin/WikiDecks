@@ -101,6 +101,16 @@ describe('GET /api/notifications', () => {
     expect(body).toMatchObject({ closed: true, atStake: false });
   });
 
+  it('still shows the news when closing a lot fails', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ atStake: true, due: true }]);
+    vi.mocked(settleOwnDueAuctions).mockRejectedValueOnce(new Error('connection lost'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const res = await GET(asked());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ notifications: [], atStake: true });
+  });
+
   it('closes nothing while nothing ran out', async () => {
     mockedUserId.mockResolvedValue('u1');
     const body = await (await GET(asked())).json();

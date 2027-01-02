@@ -4,9 +4,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { chestGoalFor, chestTarget } from '@/lib/guild-chest';
 import { guildWeek } from '@/lib/guilds';
+import { DUST_COINS } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { getProGiftOption } from '@/lib/pro-gifts';
 import { weeklyQuests } from '@/lib/weekly-quests';
+import { claimDailyCheckIn } from './daily-check-in';
+import { discardCommonCards } from './discard-commons';
+import { dustUserCard } from './dusting';
 import { claimGuildChest } from './guild-chest';
 import { grantProGift, reverseProGift } from './pro-gifts';
 import { claimWeeklyQuest } from './weekly-quests';
@@ -49,6 +53,7 @@ describe.skipIf(!process.env.REWARDS_TEST_DATABASE_URL)('rewards asked for sever
     await prisma.proGift.deleteMany({ where: { stripeSessionId: { contains: tag } } });
     await prisma.guild.deleteMany({ where: { leaderId: { in: [ann, bob] } } });
     await prisma.user.deleteMany({ where: { id: { in: [ann, bob] } } });
+    await prisma.card.deleteMany({ where: { wikiTitle: `Once ${tag}` } });
   });
 
   it('pays a finished quest once', async () => {
@@ -70,6 +75,42 @@ describe.skipIf(!process.env.REWARDS_TEST_DATABASE_URL)('rewards asked for sever
     expect(await coinsOf(ann)).toBe(quest.coins);
     // One quest done is not all of them: the bonus stays shut.
     await expect(claimWeeklyQuest(ann, 'bonus', now)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('pays the daily reward once a day', async () => {
+    const now = new Date();
+    const before = await coinsOf(bob);
+    const { paid } = await atOnce(() => claimDailyCheckIn(bob, now));
+    const won = paid.flatMap((one) => (one.ok ? [one.reward + one.bonus] : []));
+    expect(won).toHaveLength(1);
+    expect((await coinsOf(bob)) - before).toBe(won[0]);
+  });
+
+  it('pays for a recycled card once, one at a time or all Commons together', async () => {
+    const card = await prisma.card.create({
+      data: { wikiTitle: `Once ${tag}`, displayTitle: tag, snippet: 'x', rarity: 'COMMON' },
+      select: { id: true },
+    });
+    const copies = [0, 1, 2].map((i) => `copy-${tag}-${i}`);
+    await prisma.userCard.createMany({
+      data: copies.map((id) => ({ id, userId: ann, cardId: card.id })),
+    });
+    const before = await coinsOf(ann);
+    const single = await atOnce(() => dustUserCard(ann, copies[0]!));
+    expect(single.paid.filter((one) => one.kind === 'ok')).toHaveLength(1);
+    expect((await coinsOf(ann)) - before).toBe(DUST_COINS);
+
+    // Both ways at the same moment, for the two that are left.
+    const now = new Date();
+    await Promise.allSettled([
+      discardCommonCards(ann, now, 10),
+      dustUserCard(ann, copies[1]!),
+      discardCommonCards(ann, now, 10),
+      dustUserCard(ann, copies[2]!),
+    ]);
+    await discardCommonCards(ann, now, 10);
+    expect(await prisma.userCard.count({ where: { userId: ann } })).toBe(0);
+    expect((await coinsOf(ann)) - before).toBe(3 * DUST_COINS);
   });
 
   it('opens a guild chest once for each member who helped', async () => {
@@ -94,10 +135,11 @@ describe.skipIf(!process.env.REWARDS_TEST_DATABASE_URL)('rewards asked for sever
         createdAt: new Date(now),
       })),
     });
+    const before = await coinsOf(bob);
     const { paid, refused } = await atOnce(() => claimGuildChest(bob, 3, now));
     expect(paid.map((chest) => chest.coins)).toEqual([100]);
     expect(refused).toEqual([409, 409, 409]);
-    expect(await coinsOf(bob)).toBe(100);
+    expect((await coinsOf(bob)) - before).toBe(100);
   });
 
   it('gives PRO once for one payment, and takes it back once', async () => {
