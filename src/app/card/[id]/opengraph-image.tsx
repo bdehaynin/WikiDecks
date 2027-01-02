@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 
 import { APP_NAME } from '@/lib/brand';
 import { withoutEmptyBrackets } from '@/lib/card-summary';
+import { PUZZLE_PIECE } from '@/lib/puzzle-piece';
 import { getShareCard } from '@/lib/server/cards';
 import { artDataUrl, clip, previewText, SHARE_SKIN, shareFonts } from '@/lib/server/share-image';
 
@@ -150,9 +151,13 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                 }}
               />
             ) : (
-              <div style={{ display: 'flex', fontSize: 170, fontWeight: 800, color: skin.pill }}>
-                {card.displayTitle.slice(0, 1).toUpperCase()}
-              </div>
+              <svg width={200} height={200} viewBox={PUZZLE_PIECE.viewBox}>
+                <path
+                  d={PUZZLE_PIECE.piece + PUZZLE_PIECE.letter}
+                  fill={skin.pill}
+                  fillRule="evenodd"
+                />
+              </svg>
             )}
           </div>
           <div

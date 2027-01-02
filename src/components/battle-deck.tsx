@@ -10,8 +10,8 @@ import { RARITY_COLORS, RARITY_TEXT } from '@/lib/rarity-styles';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { formatCount } from '@/lib/format';
-import { artworkMonogram } from '@/lib/card-monogram';
 import { TrendingFlame } from '@/components/wiki-battle-shared';
+import { PuzzleArtwork } from '@/components/puzzle-artwork';
 import { usePictureFailed } from '@/components/use-picture-failed';
 import type { DeckCard } from '@/components/saved-decks';
 
@@ -99,11 +99,11 @@ function SlotArt({ card, className }: { card: DeckCard; className?: string }) {
   ) : (
     <div
       className={cn(
-        'flex items-center justify-center bg-blue-500/10 text-2xl text-blue-700 dark:text-blue-300',
+        'flex items-center justify-center bg-blue-500/10 text-blue-700 dark:text-blue-300',
         className,
       )}
     >
-      {artworkMonogram(card.displayTitle)}
+      <PuzzleArtwork className="h-10 max-h-full w-10 max-w-full" />
     </div>
   );
 }

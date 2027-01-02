@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { Check, Flame, Loader2, X } from 'lucide-react';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { cn } from '@/lib/cn';
+import { PuzzleArtwork } from '@/components/puzzle-artwork';
 import { usePictureFailed } from '@/components/use-picture-failed';
 import { useToast } from '@/components/toast-provider';
 import type { BattleCard } from '@/lib/wiki-battle';
@@ -14,7 +15,6 @@ import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { RARITY_LABELS } from '@/lib/scoring';
 import { formatCount } from '@/lib/format';
-import { artworkMonogram } from '@/lib/card-monogram';
 
 export function useBattleResource<T>(
   read: () => Promise<T>,
@@ -138,11 +138,11 @@ export function BattleCardFace({
       ) : (
         <div
           className={cn(
-            'flex items-center justify-center bg-blue-500/10 text-3xl text-blue-700 dark:text-blue-300',
+            'flex items-center justify-center bg-blue-500/10 text-blue-700 dark:text-blue-300',
             compact ? 'aspect-[4/3] sm:aspect-auto sm:h-28' : 'h-28',
           )}
         >
-          {artworkMonogram(card.title)}
+          <PuzzleArtwork />
         </div>
       )}
       <div className={cn('space-y-1', compact ? 'p-2 sm:p-3' : 'p-3')}>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { pauseOffscreen } from '@/lib/pause-offscreen';
 import Image from 'next/image';
-import { Eye, EyeOff, Puzzle, Shield, Swords } from 'lucide-react';
+import { Eye, EyeOff, Shield, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { RARITY_CODES, type RarityTier } from '@/lib/scoring';
@@ -16,12 +16,12 @@ import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import type { DisplayCard } from '@/lib/card-types';
 import { cardSummary, withoutEmptyBrackets } from '@/lib/card-summary';
-import { artworkMonogram } from '@/lib/card-monogram';
 import { blockTouchMenu } from '@/lib/touch-menu';
 import { tagColorStyle } from '@/lib/tag-colors';
 import { stripTagHashes } from '@/lib/tags';
 import { articleLeads } from '@/lib/api-client';
 import { CardFavoriteButton } from './cards/card-favorite-button';
+import { PuzzleArtwork } from './puzzle-artwork';
 
 /**
  * Saturated pastel skins per tier: the frame carries a strong saturated
@@ -789,42 +789,22 @@ export function VariantBadges({ treatment }: { treatment: CardVariant }) {
   );
 }
 
-// Shared with the trade screen's thumbnails (`@/lib/card-monogram`).
-export { artworkMonogram };
-
 /**
- * Typographic artwork for cards whose article has no image: a large serif
- * initial over faint ruled lines, like an encyclopedia's drop cap. The
- * standard rarity backplate remains behind it.
+ * Artwork for cards whose article has no image: a puzzle piece. The standard
+ * rarity backplate remains behind it.
  */
 export function ArtworkFallback({ label }: { label: string }) {
-  const monogram = artworkMonogram(label);
   return (
     <div
       aria-label={`No artwork available for ${label}`}
       role="img"
       data-testid="artwork-fallback"
-      className="relative flex h-full items-center justify-center overflow-hidden bg-slate-900/25"
+      className="flex h-full items-center justify-center overflow-hidden bg-slate-900/25"
     >
-      <div
-        aria-hidden
-        className="absolute inset-0 opacity-20 [background:repeating-linear-gradient(0deg,rgba(255,255,255,0.5)_0,rgba(255,255,255,0.5)_1px,transparent_1px,transparent_10px)]"
+      <PuzzleArtwork
+        letter="#f4eed8"
+        className="h-[clamp(36px,46cqw,150px)] w-[clamp(36px,46cqw,150px)] text-[#14120c]/70"
       />
-      {monogram ? (
-        <span
-          aria-hidden
-          data-testid="artwork-monogram"
-          className="relative font-serif text-[clamp(28px,34cqw,88px)] font-semibold leading-none text-white/90 [filter:drop-shadow(0_2px_8px_rgba(0,0,0,0.6))]"
-        >
-          {monogram}
-        </span>
-      ) : (
-        <Puzzle
-          className="relative h-14 w-14 text-white/80 [filter:drop-shadow(0_1px_6px_rgba(0,0,0,0.8))]"
-          strokeWidth={1.5}
-          aria-hidden
-        />
-      )}
     </div>
   );
 }
