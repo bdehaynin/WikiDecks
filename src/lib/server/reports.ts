@@ -350,6 +350,11 @@ export async function searchPlayers(query: string): Promise<ModeratedPlayer[]> {
   });
 }
 
-export async function reportsWaiting(): Promise<number> {
-  return prisma.report.count({ where: { closedAt: null } });
+/** What waits on the owner's pages, shown on their tabs. */
+export async function ownerWaiting(): Promise<{ reports: number; feedback: number }> {
+  const [reports, feedback] = await Promise.all([
+    prisma.report.count({ where: { closedAt: null } }),
+    prisma.feedback.count({ where: { closedAt: null } }),
+  ]);
+  return { reports, feedback };
 }

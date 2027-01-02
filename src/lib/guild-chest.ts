@@ -2,7 +2,7 @@
  * lib/guild-chest.ts
  *
  * The weekly guild chest: one shared goal for the whole guild each week
- * (collect cards, win battles or gift cards, in turn), with three chests on
+ * (pull cards, win battles or gift cards, in turn), with three chests on
  * the way. Every member who helped that week opens each chest the guild
  * reaches. Unlike the weekly board, nobody has to beat another guild: a
  * small guild that plays together fills its chest too.
@@ -25,7 +25,7 @@ export interface ChestGoal {
 
 /** In turn, one per week. */
 export const CHEST_GOALS: readonly ChestGoal[] = [
-  { kind: 'cards', label: 'collect new cards', unit: ['card', 'cards'], perMember: 40 },
+  { kind: 'cards', label: 'pull new cards', unit: ['card', 'cards'], perMember: 40 },
   { kind: 'battles', label: 'win battles', unit: ['win', 'wins'], perMember: 3 },
   { kind: 'gifts', label: 'gift cards to guildmates', unit: ['gift', 'gifts'], perMember: 1 },
 ];

@@ -8,7 +8,7 @@ import { TrackedLinkMaker } from '@/components/admin/tracked-link-maker';
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
 import { formatNumber } from '@/lib/format';
 import { currentModerator, moderatorEmails } from '@/lib/server/moderators';
-import { reportsWaiting } from '@/lib/server/reports';
+import { ownerWaiting } from '@/lib/server/reports';
 import { visitStats, type SourceNumbers } from '@/lib/server/visits';
 import { siteOrigin } from '@/lib/site';
 import { sourceHint, sourceName } from '@/lib/visit-source';
@@ -144,7 +144,7 @@ export default async function AdminVisitsPage({
   const days = PERIODS.includes(asked) ? asked : 30;
   const [{ sources, total, unpaidSignups }, waiting] = await Promise.all([
     visitStats(days, moderatorEmails()),
-    reportsWaiting(),
+    ownerWaiting(),
   ]);
   const paidSignups = total.signups - unpaidSignups;
 

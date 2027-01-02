@@ -7,7 +7,7 @@ import { ModerationButton } from '@/components/admin/moderation-actions';
 import { timeAgo } from '@/lib/friends-feed';
 import { feedbackList, type FeedbackRow } from '@/lib/server/feedback';
 import { currentModerator } from '@/lib/server/moderators';
-import { reportsWaiting } from '@/lib/server/reports';
+import { ownerWaiting } from '@/lib/server/reports';
 
 export const metadata: Metadata = { title: 'Feedback', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -33,13 +33,13 @@ function About({ row }: { row: FeedbackRow }) {
 /** What players wrote with "Send feedback". Everyone but the owner gets the 404 page. */
 export default async function AdminFeedbackPage() {
   if (!(await currentModerator())) notFound();
-  const [{ waiting, closed }, reports] = await Promise.all([feedbackList(), reportsWaiting()]);
+  const [{ waiting, closed }, tabs] = await Promise.all([feedbackList(), ownerWaiting()]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <AdminHeader
         page="feedback"
-        waiting={reports}
+        waiting={tabs}
         title="Feedback"
         intro="What players wrote with Send feedback, in the menu."
       />
