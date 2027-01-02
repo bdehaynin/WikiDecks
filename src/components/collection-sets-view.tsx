@@ -349,7 +349,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     );
   }
 
-  const scoped = scope === 'started' ? sets.filter((set) => set.owned > 0) : sets;
+  const started = sets.filter((set) => set.owned > 0);
+  // A first set card can take many packs: until then, every set is here to choose from.
+  const noneStarted = scope === 'started' && started.length === 0;
+  const scoped = scope === 'started' && !noneStarted ? started : sets;
 
   if (sets.length === 0 && loadError) return <LoadError message={loadError} onRetry={refresh} />;
 
@@ -362,31 +365,22 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     );
   }
 
-  if (scope === 'started' && scoped.length === 0) {
-    return (
-      <EmptyState
-        icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
-        title="No sets started yet"
-        description="Own a card from a set and it appears here."
-        action={
-          <Link href="/catalog" className="btn-primary mt-1">
-            Browse the catalog
-          </Link>
-        }
-      />
-    );
-  }
-
   const visibleSets = filterAndSortSets(scoped, filters, { signedIn });
   const activeFilters = countActiveSetFilters(signedIn ? filters : { ...filters, progress: null });
 
   return (
     <div className="space-y-4">
+      {noneStarted ? (
+        <p className="panel flex items-center gap-3 px-4 py-3 text-sm text-ink-muted">
+          <Layers className="h-5 w-5 shrink-0 text-ink-accent" aria-hidden />
+          No sets started yet
+        </p>
+      ) : null}
       <SetFilterBar
         filters={filters}
         themes={setThemes(scoped)}
         signedIn={signedIn}
-        scope={scope}
+        scope={noneStarted ? 'all' : scope}
         shown={visibleSets.length}
         total={scoped.length}
         active={activeFilters}
