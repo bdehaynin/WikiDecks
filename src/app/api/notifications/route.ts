@@ -19,12 +19,14 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
+import { catalogCardHref } from '@/lib/catalog-url-state';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 import { auctionLotPath, soldNoticeParts } from '@/lib/sale-notice';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import { readTurnStates } from '@/lib/server/battle-turns';
 import { recentBravos } from '@/lib/server/friends-feed';
+import { friendsFinds } from '@/lib/server/friends-have';
 import { markSeen } from '@/lib/server/presence';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { withRelated } from '@/lib/server/with-related';
@@ -164,6 +166,7 @@ async function readFeed(userId: string, request: Request) {
     unsoldLots,
     acceptedRequests,
     bravos,
+    finds,
     stake,
   ] = await Promise.all([
     prisma.bid.findMany({
@@ -390,6 +393,7 @@ async function readFeed(userId: string, request: Request) {
       take: 10,
     }),
     recentBravos(userId, new Date(Date.now() - WEEK_MS)),
+    friendsFinds(userId, new Date(Date.now() - WEEK_MS)),
     // A lot not closed yet or a bid on one: the bell then asks more often on the auction pages.
     prisma.$queryRaw<Array<{ atStake: boolean; due: boolean }>>`
         SELECT EXISTS (
@@ -687,6 +691,28 @@ async function readFeed(userId: string, request: Request) {
             ? `For ${latest.kind === 'pull' ? 'pulling' : 'unlocking'} ${latest.subject}.`
             : 'For your week on WikiDecks.',
       href: '/friends',
+      createdAt: latest.at.toISOString(),
+    });
+  }
+
+  // One line too for the wished cards that friends found.
+  if (finds) {
+    const { count, latest } = finds;
+    notifications.push({
+      id: 'friends-finds',
+      kind: 'wishlist',
+      title:
+        count === 1
+          ? `${latest.username} has ${latest.title}`
+          : `Friends have ${count} cards you want`,
+      detail:
+        count === 1
+          ? "It's on your wishlist."
+          : `The latest is ${latest.title}, from ${latest.username}.`,
+      href:
+        count === 1
+          ? catalogCardHref({ id: latest.cardId, displayTitle: latest.title })
+          : '/trades',
       createdAt: latest.at.toISOString(),
     });
   }

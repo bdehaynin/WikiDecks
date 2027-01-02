@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { prisma } from '@/lib/prisma';
-import { friendsWithCard } from './friends-have';
+import { friendsFinds, friendsWithCard } from './friends-have';
 import { listWishlist } from './wishlist';
 
 vi.mock('server-only', () => ({}));
@@ -87,5 +87,15 @@ describe.skipIf(!process.env.FRIENDS_HAVE_TEST_DATABASE_URL)('friends who have a
     const searched = { withLots: true, friendsHave: true };
     expect((await listWishlist(id('me'), { ...searched, q: 'moon' })).total).toBe(1);
     expect((await listWishlist(id('me'), { ...searched, q: 'mars' })).total).toBe(0);
+  });
+
+  it('counts the wished cards friends got lately, leaving out what nobody could trade', async () => {
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    expect(await friendsFinds(id('me'), hourAgo)).toMatchObject({
+      count: 1,
+      latest: { cardId: id('moon'), title: 'moon' },
+    });
+    expect(await friendsFinds(id('me'), new Date(Date.now() + 3_600_000))).toBeNull();
+    expect(await friendsFinds(id('stranger'), hourAgo)).toBeNull();
   });
 });

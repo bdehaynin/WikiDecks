@@ -11,11 +11,13 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { readTurnStates } from '@/lib/server/battle-turns';
 import { recentBravos } from '@/lib/server/friends-feed';
+import { friendsFinds } from '@/lib/server/friends-have';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import type { TurnState } from '@/lib/wiki-battle';
 import { GET } from './route';
 
 vi.mock('@/lib/server/friends-feed', () => ({ recentBravos: vi.fn(async () => null) }));
+vi.mock('@/lib/server/friends-have', () => ({ friendsFinds: vi.fn(async () => null) }));
 vi.mock('@/lib/server/presence', () => ({ markSeen: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => new Map()) }));
 vi.mock('@/lib/server/auctions', () => ({ settleOwnDueAuctions: vi.fn(async () => 1) }));
@@ -135,6 +137,26 @@ describe('GET /api/notifications', () => {
         createdAt: at.toISOString(),
       },
     ]);
+  });
+
+  it('tells in one line which wished cards friends found', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    const latest = { cardId: 'c1', title: 'Saturn', username: 'Mira', at: new Date() };
+    const lineFor = async (count: number) => {
+      vi.mocked(friendsFinds).mockResolvedValueOnce({ count, latest });
+      return (await (await GET(asked())).json()).notifications[0];
+    };
+    expect(await lineFor(1)).toMatchObject({
+      kind: 'wishlist',
+      title: 'Mira has Saturn',
+      detail: "It's on your wishlist.",
+      href: '/catalog?q=Saturn&card=c1',
+    });
+    expect(await lineFor(3)).toMatchObject({
+      title: 'Friends have 3 cards you want',
+      detail: 'The latest is Saturn, from Mira.',
+      href: '/trades',
+    });
   });
 
   it('closes nothing while nothing ran out', async () => {

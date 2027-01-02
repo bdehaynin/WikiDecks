@@ -68,3 +68,35 @@ export async function wishesFriendsHave(userId: string): Promise<Prisma.ProfileW
     card: { owners: { some: { userId: { in: friends }, ...TRADABLE }, none: { userId } } },
   };
 }
+
+export interface FriendsFinds {
+  /** How many wished cards friends got. */
+  count: number;
+  /** The newest of them. */
+  latest: { cardId: string; title: string; username: string; at: Date };
+}
+
+/** The cards on a player's wishlist that friends got since `since` and could trade. */
+export async function friendsFinds(userId: string, since: Date): Promise<FriendsFinds | null> {
+  const friends = await friendIds(userId);
+  if (friends.length === 0) return null;
+  const [row] = await prisma.$queryRaw<
+    { count: number; cardId: string; title: string; username: string; at: Date }[]
+  >`
+    WITH finds AS MATERIALIZED (
+      SELECT uc."cardId", uc."userId", GREATEST(uc."acquiredAt", w."createdAt") AS at
+      FROM profile_wishlist w JOIN user_cards uc ON uc."cardId" = w."cardId"
+      WHERE w."userId" = ${userId} AND uc."userId" = ANY(${friends})
+        AND uc."acquiredAt" > ${since} AND NOT uc."isFavorite" AND NOT uc."inAuction"
+        AND NOT EXISTS (
+          SELECT 1 FROM user_cards own WHERE own."userId" = ${userId} AND own."cardId" = w."cardId"
+        )
+    )
+    SELECT (SELECT COUNT(DISTINCT "cardId")::int FROM finds) AS count,
+      finds."cardId", finds.at, c."displayTitle" AS title, u.username
+    FROM finds JOIN cards c ON c.id = finds."cardId" JOIN users u ON u.id = finds."userId"
+    ORDER BY finds.at DESC, finds."cardId" LIMIT 1`;
+  if (!row) return null;
+  const { count, ...latest } = row;
+  return { count, latest };
+}
