@@ -117,9 +117,20 @@ describe('shared owned-card picker', () => {
       />,
     );
     await screen.findByText('Free');
-    expect(screen.queryByLabelText('Filter cards')).toBeNull();
     for (const name of ['Favorite', 'Listed', 'Featured'])
       expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+  it('filters to duplicates when selling, where favorites are never offered', async () => {
+    render(<OwnedCardPicker forSale onClose={() => {}} onSelect={() => {}} />);
+    await screen.findByText('Alpha');
+    pick('Filter cards', 'Duplicates');
+    await waitFor(() =>
+      expect(collection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ duplicatesOnly: true, favoritesOnly: false }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter cards' }));
+    expect(screen.queryByRole('option', { name: 'Favorites' })).toBeNull();
   });
   it('clears a slot only when requested', async () => {
     const clear = vi.fn();
@@ -139,7 +150,6 @@ describe('shared owned-card picker', () => {
     const select = vi.fn();
     render(<OwnedCardPicker forSale onClose={() => {}} onSelect={select} />);
     const stack = await screen.findByRole('button', { name: 'Einstein' });
-    expect(screen.queryByLabelText('Filter cards')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Einstein' })).toHaveLength(1);
     expect(screen.getAllByTestId('copy-count').map((badge) => badge.textContent)).toEqual(['3']);
     fireEvent.click(stack);
