@@ -35,8 +35,9 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react';
-import { Check, ChevronLeft, ChevronRight, Globe2, Loader2, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Globe2, Heart, Loader2, Sparkles } from 'lucide-react';
 
+import { formatCount } from '@/lib/format';
 import type { PackOpening } from '@/lib/packs';
 import { PACK_STILL_SIZES, packArtFor, packStill, type PackArt } from '@/lib/packs/pack-art';
 import type { DisplayCard } from '@/lib/card-types';
@@ -622,6 +623,8 @@ export function PackOpeningExperience({
                   {doneLabel}
                 </button>
               ) : null
+            ) : activeCard?.wantedBy ? (
+              <WantedLine wantedBy={activeCard.wantedBy} />
             ) : seen.current.size >= total ? (
               <NewCardsLine
                 cards={opening.cards.map((card, position) => cardAt(position) ?? card)}
@@ -775,6 +778,22 @@ export function DiscoveryBadge({ card, inline = false }: { card: DisplayCard; in
       )}
       {world ? 'World first' : 'New'}
     </span>
+  );
+}
+
+/** The same line for a card that friends wish for: something to trade or to give. */
+export function WantedLine({ wantedBy }: { wantedBy: NonNullable<DisplayCard['wantedBy']> }) {
+  const { name, others } = wantedBy;
+  return (
+    <p className="flex items-center justify-center gap-1.5 text-center text-xs font-medium text-ink-muted">
+      <Heart className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
+      <span>
+        <span translate="no" className="font-bold text-ink-body">
+          {name}
+        </span>
+        {others > 0 ? ` and ${formatCount(others, 'other')} want this card` : ' wants this card'}
+      </span>
+    </p>
   );
 }
 

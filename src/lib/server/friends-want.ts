@@ -46,3 +46,22 @@ export async function friendsWantCount(userId: string): Promise<number> {
 export async function cardsFriendsWant(userId: string): Promise<string[]> {
   return (await wanted(userId)).map((row) => row.cardId);
 }
+
+/** The friends who wish for each of these cards, those seen last on the site first. */
+export async function friendsWishing(
+  userId: string,
+  cardIds: string[],
+): Promise<Map<string, string[]>> {
+  const friends = await friendIds(userId);
+  const names = new Map<string, string[]>();
+  if (friends.length === 0) return names;
+  const wishes = await prisma.profileWishlist.findMany({
+    where: { userId: { in: friends }, cardId: { in: cardIds } },
+    select: { cardId: true, user: { select: { username: true } } },
+    orderBy: { user: { lastSeenAt: { sort: 'desc', nulls: 'last' } } },
+  });
+  for (const { cardId, user } of wishes) {
+    if (cardId && user) names.set(cardId, [...(names.get(cardId) ?? []), user.username]);
+  }
+  return names;
+}

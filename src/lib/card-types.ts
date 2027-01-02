@@ -75,6 +75,8 @@ export interface DisplayCard {
   newToCollection?: boolean;
   /** Fresh pulls only: nobody had pulled this article from a pack before. */
   worldFirst?: boolean;
+  /** Fresh pulls only: a friend who wishes for this card, and how many more do. */
+  wantedBy?: { name: string; others: number };
 }
 
 /** Where a set of cards came from, so the UI can label a fallback honestly. */

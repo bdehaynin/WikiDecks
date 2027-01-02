@@ -12,6 +12,8 @@
  * decided by the database writes; these flags only describe the reveal.
  */
 
+import type { DisplayCard } from './card-types';
+
 export interface DiscoveryFlags {
   newToCollection: boolean;
   worldFirst: boolean;
@@ -51,10 +53,12 @@ export function countNewCards(cards: readonly object[]): number {
 
 /** The marker fields of a flagged card, for payloads that rebuild the card shape. */
 export function discoveryFields(card: object | undefined) {
-  const flags = card as { newToCollection?: boolean; worldFirst?: boolean } | undefined;
-  if (!flags?.newToCollection) return {};
+  const flags = card as
+    | { newToCollection?: boolean; worldFirst?: boolean; wantedBy?: DisplayCard['wantedBy'] }
+    | undefined;
   return {
-    newToCollection: true as const,
-    ...(flags.worldFirst ? { worldFirst: true as const } : {}),
+    ...(flags?.newToCollection ? { newToCollection: true as const } : {}),
+    ...(flags?.newToCollection && flags.worldFirst ? { worldFirst: true as const } : {}),
+    ...(flags?.wantedBy ? { wantedBy: flags.wantedBy } : {}),
   };
 }

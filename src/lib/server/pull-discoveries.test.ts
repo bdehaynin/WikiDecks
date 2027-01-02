@@ -9,6 +9,9 @@ vi.mock('@/lib/prisma', () => ({
   },
 }));
 
+const wishing = vi.hoisted(() => vi.fn(async () => new Map<string, string[]>()));
+vi.mock('./friends-want', () => ({ friendsWishing: wishing }));
+
 import { discoveryTitleSets, flagDiscoveries } from './pull-discoveries';
 
 beforeEach(() => {
@@ -31,6 +34,22 @@ describe('flagDiscoveries', () => {
         where: { userId: 'p1', cardId: { in: ['owned', 'pulled', 'fresh'] } },
       }),
     );
+  });
+
+  it('names a friend who wishes for a card, also one the player has', async () => {
+    userCardFindMany.mockResolvedValue([{ cardId: 'owned' }]);
+    cardFindMany.mockResolvedValue([{ id: 'owned' }, { id: 'pulled' }]);
+    wishing.mockResolvedValueOnce(new Map([['owned', ['Mira', 'Tomas']]]));
+    const cards = [{ id: 'owned' }, { id: 'pulled' }];
+    expect(await flagDiscoveries('p1', cards)).toEqual([
+      { id: 'owned', wantedBy: { name: 'Mira', others: 1 } },
+      { id: 'pulled', newToCollection: true },
+    ]);
+    wishing.mockRejectedValueOnce(new Error('db down'));
+    expect(await flagDiscoveries('p1', cards)).toEqual([
+      { id: 'owned' },
+      { id: 'pulled', newToCollection: true },
+    ]);
   });
 
   it('opens the pack without markers when the lookup fails', async () => {

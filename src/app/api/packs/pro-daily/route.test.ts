@@ -10,6 +10,7 @@ const mock = vi.hoisted(() => ({
   record: vi.fn(),
   transaction: vi.fn(),
 }));
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mock.userId }));
 vi.mock('@/lib/server/pack-opener', () => ({ openPackFromDefinition: mock.draw }));
 vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: mock.guard }));

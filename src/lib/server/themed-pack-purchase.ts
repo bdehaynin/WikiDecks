@@ -9,6 +9,7 @@ import { coinReason } from '@/lib/coin-ledger';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import type { CardVariant } from '@/lib/cards/variants';
+import type { DisplayCard } from '@/lib/card-types';
 import { COUNT_OPENED_PACK } from '@/lib/pack-unlock';
 import { discoveryFields } from '@/lib/discoveries';
 import { computePower, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -35,6 +36,7 @@ export interface ThemedPackCard {
   /** Reveal markers, see `lib/discoveries`. */
   newToCollection?: boolean;
   worldFirst?: boolean;
+  wantedBy?: DisplayCard['wantedBy'];
 }
 
 const NO_VARIANT: CardVariant = { isFullArt: false, isShiny: false };
