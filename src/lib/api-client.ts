@@ -2428,7 +2428,14 @@ export interface WishlistCardView {
 /** Wanted articles for a profile's public Wishlist tab. */
 export function listWishlist(
   userId: string,
-  options: { limit?: number; offset?: number; q?: string; ownedOnly?: boolean } = {},
+  options: {
+    limit?: number;
+    offset?: number;
+    q?: string;
+    ownedOnly?: boolean;
+    /** On the player's own list: only the cards a friend could trade them. */
+    friendsHave?: boolean;
+  } = {},
 ): Promise<{
   user: { id: string; username: string };
   cards: WishlistCardView[];
@@ -2437,18 +2444,22 @@ export function listWishlist(
   ownedTotal?: number;
   /** On the player's own list: lots of these cards they can bid on. */
   lots?: number;
+  /** On the player's own list: how many a friend could trade them. */
+  friendsHave?: number;
 }> {
   const params = new URLSearchParams({ userId });
   if (options.limit !== undefined) params.set('limit', String(options.limit));
   if (options.offset) params.set('offset', String(options.offset));
   if (options.q?.trim()) params.set('q', options.q.trim());
   if (options.ownedOnly) params.set('owned', '1');
+  if (options.friendsHave) params.set('friends', '1');
   return request<{
     user: { id: string; username: string };
     cards: WishlistCardView[];
     total: number;
     ownedTotal?: number;
     lots?: number;
+    friendsHave?: number;
   }>(`/api/wishlist?${params}`);
 }
 
@@ -2970,7 +2981,19 @@ export function saveTagColor(
     body: JSON.stringify({ name, color }),
   });
 }
-export function getOwnedCardCount(cardId: string): Promise<{ count: number }> {
+/** A friend who could trade a card the player misses, and their copy of it. */
+export interface FriendWithCard {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  avatarCard: AvatarCardView | null;
+  userCardId: string;
+  isShiny: boolean;
+}
+
+export function getOwnedCardCount(
+  cardId: string,
+): Promise<{ count: number; friends?: FriendWithCard[] }> {
   return cardWindowPart(cardId, 'owned', '/api/cards/owned-count?id=' + encodeURIComponent(cardId));
 }
 

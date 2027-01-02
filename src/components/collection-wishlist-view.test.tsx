@@ -67,6 +67,27 @@ describe('CollectionWishlistView', () => {
     expect(screen.queryByRole('link', { name: /at auction/ })).toBeNull();
   });
 
+  it('keeps the cards friends have, and shows all again', async () => {
+    mocks.listWishlist.mockResolvedValue({
+      user: { id: 'u-me', username: 'Me' },
+      cards: [row('Ada Lovelace')],
+      total: 1,
+      friendsHave: 1,
+    });
+    render(<CollectionWishlistView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Friends have 1' }));
+    await waitFor(() =>
+      expect(mocks.listWishlist).toHaveBeenLastCalledWith(
+        'u-me',
+        expect.objectContaining({ friendsHave: true }),
+      ),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Friends have 1', pressed: true }));
+    await waitFor(() =>
+      expect(mocks.listWishlist.mock.lastCall![1]).not.toHaveProperty('friendsHave'),
+    );
+  });
+
   it('draws a wish that is not a card yet as a readable tile that opens Wikipedia', async () => {
     mocks.listWishlist.mockResolvedValue({
       user: { id: 'u-me', username: 'Me' },

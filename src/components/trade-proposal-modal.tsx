@@ -190,6 +190,7 @@ export function TradeProposalModal({
   counter,
   wanted,
   fromWishlist = false,
+  above = false,
 }: {
   receiverId: string;
   receiverUsername: string;
@@ -201,6 +202,8 @@ export function TradeProposalModal({
   wanted?: PublicInventoryCard;
   /** Open on the cards they wish for. */
   fromWishlist?: boolean;
+  /** Opened from a card's window, which stays behind it. */
+  above?: boolean;
 }) {
   const { coins } = usePlayer();
   const [mine, setMine] = useState<Entry[] | null>(null);
@@ -523,7 +526,10 @@ export function TradeProposalModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 sm:p-4"
+      className={cn(
+        'fixed inset-0 flex items-center justify-center bg-black/70 p-2 sm:p-4',
+        above ? 'z-[80]' : 'z-50',
+      )}
       onClick={onClose}
       role="presentation"
     >

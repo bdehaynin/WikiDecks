@@ -66,6 +66,7 @@ import {
   setCardTags,
   getCardTags,
   type AuctionBidView,
+  type FriendWithCard,
   type PriceHistory,
 } from '@/lib/api-client';
 import { NEWEST_BIDS_SENT } from '@/lib/auctions/live';
@@ -110,6 +111,7 @@ import { ShowToFriend } from '../show-to-friend';
 import { useDialogControls } from '../use-dialog-controls';
 import { DELETED_PROFILE_HREF, profileHref } from '../rank-row';
 import { UserAvatar } from '../user-avatar';
+import { FriendsHave } from './friends-have';
 import { LinkedCardsSection } from './linked-cards';
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
@@ -239,13 +241,17 @@ export function CardDetailsModal({
   const [newTagColor, setNewTagColor] = useState<string | null>(null);
   const viewerId = session?.user?.id;
   const [ownedCount, setOwnedCount] = useState<number | null>(null);
+  const [friendsWithIt, setFriendsWithIt] = useState<FriendWithCard[]>([]);
   useEffect(() => {
     let cancelled = false;
     setOwnedCount(null);
+    setFriendsWithIt([]);
     if (!viewerId) return;
     void getOwnedCardCount(card.id)
       .then((result) => {
-        if (!cancelled) setOwnedCount(result.count);
+        if (cancelled) return;
+        setOwnedCount(result.count);
+        setFriendsWithIt(result.friends ?? []);
       })
       .catch(() => {});
     return () => {
@@ -889,6 +895,18 @@ export function CardDetailsModal({
                     {findOnMarket}
                   </div>
                   <LinkedCardsSection cardId={card.id} />
+                  {/* A friend's own card already has the offer at the foot of its window. */}
+                  {friendsWithIt.length > 0 && !packOpening && !onTrade ? (
+                    <FriendsHave
+                      card={card}
+                      friends={friendsWithIt}
+                      onTraded={() => {
+                        setFriendsWithIt([]);
+                        setOwnedCount((count) => (count ?? 0) + 1);
+                        onChanged();
+                      }}
+                    />
+                  ) : null}
                   {tagCopyId ? (
                     <section aria-label="Card tags" className="space-y-2">
                       <label
