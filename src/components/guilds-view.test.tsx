@@ -10,6 +10,7 @@ const { notify, session } = vi.hoisted(() => ({
 }));
 vi.mock('next-auth/react', () => ({ useSession: () => session.current }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify }) }));
+vi.mock('./first-steps-list', () => ({ FirstSteps: () => <p>First steps</p> }));
 vi.mock('./guild-hub-view', () => ({
   GuildHubDashboard: ({ chat }: { chat: React.ReactNode }) => chat,
   GuildInvitations: () => null,
@@ -58,4 +59,19 @@ it('moves a player who was removed from the guild on to the list of guilds', asy
   expect(await screen.findAllByRole('button', { name: /Create a guild/ })).not.toHaveLength(0);
   expect(notify).toHaveBeenCalledTimes(1);
   expect(notify).toHaveBeenCalledWith('You are no longer in this guild.');
+});
+
+it('shows a new player their first steps after an invite link, and nobody else', async () => {
+  session.current = { data: { user: { id: 'u-new' } }, status: 'authenticated' } as never;
+  vi.mocked(listGuilds).mockResolvedValue({ guilds: [] } as never);
+  vi.mocked(getMyGuild).mockResolvedValue({ guild: null } as never);
+  window.history.replaceState(null, '', '/guilds');
+  const { unmount } = render(<GuildsView />);
+  await screen.findAllByText('Create a guild');
+  expect(screen.queryByText('First steps')).toBeNull();
+  unmount();
+  window.history.replaceState(null, '', '/guilds?invite=guild-123');
+  render(<GuildsView />);
+  expect(await screen.findByText('First steps')).toBeTruthy();
+  window.history.replaceState(null, '', '/');
 });

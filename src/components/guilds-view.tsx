@@ -49,6 +49,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { EmptyState } from './empty-state';
 import { messageShows, messageText, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
+import { FirstSteps } from './first-steps-list';
 import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
 import { ReportButton } from './report-dialog';
@@ -81,8 +82,12 @@ export function GuildsView() {
   const debouncedSearch = useDebouncedValue(search);
   const [showCreate, setShowCreate] = useState(false);
   const [returnUrl, setReturnUrl] = useState('/guilds');
+  /** Here through a guild's invite link, which joining takes out of the address. */
+  const [invited, setInvited] = useState(false);
   useEffect(() => {
-    setReturnUrl(`/guilds${window.location.search}`);
+    const { search } = window.location;
+    setReturnUrl(`/guilds${search}`);
+    setInvited(new URLSearchParams(search).has('invite'));
   }, []);
 
   const isSignedIn = Boolean(session?.user);
@@ -160,6 +165,8 @@ export function GuildsView() {
 
   return (
     <div className="space-y-6">
+      {/* A new player's way to their own first pack. */}
+      {invited ? <FirstSteps page="invite" /> : null}
       {error && loaded ? (
         <p
           role="alert"
