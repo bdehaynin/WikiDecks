@@ -13,7 +13,7 @@ import { CircleHelp } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 
-/** The tile sits just above the "?" (or below it, without room). */
+/** Just above the "?" (or below it, without room), opening to the left: the row ends at the edge. */
 export function LinkedCardsHelp() {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -77,7 +77,7 @@ export function LinkedCardsHelp() {
         id={id}
         role="tooltip"
         className={cn(
-          'absolute z-30 w-max rounded-xl bg-black/75 px-3 py-2.5 text-center text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity max-md:-right-1 md:left-1/2 md:-translate-x-1/2',
+          'absolute -right-1 z-30 w-max rounded-xl bg-black/75 px-3 py-2.5 text-center text-[13px] font-normal leading-snug text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md transition-opacity',
           below ? 'top-full mt-3' : 'bottom-full mb-3',
           open ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
         )}

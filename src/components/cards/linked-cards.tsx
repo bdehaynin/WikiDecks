@@ -60,7 +60,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
 
   return (
     <section aria-label="Linked cards" className="py-1">
-      {/* The "?" stays outside: in the middle of so small a button, it would take its taps. */}
+      {/* The "?" stays outside: inside the button, it would take its taps. */}
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -68,7 +68,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
           disabled={!data}
           aria-expanded={open}
           aria-controls={`linked-cards-${cardId}`}
-          className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl bg-surface-sunken px-2.5 py-1.5 text-left text-sm font-semibold text-ink-body ring-1 ring-surface-border transition-colors hover:text-ink disabled:cursor-default md:min-h-9"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-surface-sunken px-2.5 py-1.5 text-left text-sm font-semibold text-ink-body ring-1 ring-surface-border transition-colors hover:text-ink disabled:cursor-default md:min-h-9"
         >
           <Network className="h-4 w-4 shrink-0" aria-hidden />
           Linked cards{' '}
@@ -77,7 +77,7 @@ export function LinkedCardsSection({ cardId }: { cardId: string }) {
           </span>
           {data ? (
             <ChevronDown
-              className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+              className={`ml-auto h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
               aria-hidden
             />
           ) : null}
