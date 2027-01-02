@@ -11,13 +11,13 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { GalleryHorizontalEnd, Swords } from 'lucide-react';
 
-import { artworkMonogram } from '@/lib/card-monogram';
 import { catalogCardHref } from '@/lib/catalog-url-state';
 import { partyInviteIn, textBesideCard, type ChatCard } from '@/lib/chat-card';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { buildCardShareUrl, isShareableCardId } from '@/lib/share';
+import { PuzzleArtwork } from './puzzle-artwork';
 import { RarityLabel } from './rarity-badge';
 import { useToast } from './toast-provider';
 import { usePictureFailed } from './use-picture-failed';
@@ -55,9 +55,9 @@ export function ChatCardTile({ card, className }: { card: ChatCard; className?: 
         ) : (
           <span
             aria-hidden
-            className="flex h-full items-center justify-center bg-blue-500/10 text-3xl text-blue-700 dark:text-blue-300"
+            className="flex h-full items-center justify-center bg-blue-500/10 text-blue-700 dark:text-blue-300"
           >
-            {artworkMonogram(card.displayTitle)}
+            <PuzzleArtwork />
           </span>
         )}
       </span>

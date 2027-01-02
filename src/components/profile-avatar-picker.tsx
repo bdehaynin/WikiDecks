@@ -23,6 +23,7 @@ import { cn } from '@/lib/cn';
 import { blockTouchMenu } from '@/lib/touch-menu';
 import { formatNumber } from '@/lib/format';
 
+import { PuzzleArtwork } from './puzzle-artwork';
 import { RarityBadge } from './rarity-badge';
 import { ModalShell } from './modal-shell';
 
@@ -130,9 +131,9 @@ export function ProfileAvatarPickerModal({
                     ) : (
                       <span
                         aria-hidden
-                        className="flex h-full w-full items-center justify-center text-2xl font-bold uppercase text-ink-muted"
+                        className="flex h-full w-full items-center justify-center text-ink-muted"
                       >
-                        {card.displayTitle.charAt(0)}
+                        <PuzzleArtwork />
                       </span>
                     )}
                   </span>

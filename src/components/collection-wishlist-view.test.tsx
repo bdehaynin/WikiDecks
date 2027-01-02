@@ -27,7 +27,7 @@ vi.mock('@/lib/api-client', () => ({
 }));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mocks.notify }) }));
 vi.mock('./wiki-card', () => ({
-  ArtworkFallback: ({ label }: { label: string }) => <span>{`initial of ${label}`}</span>,
+  ArtworkFallback: ({ label }: { label: string }) => <span>{`no picture of ${label}`}</span>,
   WikiCard: ({ card, onSelect }: { card: { displayTitle: string }; onSelect?: () => void }) => (
     <button type="button" onClick={onSelect}>
       {card.displayTitle}
@@ -83,7 +83,7 @@ describe('CollectionWishlistView', () => {
 
     const tile = await screen.findByTestId('wishlist-pending-tile');
     expect(tile.getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Hedy_Lamarr');
-    expect(tile.textContent).toContain('initial of Hedy Lamarr');
+    expect(tile.textContent).toContain('no picture of Hedy Lamarr');
     expect(tile.textContent).toContain('Not in the game yet');
     expect(tile.textContent).toContain('Read on Wikipedia');
   });
