@@ -31,6 +31,7 @@ import { guildAsks } from '@/lib/server/guild-asks';
 import { markSeen } from '@/lib/server/presence';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { withRelated } from '@/lib/server/with-related';
+import { friendAcceptedTitle } from '@/lib/social';
 import { owesMove } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, offerLine, tradeBrought, tradeOutcome } from '@/lib/trades';
 
@@ -391,7 +392,12 @@ async function readFeed(userId: string, request: Request) {
         updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
         addressee: { isBot: false },
       },
-      select: { id: true, updatedAt: true, addressee: { select: { username: true } } },
+      select: {
+        id: true,
+        createdAt: true,
+        updatedAt: true,
+        addressee: { select: { username: true, createdAt: true } },
+      },
       orderBy: { updatedAt: 'desc' },
       take: 10,
     }),
@@ -674,7 +680,7 @@ async function readFeed(userId: string, request: Request) {
     notifications.push({
       id: `friend_accepted:${accepted.id}`,
       kind: 'friend_accepted',
-      title: `${accepted.addressee.username} accepted your friend request`,
+      title: friendAcceptedTitle(accepted.addressee, accepted),
       detail: 'You can now trade, chat and battle together.',
       href: '/friends',
       createdAt: accepted.updatedAt.toISOString(),

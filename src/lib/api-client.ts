@@ -2128,12 +2128,23 @@ export function cheerFriendMoment(
   });
 }
 
+/** A friend of the player's friends, with the names of the friends in common. */
+export interface KnownPlayerView {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  avatarCard: AvatarCardView | null;
+  through: string[];
+}
+
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
   /** For the player's own invite link. */
   inviteCode?: string | null;
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
+  /** Friends of friends, on the first page. */
+  known?: KnownPlayerView[];
   nextCursors: Record<FriendListKind, string | null>;
 }> {
   const params = new URLSearchParams();
@@ -2146,6 +2157,7 @@ export function listFriends(cursors: FriendListCursors = {}): Promise<{
     friends: FriendView[];
     incoming: FriendRequestView[];
     outgoing: FriendRequestView[];
+    known?: KnownPlayerView[];
     nextCursors: Record<FriendListKind, string | null>;
   }>(`/api/friends${query ? `?${query}` : ''}`);
 }

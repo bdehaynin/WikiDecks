@@ -42,6 +42,7 @@ import {
   type FriendRequestView,
   type FriendListKind,
   type FriendView,
+  type KnownPlayerView,
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
@@ -72,6 +73,7 @@ interface SeenFriends {
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
+  known: KnownPlayerView[];
   nextCursors: Record<FriendListKind, string | null>;
 }
 
@@ -87,6 +89,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const [friends, setFriends] = useState<FriendView[]>(seen?.friends ?? []);
   const [incoming, setIncoming] = useState<FriendRequestView[]>(seen?.incoming ?? []);
   const [outgoing, setOutgoing] = useState<FriendRequestView[]>(seen?.outgoing ?? []);
+  const [known, setKnown] = useState<KnownPlayerView[]>(seen?.known ?? []);
   const [nextCursors, setNextCursors] = useState(seen?.nextCursors ?? EMPTY_NEXT_CURSORS);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState<FriendListKind | null>(null);
@@ -106,9 +109,10 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       friends,
       incoming,
       outgoing,
+      known,
       nextCursors,
     } satisfies SeenFriends);
-  }, [friends, incoming, outgoing, nextCursors, playerId]);
+  }, [friends, incoming, outgoing, known, nextCursors, playerId]);
   const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
   const lastRead = useRef(0);
@@ -136,6 +140,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       setFriends(rows.friends);
       setIncoming(rows.incoming);
       setOutgoing(rows.outgoing);
+      setKnown(result.known ?? []);
       setInviteCode(result.inviteCode ?? null);
       setNextCursors(cursors);
       loadedRef.current = true;
@@ -619,6 +624,49 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
             ) : null}
           </section>
 
+          {/* ------------------------------------------- Friends of friends */}
+          {known.length > 0 ? (
+            <section className="panel space-y-2 p-4" aria-label="Friends of your friends">
+              <h2 className="text-sm font-semibold text-ink">Friends of your friends</h2>
+              <ul className="divide-y divide-surface-border last:-mb-2">
+                {known.map((player) => (
+                  <li key={player.userId} className="flex items-center gap-3 py-2.5">
+                    <Link
+                      prefetch={false}
+                      href={`/profile?userId=${player.userId}`}
+                      title={`View ${player.username}'s profile`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    >
+                      <UserAvatar
+                        username={player.username}
+                        src={player.avatar}
+                        avatarCard={player.avatarCard}
+                      />
+                      <span translate="no" className="min-w-0 flex-1">
+                        <span className="block truncate text-sm text-ink-body hover:text-ink">
+                          {player.username}
+                        </span>
+                        <span className="block truncate text-xs text-ink-muted">
+                          Friends with {namesInShort(player.through)}
+                        </span>
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void add(player.userId, player.username)}
+                      disabled={isWorking}
+                      aria-label={`Add ${player.username} as a friend`}
+                      className="btn-primary tap-area relative shrink-0 !px-3 !py-1.5 text-xs"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                      Add
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {/* ------------------------------------------------------ Outgoing */}
           {outgoing.length > 0 ? (
             <section className="panel space-y-2 p-4" aria-label="Sent requests">
@@ -697,6 +745,12 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       ) : null}
     </div>
   );
+}
+
+/** "Ann", "Ann and Ben", "Ann and 3 others". */
+function namesInShort([first = '', second, ...rest]: string[]): string {
+  if (!second) return first;
+  return rest.length === 0 ? `${first} and ${second}` : `${first} and ${rest.length + 1} others`;
 }
 
 function appendUnique<T>(current: T[], page: T[], getId: (row: T) => string): T[] {

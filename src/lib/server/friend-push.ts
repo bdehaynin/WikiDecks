@@ -13,6 +13,7 @@
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
+import { friendAcceptedTitle } from '@/lib/social';
 import { offerContents, TRADE_ACCEPTED, TRADE_PENDING, TRADE_REJECTED } from '@/lib/trades';
 
 import { afterResponse } from './after-response';
@@ -50,13 +51,20 @@ export async function pushFriendRequest(fromId: string, toId: string): Promise<v
   });
 }
 
-/** `accepterId` said yes to a request `requesterId` had sent. */
+/** `accepterId` said yes to a request or an invite link `requesterId` had sent. */
 export async function pushFriendAccepted(accepterId: string, requesterId: string): Promise<void> {
   await afterResponse('friend-push/accepted', async () => {
-    const name = await usernameOf(accepterId);
-    if (!name) return;
+    const friendship = await prisma.friendship.findFirst({
+      where: { requesterId, addresseeId: accepterId, status: 'ACCEPTED' },
+      select: {
+        createdAt: true,
+        updatedAt: true,
+        addressee: { select: { username: true, createdAt: true } },
+      },
+    });
+    if (!friendship?.addressee) return;
     await sendWebPush(requesterId, {
-      title: `${name} accepted your friend request`,
+      title: friendAcceptedTitle(friendship.addressee, friendship),
       body: 'You can now trade, chat and battle together.',
       url: '/friends',
       tag: `friend-accepted:${accepterId}`,

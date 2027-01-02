@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canMessage,
   DM_MAX_LENGTH,
+  friendAcceptedTitle,
   friendRecordPhrases,
   groupConversations,
   parseDmContent,
@@ -171,5 +172,22 @@ describe('friendRecordPhrases', () => {
     expect(
       friendRecordPhrases({ ...none, losses: 2, groupBattles: 3, trades: 4 }, 'Ada', now),
     ).toEqual(['Friends since Jan 2', 'Battles: you 0, Ada 2', '3 group battles', '4 trades']);
+  });
+});
+
+describe('friendAcceptedTitle', () => {
+  const at = (minutes: number) => new Date(Date.UTC(2027, 0, 1, 12, minutes));
+
+  it('tells a yes to a request from an invite link, and a newcomer from a player', () => {
+    const friend = { username: 'Mira', createdAt: at(0) };
+    expect(friendAcceptedTitle(friend, { createdAt: at(1), updatedAt: at(2) })).toBe(
+      'Mira accepted your friend request',
+    );
+    expect(friendAcceptedTitle(friend, { createdAt: at(1), updatedAt: at(1) })).toBe(
+      'Mira joined WikiDecks with your invite',
+    );
+    expect(friendAcceptedTitle(friend, { createdAt: at(50), updatedAt: at(50) })).toBe(
+      'Mira accepted your invite',
+    );
   });
 });
