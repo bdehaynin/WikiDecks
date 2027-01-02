@@ -251,7 +251,9 @@ export function AuthFormFor({
           ...(nameRefused && !mine ? { username: nameRefused } : {}),
           ...registerErrors({ email, username, password }),
         }
-      : {};
+      : email.trim() && !email.includes('@')
+        ? { email: 'Sign in with your email, not your username.' }
+        : {};
     setFieldErrors(wrong);
     setEmailTaken(false);
     const firstWrong = (['email', 'username', 'password'] as const).find((field) => wrong[field]);
