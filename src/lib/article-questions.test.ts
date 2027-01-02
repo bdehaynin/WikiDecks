@@ -1109,3 +1109,26 @@ describe('where someone played', () => {
     expect(teams({ ...cut, categories: [...cut.categories].reverse() }, 1)).toBeUndefined();
   });
 });
+
+describe('who stars in it', () => {
+  const ask = (snippet: string, title = 'Example') => {
+    const asked = articleQuestions(
+      { title, snippet, categories: ['American films'] },
+      seeded(2),
+      5,
+    );
+    const found = asked.find((question) => question.id === 'article-star');
+    return found?.options[found.answerIndex];
+  };
+  it('names one of the stars of a film', () => {
+    expect(ask('Example is a 1998 romantic comedy film. The film stars Meg Ryan and others.')).toBe(
+      'Meg Ryan',
+    );
+  });
+  it('leaves out the stars of the film it retells, and books about a film', () => {
+    expect(
+      ask('Example is a 2013 film. It is a remake of the 1974 film starring Robert Redford.'),
+    ).toBeUndefined();
+    expect(ask('Example is a soundtrack album of the film starring Meg Ryan.')).toBeUndefined();
+  });
+});

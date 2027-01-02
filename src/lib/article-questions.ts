@@ -16,6 +16,7 @@ import { withoutEmptyBrackets } from '@/lib/card-summary';
 import { isPersonByCategories } from '@/lib/categories/person';
 import { isTopicalCategory } from '@/lib/categories/popular';
 import {
+  ACTORS,
   CATEGORY_FACTS,
   CATEGORY_PLACES,
   CITY_GROUPS,
@@ -1183,6 +1184,38 @@ function categoryQuestion(facts: Facts): Draft | null {
   return null;
 }
 
+/** "The film stars Tom Hanks and Meg Ryan": one of them, against others of the same fame. */
+function starQuestion(facts: Facts): Draft | null {
+  const { article, firstSentence, random } = facts;
+  if (facts.isPerson || LISTING.test(article.title)) return null;
+  if (!/\b(?:film|series|sitcom|miniseries)\b/i.test(firstSentence)) return null;
+  // Not the book, the character or the song that goes with a film.
+  if (/\b(?:character|soundtrack|album|song|novel|franchise|game)\b/i.test(facts.description))
+    return null;
+  const cast = articleSentences(article.snippet).flatMap((sentence) => {
+    const [before = '', after = ''] = sentence.split(/\b(?:starring|stars)\b/, 2);
+    // "A remake of the 1974 film starring Robert Redford" says nothing of this one.
+    return /\b(?:remake|original|earlier|previous|based on)\b[^,;]*$/i.test(before) ? [] : [after];
+  });
+  const named = cast.join(' ');
+  const stars = ACTORS.flat().filter((actor) => mentions(named, actor));
+  const answer = shuffled(stars, random)[0];
+  if (!answer || sharesWord(article.title, answer)) return null;
+  const wrong = shuffled(
+    ACTORS.find((group) => group.includes(answer))!,
+    random,
+  )
+    .filter((other) => !mentions(facts.everything, other) && !sharesWord(other, answer))
+    .slice(0, 3);
+  return {
+    kind: 'star',
+    prompt: fill('Who stars in {name}?', facts),
+    answer,
+    wrong,
+    reveals: [answer],
+  };
+}
+
 /** Three places of the same sort as `answer`, or null when it is none we know. */
 function otherPlaces(facts: Facts, answer: string): string[] | null {
   const country = COUNTRIES.find((entry) => entry.name === answer);
@@ -1686,6 +1719,7 @@ const RULES: ReadonlyArray<(facts: Facts) => Draft | null> = [
   centuryQuestion,
   categoryQuestion,
   categoryPlaceQuestion,
+  starQuestion,
   madeInQuestion,
   decadeQuestion,
   beginningQuestion,
