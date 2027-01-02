@@ -1111,7 +1111,6 @@ function fill(prompt: string, facts: Facts): string {
   return (facts.plural ? plural : text).replace('{name}', facts.name);
 }
 
-/** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
 /** Whether the article names the school by its short name ("Oxford", "Berkeley"). */
 function namesSchool(facts: Facts, school: string): boolean {
   const names = school
@@ -1120,20 +1119,31 @@ function namesSchool(facts: Facts, school: string): boolean {
   return (names ?? []).some((name) => mentions(facts.everything, name));
 }
 
+/** "Films directed by Christopher Nolan": who directed it, against other famous directors. */
 function categoryQuestion(facts: Facts): Draft | null {
+  // "A song by R. Kelly featuring Jay-Z" is not Jay-Z's.
+  const own = `${facts.article.description ?? ''}. ${facts.article.snippet}`.replace(
+    /\b(?:featuring|feat\.|with guest)\b[^.]*/gi,
+    '',
+  );
   for (const fact of shuffled(CATEGORY_FACTS, facts.random)) {
     if ((fact.about === 'person') !== facts.isPerson) continue;
     if (fact.many && !knowsAll(facts)) continue;
-    const answers = (facts.article.categories ?? []).flatMap((name) => {
-      const match = fact.category.exec(name);
+    const answers = (facts.article.categories ?? []).flatMap((category) => {
+      const match = fact.category.exec(category);
       const answer = match && withoutBrackets(match.slice(1).find(Boolean) ?? '');
-      return answer && !/\d/.test(answer) ? [capital(answer)] : [];
+      return answer && !(fact.named && !mentions(own, answer)) ? [capital(answer)] : [];
     });
-    const answer = shuffled(answers, facts.random)[0];
-    if (!answer || sharesWord(facts.article.title, answer)) continue;
     // Beside Spielberg and Scorsese, a director few have heard of is the odd one out.
-    if (!fact.wrong.includes(answer)) continue;
-    const wrong = shuffled(fact.wrong, facts.random)
+    const known = answers.filter((name) => fact.wrong.includes(name));
+    const place = (name: string) => own.toLowerCase().indexOf(name.toLowerCase());
+    // The performer comes before the guest: "a song by Kendrick Lamar featuring U2".
+    const answer = fact.named
+      ? known.sort((a, b) => place(a) - place(b))[0]
+      : shuffled(known, facts.random)[0];
+    if (!answer || sharesWord(facts.article.title, answer)) continue;
+    const bank = fact.groups?.find((group) => group.includes(answer)) ?? fact.wrong;
+    const wrong = shuffled(bank, facts.random)
       .filter((other) => other !== answer && !mentions(facts.everything, other))
       // Every school shares "University"; elsewhere a shared word gives two right-looking names.
       .filter((other) => fact.kind === 'study' || !sharesWord(other, answer))

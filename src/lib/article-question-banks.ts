@@ -241,6 +241,50 @@ export const WARS: ReadonlyArray<readonly [string, number]> = [
 
 const list = (names: string) => names.split('|');
 
+const DIRECTORS = [
+  'Steven Spielberg|Martin Scorsese|Christopher Nolan|Quentin Tarantino|Alfred Hitchcock|Stanley Kubrick|Ridley Scott|James Cameron|Tim Burton|David Fincher|Peter Jackson|Francis Ford Coppola|Clint Eastwood|Denis Villeneuve|Greta Gerwig|Wes Anderson|Spike Lee|Kathryn Bigelow|Ron Howard|Danny Boyle|Guillermo del Toro|Sofia Coppola|David Lynch|Michael Mann|Robert Zemeckis|Sam Raimi|M. Night Shyamalan|Steven Soderbergh|Guy Ritchie|The Coen brothers|Paul Thomas Anderson|Sylvester Stallone|Chris Columbus|Robert Rodriguez|Antoine Fuqua|Joel Schumacher|Zack Snyder|Eli Roth|Tyler Perry|Jason Reitman|Rob Zombie|Richard Linklater|J. J. Abrams|Judd Apatow|Todd Phillips|John Krasinski|Bryan Singer|Sydney Pollack|Sidney Lumet|Brian De Palma|Shawn Levy|Rob Reiner|Peter Farrelly|Oliver Stone|Barry Levinson|Nancy Meyers|Michael Bay|George Lucas|Mel Gibson|Mel Brooks|Woody Allen|John Carpenter|Wes Craven|Jordan Peele|Ryan Coogler|Taika Waititi|James Gunn|Jon Favreau|Joss Whedon|Darren Aronofsky|Gus Van Sant|Terry Gilliam|Edgar Wright|Sam Mendes|Tony Scott|John Hughes|Billy Wilder|Orson Welles|John Ford|Roland Emmerich|Gore Verbinski|Baz Luhrmann|Damien Chazelle|Jane Campion|Ari Aster|Robert Eggers|Yorgos Lanthimos|Alfonso Cuarón|Alejandro González Iñárritu|Matt Reeves|James Wan|Ang Lee',
+  'S. S. Rajamouli|Sanjay Leela Bhansali|Satyajit Ray|Mani Ratnam|Rajkumar Hirani|Karan Johar|Anurag Kashyap|Siddharth Anand|Rohit Shetty|Imtiaz Ali|S. Shankar|Lokesh Kanagaraj|Prashanth Neel|Zoya Akhtar|Farah Khan|Yash Chopra|Ram Gopal Varma|Jeethu Joseph|Karthik Subbaraj|Kabir Khan|Priyadarshan|David Dhawan|Vishal Bhardwaj',
+  'Akira Kurosawa|Yasujirō Ozu|Hayao Miyazaki|Hirokazu Kore-eda|Takeshi Kitano|Kenji Mizoguchi|Takashi Miike|Hideo Nakata|Isao Takahata|Makoto Shinkai|Mamoru Hosoda',
+  'Bong Joon Ho|Park Chan-wook|Wong Kar-wai|Zhang Yimou|John Woo|Kim Jee-woon|Tsui Hark|Chen Kaige|Na Hong-jin|Yeon Sang-ho|Stephen Chow',
+  'Federico Fellini|Ingmar Bergman|François Truffaut|Jean-Luc Godard|Luc Besson|Pedro Almodóvar|Sergio Leone|Lars von Trier|Michael Haneke|Roman Polanski|Werner Herzog|Fritz Lang|Michelangelo Antonioni|Andrei Tarkovsky|Jean-Pierre Jeunet|Bernardo Bertolucci|Wim Wenders|Dario Argento|Paul Verhoeven|Thomas Vinterberg',
+].map(list);
+
+const COMPOSERS = [
+  'Hans Zimmer|John Williams|Ennio Morricone|Danny Elfman|James Horner|Howard Shore|Alan Silvestri|Jerry Goldsmith|Bernard Herrmann|Randy Newman|Alexandre Desplat|Thomas Newman|Ludwig Göransson|James Newton Howard|Vangelis|Michael Giacchino|John Barry|Carter Burwell|Elmer Bernstein|Trent Reznor|Ramin Djawadi|Brian Tyler|Harry Gregson-Williams|Marvin Hamlisch|Bill Conti|Mark Mothersbaugh|Quincy Jones|Philip Glass|Maurice Jarre|Henry Mancini|Hildur Guðnadóttir|John Carpenter|Jonny Greenwood',
+  'A. R. Rahman|Ilaiyaraaja|Pritam|Anirudh Ravichander|G. V. Prakash Kumar|Thaman S|M. M. Keeravani|Devi Sri Prasad|Yuvan Shankar Raja|Santhosh Narayanan|Vishal–Shekhar|Jatin–Lalit|R. D. Burman|Harris Jayaraj|Anu Malik|Himesh Reshammiya',
+].map(list);
+
+const PAINTERS = [
+  'Leonardo da Vinci|Michelangelo|Raphael|Sandro Botticelli|Titian|Caravaggio|Giotto|Artemisia Gentileschi|Jan van Eyck|Hieronymus Bosch|Pieter Bruegel the Elder|Albrecht Dürer|Rembrandt|Johannes Vermeer|Peter Paul Rubens|Diego Velázquez|El Greco|Frans Hals|Hans Holbein the Younger|Giuseppe Arcimboldo|Nicolas Poussin|Carel Fabritius|Matthias Grünewald',
+  'Vincent van Gogh|Claude Monet|Édouard Manet|Pierre-Auguste Renoir|Edgar Degas|Paul Cézanne|Paul Gauguin|Georges Seurat|Henri de Toulouse-Lautrec|Camille Pissarro|Gustav Klimt|Edvard Munch|James McNeill Whistler|John Singer Sargent|Berthe Morisot|Mary Cassatt|Henri Rousseau',
+  'Francisco Goya|Jacques-Louis David|Eugène Delacroix|Théodore Géricault|Jean-Auguste-Dominique Ingres|J. M. W. Turner|John Constable|Caspar David Friedrich|Gustave Courbet|Jean-François Millet|John Everett Millais|Dante Gabriel Rossetti|William-Adolphe Bouguereau|Ilya Repin|Jean-Honoré Fragonard|Thomas Gainsborough|William Hogarth|John William Waterhouse|William Holman Hunt|Jean-Léon Gérôme|Alexandre Cabanel|Thomas Cole|Henry Fuseli|William Blake|John Martin',
+  "Pablo Picasso|Salvador Dalí|Henri Matisse|René Magritte|Frida Kahlo|Diego Rivera|Jackson Pollock|Mark Rothko|Andy Warhol|Roy Lichtenstein|Jean-Michel Basquiat|Keith Haring|Edward Hopper|Norman Rockwell|Grant Wood|Andrew Wyeth|Georgia O'Keeffe|Piet Mondrian|Paul Klee|Wassily Kandinsky|Joan Miró|Marc Chagall|Francis Bacon|Lucian Freud|David Hockney|Willem de Kooning|Amedeo Modigliani|Egon Schiele|Marcel Duchamp",
+].map(list);
+
+const WRITERS = [
+  'Jane Austen|Charles Dickens|Charlotte Brontë|Emily Brontë|Thomas Hardy|George Eliot|Mary Shelley|Bram Stoker|Oscar Wilde|Walter Scott|Robert Louis Stevenson|H. G. Wells|Arthur Conan Doyle|Rudyard Kipling|Lewis Carroll|Joseph Conrad|E. M. Forster|Virginia Woolf|D. H. Lawrence|James Joyce|William Makepeace Thackeray|Daniel Defoe|Jonathan Swift|Henry James|Edith Wharton|Mark Twain|Herman Melville|Nathaniel Hawthorne|Jack London|Louisa May Alcott',
+  'Ernest Hemingway|F. Scott Fitzgerald|John Steinbeck|William Faulkner|Kurt Vonnegut|Toni Morrison|Cormac McCarthy|Thomas Pynchon|Philip Roth|Bret Easton Ellis|J. D. Salinger|Harper Lee|Truman Capote|Jack Kerouac|William S. Burroughs|Vladimir Nabokov|Sylvia Plath|Joseph Heller|Ken Kesey|Don DeLillo|Chuck Palahniuk|Donna Tartt|Colson Whitehead|Larry McMurtry|Margaret Atwood|Kazuo Ishiguro|Ian McEwan|Salman Rushdie|Graham Greene|George Orwell|Aldous Huxley|Evelyn Waugh|William Golding|Anthony Burgess|Zadie Smith|Hilary Mantel|Sally Rooney',
+  'Leo Tolstoy|Fyodor Dostoevsky|Franz Kafka|Albert Camus|Victor Hugo|Jules Verne|Alexandre Dumas|Gustave Flaubert|Émile Zola|Honoré de Balzac|Hermann Hesse|Thomas Mann|Gabriel García Márquez|Mikhail Bulgakov|Ivan Turgenev|Nikolai Gogol|Umberto Eco|Milan Kundera|Marcel Proust|Jean-Paul Sartre|Haruki Murakami|Paulo Coelho|Isabel Allende|José Saramago|Jorge Luis Borges|Günter Grass|Erich Maria Remarque',
+  'J. R. R. Tolkien|George R. R. Martin|C. S. Lewis|Frank Herbert|Isaac Asimov|Arthur C. Clarke|Philip K. Dick|Ursula K. Le Guin|Ray Bradbury|Robert A. Heinlein|William Gibson|Neal Stephenson|Douglas Adams|Terry Pratchett|Neil Gaiman|Brandon Sanderson|Robert Jordan|Octavia Butler|Liu Cixin|Orson Scott Card|Dan Simmons|Andy Weir|Kim Stanley Robinson|Iain M. Banks|J. K. Rowling|Suzanne Collins|Stephenie Meyer|Rick Riordan|Philip Pullman|Roald Dahl',
+  'Stephen King|Agatha Christie|John le Carré|Michael Crichton|John Grisham|Tom Clancy|Dan Brown|James Patterson|Lee Child|Ian Fleming|Anne Rice|Peter Straub|Clive Barker|Dean Koontz|Raymond Chandler|Dashiell Hammett|Patricia Highsmith|Gillian Flynn|Thomas Harris|Stieg Larsson|Ken Follett|Frederick Forsyth|Harlan Coben|Michael Connelly|Richard Osman|Paula Hawkins|Daphne du Maurier|Shirley Jackson|Ira Levin|Robert Ludlum|Freida McFadden',
+].map(list);
+
+const ARTISTS = [
+  'The Beatles|The Rolling Stones|Bob Dylan|David Bowie|Pink Floyd|Led Zeppelin|Queen|The Who|The Beach Boys|The Kinks|The Doors|Fleetwood Mac|Elton John|Eagles|Creedence Clearwater Revival|Neil Young|Bruce Springsteen|Simon & Garfunkel|ABBA|Bee Gees|Paul McCartney|John Lennon|George Harrison|Genesis|Deep Purple|Black Sabbath|Rod Stewart|Eric Clapton|Billy Joel|Van Morrison|Santana|Steely Dan|Joni Mitchell|The Velvet Underground|Blondie|Roxy Music|Electric Light Orchestra|Leonard Cohen|Cat Stevens',
+  'Elvis Presley|Frank Sinatra|Nat King Cole|Ella Fitzgerald|Louis Armstrong|Bing Crosby|Tony Bennett|Dean Martin|Chuck Berry|Little Richard|Jerry Lee Lewis|Buddy Holly|Ray Charles|Sam Cooke|Roy Orbison|Andy Williams|Bobby Darin|Fats Domino|Billie Holiday|Nina Simone|The Everly Brothers',
+  'Michael Jackson|Prince|Madonna|Whitney Houston|Stevie Wonder|Janet Jackson|Tina Turner|Lionel Richie|George Michael|Cyndi Lauper|Diana Ross|Marvin Gaye|Aretha Franklin|Phil Collins|Cher|Duran Duran|Celine Dion|Mariah Carey|Donna Summer|Chaka Khan|Eurythmics|Kate Bush|Pet Shop Boys|Wham!|Rick Astley|Olivia Newton-John|Bonnie Tyler|Kylie Minogue|Paula Abdul|Michael Bolton',
+  'Taylor Swift|Beyoncé|Rihanna|Lady Gaga|Ariana Grande|Billie Eilish|Katy Perry|Adele|Dua Lipa|Olivia Rodrigo|Sabrina Carpenter|Miley Cyrus|Ed Sheeran|Justin Bieber|Bruno Mars|The Weeknd|Harry Styles|Selena Gomez|Lana Del Rey|Britney Spears|Charli XCX|Coldplay|Lorde|Halsey|Justin Timberlake|Shakira|Jennifer Lopez|Christina Aguilera|Chappell Roan|Avril Lavigne|Kelly Clarkson|Sia|Maroon 5|One Direction|Shawn Mendes|Sam Smith|SZA|Demi Lovato|Kesha|Pink|Gwen Stefani|Alicia Keys|Usher|Amy Winehouse|Tate McRae|Camila Cabello|OneRepublic|Imagine Dragons|Bad Bunny|Rosalía',
+  'Kanye West|Drake|Kendrick Lamar|Jay-Z|Eminem|Nicki Minaj|Travis Scott|Tupac Shakur|The Notorious B.I.G.|Snoop Dogg|50 Cent|Lil Wayne|J. Cole|Cardi B|Post Malone|Tyler, the Creator|Nas|Dr. Dre|Megan Thee Stallion|Future|ASAP Rocky|Mac Miller|Doja Cat|Childish Gambino|Juice Wrld|XXXTentacion|Outkast|Public Enemy|Wu-Tang Clan|Beastie Boys|N.W.A|A Tribe Called Quest|Missy Elliott|Lil Nas X|Playboi Carti|Frank Ocean|21 Savage|Macklemore',
+  "Metallica|Nirvana|Radiohead|AC/DC|Guns N' Roses|U2|Red Hot Chili Peppers|Green Day|Foo Fighters|Pearl Jam|Linkin Park|Oasis|Iron Maiden|Arctic Monkeys|Blink-182|The Cure|Depeche Mode|R.E.M.|Soundgarden|Weezer|The Smashing Pumpkins|Blur|Gorillaz|My Chemical Romance|Korn|Slipknot|Tool|Muse|The Smiths|Talking Heads|The Clash|The Strokes|Megadeth|Van Halen|Aerosmith|Kiss|Bon Jovi|Def Leppard|Mötley Crüe|Judas Priest|Ozzy Osbourne|Rage Against the Machine|System of a Down|Alice in Chains|Nine Inch Nails|Marilyn Manson|The White Stripes|The Killers|Fall Out Boy|Paramore|Evanescence|Pixies|Sonic Youth|Joy Division|New Order|The Police|The Cranberries|Limp Bizkit|Motörhead|Slayer|Pantera",
+  'Dolly Parton|Johnny Cash|Willie Nelson|Glen Campbell|Garth Brooks|Shania Twain|Carrie Underwood|Kenny Rogers|Luke Combs|Morgan Wallen|Zach Bryan|Kacey Musgraves|Chris Stapleton|Tim McGraw|Hank Williams|Patsy Cline|Loretta Lynn|Blake Shelton|Miranda Lambert|John Denver|Merle Haggard|Reba McEntire|Lainey Wilson|Jelly Roll',
+  "BTS|Blackpink|Twice|Stray Kids|Seventeen|Exo|NewJeans|Aespa|Itzy|Red Velvet|Ive|Le Sserafim|Enhypen|BigBang|Girls' Generation|Psy|TXT|Ateez|Illit|Shinee",
+].map(list);
+
+const CREATORS = [
+  'David E. Kelley|Ryan Murphy|Chuck Lorre|Taylor Sheridan|Dick Wolf|Shonda Rhimes|Aaron Sorkin|Vince Gilligan|Matt Groening|Seth MacFarlane|Joss Whedon|J. J. Abrams|Tina Fey|Mike Judge|Greg Daniels|Larry David|Norman Lear|Michael Schur|Bill Lawrence|Damon Lindelof|David Simon|Alan Ball|Darren Star|Amy Sherman-Palladino|James L. Brooks|Dan Fogelman|Mindy Kaling|Greg Berlanti|Stephen J. Cannell|Glen A. Larson|Steven Bochco|Aaron Spelling|Tyler Perry|Dan Schneider|David Chase|Matthew Weiner|Noah Hawley|Mike Flanagan|Sam Esmail|Lena Dunham|Donald Glover|Trey Parker|Gene Roddenberry|Rod Serling|David Lynch|Chris Carter|Stephen Hillenburg|Nic Pizzolatto|Mike White|Sam Levinson|Jesse Armstrong',
+  'Steven Knight|Ricky Gervais|Russell T Davies|Steven Moffat|Charlie Brooker|Phoebe Waller-Bridge|Sharon Horgan|Armando Iannucci|Sally Wainwright|Richard Curtis|Rowan Atkinson|Graham Linehan|Mark Gatiss|Jed Mercurio|Julian Fellowes|Anthony Horowitz|Michaela Coel|Stephen Merchant|Simon Pegg|Chris Chibnall|David Croft|Jimmy Perry|Gerry Anderson|Terry Nation|Peter Kay|Matt Lucas',
+].map(list);
+
 /**
  * Facts that Wikipedia states in a category name ("Films directed by Christopher Nolan"). The
  * bracketed part of `category` is the answer; `wrong` is the same kind of thing, famous enough
@@ -253,28 +297,77 @@ export interface CategoryFact {
   /** `{name}` is the article. */
   prompt: string;
   wrong: readonly string[];
+  /** Smaller sets to stay in: among Hollywood names, Kurosawa is the director of any samurai film. */
+  groups?: readonly (readonly string[])[];
+  /** The category also lists lesser links (a cover of a song): the text must name the answer too. */
+  named?: true;
   /** There can be several right answers, so the whole list of categories is needed. */
   many?: true;
 }
 
 export const CATEGORY_FACTS: readonly CategoryFact[] = [
   {
+    kind: 'painter',
+    named: true,
+    category: /^Paintings by (.+?)(?: in .+)?$/,
+    about: 'thing',
+    prompt: 'Who painted {name}?',
+    wrong: PAINTERS.flat(),
+    groups: PAINTERS,
+  },
+  {
+    kind: 'writer',
+    named: true,
+    category: /^(?:\w+ )?(?:[Nn]ovels|[Nn]ovellas|[Ss]hort stories) by (.+)$/,
+    about: 'thing',
+    prompt: 'Who wrote {name}?',
+    wrong: WRITERS.flat(),
+    groups: WRITERS,
+  },
+  {
+    kind: 'artist',
+    many: true,
+    named: true,
+    category: /^(.+) (?:songs|albums)$/,
+    about: 'thing',
+    prompt: 'Who recorded {name}?',
+    wrong: ARTISTS.flat(),
+    groups: ARTISTS,
+  },
+  {
+    kind: 'creator',
+    category: /^(?:\w+ )?[Tt]elevision (?:series|shows) created by (.+)$/,
+    about: 'thing',
+    prompt: 'Who created {name}?',
+    wrong: CREATORS.flat(),
+    groups: CREATORS,
+  },
+  {
+    kind: 'publisher',
+    many: true,
+    named: true,
+    category: /^(.+?)(?: video)? games$/,
+    about: 'thing',
+    prompt: 'Which company is behind {name}?',
+    wrong: list(
+      'Nintendo|Sony Interactive Entertainment|Microsoft|Electronic Arts|Activision|Ubisoft|Sega|Square Enix|Capcom|Konami|Bandai Namco|Bethesda Softworks|Blizzard Entertainment|Rockstar Games|Valve Corporation|Epic Games|Atari|THQ|Eidos Interactive|Sierra Entertainment|Koei Tecmo|Devolver Digital|Paradox Interactive|Telltale Games',
+    ),
+  },
+  {
     kind: 'director',
     category: /^(?:\w+ )?[Ff]ilms directed by (.+)$/,
     about: 'thing',
     prompt: 'Who directed {name}?',
-    wrong: list(
-      'Steven Spielberg|Martin Scorsese|Christopher Nolan|Quentin Tarantino|Alfred Hitchcock|Stanley Kubrick|Ridley Scott|James Cameron|Tim Burton|David Fincher|Peter Jackson|Francis Ford Coppola|Clint Eastwood|Denis Villeneuve|Greta Gerwig|Wes Anderson|Spike Lee|Kathryn Bigelow|Ron Howard|Danny Boyle|Guillermo del Toro|Sofia Coppola|Akira Kurosawa|Satyajit Ray|David Lynch|Michael Mann|Robert Zemeckis|Sam Raimi',
-    ),
+    wrong: DIRECTORS.flat(),
+    groups: DIRECTORS,
   },
   {
     kind: 'composer',
     category: /^Films scored by (.+)$/,
     about: 'thing',
     prompt: 'Who wrote the music for {name}?',
-    wrong: list(
-      'Hans Zimmer|John Williams|Ennio Morricone|Danny Elfman|James Horner|Howard Shore|Alan Silvestri|Jerry Goldsmith|A. R. Rahman|Bernard Herrmann|Randy Newman|Alexandre Desplat|Thomas Newman|Ludwig Göransson|James Newton Howard|Vangelis',
-    ),
+    wrong: COMPOSERS.flat(),
+    groups: COMPOSERS,
   },
   {
     kind: 'author',

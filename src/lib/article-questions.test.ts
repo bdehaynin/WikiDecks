@@ -993,3 +993,81 @@ it('never asks for the country of someone whose town it asks about', () => {
     expect(ids.filter((id) => questionKind(id) === 'article-origin')).toHaveLength(1);
   }
 });
+
+it.each([
+  ['Seven Samurai', 'Japanese', 'Akira Kurosawa', /Spielberg|Nolan|Fellini/],
+  ['Jaws', 'American', 'Steven Spielberg', /Kurosawa|Rajamouli|Fellini/],
+])(
+  'sets the director of %s beside directors of the same film world',
+  (title, origin, name, far) => {
+    const film = {
+      title,
+      snippet: `${title} is a well-known film about a small town in danger.`,
+      description: `${origin} film`,
+      categories: [`Films directed by ${name}`],
+    };
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const asked = articleQuestions(film, seeded(seed), 5).find(
+        (q) => q.id === 'article-director',
+      )!;
+      expect(asked.options[asked.answerIndex]).toBe(name);
+      expect(asked.options.join()).not.toMatch(far);
+    }
+  },
+);
+
+describe('who made it', () => {
+  const ask = (title: string, snippet: string, categories: string[], kind: string) =>
+    articleQuestions({ title, snippet, categories }, seeded(4), 5).find(
+      (question) => question.id === `article-${kind}`,
+    );
+  const right = (question: ReturnType<typeof ask>) => question?.options[question.answerIndex];
+
+  it('asks who painted, wrote, recorded, created or published a famous work', () => {
+    const cases = [
+      [
+        'Sunflowers',
+        'A series of paintings by Vincent van Gogh.',
+        'Paintings by Vincent van Gogh in the Louvre',
+        'painter',
+        'Vincent van Gogh',
+      ],
+      [
+        'Emma',
+        'A novel by Jane Austen about youthful pride.',
+        'Novels by Jane Austen',
+        'writer',
+        'Jane Austen',
+      ],
+      [
+        'Lithium',
+        'A song by American rock band Nirvana.',
+        'Nirvana (band) songs',
+        'artist',
+        'Nirvana',
+      ],
+      [
+        'Yellowstone',
+        'A drama about a ranch.',
+        'Television series created by Taylor Sheridan',
+        'creator',
+        'Taylor Sheridan',
+      ],
+      ['Pong', 'A table tennis game made by Atari.', 'Atari games', 'publisher', 'Atari'],
+    ] as const;
+    for (const [title, snippet, category, kind, answer] of cases)
+      expect(right(ask(title, snippet, [category], kind))).toBe(answer);
+  });
+
+  it('asks for the performer, not a guest or someone who covered it', () => {
+    const song = 'XXX is a song by American rapper Kendrick Lamar featuring the Irish band U2.';
+    expect(ask('Fiesta', 'A song by R. Kelly featuring Jay-Z.', ['Jay-Z songs'], 'artist')).toBe(
+      undefined,
+    );
+    expect(right(ask('XXX', song, ['U2 songs', 'Kendrick Lamar songs'], 'artist'))).toBe(
+      'Kendrick Lamar',
+    );
+    const carol = 'Auld Lang Syne is a Scottish song with words by Robert Burns.';
+    expect(ask('Auld Lang Syne', carol, ['The Beach Boys songs'], 'artist')).toBeUndefined();
+  });
+});
