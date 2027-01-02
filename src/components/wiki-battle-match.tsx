@@ -310,7 +310,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 </h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
-                <BattleMenu onForfeit={() => setForfeit(true)} />
+                <BattleMenu
+                  onForfeit={() => setForfeit(true)}
+                  opponent={other.isBot ? undefined : other}
+                />
               ) : null}
             </header>
             {view.status === 'pending' ? (
@@ -607,7 +610,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                   <BattleHighlightsPanel view={view} userId={userId} />
                 ) : null}
                 {view.status === 'completed' ? (
-                  <BattleRecap history={view.history} players={view.players} />
+                  <BattleRecap history={view.history} players={view.players} userId={userId} />
                 ) : null}
                 {view.status === 'active' && (defenseHeld || view.history.length > 0) ? (
                   // Seen by the time the next defense comes up, which needs the room on a phone.

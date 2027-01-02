@@ -43,13 +43,16 @@ export function FactExplanation({
 export function BattleRecap({
   history,
   players,
+  userId,
 }: {
+  userId?: string;
   history: ReadonlyArray<Omit<BattleTurn, 'card'> & { card: LinkCard & { copyId: string } }>;
   players: ReadonlyArray<{ id: string; username: string }>;
 }) {
   const turns = history.filter((turn) => turn.review && turn.review.length > 0);
   if (turns.length === 0) return null;
-  const name = (id: string) => players.find((p) => p.id === id)?.username ?? 'Player';
+  const name = (id: string) =>
+    id === userId ? 'you' : (players.find((p) => p.id === id)?.username ?? 'Player');
   return (
     <section className="panel space-y-4 p-5 text-left" aria-labelledby="battle-recap">
       <div>
