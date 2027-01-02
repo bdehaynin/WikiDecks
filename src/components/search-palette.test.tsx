@@ -249,4 +249,12 @@ describe('SearchPalette', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(pushed).toEqual(['/catalog?q=volcano']);
   });
+
+  it('goes to a page by its name', async () => {
+    openPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'wishl' } });
+    const option = await screen.findByRole('option', { name: /Wishlist/ });
+    fireEvent.click(option);
+    expect(pushed).toEqual(['/collection/wishlist']);
+  });
 });

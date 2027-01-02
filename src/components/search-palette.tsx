@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, CornerDownLeft, Loader2, Search } from 'lucide-react';
+import { ArrowRight, BookOpen, CornerDownLeft, Loader2, Search } from 'lucide-react';
 
 import {
   getCatalogue,
@@ -45,7 +45,38 @@ const MAX_PER_SECTION = 5;
 /** The names of cards and sets hold spaces, which an id cannot. */
 const optionId = (index: number) => `search-palette-option-${index}`;
 
+/** The pages a player may type the name of, with the other names they go by. */
+const PAGES: ReadonlyArray<{ href: string; label: string; also?: string }> = [
+  { href: '/pack', label: 'Packs', also: 'boosters' },
+  { href: '/battle', label: 'Battle', also: 'quick match duel' },
+  { href: '/rewards', label: 'Rewards', also: 'quests achievements' },
+  { href: '/rewards/rankings', label: 'Rankings', also: 'leaderboard ladder' },
+  { href: '/collection', label: 'Collection', also: 'my cards' },
+  { href: '/collection/wishlist', label: 'Wishlist' },
+  { href: '/collection/sets', label: 'Sets' },
+  { href: '/collection/trade-up', label: 'Trade up' },
+  { href: '/catalog', label: 'Catalog' },
+  { href: '/trades', label: 'Trades' },
+  { href: '/auctions', label: 'Auctions', also: 'auction house market' },
+  { href: '/guilds', label: 'Guilds' },
+  { href: '/friends', label: 'Friends' },
+  { href: '/messages', label: 'Messages' },
+  { href: '/notifications', label: 'Notifications' },
+  { href: '/profile', label: 'Profile' },
+  { href: '/settings', label: 'Settings', also: 'password email account theme' },
+];
+
+/** The pages whose name starts with what was typed, two at most: the search is for cards first. */
+function pagesNamed(typed: string) {
+  const wanted = typed.trim().toLowerCase();
+  if (wanted.length < 3) return [];
+  return PAGES.filter(({ label, also = '' }) =>
+    [label.toLowerCase(), also, ...also.split(' ')].some((name) => name.startsWith(wanted)),
+  ).slice(0, 2);
+}
+
 type Suggestion =
+  | { kind: 'page'; id: string; label: string; detail: string; href: string }
   | { kind: 'player'; id: string; label: string; detail: string; match: PlayerSearchMatch }
   | { kind: 'card'; id: string; label: string; detail: string; card: PurchasedCard }
   | { kind: 'set'; id: string; label: string; detail: string };
@@ -178,11 +209,19 @@ export function SearchPalette() {
       detail: match.cards === null ? 'Private profile' : formatCount(match.cards, 'card'),
       match,
     }));
-    // Cards come first: most names contain the first letters of something. A player whose
-    // whole name was typed is the one looked for, so that one stays on top.
+    const pages = pagesNamed(answered).map(({ href, label }): Suggestion => ({
+      kind: 'page',
+      id: `page:${href}`,
+      label,
+      detail: '',
+      href,
+    }));
+    // Cards come first: most names contain the first letters of something. A page or a player
+    // whose whole name was typed is the one looked for, so that one stays on top.
     const wanted = answered.trim().toLowerCase();
     const named = (entry: Suggestion) => entry.label.toLowerCase() === wanted;
     return [
+      ...pages.filter(named),
       ...players.filter(named),
       ...cards.map((card): Suggestion => ({
         kind: 'card',
@@ -191,6 +230,7 @@ export function SearchPalette() {
         detail: card.rarityLabel,
         card,
       })),
+      ...pages.filter((entry) => !named(entry)),
       ...players.filter((entry) => !named(entry)),
       ...collections.map((entry): Suggestion => ({
         kind: 'set',
@@ -204,7 +244,8 @@ export function SearchPalette() {
   const go = useCallback(
     (suggestion: Suggestion) => {
       setOpen(false);
-      if (suggestion.kind === 'player') router.push(`/profile?userId=${suggestion.match.id}`);
+      if (suggestion.kind === 'page') router.push(suggestion.href);
+      else if (suggestion.kind === 'player') router.push(`/profile?userId=${suggestion.match.id}`);
       else if (suggestion.kind === 'card')
         router.push(`/catalog?q=${encodeURIComponent(suggestion.card.displayTitle)}`);
       else {
@@ -348,22 +389,28 @@ export function SearchPalette() {
                       </span>
                     ) : (
                       <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface-sunken text-ink-muted">
-                        <BookOpen className="h-4 w-4" />
+                        {suggestion.kind === 'page' ? (
+                          <ArrowRight className="h-4 w-4" />
+                        ) : (
+                          <BookOpen className="h-4 w-4" />
+                        )}
                       </span>
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-ink">{suggestion.label}</span>
-                    <span
-                      className={cn(
-                        'block truncate text-xs',
-                        suggestion.kind === 'card'
-                          ? RARITY_TEXT[suggestion.card.rarity]
-                          : 'text-ink-muted',
-                      )}
-                    >
-                      {suggestion.detail}
-                    </span>
+                    {suggestion.detail ? (
+                      <span
+                        className={cn(
+                          'block truncate text-xs',
+                          suggestion.kind === 'card'
+                            ? RARITY_TEXT[suggestion.card.rarity]
+                            : 'text-ink-muted',
+                        )}
+                      >
+                        {suggestion.detail}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="shrink-0 text-xs capitalize text-ink-muted">
                     {suggestion.kind}
