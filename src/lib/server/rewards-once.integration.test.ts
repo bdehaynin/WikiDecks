@@ -11,7 +11,8 @@ import { weeklyQuests } from '@/lib/weekly-quests';
 import { claimDailyCheckIn } from './daily-check-in';
 import { discardCommonCards } from './discard-commons';
 import { dustUserCard } from './dusting';
-import { claimGuildChest } from './guild-chest';
+import { PRO_PACK_KEY } from './guild-activity';
+import { claimGuildChest, guildChest } from './guild-chest';
 import { grantProGift, reverseProGift } from './pro-gifts';
 import { claimWeeklyQuest } from './weekly-quests';
 
@@ -140,6 +141,37 @@ describe.skipIf(!process.env.REWARDS_TEST_DATABASE_URL)('rewards asked for sever
     expect(paid.map((chest) => chest.coins)).toEqual([100]);
     expect(refused).toEqual([409, 409, 409]);
     expect((await coinsOf(bob)) - before).toBe(100);
+  });
+
+  it('counts the cards of a cards week as they come out of packs, kept or not', async () => {
+    const now = weekWhere((at) => chestGoalFor(at).kind === 'cards');
+    const guild = await prisma.guild.findFirstOrThrow({ where: { leaderId: bob } });
+    await prisma.guildMember.update({ where: { userId: bob }, data: { joinedAt: new Date(0) } });
+    const opened = (sourceKey: string, at: number) => ({
+      userId: bob,
+      kind: 'PACK',
+      points: 0,
+      sourceKey: `${sourceKey}${tag}:${at}`,
+      createdAt: new Date(at),
+    });
+    await prisma.playerActivity.createMany({
+      data: [opened('pack:', now), opened('pack:', now - 7 * DAY), opened(PRO_PACK_KEY, now)],
+    });
+    const card = await prisma.card.findFirstOrThrow({ where: { wikiTitle: `Once ${tag}` } });
+    await prisma.packPurchase.create({
+      data: {
+        userId: bob,
+        packId: 'standard',
+        seed: tag,
+        cost: 0,
+        createdAt: new Date(now),
+        cards: { create: [0, 1, 2].map((slot) => ({ cardId: card.id, slot })) },
+      },
+    });
+    // Nothing of it is in the collection any more: 5 + 15 + 3 cards were pulled.
+    expect(await prisma.userCard.count({ where: { userId: bob } })).toBe(0);
+    const chest = await guildChest(guild.id, bob, now);
+    expect(chest).toMatchObject({ progress: 23, contribution: 23 });
   });
 
   it('gives PRO once for one payment, and takes it back once', async () => {

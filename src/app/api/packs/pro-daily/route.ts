@@ -183,7 +183,7 @@ export const POST = timedRoute('pack.pro-daily', async (request, timer) => {
 
       await markFirstPulls(tx, userId, draw.cards);
       const granted = await tx.userCard.createMany({ data: copyPlan.data });
-      await recordPackOpening(tx, userId);
+      await recordPackOpening(tx, userId, 'pro');
 
       return { kind: 'ok' as const, grantedCount: granted.count };
     });
