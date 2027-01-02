@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { prisma } from '@/lib/prisma';
-import { listGuilds } from './guilds';
+import { getGuildDetail, listGuilds } from './guilds';
 
 vi.mock('server-only', () => ({}));
 
@@ -70,5 +70,21 @@ describe.skipIf(!process.env.GUILD_LIST_TEST_DATABASE_URL)('the list of guilds',
     const found = (await listGuilds(tag, id('me'))).guilds;
     expect(found[0]?.id).toBe(id('Busy'));
     expect(found.find((g) => g.id === id('Solo'))?.friends).toEqual([id('ann')]);
+  });
+
+  it('names private members to the guild and to friends only', async () => {
+    await prisma.user.updateMany({
+      where: { id: { in: [id('ben'), id('cal')] } },
+      data: { profilePublic: false },
+    });
+    const seenBy = async (viewer: string | null) => {
+      const detail = await getGuildDetail(id('Pair'), viewer);
+      if ('error' in detail) throw new Error(detail.error);
+      return [detail.guild.memberCount, detail.guild.roster.map((member) => member.userId)];
+    };
+    expect(await seenBy(null)).toEqual([2, []]);
+    expect(await seenBy(id('stranger'))).toEqual([2, []]);
+    expect(await seenBy(id('me'))).toEqual([2, [id('ben'), id('cal')]]);
+    expect(await seenBy(id('ben'))).toEqual([2, [id('ben'), id('cal')]]);
   });
 });

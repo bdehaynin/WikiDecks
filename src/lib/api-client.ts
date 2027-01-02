@@ -1736,6 +1736,11 @@ export interface GuildDetail {
     username: string;
     role: string;
     monthlyPointsContributed: number;
+    avatar: string | null;
+    avatarCard: AvatarCardView | null;
+    runByGame: boolean;
+    /** A friend of the viewer. */
+    friend: boolean;
   }>;
   wishlist: GuildWishlistEntry[];
 }

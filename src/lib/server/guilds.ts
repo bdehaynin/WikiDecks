@@ -47,6 +47,7 @@ import { avatarCardSelect, toAvatarCardView } from '../avatar';
 import { hasBattleLockedCopy, lockUserCardRows } from './battle-copy-lock';
 import { cachedBoard } from './board-cache';
 import { friendIds } from './friends-feed';
+import { friendUserSelect } from './social';
 import { keepReachedChests } from './guild-chest';
 import { withRelated } from './with-related';
 
@@ -788,6 +789,11 @@ export interface GuildDetailView {
     username: string;
     role: string;
     monthlyPointsContributed: number;
+    avatar: string | null;
+    avatarCard: AvatarCardView | null;
+    runByGame: boolean;
+    /** A friend of the viewer. */
+    friend: boolean;
   }>;
   wishlist: Array<{
     userId: string;
@@ -801,7 +807,10 @@ export interface GuildDetailView {
   }>;
 }
 
-/** Full hub view: roster, vault, points and every showcased want. */
+/**
+ * Full hub view: roster, vault, points and every showcased want. From outside the guild, the
+ * members with a private profile are counted but not named.
+ */
 export async function getGuildDetail(
   guildId: string,
   viewerId: string | null,
@@ -826,7 +835,7 @@ export async function getGuildDetail(
           userId: true,
           role: true,
           monthlyPointsContributed: true,
-          user: { select: { username: true } },
+          user: { select: { ...friendUserSelect, profilePublic: true, isBot: true } },
         },
         orderBy: { joinedAt: 'asc' },
       },
@@ -859,6 +868,10 @@ export async function getGuildDetail(
     (entry) => myRole !== null || entry.user.profilePublic,
   );
   const members = withRelated(guild.members, 'user');
+  const friends = new Set(viewerId ? await friendIds(viewerId) : []);
+  const named = members.filter(
+    (entry) => myRole !== null || entry.user.profilePublic || friends.has(entry.userId),
+  );
 
   return {
     guild: {
@@ -876,11 +889,15 @@ export async function getGuildDetail(
       leaderId: guild.leaderId,
       isHouse: guild.isHouse === true,
       myRole,
-      roster: members.map((entry) => ({
+      roster: named.map((entry) => ({
         userId: entry.userId,
         username: entry.user.username,
         role: entry.role,
         monthlyPointsContributed: entry.monthlyPointsContributed,
+        avatar: entry.user.avatar,
+        avatarCard: toAvatarCardView(entry.user),
+        runByGame: isRunByGame(entry.user),
+        friend: friends.has(entry.userId),
       })),
       wishlist: wishes.map((entry) => ({
         userId: entry.userId,

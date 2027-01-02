@@ -57,6 +57,7 @@ import { ReportButton } from './report-dialog';
 import { HouseBadge } from './house-badge';
 import { GuildHubDashboard, GuildInvitations } from './guild-hub-view';
 import { GuildEmblem } from './guild-emblem';
+import { GuildWindow } from './guild-window';
 import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 import { useDialogControls } from './use-dialog-controls';
@@ -238,6 +239,7 @@ function GuildBrowser({
   onJoined: () => void;
 }) {
   const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<GuildListEntry | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const { notify } = useToast();
 
@@ -256,6 +258,29 @@ function GuildBrowser({
       setJoiningId(null);
     }
   }
+
+  const joinButton = (guild: GuildListEntry) => (
+    <button
+      type="button"
+      onClick={() => void join(guild.id)}
+      disabled={joiningId !== null || guild.memberCount >= guild.maxMembers}
+      className={cn(
+        'w-full',
+        guild.memberCount >= guild.maxMembers ? 'btn-ghost opacity-60' : 'btn-primary',
+      )}
+    >
+      {joiningId === guild.id ? (
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+      ) : (
+        <Users className="h-4 w-4" aria-hidden />
+      )}
+      {joiningId === guild.id
+        ? 'Joining…'
+        : guild.memberCount >= guild.maxMembers
+          ? 'Guild full'
+          : 'Join guild'}
+    </button>
+  );
 
   return (
     <div className="space-y-4">
@@ -296,8 +321,14 @@ function GuildBrowser({
               <div className="flex items-start gap-3">
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
                 <div className="min-w-0 flex-1">
-                  <h2 translate="no" className="truncate text-base font-semibold text-ink">
-                    {guild.name}
+                  <h2 translate="no" className="text-base font-semibold text-ink">
+                    <button
+                      type="button"
+                      onClick={() => setOpened(guild)}
+                      className="tap-area relative block max-w-full truncate hover:underline"
+                    >
+                      {guild.name}
+                    </button>
                   </h2>
                   {guild.isHouse ? (
                     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
@@ -335,7 +366,14 @@ function GuildBrowser({
                 <div>
                   <dt className="sr-only">Members</dt>
                   <dd>
-                    <MemberCount guild={guild} />
+                    {/* The same window as the name: on a phone a colour says it can be pressed. */}
+                    <button
+                      type="button"
+                      onClick={() => setOpened(guild)}
+                      className="tap-area relative text-ink-accent hover:underline"
+                    >
+                      <MemberCount guild={guild} />
+                    </button>
                   </dd>
                 </div>
                 <div>
@@ -354,26 +392,7 @@ function GuildBrowser({
                   </dd>
                 </div>
               </dl>
-              <button
-                type="button"
-                onClick={() => void join(guild.id)}
-                disabled={joiningId !== null || guild.memberCount >= guild.maxMembers}
-                className={cn(
-                  'w-full',
-                  guild.memberCount >= guild.maxMembers ? 'btn-ghost opacity-60' : 'btn-primary',
-                )}
-              >
-                {joiningId === guild.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Users className="h-4 w-4" aria-hidden />
-                )}
-                {joiningId === guild.id
-                  ? 'Joining…'
-                  : guild.memberCount >= guild.maxMembers
-                    ? 'Guild full'
-                    : 'Join guild'}
-              </button>
+              {joinButton(guild)}
             </li>
           ))}
         </ul>
@@ -394,6 +413,14 @@ function GuildBrowser({
           }
         />
       )}
+      {opened ? (
+        <GuildWindow
+          id={opened.id}
+          name={opened.name}
+          onClose={() => setOpened(null)}
+          action={joinButton(opened)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -410,14 +437,14 @@ function MemberCount({ guild }: { guild: GuildListEntry }) {
   if (players === 0 && runByGame > 0) {
     return (
       <>
-        <span className="font-semibold tabular-nums text-ink-body">{formatNumber(runByGame)}</span>{' '}
-        bot {runByGame === 1 ? 'member' : 'members'}
+        <span className="font-semibold tabular-nums">{formatNumber(runByGame)}</span> bot{' '}
+        {runByGame === 1 ? 'member' : 'members'}
       </>
     );
   }
   return (
     <>
-      <span className="font-semibold tabular-nums text-ink-body">{formatNumber(players)}</span>{' '}
+      <span className="font-semibold tabular-nums">{formatNumber(players)}</span>{' '}
       {players === 1 ? 'player' : 'players'}
       {runByGame > 0 ? ` + ${formatNumber(runByGame)} ${runByGame === 1 ? 'bot' : 'bots'}` : ''}
     </>
