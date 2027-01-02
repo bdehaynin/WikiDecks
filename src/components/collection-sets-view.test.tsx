@@ -13,6 +13,7 @@ import {
 const mocks = vi.hoisted(() => ({
   claimSetReward: vi.fn(),
   discoverCard: vi.fn(),
+  getCard: vi.fn(),
   errorMessage: vi.fn((_cause: unknown, fallback: string) => fallback),
   listCollectionSetCards: vi.fn(),
   listCollectionSets: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock('@/lib/api-client', () => ({
   claimSetReward: mocks.claimSetReward,
   discoverCard: mocks.discoverCard,
   errorMessage: mocks.errorMessage,
+  getCard: mocks.getCard,
   listCollectionSetCards: mocks.listCollectionSetCards,
   listCollectionSets: mocks.listCollectionSets,
   toDisplayCard: mocks.toDisplayCard,
@@ -250,7 +252,8 @@ describe('CollectionSetsView for visitors', () => {
     expect(screen.getByRole('combobox', { name: 'Theme' })).toBeTruthy();
   });
 
-  it('opens a collection and offers sign-in instead of loading a card', async () => {
+  it('opens a card that exists, and never creates one', async () => {
+    mocks.getCard.mockResolvedValue({ card: { displayTitle: 'The Atom' } });
     render(<CollectionSetsView scope="all" />);
     fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World: view/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Pantheons of the World' });
@@ -259,9 +262,39 @@ describe('CollectionSetsView for visitors', () => {
     expect(within(dialog).queryByRole('group', { name: 'Show cards' })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Atom/ }));
+    const details = await screen.findByRole('dialog', { name: 'Card details' });
+    expect(details.textContent).toContain('The Atom');
+    expect(within(details).queryByRole('link', { name: 'Find on market' })).toBeNull();
+    expect(mocks.getCard).toHaveBeenCalledWith('c-1');
+    expect(mocks.discoverCard).not.toHaveBeenCalled();
+  });
+
+  it('offers sign-in for an article that has no card yet', async () => {
+    mocks.listCollectionSetCards.mockResolvedValue({
+      cards: [
+        {
+          cardId: 'wiki-page-9',
+          wikiTitle: 'Quark',
+          displayTitle: 'Quark',
+          imageUrl: null,
+          customImageUrl: null,
+          rarity: null,
+          rarityLabel: null,
+          atk: null,
+          def: null,
+          owned: false,
+          playable: false,
+        },
+      ],
+      nextCursor: null,
+    });
+    render(<CollectionSetsView scope="all" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World: view/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Quark/ }));
     expect(
       await screen.findByText('Sign in to load the full card and add it to your wishlist.'),
     ).toBeTruthy();
+    expect(mocks.getCard).not.toHaveBeenCalled();
     expect(mocks.discoverCard).not.toHaveBeenCalled();
   });
 
@@ -312,6 +345,43 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(within(items[0]!).getByRole('button', { name: 'View details for Zinc' }));
     const ownedDetails = await screen.findByRole('dialog', { name: 'Card details' });
     expect(within(ownedDetails).queryByRole('link', { name: 'Find on market' })).toBeNull();
+  });
+
+  it('puts a missing card that is at auction before the other missing ones, and says so', async () => {
+    const card = (title: string, rarity: string, extra = {}) => ({
+      cardId: title,
+      wikiTitle: title,
+      displayTitle: title,
+      imageUrl: null,
+      rarity,
+      rarityLabel: rarity,
+      raritySlug: rarity.toLowerCase(),
+      atk: 10,
+      def: 10,
+      power: 20,
+      owned: false,
+      playable: true,
+      ...extra,
+    });
+    mocks.listCollectionSetCards.mockResolvedValueOnce({
+      cards: [
+        card('Atom', 'RARE'),
+        card('Boron', 'COMMON', { atAuction: true }),
+        card('Zinc', 'COMMON', { owned: true }),
+      ],
+      nextCursor: null,
+    });
+    render(<CollectionSetsView />);
+    fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pantheons of the World' });
+    const items = await within(dialog).findAllByRole('listitem');
+    expect(items.map((item) => /Atom|Boron|Zinc/.exec(item.textContent ?? '')?.[0])).toEqual([
+      'Zinc',
+      'Boron',
+      'Atom',
+    ]);
+    expect(within(items[1]!).getByText('At auction')).toBeTruthy();
+    expect(within(items[2]!).getByText('Missing')).toBeTruthy();
   });
 
   it('keeps other unloaded cards clickable while one Wikipedia card is loading', async () => {

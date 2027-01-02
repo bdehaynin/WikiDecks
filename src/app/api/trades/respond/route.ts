@@ -16,6 +16,7 @@ import { giftRefusalMessage } from '@/lib/fair-play';
 import { respondTrade, type RespondAction } from '@/lib/server/trades';
 import { readBody } from '@/lib/server/read-body';
 import { isTransactionConflict } from '@/lib/server/transaction-errors';
+import { pushTradeAnswer } from '@/lib/server/friend-push';
 import { notePlayed } from '@/lib/server/note-played';
 
 export const runtime = 'nodejs';
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
         return fail(giftRefusalMessage(result.refusal, userId), 409, { code: 'GIFT_LIMIT' });
       case 'ok':
         if (action === 'ACCEPT') await notePlayed(userId);
+        if (action !== 'CANCEL') await pushTradeAnswer(result.tradeId);
         return NextResponse.json({
           tradeId: result.tradeId,
           status: result.status,

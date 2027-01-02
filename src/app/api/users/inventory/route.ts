@@ -15,7 +15,7 @@
  * (exact tier, e.g. `RARE`), `sort`
  * (`rarity`, `name`, `date-added`), `limit` (page size, default 200),
  * `offset` (paging cursor - reset
- * it whenever the filters change).
+ * it whenever the filters change), `missing=1` (only cards the reader has no copy of).
  */
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -54,7 +54,8 @@ export async function GET(request: Request) {
   const offsetParam = Number.parseInt(searchParams.get('offset') ?? '', 10);
 
   try {
-    if (!(await canViewProfile(userId, await getCurrentUserId())))
+    const readerId = await getCurrentUserId();
+    if (!(await canViewProfile(userId, readerId)))
       return NextResponse.json(
         { error: 'This profile is private or unavailable.' },
         { status: 403 },
@@ -65,6 +66,7 @@ export async function GET(request: Request) {
       ...(category ? { category } : {}),
       ...(categoryText ? { categoryText } : {}),
       ...(rarity ? { rarity } : {}),
+      ...(readerId && searchParams.get('missing') === '1' ? { missingFrom: readerId } : {}),
       sort,
       ...(searchParams.get('facets') === '0' ? { facets: false } : {}),
       ...(searchParams.get('piles') === '1' ? { piles: true } : {}),

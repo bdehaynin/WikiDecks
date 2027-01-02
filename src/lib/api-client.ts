@@ -18,6 +18,7 @@ import { noteServerDate } from '@/lib/server-clock';
 import { AUCTION_ENTERED_EVENT } from '@/lib/notifications';
 import { browserTimeZone, TIME_ZONE_HEADER } from '@/lib/time-zone';
 import type { DisplayCard } from './card-types';
+import type { ChatCard } from './chat-card';
 import type { CardVariant } from './cards/variants';
 import type { PackOpening } from './packs';
 import type { RarityTier } from './scoring';
@@ -31,6 +32,7 @@ import type { ShowcaseLayoutId } from './showcase-layouts';
 import type { BattleLadder } from '@/lib/server/battle-ladder';
 import type { FamePeriod, HallOfFame } from '@/lib/server/guilds';
 import type { FirstStepsView } from './first-steps';
+import type { FriendRecord } from './social';
 import {
   createEarlyGroup,
   createReadGroup,
@@ -40,6 +42,7 @@ import {
   type GroupedRead,
 } from './grouped-requests';
 import type { ReportInput, ReportReason, SuspensionLength } from './moderation';
+import type { CoinHistoryPage } from '@/lib/server/coin-history';
 import type { DailyCheckInView, DailyClaimResult } from '@/lib/server/daily-check-in';
 import type { TrendingCardView } from '@/lib/server/trending';
 import { requestSalesTermsConsent } from './sales-terms-consent';
@@ -620,6 +623,8 @@ export interface PriceHistory {
   cardId: string | null;
   windowDays: number;
   stats: { count: number; avgSold: number; minSold: number; maxSold: number };
+  /** One card only: what its cheapest copy up for auction stands at, or null. */
+  onSale?: number | null;
   points: Array<{
     price: number;
     soldAt: string;
@@ -759,6 +764,18 @@ export function resendVerificationEmail(): Promise<{
     '/api/account/verification',
     { method: 'POST' },
   );
+}
+
+/** Correct an unconfirmed address; the new one gets a confirmation link. */
+export function changeEmail(
+  email: string,
+  password: string,
+): Promise<{ ok: boolean; email: string; sent: boolean }> {
+  return request<{ ok: boolean; email: string; sent: boolean }>('/api/account/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
 }
 
 export interface TradeUpReward {
@@ -1222,7 +1239,7 @@ export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
   rarity?: RarityTier | null;
-  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'best';
+  sort?: 'ending' | 'recent' | 'lowest' | 'highest' | 'budget' | 'best';
   q?: string;
   limit?: number;
   offset?: number;
@@ -1569,6 +1586,8 @@ export interface MyGuild {
 export interface GuildChatMessage {
   id: string;
   content: string;
+  /** The card its link shows, when there is one. */
+  card?: ChatCard;
   createdAt: string;
   author: { id: string; username: string; runByGame?: boolean };
 }
@@ -1737,6 +1756,8 @@ export function postGuildMessage(
 export interface WeeklyLeaderboard {
   /** Guilds with enough real players to win the weekly reward. */
   guilds: LeaderboardGuild[] | null;
+  /** The guilds paid for the week before, best first. */
+  lastWeek?: { guildId: string; name: string; place: number; coins: number }[];
 }
 
 export function getWeeklyLeaderboard(): Promise<WeeklyLeaderboard> {
@@ -1823,6 +1844,8 @@ export interface SetCardView {
   def: number;
   power: number;
   owned: boolean;
+  /** Missing, and another player is auctioning a copy right now. */
+  atAuction?: true;
   playable: boolean;
   /** With a search: its place among the answers, 0 for the best. */
   matchRank?: number;
@@ -2021,6 +2044,8 @@ export interface FriendRequestView {
 export interface DirectMessageView {
   id: string;
   content: string;
+  /** The card its link shows, when there is one. */
+  card?: ChatCard;
   createdAt: string;
   senderId: string;
   isMine: boolean;
@@ -2055,6 +2080,8 @@ export function cheerFriendMoment(
 }
 
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
+  /** For the player's own invite link. */
+  inviteCode?: string | null;
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
@@ -2066,6 +2093,7 @@ export function listFriends(cursors: FriendListCursors = {}): Promise<{
   }
   const query = params.toString();
   return request<{
+    inviteCode?: string | null;
     friends: FriendView[];
     incoming: FriendRequestView[];
     outgoing: FriendRequestView[];
@@ -2092,13 +2120,14 @@ export async function listAllFriends(): Promise<FriendView[]> {
 /** Ask another player to be friends (reverse pending auto-accepts). */
 export function sendFriendRequest(
   userId: string,
+  invite: string | null = null,
 ): Promise<{ friendshipId: string; status: string; autoAccepted?: boolean }> {
   return request<{ friendshipId: string; status: string; autoAccepted?: boolean }>(
     '/api/friends/request',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId }),
+      body: JSON.stringify(invite ? { userId, invite } : { userId }),
     },
   );
 }
@@ -2131,6 +2160,8 @@ export interface ThreadView {
   messages: DirectMessageView[];
   canSend?: boolean;
   closedReason?: string | null;
+  /** Friends can trade: the conversation then offers it. */
+  canTrade?: boolean;
   /** The viewer blocked the other player. */
   blocked?: boolean;
 }
@@ -2324,11 +2355,13 @@ export function getPublicProfile(userId: string): Promise<{
   profile: PlayerProfileView;
   relationship?: ProfileRelationship | null;
   contact?: ProfileContact | null;
+  record?: FriendRecord | null;
 }> {
   return request<{
     profile: PlayerProfileView;
     relationship?: ProfileRelationship | null;
     contact?: ProfileContact | null;
+    record?: FriendRecord | null;
   }>(`/api/users/profile?userId=${encodeURIComponent(userId)}`);
 }
 
@@ -2429,6 +2462,11 @@ export function updateWishlistNotifications(cardId: string, notify: boolean) {
 /** One catalogue card by id, for the Catalog's `?card=` links. */
 export function getCard(cardId: string): Promise<{ card: DisplayCard }> {
   return request<{ card: DisplayCard }>(`/api/cards/${encodeURIComponent(cardId)}`);
+}
+
+/** Any card of the catalog, for "Surprise me". */
+export function getRandomCard(): Promise<{ card: DisplayCard }> {
+  return request<{ card: DisplayCard }>('/api/cards/random');
 }
 
 /**
@@ -2742,6 +2780,8 @@ export interface PublicInventoryQuery {
   categoryText?: string | null;
   /** Exact rarity tier (e.g. `RARE`), applied to the whole inventory. */
   rarity?: RarityTier | null;
+  /** Only the cards the signed-in player has no copy of. */
+  missing?: boolean;
   sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2849,6 +2889,7 @@ export function getPublicInventory(
   if (query.category?.trim()) params.set('category', query.category.trim());
   if (query.categoryText?.trim()) params.set('categoryText', query.categoryText.trim());
   if (query.rarity) params.set('rarity', query.rarity);
+  if (query.missing) params.set('missing', '1');
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
@@ -3019,6 +3060,11 @@ export function getDailyCheckIn(): Promise<DailyCheckInView> {
 /** Check in for today and collect the streak reward. */
 export function claimDailyCheckIn(): Promise<Extract<DailyClaimResult, { ok: true }>> {
   return request<Extract<DailyClaimResult, { ok: true }>>('/api/daily/claim', { method: 'POST' });
+}
+
+/** The player's own WikiCoins movements, newest first. `before` comes from the page after. */
+export function getCoinHistory(before?: string | null): Promise<CoinHistoryPage> {
+  return request<CoinHistoryPage>(`/api/account/coins${before ? `?before=${before}` : ''}`);
 }
 
 /** Today's trending articles that are cards, with whether the player owns each. */

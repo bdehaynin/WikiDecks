@@ -12,7 +12,7 @@ vi.mock('@/lib/api-client', () => ({
 vi.mock('./wiki-card', () => ({
   WikiCard: ({ card }: { card: { displayTitle: string } }) => <p>{card.displayTitle}</p>,
 }));
-vi.mock('./cards/card-details-modal', () => ({ CardDetailsModal: () => null }));
+vi.mock('./player-card-window', () => ({ PlayerCardWindow: () => null }));
 
 const copy = (id: string, title: string) => ({
   userCardId: id,

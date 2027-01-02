@@ -14,16 +14,24 @@ import {
   toDisplayCardFromInventory,
   type PublicInventoryCard,
 } from '@/lib/api-client';
-import type { DisplayCard } from '@/lib/card-types';
 
-import { CardDetailsModal } from './cards/card-details-modal';
+import { PlayerCardWindow } from './player-card-window';
 import { WikiCard } from './wiki-card';
 
 const SHOWN = 4;
 
-export function ProfileTopCards({ userId, onSeeAll }: { userId: string; onSeeAll: () => void }) {
+export function ProfileTopCards({
+  userId,
+  tradeWith = null,
+  onSeeAll,
+}: {
+  userId: string;
+  /** The player's name when they are a friend: their cards can then be asked for. */
+  tradeWith?: string | null;
+  onSeeAll: () => void;
+}) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
-  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [details, setDetails] = useState<PublicInventoryCard | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,17 +70,16 @@ export function ProfileTopCards({ userId, onSeeAll }: { userId: string; onSeeAll
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:max-w-4xl">
         {cards.map((card) => (
           <li key={card.userCardId} className="min-w-0">
-            <WikiCard card={toDisplayCardFromInventory(card)} onSelect={setDetails} />
+            <WikiCard card={toDisplayCardFromInventory(card)} onSelect={() => setDetails(card)} />
           </li>
         ))}
       </ul>
       {details ? (
-        <CardDetailsModal
+        <PlayerCardWindow
           card={details}
-          owner={null}
-          isPro={false}
+          userId={userId}
+          tradeWith={tradeWith}
           onClose={() => setDetails(null)}
-          onChanged={() => {}}
         />
       ) : null}
     </section>

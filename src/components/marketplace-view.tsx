@@ -72,7 +72,8 @@ import {
   type MarketStats,
 } from '@/lib/api-client';
 import { serverNow } from '@/lib/server-clock';
-import { minNextBid, SELLER_SHARE_PERCENT } from '@/lib/auctions';
+import { isSurprisingBid, minNextBid, SELLER_SHARE_PERCENT } from '@/lib/auctions';
+import { botCardValue } from '@/lib/bots';
 import { TIER_LIMITS } from '@/lib/pro';
 import { RARITY_LABELS, RARITY_SLUGS, RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -99,6 +100,7 @@ import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
 import { RARITY_COLORS } from '@/lib/rarity-styles';
 import { NOTICES_DUE_EVENT } from '@/lib/notifications';
+import { useStreamingMode } from '@/lib/settings';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useLotStream, type LotUpdate } from '@/lib/use-lot-stream';
 import { useSearchSort } from '@/lib/use-search-sort';
@@ -112,6 +114,7 @@ import { MarketplaceOutline } from './marketplace-outline';
 import { ConfirmDialog } from './confirm-dialog';
 import { useBackToClose } from './use-back-to-close';
 import { useKeptPlace } from './use-kept-place';
+import { WishFromSearch } from './wish-from-search';
 import { MarketInsights } from '@/components/cards/market-insights';
 
 /** Re-render countdowns this often; bidding itself always re-fetches. */
@@ -336,7 +339,7 @@ function myBidToListing(bid: MyBid): AuctionListing {
   };
 }
 
-type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest';
+type BoardSort = 'ending' | 'recent' | 'lowest' | 'highest' | 'budget';
 type BoardTab = 'market' | 'listings' | 'bids' | 'won' | 'history';
 
 /** What Back brings back (see `useKeptPlace`). */
@@ -1072,6 +1075,7 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                       { value: 'recent', label: 'Recently listed', shortLabel: 'Recent' },
                       { value: 'lowest', label: 'Lowest bid', shortLabel: 'Lowest' },
                       { value: 'highest', label: 'Highest bid', shortLabel: 'Highest' },
+                      { value: 'budget', label: 'Within my budget', shortLabel: 'Budget' },
                     ]}
                   />
                 </div>
@@ -1117,21 +1121,37 @@ export function MarketplaceView({ initialSearch = '' }: { initialSearch?: string
                 </ul>
               ) : error ? (
                 <LoadError message={error} onRetry={refresh} />
-              ) : debouncedSearch.trim() || rarity ? (
+              ) : debouncedSearch.trim() || rarity || sort === 'budget' ? (
                 <EmptyState
                   icon={<Gavel className="h-9 w-9 text-ink-muted" aria-hidden />}
-                  title="No auctions match"
+                  title={
+                    sort === 'budget'
+                      ? 'Nothing within your budget'
+                      : debouncedSearch.trim()
+                        ? 'Not at auction right now'
+                        : 'No auctions match'
+                  }
                   action={
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      onClick={() => {
-                        setSearch('');
-                        setRarity(null);
-                      }}
-                    >
-                      Clear filters
-                    </button>
+                    <div className="space-y-4">
+                      {debouncedSearch.trim() && sort !== 'budget' && playerId ? (
+                        <WishFromSearch
+                          query={debouncedSearch.trim()}
+                          rarity={rarity}
+                          playerId={playerId}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => {
+                          setSearch('');
+                          setRarity(null);
+                          if (sort === 'budget') setBoardSort('ending');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    </div>
                   }
                 />
               ) : (
@@ -1350,6 +1370,12 @@ const LotFace = memo(function LotFace({
 /** A soft frame per lot, so neighbouring listings read as separate items. */
 const LISTING_TILE =
   'flex flex-col gap-2 rounded-2xl border border-surface-border bg-[var(--panel)] p-2 shadow-sm';
+
+/** The bidder's own limit, which viewers of a stream must not read: they could bid right up to it. */
+function AutomaticBid({ max }: { max: number }) {
+  const [streaming] = useStreamingMode();
+  return <>{streaming ? 'Automatic bid on' : `Automatic bid up to ${formatNumber(max)}`}</>;
+}
 
 /**
  * Where the viewer stands on a lot they bid on: in the lead, or who leads
@@ -1724,7 +1750,9 @@ function LiveBidsSection({
                   </p>
                 )}
                 {bid.myMaxBid ? (
-                  <p className="text-ink-muted">Automatic bid up to {formatNumber(bid.myMaxBid)}</p>
+                  <p className="text-ink-muted">
+                    <AutomaticBid max={bid.myMaxBid} />
+                  </p>
                 ) : null}
               </div>
             </li>
@@ -1997,9 +2025,12 @@ function AuctionPage({
   const minimum = minNextBid({ startingBid: auction.startingBid, currentBid: auction.currentBid });
   const [amount, setAmount] = useState(String(minimum));
   const [maxBid, setMaxBid] = useState('');
+  const [streaming] = useStreamingMode();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  /** A bid so high it may be a typing mistake, waiting for a yes. */
+  const [askedBid, setAskedBid] = useState<number | null>(null);
   const { isPro, refresh: refreshPlayer } = usePlayer();
   /** Why the last bid was refused. */
   const [bidError, setBidError] = useState<string | null>(null);
@@ -2059,7 +2090,7 @@ function AuctionPage({
   const bidsSent = useRef(0);
 
   /** `onlyMaximum`: the top bidder changes their maximum and their bid stays where it is. */
-  async function submit(onlyMaximum: boolean) {
+  async function submit(onlyMaximum: boolean, sure = false) {
     const bid = onlyMaximum ? auction.currentBid : Number.parseInt(amount, 10);
     if (!onlyMaximum && (!Number.isInteger(bid) || bid < minimum)) {
       setBidError(`Your bid must be at least ${formatWikicoins(minimum)}.`);
@@ -2069,6 +2100,12 @@ function AuctionPage({
     const max = maxRaw === '' ? undefined : Number.parseInt(maxRaw, 10);
     if (onlyMaximum ? !max || max < bid : max !== undefined && !(max >= bid)) {
       setBidError(`Your maximum bid must be at least ${formatWikicoins(bid)}.`);
+      return;
+    }
+    const usualPrice = botCardValue(auction.card.rarity, auction.card.id);
+    if (!onlyMaximum && !sure && isSurprisingBid(bid, minimum, usualPrice)) {
+      setBidError(null);
+      setAskedBid(bid);
       return;
     }
     setIsSubmitting(true);
@@ -2383,7 +2420,7 @@ function AuctionPage({
             {!isClosed ? <BidStanding auction={auction} className="text-sm" /> : null}
             {!isClosed && auction.myMaxBid ? (
               <p className="text-sm text-ink-muted">
-                Automatic bid up to {formatNumber(auction.myMaxBid)}
+                <AutomaticBid max={auction.myMaxBid} />
               </p>
             ) : null}
           </div>
@@ -2512,6 +2549,8 @@ function AuctionPage({
                       className={cn(
                         'min-w-[7rem] flex-1 rounded-lg border border-surface-border bg-surface-sunken px-3 py-1.5 text-sm tabular-nums text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500',
                         NO_SPINNER,
+                        // Dots instead of digits, for viewers of a stream.
+                        streaming && '[-webkit-text-security:disc]',
                       )}
                     />
                     {auction.isHighestBidder ? (
@@ -2549,6 +2588,21 @@ function AuctionPage({
         refreshKey={auction.currentBid}
         newest={newestBids}
       />
+
+      {askedBid !== null ? (
+        <ConfirmDialog
+          title={`Bid ${formatWikicoins(askedBid)}?`}
+          confirmLabel="Place bid"
+          cancelLabel="Change it"
+          onConfirm={() => {
+            setAskedBid(null);
+            void submit(false, true);
+          }}
+          onCancel={() => setAskedBid(null)}
+        >
+          The minimum is {formatNumber(minimum)}, and a bid can’t be taken back.
+        </ConfirmDialog>
+      ) : null}
 
       {confirmingCancel ? (
         <ConfirmDialog
@@ -2735,7 +2789,7 @@ function MarketAnalyticsBody({
 
       {detail.recentSales.length ? (
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-ink">Recent sales</h3>
+          <h2 className="mb-2 text-sm font-semibold text-ink">Recent sales</h2>
           <ul className="grid border-t border-surface-border sm:grid-cols-2 sm:gap-x-8">
             {detail.recentSales.slice(0, 6).map((sale, index) => (
               <li
@@ -2820,7 +2874,7 @@ function PriceHistoryBlock({
   }
   return (
     <div className="panel p-4">
-      <h3 className="mb-3 text-sm font-semibold text-ink">Market data</h3>
+      <h2 className="mb-3 text-sm font-semibold text-ink">Market data</h2>
       <MarketInsights history={data} wide />
     </div>
   );

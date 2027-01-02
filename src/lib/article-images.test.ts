@@ -4,7 +4,7 @@ import {
   articleImagePriority,
   isArticleImage,
   isInterfaceGraphic,
-  isArticleImageReferenced,
+  articleImagesInReadingOrder,
 } from './article-images';
 
 describe('article artwork filtering', () => {
@@ -61,25 +61,31 @@ describe('article artwork filtering', () => {
     );
   });
 
+  it('ranks signatures and globe locators below pictures', () => {
+    for (const name of ['Ada_Lovelace_signature.svg', 'NZL_orthographic_NaturalEarth.svg'])
+      expect(articleImagePriority(name)).toBeGreaterThan(articleImagePriority('Portrait.jpg'));
+  });
+
   it('requires an article-source reference, excluding transcluded stub art and comments', () => {
+    const shown = (file: string, wikitext: string) =>
+      articleImagesInReadingOrder([file], wikitext).length === 1;
+    expect(shown('File:Delphi Platon statue 1.jpg', 'A biography. {{Educationist-stub}}')).toBe(
+      false,
+    );
+    expect(shown('File:Old portrait.jpg', '<!-- [[File:Old portrait.jpg]] -->')).toBe(false);
+    expect(shown('File:Actual portrait.jpg', '{{Infobox person|image=Actual_portrait.jpg}}')).toBe(
+      true,
+    );
+    expect(shown('File:Local map.svg', '[[File:Local_map.svg|thumb|Location]]')).toBe(true);
+  });
+
+  it('puts the files in the order the article shows them, not alphabetically', () => {
     expect(
-      isArticleImageReferenced(
-        'File:Delphi Platon statue 1.jpg',
-        'A biography. {{Educationist-stub}}',
+      articleImagesInReadingOrder(
+        ['File:2016 Fan.jpg', 'File:Blocks.png', 'File:Stub.svg', 'File:World.jpg'],
+        '{{Infobox|image=World.jpg}} Text. [[File:Blocks.png|thumb]] More. [[File:2016_Fan.jpg]]',
       ),
-    ).toBe(false);
-    expect(
-      isArticleImageReferenced('File:Old portrait.jpg', '<!-- [[File:Old portrait.jpg]] -->'),
-    ).toBe(false);
-    expect(
-      isArticleImageReferenced(
-        'File:Actual portrait.jpg',
-        '{{Infobox person|image=Actual_portrait.jpg}}',
-      ),
-    ).toBe(true);
-    expect(
-      isArticleImageReferenced('File:Local map.svg', '[[File:Local_map.svg|thumb|Location]]'),
-    ).toBe(true);
+    ).toEqual(['File:World.jpg', 'File:Blocks.png', 'File:2016 Fan.jpg']);
   });
 });
 

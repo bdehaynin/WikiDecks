@@ -183,15 +183,29 @@ export function articleImagePriority(value: string): number {
     /(?:^|[ -])(?:ensign|colou?rs|silhouette)(?:[ .-]|$)/i.test(name)
   )
     return 2;
-  if (/(?:^|[ -])(?:map|locator|location|pictogram|icon)(?:[ .-]|$)/i.test(name)) return 1;
+  if (/(?:^|[ -])(?:signature|autograph|firma)(?:[ .-]|$)/i.test(name)) return 2;
+  if (/(?:^|[ -])(?:map|locator|location|orthographic|pictogram|icon)(?:[ .-]|$)/i.test(name))
+    return 1;
   return 0;
 }
 
-/** `prop=images` includes transcluded stub/portal art; require a source reference. */
-export function isArticleImageReferenced(fileTitle: string, wikitext: string): boolean {
-  const name = articleImageFileName(fileTitle);
-  if (!name) return false;
+/**
+ * Where each listed file first stands in the article's own source, in reading order; files
+ * the source does not name are left out. `prop=images` lists them alphabetically and includes
+ * transcluded stub/portal art, so its order says nothing about what the article shows first.
+ */
+export function articleImagesInReadingOrder(
+  fileTitles: readonly string[],
+  wikitext: string,
+): string[] {
   const normalize = (value: string) => value.replace(/_/g, ' ').replace(/\s+/g, ' ').toLowerCase();
-  const source = wikitext.replace(/<!--[\s\S]*?-->/g, '').replace(/&amp;/g, '&');
-  return normalize(source).includes(normalize(name));
+  const source = normalize(wikitext.replace(/<!--[\s\S]*?-->/g, '').replace(/&amp;/g, '&'));
+  return [...new Set(fileTitles)]
+    .map((title) => {
+      const name = articleImageFileName(title);
+      return { title, position: name ? source.indexOf(normalize(name)) : -1 };
+    })
+    .filter((file) => file.position >= 0)
+    .sort((a, b) => a.position - b.position)
+    .map((file) => file.title);
 }

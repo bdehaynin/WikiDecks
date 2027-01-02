@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       case 'not_found':
         return fail('Account no longer exists.', 401);
       case 'not_earned':
-        return fail('Threshold not met yet - keep playing.', 409, { code: 'NOT_EARNED' });
+        return fail("You haven't earned this one yet.", 409, { code: 'NOT_EARNED' });
       case 'already_claimed':
         return fail('Already claimed.', 409, { code: 'ALREADY_CLAIMED' });
       case 'ok':

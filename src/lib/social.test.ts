@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canMessage,
   DM_MAX_LENGTH,
+  friendRecordPhrases,
   groupConversations,
   parseDmContent,
   relationshipWith,
@@ -151,5 +152,24 @@ describe('parseDmContent', () => {
       reason: 'CONTENT_TOO_LONG',
     });
     expect(parseDmContent({ content: 'x'.repeat(DM_MAX_LENGTH) }).ok).toBe(true);
+  });
+});
+
+describe('friendRecordPhrases', () => {
+  const now = new Date('2027-03-05T12:00:00Z');
+  const none = { since: '2027-01-02T12:00:00Z', wins: 0, losses: 0, groupBattles: 0, trades: 0 };
+
+  it('says only what the two friends have done', () => {
+    expect(friendRecordPhrases(none, 'Ada', now)).toEqual(['Friends since Jan 2']);
+    expect(friendRecordPhrases({ ...none, trades: 1 }, 'Ada', now)).toEqual([
+      'Friends since Jan 2',
+      '1 trade',
+    ]);
+  });
+
+  it('gives both sides of the battles, even when one has won none', () => {
+    expect(
+      friendRecordPhrases({ ...none, losses: 2, groupBattles: 3, trades: 4 }, 'Ada', now),
+    ).toEqual(['Friends since Jan 2', 'Battles: you 0, Ada 2', '3 group battles', '4 trades']);
   });
 });

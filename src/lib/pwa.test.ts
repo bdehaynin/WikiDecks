@@ -10,10 +10,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  clearSeenNotices,
   consumeFreshLogin,
   INSTALL_SNOOZED_AT_KEY,
   isInstallPromptSnoozed,
   markFreshLogin,
+  noticeIsSeen,
   shouldShowInstallSheet,
   snoozeInstallPrompt,
 } from './pwa';
@@ -82,5 +84,40 @@ describe('shouldShowInstallSheet', () => {
   it('never prompts on desktop or inside the native shell', () => {
     expect(shouldShowInstallSheet(sheet({ mobileOs: null }))).toBe(false);
     expect(shouldShowInstallSheet(sheet({ capacitorNative: true }))).toBe(false);
+  });
+});
+
+describe('notices of the page on screen', () => {
+  const here = new URL('https://wikidecks.example/messages?with=anna');
+
+  it('counts as seen on its own page, with every detail it asked for', () => {
+    expect(noticeIsSeen('/messages?with=anna', here)).toBe(true);
+    expect(noticeIsSeen('/messages', here)).toBe(true);
+    expect(noticeIsSeen('/messages?with=bob', here)).toBe(false);
+    expect(noticeIsSeen('/trades', here)).toBe(false);
+    expect(noticeIsSeen('//messages?with=anna', here)).toBe(false);
+    expect(noticeIsSeen(undefined, here)).toBe(false);
+  });
+
+  it('leaves the tray once its page is open, and the others stay', async () => {
+    window.history.replaceState(null, '', '/battle/b1');
+    const turn = { data: { url: '/battle/b1' }, close: vi.fn() };
+    const other = { data: { url: '/battle/b2' }, close: vi.fn() };
+    const bare = { data: null, close: vi.fn() };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: async () => ({ getNotifications: async () => [turn, other, bare] }),
+      },
+    });
+    await clearSeenNotices();
+    expect(turn.close).toHaveBeenCalledOnce();
+    expect(other.close).not.toHaveBeenCalled();
+    expect(bare.close).not.toHaveBeenCalled();
+  });
+
+  it('says nothing on a browser without them', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: undefined });
+    await expect(clearSeenNotices()).resolves.toBeUndefined();
   });
 });

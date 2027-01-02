@@ -13,6 +13,9 @@ import { ApiError } from '@/lib/api-client';
 import type { PackOpening } from '@/lib/packs';
 import { FirstPack } from './first-pack';
 
+const address = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => address.params }));
+
 const request = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClient>()),
@@ -45,6 +48,7 @@ const OPENING = {
 } as unknown as PackOpening;
 
 beforeEach(() => {
+  address.params = new URLSearchParams();
   request.mockReset();
   vi.stubGlobal('scrollTo', vi.fn());
 });
@@ -71,6 +75,14 @@ describe('FirstPack', () => {
     expect(document.activeElement).toBe(heading);
     expect(screen.getByRole('list', { name: 'Your cards' }).textContent).toContain('Cleopatra');
     expect(screen.getByText('form:register:5')).toBeTruthy();
+  });
+
+  it('keeps the invite for someone who signs in instead', () => {
+    address.params = new URLSearchParams({ callbackUrl: '/guilds?invite=abc' });
+    render(<FirstPack initial={{ kind: 'none' }} />);
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
+      '/?auth=login&callbackUrl=%2Fguilds%3Finvite%3Dabc#account',
+    );
   });
 
   it('finds the cards again for a visitor who comes back', () => {

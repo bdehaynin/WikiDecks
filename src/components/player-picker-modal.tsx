@@ -5,12 +5,13 @@
  * ---------------------------------------------------------------------------
  * "Choose a friend" - trades only go to friends (the server refuses any
  * other receiver), so the picker lists friends and the box filters them.
+ * A group battle invites friends from the same window.
  * Built for very long lists: the title and search stay in place while the
  * names scroll, and rows are drawn in batches as the player reaches them.
  * A player with no friends yet gets a link to the Friends page instead.
  */
 
-import { useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 
@@ -55,9 +56,21 @@ export function NoFriendMatches() {
 export function PlayerPickerModal({
   onClose,
   onPick,
+  label = 'Choose a friend to trade with',
+  title = 'Choose a friend',
+  settled = {},
+  above,
+  className,
 }: {
   onClose: () => void;
   onPick: (player: { id: string; username: string }) => void;
+  label?: string;
+  title?: string;
+  /** Friends who can't be picked (again), with the word that says why, like "Invited". */
+  settled?: Record<string, string>;
+  /** Another way to do the same thing, over the friends. */
+  above?: ReactNode;
+  className?: string;
 }) {
   const { notify } = useToast();
   const panel = useRef<HTMLDivElement>(null);
@@ -99,8 +112,15 @@ export function PlayerPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
+      className={cn(
+        'fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4',
+        className,
+      )}
+      // A window opened from another one closes alone.
+      onClick={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
       role="presentation"
     >
       <div
@@ -108,7 +128,7 @@ export function PlayerPickerModal({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Choose a friend to trade with"
+        aria-label={label}
         className={cn(
           'panel flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col gap-3 p-4 sm:p-5',
           // A list that needs scrolling keeps one height, so the window does
@@ -118,7 +138,7 @@ export function PlayerPickerModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between">
-          <h2 className="text-base font-semibold text-ink">Choose a friend</h2>
+          <h2 className="text-base font-semibold text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -128,6 +148,8 @@ export function PlayerPickerModal({
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
+
+        {above}
 
         {friends === null ? (
           <div className="flex justify-center py-6">
@@ -168,8 +190,9 @@ export function PlayerPickerModal({
                   <li key={friend.friendshipId}>
                     <button
                       type="button"
+                      disabled={friend.userId in settled}
                       onClick={() => onPick({ id: friend.userId, username: friend.username })}
-                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+                      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 enabled:hover:bg-surface-raised disabled:opacity-60"
                     >
                       <span className="relative shrink-0">
                         <UserAvatar
@@ -193,6 +216,11 @@ export function PlayerPickerModal({
                       >
                         {friend.username}
                       </span>
+                      {settled[friend.userId] ? (
+                        <span className="shrink-0 text-xs text-ink-muted">
+                          {settled[friend.userId]}
+                        </span>
+                      ) : null}
                     </button>
                   </li>
                 ))}

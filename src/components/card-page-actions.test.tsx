@@ -19,10 +19,12 @@ const card = { id: 'cmwhylaxk00dopr2cw79kk2v7', displayTitle: 'Ben Nevis' } as D
 
 afterEach(cleanup);
 
-it('offers visitors free packs', () => {
+it('offers visitors a pack before any account', () => {
   session.status = 'unauthenticated';
   render(<CardPageActions card={card} />);
-  expect(screen.getByRole('link', { name: 'Open 10 free packs' })).toBeDefined();
+  expect(screen.getByRole('link', { name: 'Open your first pack' }).getAttribute('href')).toBe(
+    '/first-pack',
+  );
   expect(screen.queryByRole('button', { name: 'Card details' })).toBeNull();
 });
 

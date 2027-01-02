@@ -17,7 +17,7 @@ const LOOK_MS = 60_000;
 /** Players remembered at once by one server. */
 const KEPT = 5_000;
 
-const select = { username: true, avatar: true, sessionsValidFrom: true } as const;
+const select = { username: true, email: true, avatar: true, sessionsValidFrom: true } as const;
 
 function read(userId: string) {
   return prisma.user.findUnique({ where: { id: userId }, select });

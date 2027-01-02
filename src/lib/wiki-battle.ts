@@ -9,6 +9,18 @@ import { trendingBonus } from './trending';
 export const PARTY_MIN = 3;
 export const PARTY_MAX = 300;
 export const PARTY_QUESTIONS = 15;
+/** How many questions the host can ask for, the usual number last. */
+export const PARTY_LENGTHS: readonly number[] = [5, 10, PARTY_QUESTIONS];
+/** What players can send each other while an answer is shown: the emoji and its name. */
+export const PARTY_REACTIONS = [
+  ['😂', 'Laugh'],
+  ['😮', 'Surprise'],
+  ['👏', 'Applause'],
+  ['🔥', 'Fire'],
+  ['😭', 'Tears'],
+] as const;
+/** In a larger crowd nobody could follow them, and each one is a write to the same game. */
+export const PARTY_REACTIONS_MAX_PLAYERS = 30;
 export const QUESTION_MS = 15_000;
 /** Long enough to read the answer's explanation before the next question. */
 export const REVEAL_MS = 6_000;
@@ -167,6 +179,22 @@ export interface PartyQuestion {
   card: BattleCard;
   proposedBy: string | null;
   quiz: BattleQuizQuestion;
+  /** How many players got it right, once it has closed. */
+  right?: number;
+}
+
+/** What one player did over a group battle, for the highlights at its end. */
+export interface PartyTally {
+  right: number;
+  /** Right answers in a row: now, and the longest run of the game. */
+  run: number;
+  best: number;
+  /** Questions nobody else got. */
+  alone: number;
+  /** Time taken by all the right answers together. */
+  ms: number;
+  /** One letter per question: "y" for a right answer, "n" otherwise. */
+  marks?: string;
 }
 
 export interface PartyState {
@@ -174,14 +202,27 @@ export interface PartyState {
   hostSeenAt?: number;
   players: PartyPlayer[];
   questions: PartyQuestion[];
+  /** How many questions the host asked for; absent for the usual number. */
+  length?: number;
   /** Well-known cards drawn when the group was made, for the questions its players leave open. */
   filler?: string[];
   index: number;
   phase: 'lobby' | 'question' | 'reveal' | 'finished' | 'cancelled';
   endsAt: number | null;
   answers: Record<string, number>;
+  /** How long each player took over the question on screen, in milliseconds. */
+  took?: Record<string, number>;
+  tallies?: Record<string, PartyTally>;
   /** Its host deleted their account: it does not count as a group its new owner created. */
   inherited?: boolean;
+  /** Player id to place in PARTY_REACTIONS, for the answer now on screen. */
+  reactions?: Record<string, number>;
+  /** Questions each player has let pass in a row; absent when they answered the last one. */
+  missed?: Record<string, number>;
+  /** Players the host removed from the waiting room: they cannot come back, next games included. */
+  removed?: string[];
+  /** The group its players made with "Play again", and who pressed it first. */
+  next?: { code: string; by: string };
   reveal: {
     correctOption: number;
     counts: number[];
@@ -421,15 +462,49 @@ export function partyDeadline(state: PartyState): number | null {
   return state.phase === 'question' ? state.endsAt + PARTY_GRACE_MS : state.endsAt;
 }
 
+/** How long after this answer the group game moves on by itself, or null when nothing is timed. */
+export function partyMovesOnIn(
+  view: Pick<PartyView, 'phase' | 'endsAt' | 'serverTime'>,
+): number | null {
+  if (view.endsAt === null) return null;
+  const end = view.phase === 'question' ? view.endsAt + PARTY_GRACE_MS : view.endsAt;
+  return Math.max(0, end - view.serverTime);
+}
+
 /** Close the running question: count the answers, pay the points and show the result. */
 function revealAnswer(state: PartyState, now: number): void {
   const question = state.questions[state.index]!;
   const counts = [0, 0, 0, 0];
   for (const answer of Object.values(state.answers)) counts[answer]! += 1;
-  const points = partyPoints(counts[question.quiz.answerIndex]!, state.players.length);
+  const right = counts[question.quiz.answerIndex]!;
+  const points = partyPoints(right, state.players.length);
+  question.right = right;
+  const missed: Record<string, number> = {};
+  const tallies: Record<string, PartyTally> = {};
   for (const player of state.players) {
-    if (state.answers[player.id] === question.quiz.answerIndex) player.score += points;
+    const knew = state.answers[player.id] === question.quiz.answerIndex;
+    if (knew) player.score += points;
+    const before: PartyTally = state.tallies?.[player.id] ?? {
+      right: 0,
+      run: 0,
+      best: 0,
+      alone: 0,
+      ms: 0,
+    };
+    const run = knew ? before.run + 1 : 0;
+    tallies[player.id] = {
+      right: before.right + (knew ? 1 : 0),
+      run,
+      best: Math.max(before.best, run),
+      alone: before.alone + (knew && right === 1 ? 1 : 0),
+      ms: before.ms + (knew ? (state.took?.[player.id] ?? QUESTION_MS) : 0),
+      marks: (before.marks ?? '') + (knew ? 'y' : 'n'),
+    };
+    if (!(player.id in state.answers)) missed[player.id] = (state.missed?.[player.id] ?? 0) + 1;
   }
+  state.missed = missed;
+  state.tallies = tallies;
+  delete state.took;
   state.reveal = {
     correctOption: question.quiz.answerIndex,
     counts,
@@ -440,10 +515,32 @@ function revealAnswer(state: PartyState, now: number): void {
   state.endsAt = now + REVEAL_MS;
 }
 
+/** After this many questions in a row without an answer, a player has left: nobody waits for them. */
+const MISSES_TO_BE_AWAY = 3;
+
+/** A player's first choice is final: a network retry cannot change it. */
+export function answerInParty(
+  state: PartyState,
+  playerId: string,
+  answer: number,
+  now: number,
+): void {
+  if (playerId in state.answers) return;
+  state.answers[playerId] = answer;
+  const left = state.endsAt === null ? 0 : state.endsAt - now;
+  state.took = {
+    ...state.took,
+    [playerId]: Math.round(Math.min(QUESTION_MS, Math.max(0, QUESTION_MS - left))),
+  };
+}
+
 /** Nobody left to wait for: show the result without running down the clock. */
 export function revealIfAllAnswered(state: PartyState, now: number): boolean {
   if (state.phase !== 'question') return false;
-  if (!state.players.every((player) => player.id in state.answers)) return false;
+  const waited = state.players.some(
+    ({ id }) => !(id in state.answers) && (state.missed?.[id] ?? 0) < MISSES_TO_BE_AWAY,
+  );
+  if (waited) return false;
   revealAnswer(state, now);
   return true;
 }
@@ -460,6 +557,7 @@ export function advanceParty(state: PartyState, now: number): boolean {
     if (state.phase === 'question') {
       revealAnswer(state, deadline);
     } else if (state.phase === 'reveal') {
+      delete state.reactions;
       if (state.index + 1 === state.questions.length) {
         state.phase = 'finished';
         state.endsAt = null;
@@ -541,6 +639,83 @@ export function forgetArticles(state: BattleState): void {
   }
 }
 
+/**
+ * Note a player's reaction to the answer on screen; the last one they chose stands.
+ * One that comes too late, or in a crowd, is let go without a word: false.
+ */
+export function reactInParty(
+  state: PartyState,
+  playerId: string,
+  index: number,
+  reaction: number,
+): boolean {
+  if (state.phase !== 'reveal' || state.index !== index) return false;
+  if (state.players.length > PARTY_REACTIONS_MAX_PLAYERS || !PARTY_REACTIONS[reaction])
+    return false;
+  if (state.reactions?.[playerId] === reaction) return false;
+  state.reactions = { ...state.reactions, [playerId]: reaction };
+  return true;
+}
+
+export interface PartyHighlight {
+  kind: 'fastest' | 'streak' | 'alone' | 'toughest';
+  /** Player names, or the article of the toughest question. */
+  who: string;
+  detail: string;
+}
+
+/** What the players will talk about after a group battle; empty for games played before it was noted. */
+export function partyHighlights(
+  state: Pick<PartyState, 'players' | 'questions' | 'tallies'>,
+): PartyHighlight[] {
+  const played = state.players.flatMap((player) => {
+    const tally = state.tallies?.[player.id];
+    return tally ? [{ username: player.username, ...tally }] : [];
+  });
+  if (!played.length) return [];
+  /** The one or two players on top; more of them share nothing worth a mention. */
+  const top = (score: (player: (typeof played)[number]) => number, least: number) => {
+    const best = Math.max(...played.map(score));
+    const names = played.filter((p) => score(p) === best).map((p) => p.username);
+    return best >= least && names.length <= 2 ? { best, who: names.join(' and ') } : null;
+  };
+  const highlights: PartyHighlight[] = [];
+
+  // A third of the game right, so that one lucky tap is not the quickest mind of the evening.
+  const enough = Math.max(2, Math.ceil(state.questions.length / 3));
+  const quick = played
+    .filter((p) => p.right >= enough)
+    .sort((a, b) => a.ms / a.right - b.ms / b.right)[0];
+  if (quick)
+    highlights.push({
+      kind: 'fastest',
+      who: quick.username,
+      detail: `${(quick.ms / quick.right / 1000).toFixed(1)} s per right answer`,
+    });
+  const streak = top((p) => p.best, 3);
+  if (streak)
+    highlights.push({ kind: 'streak', who: streak.who, detail: `${streak.best} right in a row` });
+  const alone = top((p) => p.alone, 1);
+  if (alone)
+    highlights.push({
+      kind: 'alone',
+      who: alone.who,
+      detail: `The only one to know ${alone.best === 1 ? 'an answer' : `${alone.best} answers`}`,
+    });
+  const toughest = [...state.questions]
+    .filter((q) => q.right !== undefined)
+    .sort((a, b) => a.right! - b.right!)[0];
+  if (toughest && 2 * toughest.right! < state.players.length)
+    highlights.push({
+      kind: 'toughest',
+      who: toughest.card.title,
+      detail: toughest.right
+        ? `Only ${toughest.right} of ${state.players.length} knew it`
+        : 'Nobody knew it',
+    });
+  return highlights;
+}
+
 /** How often the host's visit to the waiting room is written down. */
 export const PARTY_HOST_SEEN_MS = 20_000;
 const PARTY_HOST_AWAY_MS = 2 * 60_000;
@@ -558,10 +733,12 @@ export function publicParty(state: PartyState, viewerId: string) {
   const question = state.questions[state.index];
   const mine = state.players.find((p) => p.id === viewerId);
   const ranking = [...state.players].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const marks = state.tallies?.[viewerId]?.marks ?? '';
   return {
     phase: state.phase,
     index: state.index,
     total: state.questions.length,
+    length: state.length ?? PARTY_QUESTIONS,
     endsAt: state.endsAt,
     // Other players' cards show in the lobby only: 300 of them made each poll of a game 124 kB.
     players: state.players.map((p) => ({
@@ -585,17 +762,28 @@ export function publicParty(state: PartyState, viewerId: string) {
     // Every question with its answer, to read over once the game has ended.
     recap:
       state.phase === 'finished' && mine
-        ? state.questions.map(({ card, quiz }) => ({
+        ? state.questions.map(({ card, quiz, right }, i) => ({
             title: card.title,
             wikiTitle: card.wikiTitle,
             prompt: quiz.prompt,
             answer: quiz.options[quiz.answerIndex],
             explanation: quiz.explanation ?? null,
+            right: right ?? null,
+            // A game that was running when answers began to be noted has too few of them.
+            knew: marks.length === state.questions.length ? marks[i] === 'y' : null,
           }))
         : [],
+    highlights: state.phase === 'finished' ? partyHighlights(state) : [],
+    /** The host removed the player who looks. */
+    removed: state.removed?.includes(viewerId) ?? false,
     myAnswer: state.answers[viewerId] ?? null,
     answersIn: Object.keys(state.answers).length,
     reveal: state.phase === 'reveal' && mine ? state.reveal : null,
+    /** Player id to reaction while an answer is shown; null where there are none to send. */
+    reactions:
+      state.phase === 'reveal' && mine && state.players.length <= PARTY_REACTIONS_MAX_PLAYERS
+        ? (state.reactions ?? {})
+        : null,
     ranking: ranking.map((p, i) => ({
       id: p.id,
       username: p.username,
@@ -624,6 +812,8 @@ export type PartyView = ReturnType<typeof publicParty> & {
   hostAway: boolean;
   /** Player id to photo; empty in a large group. */
   photos?: Record<string, AvatarCardView | null>;
+  /** The same players are gathering for another game. */
+  next?: { code: string; by: string } | null;
   serverTime: number;
 };
 

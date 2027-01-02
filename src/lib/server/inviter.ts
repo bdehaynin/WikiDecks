@@ -1,0 +1,51 @@
+/**
+ * lib/server/inviter.ts
+ * ---------------------------------------------------------------------------
+ * Who sent the invitation link a visitor arrives with, for the sign-up form and
+ * the link's preview in a chat: a friend's name says more than "a friend".
+ *
+ * A friend link names its sender only with the code that sender handed out, and a
+ * group battle names its host only to those who hold its code. A guild link gives the
+ * guild's own name, read here and never from the address, which anyone can write.
+ */
+
+import 'server-only';
+
+import { groupCodeOf } from '@/lib/auth-entry';
+import { prisma } from '@/lib/prisma';
+import { isFriendInvite } from './friend-invite';
+
+export async function inviterName(callbackUrl: string | null): Promise<string | null> {
+  if (!callbackUrl) return null;
+  try {
+    const code = groupCodeOf(callbackUrl);
+    if (code) {
+      const party = await prisma.wikiParty.findUnique({
+        where: { code },
+        select: { host: { select: { username: true } } },
+      });
+      return party?.host.username ?? null;
+    }
+    const [path, query = ''] = callbackUrl.split('?');
+    const asked = new URLSearchParams(query);
+    const guildId = asked.get('invite');
+    if (path === '/guilds' && guildId) {
+      const guild = await prisma.guild.findUnique({
+        where: { id: guildId },
+        select: { name: true },
+      });
+      return guild?.name ?? null;
+    }
+    const userId = asked.get('userId');
+    if (path !== '/profile' || !userId || !isFriendInvite(asked.get('invite'), userId)) return null;
+    const sender = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true },
+    });
+    return sender?.username ?? null;
+  } catch (error) {
+    // The page reads just as well without the name.
+    console.error('[inviter] failed:', error);
+    return null;
+  }
+}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SettingsView } from './settings-view';
@@ -37,6 +37,7 @@ vi.mock('@/lib/api-client', () => ({
   getAccount: vi.fn(async () => ({})),
   startCheckout: vi.fn(),
   openBillingPortal: vi.fn(),
+  getCoinHistory: vi.fn(async () => ({ lines: [], before: null })),
   deleteAccount: vi.fn(),
   errorMessage: (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback,
@@ -53,10 +54,30 @@ describe('SettingsView', () => {
     expect(screen.queryByRole('link', { name: /full shop/i })).toBeNull();
   });
 
+  it('hides the email in streaming mode', () => {
+    render(<SettingsView />);
+    expect(screen.getByText('g@example.com')).toBeTruthy();
+    cleanup();
+    window.localStorage.setItem('wikidecks:streaming', 'on');
+    render(<SettingsView />);
+    expect(screen.queryByText(/g@example/)).toBeNull();
+    expect(screen.getByText('Hidden')).toBeTruthy();
+    window.localStorage.clear();
+  });
+
+  it('opens the WikiCoins history from the store', async () => {
+    render(<SettingsView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Your history' }));
+    expect(await screen.findByRole('dialog', { name: 'WikiCoins history' })).toBeTruthy();
+    expect(await screen.findByText(/nothing yet/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('puts the player settings before the shop', () => {
     render(<SettingsView />);
     const names = screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
-    expect(names.indexOf('Appearance and sound')).toBeLessThan(names.indexOf('WikiDecks PRO'));
+    expect(names.indexOf('Appearance and sound')).toBeLessThan(names.indexOf('Your PRO plan'));
   });
 
   it('keeps the danger zone heading on its own line above the delete button', () => {

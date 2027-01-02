@@ -13,13 +13,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CARD_MOVED_NOTE,
   conflictingTradeIds,
+  COUNTER_NOTE,
+  EXPIRED_NOTE,
   giftDirection,
   groupCopies,
   parseTradeProposal,
   planSwapMoves,
   sentOfferNotice,
+  TRADE_NOTE_MAX_LENGTH,
   tradeBalance,
+  tradeOutcome,
   tradeSideTitles,
   validateAccept,
   tradeNotePresets,
@@ -158,6 +163,50 @@ function liveSlots() {
     { userCardId: 'copy-b', side: 'RECEIVER' as const, ownerId: RECEIVER },
   ];
 }
+
+describe('parseTradeProposal, odd answers', () => {
+  const offer = { receiverId: RECEIVER, senderCardIds: ['a'], receiverCardIds: ['b'] };
+
+  it('leaves out anything that is not a card', () => {
+    const parsed = parseTradeProposal({
+      ...offer,
+      senderCardIds: ['a', '', 7, null, { id: 'c' }],
+      receiverCardIds: ['b', '', false, ['d']],
+    });
+    expect(parsed).toMatchObject({
+      ok: true,
+      input: { senderCardIds: ['a'], receiverCardIds: ['b'] },
+    });
+  });
+
+  it('takes a note up to the limit, and only text', () => {
+    const answer = (senderNote: unknown) => {
+      const parsed = parseTradeProposal({ ...offer, senderNote });
+      return parsed.ok ? parsed.input.senderNote : parsed.reason;
+    };
+    const longest = 'x'.repeat(TRADE_NOTE_MAX_LENGTH);
+    expect(answer(` ${longest} `)).toBe(longest);
+    expect(answer(`${longest}x`)).toBe('NOTE_TOO_LONG');
+    expect(answer(42)).toBe('NOTE_TOO_LONG');
+    expect(answer('   ')).toBeNull();
+  });
+});
+
+describe('tradeOutcome', () => {
+  it('says how each offer ended', () => {
+    const label = (status: string, note: string | null = null) => tradeOutcome(status, note).label;
+    expect(label('PENDING')).toBe('Pending');
+    expect(label('ACCEPTED')).toBe('Completed');
+    expect(label('REJECTED')).toBe('Declined');
+    expect(label('REJECTED', COUNTER_NOTE)).toBe('Countered');
+    expect(label('CANCELLED')).toBe('Cancelled');
+    expect(label('CANCELLED', EXPIRED_NOTE)).toBe('Expired');
+    expect(tradeOutcome('CANCELLED', CARD_MOVED_NOTE)).toMatchObject({
+      label: 'Cancelled',
+      reason: expect.stringContaining('changed hands'),
+    });
+  });
+});
 
 describe('validateAccept', () => {
   const base = {

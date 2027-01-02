@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { untilTomorrow } from '@/lib/leaderboard-hints';
+import { pushGuildGift } from '@/lib/server/friend-push';
 import { giftWishlistCard } from '@/lib/server/guilds';
 import { readBody } from '@/lib/server/read-body';
 
@@ -86,6 +87,7 @@ export async function POST(request: Request) {
           },
         );
       case 'ok':
+        await pushGuildGift(userId, result.receiverId, result.displayTitle);
         return NextResponse.json(
           {
             userCardId: result.userCardId,

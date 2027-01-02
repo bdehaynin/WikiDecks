@@ -17,7 +17,10 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { messageLimiter } from '@/lib/server/shared-rate-limit';
 import { prisma } from '@/lib/prisma';
+import { partyInviteIn } from '@/lib/chat-card';
 import { DM_MAX_LENGTH, parseDmContent } from '@/lib/social';
+import { withChatCards } from '@/lib/server/chat-cards';
+import { pushMessage } from '@/lib/server/friend-push';
 import { contactAllowed, contactWith } from '@/lib/server/social';
 import { readBody } from '@/lib/server/read-body';
 
@@ -88,15 +91,19 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       canSend: sendable.ok,
+      canTrade: contact.trade,
       blocked: contact.blocked,
       closedReason: sendable.ok ? null : sendable.message,
-      messages: [...rows].reverse().map((row) => ({
-        id: row.id,
-        content: row.content,
-        createdAt: row.createdAt.toISOString(),
-        senderId: row.senderId,
-        isMine: row.senderId === userId,
-      })),
+      messages: await withChatCards(
+        [...rows].reverse().map((row) => ({
+          id: row.id,
+          content: row.content,
+          createdAt: row.createdAt.toISOString(),
+          senderId: row.senderId,
+          isMine: row.senderId === userId,
+        })),
+        new URL(request.url).host,
+      ),
     });
   } catch (error) {
     console.error('[messages] read failed:', error);
@@ -141,18 +148,26 @@ export async function POST(request: Request) {
       data: { senderId: userId, receiverId, content: parsed.content },
       select: { id: true, content: true, createdAt: true, senderId: true },
     });
-    return NextResponse.json(
-      {
-        message: {
+    const host = new URL(request.url).host;
+    await pushMessage({
+      id: message.id,
+      senderId: userId,
+      receiverId,
+      partyCode: partyInviteIn(message.content, host)?.code,
+    });
+    const [shown] = await withChatCards(
+      [
+        {
           id: message.id,
           content: message.content,
           createdAt: message.createdAt.toISOString(),
           senderId: message.senderId,
           isMine: true,
         },
-      },
-      { status: 201 },
+      ],
+      host,
     );
+    return NextResponse.json({ message: shown }, { status: 201 });
   } catch (error) {
     console.error('[messages] post failed:', error);
     return fail('Could not send the message.', 500);

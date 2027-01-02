@@ -18,6 +18,12 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
+/**
+ * What a lot id looks like. All the pages on a server share one query, so an id the
+ * database cannot read (a null character) would stop the live prices of everyone.
+ */
+const LOT_ID = /^[\w-]{1,40}$/;
+
 /** Spread out, so pages opened together do not all come back together. */
 const streamLife = () => 240_000 + Math.random() * 40_000;
 
@@ -58,6 +64,9 @@ export async function GET(request: Request) {
   }
   const query = new URL(request.url).searchParams;
   const lotIds = [...new Set((query.get('lots') ?? '').split(','))].filter(Boolean);
+  if (!lotIds.every((id) => LOT_ID.test(id))) {
+    return NextResponse.json({ error: 'Auction not found.' }, { status: 404 });
+  }
   if (lotIds.length === 0 || lotIds.length > MAX_LOTS_FOLLOWED) {
     return NextResponse.json(
       { error: `Follow between 1 and ${MAX_LOTS_FOLLOWED} lots.` },

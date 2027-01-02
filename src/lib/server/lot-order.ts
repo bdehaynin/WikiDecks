@@ -11,6 +11,7 @@ import 'server-only';
 
 import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { AUCTION_MIN_RAISE_BPS } from '@/lib/auctions';
 import type { AuctionSort, PriceRange } from '@/lib/market';
 import type { RarityTier } from '@/lib/scoring';
 
@@ -25,6 +26,8 @@ export interface LotPage {
   /** Order by place in `cardIds`. */
   bestFirst?: boolean;
   priceRange: PriceRange;
+  /** Only lots this player can bid on with these coins. */
+  within?: { playerId: string; coins: number };
   sort: AuctionSort;
   offset: number;
   limit: number;
@@ -32,6 +35,11 @@ export interface LotPage {
 
 /** The standing bid, or the starting price while nobody has bid. */
 const PRICE = Prisma.sql`CASE WHEN a."currentBid" > 0 THEN a."currentBid" ELSE a."startingBid" END`;
+
+/** The next bid a lot takes, as `minNextBid` in `lib/auctions` has it. */
+const NEXT_BID = Prisma.sql`CASE WHEN a."currentBid" > 0
+  THEN GREATEST(a."currentBid" + 1, CEIL(a."currentBid"::numeric * ${10_000 + AUCTION_MIN_RAISE_BPS}::int / 10000))
+  ELSE a."startingBid" END`;
 
 function orderSql(page: LotPage): Prisma.Sql {
   if (page.pastSales) return Prisma.sql`a."updatedAt" DESC, a.id`;
@@ -44,6 +52,7 @@ function orderSql(page: LotPage): Prisma.Sql {
     case 'lowest':
       return Prisma.sql`${PRICE}, a."expiresAt", a.id`;
     case 'highest':
+    case 'budget':
       return Prisma.sql`${PRICE} DESC, a."expiresAt", a.id`;
     case 'ending':
     default:
@@ -67,6 +76,12 @@ export async function lotPage(page: LotPage): Promise<{ ids: string[]; hasMore: 
           Prisma.sql`EXISTS (
             SELECT 1 FROM cards c WHERE c.id = a."cardId" AND c.rarity = ${page.rarity}::"Rarity"
           )`,
+        ]
+      : []),
+    ...(page.within
+      ? [
+          Prisma.sql`a."sellerId" <> ${page.within.playerId}`,
+          Prisma.sql`${NEXT_BID} <= ${page.within.coins}`,
         ]
       : []),
     ...(minPrice === null ? [] : [Prisma.sql`${PRICE} >= ${minPrice}`]),

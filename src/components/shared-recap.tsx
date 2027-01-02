@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { GUEST_PACK_PATH } from '@/lib/guest-pack';
 import {
   recapStats,
   sharedRecapHeading,
@@ -93,11 +94,11 @@ export function SharedRecap({ recap, signedIn }: { recap: SeasonRecap; signedIn:
             <p className="text-sm text-white/80">{recap.persona.line}</p>
           </header>
 
-          <dl className="grid grid-cols-2 gap-3">
+          <ul className="grid grid-cols-2 gap-3">
             {stats.map(([label, value]) => {
               const Icon = STAT_ICONS[label];
               return (
-                <div
+                <li
                   key={label}
                   className="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5 ring-1 ring-inset ring-white/20 backdrop-blur-sm [&:last-child:nth-child(odd)]:col-span-2"
                 >
@@ -105,17 +106,17 @@ export function SharedRecap({ recap, signedIn }: { recap: SeasonRecap; signedIn:
                     <Icon className="h-[18px] w-[18px]" aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-white/70">
+                    <p className="truncate text-[11px] font-medium uppercase tracking-wide text-white/70">
                       {label}
-                    </dt>
-                    <dd className="text-xl font-black tabular-nums">
+                    </p>
+                    <p className="text-xl font-black tabular-nums">
                       {value.toLocaleString('en-US')}
-                    </dd>
+                    </p>
                   </div>
-                </div>
+                </li>
               );
             })}
-          </dl>
+          </ul>
           {recap.favouriteCategory ? (
             <p className="flex items-center justify-center gap-2 text-sm text-white/80">
               <BookOpen className="h-4 w-4 shrink-0" aria-hidden />
@@ -202,13 +203,14 @@ function AboutWikiDecks() {
         ))}
       </ul>
       <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-        <Link href="/register" className="btn-primary flex-1 justify-center">
-          Start your own collection
+        <Link href={GUEST_PACK_PATH} prefetch={false} className="btn-primary flex-1 justify-center">
+          Open your first pack
         </Link>
         <Link href="/catalog" className="btn-ghost flex-1 justify-center">
           Browse the cards
         </Link>
       </div>
+      <p className="text-center text-sm text-ink-muted sm:text-left">No account needed.</p>
     </section>
   );
 }

@@ -28,3 +28,6 @@ export const readParty = (code: string) =>
   battleRequest<PartyView>(`/api/parties/${encodeURIComponent(code)}`);
 export const updateParty = (code: string, action: PartyAction) =>
   battleRequest<PartyView>(`/api/parties/${encodeURIComponent(code)}`, action);
+/** Another game with the same players: the new group's code, whoever opened it. */
+export const playPartyAgain = (code: string) =>
+  battleRequest<{ code: string }>('/api/parties', { again: code }, 'POST');

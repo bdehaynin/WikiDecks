@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { friendInviteCode } from '@/lib/server/friend-invite';
 import { friendsOf, friendUserSelect, FRIEND_LIST_PAGE_SIZE } from '@/lib/server/social';
 import { withRelated } from '@/lib/server/with-related';
 import { toAvatarCardView } from '@/lib/avatar';
@@ -67,6 +68,7 @@ export async function GET(request: Request) {
     const outgoing = outgoingRows.slice(0, FRIEND_LIST_PAGE_SIZE);
 
     return NextResponse.json({
+      inviteCode: friendInviteCode(userId),
       friends: friendsPage.friends,
       incoming: withRelated(incoming, 'requester').map((row) => ({
         friendshipId: row.id,

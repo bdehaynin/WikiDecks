@@ -7,7 +7,7 @@
  * listings" checkbox anymore (the tab owns that slice).
  */
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listedCopy, MarketplaceView } from './marketplace-view';
@@ -89,6 +89,18 @@ vi.mock('@/lib/api-client', () => {
       acquiredAt: null,
       degraded: [],
     }),
+    getCatalogue: vi.fn(async () => ({
+      cards: [
+        {
+          id: 'c-ada',
+          displayTitle: 'Ada Lovelace',
+          rarity: 'RARE',
+          imageUrl: null,
+          isSensitive: false,
+        },
+      ],
+    })),
+    listWishlist: vi.fn(async () => ({ cards: [] })),
     getCollection: vi.fn(),
     getMarketHistory: vi.fn(),
     getMarketStats: vi.fn(),
@@ -208,6 +220,17 @@ describe('MarketplaceView tabs', () => {
     await waitFor(() =>
       expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ q: 'Ada Lovelace' })),
     );
+  });
+
+  it('offers to wish for a card that nobody is selling', async () => {
+    vi.mocked(listAuctions).mockResolvedValue({ auctions: [], hasMore: false } as never);
+    render(<MarketplaceView initialSearch="Ada Lovelace" />);
+    expect(await screen.findByText('Not at auction right now')).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: 'Add Ada Lovelace to your wishlist' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('No auctions right now')).toBeTruthy();
   });
 
   it('asks to close lots only when the board says some are due', async () => {
@@ -618,6 +641,23 @@ describe('Auction tiles and auction page', () => {
     myMaxBid: null,
   };
 
+  it("keeps the player's maximum bid to themselves in streaming mode", async () => {
+    mockedList.mockResolvedValue({
+      auctions: [{ ...auction, hasBid: true, isHighestBidder: true, myMaxBid: 777 }],
+    } as never);
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    expect(await screen.findByText('Automatic bid up to 777')).toBeTruthy();
+    act(() => {
+      window.localStorage.setItem('wikidecks:streaming', 'on');
+      window.dispatchEvent(new StorageEvent('storage'));
+    });
+    expect(screen.queryByText(/777/)).toBeNull();
+    expect(screen.getByText('Automatic bid on')).toBeTruthy();
+    expect(screen.getByLabelText(/Maximum bid/).className).toContain('text-security');
+    window.localStorage.removeItem('wikidecks:streaming');
+  });
+
   it('shows the new price from the refusal itself when a rival bid first', async () => {
     mockedList.mockResolvedValue({ auctions: [auction] } as never);
     vi.mocked(placeAuctionBid).mockRejectedValue(
@@ -634,6 +674,31 @@ describe('Auction tiles and auction page', () => {
       expect((screen.getByLabelText('Your bid') as HTMLInputElement).value).toBe('210'),
     );
     expect(mockedList.mock.calls.length).toBe(reads);
+  });
+
+  it('asks before a bid that looks like a typing mistake', async () => {
+    wallet.coins = 100_000;
+    mockedList.mockResolvedValue({ auctions: [auction] } as never);
+    vi.mocked(placeAuctionBid).mockRejectedValue(
+      new ApiError(409, 'Too low.', { error: 'Too low.', lot: standing }),
+    );
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
+    const amount = await screen.findByLabelText('Your bid');
+    fireEvent.change(amount, { target: { value: '90000' } });
+    fireEvent.click(screen.getByRole('button', { name: /place bid/i }));
+    const question = await screen.findByRole('dialog', { name: 'Bid 90,000 WikiCoins?' });
+    expect(placeAuctionBid).not.toHaveBeenCalled();
+
+    fireEvent.click(within(question).getByRole('button', { name: 'Change it' }));
+    expect(screen.queryByRole('dialog', { name: /^bid /i })).toBeNull();
+    expect((amount as HTMLInputElement).value).toBe('90000');
+
+    fireEvent.click(screen.getByRole('button', { name: /place bid/i }));
+    const again = await screen.findByRole('dialog', { name: 'Bid 90,000 WikiCoins?' });
+    fireEvent.click(within(again).getByRole('button', { name: 'Place bid' }));
+    await waitFor(() => expect(placeAuctionBid).toHaveBeenCalledWith('a1', 90_000, undefined));
+    expect(placeAuctionBid).toHaveBeenCalledTimes(1);
   });
 
   it('reads the price every 2 seconds after a bid, and the lists only on leaving', async () => {

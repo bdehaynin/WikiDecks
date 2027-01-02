@@ -435,6 +435,7 @@ export const authOptions: NextAuthOptions = {
         throw new Error('Session ended: the password changed since this sign-in.');
       }
       token.username = row.username;
+      token.email = row.email;
       token.avatar = row.avatar;
       token.checkedAt = look.at;
       return token;

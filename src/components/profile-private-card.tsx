@@ -26,11 +26,14 @@ export function ProfilePrivateCard({
   player,
   relationship,
   signedIn,
+  invite = null,
   onChanged,
 }: {
   player: PrivateProfilePlayer;
   relationship: ProfileRelationship | null;
   signedIn: boolean;
+  /** The code of their own invite link, when the player came from it. */
+  invite?: string | null;
   /** Called once the two players are friends, or blocked: the page loads again. */
   onChanged: () => void;
 }) {
@@ -41,7 +44,7 @@ export function ProfilePrivateCard({
   async function befriend() {
     setBusy(true);
     try {
-      const result = await sendFriendRequest(player.id);
+      const result = await sendFriendRequest(player.id, invite);
       if (result.status === 'ACCEPTED') {
         notify(`You and ${player.username} are now friends.`, 'success');
         onChanged();
@@ -56,7 +59,7 @@ export function ProfilePrivateCard({
     }
   }
 
-  const callbackUrl = `/profile?userId=${encodeURIComponent(player.id)}`;
+  const callbackUrl = `/profile?userId=${encodeURIComponent(player.id)}${invite ? `&invite=${encodeURIComponent(invite)}` : ''}`;
 
   return (
     <div className="panel flex flex-col items-center gap-4 px-6 py-12 text-center">

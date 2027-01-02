@@ -47,6 +47,7 @@ import { usePlayer } from './player-provider';
 import { CardPickGrid } from './card-pick-grid';
 import { CardGridSizeControl, useCardGridSize } from './card-grid-size';
 import { useDialogControls } from './use-dialog-controls';
+import { TradeValueCheck } from './trade-value-check';
 import { WikicoinIcon } from './wikicoin-icon';
 
 export interface CounterPrefill {
@@ -175,6 +176,7 @@ export function TradeProposalModal({
   onClose,
   onCreated,
   counter,
+  wanted,
 }: {
   receiverId: string;
   receiverUsername: string;
@@ -182,6 +184,8 @@ export function TradeProposalModal({
   /** `ACCEPTED`/`REJECTED` when the partner answered at once. */
   onCreated: (outcome: TradeOutcome) => void;
   counter?: CounterPrefill;
+  /** The partner's card this offer is for, picked before the window opened. */
+  wanted?: PublicInventoryCard;
 }) {
   const { coins } = usePlayer();
   const [mine, setMine] = useState<Entry[] | null>(null);
@@ -190,10 +194,12 @@ export function TradeProposalModal({
   const [theirsTotal, setTheirsTotal] = useState(0);
   const [selectedMine, setSelectedMine] = useState<Set<string>>(new Set(counter?.myCardIds ?? []));
   const [selectedTheirs, setSelectedTheirs] = useState<Set<string>>(
-    new Set(counter?.theirCardIds ?? []),
+    new Set(counter?.theirCardIds ?? (wanted ? [wanted.userCardId] : [])),
   );
   // Every card seen so far: a search replaces the lists, but picked cards stay picked.
-  const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(new Map());
+  const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(
+    () => new Map(wanted ? [[wanted.userCardId, toEntry(wanted, null)]] : []),
+  );
   const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
@@ -227,7 +233,10 @@ export function TradeProposalModal({
     let cancelled = false;
     listVersion.current += 1;
     const tag = filter.startsWith('tag:') ? filter.slice(4) : null;
-    const filtered = debouncedSearch.trim() !== '' || rarity !== null || tag !== null;
+    const missing = filter === 'missing';
+    const duplicatesOnly = filter === 'duplicates';
+    const filtered =
+      debouncedSearch.trim() !== '' || rarity !== null || tag !== null || missing || duplicatesOnly;
     const reads = (side: 'mine' | 'theirs') => !filtered || shownSide.current === side;
     const sort = debouncedSearch.trim() ? 'best' : 'date-added';
 
@@ -236,6 +245,7 @@ export function TradeProposalModal({
         q: debouncedSearch,
         rarity: rarity ?? undefined,
         tag,
+        duplicatesOnly,
         sort,
         limit: 200,
       });
@@ -258,6 +268,7 @@ export function TradeProposalModal({
         q: debouncedSearch,
         rarity,
         tag,
+        missing,
         sort,
         limit: 200,
       });
@@ -318,6 +329,7 @@ export function TradeProposalModal({
           q: debouncedSearch,
           rarity: rarity ?? undefined,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+          duplicatesOnly: filter === 'duplicates',
           sort: debouncedSearch.trim() ? 'best' : 'date-added',
           limit: 200,
           offset: current.length,
@@ -337,6 +349,7 @@ export function TradeProposalModal({
           q: debouncedSearch,
           rarity,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
+          missing: filter === 'missing',
           sort: debouncedSearch.trim() ? 'best' : 'date-added',
           limit: 200,
           offset: current.length,
@@ -467,6 +480,15 @@ export function TradeProposalModal({
   }
 
   const loading = mine === null || theirs === null;
+
+  // Worth of each side, once both hold something and every picked card is known.
+  const pickedSide = (selected: ReadonlySet<string>, stake: number | null) => {
+    const cards = [...selected].flatMap((id) => seen.get(id)?.face ?? []);
+    if (stake === null || cards.length < selected.size) return null;
+    return cards.length + stake > 0 ? { cards, coins: stake } : null;
+  };
+  const giveSide = pickedSide(selectedMine, myCoinsValue);
+  const receiveSide = pickedSide(selectedTheirs, theirCoinsValue);
 
   return (
     <div
@@ -686,6 +708,9 @@ export function TradeProposalModal({
                   className="min-w-28 max-w-[11rem]"
                   options={[
                     { value: '', label: 'All cards' },
+                    tab === 'mine'
+                      ? { value: 'duplicates', label: 'Duplicates' }
+                      : { value: 'missing', label: "Cards you don't have" },
                     ...(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => ({
                       value: `tag:${tag}`,
                       label: tag,
@@ -748,6 +773,10 @@ export function TradeProposalModal({
                   onRemove={(id) => toggle(selectedTheirs, id, setSelectedTheirs)}
                 />
               </div>
+            ) : null}
+
+            {giveSide && receiveSide ? (
+              <TradeValueCheck oneLine give={giveSide} receive={receiveSide} />
             ) : null}
 
             {/* Folded on phones, sideways tablets and small laptops, so the cards keep the room. */}

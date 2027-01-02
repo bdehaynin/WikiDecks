@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { pushFriendAccepted } from '@/lib/server/friend-push';
 import { readBody } from '@/lib/server/read-body';
 
 export const runtime = 'nodejs';
@@ -55,6 +56,13 @@ export async function POST(request: Request) {
         return fail('Only the requested player can answer.', 403);
       }
       return fail('That request is already settled.', 410);
+    }
+    if (action === 'ACCEPTED') {
+      const row = await prisma.friendship.findUnique({
+        where: { id: friendshipId },
+        select: { requesterId: true },
+      });
+      if (row) await pushFriendAccepted(userId, row.requesterId);
     }
     return NextResponse.json({ friendshipId, status: action });
   } catch (error) {

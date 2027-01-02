@@ -126,6 +126,17 @@ describe('NotificationBell sidebar entry', () => {
     expect(await screen.findByText('Guild invitation from Keepers')).toBeTruthy();
   });
 
+  it("puts the same number on the installed app's icon, and clears it once all is read", async () => {
+    const device = { setAppBadge: vi.fn(async () => {}), clearAppBadge: vi.fn(async () => {}) };
+    Object.assign(navigator, device);
+    render(<NotificationBell layout="nav" />);
+    await vi.waitFor(() => expect(device.setAppBadge).toHaveBeenCalledWith(2));
+    expect(device.clearAppBadge).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }));
+    await vi.waitFor(() => expect(device.clearAppBadge).toHaveBeenCalled());
+  });
+
   it('hides the badge once everything is seen', async () => {
     window.localStorage.setItem(
       'wikidecks:notifications-seen',

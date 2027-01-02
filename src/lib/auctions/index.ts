@@ -1,7 +1,7 @@
 /**
  * lib/auctions/index.ts
  * ---------------------------------------------------------------------------
- * Auction-house rules: minimum bids, bid validation, escrow balance math and
+ * Auction-house rules: minimum bids, escrow movements, listing input and
  * settlement outcomes.
  *
  * Pure module - no I/O, no database - so the money-movement rules are
@@ -95,47 +95,12 @@ export function minNextBid(auction: Pick<AuctionLike, 'startingBid' | 'currentBi
   return Math.max(AUCTION_MIN_BID, Math.floor(auction.startingBid));
 }
 
-export type BidRejection =
-  'NOT_ACTIVE' | 'ENDED' | 'OWN_AUCTION' | 'TOO_LOW' | 'INSUFFICIENT_FUNDS';
-
-export type BidValidation =
-  { ok: true; amount: number } | { ok: false; reason: BidRejection; minimum?: number };
-
 /**
- * Decide whether a bid may be placed, before any coins move.
- *
- * Order matters: lifecycle checks first (so an ended auction reports
- * `ENDED` rather than `TOO_LOW`), then ownership, then price, then funds -
- * each mapping to a distinct HTTP status in the route.
+ * True for a bid that looks like a typing mistake: several times what the lot asks and what
+ * such a card usually goes for. Bids cannot be taken back, so the player is asked first.
  */
-export function validateBid(input: {
-  auction: AuctionLike;
-  bidderId: string;
-  /** Current coin balance of the bidder (before escrow). */
-  bidderCoins: number;
-  amount: number;
-  now?: number;
-}): BidValidation {
-  const { auction, bidderId, bidderCoins, amount } = input;
-  const now = input.now ?? Date.now();
-
-  if (auction.status !== 'ACTIVE') {
-    return { ok: false, reason: 'NOT_ACTIVE' };
-  }
-  if (isAuctionExpired(auction.expiresAt, now)) {
-    return { ok: false, reason: 'ENDED' };
-  }
-  if (auction.sellerId === bidderId) {
-    return { ok: false, reason: 'OWN_AUCTION' };
-  }
-  const minimum = minNextBid(auction);
-  if (!Number.isInteger(amount) || amount < minimum) {
-    return { ok: false, reason: 'TOO_LOW', minimum };
-  }
-  if (!Number.isInteger(bidderCoins) || bidderCoins < amount) {
-    return { ok: false, reason: 'INSUFFICIENT_FUNDS', minimum };
-  }
-  return { ok: true, amount };
+export function isSurprisingBid(bid: number, minimum: number, usualPrice: number): boolean {
+  return bid >= minimum * 5 && bid >= usualPrice * 3;
 }
 
 export interface EscrowMovement {
@@ -148,7 +113,7 @@ export interface EscrowMovement {
 }
 
 /**
- * Compute the coin movements for a bid that passed `validateBid`.
+ * Compute the coin movements for a bid that passed every check.
  *
  * A bidder raising their *own* standing bid only pays the difference - they
  * already escrowed `auction.currentBid`, so charging the full amount again
@@ -169,29 +134,6 @@ export function escrowMovement(input: {
     debitBidder: amount,
     refundBidderId: highestBidderId,
     refundAmount: highestBidderId !== null ? auction.currentBid : 0,
-  };
-}
-
-/**
- * Apply an `EscrowMovement` to in-memory balances.
- *
- * Exists so the refund invariant - the outbid player ends whole, the bidder
- * ends down by exactly their new escrow - is pinned by unit tests rather
- * than trusted to the route's update statements.
- */
-export function applyEscrowBalances(input: {
-  bidderCoins: number;
-  previousBidderCoins: number | null;
-  movement: EscrowMovement;
-}): { bidderCoins: number; previousBidderCoins: number | null } {
-  const { bidderCoins, previousBidderCoins, movement } = input;
-  const nextBidder = bidderCoins - movement.debitBidder;
-  if (movement.refundBidderId === null || previousBidderCoins === null) {
-    return { bidderCoins: nextBidder, previousBidderCoins };
-  }
-  return {
-    bidderCoins: nextBidder,
-    previousBidderCoins: previousBidderCoins + movement.refundAmount,
   };
 }
 
@@ -323,45 +265,4 @@ export interface SaleSplit {
 export function splitSale(price: number): SaleSplit {
   const fee = Math.floor((price * MARKETPLACE_FEE_BPS) / 10_000);
   return { price, fee, sellerReceives: price - fee };
-}
-
-export type BuyoutRejection =
-  'NOT_ACTIVE' | 'ENDED' | 'OWN_AUCTION' | 'NO_BUYOUT' | 'INSUFFICIENT_FUNDS';
-
-export type BuyoutValidation = { ok: true; price: number } | { ok: false; reason: BuyoutRejection };
-
-/**
- * Decide whether an instant buyout may proceed, before any coins move.
- *
- * Same check order as `validateBid` (lifecycle, ownership, offer, funds)
- * so both entry points report the same way. Unlike bidding there is no
- * minimum to compute - the price is the seller's fixed offer.
- */
-export function validateBuyout(input: {
-  auction: AuctionLike & { buyoutPrice: number | null };
-  buyerId: string;
-  /** Current coin balance of the buyer (before payment). */
-  buyerCoins: number;
-  now?: number;
-}): BuyoutValidation {
-  const { auction, buyerId, buyerCoins } = input;
-  const now = input.now ?? Date.now();
-
-  if (auction.status !== 'ACTIVE') {
-    return { ok: false, reason: 'NOT_ACTIVE' };
-  }
-  if (isAuctionExpired(auction.expiresAt, now)) {
-    return { ok: false, reason: 'ENDED' };
-  }
-  if (auction.sellerId === buyerId) {
-    return { ok: false, reason: 'OWN_AUCTION' };
-  }
-  const price = auction.buyoutPrice;
-  if (price === null || !Number.isInteger(price) || price <= 0) {
-    return { ok: false, reason: 'NO_BUYOUT' };
-  }
-  if (!Number.isInteger(buyerCoins) || buyerCoins < price) {
-    return { ok: false, reason: 'INSUFFICIENT_FUNDS' };
-  }
-  return { ok: true, price };
 }

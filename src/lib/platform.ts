@@ -65,13 +65,18 @@ export function getIphoneSafariVersion(userAgent: string): number | null {
 }
 
 const IN_APP_BROWSER_PATTERN =
-  /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Twitter|LinkedInApp|Line\/|; wv\)/i;
+  /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview|Snapchat|Twitter|LinkedInApp|Line\/|Pinterest|MicroMessenger|KAKAOTALK|; wv\)/i;
 
 /**
  * True inside Instagram/TikTok/Line-style in-app webviews (and Android
  * WebViews), which cannot install a PWA at all - show "copy the link",
- * never install steps.
+ * never install steps. On an iPhone every real browser calls itself Safari too;
+ * the pages that Reddit and others open inside themselves do not. Nor does a site
+ * opened from the home screen, which is no app's browser.
  */
 export function isInAppBrowser(userAgent: string): boolean {
-  return IN_APP_BROWSER_PATTERN.test(userAgent);
+  if (IN_APP_BROWSER_PATTERN.test(userAgent)) return true;
+  return (
+    /iPhone|iPad|iPod/.test(userAgent) && !/Safari\//.test(userAgent) && !isStandaloneDisplay()
+  );
 }

@@ -8,7 +8,8 @@
  *
  * Reads the public inventory (`GET /api/users/inventory`, card data only -
  * never coins or email). Cards open read-only in the details modal
- * (`owner={null}`): looking, not touching.
+ * (`owner={null}`): looking, not touching. A friend's card can be asked for
+ * in a trade from there.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +21,6 @@ import {
   toDisplayCardFromInventory,
   type PublicInventoryCard,
 } from '@/lib/api-client';
-import type { DisplayCard } from '@/lib/card-types';
 import type { CategoryChoice, CategoryOption } from '@/lib/category-search';
 import type { RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
@@ -37,9 +37,9 @@ import {
   useCardGridSize,
 } from './card-grid-size';
 import { CategoryFilter } from './category-filter';
-import { RarityFilters } from './rarity-filters';
+import { RarityFilterChip, RarityFilters } from './rarity-filters';
 import { SelectMenu } from './select-menu';
-import { CardDetailsModal } from './cards/card-details-modal';
+import { PlayerCardWindow } from './player-card-window';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { useToast } from './toast-provider';
@@ -49,7 +49,14 @@ import { useSearchSort } from '@/lib/use-search-sort';
 
 const PAGE_LIMIT = 60;
 
-export function ProfileCollectionTab({ userId }: { userId: string }) {
+export function ProfileCollectionTab({
+  userId,
+  tradeWith = null,
+}: {
+  userId: string;
+  /** The player's name when they are a friend: their cards can then be asked for. */
+  tradeWith?: string | null;
+}) {
   const [cards, setCards] = useState<PublicInventoryCard[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
@@ -62,9 +69,10 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
   const [tag, setTag] = useState<string | null>(null);
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [category, setCategory] = useState<CategoryChoice | null>(null);
+  const [missing, setMissing] = useState(false);
   const [listSort, setListSort] = useState<'rarity' | 'name' | 'date-added'>('rarity');
   const { sort, setSort, bestOption } = useSearchSort(debouncedSearch, listSort, setListSort);
-  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [details, setDetails] = useState<PublicInventoryCard | null>(null);
   const { colors: tagColors } = useTagColors();
   const [gridSize, setGridSize] = useCardGridSize();
   const requestId = useRef(0);
@@ -80,6 +88,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           q: debouncedSearch,
           tag,
           rarity,
+          missing,
           category: category?.kind === 'exact' ? category.value : null,
           categoryText: category?.kind === 'contains' ? category.value : null,
           sort,
@@ -112,7 +121,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
         if (currentRequest === requestId.current) setIsLoading(false);
       }
     },
-    [userId, debouncedSearch, tag, rarity, category, sort, notify],
+    [userId, debouncedSearch, tag, rarity, missing, category, sort, notify],
   );
 
   useEffect(() => {
@@ -137,7 +146,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search cards…"
             aria-label="Search this collection"
-            className="w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="h-full w-full rounded-lg border border-surface-border bg-surface-sunken py-2 pl-8 pr-3 text-sm text-ink-body placeholder:text-ink-muted focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <SelectMenu<typeof sort>
@@ -161,6 +170,13 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
             onToggle={(tier) => setRarity(rarity === tier ? null : tier)}
             onClear={() => setRarity(null)}
           />
+          {tradeWith ? (
+            <RarityFilterChip
+              active={missing}
+              label="Cards you don't have"
+              onClick={() => setMissing((current) => !current)}
+            />
+          ) : null}
 
           {categories.length > 0 ? (
             <CategoryFilter
@@ -236,7 +252,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
                     card={toDisplayCardFromInventory(row)}
                     size={cardContentSize(gridSize)}
                     gridDensity={gridSize}
-                    onSelect={(selected) => setDetails(selected)}
+                    onSelect={() => setDetails(row)}
                   />
                   <CopiesBadge copies={row.pileCount ?? 1} />
                 </div>
@@ -278,7 +294,7 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
           icon={<BookMarked className="h-9 w-9 text-ink-muted" aria-hidden />}
           title="Nothing here yet"
           description={
-            debouncedSearch || tag || rarity || category
+            debouncedSearch || tag || rarity || category || missing
               ? 'No cards match those filters.'
               : 'This collection is empty.'
           }
@@ -286,12 +302,12 @@ export function ProfileCollectionTab({ userId }: { userId: string }) {
       )}
 
       {details ? (
-        <CardDetailsModal
+        <PlayerCardWindow
           card={details}
-          owner={null}
-          isPro={false}
+          userId={userId}
+          tradeWith={tradeWith}
           onClose={() => setDetails(null)}
-          onChanged={() => {}}
+          onTraded={() => void load(0, false)}
         />
       ) : null}
     </div>

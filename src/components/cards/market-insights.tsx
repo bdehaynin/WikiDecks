@@ -167,9 +167,9 @@ export function MarketInsights({
       </div>
 
       <div>
-        <h4 className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+        <h3 className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
           Recent sales
-        </h4>
+        </h3>
         <ul className="divide-y divide-surface-border overflow-hidden rounded-xl ring-1 ring-inset ring-surface-border">
           {listed.map((point, index) => (
             <li

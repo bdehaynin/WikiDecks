@@ -44,7 +44,6 @@ import {
   type TradeView,
 } from '@/lib/api-client';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
-import { botCardValue } from '@/lib/bots';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { timeAgo } from '@/lib/friends-feed';
@@ -52,7 +51,6 @@ import {
   giftDirection,
   groupCopies,
   sentOfferNotice,
-  tradeBalance,
   tradeOutcome,
   tradeSideTitles,
   type TradeTone,
@@ -62,6 +60,7 @@ import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
+import { TradeValueCheck } from './trade-value-check';
 import { NOTICE_OPENED_EVENT, TRADE_NEWS_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
 import { WikicoinIcon } from './wikicoin-icon';
@@ -72,7 +71,6 @@ import { SECTION_TABS, sectionTab } from './section-tabs';
 import { useKeptPlace } from './use-kept-place';
 import { usePlayer } from './player-provider';
 import { WikiCard } from './wiki-card';
-import type { RarityTier } from '@/lib/scoring';
 
 /** Offers drawn at a time: a popular player can have over a hundred waiting. */
 const TRADES_PAGE = 20;
@@ -663,11 +661,9 @@ function TradeCard({
       </div>
 
       {pending && !gift ? (
-        <ValueCheck
-          give={give}
-          giveCoins={giveCoins}
-          receive={receive}
-          receiveCoins={receiveCoins}
+        <TradeValueCheck
+          give={{ cards: give.map((slot) => slot.card), coins: giveCoins }}
+          receive={{ cards: receive.map((slot) => slot.card), coins: receiveCoins }}
         />
       ) : null}
 
@@ -920,62 +916,6 @@ function ForYouBadges({ owned, onWishlist }: { owned: number; onWishlist: boolea
         </span>
       )}
     </span>
-  );
-}
-
-/**
- * Estimated worth of each side: every card at its usual price plus coins.
- * A hint only - players may still send or accept an uneven offer.
- */
-function ValueCheck({
-  give,
-  giveCoins,
-  receive,
-  receiveCoins,
-}: {
-  give: TradeView['offeredCards'];
-  giveCoins: number;
-  receive: TradeView['offeredCards'];
-  receiveCoins: number;
-}) {
-  const worth = (slots: TradeView['offeredCards']) =>
-    slots.reduce(
-      (sum, slot) => sum + botCardValue(slot.card.rarity as RarityTier, slot.card.id),
-      0,
-    );
-  const giveValue = worth(give) + giveCoins;
-  const receiveValue = worth(receive) + receiveCoins;
-  const balance = tradeBalance(giveValue, receiveValue);
-  return (
-    <div
-      data-testid="trade-value-check"
-      title="Estimated from each card's usual price, plus WikiCoins."
-      className="rounded-lg bg-surface-sunken px-3 py-2 ring-1 ring-surface-border"
-    >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-ink-muted">Value check</span>
-        <span
-          className={cn(
-            'font-semibold',
-            balance.tone === 'fair'
-              ? 'text-emerald-700 dark:text-emerald-300'
-              : 'text-amber-700 dark:text-amber-300',
-          )}
-        >
-          {balance.label}
-        </span>
-      </div>
-      <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-blue-400/70" aria-hidden>
-        <div
-          className="bg-amber-400"
-          style={{ width: `${Math.round(balance.giveShare * 100)}%` }}
-        />
-      </div>
-      <div className="mt-1 flex justify-between font-mono text-[11px] tabular-nums text-ink-muted">
-        <span>Your side ≈ {formatNumber(giveValue)}</span>
-        <span>Their side ≈ {formatNumber(receiveValue)}</span>
-      </div>
-    </div>
   );
 }
 
