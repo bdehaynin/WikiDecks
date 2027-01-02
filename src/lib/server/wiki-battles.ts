@@ -213,6 +213,8 @@ export class BattleError extends Error {
   constructor(
     message: string,
     public status = 409,
+    /** Copies refused because there is nothing to ask about them yet. */
+    public noQuiz?: string[],
   ) {
     super(message);
   }
@@ -220,6 +222,14 @@ export class BattleError extends Error {
 
 function requireRule(condition: unknown, message: string, status = 409): asserts condition {
   if (!condition) throw new BattleError(message, status);
+}
+
+function noQuizMessage(titles: string[]): string {
+  const names = titles.map((title) => `“${title}”`);
+  const last = names.pop()!;
+  return names.length
+    ? `${names.join(', ')} and ${last} have no quiz questions yet. Choose other cards for now.`
+    : `${last} has no quiz questions yet. Choose another card for now.`;
 }
 
 async function user(tx: Tx, id: string) {
@@ -1210,23 +1220,27 @@ export async function battleAction(
               null,
               tx,
             );
-            for (const card of deck) {
+            // One question per article sentence keeps answers from leaking, so a very short
+            // summary can give none. Its trivia is written from the full article in the
+            // background, when the day's budget allows it.
+            const noQuiz = deck.filter((card) => {
               const count = tacticalQuestionsForRarity(card.rarity);
-              const quiz = withTrivia(
+              return !withTrivia(
                 deckTrivia.get(card.id),
                 articleQuestions({ ...card, related: related.get(card.id) }, random, count, others),
                 count,
+              ).length;
+            });
+            if (noQuiz.length) {
+              requestTriviaFor(
+                noQuiz.map((card) => card.id),
+                { viewerId: other.id },
               );
-              // One question per article sentence keeps answers from leaking,
-              // so a very short summary can give none. Its trivia is written
-              // from the full article in the background, so it can be tried
-              // again shortly.
-              if (!quiz.length) requestTriviaFor([card.id], { viewerId: other.id });
-              requireRule(
-                quiz.length >= 1,
-                process.env.ANTHROPIC_API_KEY
-                  ? `“${card.title}” has no quiz questions yet. They are being written from its article: try again in a minute, or choose another card.`
-                  : `“${card.title}” is too short to make a question from. Choose another card.`,
+              // All of them at once: the player picks again only one time.
+              throw new BattleError(
+                noQuizMessage(noQuiz.map((card) => card.title)),
+                409,
+                noQuiz.map((card) => card.copyId),
               );
             }
             me.deck = deck;

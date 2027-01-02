@@ -225,4 +225,18 @@ describe('restockPackCatalogue', () => {
     await restockPackCatalogue(['COMMON'], stock({ COMMON: MIN_STOCK_PER_TIER }), new Set());
     expect(mockedTitles).toHaveBeenCalledTimes(1);
   });
+
+  it('runs one at a time, and again once the first is done', async () => {
+    let answer!: (titles: string[]) => void;
+    mockedTitles.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const full = stock({ COMMON: MIN_STOCK_PER_TIER });
+    const first = restockPackCatalogue(['COMMON'], full, new Set());
+    await restockPackCatalogue(['COMMON'], full, new Set());
+    answer([]);
+    await first;
+    expect(mockedTitles).toHaveBeenCalledTimes(1);
+    mockedTitles.mockResolvedValueOnce([]);
+    await restockPackCatalogue(['COMMON'], full, new Set());
+    expect(mockedTitles).toHaveBeenCalledTimes(2);
+  });
 });

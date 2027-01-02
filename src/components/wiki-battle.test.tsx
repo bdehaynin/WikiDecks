@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiBattleMatch } from '@/components/wiki-battle-match';
 import { WikiBattleParty } from '@/components/wiki-battle-party';
 import {
+  ApiError,
+  getCollection,
   getMyGuild,
   listAllFriends,
   listFriends,
@@ -49,6 +51,7 @@ vi.mock('@/lib/api-client', async (original) => ({
     throw new Error('offline');
   }),
   listAllFriends: vi.fn(),
+  getCollection: vi.fn(),
   getMyGuild: vi.fn(async () => ({ guild: null })),
   postGuildMessage: vi.fn(),
   sendDirectMessage: vi.fn(),
@@ -283,6 +286,39 @@ describe('battle player experience', () => {
     expect(screen.queryByRole('heading', { name: 'Defeat' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next question' })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'Defeat' }, { timeout: 4000 })).toBeTruthy();
+  });
+  it('takes a card with no quiz questions out of the deck and suggests another one', async () => {
+    vi.mocked(readBattle).mockImplementation(async () => ({
+      ...matchView(),
+      status: 'deck_selection',
+    }));
+    const copies = ['c1', 'c2', 'c3', 'c4'].map((id, n) => ({
+      ...card,
+      id,
+      userCardId: id,
+      displayTitle: `Card ${n + 1}`,
+      atk: 100 - n,
+    }));
+    vi.mocked(getCollection).mockResolvedValue({ cards: copies } as never);
+    vi.mocked(updateBattle).mockRejectedValue(
+      new ApiError(409, 'No questions yet.', { error: 'No questions yet.', noQuiz: ['c1'] }),
+    );
+    render(<WikiBattleMatch id="battle" />);
+    // Two of them, one hidden by the styles: under the deck, and as the main button.
+    const suggest = async () =>
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Suggest a deck' })).at(-1)!);
+    await suggest();
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock deck and fight' }));
+    expect(await screen.findByRole('button', { name: 'Choose 1 more card' })).toBeTruthy();
+    expect(notify).toHaveBeenCalledWith('No questions yet.');
+    await suggest();
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock deck and fight' }));
+    await waitFor(() =>
+      expect(vi.mocked(updateBattle).mock.lastCall![1]).toEqual({
+        action: 'submit_deck',
+        cardIds: ['c2', 'c3', 'c4'],
+      }),
+    );
   });
   it('says who attacked when the first attack was never answered', async () => {
     state.history = [];

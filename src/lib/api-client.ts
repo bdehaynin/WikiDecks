@@ -170,6 +170,8 @@ export interface ApiErrorBody {
   available?: string[];
   /** The copy a refusal is about, such as a card that became a favorite. */
   userCardId?: string;
+  /** Copies a battle deck cannot hold yet: nothing to ask about them. */
+  noQuiz?: string[];
   /** After a refused bid: the lot as it stands now. */
   lot?: LotStanding;
 }
