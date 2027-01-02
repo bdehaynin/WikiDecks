@@ -28,6 +28,7 @@ const suspended = vi.hoisted(() => ({ ids: [] as string[] }));
 /** Stands in for the shared attempts table: one more hit per bucket and call. */
 const attempts = vi.hoisted(() => new Map<unknown, number>());
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: {
