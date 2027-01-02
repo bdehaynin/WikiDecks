@@ -134,6 +134,11 @@ describe.skipIf(!process.env.NOTIFICATIONS_TEST_DATABASE_URL)(
           .findMany({ where: { userId: ids.both }, orderBy: { createdAt: 'asc' } })
           .then((rows) => rows.map((row) => row.kind));
       expect(await kinds()).toEqual(['STREAK']);
+      // The database dated it by the real clock, not by this test's evening.
+      await prisma.emailNotice.updateMany({
+        where: { userId: ids.both },
+        data: { createdAt: now },
+      });
       await runReminders(new Date(now.getTime() + 24 * HOUR));
       expect(mine()).toHaveLength(1);
       expect(await kinds()).toEqual(['STREAK', 'FREE_PACK']);
