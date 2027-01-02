@@ -2,11 +2,15 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { LEADS_PER_READ, TITLE_SEPARATOR } from '@/lib/article-leads';
 import { getArticleExtracts } from '@/lib/wikipedia';
+import { waitForWikipedia } from '@/lib/with-deadline';
 
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 import { articleReadLimiter } from '@/lib/server/shared-rate-limit';
 
 export const runtime = 'nodejs';
+
+/** Past this, the card shows its short description and the page may ask again. */
+const MAX_WAIT_MS = 8_000;
 
 const titlesSchema = z
   .string()
@@ -26,7 +30,13 @@ export async function GET(request: Request) {
   if (!articleReadLimiter.attempt(clientIpFromHeaders(request.headers)).allowed)
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
   try {
-    const extracts = await getArticleExtracts(parsed.data);
+    const extracts = await waitForWikipedia<Record<string, string> | null>(
+      () => getArticleExtracts(parsed.data),
+      MAX_WAIT_MS,
+      null,
+    );
+    if (!extracts)
+      return NextResponse.json({ error: 'Could not load this article text.' }, { status: 503 });
     const [title = ''] = parsed.data;
     return NextResponse.json(
       searchParams.has('titles') ? { extracts } : { title, extract: extracts[title] ?? '' },

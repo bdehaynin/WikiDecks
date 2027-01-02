@@ -68,7 +68,7 @@ import { matchesBlockedWords } from '@/lib/content-preferences';
 import { trendingKey } from '@/lib/trending';
 import { trendingTitleKeys } from '@/lib/server/trending';
 import { avatarCardSelect, toAvatarCardView } from '@/lib/avatar';
-import { withDeadline } from '@/lib/with-deadline';
+import { waitForWikipedia } from '@/lib/with-deadline';
 import { getArticlePlainText } from '@/lib/wikipedia';
 import type { BattleRatingResult } from '@/lib/battle-rating';
 import { applyBattleRating, ladderStanding } from '@/lib/server/battle-ladder';
@@ -910,14 +910,16 @@ async function longerTexts(
     const short = copies.filter(
       (copy) => !articleQuestions(cardFace(copy.card, copy.id), Math.random, 1, others).length,
     );
-    await withDeadline(
-      Promise.all(
-        short.map(async ({ card }) => {
-          const text = await getArticlePlainText(card.wikiTitle);
-          // Section headings are not sentences.
-          texts.set(card.id, text.replace(/^=+.*=+$/gm, '').slice(0, 5000));
-        }),
-      ),
+    if (!short.length) return texts;
+    await waitForWikipedia(
+      () =>
+        Promise.all(
+          short.map(async ({ card }) => {
+            const text = await getArticlePlainText(card.wikiTitle);
+            // Section headings are not sentences.
+            texts.set(card.id, text.replace(/^=+.*=+$/gm, '').slice(0, 5000));
+          }),
+        ),
       DECK_TEXT_WAIT_MS,
       [],
     );

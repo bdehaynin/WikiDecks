@@ -429,6 +429,8 @@ One line each, newest last.
   offering something as a wrong answer or leaving a card out for it, ask `surelyWithout()` (`article-questions.ts`).
 - 2027-01-02: requests to Wikipedia leave each server in one line (`schedule` in `wikipedia.ts`). A new card looked up after every
   pack opened filled it, and the players behind waited 5 s for the daily check-in. Work nobody waits for runs one at a time.
+- 2027-01-02: with Wikipedia not answering at all, a quick match took 15 s and a card's text over 90 s, each holding a paid server. What a
+  player's request asks of Wikipedia goes through `waitForWikipedia()`. Test with a Wikipedia that hangs, not only one that fails.
 - 2027-01-02: 230 cards of the Superheroes pack were players of the Los Angeles Avengers and episodes of a British spy series: the
   check had read only its rarest cards. For a theme rule, list the categories it matches (`category_set_stats`) and read their names.
 - 2027-01-02: Trade up read the whole collection again after every trade: 20 MB at 20,000 cards, and every test account was
