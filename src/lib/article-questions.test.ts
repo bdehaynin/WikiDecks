@@ -3,6 +3,7 @@ import {
   LAST_RESORT_IDS,
   articleQuestions,
   articleSentences,
+  questionKind,
   type QuestionArticle,
 } from './article-questions';
 
@@ -967,4 +968,9 @@ it('does not name a second city for a story whose title names the first', () => 
     );
     expect(questions.map(({ id }) => id)).not.toContain('article-setting');
   }
+});
+
+it('counts the two ways to ask where someone is from as one kind', () => {
+  expect(questionKind('article-hometown')).toBe(questionKind('article-origin-us'));
+  expect(questionKind('article-job')).not.toBe(questionKind('article-origin'));
 });

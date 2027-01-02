@@ -1675,7 +1675,11 @@ function whole(draft: Draft | null): draft is Draft {
 
 /** What a player would call the same sort of question: the key to count `used` by. */
 export const questionKind = (id: string) =>
-  id.replace(/-us$/, '').replace(/-(?:beginning|born)$/, '-decade');
+  id
+    .replace(/-us$/, '')
+    // "Where is X from?" and "Which country does X come from?" read as one.
+    .replace(/-hometown$/, '-origin')
+    .replace(/-(?:beginning|born)$/, '-decade');
 
 /** Too easy to ask beside a written question; see the last resort in `articleQuestions`. */
 export const LAST_RESORT_IDS: ReadonlySet<string> = new Set([

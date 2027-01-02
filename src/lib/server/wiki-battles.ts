@@ -20,6 +20,7 @@ import {
   PARTY_MAX,
   PARTY_MIN,
   PARTY_QUESTIONS,
+  partySameKind,
   partyCode,
   partyEligible,
   forgetArticles,
@@ -778,9 +779,6 @@ function cardFace(
     description: card.snippet.slice(0, 200),
   };
 }
-
-/** Built questions of one kind a group game takes before it looks for another kind. */
-const PARTY_SAME_KIND = 3;
 
 /** Cards drawn per tier when a group's proposals leave questions to fill. */
 const FILLER_CARDS_PER_TIER = 30;
@@ -1731,7 +1729,7 @@ export async function partyAction(
                 tx,
               );
               const plain: PartyState['questions'][number]['card'][] = [];
-              const repeats: typeof plain = [];
+              const repeats: Array<{ face: (typeof plain)[number]; kind: string }> = [];
               const built = new Map<string, number>();
               const add = (face: (typeof plain)[number]) => {
                 if (pool.length >= length || selected.has(face.id)) return;
@@ -1753,19 +1751,26 @@ export async function partyAction(
                     built,
                   )[0]?.id;
                   if (!id) continue;
+                  const kind = questionKind(id);
                   if (LAST_RESORT_IDS.has(id)) plain.push(face);
-                  else if ((built.get(questionKind(id)) ?? 0) >= PARTY_SAME_KIND)
-                    repeats.push(face);
+                  else if ((built.get(kind) ?? 0) >= partySameKind(length))
+                    repeats.push({ face, kind });
                   else {
-                    built.set(questionKind(id), (built.get(questionKind(id)) ?? 0) + 1);
+                    built.set(kind, (built.get(kind) ?? 0) + 1);
                     add(face);
                   }
                 }
               };
               addAll(drawn);
               if (pool.length < length) addAll(await wellKnownCards(tx));
-              // Then more of the same kinds, and last the cards with only an easy question.
-              repeats.forEach(add);
+              // Then more of the same kinds, the least used one each time, and last the cards
+              // with only an easy question.
+              while (pool.length < length && repeats.length > 0) {
+                const uses = repeats.map(({ kind }) => built.get(kind) ?? 0);
+                const [next] = repeats.splice(uses.indexOf(Math.min(...uses)), 1);
+                built.set(next!.kind, (built.get(next!.kind) ?? 0) + 1);
+                add(next!.face);
+              }
               plain.forEach(add);
             }
             const poolTrivia = await loadTriviaQuizzes(
