@@ -4,11 +4,18 @@
  * `POST /api/discord/interactions` - what Discord calls when a member presses
  * "Report a bug" or "Suggest an idea", and when they send the form (see
  * `lib/discord-report.ts`). Only requests signed by Discord are answered.
- * The report goes to the moderators' channel through its webhook, which can
- * write there and nowhere else; nothing is stored here.
+ * The report goes to a private team channel through its webhook, which can
+ * write there and nowhere else; ideas have their own channel when one is set.
+ * Nothing is stored here.
  */
 
-import { reportForm, reportKind, reportMessage, signedByDiscord } from '@/lib/discord-report';
+import {
+  reportForm,
+  reportKind,
+  reportMessage,
+  signedByDiscord,
+  type ReportKind,
+} from '@/lib/discord-report';
 import { SlidingWindowLimiter } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -32,8 +39,10 @@ const onlyThem = (content: string) => Response.json({ type: 4, data: { content, 
 const NOT_SENT = 'That did not go through. Please use "Send feedback" in the game instead.';
 
 /** Discord waits 3 seconds for the answer. */
-async function tellModerators(content: string): Promise<boolean> {
-  const url = process.env.DISCORD_REPORT_WEBHOOK_URL;
+async function tellModerators(kind: ReportKind, content: string): Promise<boolean> {
+  const url =
+    (kind === 'idea' && process.env.DISCORD_IDEA_WEBHOOK_URL) ||
+    process.env.DISCORD_REPORT_WEBHOOK_URL;
   if (!url?.startsWith('https://discord.com/api/webhooks/')) return false;
   try {
     const response = await fetch(url, {
@@ -75,7 +84,7 @@ export async function POST(request: Request) {
     return onlyThem('You sent several reports just now. Please wait a few minutes.');
   }
   const message = reportMessage(kind, interaction.data?.components, author);
-  if (!message || !(await tellModerators(message))) {
+  if (!message || !(await tellModerators(kind, message))) {
     console.error('[discord] a report could not be passed on');
     return onlyThem(NOT_SENT);
   }

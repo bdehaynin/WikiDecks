@@ -76,6 +76,20 @@ describe('POST /api/discord/interactions', () => {
     expect(message.allowed_mentions).toEqual({ parse: [] });
   });
 
+  it('sorts ideas into their own channel when it has one', async () => {
+    const fetchMock = setUp();
+    vi.stubEnv('DISCORD_IDEA_WEBHOOK_URL', `${webhook}-ideas`);
+    await post({
+      ...sent('5', 'A wish'),
+      data: { ...sent('5', 'A wish').data, custom_id: 'report:idea' },
+    });
+    await post(sent('5', 'A bug'));
+    expect(fetchMock.mock.calls.map((call) => (call as unknown as [string])[0])).toEqual([
+      `${webhook}-ideas`,
+      webhook,
+    ]);
+  });
+
   it('says so when the report cannot be passed on', async () => {
     setUp();
     vi.stubEnv('DISCORD_REPORT_WEBHOOK_URL', '');
