@@ -73,3 +73,16 @@ it('says nothing to who is looking, nor to who opens a game already started', ()
   expect(playBattleSound).not.toHaveBeenCalled();
   expect(document.title).toBe('Battle | WikiDecks');
 });
+
+it('says what the page asked it to, at the pace it asked', () => {
+  const { rerender } = renderHook(
+    ({ waiting }: { waiting: boolean }) =>
+      useStartCall(waiting, !waiting, load, MINUTE, { call: 'Your turn!', askMs: 10_000 }),
+    { initialProps: { waiting: true } },
+  );
+  show(false);
+  pass(30_000);
+  expect(load.mock.calls.length).toBeLessThanOrEqual(3);
+  rerender({ waiting: false });
+  expect(document.title).toBe('Your turn!');
+});

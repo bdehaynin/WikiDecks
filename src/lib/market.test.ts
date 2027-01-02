@@ -13,6 +13,8 @@ describe('parseAuctionSort', () => {
     expect(parseAuctionSort('budget')).toBe('budget');
     expect(parseAuctionSort('wished')).toBe('wished');
     expect(parseAuctionSort('missing')).toBe('missing');
+    expect(parseAuctionSort('friends')).toBe('friends');
+    expect(parseAuctionSort('sets')).toBe('sets');
     expect(parseAuctionSort('garbage')).toBe(DEFAULT_AUCTION_SORT);
     expect(parseAuctionSort(null)).toBe(DEFAULT_AUCTION_SORT);
   });

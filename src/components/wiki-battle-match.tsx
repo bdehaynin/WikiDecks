@@ -15,6 +15,7 @@ import {
   DEFENSE_QUESTION_MS,
   LAST_ANSWER_MS,
   battleReadMs,
+  isYourMove,
   lastAnswerView,
   TIMED_OUT,
   WIKI_BATTLE_WIN_COINS,
@@ -29,9 +30,12 @@ import {
 } from '@/components/wiki-battle-shared';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ModalShell } from '@/components/modal-shell';
+import { Reactions } from '@/components/battle-reactions';
 import { BattleRecap, FactExplanation } from '@/components/battle-fact';
+import { ShareResultButton } from '@/components/share-result-button';
 import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
+import { battleShareText } from '@/lib/battle-share';
 import { BattleHighlightsPanel, RematchButton } from '@/components/battle-highlights';
 import { RatingChange, UnratedNote } from '@/components/battle-ladder';
 import { SavedDecks, type DeckCard } from '@/components/saved-decks';
@@ -44,6 +48,7 @@ import { BATTLE_FINISHED_EVENT } from '@/lib/pwa';
 import { trendingKey } from '@/lib/trending';
 import { useTrendingToday } from '@/components/trending-panel';
 import { useQuestionInView } from '@/components/use-question-in-view';
+import { useStartCall } from '@/components/use-start-call';
 import { useBattleSounds } from '@/components/use-battle-sounds';
 import {
   DeckPickerFooter,
@@ -61,6 +66,13 @@ import {
   turnResult,
   useRecentChange,
 } from '@/components/battle-turn';
+
+/** A battle out of sight still asks whose turn it is, this often and for this long. */
+const CALL_BACK_ASK_MS = 10_000;
+const CALL_BACK_LIMIT_MS = 5 * 60 * 1000;
+
+/** How long after its end a battle's page still looks for the rival's reaction. */
+const REACTIONS_AFTER_MS = 2 * 60 * 1000;
 
 /** Where the lights sit around the trophy, in rem from its centre. */
 const TROPHY_LIGHTS = [
@@ -99,9 +111,13 @@ function WinningTrophy() {
 export function WikiBattleMatch({ id }: { id: string }) {
   const { data: session, status } = useSession();
   const [live, setLive] = useState(true);
+  const sawItPlayed = useRef(false);
   const read = useCallback(async () => {
     const view = await readBattle(id);
-    if (['completed', 'cancelled'].includes(view.status)) setLive(false);
+    if (view.status === 'active') sawItPlayed.current = true;
+    // Two players who just finished may still react: the page listens a little longer.
+    const mayReact = sawItPlayed.current && !view.players.some((p) => p.isBot);
+    if (view.status === 'cancelled' || (view.status === 'completed' && !mayReact)) setLive(false);
     return view;
   }, [id]);
   const [signature, setSignature] = useState('');
@@ -143,6 +159,14 @@ export function WikiBattleMatch({ id }: { id: string }) {
   useEffect(() => {
     setPollMs(nextPollMs);
   }, [nextPollMs]);
+  // A rival's answer can take a minute, spent in another tab.
+  const over = ['completed', 'cancelled'].includes(latest?.status ?? '');
+  const waiting =
+    latest !== null && !over && !isYourMove(latest, userId) && !latest.players.some((p) => p.isBot);
+  useStartCall(waiting, latest !== null && !waiting, load, CALL_BACK_LIMIT_MS, {
+    call: over ? 'Your battle is over!' : 'Your turn!',
+    askMs: CALL_BACK_ASK_MS,
+  });
   const defenseHeld = useDefenseHold(view, userId);
   useBattleSounds(view, userId);
   // The turn history grows above the result, which can end up off screen.
@@ -248,6 +272,31 @@ export function WikiBattleMatch({ id }: { id: string }) {
   const friends = useBefriend(view?.status === 'completed' && other !== undefined && !other.isBot);
   const mutate = (action: Parameters<typeof updateBattle>[1]) =>
     act(() => updateBattle(id, action));
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(() => setLive(false), REACTIONS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
+  const turnsPlayed = view?.history.length ?? 0;
+  const [sent, setSent] = useState<{ turn: number; reaction: number } | null>(null);
+  const reactions: Record<string, number> = { ...view?.reactions };
+  if (sent?.turn === turnsPlayed) reactions[userId] = sent.reaction;
+  // Beside the game, not through `act`: it must not hold up an attack or an answer.
+  const react = (reaction: number) => {
+    setSent({ turn: turnsPlayed, reaction });
+    updateBattle(id, { action: 'react', turn: turnsPlayed, reaction }).catch(() => undefined);
+  };
+  const shareText = view?.status === 'completed' ? battleShareText(view, userId) : null;
+  const reactionRow =
+    other && !other.isBot ? (
+      <Reactions
+        key={turnsPlayed}
+        sent={reactions}
+        userId={userId}
+        counted={false}
+        onReact={react}
+      />
+    ) : null;
   return (
     <BattleGate>
       <div className="space-y-5">
@@ -310,7 +359,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                 </h1>
               </div>
               {['active', 'deck_selection'].includes(view.status) ? (
-                <BattleMenu onForfeit={() => setForfeit(true)} />
+                <BattleMenu
+                  onForfeit={() => setForfeit(true)}
+                  opponent={other.isBot ? undefined : other}
+                />
               ) : null}
             </header>
             {view.status === 'pending' ? (
@@ -484,6 +536,7 @@ export function WikiBattleMatch({ id }: { id: string }) {
                           player={p}
                           isYou={p.id === userId}
                           finished={view.status === 'completed'}
+                          reaction={reactions[p.id]}
                         />
                       ))}
                   </div>
@@ -597,17 +650,21 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <RematchButton opponent={other} />
                       <AddFriendButton player={other} friends={friends} />
+                      {shareText ? (
+                        <ShareResultButton title="Battle on WikiDecks" text={shareText} />
+                      ) : null}
                       <Link className="btn-ghost" href="/battle">
                         New battle
                       </Link>
                     </div>
+                    {reactionRow ? <div className="flex justify-center">{reactionRow}</div> : null}
                   </section>
                 ) : null}
                 {view.status === 'completed' ? (
                   <BattleHighlightsPanel view={view} userId={userId} />
                 ) : null}
                 {view.status === 'completed' ? (
-                  <BattleRecap history={view.history} players={view.players} />
+                  <BattleRecap history={view.history} players={view.players} userId={userId} />
                 ) : null}
                 {view.status === 'active' && (defenseHeld || view.history.length > 0) ? (
                   // Seen by the time the next defense comes up, which needs the room on a phone.
@@ -663,6 +720,10 @@ export function WikiBattleMatch({ id }: { id: string }) {
                     }
                   />
                 ) : null}
+                {/* Not while defending: nothing beside the questions. */}
+                {view.status !== 'active' || (view.pending && view.pending.attackerId !== userId)
+                  ? null
+                  : reactionRow}
                 {view.history.length ? (
                   <section className="panel p-5">
                     <h2 className="mb-3 font-semibold text-ink">Turn history</h2>

@@ -20,7 +20,11 @@ const player = {
   emailFreePack: false,
 };
 const send = () =>
-  sendNoticeEmail(player, 'OUTBID', outbidEmail({ cardTitle: 'Mount Fuji', amount: 120 }));
+  sendNoticeEmail(
+    player,
+    'OUTBID',
+    outbidEmail({ auctionId: 'lot1', cardTitle: 'Mount Fuji', amount: 120 }),
+  );
 
 /** Auction notices, then reminders, recorded in the last day. */
 const today = (news: number, reminders: number) =>

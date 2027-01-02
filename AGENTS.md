@@ -449,3 +449,10 @@ One line each, newest last.
   `package.json` as well, and read the release's list of fixes.
 - 2027-01-02: a trade locks the players then the cards, recycling the other way round: at the same instant PostgreSQL undid one of them and the
   player read "Could not discard the card". A transaction that moves cards or coins runs through `steadyTransaction()`, which starts over.
+- 2027-01-02: a join on "the other side of a friendship" (`CASE WHEN "requesterId" = ...`) cannot use an index: PostgreSQL compared
+  every wish on the site with every friend, 2.2 s per Collection page at 300 friends. Read `friendIds()` first, then `= ANY(ids)`.
+  The local accounts are small: time a new query with an account of 300 friends and 5,000 cards too.
+- 2027-01-02: a new bell line said "You have a spare to gift" while the guild page said "no spare": both copies were in a battle. A
+  notice that leads to a button asks the same rule as the button, battles included (`battleLockedCopies`).
+- 2027-01-03: `EXISTS` on the cards of collection sets made PostgreSQL look up all 17,000 of them before the 900 open lots (0.9 s live,
+  instant on a local copy). `(SELECT TRUE ... LIMIT 1)` is answered lot by lot (27 ms). Time a new query on the live tables, read only.

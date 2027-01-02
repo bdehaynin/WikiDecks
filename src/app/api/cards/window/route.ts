@@ -1,8 +1,9 @@
 /**
  * `GET /api/cards/window?id=…` - what a card's window reads when it opens, in one
- * answer: the player's copies, their wish, and the stored article lead. Each part has the shape
- * of its own route (`cards/owned-count`, `wishlist/status`, `cards/summary`), which the window
- * asks for a part left out here: a lead not stored yet takes a slow read of Wikipedia.
+ * answer: the player's copies, the friends who could trade one or wish for one, their wish, and the stored
+ * article lead. Each part has the shape of its own route (`cards/owned-count`, `wishlist/status`,
+ * `cards/summary`), which the window asks for a part left out here: a lead not stored yet takes a
+ * slow read of Wikipedia.
  */
 
 import { NextResponse } from 'next/server';
@@ -10,6 +11,7 @@ import { NextResponse } from 'next/server';
 import type { CardWindowAnswer } from '@/lib/api-client';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { friendsWantingCard, friendsWithCard } from '@/lib/server/friends-have';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,8 +32,13 @@ export async function GET(request: Request) {
       where: { userId_wikiTitle: { userId, wikiTitle: card.wikiTitle } },
       select: { notify: true },
     });
+    // Somebody to trade with: who could give a card the player misses, or wants one they have.
+    const friends = await (count === 0 ? friendsWithCard : friendsWantingCard)(userId, id);
     const answer: CardWindowAnswer = {
-      owned: { count },
+      owned: {
+        count,
+        ...(friends.length > 0 ? { [count === 0 ? 'friends' : 'wanting']: friends } : {}),
+      },
       wish: { cardId: id, wished: wish !== null, notify: wish?.notify ?? true },
       ...(card.extract.trim() ? { text: { id, extract: card.extract } } : {}),
     };

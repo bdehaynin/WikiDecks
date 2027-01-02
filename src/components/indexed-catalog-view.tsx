@@ -5,6 +5,7 @@ import { useFirstFew } from '@/lib/first-few';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ArrowUpDown, BookOpen, Loader2, Search } from 'lucide-react';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 import type {
   IndexedCatalogueArticle,
@@ -175,7 +176,7 @@ export function IndexedCatalogView({
   const searchBox = useRef<HTMLLabelElement>(null);
   useEarlyTyping(searchBox, { q: setSearch });
   // Taken off the wishlist from the open card popup.
-  const [unwished, setUnwished] = useState<string | null>(null);
+  const [unwished, setUnwished] = useState<ReadonlySet<string>>(new Set());
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
   const [hideOwned, setHideOwned] = useState(start.hideOwned);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -195,7 +196,7 @@ export function IndexedCatalogView({
       setHideOwned(next.hideOwned);
     },
     onCard: (card) => {
-      setUnwished(null);
+      setUnwished(new Set());
       setSelected(card);
     },
     onError: notify,
@@ -520,31 +521,44 @@ export function IndexedCatalogView({
       <WishlistSelectionBar bulk={bulk} />
       {selected ? (
         <CardDetailsModal
-          key={selected.id}
           card={selected}
           owner={null}
           isPro={isPro}
           onClose={() => {
             setSelected(null);
-            // Only the card taken off the wishlist leaves the list, so the
+            // Only the cards taken off the wishlist leave the list, so the
             // player keeps their place.
-            if (wishlistOnly && unwished) {
-              setArticles((current) => current.filter((entry) => entry.wikiTitle !== unwished));
+            if (wishlistOnly && unwished.size) {
+              setArticles((current) => current.filter((entry) => !unwished.has(entry.wikiTitle)));
               setPage((current) =>
                 current
                   ? {
                       ...current,
-                      totalCount: Math.max(0, current.totalCount - 1),
-                      // The wishlist cursor is an offset: one card fewer before it.
-                      nextCursor: current.nextCursor && String(Number(current.nextCursor) - 1),
+                      totalCount: Math.max(0, current.totalCount - unwished.size),
+                      // The wishlist cursor is an offset: that many cards fewer before it.
+                      nextCursor:
+                        current.nextCursor && String(Number(current.nextCursor) - unwished.size),
                     }
                   : current,
               );
             }
-            setUnwished(null);
+            setUnwished(new Set());
           }}
           onChanged={() => void load()}
-          onWishlistChange={(wished) => setUnwished(wished ? null : selected.wikiTitle)}
+          // Articles without a card yet are left out: opening one asks Wikipedia for it.
+          neighbours={cardNeighbours(
+            visibleArticles.flatMap((article) => (article.card ? [article.card] : [])),
+            (card) => card.id === selected.id,
+            (card) => setSelected(toDisplayCard(card)),
+          )}
+          onWishlistChange={(wished) =>
+            setUnwished((titles) => {
+              const next = new Set(titles);
+              if (wished) next.delete(selected.wikiTitle);
+              else next.add(selected.wikiTitle);
+              return next;
+            })
+          }
         />
       ) : null}
       {guest ? (

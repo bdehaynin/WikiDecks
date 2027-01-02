@@ -27,6 +27,10 @@ export default function CollectionSetsPage() {
           Collect every card in a set to claim its WikiCoin reward.{' '}
           <Link href="/catalog/sets" className="text-ink-accent hover:underline">
             Browse every set
+          </Link>{' '}
+          ·{' '}
+          <Link href="/auctions?show=sets" className="text-ink-accent hover:underline">
+            Missing cards at auction
           </Link>
         </p>
       </header>

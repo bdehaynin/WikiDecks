@@ -6,6 +6,7 @@ import {
   articleFactUrl,
   battleCoins,
   battleReadMs,
+  isYourMove,
   paidBattleCoins,
   DEFENSE_GRACE_MS,
   DEFENSE_QUESTION_MS,
@@ -18,6 +19,7 @@ import {
   PARTY_REACTIONS_MAX_PLAYERS,
   answerInParty,
   partyHighlights,
+  reactInBattle,
   reactInParty,
   playerToMove,
   publicBattle,
@@ -106,6 +108,39 @@ function party(players = 3): PartyState {
     reveal: null,
   };
 }
+
+describe('reactions in a 1v1 battle', () => {
+  it('keeps the last one of each player until the next turn is played', () => {
+    const state = battle();
+    const [a, b] = state.players.map((player) => player.id) as [string, string];
+    expect(reactInBattle(state, 'deck_selection', a, 0, 1)).toBe(false);
+    expect(reactInBattle(state, 'active', a, 0, 1)).toBe(true);
+    expect(reactInBattle(state, 'active', a, 0, 1)).toBe(false);
+    expect(reactInBattle(state, 'active', a, 0, 3)).toBe(true);
+    expect(reactInBattle(state, 'completed', b, 0, 2)).toBe(true);
+    expect(publicBattle(state).reactions).toEqual({ [a]: 3, [b]: 2 });
+    expect(reactInBattle(state, 'active', b, 1, 2)).toBe(false);
+    expect(reactInBattle(state, 'active', b, 0, PARTY_REACTIONS.length)).toBe(false);
+    state.history.push({} as BattleState['history'][number]);
+    state.history[0]!.card = card;
+    expect(publicBattle(state).reactions).toEqual({});
+  });
+  it('knows whose move it is', () => {
+    const state = battle();
+    const [a, b] = state.players.map((player) => player.id) as [string, string];
+    state.turnUserId = a;
+    state.pending = null;
+    const view = { ...publicBattle(state), status: 'active' };
+    expect([isYourMove(view, a), isYourMove(view, b)]).toEqual([true, false]);
+    expect(isYourMove({ ...view, status: 'completed' }, a)).toBe(false);
+    expect(isYourMove({ ...view, status: 'pending' }, a)).toBe(false);
+  });
+  it('has nobody to send one to when the rival is run by the game', () => {
+    const state = battle();
+    state.players[1].isBot = true;
+    expect(reactInBattle(state, 'active', state.players[0].id, 0, 1)).toBe(false);
+  });
+});
 
 describe('reference battle rules', () => {
   it('waits for all answers, then alternates attacks and spends the card once', () => {

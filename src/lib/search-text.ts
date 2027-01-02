@@ -10,7 +10,7 @@ const ARTICLE_LINK =
   /^\s*(?:https?:\/\/)?(?:[a-z-]+\.){0,2}wikipedia\.org\/(?:wiki\/|w\/index\.php\?title=)([^?#&\s]+)/i;
 
 /** The article's title when a Wikipedia address was pasted, or the text itself. */
-function withoutAddress(value: string): string {
+export function withoutAddress(value: string): string {
   const title = ARTICLE_LINK.exec(value)?.[1];
   if (!title) return value;
   try {

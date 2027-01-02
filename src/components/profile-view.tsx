@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import dynamic from 'next/dynamic';
 import {
   BookMarked,
   Camera,
@@ -71,6 +72,10 @@ import { ProfileShowcaseComponent, ProfileShowcaseEditModal } from './profile-sh
 import { OwnedCardPicker } from './owned-card-picker';
 import { ProfileAvatarCropModal, type AvatarPickerCard } from './profile-avatar-picker';
 
+const GuildWindow = dynamic(() => import('./guild-window').then((m) => m.GuildWindow), {
+  loading: () => null,
+});
+
 /** Refresh the navbar photo after a pick (the session JWT predates it). */
 export function notifyAvatarChanged(): void {
   try {
@@ -114,6 +119,7 @@ export function ProfileView({
   const [focalY, setFocalY] = useState(50);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [guildOpen, setGuildOpen] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
   const [visibilityFeedback, setVisibilityFeedback] = useState<{
@@ -455,6 +461,19 @@ export function ProfileView({
             {formatCount(profile.stats.cards, 'card')} ·{' '}
             {formatNumber(profile.collectionStats?.totalUnique ?? profile.completion.owned)} unique
           </p>
+          {profile.guild ? (
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Guild:{' '}
+              <button
+                type="button"
+                onClick={() => setGuildOpen(true)}
+                translate="no"
+                className="tap-area relative max-w-full truncate align-bottom text-ink-accent hover:underline [.always-dark_&]:text-sky-300"
+              >
+                {profile.guild.name}
+              </button>
+            </p>
+          ) : null}
         </ProfileHero>
         {profile.collectionStats?.tagOptions.some((tag) => tag.cardCount > 0) ? (
           <div className="mx-4 flex flex-wrap gap-2 border-t border-surface-border pb-4 pt-3 sm:mx-5">
@@ -694,6 +713,9 @@ export function ProfileView({
           onSave={() => void savePhoto()}
           onClose={() => setPhotoView(null)}
         />
+      ) : null}
+      {guildOpen && profile.guild ? (
+        <GuildWindow {...profile.guild} onClose={() => setGuildOpen(false)} />
       ) : null}
       {isSelf && editingShowcase ? (
         <ProfileShowcaseEditModal

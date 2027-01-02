@@ -23,6 +23,7 @@ import { collectableTotal, rarestInSet, setProgress, setReward } from '@/lib/col
 import { prisma } from '@/lib/prisma';
 import { retryOnConflict } from './transaction-errors';
 import { type Prisma } from '@/generated/prisma/client';
+import { friendIds } from './friends-feed';
 import { searchWithin } from './scoped-search';
 
 export interface SetCardView {
@@ -42,6 +43,8 @@ export interface SetCardView {
   owned: boolean;
   /** Missing, and another player is auctioning a copy right now. */
   atAuction?: true;
+  /** Missing, and a friend has a copy they could trade. */
+  friendHas?: true;
   playable: boolean;
   /** With a search: its place among the answers, 0 for the best. */
   matchRank?: number;
@@ -325,7 +328,10 @@ export async function getCollectionSetCards(
   }
   const cursor = decodeSetCursor(options.cursor ?? null);
   if (options.cursor && !cursor) throw new Error('Invalid collection cursor.');
-  const found = await searchWithin(options.search, { memberOf: category });
+  const [found, friends] = await Promise.all([
+    searchWithin(options.search, { memberOf: category }),
+    userId ? friendIds(userId) : [],
+  ]);
   const place = found && new Map(found.map((title, index) => [title, index]));
   const cards = await prisma.$queryRaw<
     Array<{
@@ -343,6 +349,7 @@ export async function getCollectionSetCards(
       isSensitive: boolean | null;
       owned: boolean;
       atAuction: boolean;
+      friendHas: boolean;
     }>
   >`
     SELECT c.id, m.page_id AS "pageId",
@@ -351,7 +358,9 @@ export async function getCollectionSetCards(
            c.rarity::text AS rarity, c.atk, c.def, c.pageviews, c.snippet, c."isSensitive",
            EXISTS (SELECT 1 FROM user_cards uc WHERE uc."cardId"=c.id AND uc."userId"=${userId}) AS owned,
            EXISTS (SELECT 1 FROM auctions a WHERE a."cardId"=c.id AND a.status='ACTIVE'
-             AND a."expiresAt" > ${new Date()} AND a."sellerId" <> ${userId}) AS "atAuction"
+             AND a."expiresAt" > ${new Date()} AND a."sellerId" <> ${userId}) AS "atAuction",
+           EXISTS (SELECT 1 FROM user_cards uc WHERE uc."cardId"=c.id AND uc."userId" = ANY (${friends}::text[])
+             AND NOT uc."isFavorite" AND NOT uc."inAuction") AS "friendHas"
     FROM collection_set_state state
     JOIN collection_set_members m ON m.snapshot_id=state.active_snapshot_id AND m.set_title=${category}
     LEFT JOIN cards c ON c."wikiTitle"=m.wiki_title
@@ -378,6 +387,7 @@ export async function getCollectionSetCards(
     cards: page.map((card) => ({
       ...(place ? { matchRank: place.get(card.wikiTitle) } : {}),
       ...(card.atAuction && !card.owned ? { atAuction: true as const } : {}),
+      ...(card.friendHas && !card.owned ? { friendHas: true as const } : {}),
       ...(card.id
         ? toSetCard(
             { ...card, id: card.id, rarity: card.rarity!, atk: card.atk!, def: card.def! },

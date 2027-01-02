@@ -25,6 +25,15 @@ export function partyResult(ranking: Ranked[], userId: string): string {
 /** Questions on one line of the squares, so that a full game stays three short lines. */
 const SQUARES_IN_A_LINE = 5;
 
+/** One square per answer, green when it was right, in short lines. */
+export function answerSquares(knew: ReadonlyArray<boolean>): string[] {
+  const squares = knew.map((one) => (one ? '🟩' : '⬛'));
+  const lines = [];
+  for (let i = 0; i < squares.length; i += SQUARES_IN_A_LINE)
+    lines.push(squares.slice(i, i + SQUARES_IN_A_LINE).join(''));
+  return lines;
+}
+
 /** What a player sends their friends about a finished game; no answer is given away. */
 export function partyShareText(
   ranking: Ranked[],
@@ -40,10 +49,6 @@ export function partyShareText(
   const lines = [
     first ? `I ${tied ? 'tied for first' : 'came first'} ${of}!` : `I came ${place} ${of}.`,
   ];
-  if (knew.length > 0 && knew.every((one) => one !== null)) {
-    const squares = knew.map((one) => (one ? '🟩' : '⬛'));
-    for (let i = 0; i < squares.length; i += SQUARES_IN_A_LINE)
-      lines.push(squares.slice(i, i + SQUARES_IN_A_LINE).join(''));
-  }
+  if (knew.every((one) => one !== null)) lines.push(...answerSquares(knew));
   return lines.join('\n');
 }

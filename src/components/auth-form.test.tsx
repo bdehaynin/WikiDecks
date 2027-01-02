@@ -72,6 +72,31 @@ it('says who invited them', () => {
   expect(screen.getByText(/^Ada invited you to WikiDecks, the card game/)).toBeTruthy();
 });
 
+it('makes a new account from a friend’s own link their friend, before the game opens', async () => {
+  const code = '/profile?userId=u1&invite=code';
+  address.params = new URLSearchParams({ callbackUrl: code });
+  const asked: [string, unknown][] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') asked.push([url, JSON.parse(String(init.body))]);
+      return Response.json({ available: true });
+    }),
+  );
+  signIn.mockResolvedValue({ ok: true });
+  render(<AuthForm mode="register" inviter="Ada" />);
+  expect(screen.getByText(/Start with 10 packs and Ada as a friend\.$/)).toBeTruthy();
+  const typed = { Email: 'bo@example.com', Username: 'bo_plays', Password: 'a-long-password' };
+  for (const [label, value] of Object.entries(typed))
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  await vi.waitFor(() =>
+    expect(asked.at(-1)).toEqual(['/api/friends/request', { userId: 'u1', invite: 'code' }]),
+  );
+  expect(asked[0]![0]).toBe('/api/auth/register');
+  vi.unstubAllGlobals();
+});
+
 describe('a mistyped email', () => {
   it('offers the likely address once the field is left, and takes it in one tap', () => {
     render(<AuthForm mode="register" />);

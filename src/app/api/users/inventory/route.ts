@@ -22,6 +22,7 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { canViewProfile } from '@/lib/server/profile-access';
 import { NextResponse } from 'next/server';
 
+import { wishedAmong } from '@/lib/server/friends-want';
 import { getPublicInventory } from '@/lib/server/trades';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
 
@@ -77,7 +78,19 @@ export async function GET(request: Request) {
     if (!result.user) {
       return NextResponse.json({ error: 'Player not found.' }, { status: 404 });
     }
-    return NextResponse.json({ ...result, note: LIMIT_NOTE });
+    // A trade being built: which of them the reader wishes for.
+    const wantedIds =
+      readerId && searchParams.get('marks') === '1'
+        ? await wishedAmong(
+            readerId,
+            result.cards.map((row) => row.card.id),
+          )
+        : undefined;
+    return NextResponse.json({
+      ...result,
+      ...(wantedIds ? { wantedIds } : {}),
+      note: LIMIT_NOTE,
+    });
   } catch (error) {
     console.error('[users/inventory] failed:', error);
     return NextResponse.json({ error: 'Could not load that inventory.' }, { status: 500 });

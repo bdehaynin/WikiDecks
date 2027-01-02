@@ -10,10 +10,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { readTurnStates } from '@/lib/server/battle-turns';
+import { recentBravos } from '@/lib/server/friends-feed';
+import { friendsFinds } from '@/lib/server/friends-have';
+import { guildAsks } from '@/lib/server/guild-asks';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import type { TurnState } from '@/lib/wiki-battle';
 import { GET } from './route';
 
+vi.mock('@/lib/server/friends-feed', () => ({ recentBravos: vi.fn(async () => null) }));
+vi.mock('@/lib/server/friends-have', () => ({ friendsFinds: vi.fn(async () => null) }));
+vi.mock('@/lib/server/guild-asks', () => ({ guildAsks: vi.fn(async () => null) }));
 vi.mock('@/lib/server/presence', () => ({ markSeen: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/battle-turns', () => ({ readTurnStates: vi.fn(async () => new Map()) }));
 vi.mock('@/lib/server/auctions', () => ({ settleOwnDueAuctions: vi.fn(async () => 1) }));
@@ -111,6 +117,69 @@ describe('GET /api/notifications', () => {
     expect(await res.json()).toMatchObject({ notifications: [], atStake: true });
   });
 
+  it.each([
+    [['Mira'], 'Mira said bravo'],
+    [['Mira', 'Tomas'], 'Mira and Tomas said bravo'],
+    [['Mira', 'Tomas', 'Lena'], 'Mira and 2 others said bravo'],
+  ])('tells in one line who said bravo: %j', async (names, title) => {
+    mockedUserId.mockResolvedValue('u1');
+    const at = new Date('2026-10-08T12:00:00Z');
+    vi.mocked(recentBravos).mockResolvedValueOnce({
+      names,
+      latest: { kind: 'pull', subject: 'Meryl Streep', at },
+    });
+    const body = await (await GET(asked())).json();
+    expect(body.notifications).toEqual([
+      {
+        id: 'bravo',
+        kind: 'bravo',
+        title,
+        detail: 'For pulling Meryl Streep.',
+        href: '/friends',
+        createdAt: at.toISOString(),
+      },
+    ]);
+  });
+
+  it('tells in one line which wished cards friends found', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    const latest = { cardId: 'c1', title: 'Saturn', username: 'Mira', at: new Date() };
+    const lineFor = async (count: number) => {
+      vi.mocked(friendsFinds).mockResolvedValueOnce({ count, latest });
+      return (await (await GET(asked())).json()).notifications[0];
+    };
+    expect(await lineFor(1)).toMatchObject({
+      kind: 'wishlist',
+      title: 'Mira has Saturn',
+      detail: "It's on your wishlist.",
+      href: '/catalog?q=Saturn&card=c1',
+    });
+    expect(await lineFor(3)).toMatchObject({
+      title: 'Friends have 3 cards you want',
+      detail: 'The latest is Saturn, from Mira.',
+      href: '/collection/wishlist?show=friends',
+    });
+  });
+
+  it('tells in one line which cards guildmates ask for', async () => {
+    mockedUserId.mockResolvedValue('u1');
+    const latest = { title: 'Saturn', username: 'Mira', at: new Date() };
+    const lineFor = async (count: number) => {
+      vi.mocked(guildAsks).mockResolvedValueOnce({ count, latest });
+      return (await (await GET(asked())).json()).notifications[0];
+    };
+    expect(await lineFor(1)).toMatchObject({
+      kind: 'guild_ask',
+      title: 'Mira asks for Saturn',
+      detail: 'You have a spare to gift.',
+      href: '/guilds?show=requests',
+    });
+    expect(await lineFor(2)).toMatchObject({
+      title: 'Guildmates ask for 2 cards you have',
+      detail: 'The latest is Saturn, for Mira.',
+    });
+  });
+
   it('closes nothing while nothing ran out', async () => {
     mockedUserId.mockResolvedValue('u1');
     const body = await (await GET(asked())).json();
@@ -148,7 +217,7 @@ describe('GET /api/notifications', () => {
       'trade:t-1',
     ]);
     expect(body.notifications.find((item) => item.id === 'outbid:a-out')?.href).toBe(
-      '/auctions?q=Lost%20Card',
+      '/auctions?lot=a-out',
     );
   });
 
@@ -272,7 +341,7 @@ describe('GET /api/notifications', () => {
     };
     const item = body.notifications.find((entry) => entry.id === 'wishlist:a-wish');
     expect(item?.kind).toBe('wishlist');
-    expect(item?.href).toBe('/auctions?q=Grail%20Card');
+    expect(item?.href).toBe('/auctions?lot=a-wish');
     expect(item?.detail).toContain('120 WikiCoins');
   });
 

@@ -192,3 +192,26 @@ export function parseDmContent(body: {
   if (content.length > DM_MAX_LENGTH) return { ok: false, reason: 'CONTENT_TOO_LONG' };
   return { ok: true, content };
 }
+
+/** Nobody answers a request this fast: the friendship was made by the sender's own link. */
+const MADE_AT_ONCE_MS = 1000;
+const JUST_JOINED_MS = 15 * 60 * 1000;
+
+/** What the sender of a friend request or an invite link reads once `friend` said yes. */
+export function friendAcceptedTitle(
+  friend: { username: string; createdAt: Date },
+  friendship: { createdAt: Date; updatedAt: Date },
+): string {
+  if (friendship.updatedAt.getTime() - friendship.createdAt.getTime() >= MADE_AT_ONCE_MS) {
+    return `${friend.username} accepted your friend request`;
+  }
+  return friendship.createdAt.getTime() - friend.createdAt.getTime() < JUST_JOINED_MS
+    ? `${friend.username} joined WikiDecks with your invite`
+    : `${friend.username} accepted your invite`;
+}
+
+/** "Ann", "Ann and Ben", "Ann and 3 others". */
+export function namesInShort([first = '', second, ...rest]: string[]): string {
+  if (!second) return first;
+  return rest.length === 0 ? `${first} and ${second}` : `${first} and ${rest.length + 1} others`;
+}

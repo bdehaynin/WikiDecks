@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { DisplayCard } from '@/lib/card-types';
-import { DiscoveryBadge, NewCardsLine } from './pack-opening-experience';
+import { DiscoveryBadge, NewCardsLine, WantedLine } from './pack-opening-experience';
 
 afterEach(cleanup);
 
@@ -23,6 +23,15 @@ describe('DiscoveryBadge', () => {
   it('shows nothing for a duplicate', () => {
     render(<DiscoveryBadge card={card()} />);
     expect(screen.queryByTestId('discovery-badge')).toBeNull();
+  });
+});
+
+describe('WantedLine', () => {
+  it('names a friend who wishes for the card', () => {
+    const { container, rerender } = render(<WantedLine wantedBy={{ name: 'Mira', others: 0 }} />);
+    expect(container.textContent).toBe('Mira wants this card');
+    rerender(<WantedLine wantedBy={{ name: 'Mira', others: 1 }} />);
+    expect(container.textContent).toBe('Mira and 1 other want this card');
   });
 });
 

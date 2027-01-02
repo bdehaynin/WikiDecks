@@ -79,6 +79,7 @@ interface Entry {
   rarity: RarityTier;
   face: DisplayCard;
   lockLabel: string | null;
+  wishLabel: string | null;
 }
 
 type TradeSort = 'date-added' | 'rarity' | 'name';
@@ -91,6 +92,9 @@ const SORT_OPTIONS: SelectMenuOption<TradeSort>[] = [
   { value: 'rarity', label: 'Rarity' },
   { value: 'name', label: 'Name' },
 ];
+
+const THEIR_WISHLIST = 'On their wishlist';
+const MY_WISHLIST = 'On my wishlist';
 
 const LOAD_FAILED = 'Could not load inventories. Close and try again.';
 
@@ -110,7 +114,11 @@ function tradeLockLabel(card: CollectionCard | PublicInventoryCard): string | nu
   return 'tradable' in card && card.tradable === false ? 'Not for trade' : null;
 }
 
-function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | null): Entry {
+function toEntry(
+  card: CollectionCard | PublicInventoryCard,
+  copyTag: string | null,
+  wishLabel: string | null = null,
+): Entry {
   const face = faceOf(card);
   return {
     userCardId: card.userCardId,
@@ -119,7 +127,15 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
     rarity: face.rarity,
     face,
     lockLabel: tradeLockLabel(card),
+    wishLabel,
   };
+}
+
+/** What a wishlist asks for leads the newest cards, where an offer usually starts. */
+function wishesFirst(entries: Entry[], sort: string): Entry[] {
+  if (sort !== 'date-added') return entries;
+  const leads = (entry: Entry) => entry.wishLabel !== null && entry.lockLabel === null;
+  return [...entries.filter(leads), ...entries.filter((entry) => !leads(entry))];
 }
 
 function withoutLocked(selected: Set<string>, entries: readonly Entry[]): Set<string> {
@@ -189,7 +205,10 @@ export function TradeProposalModal({
   onCreated,
   counter,
   wanted,
+  offered,
   fromWishlist = false,
+  firstSide = 'mine',
+  above = false,
 }: {
   receiverId: string;
   receiverUsername: string;
@@ -199,23 +218,34 @@ export function TradeProposalModal({
   counter?: CounterPrefill;
   /** The partner's card this offer is for, picked before the window opened. */
   wanted?: PublicInventoryCard;
-  /** Open on the cards they wish for. */
+  /** The player's own card this offer starts from, picked the same way. */
+  offered?: PublicInventoryCard;
+  /** Open on the cards the other one wishes for. */
   fromWishlist?: boolean;
+  /** Whose cards show first. */
+  firstSide?: 'mine' | 'theirs';
+  /** Opened from a card's window, which stays behind it. */
+  above?: boolean;
 }) {
   const { coins } = usePlayer();
   const [mine, setMine] = useState<Entry[] | null>(null);
   const [theirs, setTheirs] = useState<Entry[] | null>(null);
   const [mineTotal, setMineTotal] = useState(0);
   const [theirsTotal, setTheirsTotal] = useState(0);
-  const [selectedMine, setSelectedMine] = useState<Set<string>>(new Set(counter?.myCardIds ?? []));
+  const [selectedMine, setSelectedMine] = useState<Set<string>>(
+    new Set(counter?.myCardIds ?? (offered ? [offered.userCardId] : [])),
+  );
   const [selectedTheirs, setSelectedTheirs] = useState<Set<string>>(
     new Set(counter?.theirCardIds ?? (wanted ? [wanted.userCardId] : [])),
   );
   // Every card seen so far: a search replaces the lists, but picked cards stay picked.
   const [seen, setSeen] = useState<ReadonlyMap<string, Entry>>(
-    () => new Map(wanted ? [[wanted.userCardId, toEntry(wanted, null)]] : []),
+    () =>
+      new Map(
+        [wanted, offered].flatMap((card) => (card ? [[card.userCardId, toEntry(card, null)]] : [])),
+      ),
   );
-  const [tab, setTab] = useState<'mine' | 'theirs'>('mine');
+  const [tab, setTab] = useState<'mine' | 'theirs'>(firstSide);
   const [cardSize, setCardSize] = useCardGridSize();
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
@@ -273,6 +303,7 @@ export function TradeProposalModal({
         tag,
         duplicatesOnly,
         wishedBy: wished ? receiverId : undefined,
+        tradeWith: receiverId,
         sort,
         limit: 200,
       });
@@ -280,10 +311,15 @@ export function TradeProposalModal({
       const tags = copyTags(
         collection.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
       );
+      const wanted = new Set(collection.wantedIds);
       const entries = collection.cards.map((card) =>
-        toEntry(card, tags.get(card.userCardId) ?? null),
+        toEntry(
+          card,
+          tags.get(card.userCardId) ?? null,
+          wanted.has(card.id) ? THEIR_WISHLIST : null,
+        ),
       );
-      setMine(entries);
+      setMine(wishesFirst(entries, sort));
       // A counter-offer starts from the old offer: leave out what can no longer be traded.
       setSelectedMine((current) => withoutLocked(current, entries));
       setMineTagOptions(collection.userTags ?? []);
@@ -297,6 +333,7 @@ export function TradeProposalModal({
         tag,
         missing,
         wished,
+        marks: true,
         sort,
         limit: 200,
       });
@@ -304,10 +341,15 @@ export function TradeProposalModal({
       const tags = copyTags(
         inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
       );
+      const wanted = new Set(inventory.wantedIds);
       const entries = inventory.cards.map((card) =>
-        toEntry(card, tags.get(card.userCardId) ?? null),
+        toEntry(
+          card,
+          tags.get(card.userCardId) ?? null,
+          wanted.has(card.card.id) ? MY_WISHLIST : null,
+        ),
       );
-      setTheirs(entries);
+      setTheirs(wishesFirst(entries, sort));
       setSelectedTheirs((current) => withoutLocked(current, entries));
       setTheirTagOptions(inventory.userTags ?? []);
       setTheirsTotal(inventory.totalCount);
@@ -360,6 +402,7 @@ export function TradeProposalModal({
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           duplicatesOnly: filter === 'duplicates',
           wishedBy: filter === 'wished' ? receiverId : undefined,
+          tradeWith: receiverId,
           sort,
           limit: 200,
           offset: current.length,
@@ -369,9 +412,16 @@ export function TradeProposalModal({
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
         );
+        const wanted = new Set(result.wantedIds);
         setMine((previous) => [
           ...(previous ?? []),
-          ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
+          ...result.cards.map((card) =>
+            toEntry(
+              card,
+              tags.get(card.userCardId) ?? null,
+              wanted.has(card.id) ? THEIR_WISHLIST : null,
+            ),
+          ),
         ]);
         setMineTotal(result.filteredCount ?? result.totalCount);
       } else {
@@ -381,6 +431,7 @@ export function TradeProposalModal({
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           missing: filter === 'missing',
           wished: filter === 'wished',
+          marks: true,
           sort,
           limit: 200,
           offset: current.length,
@@ -389,9 +440,16 @@ export function TradeProposalModal({
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
         );
+        const wanted = new Set(result.wantedIds);
         setTheirs((previous) => [
           ...(previous ?? []),
-          ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
+          ...result.cards.map((card) =>
+            toEntry(
+              card,
+              tags.get(card.userCardId) ?? null,
+              wanted.has(card.card.id) ? MY_WISHLIST : null,
+            ),
+          ),
         ]);
         setTheirsTotal(result.totalCount);
       }
@@ -523,7 +581,10 @@ export function TradeProposalModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 sm:p-4"
+      className={cn(
+        'fixed inset-0 flex items-center justify-center bg-black/70 p-2 sm:p-4',
+        above ? 'z-[80]' : 'z-50',
+      )}
       onClick={onClose}
       role="presentation"
     >
@@ -741,7 +802,7 @@ export function TradeProposalModal({
                     { value: '', label: 'All cards' },
                     {
                       value: 'wished',
-                      label: tab === 'mine' ? 'On their wishlist' : 'On my wishlist',
+                      label: tab === 'mine' ? THEIR_WISHLIST : MY_WISHLIST,
                       shortLabel: 'Wishlist',
                     },
                     tab === 'mine'

@@ -27,6 +27,11 @@
       "purpose": "maskable"
     }
   ],
+  "share_target": {
+    "action": "/catalog",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "shortcuts": [
     {
       "name": "Open a pack",

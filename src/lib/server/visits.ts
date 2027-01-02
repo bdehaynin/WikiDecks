@@ -224,3 +224,46 @@ export async function visitStats(
       .reduce((sum, { signups: count }) => sum + count, 0),
   };
 }
+
+export interface NewestPlayer {
+  id: string;
+  username: string;
+  createdAt: Date;
+  source: string | null;
+  packs: number;
+  battles: number;
+  trades: number;
+  bids: number;
+  lots: number;
+  friends: number;
+}
+
+/** The last people who signed up, and what each has done so far. Same players left out. */
+export async function newestPlayers(
+  ownerEmails: readonly string[] = [],
+  limit = 30,
+): Promise<NewestPlayer[]> {
+  return prisma.$queryRaw<NewestPlayer[]>`
+    WITH "new" AS (
+      SELECT "id", "username", "createdAt", "signupSource", "packsOpened" FROM "users"
+      WHERE NOT "isBot" AND NOT "isHouse" AND NOT ("email" = ANY(${[...ownerEmails]}::text[]))
+        AND "signupSource" IS DISTINCT FROM ${TEST_SOURCE}
+      ORDER BY "createdAt" DESC, "id" LIMIT ${limit}
+    )
+    SELECT u."id", u."username", u."createdAt", u."signupSource" AS "source", u."packsOpened" AS "packs",
+      ((SELECT COUNT(*) FROM "wiki_battles" b WHERE b."challengerId" = u."id" AND b."counted")
+        + (SELECT COUNT(*) FROM "wiki_battles" b WHERE b."opponentId" = u."id" AND b."counted")
+        + (SELECT COUNT(*) FROM "wiki_parties" g
+           WHERE g."memberIds" @> ARRAY[u."id"] AND g."status" = 'finished'))::int AS "battles",
+      ((SELECT COUNT(*) FROM "trades" t WHERE t."senderId" = u."id" AND t."status" = 'ACCEPTED')
+        + (SELECT COUNT(*) FROM "trades" t
+           WHERE t."receiverId" = u."id" AND t."status" = 'ACCEPTED'))::int AS "trades",
+      (SELECT COUNT(*) FROM "bids" b WHERE b."bidderId" = u."id")::int AS "bids",
+      (SELECT COUNT(*) FROM "auctions" a WHERE a."sellerId" = u."id")::int AS "lots",
+      ((SELECT COUNT(*) FROM "friendships" f
+          WHERE f."requesterId" = u."id" AND f."status" = 'ACCEPTED')
+        + (SELECT COUNT(*) FROM "friendships" f
+           WHERE f."addresseeId" = u."id" AND f."status" = 'ACCEPTED'))::int AS "friends"
+    FROM "new" u
+    ORDER BY u."createdAt" DESC, u."id"`;
+}

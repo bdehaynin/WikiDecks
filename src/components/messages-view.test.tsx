@@ -25,12 +25,18 @@ vi.mock('next/dynamic', () => ({
       onSelect,
       receiverUsername,
       onCreated,
+      onPick,
     }: {
+      onPick?: (friend: { id: string; username: string }) => void;
       onSelect: (card: { id: string }) => void;
       receiverUsername?: string;
       onCreated: (outcome: string) => void;
     }) =>
-      receiverUsername ? (
+      onPick ? (
+        <button type="button" onClick={() => onPick({ id: 'bo', username: 'Bo' })}>
+          Pick Bo
+        </button>
+      ) : receiverUsername ? (
         <button type="button" onClick={() => onCreated('PENDING')}>
           Send the offer to {receiverUsername}
         </button>
@@ -77,6 +83,17 @@ describe('MessagesView', () => {
     expect(list.className).toContain('max-lg:hidden');
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversations' }));
     expect(list.className).not.toContain('max-lg:hidden');
+  });
+
+  it('starts a message to a friend without a conversation yet', async () => {
+    vi.mocked(getPublicProfile).mockResolvedValueOnce({
+      profile: { user: { username: 'Bo' } },
+    } as never);
+    render(<MessagesView initialWith={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New message' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pick Bo' }));
+    expect(await screen.findByRole('region', { name: 'Conversation with Bo' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pick Bo' })).toBeNull();
   });
 
   it('starts on the latest conversation on a wide screen', async () => {
@@ -164,6 +181,9 @@ describe('MessagesView', () => {
 
     vi.mocked(getThread).mockResolvedValue({ messages: [], canSend: true, canTrade: true });
     render(<MessagesView initialWith="ada" />);
+    expect(
+      (await screen.findByRole('link', { name: 'Challenge Ada to a battle' })).getAttribute('href'),
+    ).toBe('/battle?friend=Ada');
     fireEvent.click(await screen.findByRole('button', { name: 'Propose a trade to Ada' }));
     const offer = await screen.findByRole('button', { name: 'Send the offer to Ada' });
     // Outside the panel, whose blur would hold a fixed window inside it.

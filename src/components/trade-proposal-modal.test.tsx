@@ -157,6 +157,31 @@ describe('TradeProposalModal', () => {
     expect(screen.queryByText(/balance: 500 wikicoins/i)).toBeNull();
   });
 
+  it("leads with the cards on the other one's wishlist", async () => {
+    const own = await getCollection({});
+    mockedCollection.mockResolvedValue({
+      ...own,
+      cards: [ownCard('m1', 'Mars'), ownCard('m2', 'Saturn')],
+      wantedIds: ['card-m2'],
+    });
+    render(
+      <TradeProposalModal
+        receiverId="u-2"
+        receiverUsername="Grace"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Mars' });
+    const titles = screen
+      .getAllByRole('button', { name: /^(Mars|Saturn)/ })
+      .map((button) => button.getAttribute('aria-label'));
+    expect(titles).toEqual(['Saturn, on their wishlist', 'Mars']);
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tradeWith: 'u-2' }),
+    );
+  });
+
   it('starts with the card asked for already picked', async () => {
     render(
       <TradeProposalModal

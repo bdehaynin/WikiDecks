@@ -1,8 +1,10 @@
 'use client';
 
 import { focusFirstItem, moveInMenu } from '@/components/keyboard-groups';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Clock, MoreHorizontal, Shield, Swords } from 'lucide-react';
+import { Reaction } from '@/components/battle-reactions';
 import { cn } from '@/lib/cn';
 import { formatTimeLeft } from '@/lib/leaderboard-hints';
 import type { BattleView } from '@/lib/wiki-battle';
@@ -120,10 +122,13 @@ export function HpPanel({
   player,
   isYou,
   finished = false,
+  reaction,
 }: {
   player: Player;
   isYou: boolean;
   finished?: boolean;
+  /** What they think of the last turn: a place in PARTY_REACTIONS. */
+  reaction?: number;
 }) {
   const previous = useRef(player.hp);
   const [hit, setHit] = useState<{ key: number; damage: number } | null>(null);
@@ -140,8 +145,12 @@ export function HpPanel({
           they share half the screen and the HP left the name a letter or two; from sm up, one line.
           A long name shortens, the HP never wraps. */}
       <div className="mb-2 flex flex-col gap-0.5 sm:mb-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-        <span className="min-w-0 truncate text-sm text-ink-secondary">
-          {isYou ? 'You' : player.username}
+        {/* No higher with a reaction than without: the bars below must not move. */}
+        <span className="flex h-5 min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate text-sm text-ink-secondary">
+            {isYou ? 'You' : player.username}
+          </span>
+          <Reaction key={reaction} of={reaction} />
         </span>
         <span className="shrink-0 whitespace-nowrap font-mono text-xs text-ink sm:text-sm">
           {player.hp.toLocaleString('en-US')} / {player.maxHp.toLocaleString('en-US')} HP
@@ -254,7 +263,14 @@ export function TurnImpact({ view, userId }: { view: BattleView; userId: string 
 }
 
 /** A quiet "more" menu for actions that should not sit beside the title. */
-export function BattleMenu({ onForfeit }: { onForfeit: () => void }) {
+export function BattleMenu({
+  onForfeit,
+  opponent,
+}: {
+  onForfeit: () => void;
+  /** Left out against a player run by the game, who reads no messages. */
+  opponent?: { id: string; username: string };
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -291,6 +307,16 @@ export function BattleMenu({ onForfeit }: { onForfeit: () => void }) {
           onKeyDown={moveInMenu}
           className="absolute right-0 top-full z-30 mt-1 min-w-[11rem] rounded-xl border border-surface-border bg-surface-raised p-1 shadow-lg"
         >
+          {opponent ? (
+            <Link
+              prefetch={false}
+              href={`/messages?with=${encodeURIComponent(opponent.id)}`}
+              role="menuitem"
+              className="block max-w-[16rem] truncate rounded-lg px-3 py-2 text-sm text-ink hover:bg-surface-sunken"
+            >
+              Message {opponent.username}
+            </Link>
+          ) : null}
           <button
             type="button"
             role="menuitem"

@@ -25,6 +25,13 @@ vi.mock('./player-provider', async (importOriginal) => {
   return { ...real, usePlayer: () => ({ ...real.usePlayer(), coins: wallet.coins }) };
 });
 
+const asked = vi.hoisted(() => ({ address: '' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/auctions',
+  useSearchParams: () => new URLSearchParams(asked.address),
+}));
+
 const mockedNotify = vi.fn();
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
@@ -199,6 +206,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  asked.address = '';
   cleanup();
 });
 
@@ -587,6 +595,22 @@ describe('Auction tiles and auction page', () => {
     expect(screen.getByRole('tab', { name: /my listings \(0\/5\)/i })).toBeTruthy();
   });
 
+  it('opens the lot its address names, and says so when there is none', async () => {
+    const id = 'cn06shavc00058m7dja7rkso7';
+    asked.address = `lot=${id}`;
+    mockedList.mockResolvedValue({ auctions: [{ ...auction, id }] } as never);
+    const { unmount } = render(<MarketplaceView />);
+    expect(await screen.findByRole('button', { name: /back to the market/i })).toBeTruthy();
+    expect(mockedList).toHaveBeenCalledWith({ id });
+    expect(screen.getByRole('button', { name: 'Show a friend' })).toBeTruthy();
+    unmount();
+
+    mockedList.mockResolvedValue({ auctions: [] } as never);
+    render(<MarketplaceView />);
+    await waitFor(() => expect(mockedNotify).toHaveBeenCalledWith('This auction can’t be found.'));
+    expect(screen.queryByRole('button', { name: /back to the market/i })).toBeNull();
+  });
+
   it('shows a compact tile without buttons and opens the auction page on click', async () => {
     mockedList.mockResolvedValue({ auctions: [auction] } as never);
     render(<MarketplaceView />);
@@ -773,5 +797,24 @@ describe('Auction tiles and auction page', () => {
     fireEvent.click(await screen.findByRole('button', { name: /albert einstein/i }));
     expect(await screen.findByText(text)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /place bid|cancel listing/i })).toBeNull();
+  });
+
+  it('lists an unsold card again at the price it had', async () => {
+    const lot = { ...auction, id: 'old', userCardId: 'copy-9', status: 'EXPIRED', isSeller: true };
+    mockedList.mockImplementation(
+      async (query) =>
+        ({
+          auctions: [],
+          unsold: query?.unsold ? [{ ...lot, startingBid: 75 }] : undefined,
+        }) as never,
+    );
+    render(<MarketplaceView />);
+    fireEvent.click(await screen.findByRole('tab', { name: /listings/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'List Albert Einstein again' }));
+    const price = (await screen.findByRole('spinbutton', {
+      name: /^starting price/i,
+    })) as HTMLInputElement;
+    expect(price.value).toBe('75');
+    expect(screen.queryByText('Choose another card')).toBeNull();
   });
 });

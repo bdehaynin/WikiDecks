@@ -64,6 +64,27 @@ function freePackPulls(people: readonly string[], since: Date) {
   `);
 }
 
+const DUEL_KEY = 'wikibattle:';
+
+/** Who lost each of these 1v1 wins, by the win's `sourceKey`. */
+async function beatenRivals(wins: ReadonlyArray<{ sourceKey: string; userId: string }>) {
+  const duels = wins.filter((win) => win.sourceKey.startsWith(DUEL_KEY));
+  if (duels.length === 0) return new Map<string, { id: string; username: string }>();
+  const player = { select: { id: true, username: true } } as const;
+  const battles = await prisma.wikiBattle.findMany({
+    where: { id: { in: duels.map((win) => win.sourceKey.slice(DUEL_KEY.length)) } },
+    select: { id: true, challengerId: true, challenger: player, opponent: player },
+  });
+  const byId = new Map(battles.map((battle) => [battle.id, battle]));
+  return new Map(
+    duels.flatMap((win) => {
+      const battle = byId.get(win.sourceKey.slice(DUEL_KEY.length));
+      const rival = battle?.challengerId === win.userId ? battle.opponent : battle?.challenger;
+      return rival ? [[win.sourceKey, rival] as const] : [];
+    }),
+  );
+}
+
 export interface FeedItem {
   key: string;
   kind: FeedKind;
@@ -71,7 +92,7 @@ export interface FeedItem {
   username: string;
   mine: boolean;
   at: string;
-  /** "pulled", "won a 1v1 battle", "unlocked". */
+  /** "pulled", "beat Mira in a battle", "unlocked". */
   verb: string;
   /** Card title or achievement name; none for a win. */
   subject: string | null;
@@ -126,6 +147,11 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
     prisma.user.findMany({ where: { id: { in: people } }, select: { id: true, username: true } }),
   ]);
   const name = new Map(users.map((u) => [u.id, u.username]));
+  const rivals = await beatenRivals(battles);
+  const rivalName = (battle: { sourceKey: string }) => {
+    const rival = rivals.get(battle.sourceKey);
+    return rival?.id === userId ? 'you' : rival?.username;
+  };
   const base = (kind: FeedKind, id: string, owner: string, at: Date) => ({
     key: feedEventKey(kind, id),
     kind,
@@ -152,7 +178,7 @@ export async function friendsFeed(userId: string, now = Date.now()): Promise<Fee
       cardId: p.cardId,
     })),
     ...battles.flatMap((b) => {
-      const verb = battleLabel(b.sourceKey, b.points, BATTLE_VICTORY_POINTS);
+      const verb = battleLabel(b.sourceKey, b.points, BATTLE_VICTORY_POINTS, rivalName(b));
       return verb
         ? [
             {
@@ -270,4 +296,46 @@ export async function cheerFeedEvent(userId: string, eventKey: unknown, now = Da
   }
   const cheers = await prisma.feedCheer.count({ where: { eventKey: key } });
   return { eventKey: key, cheers, cheered: true };
+}
+
+export interface RecentBravos {
+  /** Who sent them, the latest first. */
+  names: string[];
+  /** What the latest one was for: a card, an achievement or a win. */
+  latest: { subject: string | null; kind: FeedKind; at: Date };
+}
+
+/** The bravos a player received since `since`, for one line in the bell. */
+export async function recentBravos(ownerId: string, since: Date): Promise<RecentBravos | null> {
+  const rows = await prisma.$queryRaw<Array<{ username: string; eventKey: string; at: Date }>>`
+    SELECT u."username", f."eventKey", f."createdAt" AS "at"
+    FROM "feed_cheers" f JOIN "users" u ON u."id" = f."userId"
+    WHERE f."ownerId" = ${ownerId} AND f."createdAt" > ${since}
+    ORDER BY f."createdAt" DESC LIMIT 50
+  `;
+  const newest = rows[0];
+  const moment = parseFeedEventKey(newest?.eventKey);
+  if (!newest || !moment) return null;
+  return {
+    names: [...new Set(rows.map((row) => row.username))],
+    latest: { kind: moment.kind, subject: await subjectOf(moment), at: newest.at },
+  };
+}
+
+/** The card pulled or the achievement unlocked; null for a win, or when it is gone. */
+async function subjectOf({ kind, id }: { kind: FeedKind; id: string }): Promise<string | null> {
+  if (kind === 'win') return null;
+  if (kind === 'achievement') {
+    const row = await prisma.userAchievement.findUnique({
+      where: { id },
+      select: { achievement: { select: { name: true } } },
+    });
+    return row?.achievement?.name ?? null;
+  }
+  const card = { select: { displayTitle: true } } as const;
+  const [bought, free] = await Promise.all([
+    prisma.packPurchaseCard.findUnique({ where: { id }, select: { card } }),
+    prisma.userCard.findUnique({ where: { id }, select: { card } }),
+  ]);
+  return (bought ?? free)?.card?.displayTitle ?? null;
 }

@@ -1,10 +1,12 @@
 import { prisma } from '@/lib/prisma';
 import { discoveryFlags, withDiscoveryFlags } from '@/lib/discoveries';
+import { friendsWishing } from './friends-want';
 
 /**
  * Marks the pulled cards the player did not own yet ("New") and the ones
- * nobody had pulled before ("World first"). Read-only and best-effort: run it
- * before the grant, and if the lookup fails the pack opens without markers.
+ * nobody had pulled before ("World first"), and names a friend who wishes for
+ * one. Read-only and best-effort: run it before the grant, and if the lookup
+ * fails the pack opens without markers.
  */
 export async function flagDiscoveries<T extends { id: string }>(
   userId: string,
@@ -13,7 +15,7 @@ export async function flagDiscoveries<T extends { id: string }>(
   const ids = [...new Set(cards.map((card) => card.id))];
   if (ids.length === 0) return [...cards];
   try {
-    const [owned, pulled] = await Promise.all([
+    const [owned, pulled, wanted] = await Promise.all([
       prisma.userCard.findMany({
         where: { userId, cardId: { in: ids } },
         select: { cardId: true },
@@ -23,6 +25,7 @@ export async function flagDiscoveries<T extends { id: string }>(
         where: { id: { in: ids }, firstPulledAt: { not: null } },
         select: { id: true },
       }),
+      friendsWishing(userId, ids).catch(() => new Map<string, string[]>()),
     ]);
     if (!Array.isArray(owned) || !Array.isArray(pulled)) return [...cards];
     const flags = discoveryFlags(
@@ -30,7 +33,10 @@ export async function flagDiscoveries<T extends { id: string }>(
       new Set(owned.map((row) => row.cardId)),
       new Set(pulled.map((row) => row.id)),
     );
-    return withDiscoveryFlags(cards, flags);
+    return withDiscoveryFlags(cards, flags).map((card) => {
+      const [name, ...others] = wanted.get(card.id) ?? [];
+      return name ? { ...card, wantedBy: { name, others: others.length } } : card;
+    });
   } catch {
     return [...cards];
   }

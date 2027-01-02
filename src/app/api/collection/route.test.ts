@@ -24,6 +24,7 @@ vi.mock('@/lib/server/profile-access', () => ({
 vi.mock('@/lib/server/friends-want', () => ({
   friendsWantCount: vi.fn(async () => 4),
   cardsFriendsWant: vi.fn(),
+  wishedAmong: vi.fn(async () => ['c-2']),
 }));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
@@ -75,6 +76,13 @@ describe('GET /api/collection rarity filter', () => {
     expect(prisma.userCard.count).toHaveBeenLastCalledWith({
       where: expect.objectContaining({ userId: 'u-1', id: { in: [] } }),
     });
+  });
+  it('marks what a trade partner wishes for, when their profile may be seen', async () => {
+    const answer = async (query: string) =>
+      (await GET(new Request(`http://localhost/api/collection${query}`))).json();
+    expect((await answer('?tradeWith=u-friend')).wantedIds).toEqual(['c-2']);
+    expect((await answer('?tradeWith=u-private')).wantedIds).toBeUndefined();
+    expect((await answer('')).wantedIds).toBeUndefined();
   });
   it('matches the cards with the wishlists of accepted friends', async () => {
     vi.mocked(cardsFriendsWant).mockResolvedValue(['c-1', 'c-9']);

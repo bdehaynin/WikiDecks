@@ -80,6 +80,7 @@ import { stripTagHashes, TAG_MAX_LENGTH, uniqueTags } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 
@@ -1508,8 +1509,8 @@ export function CollectionView() {
               )}
             </p>
             <p className="text-sm leading-6 text-ink-muted">
-              Favorites, shiny cards, showcase cards and cards in an auction, trade or battle are
-              kept.
+              Favorites, shiny cards, showcase cards, cards your friends want and cards in an
+              auction, trade or battle are kept.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -1573,6 +1574,11 @@ export function CollectionView() {
           notify={notify}
           onClose={() => setDetails(null)}
           onChanged={() => void reload()}
+          neighbours={cardNeighbours(
+            stacks.map((stack) => stack.representative),
+            (card) => card.userCardId === details.userCardId,
+            setDetails,
+          )}
         />
       ) : null}
     </div>

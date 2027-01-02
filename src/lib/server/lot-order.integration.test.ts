@@ -121,6 +121,44 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
       expect(await read({ sort: 'wished', wishedBy: seller })).toBe('');
       expect(await read({ sort: 'missing', missingFor: player })).toBe('over cheap dear late');
       expect(await read({ sort: 'missing', missingFor: seller })).toBe('');
+      const snapshot = { snapshotId: tag, setTitle: 'Set', pageId: 1 };
+      await prisma.collectionSetSnapshot.create({
+        data: {
+          id: tag,
+          wikiDate: '20270101',
+          eligibleArticles: 1,
+          setCount: 1,
+          membershipCount: 2,
+          contentSha256: tag,
+          definitions: {
+            create: { title: 'Set', family: 'Test', memberCount: 20 },
+          },
+        },
+      });
+      await prisma.collectionSetMember.createMany({
+        data: [
+          { ...snapshot, wikiTitle: id('late') },
+          { ...snapshot, pageId: 2, wikiTitle: id('bid') },
+        ],
+      });
+      const before = await prisma.collectionSetState.findUnique({ where: { id: 1 } });
+      const activate = (activeSnapshotId: string | null) =>
+        prisma.collectionSetState.upsert({
+          where: { id: 1 },
+          create: { id: 1, activeSnapshotId },
+          update: { activeSnapshotId },
+        });
+      try {
+        await activate(tag);
+        // "bid" is in the set too, but the player has it.
+        expect(await read({ sort: 'sets', missingFor: player, inSets: true })).toBe('late');
+      } finally {
+        await activate(before?.activeSnapshotId ?? null);
+        await prisma.collectionSetSnapshot.delete({ where: { id: tag } });
+      }
+      expect(await read({ sort: 'friends', soldBy: [seller] })).toBe('over bid cheap dear late');
+      expect(await read({ sort: 'friends', soldBy: [player] })).toBe('');
+      expect(await read({ sort: 'friends', soldBy: [] })).toBe('');
     } finally {
       await prisma.user.delete({ where: { id: player } });
     }
@@ -135,5 +173,53 @@ describe.skipIf(!process.env.LOTS_TEST_DATABASE_URL)('lot order with real Postgr
       limit: 10,
     });
     expect(open.ids).toEqual([id('cheap')]);
+  });
+
+  it('offers the last unsold lot of each copy its seller still has', async () => {
+    const copy = async (name: string, userId: string, isFavorite = false) => {
+      await prisma.userCard.create({
+        data: { id: id(`copy-${name}`), userId, cardId: id('card-cheap'), isFavorite },
+      });
+    };
+    const other = id('other');
+    await prisma.user.create({
+      data: { id: other, username: other, email: `other-${tag}@example.invalid` },
+    });
+    await copy('kept', seller);
+    await copy('starred', seller, true);
+    await copy('gone', other);
+    await copy('again', seller);
+    const unsold = async (name: string, copyName: string, daysAgo: number, active = false) => {
+      const at = new Date(Date.now() - daysAgo * 86_400_000);
+      await prisma.auction.create({
+        data: {
+          id: id(name),
+          cardId: id('card-cheap'),
+          userCardId: id(`copy-${copyName}`),
+          sellerId: seller,
+          startingBid: 50,
+          status: active ? 'ACTIVE' : 'EXPIRED',
+          createdAt: at,
+          updatedAt: at,
+          expiresAt: new Date(at.getTime() + 60_000),
+        },
+      });
+    };
+    await unsold('first-try', 'kept', 9);
+    await unsold('second-try', 'kept', 2);
+    await unsold('star', 'starred', 1);
+    await unsold('sold-since', 'gone', 1);
+    await unsold('before', 'again', 3);
+    await unsold('running', 'again', 0, true);
+    await unsold('long-ago', 'kept', 40);
+    try {
+      expect(await read({ unsold: true })).toBe('second-try');
+    } finally {
+      await prisma.auction.deleteMany({
+        where: { userCardId: { startsWith: 'copy-', endsWith: tag } },
+      });
+      await prisma.userCard.deleteMany({ where: { id: { endsWith: tag } } });
+      await prisma.user.delete({ where: { id: other } });
+    }
   });
 });

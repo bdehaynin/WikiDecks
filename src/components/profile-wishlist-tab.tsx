@@ -26,10 +26,12 @@ import {
   type WishlistCardView,
 } from '@/lib/api-client';
 
+import { cardNeighbours } from '@/lib/card-neighbours';
+import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
-
 import { sentOfferNotice } from '@/lib/trades';
 
+import { CardDetailsModal } from './cards/card-details-modal';
 import { usePlayer } from './player-provider';
 import { useToast } from './toast-provider';
 import { TradeProposalModal } from './trade-proposal-modal';
@@ -52,8 +54,10 @@ export function ProfileWishlistTab({
   tradeWith?: string | null;
 }) {
   const { notify } = useToast();
-  const { refresh: refreshPlayer } = usePlayer();
+  const { refresh: refreshPlayer, isPro } = usePlayer();
   const [trading, setTrading] = useState(false);
+  const [details, setDetails] = useState<DisplayCard | null>(null);
+  const [unwished, setUnwished] = useState(false);
   const [cards, setCards] = useState<WishlistCardView[]>([]);
   const [username, setUsername] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -202,7 +206,12 @@ export function ProfileWishlistTab({
                 {row.displayTitle}
               </a>
             ) : (
-              <WikiCard card={toDisplayCardFromWishlist(row)} size="md" gridDensity="medium" />
+              <WikiCard
+                card={toDisplayCardFromWishlist(row)}
+                size="md"
+                gridDensity="medium"
+                onSelect={setDetails}
+              />
             )}
             {isSelf ? (
               <button
@@ -231,6 +240,28 @@ export function ProfileWishlistTab({
             Show more ({total - cards.length} left)
           </button>
         </div>
+      ) : null}
+      {details ? (
+        <CardDetailsModal
+          card={details}
+          owner={null}
+          isPro={isPro}
+          portal
+          onClose={() => {
+            setDetails(null);
+            if (unwished) void load();
+            setUnwished(false);
+          }}
+          onChanged={() => undefined}
+          onWishlistChange={(wished) => {
+            if (isSelf && !wished) setUnwished(true);
+          }}
+          neighbours={cardNeighbours(
+            cards.filter((row) => row.playable !== false).map(toDisplayCardFromWishlist),
+            (card) => card.wikiTitle === details.wikiTitle,
+            setDetails,
+          )}
+        />
       ) : null}
       {trading && tradeWith !== null
         ? createPortal(

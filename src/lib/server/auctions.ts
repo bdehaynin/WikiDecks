@@ -19,7 +19,7 @@ import { formatWikicoins } from '@/lib/format';
 import { pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 import { afterResponse } from '@/lib/server/after-response';
 import { emailAuctionNotice, soldEmail } from '@/lib/server/email-notices';
-import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { auctionLotPath, soldNoticeParts } from '@/lib/sale-notice';
 import { wishlistAlertLimiter } from './shared-rate-limit';
 import { prisma } from '@/lib/prisma';
 import { linkWishlistCards } from '@/lib/server/wishlist-links';
@@ -214,7 +214,7 @@ export async function notifyWishlisters(auctionId: string): Promise<number> {
         sendWebPush(wanter.userId, {
           title: `${title} is up for auction`,
           body: price,
-          url: auctionSearchPath(title),
+          url: auctionLotPath(auctionId),
           tag: `wishlist:${auctionId}`,
         }),
       ),

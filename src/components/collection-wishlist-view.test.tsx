@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
   listWishlist: vi.fn(),
   unwantWishlistBulk: vi.fn(),
   notify: vi.fn(),
+  address: '',
 }));
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.address) }));
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { id: 'u-me' } }, status: 'authenticated' }),
@@ -54,6 +57,14 @@ afterEach(() => {
 });
 
 describe('CollectionWishlistView', () => {
+  it('starts with the cards friends have when the address asks for them', async () => {
+    mocks.address = 'show=friends';
+    render(<CollectionWishlistView />);
+    mocks.address = '';
+    await screen.findByText('Ada Lovelace');
+    expect(mocks.listWishlist.mock.calls[0]?.[1]).toMatchObject({ friendsHave: true });
+  });
+
   it('leads to the lots of wished cards when some are at auction', async () => {
     const answer = { user: { id: 'u-me', username: 'Me' }, cards: [row('Ada Lovelace')], total: 1 };
     mocks.listWishlist.mockResolvedValue({ ...answer, lots: 2 });
@@ -65,6 +76,27 @@ describe('CollectionWishlistView', () => {
     render(<CollectionWishlistView />);
     await screen.findByText('Ada Lovelace');
     expect(screen.queryByRole('link', { name: /at auction/ })).toBeNull();
+  });
+
+  it('keeps the cards friends have, and shows all again', async () => {
+    mocks.listWishlist.mockResolvedValue({
+      user: { id: 'u-me', username: 'Me' },
+      cards: [row('Ada Lovelace')],
+      total: 1,
+      friendsHave: 1,
+    });
+    render(<CollectionWishlistView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Friends have 1' }));
+    await waitFor(() =>
+      expect(mocks.listWishlist).toHaveBeenLastCalledWith(
+        'u-me',
+        expect.objectContaining({ friendsHave: true }),
+      ),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Friends have 1', pressed: true }));
+    await waitFor(() =>
+      expect(mocks.listWishlist.mock.lastCall![1]).not.toHaveProperty('friendsHave'),
+    );
   });
 
   it('draws a wish that is not a card yet as a readable tile that opens Wikipedia', async () => {

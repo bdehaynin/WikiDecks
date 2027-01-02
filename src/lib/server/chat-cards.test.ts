@@ -37,4 +37,14 @@ describe('withChatCards', () => {
     expect(shown.map((message) => message.card?.displayTitle)).toEqual(['Cat', 'Cat', undefined]);
     expect(shown[2]).toEqual(gone);
   });
+
+  it('shows the card of a Wikipedia article a message links to', async () => {
+    findMany.mockResolvedValue([row(A)]);
+    const wiki = 'https://en.wikipedia.org/wiki/';
+    const shown = await withChatCards([say(`look ${wiki}Cat.`), say(`${wiki}Dog`)], 'h');
+    expect(findMany.mock.calls[0]![0].where.OR[1]).toEqual({
+      wikiTitle: { in: ['Cat.', 'Cat', 'Dog'] },
+    });
+    expect(shown.map((message) => message.card?.id)).toEqual([A, undefined]);
+  });
 });

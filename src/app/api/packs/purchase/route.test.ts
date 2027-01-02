@@ -20,6 +20,7 @@ import { getPackDrawPool } from '@/lib/server/cards';
 import { prisma } from '@/lib/prisma';
 import { POST } from './route';
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({

@@ -41,7 +41,7 @@ import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
 import { canViewProfile } from '@/lib/server/profile-access';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
-import { cardsFriendsWant, friendsWantCount } from '@/lib/server/friends-want';
+import { cardsFriendsWant, friendsWantCount, wishedAmong } from '@/lib/server/friends-want';
 import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
@@ -161,6 +161,9 @@ export async function GET(request: Request) {
     // A wish stays listed once its card is in hand.
     cardFilter.owners = { none: { userId: wishedBy } };
   }
+  // A trade being built: which of the cards the other player wishes for.
+  const tradeWith = searchParams.get('tradeWith')?.trim() ?? '';
+  const marksSeen = tradeWith !== '' && (await canViewProfile(tradeWith, userId));
   const wanted =
     limitParam !== 0 && searchParams.get('friendsWant') === '1'
       ? await cardsFriendsWant(userId)
@@ -330,9 +333,16 @@ export async function GET(request: Request) {
       prisma,
       rows.map((r) => r.id),
     );
+    const wantedIds = marksSeen
+      ? await wishedAmong(
+          tradeWith,
+          rows.map((row) => row.cardId),
+        )
+      : undefined;
     const stats = searchParams.get('stats') === '1' ? await collectionStats(userId) : undefined;
     return NextResponse.json({
       ...(stats ? { stats } : {}),
+      ...(wantedIds ? { wantedIds } : {}),
       cards: rows.map((row) => {
         const card = row.card;
         const art = resolveCardImage({

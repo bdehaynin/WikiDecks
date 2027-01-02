@@ -27,12 +27,15 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import {
   Bell,
   BellOff,
+  ChevronLeft,
+  ChevronRight,
   Gavel,
   Heart,
   ArrowLeftRight,
@@ -64,6 +67,7 @@ import {
   setCardTags,
   getCardTags,
   type AuctionBidView,
+  type FriendWithCard,
   type PriceHistory,
 } from '@/lib/api-client';
 import { NEWEST_BIDS_SENT } from '@/lib/auctions/live';
@@ -81,6 +85,7 @@ import {
   WISHLIST_STORAGE_KEY,
   type WishlistEntry,
 } from '@/lib/card-details';
+import type { CardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 import { RARITY_CHIP } from '@/lib/rarity-styles';
 import { cardSummary } from '@/lib/card-summary';
@@ -108,6 +113,10 @@ import { useDialogControls } from '../use-dialog-controls';
 import { DELETED_PROFILE_HREF, profileHref } from '../rank-row';
 import { UserAvatar } from '../user-avatar';
 import { LinkedCardsSection } from './linked-cards';
+
+const FriendsHave = dynamic(() => import('./friends-have').then((module) => module.FriendsHave), {
+  loading: () => null,
+});
 
 /** Lead-text fetch: tries in total, and the first retry delay (doubles each time). */
 const SUMMARY_ATTEMPTS = 4;
@@ -165,6 +174,7 @@ export function CardDetailsModal({
   onTrade,
   onAnother,
   loadingAnother = false,
+  neighbours,
 }: {
   card: DisplayCard;
   /** Null when the viewer does not own this copy (catalogue, others' listings). */
@@ -194,6 +204,8 @@ export function CardDetailsModal({
   /** A random card: shows another one in this same window. */
   onAnother?: () => void;
   loadingAnother?: boolean;
+  /** The cards on each side in the list behind: arrows and arrow keys open them in this window. */
+  neighbours?: CardNeighbours;
 }) {
   const { data: session, status: sessionStatus } = useSession();
   // A copy sold since (a past sale opens this window too) has no star, tags or actions left.
@@ -233,13 +245,21 @@ export function CardDetailsModal({
   const [newTagColor, setNewTagColor] = useState<string | null>(null);
   const viewerId = session?.user?.id;
   const [ownedCount, setOwnedCount] = useState<number | null>(null);
+  const [friendsWithIt, setFriendsWithIt] = useState<FriendWithCard[]>([]);
+  /** The friends who wish for a card the player has. */
+  const [friendsWanting, setFriendsWanting] = useState<FriendWithCard[]>([]);
   useEffect(() => {
     let cancelled = false;
     setOwnedCount(null);
+    setFriendsWithIt([]);
+    setFriendsWanting([]);
     if (!viewerId) return;
     void getOwnedCardCount(card.id)
       .then((result) => {
-        if (!cancelled) setOwnedCount(result.count);
+        if (cancelled) return;
+        setOwnedCount(result.count);
+        setFriendsWithIt(result.friends ?? []);
+        setFriendsWanting(result.wanting ?? []);
       })
       .catch(() => {});
     return () => {
@@ -247,6 +267,8 @@ export function CardDetailsModal({
     };
   }, [card.id, viewerId]);
   const [tags, setTags] = useState<string[]>(owner?.tags ?? []);
+  const shownCopy = useRef(tagCopyId);
+  shownCopy.current = tagCopyId;
   const [newTag, setNewTag] = useState('');
   const [tagPending, setTagPending] = useState(false);
   const [tagError, setTagError] = useState<string | null>(null);
@@ -405,6 +427,29 @@ export function CardDetailsModal({
   const panel = useRef<HTMLDivElement>(null);
   useDialogControls(panel, onClose);
 
+  // Not while this card is being sold or discarded: the answer belongs to it.
+  const browse = useRef<CardNeighbours | undefined>(undefined);
+  browse.current = listingCard || confirmingDust || isDusting ? undefined : neighbours;
+  const browsable = neighbours !== undefined;
+  useEffect(() => {
+    if (!browsable) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      // These use the arrows themselves.
+      const field = event.target instanceof Element ? event.target : null;
+      if (field?.closest('input, textarea, select, [role="tablist"], [role="slider"]')) return;
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== panel.current) return;
+      const open = event.key === 'ArrowLeft' ? browse.current?.previous : browse.current?.next;
+      if (!open) return;
+      event.preventDefault();
+      open();
+    };
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [browsable]);
+
   // Market data loads lazily on first tab open. Keep the result keyed to
   // the card so a reused modal never shows a previous card's prices.
   useEffect(() => {
@@ -442,6 +487,7 @@ export function CardDetailsModal({
     if (shownCard.current === card.id) return;
     shownCard.current = card.id;
     setFeedback(null);
+    setConfirmingDust(false);
     for (const box of [panel.current, detailsColumn.current?.firstElementChild])
       box?.scrollTo?.({ top: 0 });
   }, [card.id]);
@@ -601,8 +647,11 @@ export function CardDetailsModal({
     setTagError(null);
     try {
       const saved = await setCardTags(tagCopyId, parsed.tags);
-      setTags(saved.tags);
-      setNewTag('');
+      // The arrows may have opened another card meanwhile.
+      if (shownCopy.current === tagCopyId) {
+        setTags(saved.tags);
+        setNewTag('');
+      }
       onChanged();
     } catch (cause) {
       setTagError(errorMessage(cause, 'Could not save your tags.'));
@@ -652,6 +701,12 @@ export function CardDetailsModal({
         onClick={onClose}
         role="presentation"
       >
+        {neighbours ? (
+          <div aria-hidden className="max-md:hidden">
+            <BrowseButton side="previous" open={neighbours.previous} />
+            <BrowseButton side="next" open={neighbours.next} />
+          </div>
+        ) : null}
         <div
           ref={panel}
           tabIndex={-1}
@@ -664,7 +719,7 @@ export function CardDetailsModal({
         >
           {/* Stays in the corner while a phone scrolls the window. It spans
               both rows because a sticky grid item only travels in its own. */}
-          <div className="pointer-events-none sticky top-0 z-40 col-start-1 row-span-2 row-start-1 h-0 self-start text-right md:absolute md:right-5 md:top-5 md:col-auto md:row-auto">
+          <div className="pointer-events-none sticky top-0 z-40 col-start-1 row-span-2 row-start-1 flex h-0 flex-row-reverse items-start justify-between self-start md:absolute md:right-5 md:top-5 md:col-auto md:row-auto">
             <button
               type="button"
               onClick={onClose}
@@ -673,6 +728,14 @@ export function CardDetailsModal({
             >
               <X className="h-4 w-4" aria-hidden />
             </button>
+            {/* In the other corner on a phone. Wider screens have them beside the window, so
+                there these only show to a keyboard. */}
+            {neighbours ? (
+              <div className="pointer-events-auto flex h-fit gap-2 md:sr-only md:focus-within:not-sr-only">
+                <BrowseButton side="previous" open={neighbours.previous} corner />
+                <BrowseButton side="next" open={neighbours.next} corner />
+              </div>
+            ) : null}
           </div>
           {/* -------------------------------------------------- Left: preview */}
           {/* Centred both ways in its column. On desktop the card is capped
@@ -722,8 +785,9 @@ export function CardDetailsModal({
                       title={card.displayTitle}
                       isFavorite={favorite}
                       variant="pill"
+                      key={tagCopyId}
                       onChanged={(value) => {
-                        setFavoriteState(value);
+                        if (shownCopy.current === tagCopyId) setFavoriteState(value);
                         onFavoriteChange?.(value);
                         onChanged();
                       }}
@@ -982,6 +1046,29 @@ export function CardDetailsModal({
                         </p>
                       ) : null}
                     </section>
+                  ) : null}
+                  {/* A friend's own card already has the offer at the foot of its window. */}
+                  {friendsWithIt.length > 0 && !packOpening && !onTrade ? (
+                    <FriendsHave
+                      card={card}
+                      friends={friendsWithIt}
+                      onTraded={() => {
+                        setFriendsWithIt([]);
+                        setOwnedCount((count) => (count ?? 0) + 1);
+                        onChanged();
+                      }}
+                    />
+                  ) : null}
+                  {friendsWanting.length > 0 && !packOpening && !onTrade ? (
+                    <FriendsHave
+                      wanting
+                      card={card}
+                      friends={friendsWanting}
+                      onTraded={() => {
+                        onChanged();
+                        onClose();
+                      }}
+                    />
                   ) : null}
                   {/* A freshly acquired card should be listed, not wished for. */}
                   {packOpening ? (
@@ -1339,6 +1426,49 @@ export function AuctionBidHistory({
         </ul>
       )}
     </section>
+  );
+}
+
+/** An arrow to the next card of the list, or to the one before. */
+function BrowseButton({
+  side,
+  open,
+  corner = false,
+}: {
+  side: 'previous' | 'next';
+  /** Missing at the end of the list. */
+  open: (() => void) | undefined;
+  /** In the window's corner, instead of beside the window. */
+  corner?: boolean;
+}) {
+  const Icon = side === 'previous' ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        open?.();
+      }}
+      // Not disabled at the end: a keyboard would lose its place.
+      aria-disabled={open ? undefined : true}
+      aria-label={side === 'previous' ? 'Previous card' : 'Next card'}
+      tabIndex={corner ? undefined : -1}
+      className={cn(
+        'rounded-full bg-[var(--panel-solid)] text-ink-secondary ring-1 ring-surface-border transition-colors [box-shadow:var(--shadow-raised)]',
+        open ? 'hover:text-ink-body' : 'cursor-default opacity-40',
+        corner
+          ? 'tap-area relative p-2'
+          : // Half on the edge of a tablet's window, beside it on a wider screen.
+            cn(
+              'fixed top-1/2 z-10 -translate-y-1/2 p-2 lg:p-2.5',
+              side === 'previous'
+                ? 'left-0.5 lg:left-[max(0.75rem,calc(50%-32rem))]'
+                : 'right-0.5 lg:right-[max(0.75rem,calc(50%-32rem))]',
+            ),
+      )}
+    >
+      <Icon className={corner ? 'h-4 w-4' : 'h-4 w-4 lg:h-5 lg:w-5'} aria-hidden />
+    </button>
   );
 }
 

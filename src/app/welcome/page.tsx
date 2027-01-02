@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 
 import { LandingPage } from '@/components/landing-page';
 import { inviteTitle } from '@/lib/auth-entry';
-import { inviterName } from '@/lib/server/inviter';
+import { APP_NAME } from '@/lib/brand';
+import { cardAtAuction, inviterName } from '@/lib/server/inviter';
 
 import { metadata as home } from '../page';
 
@@ -24,13 +25,25 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { callbackUrl } = await searchParams;
   const invitation = typeof callbackUrl === 'string' ? callbackUrl : null;
-  const title = inviteTitle(invitation, await inviter(invitation));
+  const invited = inviteTitle(invitation, await inviter(invitation));
+  const onSale = await cardAtAuction(invitation);
+  const title = invited ?? (onSale && `${onSale.displayTitle} is up for auction on WikiDecks`);
   if (!title) return home;
   return {
     title: { absolute: title },
     description:
       'Collect, trade and battle with cards made from Wikipedia articles. Free, and you start with 10 packs.',
     robots: { index: false, follow: true },
+    // The card itself, drawn for its own page.
+    ...(onSale
+      ? {
+          openGraph: {
+            type: 'website',
+            siteName: APP_NAME,
+            images: [{ url: `/card/${onSale.id}/opengraph-image`, width: 1200, height: 630 }],
+          },
+        }
+      : {}),
   };
 }
 

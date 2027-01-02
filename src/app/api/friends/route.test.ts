@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   currentUser: vi.fn(),
   friendsOf: vi.fn(),
   findMany: vi.fn(),
+  known: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mocks.currentUser }));
@@ -13,6 +14,7 @@ vi.mock('@/lib/server/social', () => ({
   friendUserSelect: {},
   FRIEND_LIST_PAGE_SIZE: 50,
 }));
+vi.mock('@/lib/server/friends-of-friends', () => ({ friendsOfFriends: mocks.known }));
 vi.mock('@/lib/avatar', () => ({ toAvatarCardView: () => null }));
 
 import { GET } from './route';
@@ -31,6 +33,7 @@ beforeEach(() => {
   mocks.currentUser.mockResolvedValue('self');
   mocks.friendsOf.mockResolvedValue({ friends: [], nextCursor: null });
   mocks.findMany.mockResolvedValue([]);
+  mocks.known.mockResolvedValue([]);
 });
 
 describe('GET /api/friends', () => {
@@ -70,6 +73,22 @@ describe('GET /api/friends', () => {
       2,
       expect.objectContaining({ cursor: { id: 'out-page-1' }, skip: 1, take: 51 }),
     );
+  });
+
+  it('adds friends of friends to the first page only, and does without them on an error', async () => {
+    mocks.friendsOf.mockResolvedValue({ friends: [{ userId: 'ann' }], nextCursor: null });
+    mocks.known.mockResolvedValueOnce([{ userId: 'ben', through: ['Ann'] }]);
+    const url = 'https://wiki-decks.com/api/friends';
+    expect((await (await GET(new Request(url))).json()).known).toHaveLength(1);
+    expect(mocks.known).toHaveBeenCalledWith('self', ['ann']);
+    expect((await (await GET(new Request(`${url}?friendsCursor=f1`))).json()).known).toEqual([]);
+    expect(mocks.known).toHaveBeenCalledTimes(1);
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.known.mockRejectedValueOnce(new Error('down'));
+    const answer = await GET(new Request(url));
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ friends: [{ userId: 'ann' }], known: [] });
   });
 
   it('rejects oversized cursors before querying the database', async () => {

@@ -54,6 +54,11 @@ beforeEach(() => {
 describe('what a friend does reaches the other player', () => {
   it('names who sent a request, who accepted it and who challenges', async () => {
     await pushFriendRequest('anna', 'ben');
+    mocks.friendship.mockResolvedValueOnce({
+      createdAt: new Date('2027-01-01T10:00:00Z'),
+      updatedAt: new Date('2027-01-01T12:00:00Z'),
+      addressee: { username: 'Anna', createdAt: new Date('2026-12-01T10:00:00Z') },
+    });
     await pushFriendAccepted('anna', 'ben');
     await pushChallenge('anna', 'ben', 'battle-1');
     expect(mocks.push.mock.calls.map(([to, message]) => [to, message.title, message.url])).toEqual([

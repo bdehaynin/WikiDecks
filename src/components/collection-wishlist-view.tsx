@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   Check,
@@ -23,6 +24,7 @@ import {
   Loader2,
   Search,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -33,6 +35,7 @@ import {
   unwantWishlistBulk,
   type WishlistCardView,
 } from '@/lib/api-client';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -58,6 +61,13 @@ export function CollectionWishlistView() {
   const [cards, setCards] = useState<WishlistCardView[]>([]);
   const [total, setTotal] = useState(0);
   const [lots, setLots] = useState(0);
+  const [friendsHave, setFriendsHave] = useState(0);
+  // The bell leads here with the friends' cards already picked out.
+  const askedFriends = useSearchParams()?.get('show') === 'friends';
+  const [friendsOnly, setFriendsOnly] = useState(askedFriends);
+  useEffect(() => {
+    if (askedFriends) setFriendsOnly(true);
+  }, [askedFriends]);
   const [pageIndex, setPageIndex] = useState(0);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
@@ -68,7 +78,8 @@ export function CollectionWishlistView() {
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [details, setDetails] = useState<DisplayCard | null>(null);
-  const [unwished, setUnwished] = useState(false);
+  /** The list behind the card window is out of date. */
+  const [stale, setStale] = useState(false);
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -82,6 +93,7 @@ export function CollectionWishlistView() {
           limit: PAGE_SIZE,
           offset: page * PAGE_SIZE,
           q: debouncedSearch,
+          ...(friendsOnly ? { friendsHave: true } : {}),
         });
         if (id !== requestId.current) return;
         // Removing the last rows of a later page leaves it empty: step back.
@@ -92,6 +104,7 @@ export function CollectionWishlistView() {
         setCards(result.cards);
         setTotal(result.total);
         setLots(result.lots ?? 0);
+        setFriendsHave(result.friendsHave ?? 0);
         setPageIndex(page);
         setSelected(new Set());
       } catch (cause) {
@@ -101,7 +114,7 @@ export function CollectionWishlistView() {
         if (id === requestId.current) setIsLoading(false);
       }
     },
-    [userId, debouncedSearch],
+    [userId, debouncedSearch, friendsOnly],
   );
 
   useEffect(() => {
@@ -176,7 +189,7 @@ export function CollectionWishlistView() {
 
   return (
     <div className="space-y-4">
-      {total > 0 || debouncedSearch || selecting ? (
+      {total > 0 || debouncedSearch || selecting || friendsOnly ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* The empty box below already says it. */}
           {total > 0 || debouncedSearch ? (
@@ -186,8 +199,22 @@ export function CollectionWishlistView() {
               see your profile sees your wishlist.
             </p>
           ) : null}
-          {total > 0 || selecting ? (
+          {total > 0 || selecting || friendsOnly ? (
             <div className="flex flex-wrap gap-2">
+              {(friendsHave > 0 || friendsOnly) && !selecting ? (
+                <button
+                  type="button"
+                  onClick={() => setFriendsOnly((active) => !active)}
+                  aria-pressed={friendsOnly}
+                  className={cn(
+                    'btn-ghost min-h-9 px-2.5 text-xs sm:text-sm',
+                    friendsOnly && 'border-emerald-400/40 text-emerald-700 dark:text-emerald-300',
+                  )}
+                >
+                  <Users className="h-4 w-4" aria-hidden />
+                  Friends have {formatNumber(friendsHave)}
+                </button>
+              ) : null}
               {lots > 0 && !selecting ? (
                 <Link
                   href="/auctions?show=wished"
@@ -219,7 +246,7 @@ export function CollectionWishlistView() {
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                disabled={busy || debouncedSearch !== '' || total === 0}
+                disabled={busy || debouncedSearch !== '' || friendsOnly || total === 0}
                 aria-label="Clear wishlist"
                 title={debouncedSearch ? 'Clear the search to empty the whole wishlist' : undefined}
                 className="btn-ghost min-h-9 px-2.5 text-xs text-red-700 dark:text-red-300 sm:text-sm"
@@ -233,7 +260,7 @@ export function CollectionWishlistView() {
         </div>
       ) : null}
 
-      {total > 0 || search || debouncedSearch ? (
+      {total > 0 || search || debouncedSearch || friendsOnly ? (
         <div className="panel p-4">
           <label htmlFor="wishlist-search" className="sr-only">
             Search
@@ -267,11 +294,13 @@ export function CollectionWishlistView() {
       {cards.length === 0 ? (
         <EmptyState
           icon={<Heart className="h-9 w-9 text-ink-muted" aria-hidden />}
-          title={debouncedSearch ? 'No wanted card matches' : 'Your wishlist is empty'}
+          title={
+            debouncedSearch || friendsOnly ? 'No wanted card matches' : 'Your wishlist is empty'
+          }
           description={
             debouncedSearch ? (
               'Try another search.'
-            ) : (
+            ) : friendsOnly ? null : (
               <>
                 Wishlist cards from the{' '}
                 <Link href="/catalog" className="text-ink-accent hover:underline">
@@ -444,11 +473,18 @@ export function CollectionWishlistView() {
           isPro={isPro}
           onClose={() => {
             setDetails(null);
-            if (unwished) void load(pageIndex);
-            setUnwished(false);
+            if (stale) void load(pageIndex);
+            setStale(false);
           }}
-          onChanged={() => undefined}
-          onWishlistChange={(wished) => setUnwished(!wished)}
+          onChanged={() => setStale(true)}
+          onWishlistChange={(wished) => {
+            if (!wished) setStale(true);
+          }}
+          neighbours={cardNeighbours(
+            cards.filter((row) => row.playable !== false).map(toDisplayCardFromWishlist),
+            (card) => card.wikiTitle === details.wikiTitle,
+            setDetails,
+          )}
         />
       ) : null}
     </div>

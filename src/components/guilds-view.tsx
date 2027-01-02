@@ -18,7 +18,8 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Loader2, LogIn, Plus, Search, Send, Users, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Loader2, LogIn, Plus, Search, Send, UserCheck, Users, X } from 'lucide-react';
 
 import {
   answerLost,
@@ -43,12 +44,14 @@ import { useVisiblePolling } from '@/lib/use-visible-polling';
 
 import { chatReadMs } from '@/lib/chat-pace';
 import { serverNow } from '@/lib/server-clock';
+import { namesInShort } from '@/lib/social';
 import { isComposing } from '@/lib/typing';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 import { EmptyState } from './empty-state';
-import { messageShows, messageText, ShowCardButton } from './chat-card';
+import { messageShows, messageText, MessageWords, ShowCardButton } from './chat-card';
 import { ChatDay } from './chat-day';
+import { FirstSteps } from './first-steps-list';
 import { LoadError } from './load-error';
 import { NewMessagesButton } from './new-messages-button';
 import { ReportButton } from './report-dialog';
@@ -59,6 +62,10 @@ import { useToast } from './toast-provider';
 import { UserAvatar } from './user-avatar';
 import { useDialogControls } from './use-dialog-controls';
 import { useStayAtEnd } from './use-stay-at-end';
+
+const GuildWindow = dynamic(() => import('./guild-window').then((m) => m.GuildWindow), {
+  loading: () => null,
+});
 
 const CHAT_POLL_MS = 5_000;
 
@@ -81,8 +88,12 @@ export function GuildsView() {
   const debouncedSearch = useDebouncedValue(search);
   const [showCreate, setShowCreate] = useState(false);
   const [returnUrl, setReturnUrl] = useState('/guilds');
+  /** Here through a guild's invite link, which joining takes out of the address. */
+  const [invited, setInvited] = useState(false);
   useEffect(() => {
-    setReturnUrl(`/guilds${window.location.search}`);
+    const { search } = window.location;
+    setReturnUrl(`/guilds${search}`);
+    setInvited(new URLSearchParams(search).has('invite'));
   }, []);
 
   const isSignedIn = Boolean(session?.user);
@@ -160,6 +171,8 @@ export function GuildsView() {
 
   return (
     <div className="space-y-6">
+      {/* A new player's way to their own first pack. */}
+      {invited ? <FirstSteps page="invite" /> : null}
       {error && loaded ? (
         <p
           role="alert"
@@ -230,6 +243,7 @@ function GuildBrowser({
   onJoined: () => void;
 }) {
   const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<GuildListEntry | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const { notify } = useToast();
 
@@ -248,6 +262,29 @@ function GuildBrowser({
       setJoiningId(null);
     }
   }
+
+  const joinButton = (guild: GuildListEntry) => (
+    <button
+      type="button"
+      onClick={() => void join(guild.id)}
+      disabled={joiningId !== null || guild.memberCount >= guild.maxMembers}
+      className={cn(
+        'w-full',
+        guild.memberCount >= guild.maxMembers ? 'btn-ghost opacity-60' : 'btn-primary',
+      )}
+    >
+      {joiningId === guild.id ? (
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+      ) : (
+        <Users className="h-4 w-4" aria-hidden />
+      )}
+      {joiningId === guild.id
+        ? 'Joining…'
+        : guild.memberCount >= guild.maxMembers
+          ? 'Guild full'
+          : 'Join guild'}
+    </button>
+  );
 
   return (
     <div className="space-y-4">
@@ -288,8 +325,14 @@ function GuildBrowser({
               <div className="flex items-start gap-3">
                 <GuildBadge name={guild.name} iconUrl={guild.iconUrl} />
                 <div className="min-w-0 flex-1">
-                  <h2 translate="no" className="truncate text-base font-semibold text-ink">
-                    {guild.name}
+                  <h2 translate="no" className="text-base font-semibold text-ink">
+                    <button
+                      type="button"
+                      onClick={() => setOpened(guild)}
+                      className="tap-area relative block max-w-full truncate hover:underline"
+                    >
+                      {guild.name}
+                    </button>
                   </h2>
                   {guild.isHouse ? (
                     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
@@ -311,6 +354,15 @@ function GuildBrowser({
                   />
                 )}
               </div>
+              {guild.friends?.length ? (
+                <p className="flex items-center gap-1.5 text-sm font-medium text-ink-accent">
+                  <UserCheck className="h-4 w-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 truncate">
+                    With your {guild.friends.length === 1 ? 'friend' : 'friends'}{' '}
+                    <span translate="no">{namesInShort(guild.friends)}</span>
+                  </span>
+                </p>
+              ) : null}
               {guild.description ? (
                 <p className="line-clamp-2 text-sm text-ink-muted">{guild.description}</p>
               ) : null}
@@ -318,7 +370,14 @@ function GuildBrowser({
                 <div>
                   <dt className="sr-only">Members</dt>
                   <dd>
-                    <MemberCount guild={guild} />
+                    {/* The same window as the name: on a phone a colour says it can be pressed. */}
+                    <button
+                      type="button"
+                      onClick={() => setOpened(guild)}
+                      className="tap-area relative text-ink-accent hover:underline"
+                    >
+                      <MemberCount guild={guild} />
+                    </button>
                   </dd>
                 </div>
                 <div>
@@ -337,26 +396,7 @@ function GuildBrowser({
                   </dd>
                 </div>
               </dl>
-              <button
-                type="button"
-                onClick={() => void join(guild.id)}
-                disabled={joiningId !== null || guild.memberCount >= guild.maxMembers}
-                className={cn(
-                  'w-full',
-                  guild.memberCount >= guild.maxMembers ? 'btn-ghost opacity-60' : 'btn-primary',
-                )}
-              >
-                {joiningId === guild.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Users className="h-4 w-4" aria-hidden />
-                )}
-                {joiningId === guild.id
-                  ? 'Joining…'
-                  : guild.memberCount >= guild.maxMembers
-                    ? 'Guild full'
-                    : 'Join guild'}
-              </button>
+              {joinButton(guild)}
             </li>
           ))}
         </ul>
@@ -377,6 +417,14 @@ function GuildBrowser({
           }
         />
       )}
+      {opened ? (
+        <GuildWindow
+          id={opened.id}
+          name={opened.name}
+          onClose={() => setOpened(null)}
+          action={joinButton(opened)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -393,14 +441,14 @@ function MemberCount({ guild }: { guild: GuildListEntry }) {
   if (players === 0 && runByGame > 0) {
     return (
       <>
-        <span className="font-semibold tabular-nums text-ink-body">{formatNumber(runByGame)}</span>{' '}
-        bot {runByGame === 1 ? 'member' : 'members'}
+        <span className="font-semibold tabular-nums">{formatNumber(runByGame)}</span> bot{' '}
+        {runByGame === 1 ? 'member' : 'members'}
       </>
     );
   }
   return (
     <>
-      <span className="font-semibold tabular-nums text-ink-body">{formatNumber(players)}</span>{' '}
+      <span className="font-semibold tabular-nums">{formatNumber(players)}</span>{' '}
       {players === 1 ? 'player' : 'players'}
       {runByGame > 0 ? ` + ${formatNumber(runByGame)} ${runByGame === 1 ? 'bot' : 'bots'}` : ''}
     </>
@@ -607,7 +655,9 @@ const GuildMessages = memo(function GuildMessages({
             {formatClock(message.createdAt)}
           </span>
           {messageText(message) ? (
-            <p className="whitespace-pre-wrap break-words text-ink-body">{messageText(message)}</p>
+            <p className="whitespace-pre-wrap break-words text-ink-body">
+              <MessageWords message={message} />
+            </p>
           ) : null}
           {messageShows(message) ? <div className="mt-1">{messageShows(message)}</div> : null}
         </div>

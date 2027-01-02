@@ -9,11 +9,12 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { GalleryHorizontalEnd, Swords } from 'lucide-react';
+import { Gavel, GalleryHorizontalEnd, Swords, type LucideIcon } from 'lucide-react';
 
 import { catalogCardHref } from '@/lib/catalog-url-state';
-import { partyInviteIn, textBesideCard, type ChatCard } from '@/lib/chat-card';
+import { lotIn, partyInviteIn, siteLinksIn, textBesideCard, type ChatCard } from '@/lib/chat-card';
 import { cn } from '@/lib/cn';
+import { auctionLotPath } from '@/lib/sale-notice';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
 import { buildCardShareUrl, isShareableCardId } from '@/lib/share';
@@ -71,39 +72,85 @@ export function ChatCardTile({ card, className }: { card: ChatCard; className?: 
   );
 }
 
-/** An invitation to a group battle; once the game is over, the same page shows its ranking. */
-function PartyInviteTile({ code }: { code: string }) {
+/** A place on the site a message leads to. */
+function PlaceTile({
+  href,
+  icon: Icon,
+  title,
+  action,
+}: {
+  href: string;
+  icon: LucideIcon;
+  title: string;
+  action: string;
+}) {
   return (
     <Link
       prefetch={false}
-      href={`/battle/group/${code}`}
+      href={href}
       className="flex w-56 max-w-full items-center gap-3 rounded-xl border border-surface-border bg-surface-raised p-3 text-left transition-colors hover:border-blue-500"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-300">
-        <Swords className="h-5 w-5" aria-hidden />
+        <Icon className="h-5 w-5" aria-hidden />
       </span>
       <span className="min-w-0">
-        <span className="block text-sm font-semibold text-ink">Group battle</span>
-        <span className="block text-xs text-blue-700 dark:text-blue-300">Open {code}</span>
+        <span className="block text-sm font-semibold text-ink">{title}</span>
+        <span className="block text-xs text-blue-700 dark:text-blue-300">{action}</span>
       </span>
     </Link>
   );
 }
 
-const inviteIn = ({ content, card }: { content: string; card?: ChatCard }) =>
+type Message = { content: string; card?: ChatCard };
+
+const inviteIn = ({ content, card }: Message) =>
   card ? null : partyInviteIn(content, window.location.host);
 
+const auctionIn = ({ content, card }: Message) =>
+  card ? null : lotIn(content, window.location.host);
+
 /** A message's words without the address of what it shows. */
-export function messageText(message: { content: string; card?: ChatCard }): string {
+export function messageText(message: Message): string {
   if (message.card) return textBesideCard(message.content, message.card.id);
-  return inviteIn(message)?.text ?? message.content;
+  return (inviteIn(message) ?? auctionIn(message))?.text ?? message.content;
 }
 
-/** The card or the group battle a message shows, or null. */
-export function messageShows(message: { content: string; card?: ChatCard }) {
+/** Those words on screen, with the addresses of this site as links. */
+export function MessageWords({ message }: { message: Message }) {
+  return siteLinksIn(messageText(message), window.location.host).map(({ text, path }, index) =>
+    path ? (
+      <Link key={index} prefetch={false} href={path} className="break-all underline">
+        {text}
+      </Link>
+    ) : (
+      text
+    ),
+  );
+}
+
+/** The card, the group battle or the lot a message shows, or null. */
+export function messageShows(message: Message) {
   if (message.card) return <ChatCardTile card={message.card} />;
+  // Once a group battle is over, the same page shows its ranking.
   const invite = inviteIn(message);
-  return invite ? <PartyInviteTile code={invite.code} /> : null;
+  if (invite)
+    return (
+      <PlaceTile
+        href={`/battle/group/${invite.code}`}
+        icon={Swords}
+        title="Group battle"
+        action={`Open ${invite.code}`}
+      />
+    );
+  const lot = auctionIn(message);
+  return lot ? (
+    <PlaceTile
+      href={auctionLotPath(lot.lotId)}
+      icon={Gavel}
+      title="Auction"
+      action="See the bids"
+    />
+  ) : null;
 }
 
 /** Picks one of the player's cards and sends it. `onShow` gets the message to send. */

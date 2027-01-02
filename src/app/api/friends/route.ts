@@ -4,8 +4,8 @@
  * `GET /api/friends` - the caller's social graph in three buckets.
  *
  * `friends` (mutual, with online status), `incoming` (awaiting their
- * answer), `outgoing` (awaiting the other side). Usernames resolve inline;
- * no second round-trip needed.
+ * answer), `outgoing` (awaiting the other side), and on the first page `known`: friends of
+ * friends. Usernames resolve inline; no second round-trip needed.
  */
 
 import { NextResponse } from 'next/server';
@@ -13,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 import { friendInviteCode } from '@/lib/server/friend-invite';
+import { friendsOfFriends } from '@/lib/server/friends-of-friends';
 import { friendsOf, friendUserSelect, FRIEND_LIST_PAGE_SIZE } from '@/lib/server/social';
 import { withRelated } from '@/lib/server/with-related';
 import { toAvatarCardView } from '@/lib/avatar';
@@ -30,6 +31,19 @@ function pageCursor(searchParams: URLSearchParams, kind: FriendListKind): string
 
 function nextCursor<T extends { id: string }>(rows: T[]): string | null {
   return rows.length > FRIEND_LIST_PAGE_SIZE ? (rows[FRIEND_LIST_PAGE_SIZE - 1]?.id ?? null) : null;
+}
+
+/** The list of friends matters more: it is shown even when this fails. */
+async function knownThrough(userId: string, friends: Array<{ userId: string }>) {
+  try {
+    return await friendsOfFriends(
+      userId,
+      friends.map((friend) => friend.userId),
+    );
+  } catch (error) {
+    console.error('[friends] friends of friends failed:', error);
+    return [];
+  }
 }
 
 export async function GET(request: Request) {
@@ -66,6 +80,7 @@ export async function GET(request: Request) {
     ]);
     const incoming = incomingRows.slice(0, FRIEND_LIST_PAGE_SIZE);
     const outgoing = outgoingRows.slice(0, FRIEND_LIST_PAGE_SIZE);
+    const firstPage = !friendsCursor && !incomingCursor && !outgoingCursor;
 
     return NextResponse.json({
       inviteCode: friendInviteCode(userId),
@@ -86,6 +101,7 @@ export async function GET(request: Request) {
         avatarCard: toAvatarCardView(row.addressee),
         createdAt: row.createdAt.toISOString(),
       })),
+      known: firstPage ? await knownThrough(userId, friendsPage.friends) : [],
       nextCursors: {
         friends: friendsPage.nextCursor,
         incoming: nextCursor(incomingRows),

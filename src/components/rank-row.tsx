@@ -63,6 +63,7 @@ export function RankRow({
   medal = false,
   name,
   href,
+  onOpen,
   avatar,
   detail,
   extra,
@@ -77,6 +78,8 @@ export function RankRow({
   name: string;
   /** Where the name leads, usually the player's profile. */
   href?: string;
+  /** What the name opens when it has no page of its own (a guild). */
+  onOpen?: () => void;
   /** Omit for rows without a picture (guilds). */
   avatar?: { src: string | null; avatarCard: AvatarCardView | null };
   /** Small grey line under the name. */
@@ -129,6 +132,15 @@ export function RankRow({
               >
                 {name}
               </Link>
+            ) : onOpen ? (
+              <button
+                type="button"
+                onClick={onOpen}
+                translate="no"
+                className="truncate hover:text-ink hover:underline max-xl:-my-2.5 max-xl:py-2.5"
+              >
+                {name}
+              </button>
             ) : (
               <span translate="no" className="truncate">
                 {name}

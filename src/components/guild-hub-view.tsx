@@ -1,8 +1,18 @@
 'use client';
 
 import { SECTION_TABS, sectionTab } from '@/components/section-tabs';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   ArrowUpDown,
@@ -13,6 +23,8 @@ import {
   LogOut,
   MessageCircle,
   Pencil,
+  QrCode,
+  Share2,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -55,6 +67,7 @@ import { GuildChestPanel } from './guild-chest-panel';
 import { HouseBadge } from './house-badge';
 import { ConfirmDialog } from './confirm-dialog';
 import { ModalShell } from './modal-shell';
+import { shareLink } from '@/lib/share';
 import { ReportDialog } from './report-dialog';
 import { BoardRules, RankRow } from './rank-row';
 import { RarityFilters } from './rarity-filters';
@@ -66,6 +79,8 @@ import {
   cardGridClassName,
   useCardGridSize,
 } from './card-grid-size';
+
+const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
 
 const CONTROL =
   'w-full rounded-lg border border-surface-border bg-surface-sunken px-3 py-2 text-sm text-ink';
@@ -82,6 +97,21 @@ function memberStats(m: MyGuild['roster'][number]): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** Brings the card requests into view for a player who comes from the notice about them. */
+function ShowRequests({
+  section,
+  ready,
+}: {
+  section: RefObject<HTMLElement | null>;
+  ready: boolean;
+}) {
+  const asked = useSearchParams()?.get('show') === 'requests';
+  useEffect(() => {
+    if (asked && ready) section.current?.scrollIntoView?.({ block: 'start' });
+  }, [asked, ready, section]);
+  return null;
 }
 
 /** A leader's action on a member, waiting for a yes in the WikiDecks dialog. */
@@ -389,10 +419,11 @@ export function GuildHubDashboard({
   const [otherInvite, setOtherInvite] = useState<string | null>(null);
   const [name, setName] = useState(guild.name);
   const [description, setDescription] = useState(guild.description ?? '');
-  const [copied, setCopied] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [asked, setAsked] = useState<string[]>([]);
   const { notify } = useToast();
   const leaving = useRef(false);
+  const requestsRef = useRef<HTMLElement>(null);
   const load = useCallback(async () => {
     try {
       const next = await getGuildHome();
@@ -511,6 +542,17 @@ export function GuildHubDashboard({
   const matchingFriends = inviteableFriends.filter((friend) =>
     friend.username.toLocaleLowerCase().includes(wantedFriend),
   );
+  const inviteUrl = () => `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}`;
+  async function shareInvite() {
+    const url = inviteUrl();
+    const outcome = await shareLink({
+      title: guild.name,
+      text: `Join my guild ${guild.name} on WikiDecks`,
+      url,
+    });
+    if (outcome === 'copied') notify('Invite link copied. Send it to a friend.', 'success');
+    if (outcome === 'failed') notify(`Could not copy it. Your invite link: ${url}`);
+  }
   const score = data?.board.entries.find((e) => e.guildId === guild.id);
   const reset = data ? Math.max(0, new Date(data.board.weekEnd).getTime() - serverNow()) : 0;
   const mine = (kind: string) => home?.mine.find((m) => m.kind === kind)?._sum.points ?? 0;
@@ -677,7 +719,14 @@ export function GuildHubDashboard({
               </p>
             ) : null}
           </section>
-          <section className="panel space-y-3 p-5" aria-label="Card requests">
+          <section
+            ref={requestsRef}
+            className="panel scroll-mt-20 space-y-3 p-5"
+            aria-label="Card requests"
+          >
+            <Suspense fallback={null}>
+              <ShowRequests section={requestsRef} ready={Boolean(home)} />
+            </Suspense>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-ink">Card requests</h3>
               {/* One request at a time: a second one takes the place of the first. */}
@@ -1093,21 +1142,21 @@ export function GuildHubDashboard({
             </p>
           ) : null}
           <div className="space-y-3">
-            <button
-              className="btn-primary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(
-                    `${window.location.origin}/guilds?invite=${encodeURIComponent(guild.id)}`,
-                  );
-                  setCopied(true);
-                } catch {
-                  setError('Couldn’t copy the invite link.');
-                }
-              }}
-            >
-              {copied ? 'Link copied' : 'Copy invite link'}
-            </button>
+            <div className="flex gap-2">
+              <button className="btn-primary" onClick={() => void shareInvite()}>
+                <Share2 className="h-4 w-4" aria-hidden />
+                Share invite link
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setScanning(true)}
+                aria-label="Show the QR code"
+                title="Show the QR code"
+              >
+                <QrCode className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
             {inviteableFriends.length > INVITES_WITHOUT_SEARCH ? (
               <input
                 type="search"
@@ -1161,6 +1210,14 @@ export function GuildHubDashboard({
           </div>
         </ModalShell>
       ) : null}
+      {modal === 'invite' && scanning ? (
+        <QrWindow
+          title="Scan to join"
+          url={inviteUrl()}
+          caption={<span translate="no">{guild.name}</span>}
+          onClose={() => setScanning(false)}
+        />
+      ) : null}
       {modal === 'wishlist' ? (
         <GuildRequestPicker
           onClose={() => setModal(null)}
@@ -1174,11 +1231,18 @@ export function GuildHubDashboard({
   );
 }
 
+/** What a choice of the request window's menu asks the catalog for. */
+function requestOrder(sort: 'wished' | 'rarity' | 'name-asc' | 'best') {
+  return sort === 'wished' ? ({ sort: 'rarity', wishlistOnly: true } as const) : { sort };
+}
+
 function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search);
   const [rarity, setRarity] = useState<RarityTier | ''>('');
-  const [listSort, setListSort] = useState<'rarity' | 'name-asc'>('rarity');
+  // Opens on the cards they already wish for, and on the whole catalog when none of them fits.
+  const [listSort, setListSort] = useState<'wished' | 'rarity' | 'name-asc'>('wished');
+  const wishedChosen = useRef(false);
   const { sort, setSort, bestOption } = useSearchSort(q, listSort, setListSort);
   const [gridSize, setGridSize] = useCardGridSize();
   const [cards, setCards] = useState<PurchasedCard[]>([]);
@@ -1197,8 +1261,20 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
     setLoadingMore(false);
     setError('');
     setCards([]);
-    void getCatalogue({ q, rarity: rarity || null, sort, limit: 30, offset: 0, suggest: false })
+    void getCatalogue({
+      q,
+      rarity: rarity || null,
+      ...requestOrder(sort),
+      limit: 30,
+      offset: 0,
+      suggest: false,
+    })
       .then((r) => {
+        if (active && sort === 'wished' && !q && !r.cards.length && !wishedChosen.current) {
+          // Still loading: the catalog is asked for next.
+          active = false;
+          setListSort('rarity');
+        }
         if (active) {
           setCards(r.cards);
           setTotalCount(r.totalCount);
@@ -1224,7 +1300,7 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
       const next = await getCatalogue({
         q,
         rarity: rarity || null,
-        sort,
+        ...requestOrder(sort),
         limit: 30,
         offset: cards.length,
       });
@@ -1282,11 +1358,15 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
           <SelectMenu<typeof sort>
             label="Sort request catalog"
             value={sort}
-            onChange={setSort}
+            onChange={(next) => {
+              wishedChosen.current = next === 'wished';
+              setSort(next);
+            }}
             icon={ArrowUpDown}
             className="min-w-36 max-sm:flex-1 sm:shrink-0"
             options={[
               ...bestOption,
+              { value: 'wished', label: 'On my wishlist', shortLabel: 'Wishlist' },
               { value: 'rarity', label: 'Rarity' },
               { value: 'name-asc', label: 'Name: A–Z' },
             ]}
@@ -1358,7 +1438,11 @@ function GuildRequestPicker({ onClose, onSaved }: { onClose: () => void; onSaved
             ) : null}
           </>
         ) : (
-          <p className="py-12 text-center text-sm text-ink-muted">No cards match your search.</p>
+          <p className="py-12 text-center text-sm text-ink-muted">
+            {sort === 'wished' && !q && !rarity
+              ? 'Your wishlist is empty.'
+              : 'No cards match your search.'}
+          </p>
         )}
       </div>
 

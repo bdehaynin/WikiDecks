@@ -20,7 +20,13 @@ import { useSearchParams } from 'next/navigation';
 import { getProviders, signIn } from 'next-auth/react';
 
 import { BOOSTER_CAP } from '@/lib/boosters';
-import { inviteLine, signInLine, SIGN_IN_THROTTLED, SIGN_IN_UNAVAILABLE } from '@/lib/auth-entry';
+import {
+  friendInviteOf,
+  inviteLine,
+  signInLine,
+  SIGN_IN_THROTTLED,
+  SIGN_IN_UNAVAILABLE,
+} from '@/lib/auth-entry';
 import { SELLER } from '@/lib/legal';
 import { likelyEmail } from '@/lib/email-typo';
 import { suspensionMessage } from '@/lib/moderation';
@@ -118,6 +124,23 @@ function suspendedLine(code: string | null | undefined): string | null {
 
 export function AuthForm(props: AuthFormProps) {
   return <AuthFormFor {...props} address={useSearchParams()} />;
+}
+
+/** How long the way into the game waits for the friendship: its page has the button too. */
+const BEFRIEND_MS = 4000;
+
+/** They came from a friend's own link to join them: no second tap to become friends. */
+async function befriendInviter(callbackUrl: string) {
+  const invite = friendInviteOf(callbackUrl);
+  if (!invite) return;
+  await Promise.race([
+    fetch('/api/friends/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: invite.userId, invite: invite.code }),
+    }).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, BEFRIEND_MS)),
+  ]);
 }
 
 /** The same for an address the caller read: `useSearchParams` leaves a ready-made page's form out. */
@@ -338,6 +361,7 @@ export function AuthFormFor({
       // Credentials success: the install sheet fires once for this login, but not over the cards
       // a newcomer just kept: they are asked after a pack.
       if (!isRegister) markFreshLogin();
+      else await befriendInviter(callbackUrl);
       window.location.assign(callbackUrl);
     } catch {
       setError('Something went wrong. Please try again.');

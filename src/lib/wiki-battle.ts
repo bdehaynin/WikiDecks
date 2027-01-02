@@ -168,6 +168,8 @@ export interface BattleState {
    * their daily paid ones (`TIER_LIMITS.dailyPaidBotBattles`) but not yet practice.
    */
   scoreOnly?: string[];
+  /** Each player's last reaction: its place in PARTY_REACTIONS, and how many turns were played. */
+  reactions?: Record<string, { reaction: number; turn: number }>;
 }
 
 export interface PartyPlayer {
@@ -309,6 +311,18 @@ const BATTLE_READ_MS = 2_000;
 /** While it is your move, all that can happen without you is a forfeit. */
 const OWN_MOVE_READ_MS = 10_000;
 const QUIET_READ_MS = 30_000;
+/** Once it is over, only a reaction can still come. */
+const OVER_READ_MS = 5_000;
+
+/** Whether an open battle waits for this player: a deck to lock, an attack or a defense. */
+export function isYourMove(
+  view: Pick<BattleView, 'status' | 'players' | 'pending' | 'turnUserId'>,
+  userId: string,
+): boolean {
+  if (view.status === 'deck_selection')
+    return view.players.find((p) => p.id === userId)?.deckReady === false;
+  return view.status === 'active' && playerToMove(view) === userId;
+}
 
 /**
  * How often an open battle page asks for news. `recent`: something changed in the last two
@@ -322,12 +336,8 @@ export function battleReadMs(
 ): number {
   if (!recent) return QUIET_READ_MS;
   if (!view) return BATTLE_READ_MS;
-  const me = view.players.find((p) => p.id === userId);
-  const mine =
-    view.status === 'deck_selection'
-      ? me?.deckReady === false
-      : view.status === 'active' && playerToMove(view) === userId;
-  if (!mine) return BATTLE_READ_MS;
+  if (view.status === 'completed') return OVER_READ_MS;
+  if (!isYourMove(view, userId)) return BATTLE_READ_MS;
   const againstBot = view.players.some((p) => p.id !== userId && p.isBot);
   return againstBot && !view.pending?.openedAt ? QUIET_READ_MS : OWN_MOVE_READ_MS;
 }
@@ -604,6 +614,7 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
     practice: state.practice ?? [],
     reducedPay: state.reducedPay ?? false,
     scoreOnly: state.scoreOnly ?? [],
+    reactions: liveReactions(state),
     pending: pending
       ? {
           ...pending,
@@ -617,6 +628,34 @@ export function publicBattle(state: BattleState, options: { hideOpponentDecksFor
         }
       : null,
   };
+}
+
+/** Player id to reaction, for those about the turn on screen: each new turn starts afresh. */
+function liveReactions(state: BattleState): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(state.reactions ?? {}).flatMap(([id, { reaction, turn }]) =>
+      turn === state.history.length ? [[id, reaction]] : [],
+    ),
+  );
+}
+
+/**
+ * Note a player's reaction in a 1v1 battle; the last one they chose stands. Against a player run
+ * by the game, who would never see it, or about a turn that has passed, it is let go: false.
+ */
+export function reactInBattle(
+  state: BattleState,
+  status: string,
+  playerId: string,
+  turn: number,
+  reaction: number,
+): boolean {
+  if (!['active', 'completed'].includes(status) || turn !== state.history.length) return false;
+  if (!PARTY_REACTIONS[reaction] || state.players.some((player) => player.isBot)) return false;
+  const sent = state.reactions?.[playerId];
+  if (sent?.turn === turn && sent.reaction === reaction) return false;
+  state.reactions = { ...state.reactions, [playerId]: { reaction, turn } };
+  return true;
 }
 
 /** A card without its article: the text and the categories can answer its questions. */

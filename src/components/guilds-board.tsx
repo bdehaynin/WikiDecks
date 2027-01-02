@@ -6,6 +6,8 @@
  * This week's guild board, listing only guilds that can win the weekly reward.
  */
 
+import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Users } from 'lucide-react';
 
 import type { LeaderboardGuild, WeeklyLeaderboard } from '@/lib/api-client';
@@ -15,6 +17,10 @@ import { earnsMedal } from '@/lib/leaderboard-hints';
 
 import { EarlyLink } from './early-link';
 import { BoardRules, RankBadge, RankRow } from './rank-row';
+
+const GuildWindow = dynamic(() => import('./guild-window').then((m) => m.GuildWindow), {
+  loading: () => null,
+});
 
 /** How battle wins score this week, for the guilds. */
 function battlePointsText(): string {
@@ -33,6 +39,7 @@ export function GuildsBoard({
 }) {
   // A guild with no points this week is not ranked: a gold medal at 0 says nothing.
   const scored = (guilds ?? []).filter((guild) => guild.score > 0);
+  const [opened, setOpened] = useState<LeaderboardGuild | null>(null);
   return (
     <section className="panel space-y-3 p-4" aria-labelledby="guilds-title">
       <h2
@@ -64,6 +71,7 @@ export function GuildsBoard({
               rank={index + 1}
               medal={earnsMedal(index + 1, guild.score, 1)}
               name={guild.name}
+              onOpen={() => setOpened(guild)}
               detail={formatCount(guild.playerCount, 'player')}
               score={formatNumber(guild.score)}
             />
@@ -100,6 +108,9 @@ export function GuildsBoard({
         <p>{battlePointsText()}, plus auction sales and gifted cards.</p>
         <p>The top three guilds pay every player who scored for them that week.</p>
       </BoardRules>
+      {opened ? (
+        <GuildWindow id={opened.guildId} name={opened.name} onClose={() => setOpened(null)} />
+      ) : null}
     </section>
   );
 }

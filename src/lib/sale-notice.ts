@@ -38,8 +38,7 @@ export function soldNoticeParts(parties: SaleNoticeParties): { buyer: string; ca
   };
 }
 
-/** The Auction House, filtered on one card so its lot is the first thing shown. */
-export function auctionSearchPath(cardTitle: string | null): string {
-  const title = cardTitle?.trim();
-  return title ? `/auctions?q=${encodeURIComponent(title)}` : '/auctions';
+/** One lot, opened at once; when it is over, the page says how it ended. */
+export function auctionLotPath(auctionId: string): string {
+  return `/auctions?lot=${encodeURIComponent(auctionId)}`;
 }

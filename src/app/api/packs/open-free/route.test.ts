@@ -11,6 +11,7 @@ const mock = vi.hoisted(() => ({
   open: vi.fn(),
   transaction: vi.fn(),
 }));
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: mock.userId }));
 vi.mock('@/lib/server/pack-action-guard', () => ({ guardPackAction: mock.guard }));
 vi.mock('@/lib/server/pack-opener', () => ({ openStandardBooster: mock.open }));

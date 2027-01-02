@@ -37,6 +37,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Users,
 } from 'lucide-react';
 
 import {
@@ -83,6 +84,7 @@ import { formatNumber, formatProgressPercent, formatWikicoins } from '@/lib/form
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 
 import { SECTION_TABS, sectionTab } from './section-tabs';
@@ -112,11 +114,12 @@ function wikipediaUrl(wikiTitle: string): string {
   return wikipediaArticleUrl(wikiTitle);
 }
 
-/** The best answers to a search; otherwise owned first, then what is at auction, then rarest to commonest, then by title. */
+/** The best answers to a search; otherwise owned first, then what a friend has, then what is at auction, then rarest to commonest, then by title. */
 function sortSetCards(cards: SetCardView[]): SetCardView[] {
   return [...cards].sort((a, b) => {
     if (a.matchRank !== undefined && b.matchRank !== undefined) return a.matchRank - b.matchRank;
     if (a.owned !== b.owned) return a.owned ? -1 : 1;
+    if (a.friendHas !== b.friendHas) return a.friendHas ? -1 : 1;
     if (a.atAuction !== b.atAuction) return a.atAuction ? -1 : 1;
     const rarityDelta =
       (b.rarity ? rarityRank(b.rarity) : -1) - (a.rarity ? rarityRank(a.rarity) : -1);
@@ -346,7 +349,10 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     );
   }
 
-  const scoped = scope === 'started' ? sets.filter((set) => set.owned > 0) : sets;
+  const started = sets.filter((set) => set.owned > 0);
+  // A first set card can take many packs: until then, every set is here to choose from.
+  const noneStarted = scope === 'started' && started.length === 0;
+  const scoped = scope === 'started' && !noneStarted ? started : sets;
 
   if (sets.length === 0 && loadError) return <LoadError message={loadError} onRetry={refresh} />;
 
@@ -359,31 +365,22 @@ export function CollectionSetsView({ scope = 'all' }: { scope?: 'started' | 'all
     );
   }
 
-  if (scope === 'started' && scoped.length === 0) {
-    return (
-      <EmptyState
-        icon={<Layers className="h-9 w-9 text-ink-muted" aria-hidden />}
-        title="No sets started yet"
-        description="Own a card from a set and it appears here."
-        action={
-          <Link href="/catalog" className="btn-primary mt-1">
-            Browse the catalog
-          </Link>
-        }
-      />
-    );
-  }
-
   const visibleSets = filterAndSortSets(scoped, filters, { signedIn });
   const activeFilters = countActiveSetFilters(signedIn ? filters : { ...filters, progress: null });
 
   return (
     <div className="space-y-4">
+      {noneStarted ? (
+        <p className="panel flex items-center gap-3 px-4 py-3 text-sm text-ink-muted">
+          <Layers className="h-5 w-5 shrink-0 text-ink-accent" aria-hidden />
+          No sets started yet
+        </p>
+      ) : null}
       <SetFilterBar
         filters={filters}
         themes={setThemes(scoped)}
         signedIn={signedIn}
-        scope={scope}
+        scope={noneStarted ? 'all' : scope}
         shown={visibleSets.length}
         total={scoped.length}
         active={activeFilters}
@@ -815,6 +812,11 @@ function SetCardsPopup({
           onClose={() => setDetails(null)}
           onChanged={() => void load(null, false)}
           marketSearchHref={marketSearchHref}
+          neighbours={cardNeighbours(
+            visible.filter((card) => card.playable),
+            (card) => card.wikiTitle === details.wikiTitle,
+            (card) => void openCard(card),
+          )}
         />
       ) : null}
       {guestCard ? (
@@ -900,6 +902,13 @@ export function CollectionSetCard({
               guest ? undefined : card.owned ? (
                 // Full colour already says it.
                 <span className="sr-only">Owned</span>
+              ) : card.friendHas ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-sky-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
+                  <Users className="h-3 w-3" aria-hidden />
+                  <span>
+                    Friend<span className="max-sm:sr-only"> has it</span>
+                  </span>
+                </span>
               ) : card.atAuction ? (
                 <span className="inline-flex items-center gap-1 rounded-md bg-amber-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
                   <Gavel className="h-3 w-3" aria-hidden />

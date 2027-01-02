@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
 import { CollectionTabs } from '@/components/collection-tabs';
@@ -17,7 +18,9 @@ export default function CollectionWishlistPage() {
         <CollectionTabs />
       </header>
 
-      <CollectionWishlistView />
+      <Suspense fallback={<div className="panel h-48" aria-busy="true" />}>
+        <CollectionWishlistView />
+      </Suspense>
     </div>
   );
 }

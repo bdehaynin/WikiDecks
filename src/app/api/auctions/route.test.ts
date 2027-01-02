@@ -28,6 +28,7 @@ vi.mock('@/lib/server/scoped-search', async (original) => ({
   ...(await original<object>()),
   searchWithin: vi.fn(async (q: string | null) => (q ? ['c-2', 'c-1'] : null)),
 }));
+vi.mock('@/lib/server/friends-feed', () => ({ friendIds: async () => ['ada'] }));
 vi.mock('@/lib/server/lot-order', () => ({ lotPage: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/email-notices', () => ({
@@ -150,6 +151,27 @@ describe('GET /api/auctions', () => {
     });
   });
 
+  it("brings the lots nobody bid on along with the player's listings, when asked", async () => {
+    mockedUserId.mockResolvedValue('seller-1');
+    mockedPage.mockImplementation(async (page) => ({
+      ids: [page.unsold ? 'unsold' : 'open'],
+      hasMore: false,
+    }));
+    mockedFindMany.mockResolvedValue([
+      auctionRow({ id: 'open' }),
+      { ...auctionRow({ id: 'unsold' }), status: 'EXPIRED' },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ] as any);
+    const read = async (query: string) =>
+      (await GET(new Request(`http://localhost/api/auctions?${query}`))).json();
+    const both = await read('mine=1&unsold=1');
+    expect(both.auctions.map((lot: { id: string }) => lot.id)).toEqual(['open']);
+    expect(both.unsold.map((lot: { id: string }) => lot.id)).toEqual(['unsold']);
+    expect((await read('mine=1')).unsold).toBeUndefined();
+    // Never anybody else's.
+    expect((await read('unsold=1')).unsold).toBeUndefined();
+  });
+
   it('lists open lots in the order of the board, soonest to end first by default', async () => {
     mockedPage.mockResolvedValue({ ids: ['soon', 'late'], hasMore: true });
     mockedFindMany.mockResolvedValue([
@@ -207,6 +229,12 @@ describe('GET /api/auctions', () => {
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ wishedBy: 'u-1' }));
     await GET(new Request('http://localhost/api/auctions?sort=missing'));
     expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ missingFor: 'u-1' }));
+    await GET(new Request('http://localhost/api/auctions?sort=sets'));
+    expect(mockedPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ missingFor: 'u-1', inSets: true }),
+    );
+    await GET(new Request('http://localhost/api/auctions?sort=friends'));
+    expect(mockedPage).toHaveBeenLastCalledWith(expect.objectContaining({ soldBy: ['ada'] }));
   });
 
   it('ignores an unknown rarity instead of filtering everything out', async () => {

@@ -9,10 +9,12 @@
  * (notify prefs live there, never here).
  */
 
+import type { Prisma } from '@/generated/prisma/client';
 import { wikipediaArticleUrl } from '@/lib/card-details';
 import { prisma } from '@/lib/prisma';
 import { resolveCardImage } from '@/lib/artwork-overrides';
 import { computePower, RARITY_LABELS, RARITY_SLUGS } from '@/lib/scoring';
+import { wishesFriendsHave } from './friends-have';
 import { inFoundOrder, searchWithin } from './scoped-search';
 import { retryOnConflict } from './transaction-errors';
 
@@ -141,6 +143,8 @@ export async function listWishlist(
     ownedOnly?: boolean;
     /** The player's own list: how many lots of these cards they can bid on. */
     withLots?: boolean;
+    /** The player's own list: only the cards a friend could trade them. */
+    friendsHave?: boolean;
   } = {},
 ): Promise<{
   user: { id: string; username: string } | null;
@@ -148,6 +152,7 @@ export async function listWishlist(
   total: number;
   ownedTotal?: number;
   lots?: number;
+  friendsHave?: number;
 }> {
   const limit = Math.min(Math.max(options.limit ?? WISHLIST_PAGE_SIZE, 1), WISHLIST_MAX_PAGE_SIZE);
   const offset = Math.max(options.offset ?? 0, 0);
@@ -157,7 +162,10 @@ export async function listWishlist(
   });
   if (!user) return { user: null, cards: [], total: 0 };
   // With a search, the best answers first instead of the newest.
-  const found = await searchWithin(options.q?.replace(/_/g, ' '), { wishedBy: userId });
+  const answers = await searchWithin(options.q?.replace(/_/g, ' '), { wishedBy: userId });
+  const tradable = options.withLots ? await wishesFriendsHave(userId) : null;
+  const friendsOnly = options.friendsHave ? tradable : null;
+  const found = answers && friendsOnly ? await onlyIn(answers, friendsOnly) : answers;
   const page = found?.slice(offset, offset + limit);
   const owned = options.viewerId
     ? {
@@ -165,8 +173,8 @@ export async function listWishlist(
         card: { owners: { some: { userId: options.viewerId }, none: { userId } } },
       }
     : null;
-  const where = owned && options.ownedOnly ? owned : { userId };
-  const [listed, total, ownedTotal, lots] = await Promise.all([
+  const where = owned && options.ownedOnly ? owned : (friendsOnly ?? { userId });
+  const [listed, total, ownedTotal, lots, friendsHave] = await Promise.all([
     prisma.profileWishlist.findMany({
       where: { ...where, ...(page ? { wikiTitle: { in: page } } : {}) },
       include: { card: { select: VIEW_SELECT } },
@@ -186,6 +194,7 @@ export async function listWishlist(
           },
         })
       : undefined,
+    tradable ? prisma.profileWishlist.count({ where: tradable }) : undefined,
   ]);
   const rows = page ? inFoundOrder(listed, page, (row) => row.wikiTitle) : listed;
   // Article-only wishlist rows can resolve to a full card later without a
@@ -206,7 +215,21 @@ export async function listWishlist(
     total,
     ...(ownedTotal === undefined ? {} : { ownedTotal }),
     ...(lots === undefined ? {} : { lots }),
+    ...(friendsHave === undefined ? {} : { friendsHave }),
   };
+}
+
+/** The titles of a search that are also among these wishes, in the same order. */
+async function onlyIn(
+  titles: readonly string[],
+  wishes: Prisma.ProfileWishlistWhereInput,
+): Promise<string[]> {
+  const rows = await prisma.profileWishlist.findMany({
+    where: { ...wishes, wikiTitle: { in: [...titles] } },
+    select: { wikiTitle: true },
+  });
+  const kept = new Set(rows.map((row) => row.wikiTitle));
+  return titles.filter((title) => kept.has(title));
 }
 
 /** Want an article. Idempotent: re-wanting resolves to the existing row. */

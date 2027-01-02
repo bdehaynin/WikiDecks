@@ -24,7 +24,8 @@ export type SelectMenuOption<T extends string> = {
 
 const GAP = 6;
 const EDGE = 8;
-const MAX_LIST_HEIGHT = 288;
+/** Nine choices, and half of the next one to show that the list goes on. */
+const MAX_LIST_HEIGHT = 390;
 
 const FIELD_SIZE = {
   md: 'min-h-11 rounded-xl px-3 py-2 text-sm',

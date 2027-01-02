@@ -3,9 +3,16 @@ import { coinReason } from '@/lib/coin-ledger';
 import { prisma } from '@/lib/prisma';
 import { DUST_COINS } from '@/lib/card-details';
 import { TRADE_PENDING } from '@/lib/trades';
+import { cardsFriendsWant } from './friends-want';
 import { retryOnConflict } from './transaction-errors';
 
-async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, before: Date) {
+async function eligibleWhere(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  before: Date,
+  /** Cards on friends' wishlists: better traded or given than discarded. */
+  wanted: string[],
+) {
   // Copies fielded in a Wiki Battle or a Wiki Party are locked (see
   // battle-copy-lock.ts), and copies pinned to the profile showcase would
   // silently leave an empty slot if dusted.
@@ -34,6 +41,7 @@ async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, befor
     inAuction: false,
     card: { rarity: 'COMMON' as const },
     ...(fielded.length ? { id: { notIn: fielded } } : {}),
+    ...(wanted.length ? { cardId: { notIn: wanted } } : {}),
     auctions: { none: { status: 'ACTIVE' } },
     tradeCards: { none: { trade: { status: TRADE_PENDING } } },
   } satisfies Prisma.UserCardWhereInput;
@@ -41,13 +49,15 @@ async function eligibleWhere(tx: Prisma.TransactionClient, userId: string, befor
 
 export async function previewCommonDiscard(userId: string) {
   const before = new Date();
+  const wanted = await cardsFriendsWant(userId);
   const count = await prisma.$transaction(async (tx) =>
-    tx.userCard.count({ where: await eligibleWhere(tx, userId, before) }),
+    tx.userCard.count({ where: await eligibleWhere(tx, userId, before, wanted) }),
   );
   return { count, coinsCredited: count * DUST_COINS, before: before.toISOString() };
 }
 
 export async function discardCommonCards(userId: string, before: Date, maxCount: number) {
+  const wanted = await cardsFriendsWant(userId);
   return retryOnConflict(() =>
     prisma.$transaction(
       async (tx) => {
@@ -59,7 +69,7 @@ export async function discardCommonCards(userId: string, before: Date, maxCount:
         AND uc."isFavorite" = false AND uc."isShiny" = false AND c."rarity" = 'COMMON'
       ORDER BY uc."id" FOR UPDATE OF uc
     `);
-        const where = await eligibleWhere(tx, userId, before);
+        const where = await eligibleWhere(tx, userId, before, wanted);
         const count = await tx.userCard.count({ where });
         if (count > maxCount) return { kind: 'changed' as const };
         const removed = await tx.userCard.deleteMany({ where });

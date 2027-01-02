@@ -44,6 +44,7 @@ import { sameUsername } from '@/lib/username';
 import { isSuspended, suspensionCode } from '@/lib/moderation';
 import { lookAtAccount, SESSION_RECHECK_MS } from '@/lib/server/account-check';
 import { claimGuestPackFromCookies } from '@/lib/server/guest-pack-claim';
+import { befriendInviterFromCookies } from '@/lib/server/invited-friend';
 import { isSuspendedNow } from '@/lib/server/suspended-now';
 import { googleSignupSource } from '@/lib/server/visits';
 import { loginEmailLimiter, loginIpLimiter } from '@/lib/server/shared-rate-limit';
@@ -175,6 +176,7 @@ export async function ensureOAuthUser(input: {
       });
       // The pack they opened before signing up, if there was one. Never throws.
       await claimGuestPackFromCookies(created.id);
+      await befriendInviterFromCookies(created.id);
       return created;
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;

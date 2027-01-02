@@ -14,6 +14,7 @@ import {
   toDisplayCardFromInventory,
   type PublicInventoryCard,
 } from '@/lib/api-client';
+import { cardNeighbours } from '@/lib/card-neighbours';
 
 import { PlayerCardWindow } from './player-card-window';
 import { WikiCard } from './wiki-card';
@@ -80,6 +81,11 @@ export function ProfileTopCards({
           userId={userId}
           tradeWith={tradeWith}
           onClose={() => setDetails(null)}
+          neighbours={cardNeighbours(
+            cards,
+            (card) => card.userCardId === details.userCardId,
+            setDetails,
+          )}
         />
       ) : null}
     </section>

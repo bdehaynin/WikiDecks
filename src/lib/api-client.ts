@@ -28,6 +28,7 @@ import type { BadgeInfo, PinnedBadge, ProfileCustomization } from './profile-cus
 import type { AvatarCardView } from './avatar';
 import type { guildHub } from './server/guild-hub';
 import type { WeeklyQuestBoard } from './server/weekly-quests';
+import type { TradeMatch } from '@/lib/server/trade-matches';
 import type { FeedItem } from './server/friends-feed';
 import type { LinkedCards } from './server/linked-cards';
 import type { ShowcaseLayoutId } from './showcase-layouts';
@@ -93,6 +94,8 @@ export interface CollectionResponse {
   /** Piles matching the active filters, when paging by pile. */
   pileTotal?: number;
   returnedCount: number;
+  /** With `tradeWith`: the cards of this answer that player wishes for. */
+  wantedIds?: string[];
   /** Distinct player tags across the whole collection, for the filter. */
   userTags: string[];
   /** Distinct collection sets the collection actually holds, for the filter. */
@@ -147,6 +150,8 @@ export interface CollectionQuery {
   duplicatesOnly?: boolean;
   /** Only the cards on this player's wishlist. */
   wishedBy?: string;
+  /** Also say which cards this other player wishes for (`wantedIds`). */
+  tradeWith?: string;
   /** Only the cards on a friend's wishlist. */
   friendsWant?: boolean;
   shinyOnly?: boolean;
@@ -413,6 +418,7 @@ export function collectionPath(query: CollectionQuery): string {
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
   if (query.wishedBy) params.set('wishedBy', query.wishedBy);
+  if (query.tradeWith) params.set('tradeWith', query.tradeWith);
   if (query.friendsWant) params.set('friendsWant', '1');
   if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
@@ -1270,6 +1276,8 @@ export function getAverageSalePrice(
 export interface AuctionListQuery {
   mine?: boolean;
   pastSales?: boolean;
+  /** With `mine`: also bring the lots nobody bid on. */
+  unsold?: boolean;
   rarity?: RarityTier | null;
   sort?: AuctionSort | 'best';
   q?: string;
@@ -1284,6 +1292,8 @@ export interface AuctionBoard {
   hasMore?: boolean;
   /** Some lots are past their time and wait to be closed. */
   lotsDue?: boolean;
+  /** Your lots nobody bid on, that you can list again. */
+  unsold?: AuctionListing[];
 }
 
 /** Active auction listings with card previews. */
@@ -1298,6 +1308,7 @@ export function auctionsPath(query: AuctionListQuery): string {
   const params = new URLSearchParams();
   if (query.mine) params.set('mine', '1');
   if (query.pastSales) params.set('pastSales', '1');
+  if (query.unsold) params.set('unsold', '1');
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.sort) params.set('sort', query.sort);
   if (query.q?.trim()) params.set('q', query.q.trim());
@@ -1582,6 +1593,8 @@ export interface GuildListEntry {
   createdAt: string;
   /** Starter guild run by the game. */
   isHouse?: boolean;
+  /** The viewer's friends in it, by name. */
+  friends?: string[];
 }
 
 export interface GuildRosterEntry {
@@ -1723,6 +1736,11 @@ export interface GuildDetail {
     username: string;
     role: string;
     monthlyPointsContributed: number;
+    avatar: string | null;
+    avatarCard: AvatarCardView | null;
+    runByGame: boolean;
+    /** A friend of the viewer. */
+    friend: boolean;
   }>;
   wishlist: GuildWishlistEntry[];
 }
@@ -1878,6 +1896,8 @@ export interface SetCardView {
   owned: boolean;
   /** Missing, and another player is auctioning a copy right now. */
   atAuction?: true;
+  /** Missing, and a friend has a copy they could trade. */
+  friendHas?: true;
   playable: boolean;
   /** With a search: its place among the answers, 0 for the best. */
   matchRank?: number;
@@ -2015,6 +2035,7 @@ export interface FeedNotification {
     | 'outbid'
     | 'friend_request'
     | 'friend_accepted'
+    | 'bravo'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
@@ -2026,6 +2047,7 @@ export interface FeedNotification {
     | 'battle_over'
     | 'guild_invite'
     | 'guild_gift'
+    | 'guild_ask'
     | 'pro_gift'
     | 'achievement_ready'
     | 'message';
@@ -2113,12 +2135,23 @@ export function cheerFriendMoment(
   });
 }
 
+/** A friend of the player's friends, with the names of the friends in common. */
+export interface KnownPlayerView {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  avatarCard: AvatarCardView | null;
+  through: string[];
+}
+
 export function listFriends(cursors: FriendListCursors = {}): Promise<{
   /** For the player's own invite link. */
   inviteCode?: string | null;
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
+  /** Friends of friends, on the first page. */
+  known?: KnownPlayerView[];
   nextCursors: Record<FriendListKind, string | null>;
 }> {
   const params = new URLSearchParams();
@@ -2131,6 +2164,7 @@ export function listFriends(cursors: FriendListCursors = {}): Promise<{
     friends: FriendView[];
     incoming: FriendRequestView[];
     outgoing: FriendRequestView[];
+    known?: KnownPlayerView[];
     nextCursors: Record<FriendListKind, string | null>;
   }>(`/api/friends${query ? `?${query}` : ''}`);
 }
@@ -2281,6 +2315,7 @@ export interface PlayerProfileView {
   };
   /** Card picture across the top; `focalY` is the part shown. */
   cover?: AvatarCardView | null;
+  guild?: { id: string; name: string } | null;
   /** Up to three badges the player pinned. */
   badges?: PinnedBadge[];
   /** What a game-run account does; null for players. */
@@ -2423,7 +2458,14 @@ export interface WishlistCardView {
 /** Wanted articles for a profile's public Wishlist tab. */
 export function listWishlist(
   userId: string,
-  options: { limit?: number; offset?: number; q?: string; ownedOnly?: boolean } = {},
+  options: {
+    limit?: number;
+    offset?: number;
+    q?: string;
+    ownedOnly?: boolean;
+    /** On the player's own list: only the cards a friend could trade them. */
+    friendsHave?: boolean;
+  } = {},
 ): Promise<{
   user: { id: string; username: string };
   cards: WishlistCardView[];
@@ -2432,18 +2474,22 @@ export function listWishlist(
   ownedTotal?: number;
   /** On the player's own list: lots of these cards they can bid on. */
   lots?: number;
+  /** On the player's own list: how many a friend could trade them. */
+  friendsHave?: number;
 }> {
   const params = new URLSearchParams({ userId });
   if (options.limit !== undefined) params.set('limit', String(options.limit));
   if (options.offset) params.set('offset', String(options.offset));
   if (options.q?.trim()) params.set('q', options.q.trim());
   if (options.ownedOnly) params.set('owned', '1');
+  if (options.friendsHave) params.set('friends', '1');
   return request<{
     user: { id: string; username: string };
     cards: WishlistCardView[];
     total: number;
     ownedTotal?: number;
     lots?: number;
+    friendsHave?: number;
   }>(`/api/wishlist?${params}`);
 }
 
@@ -2795,11 +2841,14 @@ export interface TradeView {
   offeredCards: TradeCardView[];
 }
 
+export type { TradeMatch };
 export interface TradeBuckets {
   incoming: TradeView[];
   outgoing: TradeView[];
   history: TradeView[];
   historyHasMore?: boolean;
+  /** Friends a trade would suit. */
+  matches?: TradeMatch[];
 }
 
 export interface PublicInventoryCard extends TradeCardView {
@@ -2825,6 +2874,8 @@ export interface PublicInventoryQuery {
   missing?: boolean;
   /** Only the cards on the signed-in player's wishlist. */
   wished?: boolean;
+  /** Also say which cards the signed-in player wishes for (`wantedIds`). */
+  marks?: boolean;
   sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2920,6 +2971,7 @@ export function getPublicInventory(
   /** Piles matching the filters, when paging by pile. */
   pileTotal?: number;
   returnedCount: number;
+  wantedIds?: string[];
   userTags: string[];
   userCollections: string[];
   /** Copies per entry of `userCollections`. */
@@ -2934,6 +2986,7 @@ export function getPublicInventory(
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.missing) params.set('missing', '1');
   if (query.wished) params.set('wished', '1');
+  if (query.marks) params.set('marks', '1');
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
@@ -2945,6 +2998,7 @@ export function getPublicInventory(
     totalCount: number;
     pileTotal?: number;
     returnedCount: number;
+    wantedIds?: string[];
     userTags: string[];
     userCollections: string[];
     userCollectionCounts?: Record<string, number>;
@@ -2965,7 +3019,28 @@ export function saveTagColor(
     body: JSON.stringify({ name, color }),
   });
 }
-export function getOwnedCardCount(cardId: string): Promise<{ count: number }> {
+/**
+ * A friend who could trade a card the player misses, and their copy of it; or one who wishes for
+ * a card the player has, and the player's copy to offer.
+ */
+export interface FriendWithCard {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  avatarCard: AvatarCardView | null;
+  userCardId: string;
+  isShiny: boolean;
+}
+
+export interface OwnedCopies {
+  count: number;
+  /** With none: the friends who could trade one. */
+  friends?: FriendWithCard[];
+  /** With some: the friends who wish for one. */
+  wanting?: FriendWithCard[];
+}
+
+export function getOwnedCardCount(cardId: string): Promise<OwnedCopies> {
   return cardWindowPart(cardId, 'owned', '/api/cards/owned-count?id=' + encodeURIComponent(cardId));
 }
 

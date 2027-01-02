@@ -19,14 +19,19 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentUserId } from '@/lib/auth/session';
 import { achievementByCode } from '@/lib/achievements';
+import { catalogCardHref } from '@/lib/catalog-url-state';
 import { formatWikicoins } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
-import { auctionSearchPath, soldNoticeParts } from '@/lib/sale-notice';
+import { auctionLotPath, soldNoticeParts } from '@/lib/sale-notice';
 import { settleOwnDueAuctions } from '@/lib/server/auctions';
 import { readTurnStates } from '@/lib/server/battle-turns';
+import { recentBravos } from '@/lib/server/friends-feed';
+import { friendsFinds } from '@/lib/server/friends-have';
+import { guildAsks } from '@/lib/server/guild-asks';
 import { markSeen } from '@/lib/server/presence';
 import { settleExpiredBattles } from '@/lib/server/wiki-battles';
 import { withRelated } from '@/lib/server/with-related';
+import { friendAcceptedTitle } from '@/lib/social';
 import { owesMove } from '@/lib/wiki-battle';
 import { COUNTER_NOTE, offerContents, offerLine, tradeBrought, tradeOutcome } from '@/lib/trades';
 
@@ -75,6 +80,7 @@ export interface NotificationItem {
     | 'outbid'
     | 'friend_request'
     | 'friend_accepted'
+    | 'bravo'
     | 'trade_offer'
     | 'trade_answer'
     | 'duel_challenge'
@@ -86,6 +92,7 @@ export interface NotificationItem {
     | 'battle_over'
     | 'guild_invite'
     | 'guild_gift'
+    | 'guild_ask'
     | 'pro_gift'
     | 'achievement_ready'
     | 'message';
@@ -103,6 +110,13 @@ function rivalName(
   userId: string,
 ): string {
   return battle.challenger.id === userId ? battle.opponent.username : battle.challenger.username;
+}
+
+/** "Mira", "Mira and Tomas", "Mira and 3 others". */
+function listNames(names: string[]): string {
+  const [first, second] = names;
+  if (names.length < 3) return [first, second].filter(Boolean).join(' and ');
+  return `${first} and ${names.length - 1} others`;
 }
 
 export async function GET(request: Request) {
@@ -154,6 +168,9 @@ async function readFeed(userId: string, request: Request) {
     timedOutBattles,
     unsoldLots,
     acceptedRequests,
+    bravos,
+    finds,
+    asks,
     stake,
   ] = await Promise.all([
     prisma.bid.findMany({
@@ -375,10 +392,18 @@ async function readFeed(userId: string, request: Request) {
         updatedAt: { gt: new Date(Date.now() - WEEK_MS) },
         addressee: { isBot: false },
       },
-      select: { id: true, updatedAt: true, addressee: { select: { username: true } } },
+      select: {
+        id: true,
+        createdAt: true,
+        updatedAt: true,
+        addressee: { select: { username: true, createdAt: true } },
+      },
       orderBy: { updatedAt: 'desc' },
       take: 10,
     }),
+    recentBravos(userId, new Date(Date.now() - WEEK_MS)),
+    friendsFinds(userId, new Date(Date.now() - WEEK_MS)),
+    guildAsks(userId, new Date(Date.now() - WEEK_MS)),
     // A lot not closed yet or a bid on one: the bell then asks more often on the auction pages.
     prisma.$queryRaw<Array<{ atStake: boolean; due: boolean }>>`
         SELECT EXISTS (
@@ -514,7 +539,7 @@ async function readFeed(userId: string, request: Request) {
       kind: 'outbid',
       title: `You were outbid on ${bid.auction.card.displayTitle}`,
       detail: `The bid is now ${formatWikicoins(bid.auction.currentBid)}. Your WikiCoins are back in your balance.`,
-      href: auctionSearchPath(bid.auction.card.displayTitle),
+      href: auctionLotPath(bid.auction.id),
       createdAt: bid.auction.updatedAt.toISOString(),
     });
   }
@@ -620,7 +645,7 @@ async function readFeed(userId: string, request: Request) {
         lot.currentBid > 0
           ? `It's on your wishlist. The bid is now ${formatWikicoins(lot.currentBid)}.`
           : `It's on your wishlist. Bids start at ${formatWikicoins(lot.startingBid)}.`,
-      href: auctionSearchPath(lot.card.displayTitle),
+      href: auctionLotPath(lot.id),
       createdAt: lot.createdAt.toISOString(),
     });
   }
@@ -646,7 +671,7 @@ async function readFeed(userId: string, request: Request) {
       kind: 'unsold',
       title: `${lot.card.displayTitle} did not sell`,
       detail: 'Nobody bid on it. The card is back in your collection.',
-      href: '/collection',
+      href: '/auctions?tab=listings',
       createdAt: lot.updatedAt.toISOString(),
     });
   }
@@ -655,10 +680,69 @@ async function readFeed(userId: string, request: Request) {
     notifications.push({
       id: `friend_accepted:${accepted.id}`,
       kind: 'friend_accepted',
-      title: `${accepted.addressee.username} accepted your friend request`,
+      title: friendAcceptedTitle(accepted.addressee, accepted),
       detail: 'You can now trade, chat and battle together.',
       href: '/friends',
       createdAt: accepted.updatedAt.toISOString(),
+    });
+  }
+
+  // One line for the week's bravos: each new one brings it back as unread.
+  if (bravos) {
+    const { names, latest } = bravos;
+    notifications.push({
+      id: 'bravo',
+      kind: 'bravo',
+      title: `${listNames(names)} said bravo`,
+      detail:
+        latest.kind === 'win'
+          ? 'For a battle you won.'
+          : latest.subject
+            ? `For ${latest.kind === 'pull' ? 'pulling' : 'unlocking'} ${latest.subject}.`
+            : 'For your week on WikiDecks.',
+      href: '/friends',
+      createdAt: latest.at.toISOString(),
+    });
+  }
+
+  // One line too for the wished cards that friends found.
+  if (finds) {
+    const { count, latest } = finds;
+    notifications.push({
+      id: 'friends-finds',
+      kind: 'wishlist',
+      title:
+        count === 1
+          ? `${latest.username} has ${latest.title}`
+          : `Friends have ${count} cards you want`,
+      detail:
+        count === 1
+          ? "It's on your wishlist."
+          : `The latest is ${latest.title}, from ${latest.username}.`,
+      href:
+        count === 1
+          ? catalogCardHref({ id: latest.cardId, displayTitle: latest.title })
+          : '/collection/wishlist?show=friends',
+      createdAt: latest.at.toISOString(),
+    });
+  }
+
+  // And one for the cards guildmates ask for that the player has to spare.
+  if (asks) {
+    const { count, latest } = asks;
+    notifications.push({
+      id: 'guild-asks',
+      kind: 'guild_ask',
+      title:
+        count === 1
+          ? `${latest.username} asks for ${latest.title}`
+          : `Guildmates ask for ${count} cards you have`,
+      detail:
+        count === 1
+          ? 'You have a spare to gift.'
+          : `The latest is ${latest.title}, for ${latest.username}.`,
+      href: '/guilds?show=requests',
+      createdAt: latest.at.toISOString(),
     });
   }
 

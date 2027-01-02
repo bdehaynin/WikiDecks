@@ -14,7 +14,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Heart } from 'lucide-react';
 
 import type { DisplayCard } from '@/lib/card-types';
 import { cn } from '@/lib/cn';
@@ -31,6 +31,8 @@ export interface CardPickEntry {
   face: DisplayCard;
   /** Short reason the copy can't be picked (e.g. "Favorite"); null when free. */
   lockLabel?: string | null;
+  /** Whose wishlist has the card: "On their wishlist", or null. */
+  wishLabel?: string | null;
 }
 
 export function CardPickGrid({
@@ -106,7 +108,7 @@ const PickTile = memo(function PickTile({
         aria-pressed={active}
         aria-label={`${entry.displayTitle}${entry.copyTag ? ` ${entry.copyTag}` : ''}${
           lockLabel ? ` (${lockLabel}, can't be traded)` : ''
-        }`}
+        }${entry.wishLabel ? `, ${entry.wishLabel.toLowerCase()}` : ''}`}
         aria-description={cardFacts(entry.face)}
         title={lockLabel ? `${lockLabel}: can't be traded` : undefined}
         className={cn(
@@ -123,6 +125,15 @@ const PickTile = memo(function PickTile({
           action={null}
         />
       </button>
+      {entry.wishLabel ? (
+        <span
+          aria-hidden
+          title={entry.wishLabel}
+          className="absolute right-1.5 top-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/80 shadow"
+        >
+          <Heart className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+        </span>
+      ) : null}
       {lockLabel ? (
         <span
           aria-hidden

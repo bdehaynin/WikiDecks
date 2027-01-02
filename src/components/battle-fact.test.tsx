@@ -64,6 +64,12 @@ describe('BattleRecap', () => {
     expect(screen.getAllByRole('link', { name: /Read about it on Wikipedia/ })).toHaveLength(2);
   });
 
+  it('calls the player who reads it "you"', () => {
+    const review = [{ prompt: 'Which planet?', answer: 'third', chosen: 'third', correct: true }];
+    render(<BattleRecap players={players} userId="b" history={[{ ...turn, review }]} />);
+    expect(screen.getByText('Earth · you defended')).toBeTruthy();
+  });
+
   it('renders nothing for battles stored before recaps existed', () => {
     const { container } = render(<BattleRecap players={players} history={[turn]} />);
     expect(container.innerHTML).toBe('');

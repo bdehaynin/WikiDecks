@@ -8,11 +8,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getCurrentUserId } from '@/lib/auth/session';
+import { wishedAmong } from '@/lib/server/friends-want';
 import { getPublicInventory } from '@/lib/server/trades';
 import { GET } from './route';
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn(async () => null) }));
 vi.mock('@/lib/server/profile-access', () => ({ canViewProfile: vi.fn(async () => true) }));
+vi.mock('@/lib/server/friends-want', () => ({ wishedAmong: vi.fn(async () => ['c-2']) }));
 vi.mock('@/lib/server/trades', () => ({ getPublicInventory: vi.fn() }));
 
 const mockedInventory = vi.mocked(getPublicInventory);
@@ -94,6 +96,14 @@ describe('GET /api/users/inventory', () => {
       'u-1',
       expect.objectContaining({ wishedBy: 'u-me' }),
     );
+  });
+
+  it('marks what the reader wishes for, when asked to', async () => {
+    const answer = async (query: string) => (await GET(get(`?userId=u-1${query}`))).json();
+    expect((await answer('&marks=1')).wantedIds).toBeUndefined();
+    vi.mocked(getCurrentUserId).mockResolvedValueOnce('u-me');
+    expect((await answer('&marks=1')).wantedIds).toEqual(['c-2']);
+    expect(wishedAmong).toHaveBeenCalledExactlyOnceWith('u-me', []);
   });
 
   it('forwards paging by stack', async () => {

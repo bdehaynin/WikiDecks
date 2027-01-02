@@ -6,7 +6,7 @@
  * Friends: pending requests both ways, the mutual roster with online dots,
  * and adding by username lookup.
  *
- * Each friend row can challenge that friend to a battle, and links to a
+ * Each friend row can challenge that friend to a battle, offer a trade, and links to a
  * whisper thread (`/messages?with=…`). Unfriending deletes the row outright, so a future request starts clean.
  */
 
@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
+  ArrowLeftRight,
   Check,
   Loader2,
   LogIn,
@@ -41,18 +42,21 @@ import {
   type FriendRequestView,
   type FriendListKind,
   type FriendView,
+  type KnownPlayerView,
   type PlayerSearchMatch,
 } from '@/lib/api-client';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 import { useVisiblePolling } from '@/lib/use-visible-polling';
 import { FRIENDS_CHANGED_EVENT } from '@/lib/rewards-events';
+import { namesInShort } from '@/lib/social';
 import { buildProfileShareUrl, profilePathIn, shareLink } from '@/lib/share';
 
 import { ConfirmDialog } from './confirm-dialog';
 import { LoadError } from './load-error';
 import { NOTICE_OPENED_EVENT } from '@/lib/notice-opened-event';
 import { useToast } from './toast-provider';
+import { TradeWith } from './trade-with';
 import { UserAvatar } from './user-avatar';
 
 const QrWindow = dynamic(() => import('./qr-window').then((mod) => mod.QrWindow), { ssr: false });
@@ -70,6 +74,7 @@ interface SeenFriends {
   friends: FriendView[];
   incoming: FriendRequestView[];
   outgoing: FriendRequestView[];
+  known: KnownPlayerView[];
   nextCursors: Record<FriendListKind, string | null>;
 }
 
@@ -85,6 +90,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const [friends, setFriends] = useState<FriendView[]>(seen?.friends ?? []);
   const [incoming, setIncoming] = useState<FriendRequestView[]>(seen?.incoming ?? []);
   const [outgoing, setOutgoing] = useState<FriendRequestView[]>(seen?.outgoing ?? []);
+  const [known, setKnown] = useState<KnownPlayerView[]>(seen?.known ?? []);
   const [nextCursors, setNextCursors] = useState(seen?.nextCursors ?? EMPTY_NEXT_CURSORS);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState<FriendListKind | null>(null);
@@ -93,6 +99,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
   const [results, setResults] = useState<PlayerSearchMatch[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
+  const [tradingWith, setTradingWith] = useState<FriendView | null>(null);
   const [unfriending, setUnfriending] = useState<FriendView | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -103,9 +110,10 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       friends,
       incoming,
       outgoing,
+      known,
       nextCursors,
     } satisfies SeenFriends);
-  }, [friends, incoming, outgoing, nextCursors, playerId]);
+  }, [friends, incoming, outgoing, known, nextCursors, playerId]);
   const pagesRef = useRef({ friends: 1, incoming: 1, outgoing: 1 });
 
   const lastRead = useRef(0);
@@ -133,6 +141,7 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       setFriends(rows.friends);
       setIncoming(rows.incoming);
       setOutgoing(rows.outgoing);
+      setKnown(result.known ?? []);
       setInviteCode(result.inviteCode ?? null);
       setNextCursors(cursors);
       loadedRef.current = true;
@@ -547,6 +556,19 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
                           <Swords className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" aria-hidden />
                           <span className="max-sm:hidden">Battle</span>
                         </Link>
+                        {/* The narrowest phones have no room: the friend's profile offers it too. */}
+                        <button
+                          type="button"
+                          onClick={() => setTradingWith(friend)}
+                          aria-label={`Trade with ${friend.username}`}
+                          className="btn-ghost tap-area relative !px-3 !py-1.5 text-xs max-sm:!p-2.5 max-[374px]:hidden"
+                        >
+                          <ArrowLeftRight
+                            className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4"
+                            aria-hidden
+                          />
+                          <span className="max-sm:hidden">Trade</span>
+                        </button>
                         <Link
                           prefetch={false}
                           href={`/messages?with=${friend.userId}`}
@@ -602,6 +624,49 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
               />
             ) : null}
           </section>
+
+          {/* ------------------------------------------- Friends of friends */}
+          {known.length > 0 ? (
+            <section className="panel space-y-2 p-4" aria-label="Friends of your friends">
+              <h2 className="text-sm font-semibold text-ink">Friends of your friends</h2>
+              <ul className="divide-y divide-surface-border last:-mb-2">
+                {known.map((player) => (
+                  <li key={player.userId} className="flex items-center gap-3 py-2.5">
+                    <Link
+                      prefetch={false}
+                      href={`/profile?userId=${player.userId}`}
+                      title={`View ${player.username}'s profile`}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    >
+                      <UserAvatar
+                        username={player.username}
+                        src={player.avatar}
+                        avatarCard={player.avatarCard}
+                      />
+                      <span translate="no" className="min-w-0 flex-1">
+                        <span className="block truncate text-sm text-ink-body hover:text-ink">
+                          {player.username}
+                        </span>
+                        <span className="block truncate text-xs text-ink-muted">
+                          Friends with {namesInShort(player.through)}
+                        </span>
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void add(player.userId, player.username)}
+                      disabled={isWorking}
+                      aria-label={`Add ${player.username} as a friend`}
+                      className="btn-primary tap-area relative shrink-0 !px-3 !py-1.5 text-xs"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                      Add
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {/* ------------------------------------------------------ Outgoing */}
           {outgoing.length > 0 ? (
@@ -661,6 +726,8 @@ export function FriendsView({ children }: { children?: ReactNode } = {}) {
       )}
       {/* Shown with the lists: arriving first, it would be pushed off screen by them. */}
       {children ? <div hidden={isLoading}>{children}</div> : null}
+      {tradingWith ? <TradeWith player={tradingWith} onClose={() => setTradingWith(null)} /> : null}
+
       {unfriending ? (
         <ConfirmDialog
           title={`Remove ${unfriending.username} from your friends?`}

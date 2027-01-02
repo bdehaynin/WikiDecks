@@ -143,6 +143,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('battle player experience', () => {
+  it('sends one reaction a turn to a rival, and shows theirs', async () => {
+    state.pending = null;
+    state.reactions = { a: { reaction: 4, turn: 0 } };
+    vi.mocked(readBattle).mockImplementation(async () => matchView());
+    vi.mocked(updateBattle).mockResolvedValue(matchView());
+    render(<WikiBattleMatch id="battle" />);
+    await screen.findByRole('img', { name: 'Tears' });
+    fireEvent.click(screen.getByRole('button', { name: 'Applause' }));
+    expect(updateBattle).toHaveBeenCalledWith('battle', { action: 'react', turn: 0, reaction: 2 });
+    expect(screen.getByRole('img', { name: 'Applause' })).toBeTruthy();
+  });
+  it('offers no reaction against a player run by the game', async () => {
+    state.pending = null;
+    state.players[0].isBot = true;
+    vi.mocked(readBattle).mockImplementation(async () => matchView());
+    render(<WikiBattleMatch id="battle" />);
+    await screen.findByText('Your cards');
+    expect(screen.queryByRole('group', { name: 'React' })).toBeNull();
+  });
   it('celebrates a finished battle with highlights and a rematch', async () => {
     state.pending = null;
     state.players[0].used = ['copy'];

@@ -22,6 +22,12 @@ vi.mock('next-auth/react', () => ({
 const mockedNotify = vi.fn();
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: mockedNotify }) }));
 
+vi.mock('./trade-with', () => ({
+  TradeWith: ({ player }: { player: { username: string } }) => (
+    <div role="dialog">Trade window for {player.username}</div>
+  ),
+}));
+
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('next/link', () => ({
@@ -50,7 +56,7 @@ vi.mock('@/lib/api-client', () => ({
   sendFriendRequest: vi.fn(),
 }));
 
-import { listFriends, removeFriend, searchPlayers } from '@/lib/api-client';
+import { listFriends, removeFriend, searchPlayers, sendFriendRequest } from '@/lib/api-client';
 
 const mockedList = vi.mocked(listFriends);
 const mockedRemoveFriend = vi.mocked(removeFriend);
@@ -100,6 +106,31 @@ describe('FriendsView profile links', () => {
     expect(row?.querySelector('a[href="/messages?with=u-pal"]')?.getAttribute('aria-label')).toBe(
       'Message Pal',
     );
+  });
+
+  it('offers to add friends of friends, and says who knows them', async () => {
+    const known = ['Ann', 'Ben', 'Cal'].map((username, index, all) => ({
+      userId: `u-${username}`,
+      username,
+      avatar: null,
+      avatarCard: null,
+      through: ['Pal', 'Quinn', 'Rae'].slice(0, all.length - index),
+    }));
+    mockedList.mockResolvedValue({ friends: [PAL], incoming: [], outgoing: [], known } as never);
+    vi.mocked(sendFriendRequest).mockResolvedValue({ friendshipId: 'f-2', status: 'PENDING' });
+    render(<FriendsView />);
+    const section = await screen.findByRole('region', { name: 'Friends of your friends' });
+    expect(section.textContent).toContain('Friends with Pal and 2 others');
+    expect(section.textContent).toContain('Friends with Pal and Quinn');
+    expect(section.textContent).toMatch(/Friends with Pal(?!.* and)/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Ben as a friend' }));
+    expect(sendFriendRequest).toHaveBeenCalledWith('u-Ben');
+  });
+
+  it('opens a trade with the friend on that row', async () => {
+    render(<FriendsView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Trade with Pal' }));
+    expect(screen.getByRole('dialog').textContent).toBe('Trade window for Pal');
   });
 
   it('renders the card photo with its saved focal frame plus the online dot', async () => {

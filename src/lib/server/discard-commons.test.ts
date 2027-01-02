@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   update: vi.fn(),
   owner: vi.fn(),
+  wanted: vi.fn(),
 }));
+vi.mock('./friends-want', () => ({ cardsFriendsWant: mocks.wanted }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     $transaction: (run: (tx: unknown) => unknown) =>
@@ -20,6 +22,7 @@ import { discardCommonCards, previewCommonDiscard } from './discard-commons';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.raw.mockResolvedValue([]);
+  mocks.wanted.mockResolvedValue([]);
   mocks.count.mockResolvedValue(3);
   mocks.remove.mockResolvedValue({ count: 3 });
   mocks.update.mockResolvedValue({ coins: 103 });
@@ -79,6 +82,14 @@ describe('common-card discard', () => {
     mocks.owner.mockResolvedValue({ showcaseCards: ['pinned', '', 'also-pinned'] });
     await previewCommonDiscard('player');
     expect(mocks.count.mock.calls[0]![0].where.id).toEqual({ notIn: ['pinned', 'also-pinned'] });
+  });
+  it('keeps the cards friends wish for', async () => {
+    mocks.wanted.mockResolvedValue(['saturn']);
+    await previewCommonDiscard('player');
+    await discardCommonCards('player', new Date(), 3);
+    for (const [asked] of [...mocks.count.mock.calls, ...mocks.remove.mock.calls])
+      expect(asked.where.cardId).toEqual({ notIn: ['saturn'] });
+    expect(mocks.remove).toHaveBeenCalledOnce();
   });
   it('starts over when another transaction got in the way', async () => {
     mocks.update.mockRejectedValueOnce(Object.assign(new Error('conflict'), { code: 'P2034' }));

@@ -4,6 +4,12 @@ import { getCurrentUserId } from '@/lib/auth/session';
 import { BattleError } from '@/lib/server/wiki-battles';
 import { PARTY_LENGTHS, PARTY_REACTIONS } from '@/lib/wiki-battle';
 
+const reactionSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(PARTY_REACTIONS.length - 1);
+
 export const battleActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['accept', 'withdraw_invite', 'decline', 'forfeit']) }),
   z.object({
@@ -18,6 +24,11 @@ export const battleActionSchema = z.discriminatedUnion('action', [
     questionId: z.string().min(1).max(128),
     // -1: the defender's clock ran out.
     answer: z.number().int().min(-1).max(3),
+  }),
+  z.object({
+    action: z.literal('react'),
+    turn: z.number().int().min(0).max(6),
+    reaction: reactionSchema,
   }),
 ]);
 export const partyCodeSchema = z
@@ -45,11 +56,7 @@ export const partyActionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('react'),
     index: z.number().int().min(0).max(14),
-    reaction: z
-      .number()
-      .int()
-      .min(0)
-      .max(PARTY_REACTIONS.length - 1),
+    reaction: reactionSchema,
   }),
 ]);
 

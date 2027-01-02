@@ -7,7 +7,7 @@
  */
 
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CollectionCard } from '@/lib/api-client';
 import { TradeUpPanel } from './trade-up-panel';
@@ -22,8 +22,14 @@ vi.mock('next/image', () => ({
   ),
 }));
 
+const { allCards, friendsWant } = vi.hoisted(() => ({
+  allCards: vi.fn(),
+  friendsWant: vi.fn(),
+}));
+
 vi.mock('@/lib/api-client', () => ({
-  getCollection: vi.fn(),
+  getCollection: (query: { friendsWant?: boolean }) =>
+    query.friendsWant ? friendsWant(query) : allCards(query),
   tradeUpBulkCraft: vi.fn(),
   tradeUpCraft: vi.fn(),
   errorMessage: (_cause: unknown, fallback: string) => fallback,
@@ -31,9 +37,9 @@ vi.mock('@/lib/api-client', () => ({
   ApiError: class extends Error {},
 }));
 
-import { getCollection, tradeUpBulkCraft, tradeUpCraft } from '@/lib/api-client';
+import { type getCollection, tradeUpBulkCraft, tradeUpCraft } from '@/lib/api-client';
 
-const mockedCollection = vi.mocked(getCollection);
+const mockedCollection = allCards as unknown as ReturnType<typeof vi.mocked<typeof getCollection>>;
 const mockedBulkCraft = vi.mocked(tradeUpBulkCraft);
 
 function card(id: string, rarity: CollectionCard['rarity']): CollectionCard {
@@ -61,6 +67,10 @@ function card(id: string, rarity: CollectionCard['rarity']): CollectionCard {
     variant: { isFullArt: false, isShiny: false },
   };
 }
+
+beforeEach(() => {
+  friendsWant.mockResolvedValue({ cards: [], totalCount: 0 });
+});
 
 afterEach(() => {
   cleanup();
@@ -307,6 +317,29 @@ describe('TradeUpPanel non-favorites sweep', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mockedBulkCraft).not.toHaveBeenCalled();
+  });
+
+  it('takes the cards friends want last, and says so', async () => {
+    const cards = ['a', 'b', 'c', 'd', 'e'].map((id) => card(id, 'COMMON'));
+    mockedCollection.mockResolvedValue(shelf(cards));
+    friendsWant.mockResolvedValue(shelf([cards[0]!]));
+    vi.mocked(tradeUpCraft).mockRejectedValue(new Error('stop here'));
+    render(<TradeUpPanel />);
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trade up' }));
+    expect(screen.queryByText(/A friend wants/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trade up 4 cards' }));
+    });
+    expect(tradeUpCraft).toHaveBeenCalledWith(['copy-b', 'copy-c', 'copy-d', 'copy-e']);
+
+    cleanup();
+    mockedCollection.mockResolvedValue(shelf(cards.slice(0, 4)));
+    render(<TradeUpPanel />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Trade up' }));
+    expect(screen.getByText('A friend wants 1 of these cards.')).toBeTruthy();
   });
 
   it('trades up once the player confirms', async () => {

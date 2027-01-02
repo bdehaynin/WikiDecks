@@ -56,9 +56,10 @@ import { minNextBid } from '@/lib/auctions';
 import { pickBotDecks, type BotDeckCopy } from '@/lib/bot-deck';
 import { STARTER_GUILD_ID } from '@/lib/house';
 import { RARITY_TIERS, type RarityTier } from '@/lib/scoring';
-import type { BattleState } from '@/lib/wiki-battle';
+import { owesMove, type BattleState } from '@/lib/wiki-battle';
 import { tacticalQuestionsForRarity } from '@/lib/battles';
 
+import { readTurnStates } from '@/lib/server/battle-turns';
 import { notifyWishlisters, placeBid, settleDueAuctions } from './auctions';
 import { catalogueRarityCounts } from './catalogue-counts';
 import { planPackCopies } from './pack-copies';
@@ -78,6 +79,8 @@ export function botsEnabled(): boolean {
 
 /** Bots tried for a quick match before saying that none is free. */
 const QUICK_MATCH_TRIES = 50;
+/** With less time than this to choose a deck, a match left open is not worth going back to. */
+const QUICK_MATCH_REOPEN_MS = 10 * 60 * 1000;
 const LIVE_BATTLE = ['pending', 'deck_selection', 'active'];
 
 // ---------------------------------------------------------------------------
@@ -875,9 +878,31 @@ async function playerDeckStrength(playerId: string): Promise<number> {
  * Starts a battle against a bot for a player who wants a game now. It uses
  * no daily challenge (only the first few a day pay, see `battleAction`); the
  * bot accepts and locks its deck at once, and the battle is unrated.
+ *
+ * A match left before choosing a deck is taken up again: each new one would stay in the list,
+ * waiting for its move, for a day.
  */
 export async function startQuickMatch(playerId: string): Promise<{ id: string }> {
   if (!botsEnabled()) throw new BattleError('Quick match is not available right now.', 503);
+  const unstarted = await prisma.wikiBattle.findMany({
+    where: {
+      challengerId: playerId,
+      opponent: { isBot: true },
+      status: 'deck_selection',
+      expiresAt: { gt: new Date(Date.now() + QUICK_MATCH_REOPEN_MS) },
+    },
+    orderBy: { expiresAt: 'desc' },
+    take: 5,
+    select: { id: true },
+  });
+  if (unstarted.length > 0) {
+    const states = await readTurnStates(unstarted.map(({ id }) => id));
+    const left = unstarted.find(({ id }) => {
+      const state = states.get(id);
+      return state && owesMove('deck_selection', state, playerId);
+    });
+    if (left) return left;
+  }
   // The least busy ones first, in random order. Chosen by the database: the whole list of
   // bots weighed 90 kB, for each quick match.
   const order = await prisma.$queryRaw<{ id: string }[]>`

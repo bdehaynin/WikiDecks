@@ -58,6 +58,7 @@ import {
 
 import { CardDetailsModal } from './cards/card-details-modal';
 import { ConfirmDialog } from './confirm-dialog';
+import { TradeMatches } from './trade-matches';
 import { TradeProposalModal, type CounterPrefill } from './trade-proposal-modal';
 import { PlayerPickerModal } from './player-picker-modal';
 import { TradeValueCheck } from './trade-value-check';
@@ -110,7 +111,12 @@ export function TradesView() {
   const [isLoading, setIsLoading] = useState(!seen);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(kept?.tab ?? (seen ? firstTab(seen) : 'incoming'));
-  const [proposeTarget, setProposeTarget] = useState<{ id: string; username: string } | null>(null);
+  const [proposeTarget, setProposeTarget] = useState<{
+    id: string;
+    username: string;
+    /** Opens on the cards one of the two wishes for. */
+    wishes?: 'mine' | 'theirs';
+  } | null>(null);
   const [counterTarget, setCounterTarget] = useState<TradeView | null>(null);
   const [showLookup, setShowLookup] = useState(false);
   const { notify } = useToast();
@@ -358,6 +364,19 @@ export function TradesView() {
         />
       )}
 
+      {listTab !== 'history' && loaded ? (
+        <TradeMatches
+          matches={buckets.matches ?? []}
+          onPick={(match) =>
+            setProposeTarget({
+              id: match.userId,
+              username: match.username,
+              wishes: match.theyHave ? 'theirs' : 'mine',
+            })
+          }
+        />
+      ) : null}
+
       {showLookup ? (
         <PlayerPickerModal
           onClose={() => setShowLookup(false)}
@@ -372,6 +391,8 @@ export function TradesView() {
         <TradeProposalModal
           receiverId={proposeTarget.id}
           receiverUsername={proposeTarget.username}
+          fromWishlist={proposeTarget.wishes !== undefined}
+          firstSide={proposeTarget.wishes}
           onClose={() => {
             setProposeTarget(null);
             // An offer whose answer was lost may have been sent all the same.

@@ -26,6 +26,7 @@ import {
   type WikipediaSuggestionView,
 } from '@/lib/api-client';
 import { useFirstFew } from '@/lib/first-few';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 import { type RarityTier } from '@/lib/scoring';
 import { MAX_CATALOGUE_OFFSET } from '@/lib/catalogue-search';
@@ -122,7 +123,7 @@ export function CatalogView({
   const [rarities, setRarities] = useState<Set<RarityTier>>(() => new Set(start.rarities));
   const [sort, setSort] = useState<CatalogSort>(start.sort);
   // Taken off the wishlist from the open card popup.
-  const [unwished, setUnwished] = useState<string | null>(null);
+  const [unwished, setUnwished] = useState<ReadonlySet<string>>(new Set());
   const [wishlistOnly, setWishlistOnly] = useState(start.wishlist);
   const [hideOwned, setHideOwned] = useState(start.hideOwned);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -147,7 +148,7 @@ export function CatalogView({
       setHideOwned(next.hideOwned);
     },
     onCard: (card) => {
-      setUnwished(null);
+      setUnwished(new Set());
       setDetails(card);
     },
     onError: setError,
@@ -463,22 +464,33 @@ export function CatalogView({
 
       {details ? (
         <CardDetailsModal
-          key={details.id}
           card={details}
           owner={null}
           isPro={isPro}
           onClose={() => {
             setDetails(null);
-            // Only the card taken off the wishlist leaves the list, so the
+            // Only the cards taken off the wishlist leave the list, so the
             // player keeps their place.
-            if (wishlistOnly && unwished) {
-              setCards((current) => current.filter((card) => card.wikiTitle !== unwished));
-              setTotalCount((count) => Math.max(0, count - 1));
+            if (wishlistOnly && unwished.size) {
+              setCards((current) => current.filter((card) => !unwished.has(card.wikiTitle)));
+              setTotalCount((count) => Math.max(0, count - unwished.size));
             }
-            setUnwished(null);
+            setUnwished(new Set());
           }}
           onChanged={() => void load(0, false)}
-          onWishlistChange={(wished) => setUnwished(wished ? null : details.wikiTitle)}
+          neighbours={cardNeighbours(
+            visibleCards,
+            (card) => card.id === details.id,
+            (card) => setDetails(toDisplayCard(card)),
+          )}
+          onWishlistChange={(wished) =>
+            setUnwished((titles) => {
+              const next = new Set(titles);
+              if (wished) next.delete(details.wikiTitle);
+              else next.add(details.wikiTitle);
+              return next;
+            })
+          }
         />
       ) : null}
     </div>

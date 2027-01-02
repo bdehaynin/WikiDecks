@@ -33,24 +33,21 @@ import { deckUnavailableReason } from '@/components/battle-deck';
 import { OwnedCardPicker } from '@/components/owned-card-picker';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PlayerPickerModal } from '@/components/player-picker-modal';
+import { GuildChatRow } from '@/components/guild-chat-row';
+import { ShareResultButton } from '@/components/share-result-button';
 import { useToast } from '@/components/toast-provider';
 import { UserAvatar } from '@/components/user-avatar';
-import { partyMovesOnIn, PARTY_LENGTHS, PARTY_REACTIONS, type PartyView } from '@/lib/wiki-battle';
+import { Reaction, Reactions } from '@/components/battle-reactions';
+import { partyMovesOnIn, PARTY_LENGTHS, type PartyView } from '@/lib/wiki-battle';
 import { FactExplanation, PartyRecap } from '@/components/battle-fact';
 import { formatCount } from '@/lib/format';
 import { partyResult, partyShareText } from '@/lib/party-result';
 import { cn } from '@/lib/cn';
 import { matchesBlockedWords } from '@/lib/content-preferences';
 import { useArtworkBlur, useBlockedWords } from '@/lib/settings';
-import {
-  errorMessage,
-  getMyGuild,
-  postGuildMessage,
-  sendDirectMessage,
-  type MyGuild,
-} from '@/lib/api-client';
+import { errorMessage, sendDirectMessage } from '@/lib/api-client';
 import { buildPartyLink } from '@/lib/chat-card';
-import { copyTextToClipboard, shareLink, touchShareSheet } from '@/lib/share';
+import { shareLink } from '@/lib/share';
 import { AddFriendButton } from '@/components/add-friend-button';
 import { useBefriend } from '@/components/use-befriend';
 import { moveWithArrows } from '@/components/keyboard-groups';
@@ -161,21 +158,6 @@ export function WikiBattleParty({ code }: { code: string }) {
     });
     if (outcome === 'copied') notify('Invite link copied.', 'success');
     if (outcome === 'failed') notify(`Group code: ${code}`);
-  }
-  /** The link opens the front page, where a friend finds a free pack: this game is over. */
-  async function shareResult({ ranking, recap }: PartyView) {
-    const text = partyShareText(
-      ranking,
-      userId,
-      recap.map((question) => question.knew),
-    );
-    const outcome = await shareLink(
-      { title: 'Group battle on WikiDecks', text, url: window.location.origin },
-      touchShareSheet(),
-      (url) => copyTextToClipboard(`${text}\n${url}`),
-    );
-    if (outcome === 'copied') notify('Result copied. Paste it to your friends.', 'success');
-    if (outcome === 'failed') notify('Could not share it from this browser.');
   }
   /** The invitation is a message: it rings their devices and waits in the conversation. */
   async function inviteFriend(friend: { id: string; username: string }) {
@@ -489,14 +471,15 @@ export function WikiBattleParty({ code }: { code: string }) {
                       {partyResult(view.ranking, userId)}
                     </p>
                     <p className="text-ink-muted">{formatCount(me.score, 'point')}</p>
-                    <button
-                      type="button"
-                      className="btn-ghost mt-3"
-                      onClick={() => void shareResult(view)}
-                    >
-                      <Share2 className="h-4 w-4" aria-hidden />
-                      Share my result
-                    </button>
+                    <ShareResultButton
+                      title="Group battle on WikiDecks"
+                      text={partyShareText(
+                        view.ranking,
+                        userId,
+                        view.recap.map((question) => question.knew),
+                      )}
+                      className="mt-3"
+                    />
                   </div>
                 ) : null}
                 <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">
@@ -621,7 +604,14 @@ export function WikiBattleParty({ code }: { code: string }) {
             }}
             onClose={() => setInviting(false)}
             onPick={(friend) => void inviteFriend(friend)}
-            above={<GuildInvite code={code} sent={guildTold} onSent={setGuildTold} />}
+            above={
+              <GuildChatRow
+                content={buildPartyLink(window.location.origin, code)}
+                sentLabel="Invited"
+                sent={guildTold}
+                onSent={setGuildTold}
+              />
+            }
           />
         ) : null}
         {removing && isHost && view?.phase === 'lobby' ? (
@@ -655,55 +645,6 @@ export function WikiBattleParty({ code }: { code: string }) {
         ) : null}
       </div>
     </BattleGate>
-  );
-}
-
-/** Posts the invitation in the player's guild chat; nothing for a guild of one. */
-function GuildInvite({
-  code,
-  sent,
-  onSent,
-}: {
-  code: string;
-  sent: boolean;
-  onSent: (sent: boolean) => void;
-}) {
-  const { notify } = useToast();
-  const [guild, setGuild] = useState<MyGuild | null>(null);
-  useEffect(() => {
-    let stale = false;
-    getMyGuild()
-      .then(({ guild: mine }) => {
-        if (!stale) setGuild(mine);
-      })
-      .catch(() => undefined);
-    return () => {
-      stale = true;
-    };
-  }, []);
-  if (!guild || (guild.playerCount ?? guild.memberCount) < 2) return null;
-  async function tell(guildId: string) {
-    onSent(true);
-    try {
-      await postGuildMessage(guildId, buildPartyLink(window.location.origin, code));
-    } catch (cause) {
-      onSent(false);
-      notify(errorMessage(cause, 'Could not post in your guild chat.'));
-    }
-  }
-  return (
-    <button
-      type="button"
-      disabled={sent}
-      onClick={() => void tell(guild.id)}
-      className="btn-ghost w-full shrink-0 !justify-start"
-    >
-      <Users className="h-4 w-4 shrink-0" aria-hidden />
-      <span translate="no" className="min-w-0 flex-1 truncate text-left">
-        {guild.name}
-      </span>
-      <span className="shrink-0 text-xs text-ink-muted">{sent ? 'Invited' : 'Guild chat'}</span>
-    </button>
   );
 }
 
@@ -794,65 +735,6 @@ function Highlights({ of }: { of: PartyView['highlights'] }) {
         })}
       </ul>
     </section>
-  );
-}
-
-/** What a player thinks of the answer, beside their name. */
-function Reaction({ of }: { of: number | undefined }) {
-  const reaction = of === undefined ? undefined : PARTY_REACTIONS[of];
-  if (!reaction) return null;
-  return (
-    <span role="img" aria-label={reaction[1]} className="animate-fade-in shrink-0 text-xl">
-      {reaction[0]}
-    </span>
-  );
-}
-
-/** One tap to laugh or sigh together while the answer is shown. */
-function Reactions({
-  sent,
-  userId,
-  onReact,
-}: {
-  sent: Record<string, number>;
-  userId: string;
-  onReact: (reaction: number) => void;
-}) {
-  const [tapped, setTapped] = useState<number | null>(null);
-  const mine = tapped ?? sent[userId];
-  const everyone = Object.values(mine === undefined ? sent : { ...sent, [userId]: mine });
-  return (
-    <div role="group" aria-label="React" className="flex flex-wrap gap-2">
-      {PARTY_REACTIONS.map(([emoji, name], i) => {
-        const count = everyone.filter((one) => one === i).length;
-        return (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={mine === i}
-            aria-label={count > 0 ? `${name}, ${count}` : name}
-            className={cn(
-              'flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-xl ring-1 transition-colors',
-              mine === i
-                ? 'bg-blue-500/15 ring-blue-500/50'
-                : 'bg-surface-sunken ring-surface-border hover:bg-surface-raised',
-            )}
-            onClick={() => {
-              if (mine === i) return;
-              setTapped(i);
-              onReact(i);
-            }}
-          >
-            <span aria-hidden>{emoji}</span>
-            {count > 0 ? (
-              <span aria-hidden className="font-mono text-sm text-ink-body">
-                {count}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

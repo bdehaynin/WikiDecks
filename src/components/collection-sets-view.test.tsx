@@ -174,15 +174,14 @@ describe('CollectionSetsView scope', () => {
     expect(screen.queryByText('Living Fossils')).toBeNull();
   });
 
-  it('sends a player with no started set to the catalog', async () => {
+  it('shows every set to a player who has not started one', async () => {
     const all = await mocks.listCollectionSets();
     mocks.listCollectionSets.mockResolvedValue({
       sets: all.sets.map((set: { owned: number }) => ({ ...set, owned: 0 })),
     });
     render(<CollectionSetsView scope="started" />);
     expect(await screen.findByText('No sets started yet')).toBeTruthy();
-    const link = screen.getByRole('link', { name: 'Browse the catalog' });
-    expect(link.getAttribute('href')).toBe('/catalog');
+    expect(screen.getByText('Living Fossils')).toBeTruthy();
   });
 });
 
@@ -366,6 +365,7 @@ describe('CollectionSetsView popup checklist', () => {
     mocks.listCollectionSetCards.mockResolvedValueOnce({
       cards: [
         card('Atom', 'RARE'),
+        card('Argon', 'COMMON', { friendHas: true }),
         card('Boron', 'COMMON', { atAuction: true }),
         card('Zinc', 'COMMON', { owned: true }),
       ],
@@ -375,13 +375,15 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Pantheons of the World' });
     const items = await within(dialog).findAllByRole('listitem');
-    expect(items.map((item) => /Atom|Boron|Zinc/.exec(item.textContent ?? '')?.[0])).toEqual([
+    expect(items.map((item) => /Atom|Argon|Boron|Zinc/.exec(item.textContent ?? '')?.[0])).toEqual([
       'Zinc',
+      'Argon',
       'Boron',
       'Atom',
     ]);
-    expect(within(items[1]!).getByText('At auction')).toBeTruthy();
-    expect(within(items[2]!).getByText('Missing')).toBeTruthy();
+    expect(items[1]!.textContent).toContain('Friend has it');
+    expect(within(items[2]!).getByText('At auction')).toBeTruthy();
+    expect(within(items[3]!).getByText('Missing')).toBeTruthy();
   });
 
   it('keeps other unloaded cards clickable while one Wikipedia card is loading', async () => {
