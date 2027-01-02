@@ -14,13 +14,13 @@ import {
 } from './email-notices';
 import {
   freePackEmail,
-  REMINDER_RUN_UTC_HOURS,
   reminderDue,
   streakBreaksTonight,
   streakEmail,
   streakPush,
   streakRun,
 } from './reminders';
+import { REMINDER_RUN_UTC_HOURS } from './reminder-times';
 
 const player: NoticeRecipient = {
   id: 'cmplayer123',

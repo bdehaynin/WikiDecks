@@ -14,6 +14,7 @@
  *   days and no one is told of a deadline a whole day away.
  * - Free packs: once per absence, when a player has been away for a day
  *   (and at most 30 days) and free packs are waiting.
+ * - Battles: see `battle-reminders.ts`.
  *
  * Each reminder goes by push to the player's devices and by email when the
  * player turned that email on. A player with neither gets nothing. Every
@@ -30,6 +31,7 @@ import type { EmailNoticeKind } from '@/lib/email-preferences';
 import { prisma } from '@/lib/prisma';
 import { limitsForUser } from '@/lib/pro';
 import { localHour } from '@/lib/time-zone';
+import { sendBattleReminders } from '@/lib/server/battle-reminders';
 import {
   claimNotice,
   NOTICE_RECIPIENT_SELECT,
@@ -40,26 +42,21 @@ import {
   wantsEmail,
 } from '@/lib/server/email-notices';
 import { settlePlayersDueAuctions } from '@/lib/server/auctions';
+import {
+  DAY_FROM_LOCAL_HOUR,
+  deadlineText,
+  REMINDER_RUN_UTC_HOURS,
+} from '@/lib/server/reminder-times';
 import { suspendedWhere } from '@/lib/server/suspended-now';
 import { PUSH_KEEP_SECONDS, pushPublicKey, sendWebPush } from '@/lib/server/web-push';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/**
- * The UTC hours the reminder cron runs at, one `vercel.json` entry each (a
- * Hobby cron runs once a day, somewhere within its hour). Each catches the
- * time zones whose evening it falls in: 01:00 the Americas, 10:00 East Asia
- * and Oceania, 14:00 South Asia and the Gulf, 17:00 and 20:00 Europe and
- * Africa. 20:00 stays the last, as it was before time zones were kept.
- */
-export const REMINDER_RUN_UTC_HOURS = [1, 10, 14, 17, 20] as const;
 /** A run from this UTC hour on is the day's last: the last chance before a streak ends. */
 export const LAST_RUN_UTC_HOUR = 20;
 /** Local evening, when a reminder is welcome: from 5 PM to midnight. */
 export const EVENING_FROM_LOCAL_HOUR = 17;
-/** Before this local hour it is night: the day's last run wakes no one up. */
-export const DAY_FROM_LOCAL_HOUR = 9;
 /**
  * Streak reminders start with the run at this UTC hour, at most 16 hours before the streak ends
  * at midnight UTC. Earlier, the 01:00 run would reach the Americas a whole day ahead, and in
@@ -100,26 +97,6 @@ function eveningStreakRun(timeZone: string | null | undefined, now: Date): boole
   });
 }
 
-/**
- * When a streak ends, on the player's own clock: "9 AM on Friday". The day has its name, never
- * "tonight" or "in 13 hours": a reminder may be read long after it was sent.
- */
-function streakDeadline(ends: Date, timeZone: string | null | undefined): string {
-  const known = timeZone && localHour(ends, timeZone) !== null ? timeZone : null;
-  const zone = known ?? 'UTC';
-  const time = new Intl.DateTimeFormat('en-US', {
-    timeZone: zone,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(ends);
-  const midnight = time.startsWith('12:00') && localHour(ends, zone) === 0;
-  // Midnight belongs to the evening before it.
-  const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(
-    midnight ? ends.getTime() - 1 : ends,
-  );
-  return `${midnight ? 'midnight' : time.replace(':00', '')}${known ? '' : ' UTC'} on ${day}`;
-}
-
 /** The email for a streak that ends at `ends`; exported for tests. */
 export function streakEmail(
   days: number,
@@ -129,7 +106,7 @@ export function streakEmail(
   return {
     subject: `Your ${days}-day WikiDecks streak ends soon`,
     heading: `Keep your ${days}-day streak`,
-    body: `Check in before ${streakDeadline(ends, timeZone)} to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.`,
+    body: `Check in before ${deadlineText(ends, timeZone)} to keep your streak going. It takes one tap, and the biggest reward comes every 7th day.`,
     cta: 'Check in now',
     path: '/pack',
   };
@@ -143,7 +120,7 @@ export function streakPush(
 ): { title: string; body: string } {
   return {
     title: `Keep your ${days}-day streak`,
-    body: `Check in before ${streakDeadline(ends, timeZone)}. It takes one tap.`,
+    body: `Check in before ${deadlineText(ends, timeZone)}. It takes one tap.`,
   };
 }
 
@@ -173,6 +150,7 @@ const PUSHES_AT_ONCE = 10;
 const RUN_BUDGET_MS = 270_000;
 
 export interface ReminderRun {
+  battle: number;
   streak: number;
   freePack: number;
 }
@@ -445,11 +423,14 @@ export async function runReminders(now: Date = new Date()): Promise<ReminderRun>
   await settlePlayersDueAuctions().catch((error: unknown) => {
     console.error('[reminders] closing lots failed:', error);
   });
-  // Streaks first, as they end tonight. Free packs still go out when the
+  // A battle about to run out comes first: its clock may have minutes left.
+  const [battle] = await Promise.allSettled([sendBattleReminders(now, stopAt)]);
+  // Then streaks, as they end tonight. Free packs still go out when the
   // streaks fail, then the run reports it.
   const [streak] = await Promise.allSettled([sendStreakReminders(now, stopAt)]);
   const [freePack] = await Promise.allSettled([sendFreePackReminders(now, stopAt)]);
+  if (battle.status === 'rejected') throw battle.reason;
   if (streak.status === 'rejected') throw streak.reason;
   if (freePack.status === 'rejected') throw freePack.reason;
-  return { streak: streak.value, freePack: freePack.value };
+  return { battle: battle.value, streak: streak.value, freePack: freePack.value };
 }
