@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useSession } from 'next-auth/react';
 
+import { openFeedback } from '@/components/feedback-dialog';
 import { claimChunkReload } from '@/lib/stale-chunk';
 
 /** Shown inside the site's shell when a page crashes, instead of a blank screen. */
@@ -12,6 +14,7 @@ export default function PageError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { status } = useSession();
   useEffect(() => {
     if (claimChunkReload(error, window.sessionStorage)) window.location.reload();
     else console.error(error);
@@ -30,6 +33,15 @@ export default function PageError({
           Home
         </button>
       </div>
+      {status === 'authenticated' ? (
+        <button
+          type="button"
+          onClick={openFeedback}
+          className="text-sm font-semibold text-ink-accent hover:underline"
+        >
+          Tell us what happened
+        </button>
+      ) : null}
       {error.digest ? (
         <p className="font-mono text-xs text-ink-muted">Error {error.digest}</p>
       ) : null}

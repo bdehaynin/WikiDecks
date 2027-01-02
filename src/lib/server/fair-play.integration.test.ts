@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { prisma } from '@/lib/prisma';
 import { placeBid, settleDueAuctions } from './auctions';
-import { createTrade, respondTrade } from './trades';
+import { createTrade, listTradeHistory, respondTrade } from './trades';
 import { arrangedTransfers } from './transfers';
 import { battleAction } from './wiki-battles';
 
@@ -39,7 +39,17 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
 
   beforeAll(async () => {
     process.env.DATABASE_URL = process.env.FAIR_PLAY_TEST_DATABASE_URL;
-    for (const name of ['main', 'old1', 'old2', 'old3', 'new1', 'friend', 'rival']) {
+    for (const name of [
+      'main',
+      'old1',
+      'old2',
+      'old3',
+      'new1',
+      'friend',
+      'rival',
+      'giver',
+      'taker',
+    ]) {
       const user = await prisma.user.create({
         data: {
           username: `${name}${tag}`,
@@ -57,6 +67,9 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
         data: { requesterId: id(name), addresseeId: id('main'), status: 'ACCEPTED' },
       });
     }
+    await prisma.friendship.create({
+      data: { requesterId: id('giver'), addresseeId: id('taker'), status: 'ACCEPTED' },
+    });
     for (const rarity of ['COMMON', 'LEGENDARY'] as const) {
       const title = `${rarity} ${tag}`;
       const card = await prisma.card.create({
@@ -252,6 +265,43 @@ describe.skipIf(!process.env.FAIR_PLAY_TEST_DATABASE_URL)('fair play with real P
     expect(await coinsOf('friend')).toBe(before + 5_016 - 250);
     const prices = await prisma.marketSale.findMany({ where: { cardId: cards.COMMON! } });
     expect(prices.map((sale) => sale.price)).toEqual([8]);
+  });
+
+  it('remembers a gift and a sale once the card has been recycled', async () => {
+    const give = async () =>
+      createTrade(id('giver'), offer('taker', 0, [await copy('giver', 'LEGENDARY')]));
+    const gift = await give();
+    const tradeId = gift.kind === 'ok' ? gift.trade.id : '';
+    expect((await respondTrade(id('taker'), tradeId, 'ACCEPT')).kind).toBe('ok');
+    const received = await prisma.userCard.findFirstOrThrow({
+      where: { userId: id('taker') },
+      select: { id: true },
+    });
+    const lot = await prisma.auction.create({
+      data: {
+        userCardId: received.id,
+        cardId: cards.LEGENDARY!,
+        sellerId: id('giver'),
+        highestBidderId: id('taker'),
+        startingBid: 1,
+        currentBid: 1,
+        status: 'COMPLETED',
+        expiresAt: new Date(0),
+      },
+      select: { id: true },
+    });
+    await prisma.userCard.delete({ where: { id: received.id } });
+
+    // The day's gift still counts, so a second Legendary waits for tomorrow.
+    expect((await give()).kind).toBe('gift_limit');
+    const { history } = await listTradeHistory(id('taker'));
+    expect(history.map((trade) => trade.offeredCards.map((slot) => slot.card.id))).toEqual([
+      [cards.LEGENDARY],
+    ]);
+    expect(await prisma.auction.findUniqueOrThrow({ where: { id: lot.id } })).toMatchObject({
+      userCardId: null,
+      cardId: cards.LEGENDARY,
+    });
   });
 
   it('shows the owner what looks arranged', async () => {

@@ -10,7 +10,7 @@ export function AdminHeader({
   title,
   intro,
 }: {
-  page: 'visits' | 'reports' | 'transfers' | 'coins';
+  page: 'visits' | 'feedback' | 'reports' | 'transfers' | 'coins';
   /** How many reports wait for an answer. */
   waiting: number;
   title: string;
@@ -33,6 +33,13 @@ export function AdminHeader({
           className={sectionTab(page === 'visits')}
         >
           Visits
+        </Link>
+        <Link
+          href="/admin/feedback"
+          aria-current={page === 'feedback' ? 'page' : undefined}
+          className={sectionTab(page === 'feedback')}
+        >
+          Feedback
         </Link>
         <Link
           href="/admin/reports"

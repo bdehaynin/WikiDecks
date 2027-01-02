@@ -32,11 +32,11 @@ export async function arrangedTransfers(
         resolvedAt: true,
         sender: { select: { createdAt: true } },
         receiver: { select: { createdAt: true } },
-        offeredCards: {
+        articles: {
           select: {
             side: true,
             userCardId: true,
-            userCard: { select: { card: { select: { id: true, rarity: true } } } },
+            card: { select: { id: true, rarity: true } },
           },
         },
       },
@@ -66,7 +66,7 @@ export async function arrangedTransfers(
 
   const moves = [
     ...trades.flatMap((trade) =>
-      trade.offeredCards.map(({ side, userCardId }) => ({
+      trade.articles.map(({ side, userCardId }) => ({
         copyId: userCardId,
         from: side === 'RECEIVER' ? trade.receiverId : trade.senderId,
         to: side === 'RECEIVER' ? trade.senderId : trade.receiverId,
