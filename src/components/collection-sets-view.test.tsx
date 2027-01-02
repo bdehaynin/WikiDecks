@@ -366,6 +366,7 @@ describe('CollectionSetsView popup checklist', () => {
     mocks.listCollectionSetCards.mockResolvedValueOnce({
       cards: [
         card('Atom', 'RARE'),
+        card('Argon', 'COMMON', { friendHas: true }),
         card('Boron', 'COMMON', { atAuction: true }),
         card('Zinc', 'COMMON', { owned: true }),
       ],
@@ -375,13 +376,15 @@ describe('CollectionSetsView popup checklist', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Pantheons of the World/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Pantheons of the World' });
     const items = await within(dialog).findAllByRole('listitem');
-    expect(items.map((item) => /Atom|Boron|Zinc/.exec(item.textContent ?? '')?.[0])).toEqual([
+    expect(items.map((item) => /Atom|Argon|Boron|Zinc/.exec(item.textContent ?? '')?.[0])).toEqual([
       'Zinc',
+      'Argon',
       'Boron',
       'Atom',
     ]);
-    expect(within(items[1]!).getByText('At auction')).toBeTruthy();
-    expect(within(items[2]!).getByText('Missing')).toBeTruthy();
+    expect(items[1]!.textContent).toContain('Friend has it');
+    expect(within(items[2]!).getByText('At auction')).toBeTruthy();
+    expect(within(items[3]!).getByText('Missing')).toBeTruthy();
   });
 
   it('keeps other unloaded cards clickable while one Wikipedia card is loading', async () => {

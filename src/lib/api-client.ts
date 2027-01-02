@@ -1883,6 +1883,8 @@ export interface SetCardView {
   owned: boolean;
   /** Missing, and another player is auctioning a copy right now. */
   atAuction?: true;
+  /** Missing, and a friend has a copy they could trade. */
+  friendHas?: true;
   playable: boolean;
   /** With a search: its place among the answers, 0 for the best. */
   matchRank?: number;

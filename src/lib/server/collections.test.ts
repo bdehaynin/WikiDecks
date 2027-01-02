@@ -9,6 +9,7 @@ import {
 } from './collections';
 
 vi.mock('./scoped-search', () => ({ searchWithin: vi.fn(async () => ['Card 3', 'Card 0']) }));
+vi.mock('./friends-feed', () => ({ friendIds: vi.fn(async () => ['friend']) }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/prisma', () => ({
@@ -222,6 +223,7 @@ describe('collection set browsing', () => {
         pageviews: 1000 - index,
         owned: index === 0,
         atAuction: index < 2,
+        friendHas: index === 0 || index === 2,
       })) as never,
     );
 
@@ -240,6 +242,11 @@ describe('collection set browsing', () => {
       undefined,
       true,
       undefined,
+    ]);
+    expect(result.cards.slice(0, 3).map((card) => card.friendHas)).toEqual([
+      undefined,
+      undefined,
+      true,
     ]);
     expect(result.nextCursor).toBeTruthy();
     const query = String(mockedQueryRaw.mock.calls[0]?.[0]);
