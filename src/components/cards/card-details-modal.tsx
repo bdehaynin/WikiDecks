@@ -1039,7 +1039,7 @@ export function CardDetailsModal({
                         <button
                           type="button"
                           onClick={() => void shareCard()}
-                          className="inline-flex items-center gap-1 whitespace-nowrap text-base font-medium text-ink-secondary hover:text-ink-body max-sm:text-sm"
+                          className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-base font-medium text-ink-secondary hover:text-ink-body max-sm:text-sm"
                         >
                           <Share2 className="h-4 w-4" aria-hidden />
                           Share card
