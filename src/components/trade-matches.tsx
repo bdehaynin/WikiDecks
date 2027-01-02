@@ -56,7 +56,7 @@ export function TradeMatches({
                 </span>
                 {match.theyHave ? (
                   <span className="block">
-                    Has <Cards {...match.theyHave} /> from your wishlist
+                    Has <Cards {...match.theyHave} /> you want
                   </span>
                 ) : null}
                 {match.theyWant ? (

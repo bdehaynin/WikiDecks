@@ -22,7 +22,7 @@ describe('TradeMatches', () => {
     const onPick = vi.fn();
     render(<TradeMatches matches={[mira]} onPick={onPick} />);
     const row = screen.getByRole('button', { name: /Mira/ });
-    expect(row.textContent).toContain('Has Meryl Streep and 2 more from your wishlist');
+    expect(row.textContent).toContain('Has Meryl Streep and 2 more you want');
     expect(row.textContent).toContain('Wants your Mary I');
     fireEvent.click(row);
     expect(onPick).toHaveBeenCalledWith(mira);
