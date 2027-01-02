@@ -65,3 +65,13 @@ export async function friendsWishing(
   }
   return names;
 }
+
+/** Which of these cards are on this player's wishlist. */
+export async function wishedAmong(userId: string, cardIds: string[]): Promise<string[]> {
+  if (cardIds.length === 0) return [];
+  const wishes = await prisma.profileWishlist.findMany({
+    where: { userId, cardId: { in: [...new Set(cardIds)] } },
+    select: { cardId: true },
+  });
+  return wishes.flatMap(({ cardId }) => cardId ?? []);
+}

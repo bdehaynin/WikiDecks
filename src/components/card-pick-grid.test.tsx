@@ -96,4 +96,17 @@ describe('CardPickGrid', () => {
     expect(screen.getByText('All listed.')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
   });
+
+  it('tells which cards are wished for', () => {
+    render(
+      <CardPickGrid
+        entries={[{ ...entry('a', 'Saturn'), wishLabel: 'On their wishlist' }, entry('b', 'Mars')]}
+        selected={new Set()}
+        onToggle={() => {}}
+        emptyHint="Nothing here."
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Saturn, on their wishlist' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Mars' })).toBeDefined();
+  });
 });

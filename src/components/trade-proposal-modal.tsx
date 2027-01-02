@@ -79,6 +79,7 @@ interface Entry {
   rarity: RarityTier;
   face: DisplayCard;
   lockLabel: string | null;
+  wishLabel: string | null;
 }
 
 type TradeSort = 'date-added' | 'rarity' | 'name';
@@ -91,6 +92,9 @@ const SORT_OPTIONS: SelectMenuOption<TradeSort>[] = [
   { value: 'rarity', label: 'Rarity' },
   { value: 'name', label: 'Name' },
 ];
+
+const THEIR_WISHLIST = 'On their wishlist';
+const MY_WISHLIST = 'On my wishlist';
 
 const LOAD_FAILED = 'Could not load inventories. Close and try again.';
 
@@ -110,7 +114,11 @@ function tradeLockLabel(card: CollectionCard | PublicInventoryCard): string | nu
   return 'tradable' in card && card.tradable === false ? 'Not for trade' : null;
 }
 
-function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | null): Entry {
+function toEntry(
+  card: CollectionCard | PublicInventoryCard,
+  copyTag: string | null,
+  wishLabel: string | null = null,
+): Entry {
   const face = faceOf(card);
   return {
     userCardId: card.userCardId,
@@ -119,7 +127,15 @@ function toEntry(card: CollectionCard | PublicInventoryCard, copyTag: string | n
     rarity: face.rarity,
     face,
     lockLabel: tradeLockLabel(card),
+    wishLabel,
   };
+}
+
+/** What a wishlist asks for leads the newest cards, where an offer usually starts. */
+function wishesFirst(entries: Entry[], sort: string): Entry[] {
+  if (sort !== 'date-added') return entries;
+  const leads = (entry: Entry) => entry.wishLabel !== null && entry.lockLabel === null;
+  return [...entries.filter(leads), ...entries.filter((entry) => !leads(entry))];
 }
 
 function withoutLocked(selected: Set<string>, entries: readonly Entry[]): Set<string> {
@@ -279,6 +295,7 @@ export function TradeProposalModal({
         tag,
         duplicatesOnly,
         wishedBy: wished ? receiverId : undefined,
+        tradeWith: receiverId,
         sort,
         limit: 200,
       });
@@ -286,10 +303,15 @@ export function TradeProposalModal({
       const tags = copyTags(
         collection.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
       );
+      const wanted = new Set(collection.wantedIds);
       const entries = collection.cards.map((card) =>
-        toEntry(card, tags.get(card.userCardId) ?? null),
+        toEntry(
+          card,
+          tags.get(card.userCardId) ?? null,
+          wanted.has(card.id) ? THEIR_WISHLIST : null,
+        ),
       );
-      setMine(entries);
+      setMine(wishesFirst(entries, sort));
       // A counter-offer starts from the old offer: leave out what can no longer be traded.
       setSelectedMine((current) => withoutLocked(current, entries));
       setMineTagOptions(collection.userTags ?? []);
@@ -303,6 +325,7 @@ export function TradeProposalModal({
         tag,
         missing,
         wished,
+        marks: true,
         sort,
         limit: 200,
       });
@@ -310,10 +333,15 @@ export function TradeProposalModal({
       const tags = copyTags(
         inventory.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
       );
+      const wanted = new Set(inventory.wantedIds);
       const entries = inventory.cards.map((card) =>
-        toEntry(card, tags.get(card.userCardId) ?? null),
+        toEntry(
+          card,
+          tags.get(card.userCardId) ?? null,
+          wanted.has(card.card.id) ? MY_WISHLIST : null,
+        ),
       );
-      setTheirs(entries);
+      setTheirs(wishesFirst(entries, sort));
       setSelectedTheirs((current) => withoutLocked(current, entries));
       setTheirTagOptions(inventory.userTags ?? []);
       setTheirsTotal(inventory.totalCount);
@@ -366,6 +394,7 @@ export function TradeProposalModal({
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           duplicatesOnly: filter === 'duplicates',
           wishedBy: filter === 'wished' ? receiverId : undefined,
+          tradeWith: receiverId,
           sort,
           limit: 200,
           offset: current.length,
@@ -375,9 +404,16 @@ export function TradeProposalModal({
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.id })),
         );
+        const wanted = new Set(result.wantedIds);
         setMine((previous) => [
           ...(previous ?? []),
-          ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
+          ...result.cards.map((card) =>
+            toEntry(
+              card,
+              tags.get(card.userCardId) ?? null,
+              wanted.has(card.id) ? THEIR_WISHLIST : null,
+            ),
+          ),
         ]);
         setMineTotal(result.filteredCount ?? result.totalCount);
       } else {
@@ -387,6 +423,7 @@ export function TradeProposalModal({
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           missing: filter === 'missing',
           wished: filter === 'wished',
+          marks: true,
           sort,
           limit: 200,
           offset: current.length,
@@ -395,9 +432,16 @@ export function TradeProposalModal({
         const tags = copyTags(
           result.cards.map((card) => ({ userCardId: card.userCardId, cardId: card.card.id })),
         );
+        const wanted = new Set(result.wantedIds);
         setTheirs((previous) => [
           ...(previous ?? []),
-          ...result.cards.map((card) => toEntry(card, tags.get(card.userCardId) ?? null)),
+          ...result.cards.map((card) =>
+            toEntry(
+              card,
+              tags.get(card.userCardId) ?? null,
+              wanted.has(card.card.id) ? MY_WISHLIST : null,
+            ),
+          ),
         ]);
         setTheirsTotal(result.totalCount);
       }
@@ -750,7 +794,7 @@ export function TradeProposalModal({
                     { value: '', label: 'All cards' },
                     {
                       value: 'wished',
-                      label: tab === 'mine' ? 'On their wishlist' : 'On my wishlist',
+                      label: tab === 'mine' ? THEIR_WISHLIST : MY_WISHLIST,
                       shortLabel: 'Wishlist',
                     },
                     tab === 'mine'

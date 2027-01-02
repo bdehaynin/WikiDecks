@@ -94,6 +94,8 @@ export interface CollectionResponse {
   /** Piles matching the active filters, when paging by pile. */
   pileTotal?: number;
   returnedCount: number;
+  /** With `tradeWith`: the cards of this answer that player wishes for. */
+  wantedIds?: string[];
   /** Distinct player tags across the whole collection, for the filter. */
   userTags: string[];
   /** Distinct collection sets the collection actually holds, for the filter. */
@@ -148,6 +150,8 @@ export interface CollectionQuery {
   duplicatesOnly?: boolean;
   /** Only the cards on this player's wishlist. */
   wishedBy?: string;
+  /** Also say which cards this other player wishes for (`wantedIds`). */
+  tradeWith?: string;
   /** Only the cards on a friend's wishlist. */
   friendsWant?: boolean;
   shinyOnly?: boolean;
@@ -414,6 +418,7 @@ export function collectionPath(query: CollectionQuery): string {
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
   if (query.wishedBy) params.set('wishedBy', query.wishedBy);
+  if (query.tradeWith) params.set('tradeWith', query.tradeWith);
   if (query.friendsWant) params.set('friendsWant', '1');
   if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
@@ -2848,6 +2853,8 @@ export interface PublicInventoryQuery {
   missing?: boolean;
   /** Only the cards on the signed-in player's wishlist. */
   wished?: boolean;
+  /** Also say which cards the signed-in player wishes for (`wantedIds`). */
+  marks?: boolean;
   sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2943,6 +2950,7 @@ export function getPublicInventory(
   /** Piles matching the filters, when paging by pile. */
   pileTotal?: number;
   returnedCount: number;
+  wantedIds?: string[];
   userTags: string[];
   userCollections: string[];
   /** Copies per entry of `userCollections`. */
@@ -2957,6 +2965,7 @@ export function getPublicInventory(
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.missing) params.set('missing', '1');
   if (query.wished) params.set('wished', '1');
+  if (query.marks) params.set('marks', '1');
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));
@@ -2968,6 +2977,7 @@ export function getPublicInventory(
     totalCount: number;
     pileTotal?: number;
     returnedCount: number;
+    wantedIds?: string[];
     userTags: string[];
     userCollections: string[];
     userCollectionCounts?: Record<string, number>;
