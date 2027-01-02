@@ -25,11 +25,14 @@ import {
   type WishlistCardView,
 } from '@/lib/api-client';
 
+import { formatNumber } from '@/lib/format';
+
 import { useToast } from './toast-provider';
 import { WikiCard } from './wiki-card';
 import { EmptyState } from './empty-state';
 import { LoadError } from './load-error';
 import { cardGridClassName } from './card-grid-size';
+import { RarityFilterChip } from './rarity-filters';
 
 const PAGE_SIZE = 60;
 
@@ -43,16 +46,19 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
   const [total, setTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const requestId = useRef(0);
+  const [ownedTotal, setOwnedTotal] = useState(0);
+  const [ownedOnly, setOwnedOnly] = useState(false);
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
     setError(null);
     setIsLoading(true);
     try {
-      const result = await listWishlist(userId, { limit: PAGE_SIZE });
+      const result = await listWishlist(userId, { limit: PAGE_SIZE, ownedOnly });
       if (currentRequest !== requestId.current) return;
       setCards(result.cards);
       setTotal(result.total);
+      setOwnedTotal(result.ownedTotal ?? 0);
       setUsername(result.user.username);
     } catch (cause) {
       if (currentRequest === requestId.current) {
@@ -61,7 +67,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     } finally {
       if (currentRequest === requestId.current) setIsLoading(false);
     }
-  }, [userId]);
+  }, [userId, ownedOnly]);
 
   useEffect(() => {
     void load();
@@ -76,7 +82,11 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     const currentRequest = requestId.current;
     setLoadingMore(true);
     try {
-      const result = await listWishlist(userId, { limit: PAGE_SIZE, offset: cards.length });
+      const result = await listWishlist(userId, {
+        limit: PAGE_SIZE,
+        offset: cards.length,
+        ownedOnly,
+      });
       if (currentRequest !== requestId.current) return;
       setCards((current) => {
         const seen = new Set(current.map((row) => row.wikiTitle));
@@ -104,7 +114,8 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
     }
   }
 
-  if (isLoading) {
+  // The filter keeps the cards on screen until its own are there.
+  if (isLoading && cards.length === 0) {
     return (
       <div className="panel flex h-48 items-center justify-center" aria-busy="true">
         <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden />
@@ -115,7 +126,7 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
 
   if (error) return <LoadError message={error} onRetry={load} />;
 
-  if (cards.length === 0) {
+  if (cards.length === 0 && !ownedOnly) {
     return (
       <EmptyState
         icon={<Heart className="h-9 w-9 text-ink-muted" aria-hidden />}
@@ -131,18 +142,27 @@ export function ProfileWishlistTab({ userId, isSelf }: { userId: string; isSelf:
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-ink-muted">
-        {total} wanted card{total === 1 ? '' : 's'}
-        {isSelf ? (
-          <>
-            {' '}
-            - visible to players viewing your profile.{' '}
-            <Link href="/collection/wishlist" className="text-ink-accent hover:underline">
-              Manage your wishlist
-            </Link>
-          </>
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-xs text-ink-muted">
+          {total} wanted card{total === 1 ? '' : 's'}
+          {isSelf ? (
+            <>
+              {' '}
+              - visible to players viewing your profile.{' '}
+              <Link href="/collection/wishlist" className="text-ink-accent hover:underline">
+                Manage your wishlist
+              </Link>
+            </>
+          ) : null}
+        </p>
+        {ownedTotal > 0 ? (
+          <RarityFilterChip
+            active={ownedOnly}
+            label={`Cards you have: ${formatNumber(ownedTotal)}`}
+            onClick={() => setOwnedOnly((current) => !current)}
+          />
         ) : null}
-      </p>
+      </div>
       <ul className={cardGridClassName('medium')}>
         {cards.map((row) => (
           <li key={row.cardId} className="relative">

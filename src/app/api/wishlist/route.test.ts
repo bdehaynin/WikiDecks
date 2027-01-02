@@ -68,6 +68,13 @@ describe('GET /api/wishlist', () => {
   });
 });
 
+it("counts what the reader owns on another player's list, never on their own", async () => {
+  await GET(new Request('http://localhost/api/wishlist?userId=u-2&owned=1'));
+  expect(mockedList).toHaveBeenLastCalledWith('u-2', { viewerId: 'u-1', ownedOnly: true });
+  await GET(new Request('http://localhost/api/wishlist?userId=u-1&owned=1'));
+  expect(mockedList).toHaveBeenLastCalledWith('u-1', {});
+});
+
 describe('POST /api/wishlist/want', () => {
   it('requires sign-in and an article identifier', async () => {
     mockedUserId.mockResolvedValue(null);

@@ -2417,20 +2417,24 @@ export interface WishlistCardView {
 /** Wanted articles for a profile's public Wishlist tab. */
 export function listWishlist(
   userId: string,
-  options: { limit?: number; offset?: number; q?: string } = {},
+  options: { limit?: number; offset?: number; q?: string; ownedOnly?: boolean } = {},
 ): Promise<{
   user: { id: string; username: string };
   cards: WishlistCardView[];
   total: number;
+  /** How many of them the signed-in player has, on someone else's list. */
+  ownedTotal?: number;
 }> {
   const params = new URLSearchParams({ userId });
   if (options.limit !== undefined) params.set('limit', String(options.limit));
   if (options.offset) params.set('offset', String(options.offset));
   if (options.q?.trim()) params.set('q', options.q.trim());
+  if (options.ownedOnly) params.set('owned', '1');
   return request<{
     user: { id: string; username: string };
     cards: WishlistCardView[];
     total: number;
+    ownedTotal?: number;
   }>(`/api/wishlist?${params}`);
 }
 
