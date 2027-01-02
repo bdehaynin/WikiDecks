@@ -142,6 +142,8 @@ export interface CollectionQuery {
   favoritesOnly?: boolean;
   /** Only cards owned in two copies or more. */
   duplicatesOnly?: boolean;
+  /** Only the cards on this player's wishlist. */
+  wishedBy?: string;
   shinyOnly?: boolean;
   tag?: string | null;
   /** Inclusive-OR tag filter; with 2+ tags, copies carrying more come first. */
@@ -405,6 +407,7 @@ export function collectionPath(query: CollectionQuery): string {
   if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','));
   if (query.favoritesOnly) params.set('favoritesOnly', '1');
   if (query.duplicatesOnly) params.set('duplicatesOnly', '1');
+  if (query.wishedBy) params.set('wishedBy', query.wishedBy);
   if (query.shinyOnly) params.set('shinyOnly', '1');
   if (query.untagged) params.set('untagged', '1');
   if (query.tag?.trim()) params.set('tag', query.tag.trim());
@@ -2807,6 +2810,8 @@ export interface PublicInventoryQuery {
   rarity?: RarityTier | null;
   /** Only the cards the signed-in player has no copy of. */
   missing?: boolean;
+  /** Only the cards on the signed-in player's wishlist. */
+  wished?: boolean;
   sort?: 'rarity' | 'name' | 'date-added' | 'best';
   limit?: number;
   /** Paging cursor: skip the first N matches (reset when filters change). */
@@ -2915,6 +2920,7 @@ export function getPublicInventory(
   if (query.categoryText?.trim()) params.set('categoryText', query.categoryText.trim());
   if (query.rarity) params.set('rarity', query.rarity);
   if (query.missing) params.set('missing', '1');
+  if (query.wished) params.set('wished', '1');
   if (query.sort) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.offset !== undefined) params.set('offset', String(query.offset));

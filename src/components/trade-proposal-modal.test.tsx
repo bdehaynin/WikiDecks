@@ -654,6 +654,31 @@ describe('TradeProposalModal', () => {
     );
   });
 
+  it('filters by the other wishlist on each side, and sorts both', async () => {
+    render(
+      <TradeProposalModal
+        receiverId="u-pal"
+        receiverUsername="Pal"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    await act(async () => {});
+    pickMenuOption('Filter cards', 'On their wishlist');
+    pickMenuOption('Sort cards', 'Rarity');
+    await act(async () => {});
+    expect(mockedCollection).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wishedBy: 'u-pal', sort: 'rarity' }),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /their cards/i }));
+    pickMenuOption('Filter cards', 'On my wishlist');
+    await act(async () => {});
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-pal',
+      expect.objectContaining({ wished: true, sort: 'rarity' }),
+    );
+  });
+
   it('greys out copies that cannot be traded on both sides', async () => {
     mockedCollection.mockResolvedValue({
       cards: [

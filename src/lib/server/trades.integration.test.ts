@@ -265,6 +265,26 @@ describe.skipIf(!process.env.TRADES_TEST_DATABASE_URL)('trades with real Postgre
     expect(await statusOf(trade)).toBe('REJECTED');
   });
 
+  it("lists only the cards of a friend that are on the reader's wishlist", async () => {
+    const title = `Wished ${tag}`;
+    const wished = await prisma.card.create({
+      data: { wikiTitle: title, displayTitle: title, snippet: 'x', rarity: 'RARE' },
+      select: { id: true },
+    });
+    try {
+      await prisma.userCard.create({ data: { userId: id('ben'), cardId: wished.id } });
+      const listed = async () =>
+        (await getPublicInventory(id('ben'), { wishedBy: id('ann') })).cards.map((c) => c.card.id);
+      expect(await listed()).toEqual([]);
+      await prisma.profileWishlist.create({
+        data: { userId: id('ann'), cardId: wished.id, wikiTitle: title },
+      });
+      expect(await listed()).toEqual([wished.id]);
+    } finally {
+      await prisma.card.delete({ where: { id: wished.id } });
+    }
+  });
+
   it('lists only the cards of a friend the reader has no copy of', async () => {
     const title = `Only ben ${tag}`;
     const own = await prisma.card.create({

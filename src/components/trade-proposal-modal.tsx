@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { ArrowUpDown, Loader2, Search, X } from 'lucide-react';
 
 import {
   ApiError,
@@ -39,8 +39,9 @@ import { cn } from '@/lib/cn';
 import { moveWithArrows } from '@/components/keyboard-groups';
 import { RarityFilters } from './rarity-filters';
 import { SECTION_TABS, sectionTab } from './section-tabs';
-import { SelectMenu } from './select-menu';
+import { SelectMenu, type SelectMenuOption } from './select-menu';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useSearchSort } from '@/lib/use-search-sort';
 
 import { useToast } from './toast-provider';
 import { usePlayer } from './player-provider';
@@ -79,6 +80,17 @@ interface Entry {
   face: DisplayCard;
   lockLabel: string | null;
 }
+
+type TradeSort = 'date-added' | 'rarity' | 'name';
+/** A narrow phone has room for the order's name only. */
+function SortIcon({ className }: { className?: string }) {
+  return <ArrowUpDown className={cn(className, 'max-sm:hidden')} aria-hidden />;
+}
+const SORT_OPTIONS: SelectMenuOption<TradeSort>[] = [
+  { value: 'date-added', label: 'Recently added', shortLabel: 'Recent' },
+  { value: 'rarity', label: 'Rarity' },
+  { value: 'name', label: 'Name' },
+];
 
 const LOAD_FAILED = 'Could not load inventories. Close and try again.';
 
@@ -205,6 +217,7 @@ export function TradeProposalModal({
   const [search, setSearch] = useState('');
   const [rarity, setRarity] = useState<RarityTier | null>(null);
   const [filter, setFilter] = useState('');
+  const [listSort, setListSort] = useState<TradeSort>('date-added');
   const [mineTagOptions, setMineTagOptions] = useState<string[]>([]);
   const [theirTagOptions, setTheirTagOptions] = useState<string[]>([]);
   const [isCoinEditorOpen, setIsCoinEditorOpen] = useState(false);
@@ -221,6 +234,7 @@ export function TradeProposalModal({
 
   const isCounter = counter !== undefined;
   const debouncedSearch = useDebouncedValue(search, 250);
+  const { sort, setSort, bestOption } = useSearchSort(debouncedSearch, listSort, setListSort);
 
   // Counts the lists asked for: an older "Load more" must not add to a newer search.
   const listVersion = useRef(0);
@@ -235,10 +249,15 @@ export function TradeProposalModal({
     const tag = filter.startsWith('tag:') ? filter.slice(4) : null;
     const missing = filter === 'missing';
     const duplicatesOnly = filter === 'duplicates';
+    const wished = filter === 'wished';
     const filtered =
-      debouncedSearch.trim() !== '' || rarity !== null || tag !== null || missing || duplicatesOnly;
+      debouncedSearch.trim() !== '' ||
+      rarity !== null ||
+      tag !== null ||
+      missing ||
+      duplicatesOnly ||
+      wished;
     const reads = (side: 'mine' | 'theirs') => !filtered || shownSide.current === side;
-    const sort = debouncedSearch.trim() ? 'best' : 'date-added';
 
     async function loadMine() {
       const collection = await getCollection({
@@ -246,6 +265,7 @@ export function TradeProposalModal({
         rarity: rarity ?? undefined,
         tag,
         duplicatesOnly,
+        wishedBy: wished ? receiverId : undefined,
         sort,
         limit: 200,
       });
@@ -269,6 +289,7 @@ export function TradeProposalModal({
         rarity,
         tag,
         missing,
+        wished,
         sort,
         limit: 200,
       });
@@ -308,7 +329,7 @@ export function TradeProposalModal({
     };
     // Counter prefill is fixed for the modal lifetime; changing search never
     // clears selected copies, even when they are outside the current page.
-  }, [receiverId, debouncedSearch, rarity, filter]);
+  }, [receiverId, debouncedSearch, rarity, filter, sort]);
 
   useEffect(() => {
     setSeen((previous) => {
@@ -330,7 +351,8 @@ export function TradeProposalModal({
           rarity: rarity ?? undefined,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           duplicatesOnly: filter === 'duplicates',
-          sort: debouncedSearch.trim() ? 'best' : 'date-added',
+          wishedBy: filter === 'wished' ? receiverId : undefined,
+          sort,
           limit: 200,
           offset: current.length,
           facets: false,
@@ -350,7 +372,8 @@ export function TradeProposalModal({
           rarity,
           tag: filter.startsWith('tag:') ? filter.slice(4) : null,
           missing: filter === 'missing',
-          sort: debouncedSearch.trim() ? 'best' : 'date-added',
+          wished: filter === 'wished',
+          sort,
           limit: 200,
           offset: current.length,
         });
@@ -708,14 +731,27 @@ export function TradeProposalModal({
                   className="min-w-28 max-w-[11rem]"
                   options={[
                     { value: '', label: 'All cards' },
+                    {
+                      value: 'wished',
+                      label: tab === 'mine' ? 'On their wishlist' : 'On my wishlist',
+                      shortLabel: 'Wishlist',
+                    },
                     tab === 'mine'
                       ? { value: 'duplicates', label: 'Duplicates' }
-                      : { value: 'missing', label: "Cards you don't have" },
+                      : { value: 'missing', label: "Cards you don't have", shortLabel: 'Missing' },
                     ...(tab === 'mine' ? mineTagOptions : theirTagOptions).map((tag) => ({
                       value: `tag:${tag}`,
                       label: tag,
                     })),
                   ]}
+                />
+                <SelectMenu
+                  label="Sort cards"
+                  value={sort}
+                  onChange={setSort}
+                  icon={SortIcon}
+                  className="min-w-0 max-sm:mr-auto"
+                  options={[...bestOption, ...SORT_OPTIONS]}
                 />
                 <CardGridSizeControl size={cardSize} onChange={setCardSize} />
               </div>

@@ -76,7 +76,7 @@ export function LadderStandingLine({ standing }: { standing: LadderStanding }) {
         <span className="font-semibold tabular-nums text-ink">{formatNumber(standing.rating)}</span>{' '}
         · rank #{formatNumber(standing.rank)}{' '}
         <Link
-          href="/rewards/rankings"
+          href={`/rewards/rankings#${LADDER_ANCHOR}`}
           className="whitespace-nowrap font-medium text-ink-accent hover:underline"
         >
           View ladder
@@ -107,6 +107,9 @@ export function ladderEntries(ladder: BattleLadder): BoardEntry[] {
   return rows.sort((a, b) => a.rank - b.rank).map(ladderEntry);
 }
 
+/** Where "View ladder" lands on the Rankings page. */
+export const LADDER_ANCHOR = 'battle-ladder';
+
 export function BattleLadderBoard({
   ladder,
   selfId,
@@ -124,7 +127,11 @@ export function BattleLadderBoard({
 }) {
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[2fr_1fr] xl:items-start">
-      <section className="panel space-y-3 p-4" aria-label="Battle ladder">
+      <section
+        id={LADDER_ANCHOR}
+        className="panel scroll-mt-20 space-y-3 p-4"
+        aria-label="Battle ladder"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
             <Swords className="h-4 w-4 text-amber-400" aria-hidden />

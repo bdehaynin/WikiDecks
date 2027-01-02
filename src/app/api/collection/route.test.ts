@@ -17,6 +17,9 @@ vi.mock('@/lib/server/scoped-search', async (original) => ({
   searchWithin: vi.fn(async (q: string | null) => (q ? ['c-2', 'c-1'] : null)),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/server/profile-access', () => ({
+  canViewProfile: vi.fn(async (owner: string) => owner === 'u-friend'),
+}));
 vi.mock('@/lib/auth/session', () => ({ getCurrentUserId: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -51,6 +54,16 @@ describe('GET /api/collection rarity filter', () => {
     const response = await GET(new Request('http://localhost/api/collection?offset=60&facets=0'));
     expect(await response.json()).toMatchObject({ userTags: [], userCollections: [] });
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+  it('matches the cards with the wishlist of a player who can be seen, and of nobody else', async () => {
+    await GET(new Request('http://localhost/api/collection?wishedBy=u-friend'));
+    expect(prisma.userCard.count).toHaveBeenLastCalledWith({
+      where: { userId: 'u-1', card: { profileWantedBy: { some: { userId: 'u-friend' } } } },
+    });
+    await GET(new Request('http://localhost/api/collection?wishedBy=u-private'));
+    expect(prisma.userCard.count).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({ userId: 'u-1', id: { in: [] } }),
+    });
   });
   it('separates matching copies from the total binder size for pagination', async () => {
     mockedUser.mockResolvedValue({

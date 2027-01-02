@@ -38,6 +38,7 @@ import { wikipediaArticleUrl } from '@/lib/card-details';
 import { pileWindow } from '@/lib/collection-groups';
 import { rankByTagMatches } from '@/lib/collection-tag-rank';
 import { collectionLocks, collectionStats } from '@/lib/server/collection-tools';
+import { canViewProfile } from '@/lib/server/profile-access';
 import { collectionFacets, NO_FACETS } from '@/lib/server/collection-facets';
 import { NextResponse } from 'next/server';
 
@@ -139,12 +140,18 @@ export async function GET(request: Request) {
   const cardFilter: {
     rarity?: { in: RarityTier[] };
     primaryCategory?: string | { contains: string; mode: 'insensitive' };
+    profileWantedBy?: { some: { userId: string } };
   } = {};
   if (rarities.length > 0) cardFilter.rarity = { in: rarities };
   if (category) cardFilter.primaryCategory = category;
   else if (categoryText) {
     cardFilter.primaryCategory = { contains: categoryText, mode: 'insensitive' };
   }
+
+  // Only the cards another player wishes for, when their profile may be seen.
+  const wishedBy = searchParams.get('wishedBy')?.trim() ?? '';
+  const wishesSeen = wishedBy === '' || (await canViewProfile(wishedBy, userId));
+  if (wishedBy) cardFilter.profileWantedBy = { some: { userId: wishedBy } };
 
   const allCasings = await tagCasings(userId, tags).catch(() => tags);
   // Inclusive-OR tag filter: any chosen tag, or no tag at all for "Untagged".
@@ -170,6 +177,7 @@ export async function GET(request: Request) {
     ...(tagMatches.length === 1 ? tagMatches[0] : tagMatches.length > 1 ? { OR: tagMatches } : {}),
     ...(Object.keys(cardFilter).length > 0 ? { card: cardFilter } : {}),
     ...(answers ? { AND: [{ cardId: { in: answers } }] } : {}),
+    ...(wishesSeen ? {} : { id: { in: [] } }),
   };
 
   try {

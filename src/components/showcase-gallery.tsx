@@ -9,9 +9,14 @@
  */
 
 import { useState } from 'react';
-import { Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 
-import type { CollectionCard, ShowcaseCardView } from '@/lib/api-client';
+import {
+  errorMessage,
+  getCollection,
+  type CollectionCard,
+  type ShowcaseCardView,
+} from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatCount } from '@/lib/format';
 import { RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
@@ -71,6 +76,25 @@ function toShowcaseCard(card: CollectionCard): ShowcaseCardView {
   };
 }
 
+/** Copies read to fill a gallery: enough to skip the extra copies of one card. */
+const RAREST_READ = 100;
+
+/** The rarest cards not in the gallery yet, one copy an article; none that shows blurred. */
+export function rarestToAdd(
+  owned: readonly CollectionCard[],
+  places: readonly Place[],
+  room: number,
+): CollectionCard[] {
+  const shown = new Set(places.map((card) => card?.id));
+  return owned
+    .filter((card) => {
+      if (card.isSensitive || shown.has(card.id)) return false;
+      shown.add(card.id);
+      return true;
+    })
+    .slice(0, room);
+}
+
 function howMany(layout: { min: number; max: number }): string {
   return layout.min === layout.max ? `${layout.max} cards` : `${layout.min} to ${layout.max}`;
 }
@@ -93,6 +117,8 @@ export function ShowcaseGallery({
   /** The place being filled: `replace` swaps its card, else empty places are filled from there. */
   const [picking, setPicking] = useState<{ place: number; replace: boolean } | null>(null);
   const [picked, setPicked] = useState<CollectionCard[]>([]);
+  const [filling, setFilling] = useState(false);
+  const [fillError, setFillError] = useState<string | null>(null);
 
   const canEdit = isSelf && onSave !== undefined;
   const layout = showcaseLayout(edit?.layout ?? gallery.layout);
@@ -183,6 +209,28 @@ export function ShowcaseGallery({
     setPicking(null);
   }
 
+  async function fillWithRarest() {
+    if (filling || saving) return;
+    setFilling(true);
+    setFillError(null);
+    try {
+      const { cards: owned } = await getCollection({ sort: 'rarity', limit: RAREST_READ });
+      const next = Array.from({ length: layout.max }, (_, i) => places[i] ?? null);
+      const chosen = rarestToAdd(owned, next, next.filter((card) => !card).length);
+      if (!chosen.length) {
+        setFillError('You have no other cards to add.');
+        return;
+      }
+      for (const card of chosen) next[next.indexOf(null)] = toShowcaseCard(card);
+      if (edit) setPlaces(next);
+      else setEdit({ name: gallery.name, layout: layout.id, cards: next, selected: null });
+    } catch (error) {
+      setFillError(errorMessage(error, 'Your cards could not be loaded.'));
+    } finally {
+      setFilling(false);
+    }
+  }
+
   async function save() {
     if (!edit || !onSave || saving) return;
     setSaving(true);
@@ -200,6 +248,17 @@ export function ShowcaseGallery({
   }
 
   const freePlaces = layout.max - filled;
+  const fillButton = (
+    <button
+      type="button"
+      className="btn-ghost shrink-0 !px-3 !py-1.5"
+      disabled={filling || saving}
+      onClick={() => void fillWithRarest()}
+    >
+      <Sparkles className="h-4 w-4" aria-hidden />
+      {filling ? 'Adding…' : 'Add my rarest'}
+    </button>
+  );
 
   return (
     <section className="space-y-4" aria-label={gallery.name}>
@@ -248,15 +307,18 @@ export function ShowcaseGallery({
             {gallery.name}
           </h4>
           {canEdit ? (
-            <button
-              type="button"
-              className="btn-ghost shrink-0 !px-3 !py-1.5"
-              aria-label={`Edit ${gallery.name}`}
-              onClick={() => startEditing()}
-            >
-              <Pencil className="h-4 w-4" aria-hidden />
-              Edit
-            </button>
+            <div className="flex shrink-0 gap-2">
+              {empty ? fillButton : null}
+              <button
+                type="button"
+                className="btn-ghost shrink-0 !px-3 !py-1.5"
+                aria-label={`Edit ${gallery.name}`}
+                onClick={() => startEditing()}
+              >
+                <Pencil className="h-4 w-4" aria-hidden />
+                Edit
+              </button>
+            </div>
           ) : null}
         </div>
       )}
@@ -343,10 +405,13 @@ export function ShowcaseGallery({
                 ) : null}
               </>
             ) : (
-              <span role="status">
-                {filled} / {formatCount(layout.max, 'card')}
-                {leftOut > 0 ? ` · ${formatCount(leftOut, 'card')} will be left out` : ''}
-              </span>
+              <>
+                <span role="status">
+                  {filled} / {formatCount(layout.max, 'card')}
+                  {leftOut > 0 ? ` · ${formatCount(leftOut, 'card')} will be left out` : ''}
+                </span>
+                {freePlaces > 0 && leftOut === 0 ? fillButton : null}
+              </>
             )}
           </div>
           <div className="ml-auto flex gap-2">
@@ -368,6 +433,12 @@ export function ShowcaseGallery({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {fillError ? (
+        <p role="alert" className="text-sm text-amber-200">
+          {fillError}
+        </p>
       ) : null}
 
       {picking ? (

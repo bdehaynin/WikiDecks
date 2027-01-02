@@ -82,6 +82,20 @@ describe('GET /api/users/inventory', () => {
     );
   });
 
+  it("filters by the reader's own wishlist only", async () => {
+    await GET(get('?userId=u-1&wished=1'));
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-1',
+      expect.not.objectContaining({ wishedBy: expect.anything() }),
+    );
+    vi.mocked(getCurrentUserId).mockResolvedValueOnce('u-me');
+    await GET(get('?userId=u-1&wished=1&wishedBy=u-other'));
+    expect(mockedInventory).toHaveBeenLastCalledWith(
+      'u-1',
+      expect.objectContaining({ wishedBy: 'u-me' }),
+    );
+  });
+
   it('forwards paging by stack', async () => {
     await GET(get('?userId=u-1&piles=1'));
     expect(mockedInventory).toHaveBeenLastCalledWith('u-1', { piles: true, sort: 'date-added' });
