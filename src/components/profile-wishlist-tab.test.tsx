@@ -17,6 +17,19 @@ vi.mock('./trade-proposal-modal', () => ({
     <p>{fromWishlist ? 'Trade from the wishlist' : 'Trade'}</p>
   ),
 }));
+vi.mock('./cards/card-details-modal', () => ({
+  CardDetailsModal: ({
+    card,
+    neighbours,
+  }: {
+    card: { displayTitle: string };
+    neighbours?: { next?: () => void };
+  }) => (
+    <div role="dialog" aria-label={card.displayTitle}>
+      <button onClick={neighbours?.next}>Next card</button>
+    </div>
+  ),
+}));
 vi.mock('./toast-provider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
 
 vi.mock('next/image', () => ({
@@ -203,5 +216,17 @@ describe('ProfileWishlistTab', () => {
     rerender(<ProfileWishlistTab userId="u-pal" isSelf={false} tradeWith="Pal" />);
     fireEvent.click(screen.getByRole('button', { name: 'Offer a card' }));
     expect(screen.getByText('Trade from the wishlist')).toBeTruthy();
+  });
+
+  it('opens a wished card, and the next one from its window', async () => {
+    mockedList.mockResolvedValue({
+      user: { id: 'u-pal', username: 'Pal' },
+      cards: [wantedCard('a', 'Ada Lovelace'), wantedCard('b', 'Alan Turing')],
+      total: 2,
+    });
+    render(<ProfileWishlistTab userId="u-pal" isSelf={false} />);
+    fireEvent.click(await screen.findByText('Ada Lovelace'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next card' }));
+    expect(screen.getByRole('dialog', { name: 'Alan Turing' })).toBeTruthy();
   });
 });

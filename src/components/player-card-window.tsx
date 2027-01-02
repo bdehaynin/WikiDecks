@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { toDisplayCardFromInventory, type PublicInventoryCard } from '@/lib/api-client';
+import type { CardNeighbours } from '@/lib/card-neighbours';
 import { sentOfferNotice } from '@/lib/trades';
 
 import { CardDetailsModal } from './cards/card-details-modal';
@@ -25,6 +26,7 @@ export function PlayerCardWindow({
   tradeWith,
   onClose,
   onTraded,
+  neighbours,
 }: {
   card: PublicInventoryCard;
   userId: string;
@@ -33,6 +35,7 @@ export function PlayerCardWindow({
   onClose: () => void;
   /** The friend took the offer at once, so the card changed hands. */
   onTraded?: () => void;
+  neighbours?: CardNeighbours;
 }) {
   const [trading, setTrading] = useState(false);
   const { notify } = useToast();
@@ -66,6 +69,7 @@ export function PlayerCardWindow({
       onClose={onClose}
       onChanged={() => {}}
       portal
+      neighbours={neighbours}
       onTrade={tradeWith !== null && card.tradable !== false ? () => setTrading(true) : undefined}
     />
   );

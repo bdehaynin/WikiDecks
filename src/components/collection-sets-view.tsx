@@ -83,6 +83,7 @@ import { formatNumber, formatProgressPercent, formatWikicoins } from '@/lib/form
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { cn } from '@/lib/cn';
 import { rarityRank, RARITY_LABELS, RARITY_SLUGS, type RarityTier } from '@/lib/scoring';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 
 import { SECTION_TABS, sectionTab } from './section-tabs';
@@ -815,6 +816,11 @@ function SetCardsPopup({
           onClose={() => setDetails(null)}
           onChanged={() => void load(null, false)}
           marketSearchHref={marketSearchHref}
+          neighbours={cardNeighbours(
+            visible.filter((card) => card.playable),
+            (card) => card.wikiTitle === details.wikiTitle,
+            (card) => void openCard(card),
+          )}
         />
       ) : null}
       {guestCard ? (

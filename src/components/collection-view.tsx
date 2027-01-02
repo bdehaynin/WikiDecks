@@ -80,6 +80,7 @@ import { stripTagHashes, TAG_MAX_LENGTH, uniqueTags } from '@/lib/tags';
 import { tagColor } from '@/lib/tag-colors';
 import { formatCount, formatNumber, formatWikicoins } from '@/lib/format';
 import { dustValue } from '@/lib/card-details';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import { keepAnswer, lastAnswer } from '@/lib/last-answer';
 import { cn } from '@/lib/cn';
 
@@ -1573,6 +1574,11 @@ export function CollectionView() {
           notify={notify}
           onClose={() => setDetails(null)}
           onChanged={() => void reload()}
+          neighbours={cardNeighbours(
+            stacks.map((stack) => stack.representative),
+            (card) => card.userCardId === details.userCardId,
+            setDetails,
+          )}
         />
       ) : null}
     </div>

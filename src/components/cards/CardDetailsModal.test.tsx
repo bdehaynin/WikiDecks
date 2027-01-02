@@ -1178,3 +1178,54 @@ describe('card backgrounds', () => {
     }
   });
 });
+
+describe('browsing from card to card', () => {
+  const show = (neighbours?: { previous?: () => void; next?: () => void }) =>
+    render(
+      <CardDetailsModal
+        card={testCard()}
+        owner={OWNER}
+        isPro={false}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+        neighbours={neighbours}
+      />,
+    );
+
+  it('opens the next and the previous card with the arrows and the arrow keys', () => {
+    const previous = vi.fn();
+    const next = vi.fn();
+    show({ previous, next });
+    fireEvent.click(screen.getByRole('button', { name: 'Next card' }));
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(next).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(previous).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the arrow keys to the tag field and the Details and Market tabs', () => {
+    const next = vi.fn();
+    show({ next });
+    fireEvent.keyDown(screen.getByPlaceholderText('Add a tag…'), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Details' }), { key: 'ArrowRight' });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('does not change card while asking whether to discard it', () => {
+    const next = vi.fn();
+    show({ next });
+    fireEvent.click(screen.getByRole('button', { name: /^Discard/ }));
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('marks the end of the list, and has no arrows without a list', () => {
+    const { unmount } = show({ previous: vi.fn() });
+    expect(screen.getByRole('button', { name: 'Next card' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    unmount();
+    show();
+    expect(screen.queryByRole('button', { name: 'Next card' })).toBeNull();
+  });
+});

@@ -33,6 +33,7 @@ import {
   unwantWishlistBulk,
   type WishlistCardView,
 } from '@/lib/api-client';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { DisplayCard } from '@/lib/card-types';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -448,7 +449,14 @@ export function CollectionWishlistView() {
             setUnwished(false);
           }}
           onChanged={() => undefined}
-          onWishlistChange={(wished) => setUnwished(!wished)}
+          onWishlistChange={(wished) => {
+            if (!wished) setUnwished(true);
+          }}
+          neighbours={cardNeighbours(
+            cards.filter((row) => row.playable !== false).map(toDisplayCardFromWishlist),
+            (card) => card.wikiTitle === details.wikiTitle,
+            setDetails,
+          )}
         />
       ) : null}
     </div>

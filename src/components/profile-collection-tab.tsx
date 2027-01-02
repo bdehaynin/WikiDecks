@@ -21,6 +21,7 @@ import {
   toDisplayCardFromInventory,
   type PublicInventoryCard,
 } from '@/lib/api-client';
+import { cardNeighbours } from '@/lib/card-neighbours';
 import type { CategoryChoice, CategoryOption } from '@/lib/category-search';
 import type { RarityTier } from '@/lib/scoring';
 import { formatNumber } from '@/lib/format';
@@ -320,6 +321,11 @@ export function ProfileCollectionTab({
           tradeWith={tradeWith}
           onClose={() => setDetails(null)}
           onTraded={() => void load(0, false)}
+          neighbours={cardNeighbours(
+            cards,
+            (card) => card.userCardId === details.userCardId,
+            setDetails,
+          )}
         />
       ) : null}
     </div>
