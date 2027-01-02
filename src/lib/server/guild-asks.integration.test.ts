@@ -69,7 +69,7 @@ describe.skipIf(!process.env.GUILD_ASKS_TEST_DATABASE_URL)('cards guildmates ask
     expect(await guildAsks(id('me'), new Date(Date.now() + 60_000))).toBeNull();
   });
 
-  it('leaves out who got a gift today, and a spare already promised', async () => {
+  it('leaves out who got a gift today, and a spare held elsewhere', async () => {
     await prisma.guildGiftReceipt.create({ data: { userId: id('dan'), day: giftDayKey() } });
     expect(await guildAsks(id('me'), lastWeek)).toMatchObject({
       count: 1,
@@ -78,6 +78,21 @@ describe.skipIf(!process.env.GUILD_ASKS_TEST_DATABASE_URL)('cards guildmates ask
     const spares = await prisma.userCard.findMany({
       where: { userId: id('me'), cardId: id('moon') },
     });
+    // Both are fielded in a battle.
+    const { id: battle } = await prisma.wikiBattle.create({
+      data: {
+        challengerId: id('me'),
+        opponentId: id('bob'),
+        status: 'active',
+        cardIds: spares.map((copy) => copy.id),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        state: {},
+      },
+    });
+    expect(await guildAsks(id('me'), lastWeek)).toBeNull();
+    await prisma.wikiBattle.delete({ where: { id: battle } });
+    expect(await guildAsks(id('me'), lastWeek)).not.toBeNull();
+
     await prisma.user.update({
       where: { id: id('me') },
       data: { showcaseCards: spares.map((copy) => copy.id) },

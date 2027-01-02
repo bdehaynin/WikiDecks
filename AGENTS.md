@@ -452,3 +452,5 @@ One line each, newest last.
 - 2027-01-02: a join on "the other side of a friendship" (`CASE WHEN "requesterId" = ...`) cannot use an index: PostgreSQL compared
   every wish on the site with every friend, 2.2 s per Collection page at 300 friends. Read `friendIds()` first, then `= ANY(ids)`.
   The local accounts are small: time a new query with an account of 300 friends and 5,000 cards too.
+- 2027-01-02: a new bell line said "You have a spare to gift" while the guild page said "no spare": both copies were in a battle. A
+  notice that leads to a button asks the same rule as the button, battles included (`battleLockedCopies`).
